@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -37,15 +38,28 @@ const ALIASES = { SY: SYSTEM, BA: ADMINISTRATORS, BU: 'S-1-5-32-545', BG: 'S-1-5
 // Windows runners do), LG its guest, DA, DU and the other groups of a domain. What one stands for is asked of Windows
 // itself (the owner of a security descriptor written with it) and kept while this runs. One Windows does not know here,
 // or that could not be asked, stays as it is written: nobody's SID, never the owner's or the system's.
+// LA and LG are RIDs 500 and 501 among this computer's own accounts, whose SIDs all begin the same: where the owner is
+// one of them (whoami names the computer as its domain), they are read off the owner's SID, with nothing run. (A program
+// started for every look, on a busy computer, may not answer in time, and the same entry would be read one way and then
+// the other.)
 const RELATIVE = new Map();
 function relativeAlias(code) {
-  if (!RELATIVE.has(code)) {
-    const result = acl.run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', "(New-Object Security.AccessControl.RawSecurityDescriptor 'O:" + code + "').Owner.Value"]);
-    const sid = result.ok ? /^S-1-[0-9-]+$/.exec(result.said.trim())?.[0] : null;
-    if (!sid) return code;
-    RELATIVE.set(code, sid);
+  if (RELATIVE.has(code)) return RELATIVE.get(code);
+  let sid = null;
+  if (code === 'LA' || code === 'LG') {
+    try {
+      const me = ownerAccount(), domain = me.name.split('\\')[0].toLowerCase();
+      if ([process.env.COMPUTERNAME, os.hostname()].some(name => name && name.toLowerCase() === domain) && /^S-1-5-21-\d+-\d+-\d+-\d+$/.test(me.sid)) sid = me.sid.replace(/-\d+$/, code === 'LA' ? '-500' : '-501');
+    } catch { /* asked of Windows below */ }
   }
-  return RELATIVE.get(code);
+  if (!sid) {
+    const result = acl.run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', "(New-Object Security.AccessControl.RawSecurityDescriptor 'O:" + code + "').Owner.Value"]);
+    sid = result.ok ? /^S-1-[0-9-]+$/.exec(result.said.trim())?.[0] : null;
+  }
+  // (What could not be asked is kept as well, so that an entry is read one way for as long as this runs. It is then
+  // nobody's SID, which is right where it matters: only LA can be the owner, and that one is read off the owner's SID.)
+  RELATIVE.set(code, sid || code);
+  return sid || code;
 }
 
 /** What was in an instance another account could read is renewed: what to do, as it is said to the owner. */
@@ -253,10 +267,14 @@ export function protectInstance(root) {
     if (looked.failed) return looked.failed;
     // What another account owns, it may give itself access to again whenever it likes: it is taken back by the owner
     // (the owner's full control lets it take what is in its own folder), and looked at again: its owner may have changed
-    // its permissions until then, and what it granted does not stay either.
-    let owned = strayOwners(root, looked.scan.found, me);
-    if (!owned.known) return result({ protected: false, unknown: true, reason: 'the owners of the instance directory and what is in it could not be read' });
-    if (owned.stray.length) {
+    // its permissions until then, and what it granted does not stay either; and what it made in it meanwhile, also once
+    // the instance directory is the owner's again, is its own as well: the owners are read again of all that is there
+    // then. (Where something of another account's turns up round after round, that is said.)
+    for (let round = 0; ; round++) {
+      let owned = strayOwners(root, looked.scan.found, me);
+      if (!owned.known) return result({ protected: false, unknown: true, reason: 'the owners of the instance directory and what is in it could not be read' });
+      if (!owned.stray.length) return result({ protected: true });
+      if (round === 3) return result({ protected: false, reason: 'what another account owns in the instance came back each time it was taken back: ' + owned.stray.slice(0, 3).map(item => item.path).join(', ') });
       changed = true;
       previously.push(...owned.stray.map(item => item.owner).filter(sid => sid !== '?'));
       for (const item of owned.stray) acl.run('icacls.exe', [item.path, '/setowner', '*' + me.sid, '/C', '/Q']);
@@ -273,7 +291,6 @@ export function protectInstance(root) {
       looked = inheriting();
       if (looked.failed) return looked.failed;
     }
-    return result({ protected: true });
   } catch (error) { return result({ protected: false, unknown: true, reason: 'its permissions could not be set: ' + error.message }); }
 }
 

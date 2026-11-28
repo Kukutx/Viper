@@ -192,10 +192,12 @@ test('an owner that is the computer\'s built-in Administrator, which icacls writ
   ensureInstanceDirectory(root);
   fs.writeFileSync(path.join(root, 'owner-token'), 'x'); fs.mkdirSync(path.join(root, 'clients')); fs.writeFileSync(path.join(root, 'clients', 'devmate-mcp.mjs'), '// launcher');
   const me = ownerAccount(), its = await import('../runtime/platform/instance-acl.mjs?as-the-built-in-administrator');
-  const real = its.acl.run;
+  const real = its.acl.run, asked = [];
   t.after(() => { its.acl.run = real; });
   its.acl.run = (file, args, input) => {
-    if (file === 'whoami.exe') return { ok: true, said: '"pc\\administrator","' + administrator + '"\r\n' };
+    // (An account of this computer: whoami names the computer as its domain.)
+    if (file === 'whoami.exe') return { ok: true, said: '"' + (process.env.COMPUTERNAME || os.hostname()).toLowerCase() + '\\administrator","' + administrator + '"\r\n' };
+    if (/RawSecurityDescriptor/.test(args.join(' '))) asked.push(args.join(' '));
     const result = real(file, args, input);
     if (file === 'icacls.exe' && args.includes('/save')) {
       const saved = args[args.indexOf('/save') + 1];
@@ -206,6 +208,8 @@ test('an owner that is the computer\'s built-in Administrator, which icacls writ
   assert.deepEqual(its.inspectInstance(root), { protected: true });
   assert.deepEqual(its.protectInstance(root), { protected: true, changed: false, previously: [] });
   assert.equal(its.protectFolder(path.join(root, 'clients')), true);
+  // Its own SID says what LA stands for: nothing was run to ask.
+  assert.deepEqual(asked, []);
 });
 
 test('what a file below the instance granted another account is said, also where the instance directory itself names only its owner and the system', { skip: !WINDOWS }, t => {
@@ -238,6 +242,27 @@ test('what another account owned is looked at again once it is taken back: a gra
   const fixed = protectInstance(root);
   assert.deepEqual([fixed.protected, fixed.previously.sort()], [true, ['S-1-5-32-545', stranger].sort()], JSON.stringify(fixed));
   assert.deepEqual(sids(dacl(file).entries), [ownerAccount().sid, 'S-1-5-18'].sort());
+});
+
+test('what another account makes in the instance while the instance is taken back from it is its own too, and taken back as well', { skip: !WINDOWS }, t => {
+  const root = path.join(temp(t), 'instance');
+  ensureInstanceDirectory(root);
+  fs.writeFileSync(path.join(root, 'owner-token'), 'x');
+  const stranger = 'S-1-5-21-1111111111-2222222222-3333333333-1015', late = path.join(root, 'late.json'), owners = new Map([[root, stranger]]), setowner = [];
+  saying(t, (program, args, input) => {
+    if (program === 'icacls.exe' && args.includes('/setowner')) {
+      setowner.push(args[0]);
+      // Just before the directory is its owner's again, its earlier owner makes a file in it, of its own.
+      if (args[0] === root && !fs.existsSync(late)) { fs.writeFileSync(late, '{}'); owners.set(late, stranger); }
+      owners.delete(args[0]);
+      return { ok: true, said: '' };
+    }
+    if (!program.endsWith('powershell.exe') || !/GetOwner/.test(args.join(' '))) return null;
+    const paths = input.trim().split('\n').map(line => Buffer.from(line, 'base64').toString('utf8'));
+    return { ok: true, said: paths.map(item => owners.get(item) || ownerAccount().sid).join('\r\n') + '\r\n' };
+  });
+  const fixed = protectInstance(root);
+  assert.deepEqual([fixed.protected, setowner], [true, [root, late]], JSON.stringify(fixed));
 });
 
 test('a failure while the permissions are looked at, the removal of icacls\' own file among them, is said and never thrown', { skip: !WINDOWS }, t => {
