@@ -23,7 +23,7 @@ export function environmentProxy(env = process.env) {
   return { source: 'environment', https: https || plain, http: plain || https, bypass: variable(env, 'NO_PROXY').split(',').map(item => item.trim()).filter(Boolean) };
 }
 
-function registryValues(text) {
+export function registryValues(text) {
   const values = {};
   for (const line of String(text).split(/\r?\n/)) {
     const match = /^\s+(\S+)\s+REG_(?:SZ|DWORD|EXPAND_SZ)\s+(.*)$/.exec(line);
@@ -32,7 +32,7 @@ function registryValues(text) {
   return values;
 }
 // Asked of the system's own program, and never in a way that holds this process up while it answers.
-function readInternetSettings() {
+export function readInternetSettings() {
   return new Promise((resolve, reject) => execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', INTERNET_SETTINGS],
     { encoding: 'utf8', windowsHide: true, timeout: 5000 }, (failure, stdout) => failure ? reject(failure) : resolve(stdout)));
 }

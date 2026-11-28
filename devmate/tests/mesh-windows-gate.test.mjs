@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fixture, local } from './mesh-fixture.mjs';
 import { PROBE_LEAD, probeAccount } from '../runtime/mesh/bridge.mjs';
 import { createMeshListener } from '../runtime/mesh/http.mjs';
-import { configuredProxy } from '../runtime/mesh/proxy-check.mjs';
+import { configuredProxy, onThisComputer, proxyAutoDetect } from '../runtime/mesh/proxy-check.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 
 // The gate of a Mesh target on Windows (gate version 2). A session of the Mesh configuration runs as the sandbox's own
@@ -124,18 +124,28 @@ test('each port of the runtime tells the Mesh what it did with a request that ca
   assert.deepEqual(told, [['n1', 'mesh', 'refused']]);
 });
 
-test('a proxy is taken as set where it is switched on: the environment, WinINet, a proxy script, WPAD, WinHTTP; one written down and off is not', async () => {
-  const off = async () => null, flags = (dcs, winhttp) => async (key, name) => { const value = Buffer.alloc(16); value[8] = name === 'DefaultConnectionSettings' ? dcs : winhttp; return value; };
-  assert.equal((await configuredProxy({ env: { HTTPS_PROXY: 'http://127.0.0.1:10810' }, platform: 'linux' })).kind, 'environment');
-  assert.equal(await configuredProxy({ env: {}, platform: 'linux' }), null);
-  assert.equal((await configuredProxy({ env: {}, platform: 'win32', wininet: async () => ({ source: 'system', https: 'http://127.0.0.1:10810' }), binary: flags(1, 1) })).kind, 'wininet');
-  assert.equal((await configuredProxy({ env: {}, platform: 'win32', wininet: async () => ({ source: 'system', script: true }), binary: flags(1, 1) })).kind, 'pac');
-  assert.equal((await configuredProxy({ env: {}, platform: 'win32', wininet: off, binary: flags(0x09, 1) })).kind, 'wpad');
-  assert.equal((await configuredProxy({ env: {}, platform: 'win32', wininet: off, binary: flags(1, 3) })).kind, 'winhttp');
-  // (ProxyServer written down with ProxyEnable 0 is what windowsSystemProxy reads as none.)
-  assert.equal(await configuredProxy({ env: {}, platform: 'win32', wininet: off, binary: flags(1, 1) }), null);
+test('a proxy counts where it is switched on and on this computer: the environment, WinINet, a proxy script it serves, WinHTTP; automatic detection alone does not', async () => {
+  const local = host => host === '127.0.0.1' || host === 'mypc';
+  const settings = values => async () => 'HKEY_CURRENT_USER\\...\r\n' + Object.entries(values).map(([name, value]) => '    ' + name + '    ' + (name === 'ProxyEnable' ? 'REG_DWORD' : 'REG_SZ') + '    ' + value).join('\r\n') + '\r\n';
+  const winhttp = list => async (key, name) => { if (name !== 'WinHttpSettings' || !list) return null; const value = Buffer.alloc(16 + list.length); value[8] = 3; value.writeUInt32LE(list.length, 12); value.write(list, 16, 'latin1'); return value; };
+  const ask = (values, { env = {}, list = null } = {}) => configuredProxy({ env, platform: 'win32', internet: settings(values), binary: winhttp(list), local });
+  assert.equal((await configuredProxy({ env: { HTTPS_PROXY: 'http://127.0.0.1:10810' }, platform: 'linux', local })).kind, 'environment');
+  assert.equal(await configuredProxy({ env: { HTTPS_PROXY: 'http://proxy.corp.example:8080' }, platform: 'linux', local }), null, 'a proxy elsewhere: the sandbox does not reach it');
+  assert.equal((await ask({ ProxyEnable: '0x1', ProxyServer: '127.0.0.1:10810' })).kind, 'wininet');
+  assert.equal((await ask({ ProxyEnable: '0x1', ProxyServer: 'http=mypc:3128;https=mypc:3128' })).kind, 'wininet');
+  assert.equal(await ask({ ProxyEnable: '0x1', ProxyServer: 'proxy.corp.example:8080' }), null);
+  // As on the owner's computer: written down, switched off.
+  assert.equal(await ask({ ProxyEnable: '0x0', ProxyServer: '127.0.0.1:10810' }), null);
+  assert.equal((await ask({ ProxyEnable: '0x0', AutoConfigURL: 'http://127.0.0.1:33210/pac/?t=1' })).kind, 'pac');
+  assert.equal(await ask({ ProxyEnable: '0x0', AutoConfigURL: 'http://wpad.corp.example/wpad.dat' }), null);
+  assert.equal((await ask({ ProxyEnable: '0x0' }, { list: '127.0.0.1:8888' })).kind, 'winhttp');
+  assert.equal(await ask({ ProxyEnable: '0x0' }, { list: 'proxy.corp.example:8080' }), null);
+  // Automatic detection: no fault, said by the doctor.
+  const detect = async (key, name) => { const value = Buffer.alloc(16); value[8] = name === 'DefaultConnectionSettings' ? 0x09 : 0x01; return value; };
+  assert.equal(await configuredProxy({ env: {}, platform: 'win32', internet: settings({ ProxyEnable: '0x0' }), binary: detect, local }), null);
+  assert.equal(await proxyAutoDetect({ binary: detect }), true);
+  assert.equal(onThisComputer('127.5.0.1'), true); assert.equal(onThisComputer('::1'), true); assert.equal(onThisComputer('proxy.corp.example'), false);
 });
-
 test('where the Mesh is set up, the doctor says that a proxy that is set keeps its target off, and how to switch it off', { skip: process.platform !== 'win32' && 'the doctor reads this on Windows' }, async t => {
   const f = await fixture(t, { target: false });
   const before = process.env.HTTPS_PROXY;

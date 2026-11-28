@@ -10,7 +10,7 @@ import { TUNNEL_HELP } from '../openai-tunnel.mjs';
 import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
 import { inspectInstance, writableByOthers } from '../platform/instance-acl.mjs';
-import { configuredProxy } from '../mesh/proxy-check.mjs';
+import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
 
 /**
  * One list of everything that decides whether this installation works, each
@@ -74,8 +74,9 @@ export async function doctor(service) {
     if (fs.existsSync(path.join(root, 'mesh.sqlite'))) {
       let proxy = null;
       try { proxy = await configuredProxy({ env: process.env }); } catch { /* not known */ }
-      if (proxy) check('mesh.proxy', 'warn', 'A proxy is set on this computer: ' + proxy.detail + '. A program on this computer that forwards requests does it as your account, so the Mesh target is not enabled while one is set.',
-        'Switch it off (Windows Settings, Network and internet, Proxy: both automatic detection and the manual proxy; netsh winhttp reset proxy for WinHTTP; or take HTTPS_PROXY out of DevMate\'s environment), then register the target again: devmate mesh target add.');
+      if (proxy) check('mesh.proxy', 'warn', 'A proxy on this computer is set to be used: ' + proxy.detail + '. It forwards what a sandbox sends it as your account, so the Mesh target is not enabled while it is.',
+        'Switch it off (Windows Settings, Network and internet, Proxy: the manual proxy and the setup script; netsh winhttp reset proxy for WinHTTP; or take HTTPS_PROXY out of DevMate\'s environment), then register the target again: devmate mesh target add.');
+      else if (await proxyAutoDetect().catch(() => false)) check('mesh.proxy', 'info', 'Automatic proxy detection (WPAD) is on. It does not keep the Mesh target off: a proxy it finds is not on this computer, and the sandbox reaches nothing beyond this computer.');
     }
   }
   const projects = service.store.count('project');
