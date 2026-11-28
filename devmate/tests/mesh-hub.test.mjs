@@ -150,13 +150,17 @@ test('an unknown outcome holds its place until the process was seen to stop, fre
   assert.deepEqual(hub.inbox(muse.id, {}).items.map(item => item.event), ['unknown', 'resolved']);
 });
 
-test('the owner settling an unknown task frees the place it held; retry sends it again as a new attempt', t => {
+test('settling an unknown task says what came of it, not that its agent stopped; retry sends it again as a new attempt', t => {
   const { hub, muse, create, approved } = fixture(t);
   const attempt = approved(create(muse));
   hub.grant(attempt.id, { delegation: 'ask' });
   hub.finish(attempt.id, { outcome: 'unknown' });
   const task = hub.resolve(attempt.taskId, 'retry');
-  assert.deepEqual([task.state, hub.store.slotsInUse()], ['submitted', 0]);
+  assert.deepEqual([task.state, hub.store.slotsInUse()], ['submitted', 1]);
+  // The owner says that the agent no longer runs: the place is free, once.
+  hub.ownerStopped(attempt.taskId);
+  assert.equal(hub.store.slotsInUse(), 0);
+  failsWith(() => hub.ownerStopped(attempt.taskId), 'nothing_held');
   assert.deepEqual(hub.claimable().map(item => item.id), [attempt.taskId]);
   assert.notEqual(hub.claim(attempt.taskId).id, attempt.id);
 });

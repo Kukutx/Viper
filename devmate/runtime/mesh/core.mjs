@@ -390,18 +390,29 @@ export class MeshHub {
     });
   }
   // The task whose outcome nobody knows, settled by the owner: done (with what they say of it), failed, or sent
-  // again as a new attempt that is asked about anew. Saying so frees the place it held in the budget.
+  // again as a new attempt that is asked about anew. That says what came of the task, not that its agent stopped: the
+  // place an attempt of it holds is freed by evidence that it stopped, or by the owner saying so (stopped).
   // noteWithheld: the note did not pass the check of what leaves this computer, and is the owner's alone.
   resolve(taskId, outcome, note, { noteWithheld = false } = {}) {
     return this.change('owner', 'resolve', taskId, at => {
       const task = this.store.task(taskId);
       if (!task) throw fault('not_found', 'No task has the id ' + taskId + '.');
       if (task.state !== 'unknown') throw fault('not_unknown', 'Only a task whose outcome is unknown is resolved; this one is ' + task.state + '.');
-      for (const attempt of this.store.attemptsOfTask(taskId)) if (attempt.outcome === 'unknown') this.releaseSlot(attempt);
       const patch = outcome === 'retry' ? { state: 'submitted', reason: null, result: null, cancelAt: null, cancelReason: null }
         : { state: outcome, reason: outcome === 'failed' ? 'owner' : null, note: note || null, noteWithheld: !!note && noteWithheld };
       this.store.updateTask(taskId, { ...patch, currentAttempt: null, updatedAt: at, ...(outcome === 'retry' ? { deadline: Math.max(task.deadline, at + LIMITS.defaultDeadlineMs) } : {}) });
       this.notify(task, 'resolved', at);
+      return this.ownerTask(taskId);
+    });
+  }
+  // The owner says that no agent of this task runs any more (they looked, at their computer): the places its ended
+  // attempts still hold are freed. An attempt that has not ended is stopped by canceling the task instead.
+  ownerStopped(taskId) {
+    return this.change('owner', 'stopped', taskId, () => {
+      if (!this.store.task(taskId)) throw fault('not_found', 'No task has the id ' + taskId + '.');
+      const held = this.store.attemptsOfTask(taskId).filter(attempt => attempt.phase === 'ended' && attempt.slotHeld && !attempt.slotReleased);
+      if (!held.length) throw fault('nothing_held', 'No attempt of this task holds a place in the budget.');
+      for (const attempt of held) this.confirmed(attempt);
       return this.ownerTask(taskId);
     });
   }

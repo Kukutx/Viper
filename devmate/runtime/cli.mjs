@@ -102,6 +102,7 @@ you allow it at this computer
   devmate mesh pause [<target>] | resume [<target>]
   devmate mesh resolve <task> completed | failed | retry [--note <text>]
                                     settle a task whose outcome is unknown
+  devmate mesh stopped <task>       you checked that its agent no longer runs: frees the place it holds
   devmate mesh tasks [--state <state>] | log [--lines <n>]
 
 Everything the runtime can do
@@ -701,9 +702,10 @@ export async function main(argv = process.argv.slice(2), {
         print(await call('mesh.resolve', { taskId: action, outcome: rest[0], ...(options.note ? { note: options.note } : {}) }));
         return 0;
       }
+      if (area === 'stopped') { print(await call('mesh.stopped', { taskId: one('task', action) })); return 0; }
       if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
       if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
-      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | tasks | log');
+      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

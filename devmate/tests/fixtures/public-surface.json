@@ -595,6 +595,7 @@
     "mesh.resolve",
     "mesh.resume",
     "mesh.status",
+    "mesh.stopped",
     "mesh.target.add",
     "mesh.tasks",
     "message.list",

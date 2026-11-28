@@ -272,6 +272,8 @@ test('a restart takes back what never started, asks again what waited, and never
   await box.restart();
   assert.deepEqual([box.hub.task(half.id).state, box.hub.store.slotsInUse()], ['unknown', 1]);
   await box.service.call('mesh.resolve', { taskId: half.id, outcome: 'failed' }, local);
+  assert.equal(box.hub.store.slotsInUse(), 1, 'settled, and the place is held until the owner says the agent stopped');
+  await box.service.call('mesh.stopped', { taskId: half.id }, local);
   assert.equal(box.hub.store.slotsInUse(), 0);
   // Mapped, its task still queued when the runtime stopped: it never ran, it is taken back, and the next attempt is a new one.
   let release;
@@ -297,6 +299,7 @@ test('a restart takes back what never started, asks again what waited, and never
   assert.equal(turns().length, 3, 'nothing was started a second time');
   // A delivery the record names and that is not there: unknown as well.
   await box.service.call('mesh.resolve', { taskId: running.id, outcome: 'failed' }, local);
+  await box.service.call('mesh.stopped', { taskId: running.id }, local);
   box.mesh.bridge.stopIntake();
   const missing = send(), missingAttempt = box.hub.claim(missing.id);
   box.hub.decide(missingAttempt.id, 'approved', 'owner');

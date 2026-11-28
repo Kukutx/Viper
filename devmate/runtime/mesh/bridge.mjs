@@ -258,19 +258,30 @@ export class MeshBridge {
       const result = outcome === 'revoked' ? null : await this.result(record, delivery, { count: this.intake });
       this.hub.finish(attempt.id, { outcome, reason, result });
       // Each attempt has a session of its own, which ends with it. Its process seen to end is what frees a place
-      // held by an outcome nobody knows.
-      if (await this.stopAgent(record.agentId)) this.hub.confirmStopped(attempt.id);
+      // held by an outcome nobody knows: written here first, so that a restart before the Hub has it still knows.
+      if (await this.stopAgent(record.agentId)) { this.record(attempt.id, { stopConfirmedAt: new Date(this.clock()).toISOString() }); this.hub.confirmStopped(attempt.id); }
     })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
     this.finishing.set(attempt.id, work);
   }
-  // Of an attempt that ended unknown: its turn ended later after all, in this runtime. That is kept in the audit, and
-  // its process seen to stop frees its place.
+  // Of an attempt that ended unknown and holds its place: evidence that it stopped, found later, in this runtime or
+  // after a restart. Its delivery came to an end of its own (the turn was over), or this computer wrote down that
+  // its process was seen to end: that is kept in the audit and frees the place, once. A delivery whose outcome is
+  // unknown is no such evidence unless the process of this runtime is seen to end now.
   lateEvidence(attempt) {
     if (this.finishing.has(attempt.id)) return;
-    const record = this.local(attempt.id), delivery = this.find('delivery', record?.deliveryId);
-    if (!record?.agentId || !delivery || !SETTLED.has(delivery.status) || !this.launched.has(record.agentId)) return;
+    const { record, delivery } = this.evidence(attempt.id);
+    const late = delivery ? this.outcome(this.hub.task(attempt.taskId), delivery) : { outcome: 'unknown' };
+    if (record?.stopConfirmedAt || (delivery && ['delivered', 'failed', 'cancelled'].includes(delivery.status))) {
+      this.hub.finish(attempt.id, { ...late, stopConfirmed: true });
+      // (A session of this runtime that is still there ends with it.)
+      if (this.launched.has(record?.agentId)) this.stopAgent(record.agentId).catch(() => {});
+      return;
+    }
+    if (delivery?.status !== 'unknown' || !this.launched.has(record?.agentId)) return;
     const work = (async () => {
-      if (await this.stopAgent(record.agentId)) this.hub.finish(attempt.id, { ...this.outcome(this.hub.task(attempt.taskId), delivery), stopConfirmed: true });
+      if (!(await this.stopAgent(record.agentId))) return;
+      this.record(attempt.id, { stopConfirmedAt: new Date(this.clock()).toISOString() });
+      this.hub.finish(attempt.id, { ...late, stopConfirmed: true });
     })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
     this.finishing.set(attempt.id, work);
   }
@@ -327,6 +338,8 @@ export class MeshBridge {
       if (['delivered', 'failed', 'cancelled'].includes(delivery.status)) { this.conclude(attempt, evidence.record, delivery, { restarted: true }); continue; }
       this.hub.finish(attempt.id, { outcome: 'unknown', reason: delivery.error?.code || 'runtime_interrupted' });
     }
+    // Attempts that ended unknown before and still hold their place: what this computer kept may show they stopped.
+    for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
   }
 
   // The target's gate, run once when the owner registers it: Codex signed in with its subscription in the fixed
@@ -430,6 +443,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       bridge.kick();
       return done;
     },
+    stopped: async taskId => { const done = (await opened()).ownerStopped(taskId); bridge.kick(); return done; },
     tasks: input => hub ? hub.allTasks(input) : { items: [] },
     log: input => hub ? hub.audit(input) : { items: [] },
     // First: nothing more is taken up, and the port is closed. The runtime then stops its agents, whose ends the

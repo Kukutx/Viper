@@ -31,8 +31,11 @@ export function defineMeshOperations(service, add) {
     paused ? 'Pause the Mesh, or one target: nothing more is taken up or started; what has started runs on, and cancel requests and deadlines are still handled.' : 'Take the pause back.',
     args => mesh().pause(args.target, paused), local);
   add('mesh.resolve', { taskId, outcome: z.enum(['completed', 'failed', 'retry']), note: z.string().max(2000).optional() }, false,
-    'Settle a task whose outcome is unknown: completed (with a note of what you found), failed, or retry (it is sent again as a new attempt, which you are asked about anew). Its place in the budget is freed.',
+    'Settle a task whose outcome is unknown: completed (with a note of what you found, which the connector is given where it passes the check of what leaves this computer), failed, or retry (it is sent again as a new attempt, which you are asked about anew). This does not free the place its attempt holds in the budget: mesh.stopped does, or evidence that the agent stopped.',
     args => mesh().resolve(args.taskId, args.outcome, args.note), local);
+  add('mesh.stopped', { taskId }, false,
+    'Say that no agent of this task runs any more (you looked at this computer): the places in the budget that its ended attempts still hold are freed.',
+    args => mesh().stopped(args.taskId), local);
   add('mesh.tasks', { state: z.enum(TASK_STATES).optional(), after: id.optional(), limit }, true, 'List the Mesh tasks of every connector, in the order they were sent, with their attempts.',
     args => mesh().tasks(args), local);
   add('mesh.log', { after: z.number().int().min(0).optional(), limit }, true, 'Read the Mesh audit: one line for every call that changed something (who, what, which object, whether it went through). Without after, the newest lines.',

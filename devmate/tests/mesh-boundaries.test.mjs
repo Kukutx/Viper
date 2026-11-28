@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LIMITS } from '../runtime/mesh/core.mjs';
 import { answer, cancelOf, connected, deaf, deferred, fixture, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
 // The Mesh at the boundaries where one write has happened and the next has not: what it does there, said in turns sent
@@ -108,6 +109,46 @@ test('an attempt the Hub knows as started is not asked again where this computer
   await box.restart({ lost: true });
   await settled(done.id, 'completed');
   assert.deepEqual([turns().length, notified(done.id), box.hub.store.slotsInUse()], [2, ['completed'], 1], 'the place of the first, unknown, stays held');
+});
+
+test('an unknown outcome whose turn ended before a restart counts as stopped after it, and frees its place once', async t => {
+  const { box, factory, instances, clock, send, question, settled, turns, notified } = await fixture(t);
+  factory.open = true; factory.ignoreCancel = true;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => turns().length === 1, 'the turn');
+  cancelOf(box)(task.id, 'c');
+  await until(() => box.mesh.bridge.interrupted.has(asked.meshAttemptId), 'the stop to be sent');
+  clock.now += LIMITS.cancelConfirmMs + 1000;
+  box.mesh.bridge.tick();
+  await settled(task.id, 'unknown');
+  assert.equal(box.hub.store.slotsInUse(), 1);
+  // It ends after all, and the runtime goes before the bridge could say so.
+  deaf(box);
+  instances.at(-1).turn.resolve({ status: 'interrupted', text: '' });
+  await until(() => box.service.store.list('delivery', {}).some(item => item.meshAttemptId === asked.meshAttemptId && item.status === 'cancelled'), 'the turn to end');
+  await box.restart({ lost: true });
+  await until(() => box.hub.store.slotsInUse() === 0, 'the place to be freed');
+  assert.deepEqual([box.hub.task(task.id).state, box.hub.attempt(asked.meshAttemptId).stopConfirmed, notified(task.id), turns().length], ['unknown', true, ['unknown'], 1]);
+});
+
+test('settling an unknown task does not free a place that may still be in use: the owner says that apart', async t => {
+  const { box, factory, send, question, settled, turns } = await fixture(t);
+  factory.open = true;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => turns().length === 1, 'the turn');
+  await box.restart({ lost: true });
+  assert.deepEqual([box.hub.task(task.id).state, box.hub.store.slotsInUse()], ['unknown', 1]);
+  await box.service.call('mesh.resolve', { taskId: task.id, outcome: 'retry' }, local);
+  factory.open = false;
+  const again = await question(task.id);
+  await answer(box.service, again.id, 'allow_once');
+  await pause(150);
+  assert.deepEqual([turns().length, box.hub.store.slotsInUse(), box.hub.attempt(again.meshAttemptId).phase], [1, 1, 'approved'], 'no second turn while the first may still run');
+  await box.service.call('mesh.stopped', { taskId: task.id }, local);
+  await settled(task.id, 'completed');
+  assert.deepEqual([turns().length, box.hub.store.slotsInUse()], [2, 0]);
 });
 
 test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
