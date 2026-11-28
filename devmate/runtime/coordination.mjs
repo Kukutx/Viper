@@ -1029,20 +1029,27 @@ export class AgentCoordinator {
   meshAsk({ attemptId, projectId, summary, details }, { decide, answered }) {
     const item = this.store.create('approval', { projectId, workflowId: null, agentId: null, jobId: null, kind: 'mesh', meshAttemptId: attemptId, status: 'pending',
       summary, options: MESH_OPTIONS, details });
+    // (The question stays this runtime's until it is written as expired.)
     const abort = () => {
-      if (!this.decisions.delete(item.id)) return;
-      try { if (this.find('approval', item.id)?.status === 'pending') this.store.update('approval', item.id, { status: 'expired' }); } catch (error) { this.store.recordNotificationFailure(error); }
+      if (!this.decisions.has(item.id)) return;
+      if (this.find('approval', item.id)?.status === 'pending') this.store.update('approval', item.id, { status: 'expired' });
+      this.decisions.delete(item.id);
     };
     this.decisions.set(item.id, { kind: 'approval', mesh: true, meshAttemptId: attemptId, ready: optionId => decide(optionId), resolve: () => answered(), abort, nativeRequest: { options: MESH_OPTIONS } });
     return item.id;
   }
-  // The question of an attempt is over without the owner answering it here (the task was canceled, or they answered
-  // with devmate mesh): expired, or resolved as what they said.
+  // The question of an attempt is over, as the Hub has it (the owner answered here or with devmate mesh, the task was
+  // canceled): resolved as what was decided, or expired. Says whether that is written here; the bridge asks again, by
+  // the attempt, until it is.
   meshSettle(approvalId, optionId) {
     const pending = this.decisions.get(approvalId);
-    if (!pending?.mesh) return;
-    if (optionId) { try { return this.resolve('approval', { id: approvalId, optionId }); } catch (error) { if (error.code !== 'request_expired') throw error; } }
+    if (!pending?.mesh) return true;
+    if (optionId) {
+      try { this.resolve('approval', { id: approvalId, optionId }); return !this.decisions.has(approvalId); }
+      catch (error) { if (error.code !== 'request_expired') throw error; }
+    }
     pending.abort();
+    return true;
   }
 
   // Said with the question of a task that waits although the owner chose not to be asked: what it waits for instead
@@ -1143,11 +1150,22 @@ export class AgentCoordinator {
     }
     // (What the owner is asked about a task that has not begun says nothing of what the agent is doing.)
     const nextStatus = pending.consent ? null : this.decisionStatusAfter(pending.agentId, id);
-    const resolved = this.store.transaction(() => {
-      const updated = this.store.update(kind, id, { status: 'resolved', ...(kind === 'approval' ? { answer } : {}), ...(automatic ? { automatic: true } : {}) }, expectedRevision);
-      if (nextStatus) this.store.update('agent', pending.agentId, { status: nextStatus });
-      return updated;
-    });
+    const shown = { status: 'resolved', ...(kind === 'approval' ? { answer } : {}), ...(automatic ? { automatic: true } : {}) };
+    let resolved;
+    try {
+      resolved = this.store.transaction(() => {
+        const updated = this.store.update(kind, id, shown, expectedRevision);
+        if (nextStatus) this.store.update('agent', pending.agentId, { status: nextStatus });
+        return updated;
+      });
+    } catch (error) {
+      // The answer about a Mesh task is the Hub's, which has it now (and has told the bridge): it stands, and is what
+      // the caller is told. What is shown of it here is written again by the bridge, by the attempt (meshSettle), at
+      // each of its looks until that is done.
+      if (!pending.mesh) throw error;
+      this.store.recordNotificationFailure(error);
+      return { ...item, ...shown };
+    }
     this.decisions.delete(id);
     this.unpause(pending.agentId);
     pending.signal?.removeEventListener('abort', pending.abort);

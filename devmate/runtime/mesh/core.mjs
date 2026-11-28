@@ -125,11 +125,12 @@ export class MeshHub {
   // One change, its audit line and what it tells the bridge, committed together. A refusal is audited too.
   change(actor, operation, object, work) {
     const at = this.clock();
-    let result;
+    let result, unchanged = false;
     try {
       result = this.store.transaction(() => {
         const value = work(at);
-        if (!(value && typeof value === 'object' && UNCHANGED.has(value))) this.store.audit({ at, actor, operation, object: typeof object === 'function' ? object(value) : object, ok: true });
+        unchanged = !!value && typeof value === 'object' && UNCHANGED.has(value);
+        if (!unchanged) this.store.audit({ at, actor, operation, object: typeof object === 'function' ? object(value) : object, ok: true });
         return value;
       });
     }
@@ -137,7 +138,8 @@ export class MeshHub {
       if (error instanceof DomainError) { try { this.store.audit({ at, actor, operation, object: typeof object === 'function' ? null : object, ok: false, code: error.code }); } catch { /* the refusal is what matters */ } }
       throw error;
     }
-    try { this.onChange(); } catch { /* the bridge looks again on its own */ }
+    // (What changed nothing gives the bridge nothing to do.)
+    if (!unchanged) { try { this.onChange(); } catch { /* the bridge looks again on its own */ } }
     return result;
   }
   notify(task, event, at, extra = {}) {

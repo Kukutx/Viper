@@ -335,3 +335,33 @@ test('the end of a turn is not the end of its process: the place is freed when t
   await box.service.call('mesh.stopped', { taskId: second.id }, local);
   assert.equal(box.hub.store.slotsInUse(), 0);
 });
+
+test('the owner\'s answer stands as the Hub has it where it cannot be written here; it is written here at a later look', async t => {
+  const { box, send, question, settled, turns } = await fixture(t);
+  const update = box.service.store.update.bind(box.service.store), broken = Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' });
+  let failing = 0;
+  box.service.store.update = (kind, id, patch, ...rest) => { if (kind === 'approval' && failing > 0) { failing--; throw broken; } return update(kind, id, patch, ...rest); };
+  const shown = id => box.service.store.get('approval', id).status;
+  // In the workbench: the answer is the Hub's, and the caller is told so; this computer shows it at the next look.
+  const task = send(), asked = await question(task.id);
+  failing = 1;
+  const resolved = await answer(box.service, asked.id, 'allow_once');
+  assert.deepEqual([resolved.status, resolved.answer, box.hub.attempt(asked.meshAttemptId).decision], ['resolved', { optionId: 'allow_once' }, 'approved']);
+  await settled(task.id, 'completed');
+  await until(() => shown(asked.id) === 'resolved', 'the answer to be shown here');
+  // With devmate mesh, and the write fails at the looks that follow: the question stays the bridge's until it is written.
+  const second = send(), other = await question(second.id);
+  failing = 3;
+  await box.service.call('mesh.approve', { taskId: second.id }, local);
+  await settled(second.id, 'completed');
+  for (let look = 0; look < 4 && shown(other.id) !== 'resolved'; look++) box.mesh.bridge.tick();
+  assert.deepEqual([failing, box.service.store.get('approval', other.id).answer, turns().length], [0, { optionId: 'allow_once' }, 2]);
+  // A question whose task was canceled meanwhile: written as expired at a later look, where the first write fails.
+  const third = send(), gone = await question(third.id);
+  failing = 1;
+  cancelOf(box)(third.id, 'c3');
+  await settled(third.id, 'canceled');
+  box.mesh.bridge.tick();
+  await until(() => shown(gone.id) === 'expired', 'the question to be written as expired');
+  assert.deepEqual([failing, box.mesh.bridge.questions.has(gone.meshAttemptId), turns().length], [0, false, 2]);
+});

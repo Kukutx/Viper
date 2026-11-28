@@ -128,11 +128,12 @@ export class MeshBridge {
     // Receipts and acknowledged notifications past their keeping time, now and then.
     if (!(now - this.prunedAt < 6 * 3600000)) { this.prunedAt = now; this.hub.prune(); }
     for (const task of this.hub.overdue()) this.hub.expire(task.id);
+    // (A question whose showing here could not be written is tried again at the next look.)
     for (const [attemptId, approvalId] of [...this.questions]) {
       const attempt = this.hub.attempt(attemptId);
       if (attempt?.phase === 'claimed') continue;
-      this.questions.delete(attemptId);
-      this.service.agents.meshSettle(approvalId, attempt?.decision === 'approved' ? 'allow_once' : attempt?.decision === 'rejected' ? 'deny' : null);
+      try { if (this.service.agents.meshSettle(approvalId, attempt?.decision === 'approved' ? 'allow_once' : attempt?.decision === 'rejected' ? 'deny' : null)) this.questions.delete(attemptId); }
+      catch (error) { this.log('Mesh: the question of ' + attemptId + ' is not written as settled yet: ' + error.message); }
     }
     for (const attempt of this.hub.liveAttempts()) this.step(attempt, now);
     for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
