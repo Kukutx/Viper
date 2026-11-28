@@ -143,13 +143,15 @@ export async function doctor(service) {
       // The check is made from this computer, through the public address. Where it gets no answer at all, that is
       // what is known: a client in the cloud comes another way and may still get through.
       const passOn = 'pass the public host name on (nginx: proxy_set_header Host $host; Apache: ProxyPreserveHost On)';
+      // (An address without sign-in ends in its key: what is forwarded is everything below /mcp/.)
+      const forwardsPath = new URL(url).pathname !== '/mcp' && !connection.relay ? ', the whole path (/mcp/ and the key after it),' : '';
       check('connection.public', verification.verified ? 'ok' : verification.reachable || verification.pending ? 'warn' : 'fail',
         shown + (verification.verified ? ' reaches this runtime' : ' — ' + verification.reason + (verification.reachable || verification.pending ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
         verification.verified ? null : connection.kind === 'cloudflare' ? 'In the Cloudflare dashboard, route the hostname to ' + (status.routeService || 'the ingress port') + '.'
           : connection.kind === 'cloudflare-quick' ? 'A quick tunnel comes and goes. For a new one, and with it a new address (devmate mcp-url): devmate connect quick --new-address, then devmate restart.'
           : connection.relay ? 'devmate restart opens the forward to the relay again.' + lastSaid
-          : connection.kind === 'ssh' ? 'The web server on ' + connection.host + ' has to send this address on to 127.0.0.1:' + (connection.remotePort ?? 18443) + ' there and ' + passOn + '.' + lastSaid
-          : 'Your proxy has to send this address on to the ingress port of this computer (ingressPort in devmate status) and ' + passOn + '.');
+          : connection.kind === 'ssh' ? 'The web server on ' + connection.host + ' has to send this address on to 127.0.0.1:' + (connection.remotePort ?? 18443) + ' there' + forwardsPath + ' and ' + passOn + '.' + lastSaid
+          : 'Your proxy has to send this address on to the ingress port of this computer (ingressPort in devmate status)' + forwardsPath + ' and ' + passOn + '.');
     } else if (connection.kind === 'cloudflare-quick') check('connection.public', 'warn', 'The quick tunnel has not been given an address yet.', 'Give it a few seconds and run the doctor again: what cloudflared said last is in the connection.process line above.');
     else tunnelProof('connection.public', status, connection.tunnelId);
     if (connection.kind === 'cloudflare-quick') check('connection.address', 'info', 'This is a quick tunnel, which Cloudflare offers for trying things out: no uptime guarantee, at most 200 requests at once, no event streams (DevMate answers through it in plain JSON, without progress messages). ' +
@@ -168,17 +170,20 @@ export async function doctor(service) {
       fault ? 'Fix the cause, then restart DevMate (devmate restart, or "Restart" in the editor).' : null);
     tunnelProof('tunnel.public', tunnel, beside.tunnelId);
   }
-  // What the runtime's own tunnel client hands over is served as the owner without sign-in, in either auth mode.
-  const tunnelled = [status, tunnel].find(state => state?.kind === 'openai-tunnel' && state.client === 'built-in');
+  // What OpenAI's tunnel hands over is served as the owner without sign-in, in either auth mode: by the runtime's own
+  // client of it, and by OpenAI's tunnel-client program on the path only it was given.
+  const tunnelled = [status, tunnel].find(state => state?.kind === 'openai-tunnel');
   // A quick tunnel cannot ask for sign-in. Its address ends in a key, and that key is what keeps strangers out: the
   // host name alone, which anyone watching DNS can see, opens nothing. The key stays until the owner makes a new one.
   if (url && connection.kind === 'cloudflare-quick') check('security', 'warn', 'The quick tunnel has no sign-in: its address ends in a random key that stays until you make a new one, and whoever has the whole address can read and change your projects and run commands.',
     'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else. If it got out: devmate connect quick --new-address, then devmate restart. For sign-in use a tunnel whose address stays: an OpenAI tunnel, or a Cloudflare tunnel on a domain of yours.');
   // A relay forwards one path and no sign-in pages. It is kept private by the key and by the addresses it answers.
-  else if (url && new URL(url).pathname !== '/mcp') check('security', 'warn', 'The relay has no sign-in and cannot have one: it forwards only the path its address ends in. That path ends in a key, and unless the relay was set up with --any-address it answers only the addresses ChatGPT and Claude connect from and this computer. Whoever has the whole address and comes from such an address can read and change your projects and run commands.',
+  else if (url && connection.relay) check('security', 'warn', 'The relay has no sign-in and cannot have one: it forwards only the path its address ends in. That path ends in a key, and unless the relay was set up with --any-address it answers only the addresses ChatGPT and Claude connect from and this computer. Whoever has the whole address and comes from such an address can read and change your projects and run commands.',
     'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else.');
-  else if (url && service.config.auth.mode === 'none') check('security', 'warn', 'The public URL has no sign-in: anyone who learns it can read and change your projects and run commands.',
-    'Require sign-in (auth mode oauth, issuer ' + new URL(url).origin + '): add --auth oauth to devmate connect, or use "Configure Connection" in the editor. Each client then signs in once with a code from devmate login-code.');
+  // Any other address without sign-in ends in the key of route.key: whoever has the whole address is you here.
+  else if (url && service.config.auth.mode === 'none') check('security', 'warn', 'The public address has no sign-in: it ends in a random key that stays until you make a new one, and whoever has the whole address can read and change your projects and run commands.',
+    'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else. If it got out: devmate connect ' + ({ 'external-https': 'https' }[connection.kind] || connection.kind) + ' --new-address, then devmate restart. ' +
+    'Or require sign-in (auth mode oauth, issuer ' + new URL(url).origin + '): add --auth oauth to devmate connect, or use "Configure Connection" in the editor. Each client then signs in once with a code from devmate login-code.');
   else check('security', 'ok', service.config.auth.mode === 'oauth' && (url || !tunnelled) ? 'OAuth sign-in is required on the public route.' : 'No public URL is exposed.');
   // Said on its own, so that "sign-in is required" is not read as holding for the tunnel's way too.
   if (tunnelled) check('security.tunnel', 'info', 'What comes through OpenAI\'s tunnel ' + tunnelled.tunnelId + ' is taken as yours without sign-in' + (url && service.config.auth.mode === 'oauth' ? ': the sign-in is asked at the address only' : '') +

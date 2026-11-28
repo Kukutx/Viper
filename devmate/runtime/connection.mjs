@@ -11,6 +11,7 @@ import { createOpenAiTunnel } from './openai-tunnel.mjs';
 import { ownedProcess } from './platform/owned-process.mjs';
 import { startable } from './platform/tools.mjs';
 import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
+import { keyless } from './public-address.mjs';
 
 const { childExited, terminateProcessTree } = processTree;
 const executeFile = promisify(execFile);
@@ -112,9 +113,11 @@ export function createConnection({
     return {
       kind: settings.kind, phase,
       ...(settings.kind === 'openai-tunnel' ? { tunnelId: settings.tunnelId, client: 'tunnel-client', maxConcurrentRequests: settings.maxConcurrentRequests } : {}),
-      ...(settings.kind === 'external-https' ? { url: settings.url } : { localMcpUrl: localUrl }),
+      // (The local address OpenAI's tunnel-client is given ends in the key that makes what it hands over the tunnel's: it
+      // is shown without it, and so is what the program says.)
+      ...(settings.kind === 'external-https' ? { url: settings.url } : { localMcpUrl: keyless(localUrl) }),
       ...(child?.pid ? { pid: child.pid } : {}),
-      ...(exitCode !== null ? { exitCode } : {}), ...(diagnostic ? { diagnostic } : {}),
+      ...(exitCode !== null ? { exitCode } : {}), ...(diagnostic ? { diagnostic: keyless(diagnostic) } : {}),
       remoteMcpVerified: false, ...recovery.status()
     };
   }
@@ -155,10 +158,11 @@ export function createConnection({
       ensureInstanceDirectory(path.dirname(healthFile));
       fs.rmSync(healthFile, { force: true });
       await owned?.reap();
+      // The local address is given in the environment (MCP_SERVER_URL), not on the command line: its path ends in the key,
+      // and another account of the computer may see a process's command line where it cannot see its environment.
       const args = [
         'run',
         '--control-plane.tunnel-id', settings.tunnelId,
-        '--mcp.server-url', localUrl,
         '--mcp.max-concurrent-requests', String(settings.maxConcurrentRequests),
         '--health.listen-addr', '127.0.0.1:0',
         '--health.url-file', healthFile,
@@ -172,7 +176,7 @@ export function createConnection({
         .filter(([name]) => inherited.has(name.toLowerCase())));
       child = spawnImpl(settings.executable, args, {
         cwd: path.dirname(healthFile), shell: false, windowsHide: true,
-        env: { ...environment, CONTROL_PLANE_API_KEY: runtimeKey },
+        env: { ...environment, CONTROL_PLANE_API_KEY: runtimeKey, MCP_SERVER_URL: localUrl },
         stdio: ['ignore', 'ignore', 'pipe']
       });
       const proc = child;

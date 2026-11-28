@@ -12,6 +12,7 @@ import { createConnection, normalizeConnectionConfig } from '../runtime/connecti
 import { normalizeConfig } from '../runtime/config.mjs';
 import { forgetQuickTunnelKey, quickTunnelKey } from '../runtime/cloudflare-connection.mjs';
 import { issueCredential } from '../runtime/platform/client-credentials.mjs';
+import { routeKey } from '../runtime/public-address.mjs';
 
 const fakeConnection = kind => () => ({ async start() {}, async stop() {}, status() { return { kind, phase: 'fixture', remoteMcpVerified: false }; } });
 function request(port, pathname, { method = 'GET', headers = {}, body } = {}) {
@@ -29,13 +30,13 @@ async function fixture(t, config, kind = config.connection.kind) {
   fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify(config));
   const runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: fakeConnection(kind) });
   t.after(async () => { await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true }); });
-  return { runtime, token: fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8') };
+  return { runtime, instanceRoot, token: fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8') };
 }
 const publicHost = 'devmate.example.com';
 const external = { connection: { kind: 'external-https', url: 'https://' + publicHost + '/mcp' } };
 
 test('the public ingress port serves only MCP and never the owner control interface', async t => {
-  const { runtime, token } = await fixture(t, external);
+  const { runtime, instanceRoot, token } = await fixture(t, external);
   assert.ok(runtime.ingressPort && runtime.ingressPort !== runtime.port);
   const viaProxy = { host: publicHost };
   for (const [pathname, options] of [['/', {}], ['/workbench', {}], ['/health', {}], ['/api/snapshot', { headers: { authorization: 'Bearer ' + token } }],
@@ -53,8 +54,17 @@ test('the public ingress port serves only MCP and never the owner control interf
   assert.equal(foreign.status, 421);
   assert.equal(foreign.json.error.message, 'This request names the host attacker.example, which is not the public address of this DevMate (devmate mcp-url shows it). A proxy in front of DevMate has to pass the public host name on: nginx "proxy_set_header Host $host;", Apache "ProxyPreserveHost On".');
   assert.equal(foreign.text.split(publicHost).length, 1, 'the public host is nowhere in the answer');
-  const listed = await request(runtime.ingressPort, '/mcp', { method: 'OPTIONS', headers: viaProxy });
-  assert.equal(listed.status, 204, 'MCP itself is served for the configured public host');
+  // Without sign-in the address ends in the key of the instance (24 random bytes), and only the whole of it is served:
+  // whoever arrives with the host name alone, which travels through DNS in the clear, is nobody.
+  const key = routeKey(instanceRoot), keyed = '/mcp/' + key;
+  assert.match(key, /^[A-Za-z0-9_-]{32}$/); assert.equal(runtime.service.publicUrl(), 'https://' + publicHost + keyed);
+  const listed = await request(runtime.ingressPort, keyed, { method: 'OPTIONS', headers: viaProxy });
+  assert.equal(listed.status, 204, 'MCP itself is served for the configured public host, under its key');
+  for (const guess of ['/mcp', '/mcp/', '/mcp/' + 'A'.repeat(32), keyed.slice(0, -1), keyed + '/']) assert.equal((await request(runtime.ingressPort, guess, { method: 'OPTIONS', headers: viaProxy })).status, 404, guess);
+  // With sign-in the address is the configured one: what keeps it the owner's is the sign-in.
+  const { runtime: signed } = await fixture(t, { ...external, auth: { mode: 'oauth', issuer: 'https://' + publicHost } });
+  assert.equal(signed.service.publicUrl(), 'https://' + publicHost + '/mcp');
+  assert.equal((await request(signed.ingressPort, '/mcp', { method: 'POST', headers: { ...viaProxy, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{}' })).status, 401);
 });
 
 test('the control port refuses public hosts and any request that arrived through a proxy', async t => {
@@ -78,9 +88,11 @@ test('a purely local runtime opens no ingress listener at all', async t => {
 
 test('verification is a real MCP round trip that must reach this exact runtime', async t => {
   // An OpenAI tunnel client forwards to the loopback ingress port, which lets the probe run without a public network.
+  // (By the path OpenAI's tunnel-client program is given: the loopback name alone is nobody.)
   const tunnel = { connection: { kind: 'openai-tunnel', tunnelId: 'tunnel_abc123', executable: process.execPath } };
-  const { runtime } = await fixture(t, tunnel);
-  const url = 'http://127.0.0.1:' + runtime.ingressPort + '/mcp';
+  const { runtime, instanceRoot } = await fixture(t, tunnel);
+  const url = 'http://127.0.0.1:' + runtime.ingressPort + '/mcp/' + routeKey(instanceRoot);
+  assert.equal((await request(runtime.ingressPort, '/mcp', { method: 'OPTIONS', headers: { host: '127.0.0.1:' + runtime.ingressPort } })).status, 421);
   const generation = runtime.health.generation;
   const verified = await verifyPublicMcp({ url, expectedGeneration: generation });
   assert.equal(verified.verified, true, JSON.stringify(verified)); assert.ok(verified.tools > 10);
@@ -106,10 +118,25 @@ test('service records a successful public verification and reports it in connect
   await service.ready; service.identity = { instanceId: 'i', generation: 'g' };
   t.after(async () => { await service.close(); fs.rmSync(temp, { recursive: true, force: true }); });
   const owner = { id: 'owner', surface: 'local' };
+  // What is checked is the address as the runtime serves it: with its key, since nobody signs in at it.
+  const address = 'https://' + publicHost + '/mcp/' + routeKey(path.join(temp, 'instance'));
   const result = await service.call('connection.verify', {}, owner);
-  assert.equal(result.verified, true); assert.equal(result.url, 'https://' + publicHost + '/mcp');
-  assert.deepEqual(calls, [{ url: 'https://' + publicHost + '/mcp', authMode: 'none', expectedGeneration: 'g' }]);
-  assert.equal((await service.call('connection.status', {}, owner)).remoteMcpVerified, true);
+  assert.equal(result.verified, true); assert.equal(result.url, address);
+  assert.deepEqual(calls, [{ url: address, authMode: 'none', expectedGeneration: 'g' }]);
+  const status = await service.call('connection.status', {}, owner);
+  assert.deepEqual([status.remoteMcpVerified, status.url, status.publicUrl], [true, address, address]);
+  // A connected client is told the address without its key: it has the address it came by.
+  const told = await service.call('connection.status', {}, { id: 'owner' });
+  assert.ok(!JSON.stringify(told).includes(address.split('/').pop()), JSON.stringify(told));
+  // The doctor says what the key is (a password in the address), how to renew it, and nothing of a relay; it never says the key.
+  const checks = Object.fromEntries((await service.call('runtime.doctor', {}, owner)).checks.map(item => [item.id, item]));
+  assert.equal(checks.security.status, 'warn'); assert.match(checks.security.detail, /^The public address has no sign-in: it ends in a random key/);
+  assert.match(checks.security.fix, /devmate connect https --new-address, then devmate restart/); assert.doesNotMatch(checks.security.detail + checks.security.fix, /relay/);
+  assert.ok(!JSON.stringify(checks).includes(address.split('/').pop()), 'the key is not in what the doctor says');
+  // Where the check does not get through, what is in front of DevMate is told to forward the whole path.
+  service.verifier = async () => ({ verified: false, reachable: false, reason: 'no answer' }); service.verification = null;
+  const failed = (await service.call('runtime.doctor', {}, owner)).checks.find(item => item.id === 'connection.public');
+  assert.match(failed.fix, /the whole path \(\/mcp\/ and the key after it\)/);
 });
 
 test('cloudflare connection keeps the token out of arguments, reports edge registration and restarts only its own process', async t => {
@@ -149,6 +176,9 @@ test('cloudflare connection keeps the token out of arguments, reports edge regis
   spawned[0].child.stderr.emit('data', 'INF Registered tunnel connection connIndex=0\nINF Registered tunnel connection connIndex=1\n');
   const state = async () => { const status = await connection.status(); return [status.phase, status.edgeConnections]; };
   assert.deepEqual(await state(), ['connected', 2]);
+  // What cloudflared says of a request names its path, and the key of the address with it: that is shown without the key.
+  spawned[0].child.stderr.emit('data', 'ERR Request failed path=/mcp/' + 'Z'.repeat(32) + ' error="no answer"\n');
+  assert.match((await connection.status()).diagnostic, /path=\/mcp\/<key> error/); assert.ok(!(await connection.status()).diagnostic.includes('Z'.repeat(32)));
   // Losing the edge is noticed from the log, and exactly from cloudflared's own readiness endpoint once it is announced.
   spawned[0].child.stderr.emit('data', 'WRN Unregistered tunnel connection connIndex=0\nWRN Unregistered tunnel connection connIndex=1\n');
   assert.deepEqual(await state(), ['connecting', 0]);

@@ -14,7 +14,8 @@ import { VERSION, BUILD_ID } from './version.mjs';
 import { createConnection } from './connection.mjs';
 import { endQuickTunnel, keptQuickTunnel, quickTunnelKey } from './cloudflare-connection.mjs';
 import { handleWorkbench } from './workbench.mjs';
-import { publicMcpUrl, readConfig } from './config.mjs';
+import { readConfig } from './config.mjs';
+import { publicMcpAddress, routeKey, tunnelClientRoute } from './public-address.mjs';
 import { acquireInstanceLock } from './instance-lock.mjs';
 import { createEventStreams } from './event-stream.mjs';
 import { writeAtomic } from './platform/atomic-write.mjs';
@@ -193,7 +194,8 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   // surface (workbench, CLI, editor hosts, local MCP clients). The ingress port
   // is what a tunnel or reverse proxy targets and serves only MCP and OAuth, so
   // no routing or Host-header mistake can expose the owner control interface.
-  const publicUrl = publicMcpUrl(config);
+  // (With the key of route.key where nobody signs in at it: see ./public-address.mjs.)
+  const publicUrl = publicMcpAddress(config, instanceRoot);
   // A quick tunnel is given its address when its connector starts, and loses it when that ends: the origin public
   // requests must name is asked for each time, never remembered.
   const quickTunnel = config.connection.kind === 'cloudflare-quick';
@@ -202,6 +204,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   // kept in the instance, so that the address stays what the owner gave their client while the tunnel lives on (see
   // ./cloudflare-connection.mjs); the owner makes a new one at their computer (devmate connect quick --new-address).
   // A relay of the owner's own forwards one such path as well; there it is part of the configured address and stays.
+  // Every other address without sign-in is given the key of route.key after it (./public-address.mjs).
   const mcpPath = quickTunnel ? '/mcp/' + quickTunnelKey(instanceRoot) : publicUrl ? new URL(publicUrl).pathname : '/mcp';
   const currentOrigin = () => {
     if (config.auth.mode === 'oauth') return config.auth.issuer;
@@ -214,6 +217,10 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   // a proxy that rewrites Host to that name (nginx does unless told otherwise) would make every request from outside
   // the tunnel's.
   const tunnelSecret = randomBytes(32).toString('base64url');
+  // OpenAI's own tunnel-client program cannot be told a header. It is given a local address whose path ends in the key of
+  // route.key, in its environment (never on its command line, which other accounts may see): what arrives by that path on
+  // the loopback name is the tunnel's. Nothing else is: a request from this computer without either secret is a stranger's.
+  const tunnelClientPath = tunnelClientRoute(config) ? '/mcp/' + routeKey(instanceRoot) : null;
   // The control port answers to this computer under any local port number: an editor that forwards it from a remote
   // machine reaches it as localhost:<another port>. Against DNS rebinding it is the name that counts, never the number.
   const localName = host => /^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/.test(host || '');
@@ -232,7 +239,8 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       send(res, status, content);
     }
   };
-  // tunnel: the request came through OpenAI's tunnel; proven where the runtime's own tunnel client handed it over.
+  // tunnel: the request came through OpenAI's tunnel, proven by the secret of this start (the runtime's own tunnel client)
+  // or by the path OpenAI's tunnel-client was given.
   async function serveMcp(req, res, local, tunnel = null) {
     // A credential of the DevMate Mesh is for the Mesh port and nothing else. Here, on every way to DevMate's own MCP,
     // it is refused before anything else is looked at, whether it is valid, revoked or made up: in "none" mode a
@@ -261,7 +269,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       else if ((credential = credentials.verify(presented))) principal = { id: 'owner' };
       else reason = presented ? 'This credential is not one of this DevMate (it was revoked, or it is another\'s). Add the client again at this computer: devmate client add <client>.'
         : 'A client on this computer proves who it is too: add it at this computer with devmate client add <client>, which gives it a credential of its own.';
-    } else ({ principal, reason } = tunnel?.proven && !req.headers.authorization ? { principal: { id: 'owner' }, reason: null } : service.auth.check(req));
+    } else ({ principal, reason } = tunnel && !req.headers.authorization ? { principal: { id: 'owner' }, reason: null } : service.auth.check(req));
     for (const [name, value] of Object.entries(cors)) res.setHeader(name, value);
     if (!principal) {
       // The challenge tells a client where to sign in, and whether the token it sent was the problem. (Not on this
@@ -286,10 +294,9 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     // An OpenAI tunnel client forwards to this loopback port itself; every other
     // route arrives through a proxy that preserves the configured public host.
     const loopback = loopbackHost(ingress, req.headers.host);
-    const proven = loopback && equalSecret(req.headers[TUNNEL_HEADER], tunnelSecret);
-    // OpenAI's own tunnel-client program cannot be told the secret. It is taken by the loopback name where the tunnel
-    // is the only connection, and what it hands over is checked like every request from outside.
-    const tunnelLocal = proven || (config.connection.kind === 'openai-tunnel' && loopback);
+    const byHeader = loopback && equalSecret(req.headers[TUNNEL_HEADER], tunnelSecret);
+    const byPath = loopback && !!tunnelClientPath && equalSecret(String(req.url || '').split('?')[0], tunnelClientPath);
+    const tunnelLocal = byHeader || byPath;
     const publicOrigin = currentOrigin();
     if (!tunnelLocal && (!publicOrigin || req.headers.host !== new URL(publicOrigin).host)) {
       // What usually brings a request here under another name is a proxy that does not pass the public one on. The
@@ -306,8 +313,9 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     const url = new URL(req.url, requestOrigin);
     if (service?.auth && await service.auth.handle(req, res, url)) return;
     if (req.headers.origin && !new Set([requestOrigin, ...(config.allowedOrigins || [])]).has(req.headers.origin)) return refuse(res, 'invalid_origin', originRefused(req.headers.origin));
-    // The key in a public address belongs to that address; the tunnel comes by the plain path.
-    if (equalSecret(url.pathname, tunnelLocal ? '/mcp' : mcpPath)) return serveMcp(req, res, false, tunnelLocal ? { proven } : null);
+    // The key in a public address belongs to that address; the runtime's own tunnel client comes by the plain path,
+    // OpenAI's tunnel-client by the path it was given.
+    if (byPath || equalSecret(url.pathname, byHeader ? '/mcp' : mcpPath)) return serveMcp(req, res, false, tunnelLocal ? { by: byHeader ? 'header' : 'path' } : null);
     return refuse(res, 'not_found', 'Only MCP and OAuth routes are exposed through the public ingress.');
   }));
   function windowProject(req) {
@@ -497,7 +505,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     service.identity = { instanceId, generation };
     service.proxy = proxy;
     const reach = { instanceRoot, instanceId, env: service.secrets.environment(), localHeaders: { [TUNNEL_HEADER]: tunnelSecret } };
-    connection = connectionFactory({ ...reach, config: config.connection || { kind: 'local' }, localMcpUrl: 'http://127.0.0.1:' + (ingressPort ?? port) + mcpPath });
+    connection = connectionFactory({ ...reach, config: config.connection || { kind: 'local' }, localMcpUrl: 'http://127.0.0.1:' + (ingressPort ?? port) + (tunnelClientPath || mcpPath) });
     service.connection = connection;
     // OpenAI's tunnel beside the public route: a second way in to the same port, under the plain path.
     if (config.openaiTunnel) tunnelBeside = service.tunnel = connectionFactory({ ...reach, beside: true, config: { kind: 'openai-tunnel', ...config.openaiTunnel }, localMcpUrl: 'http://127.0.0.1:' + ingressPort + '/mcp' });

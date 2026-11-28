@@ -137,8 +137,42 @@ test('devmate connect quick --new-address takes the key of the address away, and
   const stray=output(),strayErr=output(),key2=quickTunnelKey(instance);
   assert.equal(await main(['connect','quick','--new-address','--url','https://devmate.example.com/mcp','--instance',instance],{stdout:stray,stderr:strayErr}),1);
   assert.match(strayErr.text,/does not take --url/);assert.equal(quickTunnelKey(instance),key2);
-  const refused=await run('cloudflare','--url','https://devmate.example.com/mcp','--new-address');
-  assert.equal(refused.code,1);assert.match(refused.stderr,/does not take --new-address/);
+  const refused=await run('local','--new-address');
+  assert.equal(refused.code,1);assert.match(refused.stderr,/does not take --executable, --new-address/);
+});
+
+test('an address without sign-in ends in a key the instance keeps, and devmate connect <kind> --new-address makes a new one; with sign-in or a key of its own there is none to renew', async t => {
+  const instance=fs.mkdtempSync(path.join(os.tmpdir(),'devmate-cli-route-key-'));t.after(()=>fs.rmSync(instance,{recursive:true,force:true}));
+  const { routeKey }=await import('../runtime/public-address.mjs');
+  const file=path.join(instance,'route.key'),url='https://devmate.example.com/mcp';
+  const run=async(...args)=>{const stdout=output(),stderr=output();return{code:await main(['connect',...args,'--instance',instance],{stdout,stderr}),stdout:stdout.text,stderr:stderr.text};};
+  const set=await run('https','--url',url);
+  assert.equal(set.code,0,set.stderr);assert.match(set.stdout,/ends in a key this DevMate keeps: devmate mcp-url shows it/);assert.match(set.stdout,/forwards the whole path, \/mcp\/ and the key after it/);
+  const key=routeKey(instance);
+  // The doctor of a DevMate that does not run says the address without its key.
+  const offline=output(),offlineErr=output();await main(['doctor','--instance',instance],{stdout:offline,stderr:offlineErr});
+  assert.match(offline.text,/public URL: https:\/\/devmate\.example\.com\/mcp\/<key>/,offline.text+offlineErr.text);assert.ok(!offline.text.includes(key));
+  assert.equal((await run('https','--url',url)).code,0);assert.equal(routeKey(instance),key,'set up again, the key stays');
+  // Asked for alone, a new key changes nothing else.
+  const config=fs.readFileSync(path.join(instance,'config.json'),'utf8');
+  const renewed=await run('https','--new-address');
+  assert.equal(renewed.code,0,renewed.stderr);assert.match(renewed.stdout,/"renewed": true/);assert.equal(fs.existsSync(file),false);
+  assert.equal(fs.readFileSync(path.join(instance,'config.json'),'utf8'),config);assert.notEqual(routeKey(instance),key);
+  // With the connection named again too.
+  const before=routeKey(instance);
+  assert.equal((await run('https','--url',url,'--new-address')).code,0);assert.notEqual(routeKey(instance),before);
+  // Another kind than the one there is: nothing to renew, and nothing changes.
+  const other=await run('cloudflare','--new-address');
+  assert.equal(other.code,1);assert.match(other.stderr,/There is no cloudflare address to renew: this DevMate connects by external-https/);
+  // Sign-in protects the address; a relay's address carries its key itself.
+  const signed=await run('https','--url',url,'--auth','oauth','--new-address');
+  assert.equal(signed.code,1);assert.match(signed.stderr,/it is protected by sign-in/);
+  assert.equal((await run('https','--url',url,'--auth','oauth')).code,0);
+  const signedAlone=await run('https','--new-address');
+  assert.equal(signedAlone.code,1);assert.match(signedAlone.stderr,/protected by sign-in \(auth oauth\)/);
+  fs.writeFileSync(path.join(instance,'config.json'),JSON.stringify({connection:{kind:'ssh',publicUrl:url+'/'+'k'.repeat(32),executable:process.execPath,host:'203.0.113.7',user:'deploy',relay:true}}));
+  const relay=await run('ssh','--new-address');
+  assert.equal(relay.code,1);assert.match(relay.stderr,/devmate relay remove and then devmate relay setup/);
 });
 
 test('the commands people copy from print just the value: MCP address, sign-in code, workbench link', async () => {

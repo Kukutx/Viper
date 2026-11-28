@@ -50,12 +50,18 @@ Projects
 
 Connecting an AI client
   devmate mcp-url                   the address to enter in ChatGPT, Claude or another MCP client
-  devmate mcp                       serve MCP on standard input and output, for clients that start
-                                    their servers as a program; starts the runtime when needed
+  devmate mcp --client <id>         serve MCP on standard input and output, for clients that start their servers
+                                    as a program, with the credential DevMate gave the client (devmate client add
+                                    writes the command); starts the runtime when needed
   devmate client add claude-code | codex | claude-desktop
                                     make DevMate one of that client's MCP servers on this computer, in its own
-                                    settings; it keeps working after DevMate is updated
-  devmate client remove <client>    take it out again
+                                    settings, with a credential of its own; it keeps working after DevMate is updated
+  devmate client add <name> [--http]
+                                    a credential for another client and the command to enter in it (--http: the
+                                    local address and the header, which that client then keeps in its settings)
+  devmate client remove <client>    take it out again, its credential with it
+  devmate client list               the clients' credentials: where each is registered, when it was last used
+  devmate client revoke <name | id> end a client's credential at once
   devmate client                    which clients DevMate is added to
   devmate connect local
   devmate connect quick [--new-address]
@@ -63,15 +69,18 @@ Connecting an AI client
                                     the address stays across restarts of DevMate and changes after
                                     devmate stop, a restart of the computer, or --new-address and
                                     then devmate restart
-  devmate connect cloudflare --url https://<host>/mcp --executable <cloudflared> [--auth oauth]
+  devmate connect cloudflare --url https://<host>/mcp --executable <cloudflared> [--auth oauth] [--new-address]
   devmate connect openai-tunnel --tunnel-id <tunnel_…> [--organization <org-…>]
                                     OpenAI's own tunnel, for ChatGPT: outbound only, no public address, an id
                                     that stays. DevMate speaks it itself; --executable <tunnel-client> uses
                                     OpenAI's program instead. --organization names the tunnel's organization,
                                     for a key OpenAI wants it named with (the doctor says when)
-  devmate connect https --url https://<host>/mcp [--auth oauth]
+  devmate connect https --url https://<host>/mcp [--auth oauth] [--new-address]
   devmate connect ssh --url https://<host>/mcp --host <server> --user <name> --executable <ssh>
-                                    [--ssh-port <n>] [--identity <key file>]
+                                    [--ssh-port <n>] [--identity <key file>] [--new-address]
+                                    without --auth oauth the address is <url>/<key>, with a key kept by this
+                                    DevMate (devmate mcp-url shows it); devmate connect <kind> --new-address
+                                    alone makes a new key, applied by devmate restart
   devmate connect quick | cloudflare | https | ssh … --openai-tunnel <tunnel_…> [--organization <org-…>]
                                     OpenAI's tunnel beside that connection, both at once: ChatGPT of the account
                                     the tunnel belongs to comes through the tunnel, every other client through
@@ -245,10 +254,11 @@ async function offlineDoctor(instanceRoot) {
     else check(tool, found ? 'ok' : 'fail', found ? found + (findOnPath(tool) ? '' : ' (the copy that ships with your editor)') : tool + ' is not on PATH; it is required for ' + purpose, found ? null : installHint(tool));
   }
   try {
-    const { readConfig, publicMcpUrl } = await import('./config.mjs');
-    const config = readConfig(instanceRoot), url = publicMcpUrl(config);
-    // What the doctor prints gets pasted into bug reports. The last part of a relay's address is its key.
-    check('settings', 'ok', 'connection: ' + config.connection.kind + (config.openaiTunnel ? ' with OpenAI\'s tunnel beside it' : '') + ', auth: ' + config.auth.mode + (url ? ', public URL: ' + url.replace(/\/mcp\/[A-Za-z0-9_-]{20,}$/, '/mcp/<key>') : ''));
+    const { readConfig } = await import('./config.mjs');
+    const { keyless, publicMcpAddress } = await import('./public-address.mjs');
+    const config = readConfig(instanceRoot), url = publicMcpAddress(config, instanceRoot, { makeKey: false });
+    // What the doctor prints gets pasted into bug reports. An address without sign-in ends in its key.
+    check('settings', 'ok', 'connection: ' + config.connection.kind + (config.openaiTunnel ? ' with OpenAI\'s tunnel beside it' : '') + ', auth: ' + config.auth.mode + (url ? ', public URL: ' + keyless(url) : ''));
     if (config.connection.executable) check('connection.executable', startable(config.connection.executable) ? 'ok' : 'fail',
       config.connection.executable, 'Install the connector and set its absolute path with devmate connect.');
   } catch (error) { check('settings', 'fail', 'config.json is not valid: ' + error.message, 'Fix or delete ' + path.join(instanceRoot, 'config.json') + '.'); }
@@ -258,6 +268,19 @@ async function offlineDoctor(instanceRoot) {
 
 async function configureConnection(kind, options, instanceRoot) {
   const { readConfig, saveConfig, publicMcpUrl } = await import('./config.mjs');
+  const { forgetRouteKey, keyedRoute, usesRouteKey } = await import('./public-address.mjs');
+  // A new key for the address there is, and nothing else: an address without sign-in (https, a Cloudflare tunnel on a
+  // domain, ssh to /mcp) or the local address OpenAI's tunnel-client is given ends in the key of route.key.
+  const KINDS = { https: 'external-https', cloudflare: 'cloudflare', ssh: 'ssh', 'openai-tunnel': 'openai-tunnel' };
+  const OTHERS = ['executable', 'openai-tunnel', 'organization', 'auth', 'url', 'host', 'user', 'tunnel-id', 'ssh-port', 'identity', 'domain', 'any-address'];
+  if (options['new-address'] && KINDS[kind] && OTHERS.every(name => options[name] === undefined)) {
+    const current = readConfig(instanceRoot);
+    if (current.connection.kind !== KINDS[kind]) throw new Error('There is no ' + kind + ' address to renew: this DevMate connects by ' + current.connection.kind + ', and that stays as it is. To set up ' + kind + ': devmate connect ' + kind + ' with its options.');
+    if (!usesRouteKey(current)) throw new Error(current.connection.relay ? 'The relay\'s address carries a key of its own: for a new one, devmate relay remove and then devmate relay setup (the client is then given the new address: devmate mcp-url).'
+      : 'This address has no key to renew: it is protected by sign-in (auth oauth), and a client that signed in keeps working. A sign-in is ended on its own: devmate call auth.grant.list, then devmate call auth.grant.revoke.');
+    forgetRouteKey(instanceRoot);
+    return { renewed: true, next: ['Apply it: devmate restart (the address ends in another key; the old one leads nowhere)', kind === 'openai-tunnel' ? 'Nothing to give any client: the key was the tunnel-client\'s local address' : 'Then give your client the new address: devmate mcp-url'] };
+  }
   // A new address for the quick tunnel there is, and nothing else: the connection stays as it is saved (the cloudflared
   // it names, OpenAI's tunnel beside it). Only its key goes, and with it the tunnel kept for that key.
   if (kind === 'quick' && options['new-address'] && readConfig(instanceRoot).connection.kind === 'cloudflare-quick' &&
@@ -283,7 +306,7 @@ async function configureConnection(kind, options, instanceRoot) {
   // What names a connection and says nothing for this kind is not passed over in silence: a command that was accepted
   // would be taken to have done what it said. (Said first: before cloudflared is looked for, say.)
   const NAMING = ['url', 'host', 'user', 'executable', 'tunnel-id', 'ssh-port', 'identity', 'domain', 'any-address', 'new-address'];
-  const TAKES = { local: [], quick: ['executable', 'new-address'], cloudflare: ['url', 'executable'], 'openai-tunnel': ['tunnel-id', 'executable'], https: ['url'], ssh: ['url', 'executable', 'host', 'user', 'ssh-port', 'identity'], beside: [] };
+  const TAKES = { local: [], quick: ['executable', 'new-address'], cloudflare: ['url', 'executable', 'new-address'], 'openai-tunnel': ['tunnel-id', 'executable', 'new-address'], https: ['url', 'new-address'], ssh: ['url', 'executable', 'host', 'user', 'ssh-port', 'identity', 'new-address'], beside: [] };
   const takes = TAKES[kind] || [], stray = NAMING.filter(name => options[name] !== undefined && !takes.includes(name));
   if (stray.length && !staying && kind in TAKES) throw new Error('connect ' + kind + ' does not take ' + stray.map(name => '--' + name).join(', ') + (takes.length ? ': of the options that name a connection it takes ' + takes.map(name => '--' + name).join(', ') : ': it takes no option that names a connection') +
     (stray.some(name => ['domain', 'any-address'].includes(name)) ? '. --domain and --any-address belong to a relay: devmate relay setup <user@host>' : '') + '.');
@@ -332,7 +355,10 @@ async function configureConnection(kind, options, instanceRoot) {
     if (!url) throw new Error('--auth oauth needs a connection with a public URL that stays the same (cloudflare, https or ssh)');
     next.auth = { mode: 'oauth', issuer: new URL(url).origin, ...(current.auth.mode === 'oauth' && current.auth.clients ? { clients: current.auth.clients } : {}) };
   } else if (options.auth === 'none' || !url || (current.auth.mode === 'oauth' && current.auth.issuer !== new URL(url).origin)) next.auth = { mode: 'none' };
+  // A new key is asked for with the connection: only where it has one.
+  if (options['new-address'] && kind !== 'quick' && !usesRouteKey(next)) throw new Error('--new-address makes a new key for an address without sign-in, and this one has none to make: ' + (next.auth.mode === 'oauth' ? 'it is protected by sign-in.' : 'its address carries a key of its own.'));
   const saved = saveConfig(instanceRoot, next);
+  if (options['new-address'] && kind !== 'quick') forgetRouteKey(instanceRoot);
   // A new address for a quick tunnel: its key goes, and the tunnel kept for it is not taken back at the next start
   // (another host name, another key: an address that got out leads nowhere any more).
   if (kind === 'quick' && options['new-address']) (await import('./cloudflare-connection.mjs')).forgetQuickTunnelKey(instanceRoot);
@@ -365,6 +391,8 @@ async function configureConnection(kind, options, instanceRoot) {
     saved: { connection: staying ? { kind: saved.connection.kind, ...(saved.connection.relay ? { relay: true } : {}) } : saved.connection, auth: saved.auth, ...(saved.openaiTunnel ? { openaiTunnel: saved.openaiTunnel } : {}) }, credential,
     next: [store(credential, 'the credential', 'the credential of another tunnel'), store(tunnelKey, 'the runtime key of the tunnel', 'the runtime key of another tunnel'), 'Apply it: devmate restart', 'Then check: devmate doctor',
       saved.connection.kind === 'cloudflare-quick' ? 'The address for your client: devmate mcp-url (it stays across restarts and updates of DevMate; it changes after devmate stop, a restart of the computer, or devmate connect quick --new-address and then devmate restart)' : null,
+      // An address without sign-in ends in the key of route.key; the proxy or the server in front forwards what is below /mcp/.
+      keyedRoute(saved) ? 'The address for your client ends in a key this DevMate keeps: devmate mcp-url shows it once DevMate runs. Whoever has the whole address works here as you: give it to your own client only (a new key: devmate connect ' + kind + ' --new-address, then devmate restart).' + (saved.connection.kind === 'cloudflare' ? '' : ' What is in front of DevMate forwards the whole path, /mcp/ and the key after it.') : null,
       // Sign-in is asked where a sign-in page can be reached: at the address. Nothing asks for it on the tunnel's way.
       saved.openaiTunnel && saved.auth.mode === 'oauth' ? 'Sign-in is asked at the address only. What comes through OpenAI\'s tunnel is taken as yours without it: who may use the tunnel is decided in the OpenAI account it belongs to.' : null,
       lost && saved.connection.kind !== 'local' ? lost + 'To run it beside this connection: devmate connect beside --openai-tunnel ' + before.tunnelId + (before.organizationId ? ' --organization ' + before.organizationId : '')
@@ -694,7 +722,8 @@ export async function main(argv = process.argv.slice(2), {
       }
       stdout.write((remote || local) + '\n');
       stderr.write(connection.tunnelId ? 'In ChatGPT choose the Tunnel connection type and enter this tunnel ID. Clients on this computer are added with: devmate client add <client>\n'
-        : remote ? (connection.temporaryAddress ? 'This address ends in a key that stays until you ask for a new address (devmate connect quick --new-address): give it to your own client only. ' : '') +
+        : remote ? (connection.temporaryAddress ? 'This address ends in a key that stays until you ask for a new address (devmate connect quick --new-address): give it to your own client only. '
+          : /\/mcp\/[A-Za-z0-9_-]{20,}$/.test(remote) && !connection.relay ? 'This address ends in a key that stays until you ask for a new one (devmate connect ' + ({ 'external-https': 'https' }[connection.kind] || connection.kind) + ' --new-address, then devmate restart): whoever has it works here as you, so give it to your own client only. ' : '') +
             (connection.remoteMcpVerified === false ? 'It has not been checked end to end yet (devmate doctor). ' : '') +
             // The address serves every client; the tunnel beside it serves ChatGPT of the account it belongs to.
             (connection.openaiTunnel?.tunnelId ? 'ChatGPT of the account the tunnel belongs to can use the Tunnel connection type instead, with the tunnel ID ' + connection.openaiTunnel.tunnelId + '. ' : '') +

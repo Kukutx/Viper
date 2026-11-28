@@ -14,6 +14,7 @@ import { startRuntime } from '../runtime/main.mjs';
 import { main as cli } from '../runtime/cli.mjs';
 import { findOnPath } from '../runtime/platform/tools.mjs';
 import { VERSION } from '../runtime/version.mjs';
+import { routeKey } from '../runtime/public-address.mjs';
 
 const until = async (condition, what, ms = 8000) => { const end = Date.now() + ms; while (!condition()) { if (Date.now() > end) throw new Error('timed out waiting for ' + what); await new Promise(resolve => setTimeout(resolve, 10)); } };
 // OpenAI's control plane as its published contract describes it: commands are handed out by the long poll, answers
@@ -608,8 +609,8 @@ test('OpenAI\'s tunnel runs beside a public address: each way in is served as it
   assert.equal((await run([...sshArgs, '--ssh-port', '2222', '--identity', keyFile], sshAt)).code, 0);
   assert.deepEqual([saved(sshAt).connection.sshPort, saved(sshAt).connection.identityFile], [2222, keyFile]);
   for (const [args, says] of [
-    [[...sshArgs, '--domain', 'relay.example.com'], /^connect ssh does not take --domain: of the options that name a connection it takes --url, --executable, --host, --user, --ssh-port, --identity\. --domain and --any-address belong to a relay: devmate relay setup <user@host>\.$/],
-    [['connect', 'https', '--url', publicAddress, '--ssh-port', '2222', '--identity', keyFile], /^connect https does not take --ssh-port, --identity: of the options that name a connection it takes --url\.$/],
+    [[...sshArgs, '--domain', 'relay.example.com'], /^connect ssh does not take --domain: of the options that name a connection it takes --url, --executable, --host, --user, --ssh-port, --identity, --new-address\. --domain and --any-address belong to a relay: devmate relay setup <user@host>\.$/],
+    [['connect', 'https', '--url', publicAddress, '--ssh-port', '2222', '--identity', keyFile], /^connect https does not take --ssh-port, --identity: of the options that name a connection it takes --url, --new-address\.$/],
     [['connect', 'local', '--url', publicAddress], /^connect local does not take --url: it takes no option that names a connection\.$/],
     [['connect', 'quick', '--executable', process.execPath, '--any-address'], /^connect quick does not take --any-address: .*devmate relay setup <user@host>\.$/]
   ]) { const answer = await run(args, path.join(temp, 'strict')); assert.notEqual(answer.code, 0, args.join(' ')); assert.match(JSON.parse(answer.stderr).error.message, says); }
@@ -631,6 +632,8 @@ test('OpenAI\'s tunnel runs beside a public address: each way in is served as it
   const plane = controlPlane((url, init) => fetch(url, init));
   runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: options => createConnection({ ...options, fetchImpl: plane.fetch }) });
   const owner = { id: 'owner', surface: 'local' }, port = runtime.ingressPort, loopback = '127.0.0.1:' + port;
+  // The address without sign-in ends in the key of the instance: that is the path a request from outside comes by.
+  const keyed = { pathname: '/mcp/' + routeKey(instanceRoot) };
   await runtime.service.call('project.create', { root: projectRoot, name: 'Both ways' }, owner);
   await until(() => plane.polls.length > 0, 'the runtime to ask OpenAI for work');
   assert.equal(plane.polls[0].headers.get('openai-organization'), 'org-abc'); assert.equal(plane.polls[0].headers.get('authorization'), 'Bearer the-runtime-key');
@@ -642,7 +645,8 @@ test('OpenAI\'s tunnel runs beside a public address: each way in is served as it
   const handed = plane.local.at(-1), secret = handed.headers.get('x-devmate-tunnel');
   assert.equal(new URL(handed.url).href, 'http://127.0.0.1:' + port + '/mcp'); assert.match(secret, /^[A-Za-z0-9_-]{43}$/, 'a secret of this start, and nothing a command put there');
   // Through the address comes every other client, and is shown DevMate's own names.
-  const throughAddress = await ask(port, publicHost, list(2));
+  const throughAddress = await ask(port, publicHost, list(2), keyed);
+  assert.equal((await ask(port, publicHost, list(21))).status, 404, 'the address without its key is no address');
   assert.equal(throughAddress.status, 200); assert.ok(names(throughAddress.json).includes('shell_run') && !names(throughAddress.json).includes('exec_command'));
   // The loopback name alone opens nothing. A proxy that rewrites Host to it (nginx does unless told otherwise) would
   // otherwise make every request from outside the tunnel's.
@@ -653,7 +657,7 @@ test('OpenAI\'s tunnel runs beside a public address: each way in is served as it
   assert.equal((await ask(port, loopback, list(6), { headers: { 'x-devmate-tunnel': secret } })).status, 200, 'the secret is what is checked');
   // And the secret alone opens nothing either: under the name of the address a request is one from outside, whatever
   // it says in the runtime's header, the right value included.
-  const outside = await ask(port, publicHost, list(8), { headers: { 'x-devmate-tunnel': secret } });
+  const outside = await ask(port, publicHost, list(8), { ...keyed, headers: { 'x-devmate-tunnel': secret } });
   assert.equal(outside.status, 200); assert.ok(names(outside.json).includes('shell_run') && !names(outside.json).includes('exec_command'), 'served as the address is, not as the tunnel');
   // A client that asks how this DevMate is reached is told that there are two ways in and which one it took itself,
   // also where the owner keeps the details of the connection to this computer (the guarded profile, the default).
@@ -661,11 +665,11 @@ test('OpenAI\'s tunnel runs beside a public address: each way in is served as it
   await until(() => answerTo(plane, 9), 'the answer through the tunnel');
   const generation = runtime.service.identity.generation, reached = { kind: 'external-https', phase: 'configured', instance: { generation }, remoteMcpVerified: false, openaiTunnel: { phase: 'connected' } };
   assert.deepEqual(answerTo(plane, 9).resp_json.result.structuredContent, { ...reached, via: 'openai-tunnel' });
-  assert.deepEqual((await ask(port, publicHost, call(10, 'connection_status'))).json.result.structuredContent, { ...reached, via: 'address' });
+  assert.deepEqual((await ask(port, publicHost, call(10, 'connection_status'), keyed)).json.result.structuredContent, { ...reached, via: 'address' });
   // Both ways are told apart when asked how this DevMate is reached, and by the doctor.
   await until(() => runtime.service.tunnel.status().served >= 1, 'the call to be counted');
   const status = await runtime.service.call('connection.status', {}, owner);
-  assert.equal(status.kind, 'external-https'); assert.equal(status.url, publicAddress);
+  assert.equal(status.kind, 'external-https'); assert.equal(status.url, publicAddress + keyed.pathname.slice(4)); assert.equal(status.publicUrl, status.url);
   assert.equal(status.openaiTunnel.tunnelId, 'tunnel_abc123'); assert.equal(status.openaiTunnel.phase, 'connected'); assert.equal(status.openaiTunnel.client, 'built-in');
   const checks = Object.fromEntries((await runtime.service.call('runtime.doctor', {}, owner)).checks.map(item => [item.id, item]));
   assert.equal(checks['tunnel.credential'].status, 'ok');
@@ -766,7 +770,7 @@ test('beside an address that asks for sign-in the tunnel asks for none, and besi
   const keyless = controlPlane((url, init) => fetch(url, init));
   const half = await start('keyless', { connection: { kind: 'external-https', url: publicAddress }, openaiTunnel: { tunnelId: 'tunnel_abc123', runtimeKeyEnv: 'TUNNEL_KEY_NEVER_STORED' } },
     options => createConnection({ ...options, fetchImpl: keyless.fetch }));
-  assert.equal((await ask(half.ingressPort, publicHost, list(7))).status, 200); assert.equal(keyless.polls.length, 0);
+  assert.equal((await ask(half.ingressPort, publicHost, list(7), { pathname: '/mcp/' + routeKey(path.join(temp, 'keyless')) })).status, 200); assert.equal(keyless.polls.length, 0);
   const status = await half.service.call('connection.status', {}, owner);
   assert.equal(status.phase, 'configured'); assert.equal(status.startError, undefined);
   assert.equal(status.openaiTunnel.phase, 'stopped'); assert.equal(status.openaiTunnel.startError.code, 'missing_credential');
@@ -776,7 +780,7 @@ test('beside an address that asks for sign-in the tunnel asks for none, and besi
   assert.equal(checks['tunnel.process'].status, 'fail'); assert.match(checks['tunnel.process'].detail, /^OpenAI's tunnel beside it: stopped .* — Missing runtime key environment variable: TUNNEL_KEY_NEVER_STORED$/);
 });
 
-test('where the tunnel is the only connection, OpenAI\'s own program is served as before and the runtime\'s own client is the owner\'s', async t => {
+test('where the tunnel is the only connection, OpenAI\'s own program is known by the path it was given and the runtime\'s own client by its secret; the loopback name alone is nobody', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-tunnel-alone-'));
   const runtimes = [];
   t.after(async () => { for (const runtime of runtimes) await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
@@ -790,25 +794,34 @@ test('where the tunnel is the only connection, OpenAI\'s own program is served a
   // Sign-in together with a tunnel as the only connection is not something a command or a wizard sets up: it is
   // written by hand, and is what an owner has who publishes the ingress port through a proxy of their own as well.
   const signIn = { mode: 'oauth', issuer: 'https://' + publicHost };
-  // OpenAI's tunnel-client program, which cannot be told the secret: whatever calls the ingress port by its loopback name.
-  const program = () => ({ async start() {}, async stop() {}, status() { return { kind: 'openai-tunnel', phase: 'relay-ready', client: 'tunnel-client', remoteMcpVerified: false }; } });
+  // OpenAI's tunnel-client program, which cannot be told a header: it is given a local address that ends in the key of
+  // the instance (in its environment), and what comes by that path is the tunnel's.
+  const given = [];
+  const program = ({ localMcpUrl }) => { given.push(localMcpUrl); return { async start() {}, async stop() {}, status() { return { kind: 'openai-tunnel', phase: 'relay-ready', client: 'tunnel-client', remoteMcpVerified: false }; } }; };
   const official = { kind: 'openai-tunnel', tunnelId: 'tunnel_abc123', executable: process.execPath };
   const plain = await start('program', { connection: official }, program);
-  const served = await ask(plain.ingressPort, '127.0.0.1:' + plain.ingressPort, list(1));
-  assert.equal(served.status, 200); assert.ok(names(served.json).includes('exec_command'), 'taken for the tunnel by the loopback name, as before');
+  const handed = new URL(given.at(-1));
+  assert.equal(handed.href, 'http://127.0.0.1:' + plain.ingressPort + '/mcp/' + routeKey(path.join(temp, 'program')));
+  const served = await ask(plain.ingressPort, '127.0.0.1:' + plain.ingressPort, list(1), { pathname: handed.pathname });
+  assert.equal(served.status, 200); assert.ok(names(served.json).includes('exec_command'), 'taken for the tunnel by the path it was given');
+  // Anything else on this computer that calls the port by its loopback name is nobody: another account reaches it too.
+  for (const pathname of ['/mcp', '/mcp/' + 'A'.repeat(32), handed.pathname + 'x']) assert.equal((await ask(plain.ingressPort, '127.0.0.1:' + plain.ingressPort, list(12), { pathname })).status, 421, pathname);
   // Under any other name nothing is answered there, and it is said as it is: this DevMate has no public address, so
   // there is no proxy to speak of and nothing devmate mcp-url would show.
   const named = await ask(plain.ingressPort, publicHost, list(11));
   assert.deepEqual([named.status, named.json.error.code, named.json.error.message], [421, 'invalid_host', 'This request names the host ' + publicHost + '. This DevMate has no public address at the moment, so nothing is answered on this port under that name.']);
-  // With sign-in, what the program hands over is checked like every request from outside.
+  // With sign-in at an address the owner publishes themselves, what the program hands over is the owner's all the same:
+  // OpenAI lets a tunnel be used by the account it belongs to alone. The loopback name alone is still nobody.
   const checked = await start('program-sign-in', { connection: official, auth: signIn }, program);
-  assert.equal((await ask(checked.ingressPort, '127.0.0.1:' + checked.ingressPort, list(2))).status, 401);
+  const inChecked = new URL(given.at(-1)).pathname;
+  assert.equal((await ask(checked.ingressPort, '127.0.0.1:' + checked.ingressPort, list(2), { pathname: inChecked })).status, 200);
+  assert.equal((await ask(checked.ingressPort, '127.0.0.1:' + checked.ingressPort, list(22))).status, 421);
   // The runtime's own client says the secret: what it hands over is the owner's, also where sign-in is on. Anything
-  // else that calls the port by its loopback name is checked as the program is.
+  // else that calls the port by its loopback name is nobody.
   const plane = controlPlane((url, init) => fetch(url, init));
   const own = await start('own-sign-in', { connection: { kind: 'openai-tunnel', tunnelId: 'tunnel_abc123' }, auth: signIn }, options => createConnection({ ...options, fetchImpl: plane.fetch }));
   plane.queue.push(command(3, list('rpc_3'), { response_timeout: '30s', headers: { 'Mcp-Protocol-Version': ['2025-06-18'] } }));
   await until(() => answerTo(plane, 3), 'the tool list through the tunnel');
   assert.equal(answerTo(plane, 3).resp_code, 200); assert.ok(names(answerTo(plane, 3).resp_json).includes('exec_command'));
-  assert.equal((await ask(own.ingressPort, '127.0.0.1:' + own.ingressPort, list(4))).status, 401);
+  assert.equal((await ask(own.ingressPort, '127.0.0.1:' + own.ingressPort, list(4))).status, 421);
 });

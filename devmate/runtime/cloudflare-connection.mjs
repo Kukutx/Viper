@@ -164,7 +164,7 @@ export function createCloudflareConnection({ config, localMcpUrl, instanceRoot, 
   const snapshot = () => ({ kind: settings.kind, phase, ...(publicUrl() ? { publicUrl: publicUrl() } : {}),
     // The dashboard route for the public hostname must point at this local service.
     ...(quick ? { temporaryAddress: true, ...(assigned && since ? { addressSince: since } : {}), ...(child?.adopted ? { adopted: true } : {}) } : { routeService: 'http://127.0.0.1:' + target.port }), edgeConnections: connections,
-    ...(child?.pid ? { pid: child.pid } : {}), ...(diagnostic ? { diagnostic } : {}), ...(lastError ? { error: lastError } : {}),
+    ...(child?.pid ? { pid: child.pid } : {}), ...(diagnostic ? { diagnostic: withoutKey(diagnostic) } : {}), ...(lastError ? { error: lastError } : {}),
     remoteMcpVerified: false, ...recovery.status() });
   const ask = async (address, what, ms = 2000) => { const response = await fetchImpl(address + what, { redirect: 'error', signal: AbortSignal.timeout(ms) }); return { ok: response.ok, body: await response.json() }; };
   // The address cloudflared was given, from cloudflared itself.

@@ -103,9 +103,11 @@ test('the Mesh port answers only a live connector credential, and every way to D
   // whether it is valid, revoked or made up. The owner's MCP answers its own key (or a client's credential).
   const other = await call('mesh.connector.add', { name: 'Revoked' });
   await call('mesh.connector.revoke', { connectorId: other.id });
+  // (Through the ingress by the public address, which ends in its key: there is no sign-in at it.)
+  const ingressPath = new URL(runtime.service.publicUrl()).pathname;
   for (const credential of [muse.token, other.token, forged]) {
-    for (const [port, headers] of [[runtime.port, {}], [runtime.ingressPort, { host: 'mesh-test.example' }]]) {
-      const refused = await raw(port, '/mcp', { headers: { ...headers, authorization: 'Bearer ' + credential }, body: listTools });
+    for (const [port, headers, pathname] of [[runtime.port, {}, '/mcp'], [runtime.ingressPort, { host: 'mesh-test.example' }, ingressPath]]) {
+      const refused = await raw(port, pathname, { headers: { ...headers, authorization: 'Bearer ' + credential }, body: listTools });
       assert.deepEqual([refused.status, refused.json?.error?.code], [401, 'mesh_credential_on_owner_route'], port + ': ' + refused.text);
     }
   }
@@ -180,10 +182,11 @@ test('every Authorization header of a request is looked at: a Mesh credential am
   const muse = await call('mesh.connector.add', { name: 'Muse' }), meshPort = Number(new URL((await call('mesh.status')).url).port);
   const headers = { 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list' };
   // Node keeps the first Authorization header of a request and drops the others: the second one is the Mesh's.
-  for (const [port, extra] of [[runtime.port, {}], [runtime.ingressPort, { host: 'mesh-test.example' }]]) {
-    const hidden = await raw(port, '/mcp', { headers: { ...headers, ...extra, authorization: ['Bearer something-else', 'Bearer ' + muse.token] }, body: listTools });
+  const ingressPath = new URL(runtime.service.publicUrl()).pathname;
+  for (const [port, extra, pathname] of [[runtime.port, {}, '/mcp'], [runtime.ingressPort, { host: 'mesh-test.example' }, ingressPath]]) {
+    const hidden = await raw(port, pathname, { headers: { ...headers, ...extra, authorization: ['Bearer something-else', 'Bearer ' + muse.token] }, body: listTools });
     assert.deepEqual([hidden.status, hidden.json?.error?.code], [401, 'mesh_credential_on_owner_route'], port + ': ' + hidden.text);
-    const two = await raw(port, '/mcp', { headers: { ...headers, ...extra, authorization: ['Bearer one', 'Bearer two'] }, body: listTools });
+    const two = await raw(port, pathname, { headers: { ...headers, ...extra, authorization: ['Bearer one', 'Bearer two'] }, body: listTools });
     assert.deepEqual([two.status, two.json?.error?.code], [400, 'ambiguous_authorization'], port + ': ' + two.text);
   }
   const twice = await raw(meshPort, '/mesh/mcp', { headers: { ...headers, authorization: ['Bearer ' + muse.token, 'Bearer dmm_' + 'B'.repeat(43)] }, body: listTools });

@@ -11,7 +11,8 @@ import { InputRequests } from './requests.mjs';
 import { createJobRunner } from './jobs.mjs';
 import { createWindowRegistry } from './windows.mjs';
 import { recallTools } from './platform/tools.mjs';
-import { checkProviderSettings, normalizeConfig, publicMcpUrl } from './config.mjs';
+import { checkProviderSettings, normalizeConfig } from './config.mjs';
+import { publicMcpAddress } from './public-address.mjs';
 import { createProcessManager } from './processes.mjs';
 import { VERIFY_CLIENT, verifyPublicMcp } from './connection-verify.mjs';
 import { createSecretStore } from './secrets.mjs';
@@ -108,6 +109,9 @@ export class DevMateService {
     // source, and beside the one file the runtime is bundled into in a package.
     this.cliEntry = fileURLToPath(new URL('./cli.mjs', import.meta.url));
     this.config = normalizeConfig(config);
+    // The public address of the configuration as this runtime serves it, with its key where it has one (a change to the
+    // configuration, or a new key, takes a restart).
+    this.address = publicMcpAddress(this.config, this.instanceRoot);
     this.execution = new AbortController();
     this.activeCalls = new Set();
     this.usage = createUsage();
@@ -582,7 +586,7 @@ export class DevMateService {
   }
 
   // The public MCP address right now: the configured one, or the one a quick tunnel currently holds.
-  publicUrl() { return publicMcpUrl(this.config) || this.connection?.publicUrl?.() || null; }
+  publicUrl() { return this.address || this.connection?.publicUrl?.() || null; }
 
   async verifyConnection() {
     const kind = this.config.connection.kind, url = this.publicUrl(), checkedAt = now();
