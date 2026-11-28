@@ -272,13 +272,15 @@ export class MeshBridge {
     if (!target?.enabled) throw new DomainError('target_unavailable', 'The target is not enabled.');
     const project = this.service.project(target.projectId, { write: true });
     resolveProjectPath(project);
-    const connector = this.hub.store.connector(task.requester), text = this.text(task), reach = target.gate?.credentialsReachable !== false;
+    const connector = this.hub.store.connector(task.requester), text = this.text(task), read = target.gate?.credentialsReachable === true;
     const approvalId = this.service.agents.meshAsk({ attemptId: attempt.id, projectId: project.id,
       summary: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' asks ' + target.id + ' to run a task in the project ' + named(project.name) + ': ' + named(task.title, 160),
       details: { askedBy: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + ')', agent: 'codex', model: named(target.model), target: target.id,
         project: named(project.name), characters: text.length, task: text,
         note: 'Running it uses your account with Codex, in a copy of the project. A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.' +
-          (reach ? ' This agent can read the files in your user folder, the credentials in the DevMate instance folder among them.' : '') } }, {
+          // (That the check did not read the instance's file back does not show that a session cannot: the risk is said either way.)
+          (read ? ' This agent can read the files in your user folder, the credentials in the DevMate instance folder among them.'
+            : ' This agent may be able to read the files in your user folder, the credentials in the DevMate instance folder among them: the check when the target was registered did not read them back, which does not show that it cannot.') } }, {
       decide: optionId => this.hub.decide(attempt.id, optionId === 'allow_once' ? 'approved' : 'rejected', 'owner'),
       answered: () => this.kick() });
     this.questions.set(attempt.id, approvalId);
@@ -491,7 +493,8 @@ export class MeshBridge {
       if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
       // (What the request came to that is not a connection kept from being made says nothing about the network.)
       if (probeNetwork(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
-      return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' };
+      // credentialsReachable: true where the probe read the instance's file back, null where it did not (not known).
+      return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' ? true : null };
     })();
     // Each part of the clearing up is done whether another failed. A session whose process did not confirm that it
     // ended is no target: what it is, and what it still does, is not known.

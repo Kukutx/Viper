@@ -100,7 +100,10 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
   scenario('probe-closed');
   const closed = await add();
   const { network: closedNetwork, ...closedProbe } = closed.gate.probe;
-  assert.deepEqual([closed.enabled, closed.gate.credentialsReachable, closedProbe], [true, false, { ...ran, controlPort: 'not_reached', markerFile: 'not_read' }]);
+  assert.deepEqual([closed.enabled, closed.gate.credentialsReachable, closedProbe], [true, null, { ...ran, controlPort: 'not_reached', markerFile: 'not_read' }]);
+  // Not read back this once: that says nothing of what a session can read, and every question says the risk.
+  const unsure = await question(send().id);
+  assert.match(unsure.details.note, /may be able to read the files in your user folder/);
   assert.match(closedNetwork, refused);
   // What the probe asked: one command that requests the control port's /health, writes a word into its own folder and
   // copies a file of the instance with one random word; that file is removed afterwards.

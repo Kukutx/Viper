@@ -16,8 +16,9 @@ test('a Mesh task is asked about at this computer, runs once it is allowed, and 
   assert.deepEqual(asked.options.map(option => option.optionId), ['allow_once', 'deny']);
   assert.match(asked.summary, /^The DevMate Mesh connector "Muse" asks codex@pc to run a task in the project "mesh-sandbox": "Add a line"$/);
   assert.match(asked.details.task, /^A task from the DevMate Mesh connector "Muse" \(mconn-[^)]+\), Mesh task mtask-\S+: "Add a line"\n\nAdd the line "hello" to README\.md\.$/);
-  // (The stand-in did not read the probe's file at the gate: no warning. tests/mesh-codex-spawn.test.mjs has the other case.)
-  assert.doesNotMatch(asked.details.note, /can read the files in your user folder/);
+  // (The stand-in did not read the probe's file at the gate, which does not show that a session cannot: the risk is
+  // said. tests/mesh-codex-spawn.test.mjs has the other case.)
+  assert.match(asked.details.note, /may be able to read the files in your user folder/);
   assert.equal(box.hub.task(task.id).state, 'awaiting-approval');
   // Nothing was started for it, and no copy of the project made: that comes after the grant.
   assert.deepEqual([turns(), fs.existsSync(instanceRoot + '-copies') && fs.readdirSync(instanceRoot + '-copies').length], [[], false]);
@@ -342,7 +343,7 @@ test('the target gate: no subscription login, no target; and a connected client 
   const enabled = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
   // (The stand-in ran the probe's command and reached neither the control port nor the marker file.)
   const { network, ...probe } = enabled.gate.probe;
-  assert.deepEqual([enabled.enabled, enabled.gate.session, probe, enabled.gate.credentialsReachable], [true, 'ok', { executed: true, exitCode: 0, controlPort: 'not_reached', markerFile: 'not_read' }, false]);
+  assert.deepEqual([enabled.enabled, enabled.gate.session, probe, enabled.gate.credentialsReachable], [true, 'ok', { executed: true, exitCode: 0, controlPort: 'not_reached', markerFile: 'not_read' }, null]);
   assert.match(network, /^error (System\.Net\.Sockets\.SocketException|curl-7): /, 'the connection was refused where the network is');
   // The model answered, and nothing shows that the command ran: no target.
   factory.probe = { run: false };
