@@ -78,11 +78,12 @@ export function agentEnvironment(provider, { env = {}, inheritApiKeys = false } 
 // profile folder. The mark that makes a devmate command it starts a connected client's is there as for every agent.
 // On Windows Node gives every program it starts what it requires of an environment, from its own where it is not
 // given (libuv: also SYSTEMDRIVE, WINDIR, USERNAME, USERDOMAIN, LOGONSERVER). The two system locations are named here,
-// as what they are; the account and its domain are given empty, so that they are not filled in.
+// as what they are; the account and its domain are given empty, so that they are not filled in. Node also passes on
+// its own NODE_V8_COVERAGE, on every system, where the environment it is given has none: given empty too.
 const WINDOWS = process.platform === 'win32';
 const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME',
   ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME'])]);
-const MESH_EMPTY = WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : [];
+const MESH_EMPTY = [...(WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : []), 'NODE_V8_COVERAGE'];
 export function meshAgentEnvironment(source = process.env) {
   const inherited = {};
   for (const [name, value] of Object.entries(source)) if (typeof value === 'string' && MESH_INHERITED.has(name.toUpperCase())) inherited[name] = value;

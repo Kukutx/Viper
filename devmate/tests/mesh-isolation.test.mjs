@@ -33,11 +33,12 @@ test('an agent of a Mesh task is given the listed variables and the client mark,
     OPENAI_API_KEY: 'sk-x', CODEX_API_KEY: 'x', HTTPS_PROXY: 'http://proxy', SSH_AUTH_SOCK: 's', DEVMATE_AGENT_TOKEN: 'z', USERNAME: 'owner', GITHUB_TOKEN: 'g' };
   const env = meshAgentEnvironment({ ...given, SYSTEMDRIVE: 'C:', WINDIR: 'C:\\Windows', HOME: '/home/owner' });
   // (On Windows the two system locations Node adds anyway are named, and the account and its domain are given empty so
-  // that Node does not fill them in; elsewhere HOME stands for the profile folder.)
+  // that Node does not fill them in; elsewhere HOME stands for the profile folder. NODE_V8_COVERAGE, which Node passes
+  // on everywhere, is given empty.)
   const windows = process.platform === 'win32';
-  const expected = ['Path', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', 'DEVMATE_CLIENT_COMMAND',
+  const expected = ['Path', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', 'DEVMATE_CLIENT_COMMAND', 'NODE_V8_COVERAGE',
     ...(windows ? ['SYSTEMDRIVE', 'WINDIR', 'USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : ['HOME'])];
   assert.deepEqual(Object.keys(env).sort(), expected.sort());
-  assert.equal(env.DEVMATE_CLIENT_COMMAND, '1');
+  assert.deepEqual([env.DEVMATE_CLIENT_COMMAND, env.NODE_V8_COVERAGE], ['1', '']);
   if (windows) assert.deepEqual([env.USERNAME, env.USERDOMAIN, env.LOGONSERVER], ['', '', '']);
 });

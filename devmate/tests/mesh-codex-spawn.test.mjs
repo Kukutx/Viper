@@ -12,17 +12,18 @@ import { answer, fixture } from './mesh-fixture.mjs';
 // and what it was asked.
 const fake = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
 // (On Windows Node adds what it requires of an environment where it is not given: the two system locations are named
-// by DevMate, and the account and its domain are given empty.)
-const WINDOWS = process.platform === 'win32', EMPTY = WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : [];
+// by DevMate, and the account and its domain are given empty. NODE_V8_COVERAGE, which Node passes on everywhere, too.)
+const WINDOWS = process.platform === 'win32', EMPTY = [...(WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : []), 'NODE_V8_COVERAGE'];
 const GIVEN = ['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME']), ...EMPTY, 'DEVMATE_CLIENT_COMMAND'];
 
 async function spawned(t) {
-  // What the runtime's own environment holds and a Mesh agent is not to have.
-  const saved = { OPENAI_API_KEY: process.env.OPENAI_API_KEY, HTTPS_PROXY: process.env.HTTPS_PROXY, GITHUB_TOKEN: process.env.GITHUB_TOKEN };
-  Object.assign(process.env, { OPENAI_API_KEY: 'sk-test-not-for-agents', HTTPS_PROXY: 'http://proxy.invalid:1', GITHUB_TOKEN: 'ghp_notforagents' });
-  t.after(() => { for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
   const scratch = fs.mkdtempSync(path.join(fs.realpathSync.native(process.env.TEMP || process.env.TMPDIR || '/tmp'), 'fake-codex-'));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  // What the runtime's own environment holds and a Mesh agent is not to have, NODE_V8_COVERAGE among it (which Node
+  // passes on by itself).
+  const saved = { OPENAI_API_KEY: process.env.OPENAI_API_KEY, HTTPS_PROXY: process.env.HTTPS_PROXY, GITHUB_TOKEN: process.env.GITHUB_TOKEN, NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE };
+  Object.assign(process.env, { OPENAI_API_KEY: 'sk-test-not-for-agents', HTTPS_PROXY: 'http://proxy.invalid:1', GITHUB_TOKEN: 'ghp_notforagents', NODE_V8_COVERAGE: path.join(scratch, 'coverage') });
+  t.after(() => { for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
   const recordFile = path.join(scratch, 'record.jsonl'), scenarioFile = path.join(scratch, 'scenario');
   // (The probe of the target's gate, at the start, runs its command and reaches neither the port nor the file.)
   fs.writeFileSync(scenarioFile, 'probe-closed');
