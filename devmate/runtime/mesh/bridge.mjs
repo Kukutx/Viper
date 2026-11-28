@@ -120,7 +120,8 @@ export class MeshBridge {
   // controlUrl: DevMate's control port, which the gate's probe tries to reach.
   constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {}, controlUrl = null }) {
     Object.assign(this, { hub, service, clock, login, log, controlUrl });
-    this.probes = new Set();
+    // The marks of the probes that run now, each with whether the control port was asked with it.
+    this.probes = new Map();
     this.questions = new Map();
     this.launching = new Map();
     this.finishing = new Map();
@@ -382,6 +383,9 @@ export class MeshBridge {
     const attemptId = this.find('agent', agentId)?.meshAttemptId;
     if (!attemptId) return;
     this.exits.set(attemptId, new Date(this.clock()).toISOString());
+    // (Nothing more is to be stopped or told to stop of it.)
+    this.launched.delete(agentId);
+    this.interrupted.delete(attemptId);
     this.writeExits();
   }
   writeExits() {
@@ -502,6 +506,7 @@ export class MeshBridge {
       let turn;
       try {
         fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
+        this.probes.set(nonce, false);
         turn = await within(adapter.send({ text: probeText(probeCommand({ url, word, marker })) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
       } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
       // The probe ran where its record says it ran whole: one command in the probe's own turn (of the session's own
@@ -510,7 +515,7 @@ export class MeshBridge {
       const ours = commands.filter(item => item.threadId === session?.sessionId && item.turnId === turn?.turnId);
       const ran = ours.length === 1 && turn?.status === 'completed' ? ours[0] : null;
       const whole = !!ran && [url, word, path.basename(marker)].every(part => [].concat(ran.command).join(' ').includes(part)) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
-      const network = left(NET), reached = this.probes.has(nonce);
+      const network = left(NET), reached = this.probes.get(nonce) === true;
       if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
       const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
         markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
@@ -529,8 +534,9 @@ export class MeshBridge {
     try { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error) { this.log('Mesh: the folder of the probe could not be removed: ' + error.message); }
     return closed || !outcome.enabled ? outcome : { ...outcome, enabled: false, reason: 'probe_session_not_closed' };
   }
-  // The control port was asked for /health with the probe's mark (runtime/main.mjs tells the Mesh).
-  probed(nonce) { if (typeof nonce === 'string' && /^[a-f0-9]{18}$/.test(nonce)) this.probes.add(nonce); }
+  // The control port was asked for /health with a probe's mark (runtime/main.mjs tells the Mesh): only the mark of a
+  // probe that runs now is taken.
+  probed(nonce) { if (this.probes.has(nonce)) this.probes.set(nonce, true); }
 
   stopIntake() { this.intake = false; }
   // What is under way is let end (it ends because the runtime stops its agents), and nothing more is begun.

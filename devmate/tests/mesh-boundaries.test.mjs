@@ -607,3 +607,20 @@ test('a Mesh whose opening failed at its first step is opened again by the next 
   assert.deepEqual([opened.enabled, opened.fault, opened.targets?.[0]?.id], [true, undefined, 'codex@pc']);
   await box.service.call('mesh.pause', {}, local);
 });
+
+test('the control port takes only the mark of a probe that runs now, and what the bridge keeps of an agent ends with its process', async t => {
+  const { box, factory, send, question, settled, turns } = await fixture(t);
+  box.mesh.probed('0123456789abcdef01');
+  assert.equal(box.mesh.bridge.probes.size, 0, 'a mark of no probe is not taken');
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(task.id, 'completed');
+  // One that is canceled while its turn runs, and so was told to stop.
+  factory.open = true;
+  const second = send(), again = await question(second.id);
+  await answer(box.service, again.id, 'allow_once');
+  await until(() => turns().length === 2, 'the turn');
+  cancelOf(box)(second.id, 'c');
+  await settled(second.id, 'canceled');
+  await until(() => box.mesh.bridge.launched.size === 0 && box.mesh.bridge.interrupted.size === 0, 'what the bridge keeps of the two to be let go');
+});
