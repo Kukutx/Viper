@@ -126,6 +126,8 @@ export class AgentCoordinator {
     const settings = this.providerSettings[provider] || {};
     return Object.fromEntries(Object.entries(DEFAULT_LIMITS).map(([name, value]) => [name, settings[name] ?? value]));
   }
+  // The limits of one session: a Mesh agent's are the fixed ones, whatever the provider's settings say (meshProfile).
+  limitsOf(session) { return session?.mesh ? { ...DEFAULT_LIMITS } : this.limits(session.provider); }
 
   // Sessions and versions of the installed provider CLIs, without any model request.
   async providers() {
@@ -167,13 +169,14 @@ export class AgentCoordinator {
 
   // Everything that can refuse a new native session, checked before any record is written. session:false: none is
   // started now (the owner is asked about the task first), so how many there are is looked at when one is.
-  admit(project, provider, model, { session = true } = {}) {
+  // fixed: the session is a Mesh agent's, which runs with the fixed limits (limitsOf).
+  admit(project, provider, model, { session = true, fixed = false } = {}) {
     if (this.stopping) throw new DomainError('runtime_stopping', 'Runtime is stopping.');
     if (project.access !== 'write') throw new DomainError('read_only', 'Native execution requires a writable project.');
     if (!AGENT_PROVIDERS.includes(provider)) throw new DomainError('unsupported_provider', 'Choose a supported official provider.');
     modelName(model || undefined);
     if (!session) return;
-    const limit = this.limits(provider).maxSessions;
+    const limit = (fixed ? DEFAULT_LIMITS : this.limits(provider)).maxSessions;
     let connected = 0;
     for (const session of this.sessions.values()) if (!session.stopped && session.provider === provider) connected++;
     if (connected >= limit) throw new DomainError('agent_limit', limit + ' ' + provider + ' sessions are already connected. Stop one with agents.stop, wait for an idle one to be disconnected, ' +
@@ -305,7 +308,7 @@ export class AgentCoordinator {
       released = previous?.closing ? await previous.closing : await true;
       if (!released) throw new DomainError('shutdown_unconfirmed', 'The previous agent process has not confirmed its exit. Stop the agent before resuming it.');
       if (session.stopped || this.stopping) return;
-      const cwd = this.place(agent), mesh = !!agent.meshAttemptId;
+      const cwd = this.place(agent), mesh = session.mesh = !!agent.meshAttemptId;
       const settings = mesh ? this.meshProfile() : resolveProviderSettings(this.providerSettings[agent.provider]);
       session.record = !mesh && settings.recordNativeEvents === true;
       if (!mesh) this.issue(agent, session);
@@ -458,7 +461,7 @@ export class AgentCoordinator {
   // Disconnect a session nobody has used for a while; its next message reconnects it.
   touch(agentId, session) {
     clearTimeout(session.idleTimer);
-    const ttl = this.limits(session.provider).sessionIdleMs;
+    const ttl = this.limitsOf(session).sessionIdleMs;
     if (!(ttl > 0) || session.stopped || this.stopping) return;
     session.idleTimer = setTimeout(this.guard(() => {
       const agent = this.find('agent', agentId);
@@ -754,7 +757,7 @@ export class AgentCoordinator {
 
   // Enforce the provider's turn limits. Time spent waiting for a person does not count.
   watch(agentId, session, turn, provider) {
-    const limits = this.limits(provider);
+    const limits = this.limitsOf(session);
     const check = () => {
       if (session.turn !== turn || session.stopped || turn.expired) return;
       const now = Date.now();
@@ -1258,7 +1261,7 @@ export class AgentCoordinator {
   meshSubmit({ projectId, provider, model, prompt, isolated }, sender, mesh) {
     if (!mesh?.attemptId || typeof mesh.mapped !== 'function') throw new DomainError('forbidden', 'A Mesh task is handed to an agent by the Mesh bridge only.');
     const project = this.store.get('project', projectId);
-    this.admit(project, provider, model);
+    this.admit(project, provider, model, { fixed: true });
     const { agent, deliveryId } = this.store.transaction(() => {
       const workflow = this.store.create('workflow', { projectId, status: 'active', turnBudget: 1, usedTurns: 1, delegated: true, meshAttemptId: mesh.attemptId,
         title: 'Mesh: ' + (mesh.title || prompt.trim().split(/\r?\n/)[0]).slice(0, 80) });

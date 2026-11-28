@@ -76,12 +76,17 @@ export function agentEnvironment(provider, { env = {}, inheritApiKeys = false } 
 // the system folder, temporary folders, the profile folders (where Codex keeps its own login) and CODEX_HOME. No API
 // key, no proxy and none of the provider's configured variables; on a system other than Windows HOME stands for the
 // profile folder. The mark that makes a devmate command it starts a connected client's is there as for every agent.
+// On Windows Node gives every program it starts what it requires of an environment, from its own where it is not
+// given (libuv: also SYSTEMDRIVE, WINDIR, USERNAME, USERDOMAIN, LOGONSERVER). The two system locations are named here,
+// as what they are; the account and its domain are given empty, so that they are not filled in.
+const WINDOWS = process.platform === 'win32';
 const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME',
-  ...(process.platform === 'win32' ? [] : ['HOME'])]);
+  ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME'])]);
+const MESH_EMPTY = WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : [];
 export function meshAgentEnvironment(source = process.env) {
   const inherited = {};
   for (const [name, value] of Object.entries(source)) if (typeof value === 'string' && MESH_INHERITED.has(name.toUpperCase())) inherited[name] = value;
-  return { ...inherited, [CLIENT_COMMAND_ENV]: '1' };
+  return { ...inherited, ...Object.fromEntries(MESH_EMPTY.map(name => [name, ''])), [CLIENT_COMMAND_ENV]: '1' };
 }
 // A helper DevMate starts with its own Node binary. Under an Electron host that
 // binary is the editor, which runs scripts only when told to behave as Node.

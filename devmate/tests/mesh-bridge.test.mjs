@@ -27,7 +27,7 @@ test('a Mesh task is asked about at this computer, runs once it is allowed, and 
   const agent = instances.find(instance => instance.sent.length);
   assert.deepEqual([agent.options.mcpServers, agent.options.exactEnvironment, agent.options.strictIsolation, agent.options.inheritApiKeys], [[], true, true, false]);
   assert.equal(agent.options.env.DEVMATE_CLIENT_COMMAND, '1');
-  assert.ok(Object.keys(agent.options.env).every(name => ['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', 'HOME', 'DEVMATE_CLIENT_COMMAND'].includes(name.toUpperCase())), Object.keys(agent.options.env).join());
+  assert.ok(Object.keys(agent.options.env).every(name => ['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', 'HOME', 'SYSTEMDRIVE', 'WINDIR', 'USERNAME', 'USERDOMAIN', 'LOGONSERVER', 'DEVMATE_CLIENT_COMMAND'].includes(name.toUpperCase())), Object.keys(agent.options.env).join());
   assert.ok(path.relative(temp, agent.options.cwd).startsWith('instance-copies'), 'it works in a copy of the project: ' + agent.options.cwd);
   const inbox = box.hub.inbox(box.hub.task(task.id).requester, {});
   assert.deepEqual(inbox.items.map(item => [item.event, item.state, item.result?.answer, item.result?.changedFiles]), [['completed', 'completed', 'Added the line.', 0]]);
