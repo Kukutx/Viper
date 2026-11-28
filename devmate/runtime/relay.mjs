@@ -179,7 +179,8 @@ NEXT="$(mktemp)"
 trap 'rm -f "$NEXT"' EXIT
 if curl -fsS --max-time 30 '${OPENAI_RANGES_URL}' | grep -oE '"ipv4Prefix"[[:space:]]*:[[:space:]]*"[0-9./]+"' | grep -oE '[0-9]+(\.[0-9]+){3}/[0-9]+' | sort -u > "$NEXT" && [ "$(wc -l < "$NEXT")" -ge 20 ]; then
   { printf 'remote_ip'; while read -r range; do printf ' %s' "$range"; done < "$NEXT"; printf '\n'; } > "$DIR/openai.ranges"
-  if command -v caddy >/dev/null 2>&1 && [ -f "$DIR/site.caddy" ]; then caddy reload --config "${'$'}{DEVMATE_RELAY_ROOT:-}/etc/caddy/Caddyfile" >/dev/null 2>&1 || true; fi
+  # (Tried out under DEVMATE_RELAY_ROOT, no Caddy is reloaded: one that runs on the machine would take the trial's configuration.)
+  if [ -z "${'$'}{DEVMATE_RELAY_ROOT:-}" ] && command -v caddy >/dev/null 2>&1 && [ -f "$DIR/site.caddy" ]; then caddy reload --config "${'$'}{DEVMATE_RELAY_ROOT:-}/etc/caddy/Caddyfile" >/dev/null 2>&1 || true; fi
   echo "refreshed: $(wc -l < "$NEXT") ranges"
 else
   echo 'kept the previous list: the published one could not be read' >&2
@@ -194,7 +195,8 @@ ADDRESS="${'$'}{1:-${'$'}{SSH_CLIENT%% *}}"
 case "$ADDRESS" in ''|*[!0-9.]*) echo 'no IPv4 client address' >&2; exit 0;; esac
 [ "$(cat "$DIR/owner.ranges" 2>/dev/null)" = "remote_ip $ADDRESS" ] && exit 0
 printf 'remote_ip %s\n' "$ADDRESS" > "$DIR/owner.ranges"
-if command -v caddy >/dev/null 2>&1; then caddy reload --config "${'$'}{DEVMATE_RELAY_ROOT:-}/etc/caddy/Caddyfile" >/dev/null 2>&1 || true; fi
+# (Tried out under DEVMATE_RELAY_ROOT, no Caddy is reloaded: one that runs on the machine would take the trial's configuration.)
+if [ -z "${'$'}{DEVMATE_RELAY_ROOT:-}" ] && command -v caddy >/dev/null 2>&1; then caddy reload --config "${'$'}{DEVMATE_RELAY_ROOT:-}/etc/caddy/Caddyfile" >/dev/null 2>&1 || true; fi
 OWNER
 $AS_ROOT chmod 755 "$LIB/refresh-allow" "$LIB/allow-owner"
 [ -f "$DIR/openai.ranges" ] || printf 'remote_ip 192.0.2.0/32\n' | $AS_ROOT tee "$DIR/openai.ranges" >/dev/null

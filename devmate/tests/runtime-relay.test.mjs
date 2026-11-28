@@ -49,6 +49,13 @@ test('the server script forwards one unguessable path, unbuffered, and by defaul
   assert.match(byAddress, /dl\.cloudsmith\.io\/public\/caddy\/stable\/gpg\.key/); assert.match(byAddress, /dnf copr enable -y @caddy\/caddy/); assert.match(byAddress, /It was here before, so it is left as it is/);
   assert.match(relayScript(relaySettings({ target: 'root@203.0.113.7', key, allowList: false })), /ALLOW_LIST='no'/);
   assert.match(relayRemovalScript(), /Caddy was here before and stays/);
+  // Tried out under DEVMATE_RELAY_ROOT, the helpers that keep the lists current reload no Caddy: one that runs on the
+  // machine would take the trial's configuration. In a real setup (no DEVMATE_RELAY_ROOT) they reload it as before.
+  for (const helper of ['REFRESH', 'OWNER']) {
+    const body = new RegExp("<<'" + helper + "'\\n([\\s\\S]*?)\\n" + helper + '\\n').exec(script)[1];
+    assert.match(body, /\n(?: {2})?if \[ -z "\$\{DEVMATE_RELAY_ROOT:-\}" \] && command -v caddy >\/dev\/null 2>&1[^\n]*; then caddy reload/, helper);
+    assert.equal(body.match(/caddy reload/g).length, 1, helper);
+  }
 });
 
 test('the server script really runs: it writes the site, keeps a good list, is the same when run again, and is removed without a trace',
@@ -90,6 +97,8 @@ test('the server script really runs: it writes the site, keeps a good list, is t
     run(refresh, { CURL_FAILS: '1' }); assert.equal(read('openai.ranges'), before[1]);
     fs.writeFileSync(path.join(work, 'list.json'), JSON.stringify({ prefixes: [{ ipv4Prefix: '198.18.0.0/28' }] }));
     run(refresh); assert.equal(read('openai.ranges'), before[1]);
+    // All of it under DEVMATE_RELAY_ROOT (setup twice, a list refreshed, an address changed): no Caddy was reloaded.
+    assert.doesNotMatch(fs.readFileSync(calls, 'utf8'), /^caddy reload/m);
     // Removal takes away what setup wrote and leaves a Caddy that was there before.
     assert.match(run(relayRemovalScript()), /removed: the relay\. Caddy was here before and stays\./);
     assert.equal(fs.existsSync(devmate), false); assert.equal(fs.existsSync(path.join(root, 'usr', 'local', 'lib', 'devmate')), false);
