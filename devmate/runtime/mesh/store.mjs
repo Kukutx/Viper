@@ -5,7 +5,9 @@ import { DomainError } from '../store.mjs';
 // credentials (a hash of each), the targets the owner registered, the tasks connectors sent and the attempts the bridge
 // made of them, what goes back to each connector, the receipts of repeated calls, and the audit. Only the runtime
 // that holds the instance lock opens it. Every write is synchronous and every change of state is one transaction.
-export const MESH_FORMAT = 1;
+// 2: targets carry versions, attempts the version they were asked about, tasks a withheld note, notifications whether
+// they were handed out. A database of 1 (the first build of the Mesh, before any release) is not taken over: it is refused.
+export const MESH_FORMAT = 2;
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS connectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, allowed_targets TEXT NOT NULL CHECK(json_valid(allowed_targets)),',
@@ -81,7 +83,9 @@ export class MeshStore {
   open() {
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
-    if (version !== 0 && version !== MESH_FORMAT) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). Update DevMate, or move the file away.');
+    if (version !== 0 && version !== MESH_FORMAT) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). ' +
+      (version < MESH_FORMAT ? 'It was written by a build of the Mesh before any release, and is not carried over: stop DevMate, delete ' + this.file + ' (the Mesh of this instance starts anew, without connectors, targets or tasks), and start DevMate again.'
+        : 'Update DevMate, or move the file away.'));
     this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';');
   }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { MeshStore } from '../runtime/mesh/store.mjs';
 import { MeshHub, FIXED_TARGET, LIMITS, grantRefusal, localDay, presentedToken, tokenHash } from '../runtime/mesh/core.mjs';
 
@@ -215,4 +216,22 @@ test('an acknowledgement reaches only what was handed out, and a page cursor onl
   const theirs = create(other);
   create(muse);
   failsWith(() => hub.listTasks(muse.id, { after: theirs.id }), 'invalid_cursor');
+});
+
+test('a Mesh database of the format before (written by the first build of this branch) is refused, with the way out', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-old-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const file = path.join(directory, 'mesh.sqlite'), old = new DatabaseSync(file);
+  // The tables as the first build made them: no target versions, no withheld notes, no handed-out notifications.
+  old.exec([
+    'CREATE TABLE connectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, allowed_targets TEXT NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER, last_seq INTEGER NOT NULL DEFAULT 0);',
+    'CREATE TABLE targets (id TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, project_id TEXT NOT NULL, isolation TEXT NOT NULL, description TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 0, gate TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
+    'CREATE TABLE tasks (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, requester TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL, instruction TEXT NOT NULL, state TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, cancel_at INTEGER, cancel_reason TEXT, reason TEXT, result TEXT, note TEXT, current_attempt TEXT);',
+    'CREATE TABLE attempts (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), phase TEXT NOT NULL, decision TEXT, decided_by TEXT, claimed_at INTEGER NOT NULL, decided_at INTEGER, granted_at INTEGER, grant_day TEXT, mapped_at INTEGER, started_at INTEGER, ended_at INTEGER, outcome TEXT, reason TEXT, stop_confirmed INTEGER NOT NULL DEFAULT 0, slot_held INTEGER NOT NULL DEFAULT 0, slot_released INTEGER NOT NULL DEFAULT 0);',
+    'CREATE TABLE notifications (recipient TEXT NOT NULL, seq INTEGER NOT NULL, task_id TEXT NOT NULL, event TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, acked_at INTEGER, PRIMARY KEY (recipient, seq));',
+    'PRAGMA user_version=1;'].join('\n'));
+  old.close();
+  assert.throws(() => new MeshStore(file), error => error.code === 'mesh_state_version' && /format 1/.test(error.message) && /delete/.test(error.message) && error.message.includes(file));
+  // Refused, the file is left as it was and not held.
+  fs.renameSync(file, file + '.kept');
 });
