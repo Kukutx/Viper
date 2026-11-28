@@ -146,12 +146,12 @@ test('where the server\'s own firewall turns 80 and 443 away, they are let throu
     assert.match(oracle.run(script), /devmate-relay: opened TCP 80 443 in this server's own firewall \(iptables\), before the rule that turned them away/);
     assert.deepEqual(oracle.rules(), [...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]]);
     assert.equal(saves(oracle.called()), 1);
-    // Run again: found, and nothing changes.
+    // Run again: found, and nothing is added; they are saved again (where an earlier save did not keep them, this one does).
     assert.doesNotMatch(oracle.run(script), /opened TCP/);
-    assert.deepEqual([oracle.rules(), saves(oracle.called())], [[...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]], 1]);
+    assert.deepEqual([oracle.rules(), saves(oracle.called())], [[...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]], 2]);
     // Removal takes its own two away again, and saves that.
     assert.match(oracle.run(relayRemovalScript()), /closed again what the relay had opened in this server's own firewall/);
-    assert.deepEqual([oracle.rules(), saves(oracle.called())], [ORACLE, 2]);
+    assert.deepEqual([oracle.rules(), saves(oracle.called())], [ORACLE, 3]);
 
     // Let through by hand already (as on the first real relay): nothing is added, and removal leaves the owner's rules.
     const byHand = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT', ORACLE[6]];
@@ -169,9 +169,20 @@ test('where the server\'s own firewall turns 80 and 443 away, they are let throu
     const plain = standInServer(path.join(work, 'plain'), ORACLE, { persistent: false });
     assert.match(plain.run(script), /devmate-relay: warning: this server has no netfilter-persistent, which loads \/etc\/iptables\/rules\.v4 when it starts: .*restart.*netfilter-persistent/);
     assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
+    // Run again with its rules in place: saved again, and said again.
+    fs.rmSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'));
+    assert.match(plain.run(script), /devmate-relay: warning: this server has no netfilter-persistent/);
+    assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
+    // Where that file cannot be written either, that is what is said.
+    const unwritable = standInServer(path.join(work, 'unwritable'), ORACLE, { persistent: false });
+    fs.mkdirSync(path.join(unwritable.root, 'etc', 'iptables', 'rules.v4'), { recursive: true });
+    const notWritten = unwritable.run(script);
+    assert.match(notWritten, /devmate-relay: warning: this server has no netfilter-persistent, and its firewall rules could not be written into \/etc\/iptables\/rules\.v4 either/);
+    assert.doesNotMatch(notWritten, /it is written in that file/);
     // What lets another protocol through, or only what is established, or only from somewhere, is no way in for TCP:
     // the relay's own rule is added all the same.
-    for (const other of ['-A INPUT -p udp -m udp --dport 443 -j ACCEPT', '-A INPUT -p tcp -m conntrack --ctstate RELATED,ESTABLISHED -m tcp --dport 443 -j ACCEPT', '-A INPUT -d 10.0.0.5/32 -p tcp -m tcp --dport 443 -j ACCEPT']) {
+    for (const other of ['-A INPUT -p udp -m udp --dport 443 -j ACCEPT', '-A INPUT -p tcp -m conntrack --ctstate RELATED,ESTABLISHED -m tcp --dport 443 -j ACCEPT', '-A INPUT -d 10.0.0.5/32 -p tcp -m tcp --dport 443 -j ACCEPT',
+      '-A INPUT -p tcp -m tcp --sport 12345 --dport 443 -j ACCEPT', '-A INPUT -p tcp -m iprange --src-range 10.0.0.1-10.0.0.9 -m tcp --dport 443 -j ACCEPT', '-A INPUT -p tcp -m tcp --dport 443 -m limit --limit 5/min -j ACCEPT']) {
       const rules = [...ORACLE.slice(0, 6), other, ORACLE[6]], server = standInServer(path.join(work, 'other-' + rules.length + '-' + other.length), rules);
       assert.match(server.run(script), /opened TCP 80 443 in/, other);
       assert.deepEqual(server.rules(), [...rules.slice(0, 7), ours(80), ours(443), ORACLE[6]], other);
@@ -225,6 +236,16 @@ test('a relay reached by its address gives Caddy default_sni of that address: a 
     const unopened = shut.attempt(byAddress, { DEVMATE_RELAY_FIREWALL: '1' });
     assert.equal(unopened.status, 7, unopened.stdout + unopened.stderr);
     assert.equal(fs.readFileSync(shutSite, 'utf8'), before);
+    // And where Caddy does not accept what the setup wrote: the site that was there before is put back.
+    const refusing = standInServer(path.join(work, 'refusing'), ORACLE.slice(0, 6)); refusing.caddyfile(UBUNTU);
+    const refusingSite = path.join(refusing.root, 'etc', 'caddy', 'devmate', 'site.caddy');
+    fs.mkdirSync(path.dirname(refusingSite), { recursive: true }); fs.writeFileSync(refusingSite, before);
+    fs.writeFileSync(path.join(path.dirname(refusing.root), 'bin', 'caddy'), '#!/bin/sh\ncase "${1:-}" in version) echo "v2.10.2 stand-in";; validate) echo "Error: adapting config: stand-in refuses"; exit 1;; esac\n', { mode: 0o755 });
+    const invalid = refusing.attempt(byAddress);
+    assert.equal(invalid.status, 5, invalid.stdout + invalid.stderr);
+    assert.match(invalid.stdout, /devmate-relay: error: Caddy does not accept the configuration/);
+    assert.equal(fs.readFileSync(refusingSite, 'utf8'), before);
+    assert.equal(fs.readdirSync(path.dirname(refusingSite)).some(name => name.includes('devmate-previous')), false, 'nothing of the attempt is left beside it');
     // The same value set by the owner already: nothing is added, and removal leaves it.
     const already = '{\n\tdefault_sni 203.0.113.7\n}\n\n' + UBUNTU;
     const same = standInServer(path.join(work, 'same'), ORACLE.slice(0, 6)); same.caddyfile(already);

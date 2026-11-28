@@ -46,9 +46,10 @@ const FIREWALL = String.raw`firewall() { [ -z "$ROOT" ] || [ -n "${'$'}{DEVMATE_
 save_firewall() {
   if command -v netfilter-persistent >/dev/null 2>&1; then
     $AS_ROOT netfilter-persistent save >/dev/null 2>&1 || say 'warning: the firewall rules could not be saved: a restart of the server may take 80 and 443 away again'
-  else
-    { $AS_ROOT mkdir -p "$ROOT/etc/iptables" && $AS_ROOT iptables-save | $AS_ROOT tee "$ROOT/etc/iptables/rules.v4" >/dev/null; } || true
+  elif { $AS_ROOT mkdir -p "$ROOT/etc/iptables" && $AS_ROOT iptables-save | $AS_ROOT tee "$ROOT/etc/iptables/rules.v4" >/dev/null; } 2>/dev/null; then
     say 'warning: this server has no netfilter-persistent, which loads /etc/iptables/rules.v4 when it starts: what was changed in its firewall holds until it restarts (it is written in that file). To keep it, install netfilter-persistent (Debian, Ubuntu: apt install iptables-persistent), then run this again.'
+  else
+    say 'warning: this server has no netfilter-persistent, and its firewall rules could not be written into /etc/iptables/rules.v4 either: what was changed in its firewall holds until it restarts. To keep it, install netfilter-persistent (Debian, Ubuntu: apt install iptables-persistent), then run this again.'
   fi
 }`;
 
@@ -225,10 +226,24 @@ OPENED=''
 if firewall && command -v iptables >/dev/null 2>&1 && RULES="$($AS_ROOT iptables -S INPUT 2>/dev/null)"; then
   AT="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | grep -nE -- '-j (REJECT|DROP)( |$)' | head -n 1 | cut -d: -f1)"
   if [ -n "$AT" ]; then
-    # (An ACCEPT before it for that TCP port, for every source, destination and interface, new connections included:
-    # one of its own, or the owner's. One for UDP, for what is established only, or with a negation is no way in.)
-    BEFORE="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | head -n "$AT" | grep -E -- '-j ACCEPT( |$)' | grep -E -- ' -p tcp( |$)' | grep -vE -- ' -(s|d|i) | ! ' |
-      awk '{ if (match($0, /--(ct)?state [A-Z,]+/) && substr($0, RSTART, RLENGTH) !~ /NEW/) next; print }' || true)"
+    # (An ACCEPT before it for that TCP port that asks nothing else of a connection: one of its own, or the owner's. A
+    # rule is taken for that only where all it says is known here: TCP, its ports, new connections among the states, a
+    # comment. One for UDP, for what is established only, for a source, a destination, an interface, a source port, a
+    # range, a rate, or with a negation, lets no one in for certain.)
+    BEFORE="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | head -n "$AT" | awk '{
+      ok = 1; tcp = 0; n = split($0, w, " ")
+      for (i = 3; i <= n; i++) {
+        t = w[i]
+        if (t == "-p") { if (w[++i] == "tcp") tcp = 1; else ok = 0 }
+        else if (t == "-m") { if (w[++i] !~ /^(tcp|multiport|state|conntrack|comment)$/) ok = 0 }
+        else if (t == "--dport" || t == "--dports") i++
+        else if (t == "--state" || t == "--ctstate") { if (w[++i] !~ /(^|,)NEW(,|$)/) ok = 0 }
+        else if (t == "--comment") { i++; if (w[i] ~ /^"/) while (w[i] !~ /"$/ && i < n) i++ }
+        else if (t == "-j") { if (w[++i] != "ACCEPT") ok = 0 }
+        else ok = 0
+      }
+      if (ok && tcp) print
+    }' || true)"
     for P in 443 80; do
       printf '%s\n' "$BEFORE" | grep -qE -- "--dports? ([0-9,:]*,)?$P(,| |$)" && continue
       $AS_ROOT iptables -I INPUT "$AT" -p tcp --dport "$P" -m comment --comment devmate-relay -j ACCEPT ||
@@ -237,10 +252,14 @@ if firewall && command -v iptables >/dev/null 2>&1 && RULES="$($AS_ROOT iptables
     done
   fi
 fi
-if [ -n "$OPENED" ]; then save_firewall; say "opened TCP $(echo $OPENED) in this server's own firewall (iptables), before the rule that turned them away"; fi
+if [ -n "$OPENED" ]; then save_firewall; say "opened TCP $(echo $OPENED) in this server's own firewall (iptables), before the rule that turned them away"
+# (Its rules there from before: saved again, where an earlier save may not have kept them.)
+elif printf '%s\n' "${'$'}{RULES:-}" | grep -q -- '--comment devmate-relay'; then save_firewall
+fi
 
 # 4. The site: DevMate's path (with its key, behind the address list) and the Mesh's /mesh/mcp (its own credential is the
-# door, from any address) are forwarded, unbuffered; everything else does not exist.
+# door, from any address) are forwarded, unbuffered; everything else does not exist. It replaces the site of a relay
+# set up before only once Caddy accepts it; where Caddy does not, that one is put back.
 if [ "$ALLOW_LIST" = yes ]; then
   GATE="@stranger {
 			not {
@@ -256,6 +275,8 @@ if [ "$ALLOW_LIST" = yes ]; then
 		respond @stranger \"devmate-relay: this address is not on the list\" 403"
 else GATE='# every address may try: the path is the key'
 fi
+PREVIOUS=''
+if [ -f "$DIR/site.caddy" ]; then PREVIOUS="$DIR/site.caddy.devmate-previous"; $AS_ROOT cp "$DIR/site.caddy" "$PREVIOUS"; fi
 $AS_ROOT tee "$DIR/site.caddy" >/dev/null <<SITE
 # Written by "devmate relay setup". Changes here are replaced the next time it runs.
 $SITE {
@@ -276,6 +297,13 @@ ${byAddress ? '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\
 }
 SITE
 grep -qF 'import devmate/site.caddy' "$MAIN" || printf '\nimport devmate/site.caddy\n' | $AS_ROOT tee -a "$MAIN" >/dev/null
+# (Checking a configuration starts nothing: it is done under DEVMATE_RELAY_ROOT as well.)
+if ! $AS_ROOT caddy validate --config "$MAIN" >/dev/null 2>&1; then
+  say 'error: Caddy does not accept the configuration:'; $AS_ROOT caddy validate --config "$MAIN" 2>&1 | tail -n 5
+  if [ -n "$PREVIOUS" ]; then $AS_ROOT mv "$PREVIOUS" "$DIR/site.caddy"; say 'the site of the relay set up before is in place again, with its key'; fi
+  exit 5
+fi
+[ -z "$PREVIOUS" ] || $AS_ROOT rm -f "$PREVIOUS"
 
 # 5. Keep the list current, and start.
 if [ "$ALLOW_LIST" = yes ]; then
@@ -288,7 +316,6 @@ if [ "$ALLOW_LIST" = yes ]; then
 fi
 "$LIB/allow-owner" || true
 if [ -z "$ROOT" ]; then
-  $AS_ROOT caddy validate --config "$MAIN" >/dev/null 2>&1 || { say 'error: Caddy does not accept the configuration:'; $AS_ROOT caddy validate --config "$MAIN" 2>&1 | tail -n 5; exit 5; }
   if command -v systemctl >/dev/null 2>&1; then $AS_ROOT systemctl enable caddy >/dev/null 2>&1 || true; $AS_ROOT systemctl reload caddy 2>/dev/null || $AS_ROOT systemctl restart caddy
   else $AS_ROOT caddy reload --config "$MAIN" 2>/dev/null || $AS_ROOT caddy start --config "$MAIN"
   fi
