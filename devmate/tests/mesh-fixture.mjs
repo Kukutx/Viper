@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { DevMateService } from '../runtime/service.mjs';
 import http from 'node:http';
 import { createMesh, PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
-import { standInProbe } from './fixtures/probe-stand-in.mjs';
+import { probeTurn } from './fixtures/probe-stand-in.mjs';
 import { FIXED_TARGET } from '../runtime/mesh/core.mjs';
 
 // The execution bridge in a runtime of its own: DevMate's service with a stand-in for Codex (every text it is sent is
@@ -27,11 +27,8 @@ export function adapters() {
       async send({ text }) {
         instance.sent.push(text);
         // The probe of a target's gate: done as factory.probe says (run, reach, read, other), and reported as Codex does.
-        if (text.startsWith(PROBE_LEAD)) {
-          const item = await standInProbe(text, options.cwd, factory.probe);
-          if (item) options.onEvent?.({ type: 'tool', native: { method: 'item/completed', params: { item } } });
-          return { status: 'completed', text: 'Done.', native: {} };
-        }
+        if (text.startsWith(PROBE_LEAD)) return probeTurn(text, options, 'native-' + instances.indexOf(instance), 'probe-turn-' + instance.sent.length, factory.probe);
+
         await factory.during?.(instance, text);
         if (!factory.open) return { status: 'completed', text: factory.answer ?? 'Added the line.', native: {} };
         instance.turn = deferred();

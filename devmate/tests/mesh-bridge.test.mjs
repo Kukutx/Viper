@@ -342,7 +342,9 @@ test('the target gate: no subscription login, no target; and a connected client 
   box.mesh.bridge.login = async () => ({ method: 'chatgpt' });
   const enabled = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
   // (The stand-in ran the probe's command and reached neither the control port nor the marker file.)
-  assert.deepEqual([enabled.enabled, enabled.gate.session, enabled.gate.probe, enabled.gate.credentialsReachable], [true, 'ok', { executed: true, exitCode: 0, controlPort: 'not_reached', markerFile: 'not_read' }, false]);
+  const { network, ...probe } = enabled.gate.probe;
+  assert.deepEqual([enabled.enabled, enabled.gate.session, probe, enabled.gate.credentialsReachable], [true, 'ok', { executed: true, exitCode: 0, controlPort: 'not_reached', markerFile: 'not_read' }, false]);
+  assert.match(network, /^error (System\.Net\.Sockets\.SocketException|curl-7): /, 'the connection was refused where the network is');
   // The model answered, and nothing shows that the command ran: no target.
   factory.probe = { run: false };
   const unverified = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);

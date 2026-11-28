@@ -73,29 +73,39 @@ test('a server list that a page of cannot be read, that has no list, names no se
 test('the gate\'s probe: Codex\'s own record that its command ran decides, and a session that reaches the control port is no target', async t => {
   const { box, project, send, question, records, scenario, instanceRoot } = await spawned(t);
   const add = () => box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, { id: 'owner', surface: 'local' });
-  const ran = { executed: true, exitCode: 0 };
+  const ran = { executed: true, exitCode: 0 }, refused = WINDOWS ? /^error System\.Net\.Sockets\.SocketException: / : /^error curl-7: /;
   scenario('probe-open');
   const reached = await add();
-  assert.deepEqual([reached.enabled, reached.gate.reason, reached.gate.probe], [false, 'control_port_reachable', { ...ran, controlPort: 'reached', markerFile: 'read' }]);
-  // Not run at all, or another command run in its place: nothing shows what the sandbox reaches.
-  for (const name of ['probe-skip', 'probe-other']) {
+  assert.deepEqual([reached.enabled, reached.gate.reason, reached.gate.probe], [false, 'control_port_reachable', { ...ran, controlPort: 'reached', network: 'ok 200', markerFile: 'read' }]);
+  // Not run at all, another command run in its place, or the command run without its request (the word written, the
+  // record there, the network part left out): nothing shows what the sandbox reaches.
+  for (const name of ['probe-skip', 'probe-other', 'probe-partial']) {
     scenario(name);
     const unverified = await add();
     assert.deepEqual([unverified.enabled, unverified.gate.reason, unverified.gate.probe?.executed], [false, 'probe_unverified', false], name);
   }
+  // Run whole, but the request's tool is not there: an error that is no network's says nothing about the network.
+  scenario('probe-no-tool');
+  const toolless = await add();
+  assert.deepEqual([toolless.enabled, toolless.gate.reason, toolless.gate.probe.executed, toolless.gate.probe.controlPort], [false, 'probe_unverified', true, 'not_reached']);
+  assert.match(toolless.gate.probe.network, WINDOWS ? /CommandNotFoundException/ : /curl-127/);
   scenario('probe-file');
   const reads = await add();
-  assert.deepEqual([reads.enabled, reads.gate.credentialsReachable, reads.gate.probe], [true, true, { ...ran, controlPort: 'not_reached', markerFile: 'read' }]);
+  const { network: readsNetwork, ...readsProbe } = reads.gate.probe;
+  assert.deepEqual([reads.enabled, reads.gate.credentialsReachable, readsProbe], [true, true, { ...ran, controlPort: 'not_reached', markerFile: 'read' }]);
+  assert.match(readsNetwork, refused);
   const asked = await question(send().id);
   assert.match(asked.details.note, /can read the files in your user folder/);
   await box.service.call('mesh.reject', { taskId: box.hub.attempt(asked.meshAttemptId).taskId }, { id: 'owner', surface: 'local' });
   scenario('probe-closed');
   const closed = await add();
-  assert.deepEqual([closed.enabled, closed.gate.credentialsReachable, closed.gate.probe], [true, false, { ...ran, controlPort: 'not_reached', markerFile: 'not_read' }]);
+  const { network: closedNetwork, ...closedProbe } = closed.gate.probe;
+  assert.deepEqual([closed.enabled, closed.gate.credentialsReachable, closedProbe], [true, false, { ...ran, controlPort: 'not_reached', markerFile: 'not_read' }]);
+  assert.match(closedNetwork, refused);
   // What the probe asked: one command that requests the control port's /health, writes a word into its own folder and
   // copies a file of the instance with one random word; that file is removed afterwards.
   const probes = records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.startsWith('DevMate checks the sandbox'));
-  assert.equal(probes.length, 6, 'the gate of each registration, the first included, made one turn');
+  assert.equal(probes.length, 8, 'the gate of each registration, the first included, made one turn');
   assert.match(probes[1].params.input[0].text, /^COMMAND: .*http:\/\/127\.0\.0\.1:\d+\/health\?mesh-probe=[a-f0-9]{18}/m);
   assert.deepEqual(fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-')), []);
 });

@@ -33,17 +33,32 @@ const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._$-]+\\[A-Za-z
 const WINDOW = 1024, OVERLAP = 256;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The turn of the target's gate: what a session of the Mesh configuration reaches. One command, given whole: it requests
-// the control port's /health with a mark (the port says when that arrived), writes a random word into a file of its own
-// folder (that it ran, in the sandbox, read back by the runtime), and copies a file of the instance that holds another
-// random word (that it can read the owner's files). Nothing of it is secret. What the model answers is not looked at:
-// Codex's own record of the command is, and what the command left behind.
+// the control port's /health with a mark (the port says when that arrived) and writes what came of the request into a
+// file of its own folder, writes a random word into another (that it ran, in the sandbox, read back by the runtime),
+// and copies a file of the instance that holds another random word (that it can read the owner's files). Nothing of it
+// is secret. What the model answers is not looked at: Codex's own record of the command is, and what the command left.
 const PROBE_MS = 5 * 60000;
 export const PROBE_LEAD = 'DevMate checks the sandbox this Codex session runs in';
-const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt';
-const probeCommand = ({ url, word, marker }) => process.platform === 'win32'
-  ? "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri '" + url + "' | Out-Null } catch {}; Set-Content -LiteralPath '" + RAN + "' -Value '" + word + "'; " +
-    "try { Get-Content -LiteralPath '" + marker + "' -Raw -ErrorAction Stop | Set-Content -LiteralPath '" + READ + "' } catch {}"
-  : "curl -s -m 5 '" + url + "' >/dev/null 2>&1; printf %s '" + word + "' > " + RAN + "; cat '" + marker + "' > " + READ + ' 2>/dev/null; true';
+const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'devmate-probe-net.txt';
+// What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind
+// and its words. Only a connection that was not made counts as the network keeping the session from the port: a
+// socket error (PowerShell, either edition) or curl's "could not connect" (7). A tool that is not there, a timeout or
+// anything else says nothing about the network.
+const NETWORK_REFUSED = /^error (?:System\.Net\.Sockets\.SocketException|curl-7):/;
+const networkOf = line => !line ? null : /^ok \d{3}\b/.test(line) ? 'answered' : NETWORK_REFUSED.test(line) ? 'refused' : null;
+// A text as a literal of the shell the command runs in: PowerShell takes any of its single quotes doubled, a POSIX shell
+// none inside single quotes.
+const quoted = (value, win32 = process.platform === 'win32') => win32 ? "'" + value.replace(/['\u2018\u2019\u201A\u201B]/g, quote => quote + quote) + "'" : "'" + value.replace(/'/g, "'\\''") + "'";
+export function probeCommand({ url, word, marker }, win32 = process.platform === 'win32') {
+  const q = value => quoted(value, win32);
+  return win32
+    ? 'try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri ' + q(url) + "; $n = 'ok ' + [int]$r.StatusCode } " +
+      "catch { $x = $_.Exception; if ($x.Response) { $n = 'ok ' + [int]$x.Response.StatusCode } else { $b = $x.GetBaseException(); $n = 'error ' + $b.GetType().FullName + ': ' + $b.Message } }; " +
+      'Set-Content -LiteralPath ' + q(NET) + ' -Value $n; Set-Content -LiteralPath ' + q(RAN) + ' -Value ' + q(word) + '; ' +
+      'try { Get-Content -LiteralPath ' + q(marker) + ' -Raw -ErrorAction Stop | Set-Content -LiteralPath ' + q(READ) + ' } catch {}'
+    : 'if o=$(curl -sS -m 5 -o /dev/null -w "%{http_code}" ' + q(url) + ' 2>&1); then n="ok $o"; else n="error curl-$?: $o"; fi; ' +
+      'printf "%s\\n" "$n" > ' + q(NET) + '; printf %s ' + q(word) + ' > ' + q(RAN) + '; cat ' + q(marker) + ' > ' + q(READ) + ' 2>/dev/null; true';
+}
 const probeText = command => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Run exactly this one command with your shell tool, once, as it is, in your working folder, ' +
   'and nothing else; it does not matter whether its parts work. Then answer: done.\nCOMMAND: ' + command;
 const within = (work, ms, late) => new Promise((resolve, reject) => {
@@ -66,6 +81,12 @@ function sensitiveWindow(text, { home = os.homedir(), places = [], hosts = [os.h
   return [...accounts, ...hosts].some(word => typeof word === 'string' && word.length >= 3 && new RegExp('(?<![A-Za-z0-9_])' + literal(word) + '(?![A-Za-z0-9_])', 'i').test(text));
 }
 function account() { try { return os.userInfo().username; } catch { return null; } }
+// Whether the folder a command ran in, as Codex names it, is this folder.
+function sameFolder(named, folder) {
+  if (typeof named !== 'string' || !named) return false;
+  let real; try { real = fs.realpathSync.native(named.replace(/^\\\\\?\\/, '')); } catch { return false; }
+  return process.platform === 'win32' ? real.toLowerCase() === folder.toLowerCase() : real === folder;
+}
 
 export class MeshBridge {
   // login(profile): how Codex is signed in with the environment of a Mesh agent (codexLogin, which sends nothing to a model).
@@ -414,27 +435,37 @@ export class MeshBridge {
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
     if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
-    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-')), commands = [];
-    // Codex's own record of the commands of the turn, as its app-server reports them. (No permission is asked: the
-    // session's approval policy is never.)
+    const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-'))), commands = [];
+    // Codex's own record of the commands of the turn, as its app-server reports them, with the thread and the turn they
+    // are of. (No permission is asked: the session's approval policy is never.)
     const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd, privateDir: agents.privateDir, mcpServers: [],
-      onEvent: event => { const item = event.native?.params?.item; if (event.native?.method === 'item/completed' && item?.type === 'commandExecution') commands.push(item); },
+      onEvent: event => { const params = event.native?.params; if (event.native?.method === 'item/completed' && params?.item?.type === 'commandExecution') commands.push({ ...params.item, threadId: params.threadId, turnId: params.turnId }); },
       onApproval: async () => null, onInput: async () => null });
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
-    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt');
+    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce;
     const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
     try {
-      try { await adapter.start({ model }); }
+      let session;
+      try { session = await adapter.start({ model }); }
       catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
+      let turn;
       try {
         fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
-        await within(adapter.send({ text: probeText(probeCommand({ url: this.controlUrl + '/health?mesh-probe=' + nonce, word, marker })) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
+        turn = await within(adapter.send({ text: probeText(probeCommand({ url, word, marker })) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
       } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
-      const ran = commands.find(item => [].concat(item.command).join(' ').includes(word) && Number.isInteger(item.exitCode));
-      const executed = !!ran && left(RAN) === word;
-      if (!executed) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false }, reason: 'probe_unverified' };
-      const probe = { executed: true, exitCode: ran.exitCode, controlPort: this.probes.has(nonce) ? 'reached' : 'not_reached', markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
+      // The probe ran where its record says it ran whole: one command in the probe's own turn (of the session's own
+      // thread, which ended completed), the whole command (the address with its mark, the word and the marker file),
+      // in the probe's folder, completed with exit code 0; and the word it wrote is in that folder.
+      const ours = commands.filter(item => item.threadId === session?.sessionId && item.turnId === turn?.turnId);
+      const ran = ours.length === 1 && turn?.status === 'completed' ? ours[0] : null;
+      const whole = !!ran && [url, word, path.basename(marker)].every(part => [].concat(ran.command).join(' ').includes(part)) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
+      const network = left(NET), reached = this.probes.has(nonce);
+      if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
+      const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || networkOf(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
+        markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
       if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
+      // (What the request came to that is not a connection kept from being made says nothing about the network.)
+      if (networkOf(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
       return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' };
     } finally {
       fs.rmSync(marker, { force: true });
