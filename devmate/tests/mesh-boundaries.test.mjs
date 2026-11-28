@@ -671,6 +671,12 @@ test('a label and its value with a long run of white space between them, whole o
   factory.answer = 'The plan is in /😀notes/plan.md now.';
   const emoji = await seen();
   assert.deepEqual([emoji.result.resultWithheld, emoji.out.includes('notes/plan')], [true, false], 'a path that begins with an emoji');
+  // What code is full of is no path: a slash before a symbol of ASCII. An answer about a component leaves.
+  factory.answer = 'Added <View /> to App.jsx, a <br /> to the footer, and the check /^a/ with a /= b.';
+  const code = await seen();
+  assert.deepEqual([code.result.resultWithheld, code.result.answer], [undefined, factory.answer], 'code');
+  for (const text of ['<br />', '<View />', 'x.match(/^a/)', 'a /= b']) assert.equal(sensitive(text, { accounts: [] }), false, text);
+  assert.equal(sensitive('/😀notes', { accounts: [] }), true);
   // The same, of the check itself: a long option and its value, a path that begins with a combining mark; and a long
   // text with long runs of white space and nothing in it.
   assert.equal(sensitive('run it with --password' + ' '.repeat(9000) + 'hunter2hunter2', { accounts: [] }), true);

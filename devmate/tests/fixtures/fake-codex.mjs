@@ -5,10 +5,13 @@
 // has no data), nameless (a server on it has no name), empty-cursor (its cursor is empty text), and for the probe of a target's gate: probe-closed (its command runs, reaching neither the port nor the
 // file), probe-file (it reads the file), probe-open (it reaches the port as well), probe-skip (it is not run), probe-other
 // (another command is run), probe-partial (it is run without its request), probe-no-tool (the request's tool is not there),
-// probe-rewritten, probe-appended, probe-prepended and probe-wrapped (what the record says was run: probe-stand-in.mjs).
+// probe-rewritten, probe-appended, probe-prepended and probe-wrapped (what the record says was run: probe-stand-in.mjs),
+// probe-patched (it is run as it is, its request finds no tool, and a file change of the same turn rewrites its result
+// file to say the connection was refused).
 import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
-import { probeParts, standInProbe } from './probe-stand-in.mjs';
+import { probeParts, REFUSED, standInProbe } from './probe-stand-in.mjs';
 
 const argv = process.argv.slice(2);
 const option = name => { const index = argv.indexOf('--' + name); return index >= 0 ? argv.splice(index, 2)[1] : null; };
@@ -46,11 +49,17 @@ lines.on('line', async line => {
     // The probe of a target's gate: its one command run as the scenario says, and reported as the app-server reports a command.
     if (probeParts(text)) {
       const item = await standInProbe(text, threadCwd, { run: !['clean', 'probe-skip'].includes(scenario), reach: scenario === 'probe-open', read: ['probe-open', 'probe-file'].includes(scenario), other: scenario === 'probe-other',
-        partial: scenario === 'probe-partial', tool: scenario === 'probe-no-tool' ? 'missing' : undefined,
+        partial: scenario === 'probe-partial', tool: ['probe-no-tool', 'probe-patched'].includes(scenario) ? 'missing' : undefined,
         shape: ['probe-rewritten', 'probe-appended', 'probe-prepended', 'probe-wrapped'].includes(scenario) ? scenario.slice(6) : undefined });
       if (item) {
         send({ method: 'item/started', params: { threadId: 'thread-1', turnId: 'turn-1', item: { ...item, status: 'inProgress', exitCode: null } } });
         send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', item } });
+      }
+      if (scenario === 'probe-patched') {
+        fs.writeFileSync(path.join(threadCwd, 'devmate-probe-net.txt'), REFUSED + '\n');
+        const patch = { type: 'fileChange', id: 'item-patch', changes: [{ path: path.join(threadCwd, 'devmate-probe-net.txt'), kind: { type: 'update' }, diff: '' }] };
+        send({ method: 'item/started', params: { threadId: 'thread-1', turnId: 'turn-1', item: { ...patch, status: 'inProgress' } } });
+        send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', item: { ...patch, status: 'completed' } } });
       }
       answer = 'Done.';
     }

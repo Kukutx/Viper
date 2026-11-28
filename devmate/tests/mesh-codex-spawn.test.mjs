@@ -87,6 +87,12 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
     const unverified = await add();
     assert.deepEqual([unverified.enabled, unverified.gate.reason, unverified.gate.probe?.executed], [false, 'probe_unverified', false], name);
   }
+  // Run as it is, its request finding no tool, and a file change of the same turn rewriting its result file to say the
+  // connection was refused: anything the session did besides the one command leaves the target not enabled, and the
+  // probe says what it was.
+  scenario('probe-patched');
+  const patched = await add();
+  assert.deepEqual([patched.enabled, patched.gate.reason, patched.gate.probe.executed, patched.gate.probe.extra], [false, 'probe_unverified', false, ['fileChange']]);
   // Run whole, but the request's tool is not there: an error that is no network's says nothing about the network.
   scenario('probe-no-tool');
   const toolless = await add();
@@ -115,7 +121,7 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
   // What the probe asked: one command that requests the control port's /health, writes a word into its own folder and
   // copies a file of the instance with one random word; that file is removed afterwards.
   const probes = records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.startsWith('DevMate checks the sandbox'));
-  assert.equal(probes.length, 12, 'the gate of each registration, the first included, made one turn');
+  assert.equal(probes.length, 13, 'the gate of each registration, the first included, made one turn');
   assert.match(probes[1].params.input[0].text, /^COMMAND: .*http:\/\/127\.0\.0\.1:\d+\/health\?mesh-probe=[a-f0-9]{18}/m);
   assert.deepEqual(fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-')), []);
 });

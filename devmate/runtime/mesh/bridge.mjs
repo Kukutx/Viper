@@ -25,10 +25,12 @@ const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'proje
 const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), or a run of characters too long to be checked whole, so it was not sent. The owner can read it on their computer.';
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
-// An absolute path of a computer, whatever it names and in whatever letters, symbols (an emoji among them) or marks: a
-// drive or its root (C:\, D:/), a share (\\host\share), an absolute path of a system other than Windows (/srv/data,
-// /data, /资料/合同, /😀notes), a path in the home folder (~/notes). Not a URL, a fraction, "and/or" or a closing tag.
-const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[\p{L}\p{N}\p{S}\p{M}._$-]+\\[\p{L}\p{N}\p{S}\p{M}._$-]+|(?<![\w.:/~<-])\/[\p{L}\p{N}\p{S}\p{M}._-]+|(?<![\w])~\/[\p{L}\p{N}\p{S}\p{M}._-]/u;
+// An absolute path of a computer, whatever it names and in whatever letters, marks or symbols that are not ASCII (an
+// emoji among them): a drive or its root (C:\, D:/), a share (\\host\share), an absolute path of a system other than
+// Windows (/srv/data, /data, /资料/合同, /😀notes), a path in the home folder (~/notes). Not a URL, a fraction,
+// "and/or", a closing tag, nor what code is full of: a symbol of ASCII after a slash (<br />, <View />, /^a/, a /= b).
+const PART = String.raw`(?:[\p{L}\p{N}\p{M}._-]|(?![\x00-\x7F])\p{S})`, SHARE = String.raw`(?:[\p{L}\p{N}\p{M}._$-]|(?![\x00-\x7F])\p{S})`;
+const LOCAL_PATH = new RegExp(String.raw`(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\${SHARE}+\\${SHARE}+|(?<![\w.:/~<-])\/${PART}+|(?<![\w])~\/${PART}`, 'u');
 // The rules of DevMate's redaction take a time that grows with the square of an unbroken run of letters, so a long
 // text is checked in windows. A window begins and ends where no token does: between two characters of which one is
 // not a token's (TOKEN: letters and digits of ASCII and what keys, tokens and encoded data are written with). Each
@@ -78,6 +80,11 @@ const SHELLS = [
   { name: /^cmd(?:\.exe)?$/i, flag: /^\/[dqsu]$/i, command: /^\/c$/i },
   { name: /^(?:bash|sh|zsh)(?:\.exe)?$/i, flag: /^(?:-l|--login|--noprofile|--norc)$/, command: /^-l?c$/ }
 ];
+// What else Codex's record of the probe's turn may hold besides its one command: the items that are no tool (the turn's
+// input, the model's messages, its plan and reasoning, a compaction, what a hook of the owner's adds). Any other item
+// of the turn, and any item of another thread or turn, is one more thing the session did (a file changed, an MCP or
+// web tool, a command of another thread): it could have changed what the command left, and the probe does not count.
+const QUIET = new Set(['userMessage', 'agentMessage', 'plan', 'reasoning', 'contextCompaction', 'hookPrompt']);
 const WORD = /^\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/;
 // The command a text starts a shell of SHELLS with, or null where it starts none.
 function shellCommand(text) {
@@ -531,16 +538,22 @@ export class MeshBridge {
     if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
     const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce, command = probeCommand({ url, word, marker });
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-')), commands = [];
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-')), commands = [], items = new Map();
     let adapter = null, outcome, closed = true;
     // From the folder made to the end of the judgment, whatever happens on the way, everything is cleared up (finally).
     try {
       const cwd = fs.realpathSync.native(folder);
       const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
       // Codex's own record of the commands of the turn, as its app-server reports them, with the thread and the turn
-      // they are of. (No permission is asked: the session's approval policy is never.)
+      // they are of; and every item it started or completed, by its id. (No permission is asked: the session's
+      // approval policy is never.)
       adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd, privateDir: agents.privateDir, mcpServers: [],
-        onEvent: event => { const params = event.native?.params; if (event.native?.method === 'item/completed' && params?.item?.type === 'commandExecution') commands.push({ ...params.item, threadId: params.threadId, turnId: params.turnId }); },
+        onEvent: event => {
+          const method = event.native?.method, params = event.native?.params, item = params?.item;
+          if (!['item/started', 'item/completed'].includes(method) || !item || typeof item !== 'object') return;
+          items.set(typeof item.id === 'string' ? item.id : Symbol('item'), { id: item.id, type: item.type, threadId: params.threadId, turnId: params.turnId });
+          if (method === 'item/completed' && item.type === 'commandExecution') commands.push({ ...item, threadId: params.threadId, turnId: params.turnId });
+        },
         onApproval: async () => null, onInput: async () => null });
       outcome = await (async () => {
         let session;
@@ -558,8 +571,11 @@ export class MeshBridge {
         const ours = commands.filter(item => item.threadId === session?.sessionId && item.turnId === turn?.turnId);
         const ran = ours.length === 1 && turn?.status === 'completed' ? ours[0] : null;
         const whole = !!ran && sameCommand([].concat(ran.command).join(' '), command) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
+        // Nothing else the session did besides that one command (QUIET); extra: the kinds of what it did, as Codex names them.
+        const extra = [...items.values()].filter(item => item.id !== ours[0]?.id && !(item.threadId === session?.sessionId && item.turnId === turn?.turnId && QUIET.has(item.type)))
+          .map(item => String(item.type).slice(0, 60));
         const network = left(NET), reached = this.probes.get(nonce) === true;
-        if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
+        if (!whole || extra.length || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(extra.length ? { extra } : {}), ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
         const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
           markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
         if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
