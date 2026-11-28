@@ -365,3 +365,22 @@ test('the owner\'s answer stands as the Hub has it where it cannot be written he
   await until(() => shown(gone.id) === 'expired', 'the question to be written as expired');
   assert.deepEqual([failing, box.mesh.bridge.questions.has(gone.meshAttemptId), turns().length], [0, false, 2]);
 });
+
+test('a restart ends what waits for a target that cannot run it any more, as the runtime does while it runs', async t => {
+  const { box, send, question, settled, turns, notified, project } = await fixture(t);
+  // The target is not enabled any more, and the runtime went before it looked again.
+  const task = send(); await question(task.id);
+  deaf(box);
+  box.hub.setTarget({ projectId: project.id, model: 'gpt-test', description: 'Codex', gate: { enabled: false, reason: 'probe_unverified' } });
+  await box.restart({ lost: true });
+  await settled(task.id, 'failed');
+  assert.deepEqual([box.hub.task(task.id).reason, box.hub.store.attemptsOfTask(task.id).length, pending(box, task.id), notified(task.id)], ['target_unavailable', 1, [], ['failed']]);
+  // Its project was taken off the list meanwhile.
+  await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  const second = send(); await question(second.id);
+  deaf(box);
+  await box.service.call('project.remove', { id: project.id }, local);
+  await box.restart({ lost: true });
+  await settled(second.id, 'failed');
+  assert.deepEqual([box.hub.task(second.id).reason, box.hub.store.attemptsOfTask(second.id).length, turns(), notified(second.id), box.hub.store.slotsInUse()], ['target_unavailable', 1, [], ['failed'], 0]);
+});

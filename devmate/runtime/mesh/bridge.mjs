@@ -367,6 +367,8 @@ export class MeshBridge {
       const record = this.local(attempt.id), task = this.hub.task(attempt.taskId);
       if (attempt.phase === 'claimed' || attempt.phase === 'approved') {
         if (!record) this.record(attempt.id, { taskId: task.id });
+        // (What waits for a target that cannot run it any more ends as it does while the runtime runs: see step.)
+        if (!this.usable(attempt)) { this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' }); continue; }
         if (attempt.phase === 'approved') continue;
         try { this.ask(attempt, task); }
         catch { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'not_asked_again' }); }
