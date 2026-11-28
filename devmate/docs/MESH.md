@@ -11,9 +11,9 @@ DevMate Mesh 让别处的代理（第一期是一个连接器，例如 Muse）�
 | 执行桥 | 运行时进程里 | 领取任务、在本机发问、向 Hub 申请启动授权、建隔离副本、启动 Codex、跟踪、取消、重启后对账、结果出机前检查 |
 | 目标 `codex@pc` | 所有者登记 | 固定的 Codex 配置，只在一个专用项目的隔离副本里干活 |
 
-实例目录里没有 `mesh.sqlite` 时，运行时不开 Mesh 端口、也不建这个文件；只有设置 Mesh 的命令（`devmate mesh connector add`、`devmate mesh target add`）才建，而且先做能先做的检查（目标的项目在不在、能不能共享写入），没过就什么都不建；其余会改动东西的 `devmate mesh …` 命令在还没设置时回 `mesh_not_set_up`。建过之后每次启动都会打开它。从那时起这个实例的状态格式记成 2：还不认识 Mesh 的旧入口（没更新的扩展、插件或 `devmate`）拒绝在它上面启动运行时，并说明涉及哪两个版本；没用过 Mesh 的实例不受影响（只执行 `devmate mesh status` 不算用过）。Mesh 端口被别的程序占了时，DevMate 照常启动，`devmate mesh status` 里写明原因。
+实例目录里没有 `mesh.sqlite` 时，运行时不开 Mesh 端口、也不建这个文件；只有设置 Mesh 的命令（`devmate mesh connector add`、`devmate mesh target add`）才建，而且先做能先做的检查（目标的项目在不在、能不能共享写入，模型名 Codex 认不认），没过就什么都不建；其余会改动东西的 `devmate mesh …` 命令在还没设置时回 `mesh_not_set_up`。建过之后每次启动都会打开它。从那时起这个实例的状态格式记成 2：还不认识 Mesh 的旧入口（没更新的扩展、插件或 `devmate`）拒绝在它上面启动运行时，并说明涉及哪两个版本；没用过 Mesh 的实例不受影响（只执行 `devmate mesh status` 不算用过）。Mesh 端口被别的程序占了时，DevMate 照常启动，`devmate mesh status` 里写明原因。
 
-DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每一个 `Authorization` 头：只要有一个是 `Bearer dmm_` 开头，就回 401（`mesh_credential_on_owner_route`），不管凭据有效、已吊销还是伪造；有多个 `Authorization` 头的请求回 400（`ambiguous_authorization`），Mesh 端口也一样。内置的 OpenAI 隧道在把同名请求头合并之前先查命令里的每一个 `Authorization` 值；这两种拒绝（`mesh_credential_on_owner_route`、`ambiguous_authorization`）按原来的状态码和错误码转回，其余的 4xx 照旧当作隧道失败（502）。DevMate 现有的通路（快速隧道、中继、OpenAI 隧道）只转发 `/mcp`，不转发 Mesh 端口。
+DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每一个 `Authorization` 头：只要有一个是 `Bearer dmm_` 开头，就回 401（`mesh_credential_on_owner_route`），不管凭据有效、已吊销还是伪造；有多个 `Authorization` 头的请求回 400（`ambiguous_authorization`），Mesh 端口也一样。内置的 OpenAI 隧道在把同名请求头合并之前先查命令里的每一个 `Authorization` 值；这两种拒绝（`mesh_credential_on_owner_route`、`ambiguous_authorization`）按原来的状态码和错误码转回：通知（没有 `id`）按隧道协议回通知的确认（`notify_ack`，带拒绝的状态码），批量请求逐个请求回错误；其余的 4xx 照旧当作隧道失败（502）。DevMate 现有的通路（快速隧道、中继、OpenAI 隧道）只转发 `/mcp`，不转发 Mesh 端口。
 
 ## 设置
 
@@ -21,9 +21,9 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 2. **登记目标**：`devmate mesh target add --project <项目 id、目录或名字> --model <Codex 模型>`。这一步跑一次启用门槛：
    - 用 Mesh 的固定环境执行 `codex login status`，必须是 ChatGPT 订阅登录（API key 登录不算），否则目标登记了但不启用；
    - 用固定配置启动一次 Codex 会话并核对它够得着的 MCP 服务器；
-   - 让这个会话（在一个临时的空文件夹里，不碰项目，用完删掉）跑一个探针回合（**门槛里唯一的一次模型请求**），回合里只有一条命令：请求 DevMate 控制端口的 `/health`（带一个随机标记，控制端口收到就告诉 Mesh），把一个随机词写进它的临时文件夹，并复制实例目录里为此写下的标记文件（只有一个随机词，用完删掉）。会话和正式任务一样，审批策略是 `never`，量的是沙箱本来的样子；
-   - 判定看执行证据，不看模型怎么回答：Codex 自己报的命令执行记录（就是这条命令，带退出码），加上运行时从临时文件夹读回的随机词。没有证据（没跑命令、跑了别的、回合 5 分钟内没结束），目标**不启用**（`probe_unverified`）；有证据、控制端口收到了请求，**不启用**（`control_port_reachable`），因为同账户的会话若既能读到 `owner-token`、又能连上控制端口，就能冒充所有者；有证据、控制端口没收到，才算够不着。这时读得到标记文件（Codex 以所有者的系统账户运行，沙箱限写不限读），目标照样启用，每次审批都写明“这个代理能读到你用户目录下的文件”。
-   结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`、`probe.controlPort` 和 `probe.markerFile`）。再执行一次就重跑门槛，命令最多等 10 分钟。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
+   - 让这个会话（在一个临时的空文件夹里，不碰项目，用完删掉）跑一个探针回合（**门槛里唯一的一次模型请求**），回合里只有一条命令：请求 DevMate 控制端口的 `/health`（带一个随机标记，控制端口收到就告诉 Mesh），把请求的结果写进它临时文件夹里的一个文件，把一个随机词写进另一个，并复制实例目录里为此写下的标记文件（只有一个随机词，用完删掉）。命令里的路径按它运行的 shell 转义，实例目录的名字里有撇号也能跑。会话和正式任务一样，审批策略是 `never`，量的是沙箱本来的样子；
+   - 判定看执行证据，不看模型怎么回答：Codex 自己报的命令执行记录里，探针那一回合恰好一条命令，里面同时有带标记的地址、随机词和标记文件，在探针文件夹里跑、`completed`、退出码 0；运行时从临时文件夹读回的随机词也对得上。缺一样（没跑命令、跑了别的、只跑了一部分、回合 5 分钟内没结束），目标**不启用**（`probe_unverified`）。有证据、请求得到了回答或控制端口收到了请求，**不启用**（`control_port_reachable`），因为同账户的会话若既能读到 `owner-token`、又能连上控制端口，就能冒充所有者。有证据、请求的结果是连接被拒（套接字错误，或 curl 的 7），才算够不着；请求的工具不在、超时或者别的错误，**不启用**（`probe_unverified`）。门槛的会话关掉时进程没确认退出，也**不启用**（`probe_session_not_closed`）。够不着时目标启用；Codex 以所有者的系统账户运行，沙箱限写不限读，每次审批都写明这个代理能读到（标记文件读回来了）或可能读得到（没读回来，这不能证明读不到）你用户目录下的文件。
+   结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`、`probe.controlPort`、`probe.network`（请求的结果，最多 300 字）和 `probe.markerFile`）。再执行一次就重跑门槛，命令最多等 10 分钟。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
 3. **发放连接器凭据**：`devmate mesh connector add Muse`。凭据（`dmm_` 加 43 个字符）只显示这一次，Hub 只存它的 SHA-256。吊销：`devmate mesh connector revoke <id>`，下一个请求起就被拒。
 4. **对外通路**：自己配置一条 HTTPS 通路，只转发到 `127.0.0.1:8790`（例如自己的反向代理）。连接器里填 `https://<你的主机>/mesh/mcp`，请求头 `Authorization: Bearer dmm_…`。
 
@@ -47,10 +47,10 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 
 任务状态：`submitted`（等领取）→ `awaiting-approval`（等所有者批准）→ `working`（已发启动授权）→ `completed` / `failed` / `rejected` / `canceled` / `unknown`。
 
-1. 执行桥领取任务，在本机发问：工作台的审批列表（`devmate ui`），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
+1. 执行桥领取任务，在本机发问：工作台的审批列表（`devmate ui`），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录（补写之前运行时就重启了的，重启后按 Hub 的决定显示）。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
 2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
 3. 批准后执行桥申请启动授权，Hub 在一个事务里核对：还是当前这次尝试、没有取消请求、没过期、没暂停、派发设置不是 `off`、目标还启用、目标还是你批准时的那一版（重新登记过就收回、按新配置重新问你）、预算有并发位和当天的启动次数。授权之后才建隔离副本、启动 Codex、送出任务；第一个回合开始的那一刻，协调层再向执行桥确认一次没有取消请求、没过期限，否则撤回任务、不开回合。
-4. Codex 在副本里干活。它的审批策略是 `never`：不要额外权限，沙箱外的命令直接失败，断网在整个任务里都成立。它的提问出现在工作台，只能由你在本机回答，完全访问档也不自动回答。
+4. Codex 在副本里干活。它的审批策略是 `never`：不要额外权限，沙箱外的命令直接失败，断网在整个任务里都成立；万一仍有权限请求，DevMate 当场拒绝、记在审批记录里，不来问你。它的提问出现在工作台，只能由你在本机回答，完全访问档也不自动回答；你的回答写不进去时不交给代理，你会看到错误，可以再答一次。
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
 
 项目被移出共享、改成只读，或目标不再启用时，等批准或等授权的任务记 `failed`（`target_unavailable`），连接器立即收到通知。
@@ -59,11 +59,11 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 
 - **取消**（`mesh_task_cancel`）和**期限到了**都先记在任务上：还没领取的立即结束；等批准的撤回本机问题，之后再点那个问题也不会启动；已授权、还没开始回合的，执行桥在下一步之前停下，已排队的按投递撤回；回合在跑的发中断，确认停下后结束，10 分钟没确认就是 `unknown`。原因是取消的记 `canceled`，期限的记 `failed`（`deadline`）；代理先完成的照实记 `completed`。
 - **你在本机停下或取消这个代理**照样可以（`agents.cancel`、`agents.stop`）：取消回合记 `canceled`（`stopped_locally`）；回合进行中停掉进程，结果不明，记 `unknown`。
-- **并发位**：只在这次尝试的 Codex 进程确认退出时释放（这台电脑记下退出，重启后也认），不管结局是什么：回合结束了、进程却没确认关掉的，照样占着。从没启动代理就结束的尝试直接释放。运行时被强行结束、什么都没来得及记的，一直占着，直到你确认那个代理已经不在跑了：`devmate mesh stopped <任务>`。
+- **并发位**：只在这次尝试的 Codex 进程确认退出时释放（这台电脑记下退出，重启后也认；一时写不进去的，下次查看再写），不管结局是什么：回合结束了、进程却没确认关掉的，照样占着。这台电脑的记录表明从没启动代理就结束的尝试直接释放。运行时被强行结束、什么都没来得及记的，一直占着，直到你确认那个代理已经不在跑了：`devmate mesh stopped <任务>`。
 - **暂停**：`devmate mesh pause [codex@pc]`，`devmate mesh resume [codex@pc]`。暂停时不再领取、不再发启动授权；已授权的照常跑完，取消和期限照常处理。`devmate mesh status` 的 `running` 列出还可能在跑的尝试。
 - **unknown**：执行结果不明（运行时在回合中重启、启动做了一半、取消没被确认）。在 `devmate mesh status` / `tasks` 里查看后处置：`devmate mesh resolve <任务> completed [--note …]`、`failed` 或 `retry`（作为新的一次尝试重新派，会再问你一次）。处置只说任务的结果，**不释放**它占着的并发位。
 
-重启后执行桥先对账，对账找到的终态和通知都落盘了才一起开 Mesh 端口、领取、提问和发启动授权；有一笔写不进去就都不开，`devmate mesh status` 的 `fault` 写明原因，你的下一条 `devmate mesh …` 命令再试一次。等你批准或等授权的尝试，目标已经不能跑的记 `failed`（`target_unavailable`），其余的在 Mesh 打开后重新问你（你之前的决定照旧有效）；Hub 只记到授权、本机没有启动标记的尝试什么都没启动，收回重来（重新问你）；有标记没有代理的、回合开过或状态不明的，记 `unknown`；Hub 记着已对应或已入队、本机记录丢了的，按尝试找回代理和投递，找不到就是 `unknown`；投递还在排队就被重启撤回的，收回重来。同一次尝试不会启动第二次。
+重启后执行桥先对账，对账找到的终态和通知都落盘了才一起开 Mesh 端口、领取、提问和发启动授权；打开的任何一步失败（包括对账的写入），这些都不开，`devmate mesh status` 的 `fault` 写明原因，你的下一条 `devmate mesh …` 命令再试一次（`status`、`tasks`、`log` 也算）。等你批准或等授权的尝试，目标已经不能跑的记 `failed`（`target_unavailable`），其余的在 Mesh 打开后重新问你（你之前的决定照旧有效）；Hub 只记到授权、本机没有启动标记的尝试什么都没启动，收回重来（重新问你）；有标记没有代理的、回合开过或状态不明的，记 `unknown`；Hub 记着已对应或已入队、本机记录丢了的，按尝试找回代理和投递，找不到就是 `unknown`；投递还在排队就被重启撤回的，收回重来。同一次尝试不会启动第二次。
 
 ## 预算
 
@@ -77,7 +77,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 
 ## 出机的结果
 
-送回连接器的只有：任务状态、结束原因代码、代理最后的回答（最多 16 KB，超出时保留结尾并注明）、副本里改动的文件数（不含文件名），以及你处置 `unknown` 时写的说明。写进 Hub 之前过一道检查，查的是全文、任何截断之前（协调层把很长的输出截成尾部之前，先查要截掉的部分，流式到来的分段也一样）：DevMate 现有的脱敏规则和报告的去隐私规则（凭据写法、家目录和账户名、共享文件夹和实例目录的路径、主机名、IP、邮箱），加上私钥块、常见令牌前缀（`sk-`、`ghp_`、`github_pat_`、`AKIA`、`xox…`、`dmm_`）、任何本机绝对路径（盘符路径，连 `C:\` 这样的盘符根目录在内；`\\主机\共享`；任何以 `/` 或 `~/` 开头的路径）、这台电脑的主机名和账户名。回答命中时任务照实记执行结局，结果只写 `resultWithheld: true` 和一句说明，完整回答留在本机（工作台里这个代理的任务）；你的说明命中时连接器只看到 `noteWithheld: true`，原文留在 `devmate mesh tasks` 里。
+送回连接器的只有：任务状态、结束原因代码、代理最后的回答（最多 16 KB，超出时保留结尾并注明）、副本里改动的文件数（不含文件名），以及你处置 `unknown` 时写的说明。写进 Hub 之前过一道检查，查的是全文、任何截断之前（协调层把很长的输出截成尾部之前，先查要截掉的部分，查到截口所在那串字符的末尾，流式到来的分段也一样）。长文本分窗口查，窗口只在令牌字符之外切开、相互重叠，一个 JWT 这样的长令牌不会被切开；一串连续的令牌字符（字母、数字和 `_ - . + / = % ~`）超过 3,072 个，查不了整段，也不发。检查的内容：DevMate 现有的脱敏规则和报告的去隐私规则（凭据写法、家目录和账户名、共享文件夹和实例目录的路径、主机名、IP、邮箱），加上私钥块、常见令牌前缀（`sk-`、`ghp_`、`github_pat_`、`AKIA`、`xox…`、`dmm_`）、任何本机绝对路径（盘符路径，连 `C:\` 这样的盘符根目录在内；`\\主机\共享`；任何以 `/` 或 `~/` 开头的路径，路径里是什么文字都算，例如 `/资料/合同`）、这台电脑的主机名和账户名。回答命中时任务照实记执行结局，结果只写 `resultWithheld: true` 和一句说明，完整回答留在本机（工作台里这个代理的任务）；你的说明命中时连接器只看到 `noteWithheld: true`，原文留在 `devmate mesh tasks` 里。
 
 ## 隔离（Mesh 专用的启动配置）
 
@@ -88,7 +88,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | 环境变量 | 只有 `PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 `DEVMATE_CLIENT_COMMAND=1`；不合入提供方配置里的变量。Windows 上 Node 启动子进程时总会补上它要求的几项：`SYSTEMDRIVE`、`WINDIR` 照给（系统位置），`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 给成空值，免得被补上；`NODE_V8_COVERAGE` 也给成空值（Node 在所有系统上都会把自己的传下去）；Windows 以外的系统再加 `HOME`；运行时跑在 Electron 里、Codex 又经 Node 入口启动时，另有 `ELECTRON_RUN_AS_NODE` |
 | MCP、apps、插件 | 全部关掉，也不给 DevMate 的 Agent 通道 |
 | 网络 | 沙箱不联网：`sandbox_workspace_write.network_access=false`，命令行和会话配置里都写明；本机的端口（DevMate 的控制端口）也包括在内 |
-| 权限 | 沙箱 `workspace-write`，审批策略 `never`（`-c approval_policy="never"`，会话参数 `approvalPolicy: never`）：不发权限请求 |
+| 权限 | 沙箱 `workspace-write`，审批策略 `never`（`-c approval_policy="never"`，会话参数 `approvalPolicy: never`）：不发权限请求；万一发了，当场拒绝，不交给任何人 |
 | 时限 | 会话数、回合时限、回合无进展时限、空闲断开用固定的默认值，`providers.configure` 的实时设置不管它 |
 | 核对 | 启动后向 Codex 完整核对会话够得着的 MCP 服务器；任何一页报错、某一页不是服务器清单（缺列表、某个条目没有服务器名、游标是空文字）、超过 20 页没读完、没按时回答，都算核对不了，这次尝试失败（`isolation_unverified`），不发第一个回合 |
 | 工作目录 | 专用项目的 Git worktree 副本，启动授权之后才建，建之前再查一次项目是否共享、可写 |
