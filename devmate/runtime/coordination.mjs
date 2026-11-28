@@ -1172,8 +1172,9 @@ export class AgentCoordinator {
     } catch (error) {
       // The answer about a Mesh task is the Hub's, which has it now (and has told the bridge): it stands, and is what
       // the caller is told. What is shown of it here is written again by the bridge, by the attempt (meshSettle), at
-      // each of its looks until that is done.
-      if (!pending.mesh) throw error;
+      // each of its looks until that is done. (Only that question: an answer to what an agent asks in its turn is
+      // given to the agent once it is written, as any other.)
+      if (!pending.meshAttemptId) throw error;
       this.store.recordNotificationFailure(error);
       return { ...item, ...shown };
     }

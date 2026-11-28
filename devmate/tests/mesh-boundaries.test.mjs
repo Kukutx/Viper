@@ -555,3 +555,34 @@ test('a place is freed by what this computer has, not by what the Hub was told: 
   box.mesh.bridge.tick();
   assert.deepEqual([box.hub.store.slotsInUse(), typeof box.mesh.bridge.local(again.meshAttemptId).exitedAt], [0, 'string']);
 });
+
+test('an answer to an agent\'s question that cannot be written is not taken as given; the owner\'s answer about a task is shown after a restart as the Hub has it', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  const broken = () => Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' });
+  let got, failing = 0;
+  const update = box.service.store.update.bind(box.service.store);
+  box.service.store.update = (kind, ...rest) => { if (kind === failing) throw broken(); return update(kind, ...rest); };
+  // What the agent asks in its turn: an answer that is not written is not given to it, and the caller is told so.
+  factory.during = async instance => { got = await instance.options.onInput({ id: 'n2', kind: 'item/tool/requestUserInput', summary: 'Which file?', details: { questions: [{ id: 'q', question: 'Which file?' }] } }); };
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  let input;
+  await until(() => { input = box.service.store.list('input', { status: 'pending' })[0]; return input; }, 'the agent\'s question');
+  failing = 'input';
+  await assert.rejects(box.service.call('input.respond', { id: input.id, response: 'README.md' }, local), { message: /disk I\/O error/ });
+  failing = 0;
+  await box.service.call('input.respond', { id: input.id, response: 'README.md' }, local);
+  await settled(task.id, 'completed');
+  assert.equal(got, 'README.md');
+  factory.during = undefined;
+  // The owner allows a task in the workbench (paused, so that it waits for its grant), the Hub has it, and nothing of
+  // it is written here before a restart.
+  const second = send(), other = await question(second.id);
+  await box.service.call('mesh.pause', {}, local);
+  failing = 'approval';
+  assert.equal((await answer(box.service, other.id, 'allow_once')).status, 'resolved');
+  await box.restart();
+  assert.deepEqual([box.service.store.get('approval', other.id).status, box.service.store.get('approval', other.id).answer], ['resolved', { optionId: 'allow_once' }]);
+  await box.service.call('mesh.resume', {}, local);
+  await settled(second.id, 'completed');
+});

@@ -443,6 +443,13 @@ export class MeshBridge {
   // one of them is written.
   reconcile() {
     const writing = [];
+    // The owner's answer that the Hub has and that could not be written here before the runtime went (a start writes
+    // every question it finds open as expired): shown as the Hub has it. A question that ended without an answer stays
+    // expired.
+    for (const item of this.service.store.every('approval', 'kind', 'mesh')) {
+      const decision = item.status === 'expired' ? this.hub.attempt(item.meshAttemptId)?.decision : null;
+      if (decision) this.service.store.update('approval', item.id, { status: 'resolved', answer: { optionId: decision === 'approved' ? 'allow_once' : 'deny' } });
+    }
     for (const attempt of this.hub.liveAttempts()) {
       const record = this.local(attempt.id), task = this.hub.task(attempt.taskId);
       if (attempt.phase === 'claimed' || attempt.phase === 'approved') {
