@@ -557,26 +557,29 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     if (hub) return Promise.resolve(hub);
     if (stopping) return Promise.reject(new DomainError('runtime_stopping', 'Runtime is stopping.'));
     return opening ||= (async () => {
-      // Before the Mesh is there: an entry that knows nothing of it refuses this instance from now on.
-      service.store.markMesh();
-      store = new MeshStore(file);
-      const opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
-      bridge = new MeshBridge({ hub: opened, service, clock, login, log, controlUrl });
       // What the reconcile found an end for (a turn that ended while nobody reported it) is written, and its
-      // notification with it, before a connector can ask or a task is taken up, asked about or started. Where one of
-      // those writes fails, none of that happens: the status says why, and the next command of the owner tries again.
+      // notification with it, before a connector can ask or a task is taken up, asked about or started. Where opening
+      // fails at any step (the instance's mark, the Mesh's file, one of those writes), none of that happens, nothing
+      // of this try is kept, the status says why, and the next command of the owner, a look at the status among them,
+      // tries again.
+      let opened;
       try {
+        // Before the Mesh is there: an entry that knows nothing of it refuses this instance from now on.
+        service.store.markMesh();
+        store = new MeshStore(file);
+        opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
+        bridge = new MeshBridge({ hub: opened, service, clock, login, log, controlUrl });
         const writing = bridge.reconcile();
         await Promise.allSettled([...bridge.finishing.values()]);
         for (const written of await Promise.allSettled(writing)) if (written.status === 'rejected') throw written.reason;
       } catch (error) {
-        bridge.stopIntake();
-        await bridge.drain();
-        store.close();
+        bridge?.stopIntake();
+        await bridge?.drain();
+        try { store?.close(); } catch { /* it is given up either way */ }
         store = bridge = opening = null;
-        where.fault = { code: 'mesh_unavailable', message: 'What the Mesh found after the restart could not be written: ' + (error.message || error) };
+        where.fault = { code: error.code === 'mesh_state_version' ? error.code : 'mesh_unavailable', message: 'The Mesh could not be opened: ' + (error.message || error) };
         log('Mesh: ' + where.fault.message);
-        throw new DomainError('mesh_unavailable', where.fault.message);
+        throw new DomainError(where.fault.code, where.fault.message);
       }
       where.fault = null;
       hub = opened;
@@ -594,6 +597,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     })();
   };
   const opened = async () => { await open(); return hub; };
+  const again = async () => { if (!hub && !stopping && fs.existsSync(file)) { try { await open(); } catch { /* the status says why */ } } };
   // What acts on a Mesh that is set up is refused where there is none, before anything is made: only setting it up
   // (a connector or the target) makes the Mesh, and marks the instance as one that used it.
   const existing = async () => {
@@ -619,8 +623,12 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       try { await open(); } catch (error) { where.fault = { code: error.code || 'mesh_unavailable', message: error.message }; log('Mesh: ' + error.message); }
     },
     open: opened,
-    status: () => ({ enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, listening: where.listening, ...(where.fault ? { fault: where.fault } : {}),
-      ...(hub ? hub.status() : {}) }),
+    // The three looks at the Mesh open one that is set up and is not open (opening it failed before); where there is
+    // none they make nothing.
+    status: async () => {
+      await again();
+      return { enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, listening: where.listening, ...(where.fault ? { fault: where.fault } : {}), ...(hub ? hub.status() : {}) };
+    },
     addConnector: async input => (await opened()).addConnector(input),
     revokeConnector: async id => (await existing()).revokeConnector(id),
     addTarget: async ({ projectId, model, description }) => {
@@ -643,8 +651,8 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       return done;
     },
     stopped: async taskId => { const done = (await existing()).ownerStopped(taskId); bridge.kick(); return done; },
-    tasks: input => hub ? hub.allTasks(input) : { items: [] },
-    log: input => hub ? hub.audit(input) : { items: [] },
+    tasks: async input => { await again(); return hub ? hub.allTasks(input) : { items: [] }; },
+    log: async input => { await again(); return hub ? hub.audit(input) : { items: [] }; },
     // First: nothing more is taken up, and the port is closed. The runtime then stops its agents, whose ends the
     // bridge still writes; then close waits for that and closes the Hub.
     async quiesce() {

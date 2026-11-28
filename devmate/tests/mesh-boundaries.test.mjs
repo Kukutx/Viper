@@ -301,6 +301,7 @@ test('an instance that used the Mesh carries a format that older entries refuse;
   plain.mesh = createMesh({ instanceRoot: path.join(temp, 'plain'), service: plain, listen: false });
   await plain.mesh.start();
   assert.equal((await plain.call('mesh.status', {}, local)).enabled, false);
+  assert.deepEqual([(await plain.call('mesh.tasks', {}, local)).items, (await plain.call('mesh.log', {}, local)).items], [[], []]);
   // First commands that fail make no Mesh: a target in a project that is not there, and what acts on a Mesh that is.
   await assert.rejects(plain.call('mesh.target.add', { projectId: 'proj-missing', model: 'gpt-test' }, local), { code: 'not_found' });
   const unmarked = () => [plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))];
@@ -452,7 +453,7 @@ test('after a restart the port opens and tasks are taken up only once what the r
   };
   await box.restart({ lost: true });
   assert.deepEqual(seen, [[false, 0]]);
-  assert.deepEqual([box.hub.task(task.id).state, box.mesh.status().listening, await reachable(port)], ['completed', true, true]);
+  assert.deepEqual([box.hub.task(task.id).state, (await box.mesh.status()).listening, await reachable(port)], ['completed', true, true]);
   await question(waiting.id);
 });
 
@@ -465,11 +466,10 @@ test('a restart whose reconcile cannot write what it found opens neither the por
   const status = await box.service.call('mesh.status', {}, local);
   assert.deepEqual([status.enabled, status.listening, status.fault?.code, await reachable(port)], [false, false, 'mesh_unavailable', false]);
   assert.match(status.fault.message, /disk I\/O error/);
-  // The next command of the owner opens it, once the write goes through.
+  // The next command of the owner opens it, once the write goes through: a look at the status too.
   MeshHub.prototype.finish = finish;
-  await box.service.call('mesh.resume', {}, local);
-  box.hub = box.mesh.hub;
   const again = await box.service.call('mesh.status', {}, local);
+  box.hub = box.mesh.hub;
   assert.deepEqual([box.hub.task(task.id).state, again.listening, again.fault, await reachable(port)], ['completed', true, undefined, true]);
   const asked = await question(waiting.id);
   await answer(box.service, asked.id, 'allow_once');
@@ -585,4 +585,18 @@ test('an answer to an agent\'s question that cannot be written is not taken as g
   assert.deepEqual([box.service.store.get('approval', other.id).status, box.service.store.get('approval', other.id).answer], ['resolved', { optionId: 'allow_once' }]);
   await box.service.call('mesh.resume', {}, local);
   await settled(second.id, 'completed');
+});
+
+test('a Mesh whose opening failed at its first step is opened again by the next look at its status, and nothing of the failed try is kept', async t => {
+  const { box } = await fixture(t);
+  let failing = true;
+  box.beforeMesh = service => { const mark = service.store.markMesh.bind(service.store); service.store.markMesh = () => { if (failing) throw Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' }); return mark(); }; };
+  await box.restart();
+  const failed = await box.service.call('mesh.status', {}, local);
+  assert.deepEqual([failed.enabled, box.mesh.bridge], [false, null]);
+  assert.match(failed.fault.message, /disk I\/O error/);
+  failing = false;
+  const opened = await box.service.call('mesh.status', {}, local);
+  assert.deepEqual([opened.enabled, opened.fault, opened.targets?.[0]?.id], [true, undefined, 'codex@pc']);
+  await box.service.call('mesh.pause', {}, local);
 });
