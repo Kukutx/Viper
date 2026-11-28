@@ -50,6 +50,10 @@ export class CodexAdapter extends AdapterBase {
       // ports included. Said to the process, and to the thread, whose configuration takes the place of the process's.
       const offline = this.options.sandboxNetwork === false;
       if (offline) args.push('-c', 'sandbox_workspace_write.network_access=false');
+      // approvalPolicy (an agent of a Mesh task: never): what the session may ask permission for. Never, it can ask for
+      // nothing beyond its sandbox, so the sandbox's bounds hold for the whole task.
+      const approvals = this.options.approvalPolicy || 'on-request';
+      if (this.options.approvalPolicy) args.push('-c', 'approval_policy="' + approvals + '"');
       this.transport = new JsonProcess({ command, args, cwd: this.cwd, env, jsonrpc: false,
         onMessage: message => this.handle(message),
         onDiagnostic: text => this.emit('diagnostic', { nativeMethod: 'stderr', text, delta: true }),
@@ -70,7 +74,7 @@ export class CodexAdapter extends AdapterBase {
         command: server.command, args: server.args || [], enabled: true, ...(server.env ? { env: server.env } : {})
       }])) };
       if (Object.keys(servers).length) config.mcp_servers = servers;
-      const params = { cwd: this.cwd, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'workspace-write',
+      const params = { cwd: this.cwd, approvalPolicy: approvals, approvalsReviewer: 'user', sandbox: 'workspace-write',
         ...(model ? { model } : {}), ...(Object.keys(config).length ? { config } : {}) };
       // excludeTurns: a resumed thread returns its metadata, not its whole history on one line.
       const result = await this.request(sessionId ? 'thread/resume' : 'thread/start', sessionId ? { ...params, threadId: sessionId, excludeTurns: true } : params);

@@ -44,11 +44,11 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
   }
   const servers = starts.filter(entry => entry.argv[0] === 'app-server');
   // No network for the sandbox: said to the process, and to the thread, whose configuration counts over the process's.
-  for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false', 'sandbox_workspace_write.network_access=false']) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
+  for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false', 'sandbox_workspace_write.network_access=false', 'approval_policy="never"']) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
   const threads = asks.filter(entry => entry.method === 'thread/start');
   for (const { params } of threads) {
     assert.deepEqual([params.sandbox, params.approvalPolicy, params.config?.mcp_servers, params.config?.features, params.config?.sandbox_workspace_write],
-      ['workspace-write', 'on-request', undefined, { apps: false, plugins: false }, { network_access: false }]);
+      ['workspace-write', 'never', undefined, { apps: false, plugins: false }, { network_access: false }]);
   }
   assert.ok(threads.at(-1).params.cwd.includes('instance-copies'), 'the task runs in a copy: ' + threads.at(-1).params.cwd);
   const turns = asks.filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.includes('Add the line "hello"'));
