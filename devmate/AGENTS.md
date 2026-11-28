@@ -31,6 +31,7 @@
 - DevMate 4 is the only architecture. Never add fallback, migration or compatibility code for 3.x state, configuration or APIs.
 - Runtime source lives in `runtime/` (engines in `runtime/engines/`, process and policy helpers in `runtime/platform/`); hosts in `vscode-host/` and `obsidian-plugin/`; the MCP App UI in `workbench/`.
 - Every operation is defined once, in `runtime/operations/`, and registered with the registry in `runtime/service.mjs`, which authorizes every call. MCP, the CLI and the workbench reach it from there. Add a tool there, not in a host.
+- The connector tools on the Mesh port (`runtime/mesh/connector-tools.mjs`) are the one dispatch that does not go through the registry of `runtime/service.mjs`: they call the Mesh core only and reach no DevMate operation.
 - Prefer official SDKs and protocols over hand-written equivalents.
 - Review your diff before finishing substantive code changes.
 - Stay on the current branch. Do not create branches or pull requests unless the user asks.

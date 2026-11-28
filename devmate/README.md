@@ -461,17 +461,19 @@ Pushing a tag `X.Y.Z` that matches the package version (no `v`) verifies that co
 | `runtime/` | The runtime: the one entry and authorisation of every call (`service.mjs`), all operations (`operations/`), SQLite state (`store.mjs`), the MCP layer (`mcp.mjs`), HTTP (`main.mjs`), the instance lock, commands and processes, files and Git, connections, agent adapters (`agents/`) |
 | `runtime/engines/` | Browser, Godot, reverse engineering and other domain capabilities |
 | `runtime/platform/` | Process trees, paths, tools and other low-level helpers |
+| `runtime/mesh/` | The DevMate Mesh: its Hub, the connector port and the bridge to the coding agents here |
 | `workbench/` | The workbench, shared by the MCP App and the local page |
 | `vscode-host/` `obsidian-plugin/` | The two editor hosts |
 | `chrome-extension/` | The extension for Chrome and Edge that connects the owner's own browser |
 | `tests/` `scripts/` | Tests; build, check, smoke and packaging scripts |
 
-Every operation is defined once in `runtime/operations/` and authorised by the registry in `runtime/service.mjs`. MCP, the command line and the workbench all get it from there.
+Every operation is defined once in `runtime/operations/` and authorised by the registry in `runtime/service.mjs`. MCP, the command line and the workbench all get it from there. The one other dispatch is the connector tools of the Mesh port, which call the Mesh Hub and nothing of DevMate's.
 
 ## Documentation
 
 - [Getting started](docs/GETTING_STARTED.md): from nothing to ChatGPT working on your computer, step by step
 - [Capabilities](docs/CAPABILITIES.md): browser, Godot, reverse engineering, Obsidian
+- [DevMate Mesh](docs/MESH.md) (in Chinese): other agents send tasks to Codex here, each allowed by you at this computer
 - [Security policy](SECURITY.md) and its known limits
 - [Changelog](CHANGELOG.md)
 - [Contributing and releasing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md)
