@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fixture, local } from './mesh-fixture.mjs';
-import { PROBE_LEAD, probeAccount } from '../runtime/mesh/bridge.mjs';
+import { PROBE_LEAD, probeAccount, sweepProbeFolders } from '../runtime/mesh/bridge.mjs';
 import { createMeshListener } from '../runtime/mesh/http.mjs';
 import { configuredProxy, onThisComputer, proxyAutoDetect } from '../runtime/mesh/proxy-check.mjs';
 import { startRuntime } from '../runtime/main.mjs';
@@ -44,9 +44,9 @@ function sandboxed(box, scenario) {
     async cancel() { return { requested: false }; }, async steer() { return { steered: false }; }, async close() {}
   });
 }
-async function gateOf(t, scenario = {}, gate = {}) {
+async function gateOf(t, scenario = {}, gate = {}, extra = {}) {
   const box = {};
-  const f = await fixture(t, { target: false, adapterFactory: options => sandboxed(box, scenario)(options),
+  const f = await fixture(t, { target: false, ...extra, adapterFactory: options => sandboxed(box, scenario)(options),
     meshOptions: { gate: { gateKind: 'windows', targets: () => TARGETS, inspect: () => ({ protected: true }), proxyCheck: async () => null, owner: () => ({ sid: OWNER }), ...gate } } });
   box.mesh = f.box.mesh;
   const target = await f.box.service.call('mesh.target.add', { projectId: f.project.id, model: 'gpt-test' }, local);
@@ -153,4 +153,32 @@ test('where the Mesh is set up, the doctor says that a proxy that is set keeps i
   t.after(() => { if (before === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = before; });
   const proxy = (await f.box.service.call('runtime.doctor', {}, local)).checks.find(item => item.id === 'mesh.proxy');
   assert.equal(proxy?.status, 'warn'); assert.match(proxy.detail, /HTTPS_PROXY/); assert.match(proxy.fix, /devmate mesh target add/);
+});
+
+test('devmate mesh login runs codex login in the Mesh\'s own CODEX_HOME, beside the instance, and the gate says to run it where the Mesh is not signed in', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'devmate-mesh-login-'))), instanceRoot = path.join(temp, 'instance');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  // (Codex where the configuration names it, as for every Mesh session.)
+  fs.mkdirSync(instanceRoot); fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ providers: { codex: { command: { file: process.execPath, args: ['codex-stand-in.mjs'] } } } }));
+  const { main } = await import('../runtime/cli.mjs'), ran = [];
+  const said = { out: '', err: '' };
+  const code = await main(['mesh', 'login', '--instance', instanceRoot], { stdout: { write: text => { said.out += text; } }, stderr: { write: text => { said.err += text; } },
+    env: { PATH: process.env.PATH, CODEX_HOME: 'C:/the-owners/.codex', OPENAI_API_KEY: 'sk-not-given' }, loginRunner: async (command, args, { env }) => { ran.push({ command, args, env }); return 0; } });
+  assert.equal(code, 0, said.err);
+  const home = path.join(temp, 'instance-mesh', 'codex-home');
+  assert.equal(ran.length, 1); assert.deepEqual([ran[0].command.file, ran[0].args], [process.execPath, ['codex-stand-in.mjs', 'login']]);
+  assert.deepEqual([ran[0].env.CODEX_HOME, ran[0].env.OPENAI_API_KEY, ran[0].env.DEVMATE_CLIENT_COMMAND], [home, undefined, undefined]);
+  assert.equal(fs.existsSync(home), true); assert.deepEqual(fs.readdirSync(home), [], 'nothing of the owner\'s Codex is copied');
+  // Not signed in: the gate says what to do.
+  const { target } = await gateOf(t, {}, {}, { login: async () => ({ method: 'none' }) });
+  assert.deepEqual([target.enabled, target.gate.reason], [false, 'subscription_login_unusable']); assert.match(target.gate.fix, /devmate mesh login/);
+});
+test('a probe folder its gate could not remove (its process ended first) is taken away by a later gate once it is an hour old', t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'devmate-probe-sweep-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const name of ['devmate-mesh-probe-oldAAA', 'devmate-mesh-probe-newBBB', 'devmate-other-oldCCC']) { fs.mkdirSync(path.join(root, name)); fs.writeFileSync(path.join(root, name, 'devmate-probe-ran.txt'), 'x'); }
+  const old = new Date(Date.now() - 2 * 3600000);
+  for (const name of ['devmate-mesh-probe-oldAAA', 'devmate-other-oldCCC']) fs.utimesSync(path.join(root, name), old, old);
+  sweepProbeFolders(root);
+  assert.deepEqual(fs.readdirSync(root).sort(), ['devmate-mesh-probe-newBBB', 'devmate-other-oldCCC']);
 });

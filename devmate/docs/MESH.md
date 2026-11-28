@@ -84,7 +84,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | 项 | 值 |
 | --- | --- |
 | 提供方和模型 | Codex，目标登记时的模型；Codex 的位置按 `config.json` 的 `providers.codex.command`（没写就在 PATH 上找） |
-| 凭据 | Codex 自己的订阅登录（`CODEX_HOME` 里的登录），不带任何 API key |
+| 凭据 | Codex 的订阅登录，在 Mesh 自己的 `CODEX_HOME` 里（实例旁边的 `<实例>-mesh\codex-home`，和副本目录同一级），主人用 `devmate mesh login` 亲自登录一次；不复制主人 `~/.codex` 下的任何文件，主人的全局 AGENTS.md、技能、会话历史都不进 Mesh 会话。没登录时 `devmate mesh target add` 回 `subscription_login_unusable`，并提示先跑 `devmate mesh login`。不带任何 API key |
 | 环境变量 | 只有 `PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 `DEVMATE_CLIENT_COMMAND=1`；不合入提供方配置里的变量。Windows 上 Node 启动子进程时总会补上它要求的几项：`SYSTEMDRIVE`、`WINDIR` 照给（系统位置），`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 给成空值，免得被补上；`NODE_V8_COVERAGE` 也给成空值（Node 在所有系统上都会把自己的传下去）；Windows 以外的系统再加 `HOME`；运行时跑在 Electron 里、Codex 又经 Node 入口启动时，另有 `ELECTRON_RUN_AS_NODE` |
 | MCP、apps、插件 | 全部关掉，也不给 DevMate 的 Agent 通道 |
 | 主人自己的上下文 | 不带：项目的 AGENTS.md（`project_doc_max_bytes=0`）、技能目录和 Codex 自带的技能（`skills.include_instructions=false`、`skills.bundled.enabled=false`）、多代理（`agents.enabled=false`、`features.multi_agent=false`），命令行和会话配置里都写明。Codex 的全局 AGENTS.md（`CODEX_HOME` 里的）没有开关：会话开出来时 Codex 会报它读了哪些指示文件（`instructionSources`），有任何一个，会话就不开始，门槛判 `instructions_loaded` |

@@ -31,7 +31,9 @@ test('a Mesh session that cannot be checked completely does not begin; the check
 test('an agent of a Mesh task is given the listed variables and the client mark, and nothing else', () => {
   const given = { Path: 'C:\\bin', SystemRoot: 'C:\\Windows', TEMP: 't', TMP: 't', USERPROFILE: 'u', HOMEDRIVE: 'C:', HOMEPATH: '\\u', APPDATA: 'a', LOCALAPPDATA: 'l', CODEX_HOME: 'c',
     OPENAI_API_KEY: 'sk-x', CODEX_API_KEY: 'x', HTTPS_PROXY: 'http://proxy', SSH_AUTH_SOCK: 's', DEVMATE_AGENT_TOKEN: 'z', USERNAME: 'owner', GITHUB_TOKEN: 'g' };
-  const env = meshAgentEnvironment({ ...given, SYSTEMDRIVE: 'C:', WINDIR: 'C:\\Windows', HOME: '/home/owner' });
+  // CODEX_HOME is the Mesh's own (devmate mesh login), never the owner's that the runtime was started with.
+  const env = meshAgentEnvironment({ ...given, SYSTEMDRIVE: 'C:', WINDIR: 'C:\\Windows', HOME: '/home/owner' }, 'M:\\instance-mesh\\codex-home');
+  assert.equal(env.CODEX_HOME, 'M:\\instance-mesh\\codex-home');
   // (On Windows the two system locations Node adds anyway are named, and the account and its domain are given empty so
   // that Node does not fill them in; elsewhere HOME stands for the profile folder. NODE_V8_COVERAGE, which Node passes
   // on everywhere, is given empty.)

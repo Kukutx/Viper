@@ -103,6 +103,8 @@ Connecting an AI client
 DevMate Mesh (docs/MESH.md): other agents send tasks here through a port of its own, and each runs only once
 you allow it at this computer
   devmate mesh status               whether it is set up, its port, connectors, target, budget, what may still run
+  devmate mesh login                sign the Mesh's Codex in with your subscription, in a CODEX_HOME of its own
+                                    (beside the instance; nothing of your own Codex is in a Mesh session)
   devmate mesh connector add <name> issue a connector's credential (dmm_…), shown this once
   devmate mesh connector revoke <id>
   devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
@@ -422,7 +424,9 @@ export async function main(argv = process.argv.slice(2), {
   launch = startRuntime, stop = stopRuntime, status = runtimeStatus,
   inspect = inspectTunnelClient, open = openInBrowser, env = process.env,
   setup = options => import('./relay.mjs').then(relay => relay.setupRelay(options)), remove = options => import('./relay.mjs').then(relay => relay.removeRelay(options)),
-  browserHost = options => import('./platform/chrome-registration.mjs').then(module => module.createChromeRegistration(options))
+  browserHost = options => import('./platform/chrome-registration.mjs').then(module => module.createChromeRegistration(options)),
+  // How codex login is run for devmate mesh login: with this terminal, so that the owner sees and answers it.
+  loginRunner = (command, args, { env: given }) => new Promise(resolve => { const child = spawn(command.file, args, { env: given, stdio: 'inherit', windowsHide: false }); child.on('error', () => resolve(127)); child.on('close', code => resolve(code ?? 1)); })
 } = {}) {
   const print = value => stdout.write(`${JSON.stringify(publicOutput(value), null, 2)}\n`);
   // Started by a browser for the DevMate extension: its standard output carries the browser's own framing and nothing
@@ -741,6 +745,22 @@ export async function main(argv = process.argv.slice(2), {
       const [area, action, ...rest] = positional, call = (operation, input = {}) => client.call(operation, input, callOptions);
       const one = (what, value = rest[0]) => { if (!value) throw new Error('Name the ' + what + ': devmate mesh ' + [area, action].filter(Boolean).join(' ') + ' <' + what + '>'); return value; };
       if (!area || area === 'status') { print(await call('mesh.status')); return 0; }
+      // The Mesh's Codex signs in in a CODEX_HOME of its own (beside the instance directory), so that nothing of the
+      // owner's Codex (his global AGENTS.md, skills, sessions) is in a Mesh session. Codex's own login: the owner signs in
+      // himself, in the browser it opens. Nothing of the owner's ~/.codex is copied.
+      if (area === 'login') {
+        if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
+        const { meshCodexHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
+        const home = meshCodexHome(instanceRoot), { readConfig } = await import('./config.mjs');
+        ensureInstanceDirectory(home);
+        const codex = await resolveAgentCommand('codex', readConfig(instanceRoot).providers.codex?.command);
+        stderr.write('Signing the DevMate Mesh in to Codex (CODEX_HOME ' + home + '). Sign in with your ChatGPT subscription in the browser that opens.\n');
+        const given = meshAgentEnvironment(env, home);
+        delete given.DEVMATE_CLIENT_COMMAND;
+        const code = await loginRunner(codex, [...(codex.args || []), 'login'], { env: given });
+        stderr.write(code === 0 ? 'Signed in. Register the target (again): devmate mesh target add <project> <model>\n' : 'codex login ended with ' + code + '.\n');
+        return code === 0 ? 0 : 1;
+      }
       if (area === 'connector' && action === 'add') {
         const issued = await call('mesh.connector.add', { name: one('name', rest.join(' ')) });
         print(issued);

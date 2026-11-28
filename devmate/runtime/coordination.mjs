@@ -311,7 +311,7 @@ export class AgentCoordinator {
   // read (the gate checks that, ./mesh/bridge.mjs). It asks for no permission beyond the sandbox (approvalPolicy never),
   // so that those bounds hold for the whole task.
   meshProfile() {
-    return { command: this.meshCommand(), env: meshAgentEnvironment(), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true,
+    return { command: this.meshCommand(), env: meshAgentEnvironment(process.env, this.meshHome), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true,
       sandboxNetwork: false, approvalPolicy: 'never', writableRoots: [], ownContext: false, ...(process.platform === 'win32' ? { windowsSandbox: 'elevated' } : {}) };
   }
 

@@ -43,6 +43,8 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
   assert.ok(starts.length >= 4, 'login status, and for the gate and the task each a server list and an app-server: ' + starts.length);
   for (const { argv, env } of starts) {
     assert.deepEqual(Object.keys(env).filter(name => !GIVEN.includes(name.toUpperCase())), [], argv.join(' '));
+    // CODEX_HOME is the Mesh's own, beside the instance: never the owner's.
+    assert.equal(env.CODEX_HOME, path.join(path.dirname(box.service.instanceRoot), path.basename(box.service.instanceRoot) + '-mesh', 'codex-home'), argv.join(' '));
     assert.deepEqual([env.DEVMATE_CLIENT_COMMAND, ...EMPTY.map(name => env[name])], ['1', ...EMPTY.map(() => '')], argv.join(' '));
   }
   const servers = starts.filter(entry => entry.argv[0] === 'app-server');

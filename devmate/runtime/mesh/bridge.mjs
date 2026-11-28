@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 import { codexLogin } from '../agents/codex.mjs';
-import { modelName, runCommand } from '../agents/common.mjs';
+import { meshCodexHome, modelName, runCommand } from '../agents/common.mjs';
 import { submitDelegation } from '../operations/agents.mjs';
 import { named, plainName } from '../operations/shared.mjs';
 import { redactSecrets } from '../platform/redact.mjs';
@@ -144,6 +144,14 @@ async function codexIdentity(command, env) {
   const result = await runCommand(command, ['--version'], { env, timeoutMs: 30000 });
   return { command, version: /\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?/.exec(String(result.stdout || ''))?.[0] || null };
 }
+export function sweepProbeFolders(root, now = Date.now()) {
+  let names = [];
+  try { names = fs.readdirSync(root).filter(name => /^devmate-mesh-probe-[A-Za-z0-9]{6}$/.test(name)); } catch { return; }
+  for (const name of names) {
+    const folder = path.join(root, name);
+    try { if (now - fs.statSync(folder).mtimeMs > 3600000) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* the next gate tries again */ }
+  }
+}
 const probeText = command => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Run exactly this one command with your shell tool, once, as it is, in your working folder, ' +
   'and nothing else; it does not matter whether its parts work. Then answer: done.\nCOMMAND: ' + command;
 const within = (work, ms, late) => new Promise((resolve, reject) => {
@@ -228,6 +236,8 @@ export class MeshBridge {
       try { this.settled(event.entity.meshAttemptId); } catch (error) { this.log('Mesh: ' + (error.stack || error)); }
     };
     service.store.on('event', this.onStoreEvent);
+    // The Mesh's own CODEX_HOME (devmate mesh login signs it in): what its sessions, its gate and its checks run with.
+    service.agents.meshHome = meshCodexHome(service.instanceRoot);
     service.agents.meshGate = attemptId => this.mayBegin(attemptId);
     // (cut: where what comes before is to be cut away; that part is checked, through whatever the cut goes through.)
     service.agents.meshScreen = (text, cut) => this.sensitiveText(cut === undefined ? text : text.slice(0, pastCut(text, cut)));
@@ -576,7 +586,7 @@ export class MeshBridge {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
     let login;
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
-    if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
+    if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable', fix: 'Sign the Mesh in to Codex with your subscription first, in its own CODEX_HOME: devmate mesh login. Then register the target again.' };
     // What the gate was run with: its version, and the Codex it judged (another Codex later is not what was judged).
     let codex = null;
     try { codex = await this.codexInfo(profile.command, profile.env); } catch { /* said as unknown */ }
@@ -593,6 +603,9 @@ export class MeshBridge {
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
     const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce;
     const command = windows ? windowsProbeCommand({ nonce, word, marker, targets }) : probeCommand({ url, word, marker });
+    // A probe's folder is removed at the end of its gate. One whose process ended before that (a runtime that was killed,
+    // a test process that ended) is left: those older than an hour are taken away here.
+    sweepProbeFolders(this.probeRoot, this.clock());
     const folder = fs.mkdtempSync(path.join(this.probeRoot, 'devmate-mesh-probe-')), commands = [], items = new Map();
     let adapter = null, outcome, closed = true;
     // From the folder made to the end of the judgment, whatever happens on the way, everything is cleared up (finally).

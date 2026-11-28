@@ -89,6 +89,8 @@
 - 审计行不清理；确认过的通知 30 天、幂等回执 7 天后清理。
 - 工作台里 Mesh 的问题和派发的问题显示方式一样，只有“允许这一次”和拒绝。VS Code 和 Obsidian 对它弹的是审批的通用提醒（“An agent is waiting for your approval”加问题的摘要），没有专门的说法，也没有在真实的编辑器里看过。工作台的其它页面（Now 页等）不单独列出 Mesh 的任务，要用 `devmate mesh status` / `tasks`。
 - Windows 门槛第 2 版（2026-11-28）：判据按运行时自己的记录，探针在套接字上自己写 HTTP 请求（这条命令在这台电脑的 Windows PowerShell 和 PowerShell 7 里真跑过：请求带着公网 Host 和探针标记到达，连不上时写出 10061，`whoami` 按 SID 读出）。对着真实 Codex 的提升沙箱还没跑过。没做的：每次发授权前用 `codex sandbox` 再自检一次（设计 19.9 第三部分），现在只在登记时判，之后靠门槛版本和 Codex 的核对、每次启动重查 Codex 版本。Linux、macOS 沿用旧判据，在真机上没验证过。
+- Mesh 用自己的 `CODEX_HOME`（`<实例>-mesh\codex-home`，协调者 11-28 定）：实测 `codex sandbox`（提升沙箱，`workspace-write`）用放在受保护实例目录里面、和放在实例旁边的 `CODEX_HOME` 都跑得起来，以 CodexSandboxOffline 运行、能写工作文件夹；选了实例旁边，免得实例目录每 10 分钟的权限核对去动 Codex 自己在里面加的权限。`devmate mesh login` 由主人本人登录，没有真实跑过。用户技能（`%USERPROFILE%\.agents\skills`）仍在 `skills/list` 里，靠 `skills.include_instructions=false`；能否真挡在模型上下文之外，等 Muse 闭环第一个真实回合时从会话记录核对。
+- 门槛不经模型（只开会话、`codex sandbox` 跑探针）和每次发授权前的自检还没做；现在的门槛仍发一次模型请求。
 - Mesh 会话不带主人自己的上下文：项目 AGENTS.md、技能目录、自带技能、多代理都在命令行和会话配置里关掉（用替身 Codex 测过参数；对真实 Codex 0.171 开会话不发回合，看到 `project_doc_max_bytes=0` 后 `instructionSources` 里只剩全局 AGENTS.md）。全局 AGENTS.md 没有开关，会话读了它就不开始（`instructions_loaded`）：主人的 `~/.codex/AGENTS.md` 在，门槛就过不了，要另定办法。用户技能（`%USERPROFILE%\.agents\skills`）Codex 按系统的用户目录找，不看环境变量，`skills/list` 照样列出；`skills.include_instructions=false` 是否真把目录挡在模型上下文之外，不发回合看不到，没验证。
 - 代理只算开着并指向本机的那种（回环地址、本机地址、本机名）；只开着“自动检测设置”（WPAD）不拦，doctor 提一句。依据是提升沙箱的账户被防火墙挡在外网之外，这一点在真实的提升沙箱里没有单独验证过。
 - 外部 tunnel-client 的本机地址经环境变量 `MCP_SERVER_URL` 传：openai/tunnel-client 的 README 在 “Narrow runtime artifacts” 一节用 `export MCP_SERVER_URL=…` 运行，别处用 `--mcp.server-url`；README 没写两者谁优先，也没用真实程序跑过。待核实。

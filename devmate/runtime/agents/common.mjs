@@ -81,14 +81,18 @@ export function agentEnvironment(provider, { env = {}, inheritApiKeys = false } 
 // as what they are; the account and its domain are given empty, so that they are not filled in. Node also passes on
 // its own NODE_V8_COVERAGE, on every system, where the environment it is given has none: given empty too.
 const WINDOWS = process.platform === 'win32';
-const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME',
+const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA',
   ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME'])]);
 const MESH_EMPTY = [...(WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : []), 'NODE_V8_COVERAGE'];
-export function meshAgentEnvironment(source = process.env) {
+// codexHome: the Mesh's own CODEX_HOME (meshCodexHome): nothing of the owner's Codex (his global AGENTS.md, skills, sessions,
+// login) is in it; the Mesh signs in there on its own (devmate mesh login).
+export function meshAgentEnvironment(source = process.env, codexHome) {
   const inherited = {};
   for (const [name, value] of Object.entries(source)) if (typeof value === 'string' && MESH_INHERITED.has(name.toUpperCase())) inherited[name] = value;
-  return { ...inherited, ...Object.fromEntries(MESH_EMPTY.map(name => [name, ''])), [CLIENT_COMMAND_ENV]: '1' };
+  return { ...inherited, ...(codexHome ? { CODEX_HOME: codexHome } : {}), ...Object.fromEntries(MESH_EMPTY.map(name => [name, ''])), [CLIENT_COMMAND_ENV]: '1' };
 }
+/** The Mesh's own CODEX_HOME: beside the instance directory, as its copies are (<instance>-mesh/codex-home). */
+export const meshCodexHome = instanceRoot => path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'codex-home');
 // A helper DevMate starts with its own Node binary. Under an Electron host that
 // binary is the editor, which runs scripts only when told to behave as Node.
 export const nodeHelperEnvironment = () => process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};
