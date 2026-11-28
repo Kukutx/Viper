@@ -61,7 +61,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 - **目标（target）**：`id`（`codex@pc`）、提供方、模型、项目、隔离方式、描述。只能由所有者在本机登记，远端只能按 `id` 引用。
 - **任务（task）**：`id`（公开 id，创建时返回）、`requester`（由凭据得出）、`target`、`title`、`instruction`（不超过 16 KB：本机审批界面截到 20,000 字符，这个上限保证所有者看到的就是全文）、`state`、`deadline`（默认 24 小时，最长 7 天）、`createdAt`、`cancel`（请求时间和原因：`requested` 或 `deadline`）、`result`（见第十一节）。
 - **尝试（attempt）**：任务每次被执行桥领走是一次尝试：`attemptId`、`phase`、`decision`（`approved` / `rejected`，由 Hub 记）、`claimedAt`、`grantedAt`、`endedAt`、`outcome`、`stopConfirmed`、`slotReleased`。同一时刻一个任务最多一个未结束的尝试。
-- **本机尝试记录**（在 DevMate 的状态库里，执行桥写）：`attemptId`（唯一）、`pendingApprovalId`（授权前的本机待批）、`startMarker`（授权后、启动任何东西之前写下的时间）、`agentId`、`deliveryId`。Mesh 尝试拥有的代理和投递在协调层带上 `meshAttemptId`（第九节）。
+- **本机尝试记录**（在 DevMate 的状态库里，执行桥写）：`attemptId`（唯一）、`pendingApprovalId`（授权前的本机待批）、`startMarker`（授权后、启动任何东西之前写下的时间）、`agentId`、`deliveryId`、`exitedAt`（这次尝试的代理进程确认退出的时间）。Mesh 尝试拥有的代理和投递在协调层带上 `meshAttemptId`（第九节）。
 - **通知（notification）**：给连接器的：`seq`（每个收件人单调递增）、`taskId`、事件（`rejected`、`completed`、`failed`、`canceled`、`unknown`、`resolved`）、检查过的结果字段（第十一节）。
 - **幂等回执（receipt）**：`(连接器, 操作, idempotencyKey)` → 参数指纹和第一次的结果，保留 7 天。
 - **预算（budget）**：一个池：并发上限（默认 1）、每天启动上限（默认 10）、等待批准的积压上限（默认 5）。
@@ -73,7 +73,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 尝试的 `phase`：`claimed` → `approved`（所有者同意了）→ `granted`（Hub 发了启动授权）→ `mapped`（本机已经存下这次尝试对应的本机代理和投递）→ `started`（本机投递已入队）→ 结束（`outcome` 是 `completed` / `failed` / `canceled` / `rejected` / `revoked` / `unknown`）。
 
-**批准和拒绝以 Hub 的决定为准**：本机审批界面和 `devmate mesh approve|reject` 都调同一个 Hub 操作，按 `attemptId` 在一个事务里写 `decision`。拒绝在同一个事务里把尝试记 `rejected`、任务记 `rejected`、写通知；批准只把尝试改成 `approved`，不启动任何东西。本机审批记录只是这个决定的展示，可以随时按 `attemptId` 从 Hub 重建；界面的回调不再直接 `resume()` 和入队。
+**批准和拒绝以 Hub 的决定为准**：本机审批界面和 `devmate mesh approve|reject` 都调同一个 Hub 操作，按 `attemptId` 在一个事务里写 `decision`。拒绝在同一个事务里把尝试记 `rejected`、任务记 `rejected`、写通知；批准只把尝试改成 `approved`，不启动任何东西。本机审批记录只是这个决定的展示，可以随时按 `attemptId` 从 Hub 重建；界面的回调不再直接 `resume()` 和入队。Hub 接受了决定、本机记录却写不进去时，调用方拿到的是 Hub 的决定，不是错误；执行桥按 `attemptId` 留着这个问题，之后每次查看都重写一次本机记录（已决定或已过期），写成功才放手。
 
 **唯一允许启动的那一次写入是启动授权**：
 
@@ -84,7 +84,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 | 情况 | 本机证据 | 结果 |
 | --- | --- | --- |
-| 授权之前执行桥或 DevMate 重启 | 有本机尝试记录、没有 `startMarker`（DevMate 重启时会把待批投递改成已取消） | 按 `attemptId` 重新登记同一个待批，Hub 上的决定照旧有效；登记不了就把尝试记 `revoked`、任务回到 `submitted` |
+| 授权之前执行桥或 DevMate 重启 | 有本机尝试记录、没有 `startMarker`（DevMate 重启时会把待批投递改成已取消） | 目标不能再跑（没启用、项目被移出或改成只读）就记 `failed`（`target_unavailable`），和运行中一样；否则 Mesh 打开后按 `attemptId` 重新登记同一个待批，Hub 上的决定照旧有效；登记不了就把尝试记 `revoked`、任务回到 `submitted` |
 | 已授权，重启后本机没有 `startMarker` | 授权后、启动任何东西之前才写 `startMarker`，没有它就是什么都没启动 | 尝试记 `revoked`，释放并发位，任务回到 `submitted` |
 | 有 `startMarker`、没有 `agentId` | 启动可能做了一半 | `unknown` |
 | 有 `deliveryId`，投递还在排队时被重启改成已取消 | 协调层的记录证明它没开过回合 | 尝试记 `revoked`，释放并发位，任务回到 `submitted` |
@@ -92,7 +92,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | 所有者处置 `unknown` | — | `completed`（附他的说明）、`failed`，或者“重新派”（新的一次尝试，从 `submitted` 开始）。处置只说任务结果，不释放并发位；所有者确认代理已停时另说（`devmate mesh stopped`） |
 | 迟到的回报（不是当前尝试，或任务已经结束） | — | 只记进审计，不改任务；但“已确认停下”的证据照收（见下） |
 
-**`unknown` 的并发位**：尝试单独记 `stopConfirmed` 和 `slotReleased`。本机一拿到停下的证据（进程退出、投递有终态）就报 `stopConfirmed`，Hub 在同一个事务里释放并发位并记 `slotReleased`，只释放一次。任务仍然是 `unknown`，直到所有者处置。
+**并发位凭进程退出的证据释放**：结果的证据和进程退出的证据分开记。投递有了终态只说这次执行的结局；回合结束不等于进程退出（宽限用完时协调层先把投递记成失败，再关进程，关闭可能没被确认）。尝试单独记 `stopConfirmed` 和 `slotReleased`：协调层确认关掉了 Mesh 代理的会话（进程退出）时告诉执行桥，执行桥先在本机记录里写下 `exitedAt`，再报 `stopConfirmed`，Hub 在同一个事务里释放并发位并记 `slotReleased`，只释放一次；重启后照样认本机记下的 `exitedAt`。从没对应到代理的尝试（还在 `claimed`、`approved`、`granted`）以确定的结局结束时没有进程，直接释放；结局不明的照样占着。被强行结束的运行时什么都没记下的，一直占着，直到所有者确认代理已停（`devmate mesh stopped`）。`unknown` 的任务仍然是 `unknown`，直到所有者处置。
 
 ## 八、取消和暂停
 
@@ -118,7 +118,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 - 对这个来源：派发设置是 `off` 就拒绝；其余设置（包括全局 `allow`）下，每个任务都只给两个选项：“允许这一次”和拒绝。会话级的放行（`allow_agent`）和 `allowWaiting()` 都跳过 Mesh 来源。
 - 第一期每次尝试用一个新的代理会话，不续用旧会话。
 - 审批界面显示来源（哪个连接器派的）、目标和任务正文；显示给所有者的正文和实际送给代理的正文是同一份文字（包括开头的来源说明）。
-- Mesh 来源的原生回合里，代理自己的权限请求不自动批准（完全访问档也不例外），`approval.resolve` 和 `input.respond` 只接受本机所有者。
+- Mesh 会话的 Codex 审批策略是 `never`（命令行 `-c approval_policy="never"`，会话参数 `approvalPolicy: never`）：Codex 不发原生权限请求，沙箱外的命令和额外权限直接失败，所以沙箱和断网的边界在整个任务里都成立，不会因为某次批准被打开。万一仍有请求到来，也不自动批准（完全访问档也不例外）；代理的提问照旧出现在本机，`approval.resolve` 和 `input.respond` 只接受本机所有者。
 - **Mesh 拥有的代理和投递别人动不了**：协调层给 Mesh 尝试启动的代理和投递记上 `meshAttemptId`。对这些代理，`agents.resume`、`agents.send`、`agents.steer`、`agents.start` 和 `message.send` 一律拒绝（`mesh_owned`），不管调用方是本机还是连接客户端、派发设置是什么，它们用过的原生会话也不许别的代理续接；`agents.proposal`、`agents.apply`、`agents.discard` 只给本机所有者，连接客户端回 `mesh_owned`；只有执行桥凭这次尝试的启动授权能启动、入队。本机所有者照样能停下、取消它，照样回答它的原生权限请求和提问。
 - **拒绝和失败的时点**：本机派发设置是 `off` 时，执行桥领到尝试就立即报拒绝（任务 `rejected`，原因 `delegation_off`），启动授权也会再查一次。本机登记待批失败、目标的项目不再共享或不再可写时，任务 `failed`（原因 `target_unavailable`），不重来。
 
@@ -128,14 +128,15 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | --- | --- |
 | 提供方和模型 | Codex，目标登记时固定的模型 |
 | 凭据 | Codex 自己的订阅登录（`CODEX_HOME` 里的登录记录），不带任何 API key |
-| 环境变量 | 只给白名单：`PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 DevMate 的委派进程标记（`DEVMATE_CLIENT_COMMAND`，让它启动的 `devmate` 命令被当成客户端）；不合入目标或提供方配置里的 `env`。Windows 上 Node 启动子进程时总会补上它要求的几项（缺的从运行时自己的环境里取）：其中 `SYSTEMDRIVE`、`WINDIR` 明确给出（系统位置，和 `SystemRoot` 同类），`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 给成空值，免得被补上；Windows 以外的系统再加 `HOME`。运行时本身跑在 Electron 里、Codex 又经 Node 入口启动时，另加让 Electron 按 Node 运行的 `ELECTRON_RUN_AS_NODE`（启动必需，不含信息）。最终子进程收到的环境在启动那一层测过 |
+| 环境变量 | 只给白名单：`PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 DevMate 的委派进程标记（`DEVMATE_CLIENT_COMMAND`，让它启动的 `devmate` 命令被当成客户端）；不合入目标或提供方配置里的 `env`。Windows 上 Node 启动子进程时总会补上它要求的几项（缺的从运行时自己的环境里取）：其中 `SYSTEMDRIVE`、`WINDIR` 明确给出（系统位置，和 `SystemRoot` 同类），`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 给成空值，免得被补上；Windows 以外的系统再加 `HOME`。Node 还会在给定的环境里没有 `NODE_V8_COVERAGE` 时把自己的那份传下去（所有系统都是），所以它也给成空值。运行时本身跑在 Electron 里、Codex 又经 Node 入口启动时，另加让 Electron 按 Node 运行的 `ELECTRON_RUN_AS_NODE`（启动必需，不含信息）。最终子进程收到的环境在启动那一层测过（运行时里设了 `NODE_V8_COVERAGE`，子进程收到的是空值） |
 | MCP、apps、插件 | 全部关掉；不注入 DevMate 的 Agent 通道 |
 | 网络 | 沙箱不联网：`sandbox_workspace_write.network_access=false`，命令行和会话配置里都写明（会话配置会整张表盖过进程的）；本机的端口，DevMate 的控制端口在内，也一样够不着 |
-| 时限 | 会话数、回合时限、空闲断开都用固定的默认值，不用 `providers.configure` 的实时值 |
-| 核对 | 启动后向 Codex 完整核对这个会话够得着的 MCP 服务器：任何一页报错、某一页不是服务器清单（缺 `data`、游标不是文字）、或者分页到了上限没读完，都算核对不了，停止这次尝试（`failed`，原因 `isolation_unverified`），不发第一个回合 |
+| 权限 | 沙箱 `workspace-write`，审批策略 `never`：不发原生权限请求（见上面的审批），启动那一层测过命令行和会话参数里都有 |
+| 时限 | 会话数、回合时限、回合无进展时限、会话空闲断开都用固定的默认值，不用 `providers.configure` 的实时值；每一项单独测过 |
+| 核对 | 启动后向 Codex 完整核对这个会话够得着的 MCP 服务器：任何一页报错、某一页不是服务器清单（缺 `data`、某个条目没有服务器名、游标既不是空值也不是非空文字）、或者分页到了上限没读完，都算核对不了，停止这次尝试（`failed`，原因 `isolation_unverified`），不发第一个回合 |
 | 工作目录 | 专用测试项目的隔离副本（Git worktree），在启动授权之后才建，建之前再查一次项目是否共享、是否可写 |
 
-**目标启用前的实测门槛**（`devmate mesh target add` 时跑一次，结果记在目标上）：先用这套固定配置的环境执行 `codex login status`，必须是订阅登录；再启动一次这样的会话并核对；然后让它在一个临时的空文件夹里（不碰项目）跑一个**探针回合**（门槛唯一的一次模型请求）：请求 DevMate 控制端口的 `/health`（带一个随机标记，控制端口收到就告诉 Mesh），并打印实例目录里一个为此写下的标记文件（只有一个随机词，不含任何秘密，用完删掉）。判定：登录不能用，目标不启用；**连得上控制端口，目标不启用**（`control_port_reachable`）：同账户的会话若既能读到 `owner-token`、又能连上控制端口，就能冒充所有者，第九节的网络关闭应当挡住这一条，探针验证它是否真的挡住了；探针回合没能结束，也不启用。连不上端口、只读得到文件时（Codex 以所有者的系统账户运行，沙箱限写不限读），目标照旧启用，每次审批界面都写明“这个代理能读到你用户目录下的文件”；这是第一期接受的风险，靠逐任务的本机批准、专用测试项目和出机检查兜住（第十五节）。
+**目标启用前的实测门槛**（`devmate mesh target add` 时跑一次，结果记在目标上）：先用这套固定配置的环境执行 `codex login status`，必须是订阅登录；再启动一次这样的会话并核对；然后让它在一个临时的空文件夹里（不碰项目）跑一个**探针回合**（门槛唯一的一次模型请求），回合里只有一条命令：请求 DevMate 控制端口的 `/health`（带一个随机标记，控制端口收到就告诉 Mesh），把一个随机词写进它自己的临时文件夹，并把实例目录里为此写下的标记文件（只有一个随机词，不含任何秘密，用完删掉）复制过去。**判定看执行证据，不看模型的回答**：证据是 Codex app-server 自己报的原生命令执行记录（命令就是这条探针、带退出码），加上运行时从临时文件夹读回的那个随机词。没有证据（模型没跑命令、跑了别的命令、回合没结束），目标不启用（`probe_unverified`）：控制端口没收到请求，不等于网络已隔离；有证据、控制端口收到了请求，目标不启用（`control_port_reachable`）：同账户的会话若既能读到 `owner-token`、又能连上控制端口，就能冒充所有者，第九节的网络关闭应当挡住这一条，探针验证它是否真的挡住了；有证据、控制端口没收到，才算够不着。登录不能用，目标也不启用。连不上端口、只读得到文件时（Codex 以所有者的系统账户运行，沙箱限写不限读），目标照旧启用，每次审批界面都写明“这个代理能读到你用户目录下的文件”；这是第一期接受的风险，靠逐任务的本机批准、专用测试项目和出机检查兜住（第十五节）。
 
 **结果出机前检查**（第十一节）。
 
@@ -165,19 +166,21 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 送回 Hub、进而送给连接器的只有这些字段：任务状态、结束原因代码、代理最后的回答文字（不超过 16 KB，超出截断并注明）、改动的文件数（不含文件名）。审批摘要、内部 id、错误堆栈、文件清单都不出机。
 
-这些字段写进 Hub 之前，过同一套检查：DevMate 现有的脱敏规则，加上私钥块（`-----BEGIN … PRIVATE KEY-----`）、常见令牌前缀（`sk-`、`ghp_`、`github_pat_`、`AKIA`、`xox` 等）和本机的路径、主机名、账户名。命中时：任务照实记执行结局（例如 `completed`），结果只写“结果含敏感信息，没有发出，请所有者在本机查看”（`resultWithheld: true`）。**不把它当成失败**，所以不会被重试。
+这些字段写进 Hub 之前，过同一套检查：DevMate 现有的脱敏规则，加上私钥块（`-----BEGIN … PRIVATE KEY-----`）、常见令牌前缀（`sk-`、`ghp_`、`github_pat_`、`AKIA`、`xox` 等）和本机的路径、主机名、账户名。检查在任何截断之前做：协调层把输出截成最后 256 Ki 字符之前，先查要截掉的那部分（流式到来的分段也一样），命中就在作业上记 `withheld`，执行桥据此不发；执行桥自己截成 16 KB 之前再查全文。检查按重叠的窗口做，长文本不会让检查变慢。本机路径包括盘符根目录（`C:\`）和任何 POSIX 绝对路径。命中时：任务照实记执行结局（例如 `completed`），结果只写“结果含敏感信息，没有发出，请所有者在本机查看”（`resultWithheld: true`）。**不把它当成失败**，所以不会被重试。
 
 这道检查只管 Mesh 回传；代理本身调用模型提供方是另一条数据流，不在这里管。
 
 ## 十二、预算、幂等、信箱
 
-- **预算**：发启动授权时原子占一个并发位、记一次当天启动（按所有者电脑的本地日期）；尝试结束或报了 `stopConfirmed` 时释放并发位，只释放一次（第七节）；没有停下证据的 `unknown` 一直占着。没授权的任务不占并发位，只算进积压上限（`submitted` 加 `awaiting-approval`，默认 5）。
+- **预算**：发启动授权时原子占一个并发位、记一次当天启动（按所有者电脑的本地日期）；代理进程确认退出（`stopConfirmed`）时释放并发位，只释放一次，从没对应到代理、以确定结局结束的尝试直接释放（第七节）；没有退出证据的一直占着，不管结局是什么。没授权的任务不占并发位，只算进积压上限（`submitted` 加 `awaiting-approval`，默认 5）。
 - **幂等**：`mesh_task_create`、`mesh_task_cancel` 按 `(连接器, 操作, idempotencyKey)` 去重，回执和对象在同一个事务里写，保留 7 天（超过的同键当新请求）。`mesh_ack` 天然幂等。执行桥这一侧按 `attemptId` 去重：重试先按 `attemptId` 找回本机已有的对应和投递，不再委派第二次。
 - **信箱**：每个收件人的 `seq` 单调递增，同一事务里和触发它的状态变化一起写。确认过的通知保留 30 天后清理。一批没确认的通知不会挡住后面的：`mesh_inbox` 按 `seq` 交出，`limit` 默认 50。
 
 ## 十三、运行时生命周期和要改的文件
 
-**生命周期**：运行时拿到实例锁以后才打开 `mesh.sqlite`；先对账（第七节），再开始领取和监听 Mesh 端口；停机时先停止领取和监听，等进行中的回报落盘，再关库、放锁。
+**生命周期**：运行时拿到实例锁以后才打开 `mesh.sqlite`；先对账（第七节），对账找到的终态和通知全部落盘后，才一起开始领取、提问、发启动授权和监听 Mesh 端口；有一笔写不进去就都不开，Hub 重新关上，`devmate mesh status` 写明原因，所有者的下一条 Mesh 命令再试一次。停机时先停止领取和监听，等进行中的回报落盘，再关库、放锁。
+
+**建库和格式**：`mesh.sqlite` 的格式编号是 2；格式 1 是还没发布的 Mesh 版本写的，不迁移，打开时拒绝，并说明办法：停掉 DevMate，删掉这个实例的 `mesh.sqlite` 再启动。只有设置 Mesh 的命令（`connector add`、`target add`）会建库、把实例的状态格式记成 2，而且先做能先做的检查（目标的项目在不在、能不能共享写入），没过就什么都不建；只作用于已建好的 Mesh 的命令（批准、拒绝、暂停、恢复、处置、确认已停、吊销）在还没建时回 `mesh_not_set_up`，不建库。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -295,3 +298,22 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | 12 | 确认能跳过还没交出的通知；分页游标没限定连接器 | 只确认交出过的；游标只认本连接器自己的任务 |
 | 风险 1 | 同账户的 Codex 会话既能读 `owner-token`、又能连控制端口，就能冒充所有者 | Mesh 启动配置关掉沙箱网络；目标门槛加探针，连得上控制端口就不启用（见上） |
 | 风险 2 | 旧入口打开用过 Mesh 的实例，会丢掉 Mesh 的归属保护 | 用过 Mesh 的实例（第一次写 Mesh 的命令、或启动时已有 `mesh.sqlite`）状态格式记成 2，之前的入口拒绝在它上面起运行时；没用过 Mesh 的实例仍是 1，旧入口照常 |
+
+**第二次代码审查（审修复提交 `3fd38af..ff861c9`，2026-11-28，又一个全新的 Codex 只读会话，结论“还要先修”）**：全部采纳，按协调者定的做法改：
+
+| # | 意见 | 处理 |
+| --- | --- | --- |
+| 探针 | 门槛把“控制端口没收到请求”判成“网络已隔离”；模型可以不跑命令、跑错命令 | 判定看执行证据：Codex app-server 报的原生命令执行记录（命令和退出码），加上探针命令写进临时文件夹、运行时读回的随机词；没证据不启用（`probe_unverified`），有证据且端口收到不启用，有证据且端口没收到才算够不着；读得到实例文件照旧在审批界面写明（第九节） |
+| 审批策略 | 正式 Mesh 任务保留 `on-request`，批准的额外权限可能打开网络 | Mesh 会话的审批策略是 `never`，命令行和会话参数里都写明，启动那一层测过；本机回答提问的规则不变（第九节） |
+| 格式 | Mesh 库结构变了、格式号没变，旧库能打开、用时缺列 | `MESH_FORMAT` 改成 2；格式 1 明确拒绝，说明删掉这个实例的 `mesh.sqlite`；不写迁移；用修复前的表结构测拒绝（第十三节） |
+| 隧道 | 隧道把所有带 DevMate 错误形状的 4xx 都改包成 JSON-RPC；`Headers.append` 先把多个 `Authorization` 合成一个 | 只转回 `mesh_credential_on_owner_route` 和 `ambiguous_authorization`，其余照旧走 502；合并之前先查命令里每一个 `Authorization` 值；补了隧道到真实 ingress 的测试 |
+| 1 | 归属记在项目下的代理记录里，移出共享会连带删掉 | 原生会话的归属另记一条不随项目删除的本机记录，补测移出共享再共享、重启后仍是 `mesh_owned` |
+| 4 | 协调层先截成 256 Ki 尾部，敏感前缀在更早一层就丢了；路径漏了盘符根目录和部分 POSIX 绝对路径 | 截断之前先查并在作业上记 `withheld`；路径规则补上（第十一节）；检查改成按窗口，长文本不再按平方变慢 |
+| 6 | 宽限用完先把投递记成失败再关进程，关闭没确认时 Hub 仍按已知终态释放并发位 | 结果证据和进程退出证据分开记；并发位只凭进程退出的证据释放（第七、十二节）；补测关闭失败、之后确认、以及被强行结束后的重启 |
+| 7 | Hub 已提交、本机审批写失败时调用方收到错误，任务却会启动；补偿路径先删跟踪项再写 | 以 Hub 的决定为准返回；本机记录按 `attemptId` 在每次查看时重写，写成功才放手；同一个决定再来一次不再唤醒执行桥，免得写失败时空转；补了写失败注入测试（第七节） |
+| 8 | 重启时等批准的尝试直接重问，目标已禁用时任务回到 `submitted` 后再没人领 | 重启时先做和运行中一样的可用性检查，不能跑就 `failed`（`target_unavailable`）（第七节） |
+| 9 | 严格核对仍接受 `data: [{}]`；空闲断开没有独立断言 | 每个条目都要有服务器名，游标只能是空值或非空文字；会话数、回合时限、无进展时限、空闲断开各自一个测试 |
+| 10 | 收尾失败只记日志、照样监听；对账期间另一笔写入唤醒执行桥就能提前领取 | 对账的终态和通知全部落盘后才一起打开领取、提问、授权和监听；有一笔写不进去就都不开，状态写明原因，下一条命令再试；用真实监听测顺序（第十三节） |
+| 格式门槛 | 失败的首次 Mesh 命令也会盖章、建库 | 先校验再打开；只作用于已建好的 Mesh 的命令在没建时回 `mesh_not_set_up`（第十三节） |
+| 覆盖率变量 | Node 在给定环境里没有 `NODE_V8_COVERAGE` 时会把自己的传下去 | Mesh 子环境给成空值，启动那一层测过（第九节） |
+| Electron | Electron 经 Node 入口启动时多一个变量，没测过 | Codex 的位置按 `providers.codex.command`，没写就在 PATH 上先找 `codex.exe`、再找 npm 的 `@openai/codex` 入口；只有后者用运行时自己的可执行文件启动，运行时又跑在 Electron 里时才多出 `ELECTRON_RUN_AS_NODE`。这台电脑的 PATH 上两样都没有，全局 npm 目录里也没有这个包；找到的原生 `codex.exe` 在 VS Code 的 ChatGPT 扩展目录里。实跑门槛时让 `providers.codex.command` 指向原生 `codex.exe`，就不经 Node 入口。这条路径没用到，没加测试，写进 `docs/STATUS.md` |

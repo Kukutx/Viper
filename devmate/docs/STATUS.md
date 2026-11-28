@@ -69,17 +69,21 @@
 
 ### Mesh（第一期）
 
-用法见 [MESH.md](MESH.md)。第一期只有一个本机 Hub、一个连接器端口、一个固定的 Codex 目标；私聊、名册、第二个连接器和目标、自动路由、额度识别、托管都不在里面（[MESH_DESIGN.md](MESH_DESIGN.md) 第三节）。实现之后经过一次全新的只读代码审查，12 条缺陷和两条有条件的风险都已改（设计第十八节）。
+用法见 [MESH.md](MESH.md)。第一期只有一个本机 Hub、一个连接器端口、一个固定的 Codex 目标；私聊、名册、第二个连接器和目标、自动路由、额度识别、托管都不在里面（[MESH_DESIGN.md](MESH_DESIGN.md) 第三节）。实现之后经过两次全新的只读代码审查，两次指出的缺陷和有条件的风险都已改（设计第十八节）。
 
 - 没有真实跑过的：真实闭环（Muse 经一条 HTTPS 通路派活、所有者批准、Codex 在专用项目里完成、结果回到 Muse 的信箱）和目标启用门槛的真实一跑（`devmate mesh target add` 对着真实的 Codex：`codex login status`、一次会话和它的 MCP 核对、一个探针回合）。到现在没有向任何模型发过 Mesh 的请求。其余都用单元测试、模拟的代理、真实的 Git 副本和一个替身 Codex 程序（`tests/fixtures/fake-codex.mjs`，在启动那一层查它收到的参数、环境变量和会话配置）测过，另用一个临时实例真实起过一次运行时，用 MCP 客户端 SDK 走过 7 个工具和“派活、本机批准、完成、信箱、确认”（模拟的代理）。
-- 门槛的探针要一次真实的模型请求，每次 `mesh target add` 都跑。它量的是 Codex 沙箱本来的样子：Mesh 的启动配置关了沙箱网络（`sandbox_workspace_write.network_access=false`），这在 Windows 上的 Codex 沙箱里到底挡不挡得住访问本机端口，要看真实的一跑；挡不住，目标就不启用。探针连不连得上控制端口，是控制端口自己记下的（不靠模型说）；读没读到标记文件，看回答里有没有那个随机词。
-- 任务停在 `unknown` 时，所有者用 `devmate mesh resolve` 说任务的结果，这不释放并发位；并发位在有停下的证据时释放（投递有了自己的终态，或本机记下进程已确认退出），或者所有者确认代理已停：`devmate mesh stopped <任务>`。运行时被强行结束过、又拿不到证据的 `unknown`，在所有者说之前一直占着并发位（默认并发 1 时池子就满了）。处置成 `retry` 时，原来的期限已过的话改成从现在起一天。
+- 门槛的探针要一次真实的模型请求，每次 `mesh target add` 都跑。它量的是 Codex 沙箱本来的样子：Mesh 的启动配置关了沙箱网络（`sandbox_workspace_write.network_access=false`）、审批策略是 `never`，这在 Windows 上的 Codex 沙箱里到底挡不挡得住访问本机端口，要看真实的一跑；挡不住，目标就不启用。探针跑没跑，看 Codex 自己报的命令执行记录（`item/completed` 里的 `commandExecution`：命令文字里有这次的随机词、带整数退出码）和运行时从临时文件夹读回的随机词，不看模型的回答；连没连上控制端口，是控制端口自己记下的；读没读到标记文件，看命令复制过去的内容。这些只用替身 Codex 测过（跑了、没跑、跑了别的命令、连上了、读到了文件）：真实 Codex 报的执行记录要是和替身的不一样（例如没有退出码），门槛会一律判成 `probe_unverified`，目标就启用不了，要在真实一跑里看。
+- Mesh 会话的审批策略是 `never`：Codex 不要额外权限，沙箱外的命令直接失败。代理要是需要沙箱外的东西（联网装依赖、写副本以外的地方），这次任务就做不成，不会来问所有者。
+- 并发位只凭代理进程确认退出的证据释放（本机记下的退出，重启后也认），不看结局：回合结束了、进程却没确认关掉的，照样占着；运行时被强行结束过、什么都没来得及记的，在所有者确认代理已停（`devmate mesh stopped <任务>`）之前一直占着（默认并发 1 时池子就满了），不管它的投递有没有终态。任务停在 `unknown` 时，所有者用 `devmate mesh resolve` 说任务的结果，这也不释放并发位。处置成 `retry` 时，原来的期限已过的话改成从现在起一天。
 - Mesh 拥有的代理，`agents.stop`、`agents.cancel` 连接进来的客户端也调得到（停下它）；读结果的 `agents.result` 也是，它给的是本机的完整回答，没有经过出机检查。
 - 结果出机前的检查是认得出的写法，不是保证：认不出的私人信息会出机。反过来也会多拦：回答里只要有一个本机绝对路径（`C:\…`、`/home/…` 这类）、IP 样子的数字串、邮箱、这台电脑的主机名或账户名，就整段不发。
 - Mesh 端口不回答带 `Origin` 请求头的请求（浏览器里的页面），连接器得是服务端程序。
-- Windows 上子进程的环境变量：Node 启动程序时总会补上它要求的几项，Mesh 的环境因此另有 `SYSTEMDRIVE`、`WINDIR`，`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 是空值；运行时跑在 Electron 里、Codex 又经 Node 入口启动时还有 `ELECTRON_RUN_AS_NODE`（这一条没有测过，测试都跑在 Node 上）。
+- Windows 上子进程的环境变量：Node 启动程序时总会补上它要求的几项，Mesh 的环境因此另有 `SYSTEMDRIVE`、`WINDIR`，`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 是空值；`NODE_V8_COVERAGE` 也是空值（Node 会把运行时自己的传下去）。运行时跑在 Electron 里、Codex 又经 npm 的 Node 入口启动时还有 `ELECTRON_RUN_AS_NODE`：这一条没有测过（测试都跑在 Node 上），这台电脑上也用不到：Codex 的位置按 `config.json` 的 `providers.codex.command`，没写就在 PATH 上先找 `codex.exe`、再找 `@openai/codex` 的 npm 入口，而这台电脑的 PATH 上两样都没有，全局 npm 目录里也没有这个包；找到的原生 `codex.exe` 在 VS Code 的 ChatGPT 扩展目录里。真实一跑门槛时把 `providers.codex.command` 指向原生的 `codex.exe`，就不经 Node 入口。
 - 用过 Mesh 的实例，状态格式记成 2，之前的入口（已发布的 4.0.7 和更早的）拒绝在它上面起运行时；没用过的仍是 1。之前的入口照旧能接入一个由新入口起的运行时，那时归属保护由新运行时执行。
-- 经内置 OpenAI 隧道进来、被 DevMate 自己拒绝（400 段状态码和它的错误码）的调用，隧道现在按原状态码和错误码转回 OpenAI，不再一律报 502；这对所有这类拒绝都一样，不只 Mesh 凭据，没有经真实的 ChatGPT 看过它怎么显示。
+- 经内置 OpenAI 隧道进来、被 DevMate 以 `mesh_credential_on_owner_route`（401）或 `ambiguous_authorization`（400）拒绝的调用，隧道按原状态码和错误码转回 OpenAI；其余被拒绝的照旧报隧道失败（502）。没有经真实的 ChatGPT 看过这两种回包怎么显示。
+- `mesh.sqlite` 的格式是 2。按这个分支更早的提交建过的 `mesh.sqlite`（格式 1）不迁移，启动时拒绝打开并说明办法：停掉 DevMate、删掉那个实例的 `mesh.sqlite` 再启动，那个实例的 Mesh 从头开始。
+- 重启后对账写不进 Hub 时，Mesh 不开端口、不领取，`devmate mesh status` 的 `fault` 写明原因；不会自己定时重试，要等所有者的下一条 `devmate mesh …` 命令（或下一次启动）。
+- 结果出机前的检查按重叠的窗口查。DevMate 现有的脱敏规则（`redactSecrets`、报告的去隐私规则）对很长的、中间没有断开的一串字符会慢到平方级（本机量过：32 K 字符约 2.4 秒，30 万字符约 48 秒）；Mesh 用窗口绕开了，DevMate 别处直接调用它们的地方没有改。
 - `mesh_inbox` 会记下交出过哪些通知（只有交出过的能被确认），工具仍标为只读。
 - 审计行不清理；确认过的通知 30 天、幂等回执 7 天后清理。
 - 工作台里 Mesh 的问题和派发的问题显示方式一样，只有“允许这一次”和拒绝。VS Code 和 Obsidian 对它弹的是审批的通用提醒（“An agent is waiting for your approval”加问题的摘要），没有专门的说法，也没有在真实的编辑器里看过。工作台的其它页面（Now 页等）不单独列出 Mesh 的任务，要用 `devmate mesh status` / `tasks`。
