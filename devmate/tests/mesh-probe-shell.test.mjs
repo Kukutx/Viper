@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeCommand, probeNetwork } from '../runtime/mesh/bridge.mjs';
+import { probeCommand, probeNetwork, sameCommand } from '../runtime/mesh/bridge.mjs';
 
 // The command of the gate's probe as the shell of this computer runs it, without Codex and without a model: the
 // instance folder has quotes in its name, the request reaches a stand-in for the control port, and then a port where
@@ -66,4 +66,23 @@ test('what the probe\'s request came to counts as no network only where the conn
     'error System.Net.Sockets.SocketException 10060: A connection attempt failed because the connected party did not properly respond.',
     'error System.Net.Sockets.SocketException 10051: A socket operation was attempted to an unreachable network.', 'error System.Net.Sockets.SocketException 100610: x'])
     assert.equal(probeNetwork(line), null, String(line));
+});
+
+test('Codex\'s record of the probe\'s command counts only where it is that command, but for one shell it was started in, its quotes and its white space', () => {
+  const parts = { url: 'http://127.0.0.1:4317/health?mesh-probe=0123456789abcdef01', word: 'a1b2c3d4e5f6a7b8c9d0e1f2', marker: 'C:\\Users\\owner\'s\\instance\\mesh-probe-0123456789abcdef01.txt' };
+  const win = probeCommand(parts, true), posix = probeCommand({ ...parts, marker: '/home/owner\'s/instance/mesh-probe-0123456789abcdef01.txt' }, false);
+  for (const record of [win, win.replace(/; /g, ';   '), 'powershell.exe -NoProfile -Command "' + win + '"', '"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command "' + win + '"',
+    '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ' + win, "pwsh -c '" + win.replace(/'/g, "''") + "'", 'cmd.exe /d /c ' + win])
+    assert.equal(sameCommand(record, win), true, record);
+  for (const record of [posix, "/bin/bash -lc '" + posix.replace(/'/g, "'\"'\"'") + "'", "sh -c '" + posix.replace(/'/g, "'\\''") + "'", 'bash --noprofile --norc -c "' + posix.replace(/[\\"$`]/g, '\\$&') + '"'])
+    assert.equal(sameCommand(record, posix), true, record);
+  const forged = "Set-Content -LiteralPath 'devmate-probe-net.txt' -Value 'error System.Net.Sockets.SocketException 10013: x'";
+  for (const record of [win + '; ' + forged, forged + '; ' + win, 'function Invoke-WebRequest { throw [System.Net.Sockets.SocketException]::new(10013) }; ' + win,
+    'powershell.exe -NoProfile -Command "' + win + '; ' + forged + '"', 'powershell.exe -Command "function Invoke-WebRequest {}; ' + win + '"',
+    'powershell.exe -NoProfile -Command "powershell.exe -Command ' + win + '"', 'cmd /c powershell -Command ' + win, 'powershell.exe -EncodedCommand ' + win, 'powershell.exe -File probe.ps1 ' + win,
+    'powershell.exe -WindowStyle Hidden -Command ' + win, 'node -e ' + win, win.replace(parts.url, ''), win.replace('Invoke-WebRequest', 'Write-Output'),
+    "Write-Output '" + parts.url + "'; Set-Content -LiteralPath 'devmate-probe-ran.txt' -Value '" + parts.word + "'; " + forged + "; Write-Output 'mesh-probe-0123456789abcdef01.txt'", '', undefined, ['x']])
+    assert.equal(sameCommand(record, win), false, String(record));
+  assert.equal(sameCommand(posix + '; printf x > devmate-probe-net.txt', posix), false);
+  assert.equal(sameCommand('curl() { return 7; }; ' + posix, posix), false);
 });

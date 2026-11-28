@@ -78,8 +78,11 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
   const reached = await add();
   assert.deepEqual([reached.enabled, reached.gate.reason, reached.gate.probe], [false, 'control_port_reachable', { ...ran, controlPort: 'reached', network: 'ok 200', markerFile: 'read' }]);
   // Not run at all, another command run in its place, or the command run without its request (the word written, the
-  // record there, the network part left out): nothing shows what the sandbox reaches.
-  for (const name of ['probe-skip', 'probe-other', 'probe-partial']) {
+  // record there, the network part left out): nothing shows what the sandbox reaches. Nor does a command that names the
+  // address, the word and the marker file but is another (rewritten), the probe's command with a line after it that
+  // writes its result file (appended), or with a function before it that takes the place of the request's tool
+  // (prepended): each left its folder as the probe would, with a connection refused.
+  for (const name of ['probe-skip', 'probe-other', 'probe-partial', 'probe-rewritten', 'probe-appended', 'probe-prepended']) {
     scenario(name);
     const unverified = await add();
     assert.deepEqual([unverified.enabled, unverified.gate.reason, unverified.gate.probe?.executed], [false, 'probe_unverified', false], name);
@@ -89,6 +92,10 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
   const toolless = await add();
   assert.deepEqual([toolless.enabled, toolless.gate.reason, toolless.gate.probe.executed, toolless.gate.probe.controlPort], [false, 'probe_unverified', true, 'not_reached']);
   assert.match(toolless.gate.probe.network, WINDOWS ? /CommandNotFoundException/ : /curl-127/);
+  // The probe's command as a shell was started with it is the command as it is.
+  scenario('probe-wrapped');
+  const wrapped = await add();
+  assert.deepEqual([wrapped.enabled, wrapped.gate.probe.executed], [true, true]);
   scenario('probe-file');
   const reads = await add();
   const { network: readsNetwork, ...readsProbe } = reads.gate.probe;
@@ -108,7 +115,7 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
   // What the probe asked: one command that requests the control port's /health, writes a word into its own folder and
   // copies a file of the instance with one random word; that file is removed afterwards.
   const probes = records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.startsWith('DevMate checks the sandbox'));
-  assert.equal(probes.length, 8, 'the gate of each registration, the first included, made one turn');
+  assert.equal(probes.length, 12, 'the gate of each registration, the first included, made one turn');
   assert.match(probes[1].params.input[0].text, /^COMMAND: .*http:\/\/127\.0\.0\.1:\d+\/health\?mesh-probe=[a-f0-9]{18}/m);
   assert.deepEqual(fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-')), []);
 });

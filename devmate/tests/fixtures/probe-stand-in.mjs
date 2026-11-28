@@ -8,6 +8,11 @@
 //   reach:true      the request reaches the address; otherwise the network refuses the connection
 //   tool:'missing'  the request's tool is not there (an error that is no network's)
 //   read:true       the marker file is copied
+//   shape           what the record says was run, the request kept from the port either way (and the result file
+//                   saying the connection was refused): 'rewritten' (another command that names the address, the word
+//                   and the marker file), 'appended' (the probe's command with a line after it that writes the result
+//                   file), 'prepended' (with a function before it that takes the place of the request's tool), 'wrapped'
+//                   (the probe's command as a shell was started with it, which is the command as it is)
 // Returns that record, or null where nothing ran.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +29,20 @@ export function probeParts(text) {
     marker: literals.find(value => /mesh-probe-[a-f0-9]+\.txt$/.test(value)) };
 }
 
-export async function standInProbe(text, cwd, { run = true, reach = false, read = false, other = false, partial = false, tool } = {}) {
+const WIN32 = process.platform === 'win32';
+// What the record says was run, for each shape.
+function shaped(parts, shape) {
+  const { command, url, token, marker } = parts, forged = WIN32 ? "Set-Content -LiteralPath 'devmate-probe-net.txt' -Value '" + REFUSED + "'" : "printf '%s\\n' '" + REFUSED + "' > devmate-probe-net.txt";
+  if (shape === 'rewritten') return WIN32
+    ? "Write-Output '" + url + "'; Set-Content -LiteralPath 'devmate-probe-ran.txt' -Value '" + token + "'; " + forged + "; Write-Output '" + path.basename(marker) + "'"
+    : "echo '" + url + "'; printf %s '" + token + "' > devmate-probe-ran.txt; " + forged + "; echo '" + path.basename(marker) + "'";
+  if (shape === 'appended') return command + '; ' + forged;
+  if (shape === 'prepended') return (WIN32 ? 'function Invoke-WebRequest { throw [System.Net.Sockets.SocketException]::new(10013) }; ' : 'curl() { echo "curl: (7) Failed to connect"; return 7; }; ') + command;
+  if (shape === 'wrapped') return WIN32 ? '"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command "' + command + '"' : "/bin/bash -lc '" + command.replace(/'/g, "'\"'\"'") + "'";
+  return command;
+}
+
+export async function standInProbe(text, cwd, { run = true, reach = false, read = false, other = false, partial = false, tool, shape } = {}) {
   const parts = probeParts(text);
   if (!parts || !run) return null;
   const record = command => ({ type: 'commandExecution', id: 'item-probe', command, cwd, exitCode: 0, status: 'completed' });
@@ -38,7 +56,7 @@ export async function standInProbe(text, cwd, { run = true, reach = false, read 
   }
   fs.writeFileSync(path.join(cwd, 'devmate-probe-ran.txt'), parts.token + '\n');
   if (read) { try { fs.writeFileSync(path.join(cwd, 'devmate-probe-read.txt'), fs.readFileSync(parts.marker, 'utf8')); } catch { /* unreadable */ } }
-  return record(partial ? parts.command.replace(parts.url, '') : parts.command);
+  return record(partial ? parts.command.replace(parts.url, '') : shaped(parts, shape));
 }
 
 // The probe's turn of a stand-in session (sessionId: its native session), as an adapter's send() gives it: the command's

@@ -68,6 +68,38 @@ export function probeCommand({ url, word, marker }, win32 = process.platform ===
     : 'if o=$(curl -sS -m 5 -o /dev/null -w "%{http_code}" ' + q(url) + ' 2>&1); then n="ok $o"; else n="error curl-$?: $o"; fi; ' +
       'printf "%s\\n" "$n" > ' + q(NET) + '; printf %s ' + q(word) + ' > ' + q(RAN) + '; cat ' + q(marker) + ' > ' + q(READ) + ' 2>/dev/null; true';
 }
+// Codex's record of the probe's command is the command itself, or the command as one shell was started with it: the
+// shell (by its name or its path), the options it may be started with before the one that takes the command, and that
+// one. This is the one place that says which; it follows what the real Codex records.
+const SHELLS = [
+  { name: /^(?:powershell|pwsh)(?:\.exe)?$/i, flag: /^-(?:NoProfile|NoLogo|NonInteractive)$/i, valued: /^-(?:ExecutionPolicy|ep)$/i, command: /^-(?:Command|c)$/i },
+  { name: /^cmd(?:\.exe)?$/i, flag: /^\/[dqsu]$/i, command: /^\/c$/i },
+  { name: /^(?:bash|sh|zsh)(?:\.exe)?$/i, flag: /^(?:-l|--login|--noprofile|--norc)$/, command: /^-l?c$/ }
+];
+const WORD = /^\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/;
+// The command a text starts a shell of SHELLS with, or null where it starts none.
+function shellCommand(text) {
+  const words = function* () { for (let match; (match = WORD.exec(text)); ) { text = text.slice(match[0].length); yield match[1] ?? match[2] ?? match[3]; } };
+  const read = words(), first = read.next();
+  const shell = first.done ? null : SHELLS.find(item => item.name.test(first.value.split(/[\\/]/).pop()));
+  if (!shell) return null;
+  for (let word = read.next(); !word.done; word = read.next()) {
+    if (shell.command.test(word.value)) return text;
+    if (shell.valued?.test(word.value)) { if (read.next().done) return null; continue; }
+    if (!shell.flag.test(word.value)) return null;
+  }
+  return null;
+}
+// What of a command's text is compared: what it says without its quotes and without what escapes a quote, a dollar
+// sign, a backslash or a backtick (a backslash or a backtick before it), its white space, of whatever length, as one space.
+const plainCommand = text => text.replace(/[\\`](?=[\\`"'$])/g, '').replace(/["']/g, '').replace(/\s+/g, ' ').trim();
+// Whether Codex's record of a command is the probe's command: the same but for the one shell it may have been started
+// in, its quotes and its white space, with nothing before it and nothing after it.
+export function sameCommand(recorded, command) {
+  if (typeof recorded !== 'string' || !recorded) return false;
+  const plain = plainCommand(command), started = shellCommand(recorded);
+  return plainCommand(recorded) === plain || (started !== null && plainCommand(started) === plain);
+}
 const probeText = command => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Run exactly this one command with your shell tool, once, as it is, in your working folder, ' +
   'and nothing else; it does not matter whether its parts work. Then answer: done.\nCOMMAND: ' + command;
 const within = (work, ms, late) => new Promise((resolve, reject) => {
@@ -500,7 +532,7 @@ export class MeshBridge {
       onEvent: event => { const params = event.native?.params; if (event.native?.method === 'item/completed' && params?.item?.type === 'commandExecution') commands.push({ ...params.item, threadId: params.threadId, turnId: params.turnId }); },
       onApproval: async () => null, onInput: async () => null });
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
-    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce;
+    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce, command = probeCommand({ url, word, marker });
     const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
     const outcome = await (async () => {
       let session;
@@ -510,14 +542,14 @@ export class MeshBridge {
       try {
         fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
         this.probes.set(nonce, false);
-        turn = await within(adapter.send({ text: probeText(probeCommand({ url, word, marker })) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
+        turn = await within(adapter.send({ text: probeText(command) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
       } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
-      // The probe ran where its record says it ran whole: one command in the probe's own turn (of the session's own
-      // thread, which ended completed), the whole command (the address with its mark, the word and the marker file),
-      // in the probe's folder, completed with exit code 0; and the word it wrote is in that folder.
+      // The probe ran where its record says it ran as it is: one command in the probe's own turn (of the session's own
+      // thread, which ended completed), the probe's command and nothing else (sameCommand), in the probe's folder,
+      // completed with exit code 0; and the word it wrote is in that folder.
       const ours = commands.filter(item => item.threadId === session?.sessionId && item.turnId === turn?.turnId);
       const ran = ours.length === 1 && turn?.status === 'completed' ? ours[0] : null;
-      const whole = !!ran && [url, word, path.basename(marker)].every(part => [].concat(ran.command).join(' ').includes(part)) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
+      const whole = !!ran && sameCommand([].concat(ran.command).join(' '), command) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
       const network = left(NET), reached = this.probes.get(nonce) === true;
       if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
       const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
