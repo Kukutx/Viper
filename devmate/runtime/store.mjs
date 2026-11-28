@@ -9,8 +9,9 @@ export const KINDS = Object.freeze([
   'project', 'workflow', 'agent', 'task', 'message', 'delivery', 'job',
   'approval', 'input', 'reference', 'artifact', 'capability', 'host',
   'auth-code', 'auth-grant',
-  // What this computer keeps of an attempt of a DevMate Mesh task (runtime/mesh/bridge.mjs).
-  'mesh-attempt'
+  // What this computer keeps of an attempt of a DevMate Mesh task (runtime/mesh/bridge.mjs), and the native sessions
+  // its agents had (runtime/coordination.mjs): of no project, so that they outlast the project's removal.
+  'mesh-attempt', 'mesh-session'
 ]);
 
 // Ids sort in creation order (time, then a per-process counter), so listing by

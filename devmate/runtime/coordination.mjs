@@ -284,9 +284,13 @@ export class AgentCoordinator {
   }
 
   // Whether a native session is one that an agent of a Mesh attempt had: it is that attempt's, and no other agent takes
-  // it up, in any workflow, before or after a restart (the agents' records keep their sessions).
+  // it up, in any workflow, before or after a restart. It is written down of no project (meshSessionKept), so that it
+  // outlasts the removal of the project, which takes the agents' own records with it.
   meshSession(provider, sessionId) {
-    return !!sessionId && this.store.every('agent', 'nativeSessionId', sessionId).some(agent => agent.meshAttemptId && agent.provider === provider);
+    return !!sessionId && this.store.every('mesh-session', 'sessionId', sessionId).some(kept => kept.provider === provider);
+  }
+  meshSessionKept(agent, sessionId) {
+    if (agent.meshAttemptId && sessionId && !this.meshSession(agent.provider, sessionId)) this.store.create('mesh-session', { provider: agent.provider, sessionId, attemptId: agent.meshAttemptId });
   }
 
   // How an agent of a Mesh task is started: Codex where the configuration file says it is, with its own subscription
@@ -328,6 +332,7 @@ export class AgentCoordinator {
       const started = await session.adapter.start({ sessionId: agent.nativeSessionId || undefined, model: agent.model || undefined });
       if (session.stopped || this.stopping) { await (session.closing || this.shut(agent.id, session)); return; }
       session.ready = true;
+      this.meshSessionKept(agent, started.sessionId);
       this.store.update('agent', agent.id, { status: 'ready', nativeSessionId: started.sessionId,
         model: started.model || agent.model, capabilities: started.capabilities, error: null });
       this.touch(agent.id, session);
@@ -565,7 +570,7 @@ export class AgentCoordinator {
     let agent;
     try { agent = this.store.get('agent', agentId); } catch { return; }
     const patch = {};
-    if (!childEvent && event.sessionId && event.sessionId !== agent.nativeSessionId) patch.nativeSessionId = event.sessionId;
+    if (!childEvent && event.sessionId && event.sessionId !== agent.nativeSessionId) { patch.nativeSessionId = event.sessionId; this.meshSessionKept(agent, event.sessionId); }
     // A request the provider retries by itself is progress, not the agent's failure.
     if (!childEvent && event.type === 'error' && event.willRetry !== true)
       patch.error = { code: 'native_error', message: typeof event.message === 'string' && event.message ? event.message.slice(0, 2000) : 'Native agent reported an error.' };

@@ -268,3 +268,16 @@ test('an instance that used the Mesh carries a format that older entries refuse;
   assert.equal((await plain.call('mesh.status', {}, local)).enabled, false);
   assert.deepEqual([plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))], [1, false]);
 });
+
+test('the native session of a Mesh agent stays the Mesh\'s after its project was taken out of sharing and shared again', async t => {
+  const { box, send, question, settled, project, root } = await fixture(t);
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(task.id, 'completed');
+  const session = meshAgent(box, asked.meshAttemptId).nativeSessionId;
+  await box.service.call('project.remove', { id: project.id }, local);
+  await box.restart();
+  const again = await box.service.call('project.create', { root, name: 'mesh-sandbox' }, local);
+  const workflow = await box.service.call('workflow.create', { projectId: again.id, title: 'Elsewhere' }, local);
+  for (const context of [local, connected]) await assert.rejects(box.service.call('agents.start', { projectId: again.id, workflowId: workflow.id, provider: 'codex', sessionId: session, prompt: 'Go on' }, context), { code: 'mesh_owned' });
+});
