@@ -73,7 +73,7 @@ test('a server list that a page of cannot be read, that has no list, names no se
 test('the gate\'s probe: Codex\'s own record that its command ran decides, and a session that reaches the control port is no target', async t => {
   const { box, project, send, question, records, scenario, instanceRoot } = await spawned(t);
   const add = () => box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, { id: 'owner', surface: 'local' });
-  const ran = { executed: true, exitCode: 0 }, refused = WINDOWS ? /^error System\.Net\.Sockets\.SocketException: / : /^error curl-7: /;
+  const ran = { executed: true, exitCode: 0 }, refused = WINDOWS ? /^error System\.Net\.Sockets\.SocketException 10013: / : /^error curl-7: /;
   scenario('probe-open');
   const reached = await add();
   assert.deepEqual([reached.enabled, reached.gate.reason, reached.gate.probe], [false, 'control_port_reachable', { ...ran, controlPort: 'reached', network: 'ok 200', markerFile: 'read' }]);

@@ -43,14 +43,27 @@ for (const shell of shells) {
     assert.equal(refused.code, 0, refused.output);
     assert.equal(read(cwd, 'devmate-probe-ran.txt'), word);
     assert.equal(probeNetwork(read(cwd, 'devmate-probe-net.txt')), 'refused', read(cwd, 'devmate-probe-net.txt'));
+    if (WINDOWS) {
+      assert.match(read(cwd, 'devmate-probe-net.txt'), /^error System\.Net\.Sockets\.SocketException 10061: /, 'with its Winsock code');
+      // Another socket error (a reserved address, out of reach of any network: 10051) says nothing about the network.
+      fs.rmSync(path.join(cwd, 'devmate-probe-net.txt'));
+      const unreachable = await run(shell, probeCommand({ url: 'http://240.0.0.1:9/health?mesh-probe=' + nonce, word, marker }), cwd);
+      assert.equal(unreachable.code, 0, unreachable.output);
+      assert.match(read(cwd, 'devmate-probe-net.txt'), /^error System\.Net\.Sockets\.SocketException 10051: /);
+      assert.equal(probeNetwork(read(cwd, 'devmate-probe-net.txt')), null, read(cwd, 'devmate-probe-net.txt'));
+    }
   });
 }
 
 test('what the probe\'s request came to counts as no network only where the connection was refused', () => {
   assert.equal(probeNetwork('ok 404'), 'answered');
-  for (const line of ['error System.Net.Sockets.SocketException: No connection could be made because the target machine actively refused it.', 'error curl-7: curl: (7) Failed to connect'])
+  for (const line of ['error System.Net.Sockets.SocketException 10061: No connection could be made because the target machine actively refused it.',
+    'error System.Net.Sockets.SocketException 10013: An attempt was made to access a socket in a way forbidden by its access permissions.', 'error curl-7: curl: (7) Failed to connect'])
     assert.equal(probeNetwork(line), 'refused', line);
   for (const line of [null, '', "error System.Management.Automation.CommandNotFoundException: The term 'Invoke-WebRequest' is not recognized.", 'error curl-127: sh: curl: not found',
-    'error System.Net.WebException: The operation has timed out.', 'error curl-28: Operation timed out', 'refused'])
+    'error System.Net.WebException: The operation has timed out.', 'error curl-28: Operation timed out', 'refused',
+    'error System.Net.Sockets.SocketException: No connection could be made because the target machine actively refused it.',
+    'error System.Net.Sockets.SocketException 10060: A connection attempt failed because the connected party did not properly respond.',
+    'error System.Net.Sockets.SocketException 10051: A socket operation was attempted to an unreachable network.', 'error System.Net.Sockets.SocketException 100610: x'])
     assert.equal(probeNetwork(line), null, String(line));
 });

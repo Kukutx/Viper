@@ -12,6 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// What the request comes to where the network refuses the connection, as the probe's command writes it.
+export const REFUSED = process.platform === 'win32' ? 'error System.Net.Sockets.SocketException 10013: An attempt was made to access a socket in a way forbidden by its access permissions.' : 'error curl-7: curl: (7) Failed to connect to 127.0.0.1: Operation not permitted';
 const unquote = text => text.startsWith("'") ? (process.platform === 'win32' ? text.slice(1, -1).replace(/''/g, "'") : text.slice(1, -1).replace(/'\\''/g, "'")) : text;
 const LITERAL = process.platform === 'win32' ? "'(?:[^']|'')*'" : "'(?:[^']|'\\\\'')*'";
 export function probeParts(text) {
@@ -31,7 +33,7 @@ export async function standInProbe(text, cwd, { run = true, reach = false, read 
     let said;
     if (tool === 'missing') said = process.platform === 'win32' ? "error System.Management.Automation.CommandNotFoundException: The term 'Invoke-WebRequest' is not recognized." : 'error curl-127: sh: 1: curl: not found';
     else if (reach) { try { said = 'ok ' + (await fetch(parts.url, { signal: AbortSignal.timeout(5000) })).status; } catch (error) { said = 'error ' + error.name + ': ' + error.message; } }
-    else said = process.platform === 'win32' ? 'error System.Net.Sockets.SocketException: An attempt was made to access a socket in a way forbidden by its access permissions.' : 'error curl-7: curl: (7) Failed to connect to 127.0.0.1: Operation not permitted';
+    else said = REFUSED;
     fs.writeFileSync(path.join(cwd, 'devmate-probe-net.txt'), said + '\n');
   }
   fs.writeFileSync(path.join(cwd, 'devmate-probe-ran.txt'), parts.token + '\n');

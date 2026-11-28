@@ -47,11 +47,12 @@ const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PROBE_MS = 5 * 60000;
 export const PROBE_LEAD = 'DevMate checks the sandbox this Codex session runs in';
 const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'devmate-probe-net.txt';
-// What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind
-// and its words. Only a connection that was not made counts as the network keeping the session from the port: a
-// socket error (PowerShell, either edition) or curl's "could not connect" (7). A tool that is not there, a timeout or
-// anything else says nothing about the network.
-const NETWORK_REFUSED = /^error (?:System\.Net\.Sockets\.SocketException|curl-7):/;
+// What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind,
+// for a socket error its Winsock code, and its words. Only a connection that was refused or forbidden counts as the
+// network keeping the session from the port: Winsock's 10061 (refused) and 10013 (forbidden by its access permissions),
+// in either edition of PowerShell, and curl's "could not connect" (7). Any other socket error (an address that is no
+// good, a network out of reach), a tool that is not there, a timeout or anything else says nothing about the network.
+const NETWORK_REFUSED = /^error (?:System\.Net\.Sockets\.SocketException (?:10061|10013)|curl-7):/;
 export const probeNetwork = line => !line ? null : /^ok \d{3}\b/.test(line) ? 'answered' : NETWORK_REFUSED.test(line) ? 'refused' : null;
 // A text as a literal of the shell the command runs in: PowerShell takes any of its single quotes doubled, a POSIX shell
 // none inside single quotes.
@@ -60,7 +61,8 @@ export function probeCommand({ url, word, marker }, win32 = process.platform ===
   const q = value => quoted(value, win32);
   return win32
     ? 'try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri ' + q(url) + "; $n = 'ok ' + [int]$r.StatusCode } " +
-      "catch { $x = $_.Exception; if ($x.Response) { $n = 'ok ' + [int]$x.Response.StatusCode } else { $b = $x.GetBaseException(); $n = 'error ' + $b.GetType().FullName + ': ' + $b.Message } }; " +
+      "catch { $x = $_.Exception; if ($x.Response) { $n = 'ok ' + [int]$x.Response.StatusCode } else { $b = $x.GetBaseException(); $c = ''; " +
+      "if ($b -is [System.Net.Sockets.SocketException]) { $c = ' ' + $b.ErrorCode }; $n = 'error ' + $b.GetType().FullName + $c + ': ' + $b.Message } }; " +
       'Set-Content -LiteralPath ' + q(NET) + ' -Value $n; Set-Content -LiteralPath ' + q(RAN) + ' -Value ' + q(word) + '; ' +
       'try { Get-Content -LiteralPath ' + q(marker) + ' -Raw -ErrorAction Stop | Set-Content -LiteralPath ' + q(READ) + ' } catch {}'
     : 'if o=$(curl -sS -m 5 -o /dev/null -w "%{http_code}" ' + q(url) + ' 2>&1); then n="ok $o"; else n="error curl-$?: $o"; fi; ' +
