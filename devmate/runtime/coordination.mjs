@@ -65,8 +65,10 @@ export class AgentCoordinator {
     this.tokens = new Map();
     this.waiters = new Set();
     this.stopping = false;
-    // Whether the first turn of a Mesh attempt may begin now: null, or why not (runtime/mesh/bridge.mjs sets it).
+    // Whether the first turn of a Mesh attempt may begin now: null, or why not; whether a Mesh agent's answer holds what
+    // must not leave this computer (runtime/mesh/bridge.mjs sets both).
     this.meshGate = null;
+    this.meshScreen = null;
     // Per-turn launch files of agent processes. Whatever an earlier runtime left is stale.
     this.privateDir = path.join(instanceRoot, 'agents');
     fs.rmSync(this.privateDir, { recursive: true, force: true });
@@ -384,7 +386,7 @@ export class AgentCoordinator {
     const reason = error ? publicError(error) : null;
     this.store.transaction(() => {
       const agent = this.store.get('agent', agentId);
-      if (session.turn) this.finish(agent, session.turn, turnStatus, result || { output: session.output, outputTruncated: !!session.outputTruncated, error: reason });
+      if (session.turn) this.finish(agent, session.turn, turnStatus, result || { output: session.output, outputTruncated: !!session.outputTruncated, error: reason, ...this.meshWithheld(session, session.output) });
       // What the agent asked in its turn goes with the session. A task that waits for the owner's word does not: it
       // has no session yet, and starts one when it is allowed.
       for (const decision of [...this.decisions.values()]) if (decision.agentId === agentId && !decision.consent) decision.abort();
@@ -538,6 +540,8 @@ export class AgentCoordinator {
       session.outputTruncated = event.delta
         ? !!session.outputTruncated || next.length > MAX_NATIVE_OUTPUT_TAIL
         : next.length > MAX_NATIVE_OUTPUT_TAIL;
+      // (Of a Mesh agent, what is cut away is looked at first: see meshWithheld.)
+      if (session.mesh && !session.withheld && next.length > MAX_NATIVE_OUTPUT_TAIL && (!this.meshScreen || this.meshScreen(next.slice(0, next.length - MAX_NATIVE_OUTPUT_TAIL + 256)))) session.withheld = true;
       session.output = next.length > MAX_NATIVE_OUTPUT_TAIL
         ? next.slice(-MAX_NATIVE_OUTPUT_TAIL) : next;
     }
@@ -717,6 +721,7 @@ export class AgentCoordinator {
       session.current = job;
       session.output = '';
       session.outputTruncated = false;
+      session.withheld = false;
       session.lastProgressAt = turn.startedAt;
       // An unknown outcome ends the session; a stop that is already under way only needs the turn settled.
       const settle = (status, result, reason) => status === 'unknown' && !session.stopped && !this.stopping
@@ -735,13 +740,13 @@ export class AgentCoordinator {
         const text = typeof result.text === 'string' ? result.text : session.output;
         await settle(status, { output: text.slice(-MAX_NATIVE_OUTPUT_TAIL),
           outputTruncated: text.length > MAX_NATIVE_OUTPUT_TAIL || (typeof result.text !== 'string' && !!session.outputTruncated),
-          nativeResult: this.nativeResult(session, result), error: status === 'failed' ? turn.expired : null },
+          nativeResult: this.nativeResult(session, result), error: status === 'failed' ? turn.expired : null, ...this.meshWithheld(session, text) },
           { code: 'outcome_unconfirmed', message: 'The provider did not confirm how the turn ended.' });
       } catch (error) {
         try { this.flushNativeDeltas(agentId, session); } catch (failure) { this.store.recordNotificationFailure(failure); }
         const reason = turn.expired || publicError(error);
         await settle(confirmedFailures.has(error.code) ? 'failed' : 'unknown',
-          { output: session.output, outputTruncated: !!session.outputTruncated, error: reason }, turn.expired || error);
+          { output: session.output, outputTruncated: !!session.outputTruncated, error: reason, ...this.meshWithheld(session, session.output) }, turn.expired || error);
       } finally {
         clearTimeout(session.turnTimer); clearTimeout(session.graceTimer);
         session.current = null; session.turn = null;
@@ -753,6 +758,14 @@ export class AgentCoordinator {
   // The text a provider is given for a message: what the owner is shown before they allow it is this, all of it.
   sent(message) {
     return (message.sender.kind === 'agent' ? 'Message from ' + message.sender.label + ' (' + message.sender.id + '). Use the DevMate agent_send_message tool to reply when needed.\n\n' : '') + message.body;
+  }
+
+  // Of the answer of a Mesh agent: whether it holds what must not leave this computer (meshScreen, set by its bridge;
+  // without one, nothing is let out), looked at before it is cut short, together with what an earlier cut took away.
+  // Kept on the turn's job as withheld, which the bridge reads.
+  meshWithheld(session, text) {
+    if (!session.mesh) return {};
+    return session.withheld || !this.meshScreen || this.meshScreen(text || '') ? { withheld: true } : {};
   }
 
   // What is kept of the provider's own turn result; the raw payload only on request.

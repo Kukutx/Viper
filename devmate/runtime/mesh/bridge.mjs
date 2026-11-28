@@ -24,9 +24,13 @@ const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'proje
 const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), so it was not sent. The owner can read it on their computer.';
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
-// An absolute path of a computer, whatever folder it names: a drive (C:\, D:/), a share (\\host\share), or the system
-// and user folders of a system other than Windows.
-const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?=[^\s\\/])|\\\\[A-Za-z0-9._$-]+\\[A-Za-z0-9._$-]+|(?<![\w.:/])\/(?:Users|home|root|etc|var|tmp|opt|private|mnt|srv|Volumes|usr)\/(?=\S)/;
+// An absolute path of a computer, whatever it names: a drive or its root (C:\, D:/), a share (\\host\share), an
+// absolute path of a system other than Windows (/srv/data, /data), a path in the home folder (~/notes). Not a URL, a
+// fraction, "and/or" or a closing tag.
+const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._$-]+\\[A-Za-z0-9._$-]+|(?<![\w.:/~<-])\/[A-Za-z0-9._-]+|(?<![\w])~\/[A-Za-z0-9._-]/;
+// The rules of DevMate's redaction take a time that grows with the square of an unbroken run of letters: a long text
+// is checked in windows of this many characters, each overlapping the next by enough to hold any key or path whole.
+const WINDOW = 1024, OVERLAP = 256;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The turn of the target's gate: what a session of the Mesh configuration reaches. One command, given whole: it requests
 // the control port's /health with a mark (the port says when that arrived), writes a random word into a file of its own
@@ -50,8 +54,13 @@ const within = (work, ms, late) => new Promise((resolve, reject) => {
 // Whether a text that is to leave this computer carries what it should not: what DevMate's redaction and its report
 // take out (credentials, the home folder and account in paths, shared folders, host names, addresses), private keys,
 // tokens by their prefix, any absolute local path, and the names of this computer and of the owner's account.
-export function sensitive(text, { home = os.homedir(), places = [], hosts = [os.hostname()], accounts = [] } = {}) {
+export function sensitive(text, options = {}) {
   if (typeof text !== 'string' || !text) return false;
+  if (text.length <= WINDOW + OVERLAP) return sensitiveWindow(text, options);
+  for (let at = 0; at < text.length; at += WINDOW) if (sensitiveWindow(text.slice(at, at + WINDOW + OVERLAP), options)) return true;
+  return false;
+}
+function sensitiveWindow(text, { home = os.homedir(), places = [], hosts = [os.hostname()], accounts = [] }) {
   if (PRIVATE_KEY.test(text) || TOKEN_PREFIX.test(text) || LOCAL_PATH.test(text) || redactSecrets(text) !== text) return true;
   if (anonymize(text, { home, places, hosts }) !== text) return true;
   return [...accounts, ...hosts].some(word => typeof word === 'string' && word.length >= 3 && new RegExp('(?<![A-Za-z0-9_])' + literal(word) + '(?![A-Za-z0-9_])', 'i').test(text));
@@ -80,6 +89,7 @@ export class MeshBridge {
     };
     service.store.on('event', this.onStoreEvent);
     service.agents.meshGate = attemptId => this.mayBegin(attemptId);
+    service.agents.meshScreen = text => this.sensitiveText(text);
   }
 
   // Asked by the coordination layer just as the turn of an attempt is to begin: the attempt is still the task's, the
@@ -331,7 +341,8 @@ export class MeshBridge {
     const job = this.find('job', delivery.jobId), agent = this.find('agent', record?.agentId);
     let answer = typeof job?.output === 'string' ? job.output : '', cut = false;
     // Checked whole, before it is cut short: a cut can leave the end of a key or a path that is no longer recognised.
-    const withheld = this.sensitiveText(answer, agent);
+    // (What the coordination layer cut away before, it looked at itself, and said so on the job.)
+    const withheld = job?.withheld === true || this.sensitiveText(answer, agent);
     const bytes = Buffer.from(answer, 'utf8');
     if (bytes.length > LIMITS.answerBytes) { answer = bytes.subarray(bytes.length - LIMITS.answerBytes).toString('utf8').replace(/^�+/, ''); cut = true; }
     let changedFiles = null;
@@ -428,6 +439,7 @@ export class MeshBridge {
     this.closed = true;
     this.service.store.off('event', this.onStoreEvent);
     if (this.service.agents.meshGate) this.service.agents.meshGate = null;
+    if (this.service.agents.meshScreen) this.service.agents.meshScreen = null;
   }
 }
 

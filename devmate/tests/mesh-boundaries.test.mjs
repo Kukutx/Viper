@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DevMateService } from '../runtime/service.mjs';
-import { createMesh } from '../runtime/mesh/bridge.mjs';
+import { createMesh, sensitive } from '../runtime/mesh/bridge.mjs';
 import { LIMITS } from '../runtime/mesh/core.mjs';
 import { answer, cancelOf, connected, deaf, deferred, fixture, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
@@ -280,4 +280,30 @@ test('the native session of a Mesh agent stays the Mesh\'s after its project was
   const again = await box.service.call('project.create', { root, name: 'mesh-sandbox' }, local);
   const workflow = await box.service.call('workflow.create', { projectId: again.id, title: 'Elsewhere' }, local);
   for (const context of [local, connected]) await assert.rejects(box.service.call('agents.start', { projectId: again.id, workflowId: workflow.id, provider: 'codex', sessionId: session, prompt: 'Go on' }, context), { code: 'mesh_owned' });
+});
+
+test('an answer is checked before the first cut, also where it arrives in pieces, and the paths of a drive root or any absolute path are caught', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  const run = async () => {
+    const task = send(), asked = await question(task.id);
+    await answer(box.service, asked.id, 'allow_once');
+    await settled(task.id, 'completed');
+    return box.hub.getTask(box.hub.task(task.id).requester, task.id).result;
+  };
+  // Longer than the 256 KiB the coordination layer keeps of an answer: what begins it is gone before the bridge looks.
+  const long = 'ghp_' + 'a1'.repeat(20) + ' ' + 'x'.repeat(300 * 1024);
+  factory.answer = long;
+  assert.equal((await run()).resultWithheld, true, 'given whole');
+  // The same answer in pieces, with no final text: only what streamed is there.
+  factory.answer = undefined;
+  factory.during = instance => { for (let at = 0; at < long.length; at += 8192) instance.options.onEvent({ type: 'message', text: long.slice(at, at + 8192), delta: true }); };
+  const streamed = box.service.agents.adapterFactory;
+  box.service.agents.adapterFactory = options => { const made = streamed(options); const send = made.send; made.send = async input => { const result = await send(input); return input.text.startsWith('DevMate checks') ? result : { status: 'completed', native: {} }; }; return made; };
+  assert.equal((await run()).resultWithheld, true, 'in pieces');
+  box.service.agents.adapterFactory = streamed;
+  factory.during = undefined;
+  for (const text of ['It is in C:\\', 'look at D:/ first', 'kept in /srv/data/state.json', 'under /data', 'see ~/notes.txt'])
+    assert.equal(sensitive(text, { accounts: [] }), true, text);
+  for (const text of ['closed with </div>', 'and/or', 'https://example.com/docs/a', '1/2 of it', 'see README.md'])
+    assert.equal(sensitive(text, { accounts: [] }), false, text);
 });
