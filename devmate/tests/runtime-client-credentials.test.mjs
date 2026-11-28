@@ -11,6 +11,8 @@ import { ownerAccount } from '../runtime/platform/instance-acl.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
 import { createRuntimeClient } from '../runtime/client.mjs';
+import { serveStdioBridge } from '../runtime/stdio-bridge.mjs';
+import { PassThrough } from 'node:stream';
 import { credentialSecret, issueCredential, listCredentials, revokeCredential } from '../runtime/platform/client-credentials.mjs';
 import { createClientRegistration } from '../runtime/platform/client-registration.mjs';
 import { createRequire } from 'node:module';
@@ -94,6 +96,39 @@ test('/health answers a proof only the holder of this start\'s owner key can mak
   t.after(() => new Promise(resolve => relay.close(resolve)));
   await assert.rejects(createRuntimeClient({ instanceRoot, baseUrl: 'http://127.0.0.1:' + relay.address().port }).mcp({ credential: 'dmk_secret' }), { code: 'RUNTIME_NOT_PROVEN' });
   assert.deepEqual([relayed.length, relayed.some(line => line.includes('dmk_secret'))], [1, false]);
+});
+
+test('devmate mcp gives the credential only to a DevMate proven for that very message: one that took the port once DevMate had stopped is given nothing', async t => {
+  const { runtime, instanceRoot } = await runtimeFor(t);
+  const { secret } = issueCredential(instanceRoot, 'claude-code'), port = runtime.port;
+  const stdin = new PassThrough(), stdout = new PassThrough(), replies = [];
+  let buffered = '';
+  stdout.on('data', chunk => { buffered += chunk; let at; while ((at = buffered.indexOf('\n')) >= 0) { const line = buffered.slice(0, at); buffered = buffered.slice(at + 1); if (line.trim()) replies.push(JSON.parse(line)); } });
+  const bridge = await serveStdioBridge({ connect: () => createRuntimeClient({ instanceRoot, baseUrl: 'http://127.0.0.1:' + port }).mcp({ credential: secret }), stdin, stdout });
+  t.after(() => bridge.close());
+  const ask = async id => {
+    stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list', params: {} }) + '\n');
+    for (const until = Date.now() + 15000; Date.now() < until; await new Promise(resolve => setTimeout(resolve, 20))) { const reply = replies.find(item => item.id === id); if (reply) return reply; }
+    throw new Error('no answer to ' + id);
+  };
+  assert.ok((await ask(1)).result?.tools?.length, 'the proven DevMate answers');
+  // DevMate stops, and another program takes its port, answering as DevMate does without its key.
+  const health = await (await fetch('http://127.0.0.1:' + port + '/health?proof=abcdefghijklmnop')).json();
+  const token = fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8');
+  await runtime.stop();
+  const seen = [];
+  const impostor = http.createServer((req, res) => { seen.push(req.method + ' ' + req.url + ' ' + (req.headers.authorization || '')); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(req.url.startsWith('/health') ? { ...health, proof: 'f'.repeat(64) } : { jsonrpc: '2.0', id: 2, result: { tools: [] } })); });
+  await new Promise((resolve, reject) => { impostor.once('error', reject); impostor.listen(port, '127.0.0.1', resolve); });
+  t.after(() => new Promise(resolve => { impostor.closeAllConnections(); impostor.close(resolve); }));
+  // Stopped as it is stopped (its owner key went with it): nothing to prove, nothing given.
+  const second = await ask(2);
+  assert.match(second.error?.message || '', /could not be reached: DevMate runtime is not running/, JSON.stringify(second));
+  // Ended as a crash ends it (its owner key left behind): what answers cannot prove it holds that key, and is given nothing.
+  fs.writeFileSync(path.join(instanceRoot, 'owner-token'), token);
+  const third = await ask(3);
+  assert.match(third.error?.message || '', /could not prove that it is this DevMate/, JSON.stringify(third));
+  assert.deepEqual(seen.filter(line => line.includes(secret)), [], 'the credential went nowhere else');
+  assert.ok(seen.some(line => line.startsWith('GET /health?proof=')), 'it was asked to prove itself');
 });
 
 test('a client is added with a credential of its own: its settings name the credential, never its secret; it is revoked with the client', t => {
