@@ -86,27 +86,26 @@ test('delegation allow, an agent\'s later tasks and full access do not answer a 
   assert.equal(box.service.store.list('approval', { status: 'pending' }).length, 0);
 });
 
-test('in the turn of a Mesh task, what the agent asks is not granted by full access, and only the owner at this computer answers it', async t => {
+test('in the turn of a Mesh task, a permission the agent asks for is refused at once, not put to anyone, and only the owner at this computer answers its questions', async t => {
   const { box, factory, send, question, settled } = await fixture(t);
   await box.service.call('access.update', { profile: 'full' }, local);
   const asks = [];
   factory.during = async instance => {
     asks.push(await instance.options.onApproval({ id: 'n1', kind: 'item/commandExecution/requestApproval', summary: 'Run: npm test', options: [{ optionId: 'accept', name: 'Allow once' }, { optionId: 'decline', name: 'Deny' }], details: {} }));
+    asks.push(await instance.options.onApproval({ id: 'n3', kind: 'item/permissions/requestApproval', summary: 'Grant additional permissions', options: [{ optionId: 'allow', name: 'Allow requested permissions this turn' }, { optionId: 'deny', name: 'Deny' }], details: {} }));
     asks.push(await instance.options.onInput({ id: 'n2', kind: 'item/tool/requestUserInput', summary: 'Which file?', details: { questions: [{ id: 'q', question: 'Which file?' }] } }));
   };
   const task = send(), asked = await question(task.id);
   await answer(box.service, asked.id, 'allow_once');
-  let permission;
-  await until(() => { permission = box.service.store.list('approval', { status: 'pending' }).find(item => item.kind === 'item/commandExecution/requestApproval'); return permission; }, 'the agent\'s permission request');
-  assert.equal(permission.automatic, undefined, 'full access did not grant it');
-  await assert.rejects(answer(box.service, permission.id, 'accept', connected), { code: 'forbidden' });
-  await answer(box.service, permission.id, 'accept');
+  // Neither full access nor the owner grants them: they are refused, and kept on record as that.
   let question2;
   await until(() => { question2 = box.service.store.list('input', { status: 'pending' })[0]; return question2; }, 'the agent\'s question');
   await assert.rejects(box.service.call('input.respond', { id: question2.id, response: 'README.md' }, connected), { code: 'forbidden' });
   await box.service.call('input.respond', { id: question2.id, response: 'README.md' }, local);
   await settled(task.id, 'completed');
-  assert.deepEqual(asks.map(item => item?.optionId ?? item), ['accept', 'README.md']);
+  assert.deepEqual(asks.map(item => item?.optionId ?? item), ['decline', 'deny', 'README.md']);
+  const permissions = box.service.store.list('approval', {}).filter(item => item.kind.endsWith('/requestApproval'));
+  assert.deepEqual(permissions.map(item => [item.status, item.answer?.optionId, item.automatic]), [['resolved', 'decline', true], ['resolved', 'deny', true]]);
 });
 
 test('an agent of a Mesh task is the bridge\'s alone: resume, send, steer, start and message.send say mesh_owned; the owner still stops it', async t => {

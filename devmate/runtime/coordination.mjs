@@ -27,6 +27,8 @@ const minutes = ms => ms >= 60000 ? Math.round(ms / 60000) + ' min' : Math.round
 // The choice that grants what was asked, this once. ACP agents say which of their options that is; Codex and Claude name it.
 const grantOnce = options => (options.find(option => option.kind === 'allow_once') ||
   options.find(option => ['allow', 'accept'].includes(option.optionId)) || options.find(option => option.kind === 'allow_always'))?.optionId;
+// The answer that grants nothing, of the options a native request offers.
+const refuseOnce = options => (options.find(option => option.kind === 'reject_once') || options.find(option => ['decline', 'deny', 'reject'].includes(option.optionId)))?.optionId;
 // What the owner may answer when a connected client hands a task to an agent. The second answer hands the agent to
 // connected clients for as long as it stays connected: its later tasks, and what a client puts into a task that runs
 // (the owner's own among them), need no asking. It ends when the agent is stopped or goes, and when the owner chooses
@@ -882,6 +884,14 @@ export class AgentCoordinator {
     // Full access is the owner's standing answer: the permission is granted at once, and what was granted stays on record.
     // Not in the turn of a Mesh task: what its agent asks is answered by the owner at this computer, every time.
     const mesh = !!agent.meshAttemptId;
+    // A Mesh session asks for no permission (its approval policy is never). One that comes all the same is refused
+    // here, at once, and not put to the owner: their yes would open what the session's configuration closed. It stays
+    // on record. (What the agent asks, as a question, is still theirs to answer.)
+    if (kind === 'approval' && mesh) {
+      const optionId = refuseOnce(record.options), answer = optionId ? { optionId } : null;
+      this.store.create(kind, { ...record, status: 'resolved', answer, automatic: true });
+      return Promise.resolve(answer);
+    }
     const granted = kind === 'approval' && !mesh && this.grantsApprovals() ? grantOnce(record.options) : undefined;
     if (granted) {
       const answer = { optionId: granted };
