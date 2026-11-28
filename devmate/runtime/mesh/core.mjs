@@ -96,10 +96,12 @@ const UNCHANGED = new WeakSet();
 export function taskView(task) {
   return { id: task.id, target: task.target, title: task.title, state: task.state, createdAt: iso(task.createdAt), updatedAt: iso(task.updatedAt), deadline: iso(task.deadline),
     ...(task.cancelAt ? { cancel: { requestedAt: iso(task.cancelAt), reason: task.cancelReason } } : {}),
-    ...(task.reason ? { reason: task.reason } : {}), ...(task.result ? { result: task.result } : {}), ...(task.note ? { note: task.note } : {}) };
+    ...(task.reason ? { reason: task.reason } : {}), ...(task.result ? { result: task.result } : {}),
+    // The owner's note where they settled the task, where it passed the check of what leaves this computer.
+    ...(task.note && !task.noteWithheld ? { note: task.note } : {}), ...(task.noteWithheld ? { noteWithheld: true } : {}) };
 }
 // The same for the owner, with what is theirs to see.
-const ownerView = (task, attempts) => ({ ...taskView(task), requester: task.requester, instruction: task.instruction,
+const ownerView = (task, attempts) => ({ ...taskView(task), requester: task.requester, instruction: task.instruction, ...(task.note ? { ownerNote: task.note } : {}),
   attempts: attempts.map(attempt => ({ id: attempt.id, phase: attempt.phase, decision: attempt.decision, outcome: attempt.outcome, reason: attempt.reason,
     claimedAt: iso(attempt.claimedAt), grantedAt: iso(attempt.grantedAt), endedAt: iso(attempt.endedAt), stopConfirmed: attempt.stopConfirmed, slotHeld: attempt.slotHeld && !attempt.slotReleased })) });
 
@@ -389,14 +391,15 @@ export class MeshHub {
   }
   // The task whose outcome nobody knows, settled by the owner: done (with what they say of it), failed, or sent
   // again as a new attempt that is asked about anew. Saying so frees the place it held in the budget.
-  resolve(taskId, outcome, note) {
+  // noteWithheld: the note did not pass the check of what leaves this computer, and is the owner's alone.
+  resolve(taskId, outcome, note, { noteWithheld = false } = {}) {
     return this.change('owner', 'resolve', taskId, at => {
       const task = this.store.task(taskId);
       if (!task) throw fault('not_found', 'No task has the id ' + taskId + '.');
       if (task.state !== 'unknown') throw fault('not_unknown', 'Only a task whose outcome is unknown is resolved; this one is ' + task.state + '.');
       for (const attempt of this.store.attemptsOfTask(taskId)) if (attempt.outcome === 'unknown') this.releaseSlot(attempt);
       const patch = outcome === 'retry' ? { state: 'submitted', reason: null, result: null, cancelAt: null, cancelReason: null }
-        : { state: outcome, reason: outcome === 'failed' ? 'owner' : null, note: note || null };
+        : { state: outcome, reason: outcome === 'failed' ? 'owner' : null, note: note || null, noteWithheld: !!note && noteWithheld };
       this.store.updateTask(taskId, { ...patch, currentAttempt: null, updatedAt: at, ...(outcome === 'retry' ? { deadline: Math.max(task.deadline, at + LIMITS.defaultDeadlineMs) } : {}) });
       this.notify(task, 'resolved', at);
       return this.ownerTask(taskId);

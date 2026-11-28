@@ -63,3 +63,31 @@ test('a cancel or a deadline that comes while the session is started stops the f
   await pause(100);
   assert.deepEqual([box.hub.task(due.id).reason, turns(), notified(due.id), box.hub.store.slotsInUse()], ['deadline', [], ['failed'], 0]);
 });
+
+test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  const run = async text => {
+    factory.answer = text;
+    const task = send(), asked = await question(task.id);
+    await answer(box.service, asked.id, 'allow_once');
+    await settled(task.id, 'completed');
+    return box.hub.getTask(box.hub.task(task.id).requester, task.id);
+  };
+  // A token where an answer longer than 16 KB begins: the part that would go out does not show it.
+  const long = await run('ghp_' + 'a1'.repeat(20) + ' ' + 'x'.repeat(20000));
+  assert.deepEqual([long.state, long.result.resultWithheld, JSON.stringify(long).includes('ghp_')], ['completed', true, false]);
+  // A path of this computer on a drive no other rule knows, and a share.
+  for (const text of ['I wrote the log to D:\\work\\private\\build.log', 'It is on \\\\nas\\backup\\keys.txt', 'See /var/lib/private/state.json'])
+    assert.equal((await run(text)).result.resultWithheld, true, text);
+  assert.equal((await run('Added the line "hello" to README.md, see https://example.com/docs.')).result.answer, 'Added the line "hello" to README.md, see https://example.com/docs.');
+  // The owner's note, where they settle a task, goes through the same check before the connector sees it.
+  factory.open = true;
+  const task = send(), asked = await question(task.id), requester = box.hub.task(task.id).requester;
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => box.service.store.list('job', {}).some(job => job.agentId === meshAgent(box, asked.meshAttemptId)?.id), 'the turn');
+  await box.restart({ lost: true });
+  await box.service.call('mesh.resolve', { taskId: task.id, outcome: 'completed', note: 'Done; the key was sk-proj-abcdefghij1234567890' }, local);
+  const seen = box.hub.getTask(requester, task.id), inbox = box.hub.inbox(requester, {});
+  assert.deepEqual([seen.state, seen.noteWithheld, JSON.stringify([seen, inbox]).includes('sk-proj')], ['completed', true, false]);
+  assert.match(box.hub.ownerTask(task.id).ownerNote, /sk-proj/, 'the owner keeps what they wrote');
+});

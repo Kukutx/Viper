@@ -15,7 +15,7 @@ const SCHEMA = [
   '  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
   'CREATE TABLE IF NOT EXISTS tasks (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, requester TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL,',
   '  instruction TEXT NOT NULL, state TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, cancel_at INTEGER, cancel_reason TEXT,',
-  '  reason TEXT, result TEXT CHECK(result IS NULL OR json_valid(result)), note TEXT, current_attempt TEXT);',
+  '  reason TEXT, result TEXT CHECK(result IS NULL OR json_valid(result)), note TEXT, note_withheld INTEGER NOT NULL DEFAULT 0, current_attempt TEXT);',
   'CREATE INDEX IF NOT EXISTS tasks_by_state ON tasks(state, seq);',
   'CREATE INDEX IF NOT EXISTS tasks_by_requester ON tasks(requester, seq);',
   'CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), target_version INTEGER NOT NULL, phase TEXT NOT NULL, decision TEXT, decided_by TEXT,',
@@ -33,7 +33,7 @@ const SCHEMA = [
 ].join('\n');
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
-  createdAt: 'created_at', updatedAt: 'updated_at', cancelAt: 'cancel_at', cancelReason: 'cancel_reason', reason: 'reason', result: 'result', note: 'note', currentAttempt: 'current_attempt' };
+  createdAt: 'created_at', updatedAt: 'updated_at', cancelAt: 'cancel_at', cancelReason: 'cancel_reason', reason: 'reason', result: 'result', note: 'note', noteWithheld: 'note_withheld', currentAttempt: 'current_attempt' };
 const ATTEMPT = { id: 'id', taskId: 'task_id', targetVersion: 'target_version', phase: 'phase', decision: 'decision', decidedBy: 'decided_by', claimedAt: 'claimed_at', decidedAt: 'decided_at', grantedAt: 'granted_at',
   grantDay: 'grant_day', mappedAt: 'mapped_at', startedAt: 'started_at', endedAt: 'ended_at', outcome: 'outcome', reason: 'reason',
   stopConfirmed: 'stop_confirmed', slotHeld: 'slot_held', slotReleased: 'slot_released' };
@@ -41,7 +41,7 @@ const TARGET = { id: 'id', provider: 'provider', model: 'model', projectId: 'pro
   enabled: 'enabled', gate: 'gate', version: 'version', createdAt: 'created_at', updatedAt: 'updated_at' };
 const CONNECTOR = { id: 'id', name: 'name', tokenHash: 'token_hash', allowedTargets: 'allowed_targets', createdAt: 'created_at', revokedAt: 'revoked_at', lastSeq: 'last_seq' };
 const JSON_COLUMNS = new Set(['result', 'gate', 'allowed_targets']);
-const FLAGS = new Set(['stop_confirmed', 'slot_held', 'slot_released', 'paused', 'enabled']);
+const FLAGS = new Set(['stop_confirmed', 'slot_held', 'slot_released', 'paused', 'enabled', 'note_withheld']);
 
 // A row as the Hub speaks of it: camelCase, JSON taken apart, flags as booleans.
 function shaped(columns, row) {

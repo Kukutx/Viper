@@ -23,14 +23,17 @@ const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'proje
 const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), so it was not sent. The owner can read it on their computer.';
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
+// An absolute path of a computer, whatever folder it names: a drive (C:\, D:/), a share (\\host\share), or the system
+// and user folders of a system other than Windows.
+const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?=[^\s\\/])|\\\\[A-Za-z0-9._$-]+\\[A-Za-z0-9._$-]+|(?<![\w.:/])\/(?:Users|home|root|etc|var|tmp|opt|private|mnt|srv|Volumes|usr)\/(?=\S)/;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Whether a text that is to leave this computer carries what it should not: what DevMate's redaction and its report
 // take out (credentials, the home folder and account in paths, shared folders, host names, addresses), private keys,
-// tokens by their prefix, and the names of this computer and of the owner's account.
+// tokens by their prefix, any absolute local path, and the names of this computer and of the owner's account.
 export function sensitive(text, { home = os.homedir(), places = [], hosts = [os.hostname()], accounts = [] } = {}) {
   if (typeof text !== 'string' || !text) return false;
-  if (PRIVATE_KEY.test(text) || TOKEN_PREFIX.test(text) || redactSecrets(text) !== text) return true;
+  if (PRIVATE_KEY.test(text) || TOKEN_PREFIX.test(text) || LOCAL_PATH.test(text) || redactSecrets(text) !== text) return true;
   if (anonymize(text, { home, places, hosts }) !== text) return true;
   return [...accounts, ...hosts].some(word => typeof word === 'string' && word.length >= 3 && new RegExp('(?<![A-Za-z0-9_])' + literal(word) + '(?![A-Za-z0-9_])', 'i').test(text));
 }
@@ -259,16 +262,22 @@ export class MeshBridge {
   async result(record, delivery, { count = true } = {}) {
     const job = this.find('job', delivery.jobId), agent = this.find('agent', record?.agentId);
     let answer = typeof job?.output === 'string' ? job.output : '', cut = false;
+    // Checked whole, before it is cut short: a cut can leave the end of a key or a path that is no longer recognised.
+    const withheld = this.sensitiveText(answer, agent);
     const bytes = Buffer.from(answer, 'utf8');
     if (bytes.length > LIMITS.answerBytes) { answer = bytes.subarray(bytes.length - LIMITS.answerBytes).toString('utf8').replace(/^�+/, ''); cut = true; }
     let changedFiles = null;
     if (count && agent?.isolated && !agent.isolated.settled) {
       try { changedFiles = (await this.service.workspace.proposal(this.service.project(agent.projectId), agent.isolated, { namesOnly: true })).files.length; } catch { changedFiles = null; }
     }
-    const project = agent ? this.find('project', agent.projectId) : null;
-    const places = [[this.service.instanceRoot, '<instance>'], ...(project ? [[project.root, '<folder>']] : []), ...(agent?.isolated?.root ? [[agent.isolated.root, '<copy>']] : [])];
-    if (sensitive(answer, { places, accounts: [account()] })) return { resultWithheld: true, note: WITHHELD, changedFiles };
+    if (withheld) return { resultWithheld: true, note: WITHHELD, changedFiles };
     return { answer, ...(cut ? { answerTruncated: true, note: 'The beginning of the answer was left out: it is longer than 16 KB.' } : {}), changedFiles };
+  }
+  // The check of what leaves this computer, with its places: the instance, every shared folder, an agent's copy.
+  sensitiveText(text, agent) {
+    const places = [[this.service.instanceRoot, '<instance>'], ...this.service.store.list('project', { limit: 10000 }).map(project => [project.root, '<folder>']),
+      ...(agent?.isolated?.root ? [[agent.isolated.root, '<copy>']] : [])];
+    return sensitive(text, { places, accounts: [account()] });
   }
 
   // After a restart, before anything is taken up: what each attempt that had not ended may have done, by what this
@@ -388,7 +397,13 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     },
     decide,
     pause: async (target, paused) => { const done = (await opened()).pause(target, paused); bridge.kick(); return done; },
-    resolve: async (taskId, outcome, note) => { const done = (await opened()).resolve(taskId, outcome, note); bridge.kick(); return done; },
+    // What the owner notes is checked as every result is before it goes out; they keep what they wrote either way.
+    resolve: async (taskId, outcome, note) => {
+      await open();
+      const done = hub.resolve(taskId, outcome, note, { noteWithheld: !!note && bridge.sensitiveText(note) });
+      bridge.kick();
+      return done;
+    },
     tasks: input => hub ? hub.allTasks(input) : { items: [] },
     log: input => hub ? hub.audit(input) : { items: [] },
     // First: nothing more is taken up, and the port is closed. The runtime then stops its agents, whose ends the
