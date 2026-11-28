@@ -4,6 +4,7 @@ import path from 'node:path';
 import { instanceDirectory } from '../client.mjs';
 import { DomainError } from '../store.mjs';
 import { INHERITED, PROVIDER_ENV } from '../agents/common.mjs';
+import { ensureInstanceDirectory } from './instance-acl.mjs';
 
 // DevMate as an MCP server of the coding agents and chat apps on this computer, in one command each:
 // devmate client add claude-code | codex | claude-desktop (and remove). What they are given to start is the same for
@@ -206,6 +207,7 @@ export function createClientRegistration({ instanceRoot, cli, node = process.exe
   const entry = () => ({ command: node, args: [launcher] });
   const fileOf = client => clientFile(client, { platform, env, home });
   function writeLauncher() {
+    ensureInstanceDirectory(instance);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (readText(launcher) !== LAUNCHER) writeWhole(launcher, LAUNCHER, 0o644);
     const launch = JSON.stringify({ cli, instance }, null, 2) + '\n';

@@ -72,6 +72,7 @@ export const BASE_STATE_MINOR = 1;
 export class Store extends EventEmitter {
   constructor(instanceRoot) {
     super();
+    // (The store is opened by a runtime, which has made the directory its owner's before: see ../main.mjs.)
     fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
     this.filePath = path.join(instanceRoot, 'state.sqlite');
     this.db = new DatabaseSync(this.filePath);

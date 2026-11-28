@@ -28,11 +28,14 @@ import { createClientRegistration } from './platform/client-registration.mjs';
 import { createMesh } from './mesh/bridge.mjs';
 import { authorizationsOf, DEFAULT_MESH_PORT } from './mesh/http.mjs';
 import { ownerRouteRefusal } from './mesh/core.mjs';
+import { ensureInstanceDirectory, inspectInstance, protectInstance } from './platform/instance-acl.mjs';
 
 const FORWARDED_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip'];
 const WORKBENCH_PATHS = ['/', '/workbench', '/workbench/'];
 const SESSION_LIMIT = 16;
 const SIGN_IN_CODE_MS = 60_000;
+// How often the permissions of the instance directory are looked at again while the runtime runs.
+const PROTECT_MS = 10 * 60_000;
 const BODY_LIMIT = 16 * 1024 * 1024;
 const REVERIFY_MS = 10 * 60_000;
 const UPKEEP_MS = 60_000;
@@ -126,10 +129,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   // is away for a moment, is not said to have been removed by an update.)
   const filesGone = () => { try { fs.statSync(programFile); return false; } catch (error) { return error.code === 'ENOENT' || error.code === 'ENOTDIR'; } };
   instanceRoot = path.resolve(instanceRoot);
-  fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
-  // The mode applies only when the directory is created. One that already existed is made private too:
-  // on a shared computer the database inside it is otherwise readable by other accounts.
-  if (process.platform !== 'win32') { try { fs.chmodSync(instanceRoot, 0o700); } catch {} }
+  const madeNow = ensureInstanceDirectory(instanceRoot);
   const generation = randomUUID();
   // Exactly one runtime owns an instance directory. Whoever loses this race has
   // touched nothing: not the identity, not the owner token, not the database, not the record.
@@ -143,6 +143,14 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   let instanceId;
   try { instanceId = identity.instanceId = stableInstanceId(path.join(instanceRoot, 'instance-id')); }
   catch (error) { await lock.close(); throw error; }
+  // The instance directory is its owner's alone before the owner key of this start is written into it: on Windows a
+  // protected DACL of the owner and the system (./platform/instance-acl.mjs), elsewhere 0700. Where that cannot be done
+  // (a drive without permissions) the runtime starts all the same and says so: doctor, the log, and no Mesh target.
+  // (One made just now was set when it was made, and has nothing below it yet: it is only looked at.)
+  let protection = madeNow ? inspectInstance(instanceRoot) : protectInstance(instanceRoot);
+  if (madeNow) protection = protection.protected ? { protected: true, changed: true, previously: [] } : { ...protectInstance(instanceRoot) };
+  if (!protection.protected) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory ' + instanceRoot + ' could not be made its owner\'s alone: ' + protection.reason + '. Other accounts of this computer may read the owner key and the credentials in it (devmate doctor).\n');
+  else if (protection.previously?.length) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory was readable by ' + protection.previously.join(', ') + ' until now; it is its owner\'s alone from now on (devmate doctor says what to renew).\n');
   const recordFile = path.join(instanceRoot, 'runtime.json'), tokenFile = path.join(instanceRoot, 'owner-token');
   // Whether the stop under way is one to start again after: said in a file beside the instance, just before, by the
   // launcher that asks for it. (Read once; a word older than two minutes is no word for this stop.)
@@ -433,6 +441,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     service = new DevMateService({ instanceRoot, endpoint: '', adapterFactory, config, capabilitiesFactory, authOptions,
       onStop: input => { void stop(input); } });
     service.filesGone = filesGone;
+    service.instanceProtection = protection;
     await service.ready;
     streams = createEventStreams({ store: service.store });
     const requestedPort = port;
@@ -557,9 +566,19 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     // Housekeeping of a process that runs for weeks. Its log is cut while it runs (the previous part is kept once); and
     // a runtime whose instance directory was deleted under it has nothing left to serve and nobody who could stop it.
     const logFile = path.join(instanceRoot, 'runtime.log');
+    let protectedAt = Date.now();
     upkeepTimer = setInterval(() => {
       try {
         if (!fs.existsSync(instanceRoot)) { process.stderr.write('DevMate: the instance directory is gone; stopping.\n'); void stop(); return; }
+        // A coding session that works in the instance directory, or one directly in the profile, is given its sandbox's
+        // permissions on it at the start of every session: looked at again now and then while the runtime runs.
+        if (Date.now() - protectedAt >= PROTECT_MS) {
+          protectedAt = Date.now();
+          const again = protectInstance(instanceRoot);
+          if (again.changed) process.stderr.write(new Date().toISOString() + ' DevMate: permissions of another account on the instance directory were found and taken away again (' + (again.previously || []).join(', ') + ').\n');
+          service.instanceProtection = again.changed || !again.protected ? { ...again, previously: [...new Set([...(protection.previously || []), ...(again.previously || [])])] } : service.instanceProtection;
+          protection = service.instanceProtection;
+        }
         if ((fs.statSync(logFile, { throwIfNoEntry: false })?.size || 0) > LOG_LIMIT_BYTES) { fs.copyFileSync(logFile, logFile + '.1'); fs.truncateSync(logFile, 0); }
         // The system proxy is switched on and off while the runtime runs; the route is checked again when it was.
         void proxy?.refresh().then(changed => {

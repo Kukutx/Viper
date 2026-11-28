@@ -10,6 +10,7 @@ import { inspectTunnelClient, TUNNEL_CLIENT_SETUP } from './connection.mjs';
 import { findCloudflared, findOnPath, installHint, recallTools, resolveTool, startable } from './platform/tools.mjs';
 import { isProgram } from './platform/entry.mjs';
 import { VERSION, newerVersion } from './version.mjs';
+import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
 
 export const CLI_HELP = `DevMate ${VERSION} — gives AI clients real access to the projects on this computer.
 Works on its own: no editor is required.
@@ -315,7 +316,7 @@ async function configureConnection(kind, options, instanceRoot) {
     if (connection.kind === 'local') throw new Error(beside ? 'There is no connection with a public address to put the tunnel beside. On its own the tunnel is: devmate connect openai-tunnel --tunnel-id ' + beside : 'The connection is local: no tunnel runs beside it.');
     if (!beside && !stays.openaiTunnel) throw new Error('No OpenAI tunnel runs beside this connection.');
   } else if (beside && ['local', 'openai-tunnel'].includes(connection.kind)) throw new Error('--openai-tunnel puts OpenAI\'s tunnel beside a connection that has a public address (quick, cloudflare, https or ssh). On its own the tunnel is: devmate connect openai-tunnel --tunnel-id ' + beside);
-  fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+  ensureInstanceDirectory(instanceRoot);
   const { openaiTunnel: besideBefore, ...current } = readConfig(instanceRoot);
   // The tunnel this instance spoke until now, beside a connection or as the connection.
   const before = besideBefore || (current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null);
@@ -537,7 +538,7 @@ export async function main(argv = process.argv.slice(2), {
       const sshPort = options['ssh-port'] ? Number(options['ssh-port']) : 22;
       const login = { target, sshPort, executable: ssh, ...(options.identity ? { identityFile: path.resolve(options.identity) } : {}) };
       const { readConfig, saveConfig } = await import('./config.mjs');
-      fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+      ensureInstanceDirectory(instanceRoot);
       const current = readConfig(instanceRoot), mine = current.connection.kind === 'ssh' && current.connection.relay === true && current.connection.host === relayTarget(target).host;
       if (action === 'remove') {
         const removed = await remove(login);
@@ -569,7 +570,7 @@ export async function main(argv = process.argv.slice(2), {
     if (command === 'secret') {
       // Credentials live in the instance directory, so they can be stored before the runtime ever starts.
       const { createSecretStore } = await import('./secrets.mjs');
-      fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+      ensureInstanceDirectory(instanceRoot);
       const secrets = createSecretStore(instanceRoot), [action, name] = positional;
       if (action === 'list') { print({ names: secrets.names() }); return 0; }
       if (action === 'remove' && name) { print(secrets.remove(name)); return 0; }

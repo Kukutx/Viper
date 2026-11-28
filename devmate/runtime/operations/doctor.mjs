@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import { createChromeRegistration } from '../platform/chrome-registration.mjs';
 import { createClientRegistration } from '../platform/client-registration.mjs';
 import { SWITCH_OFF } from '../desktop.mjs';
@@ -6,7 +7,8 @@ import { findOnPath, installHint, resolveTool, startable } from '../platform/too
 import { VERSION } from '../version.mjs';
 import { TUNNEL_HELP } from '../openai-tunnel.mjs';
 import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
-import { named, within } from './shared.mjs';
+import { named } from './shared.mjs';
+import { inspectInstance, writableByOthers } from '../platform/instance-acl.mjs';
 
 /**
  * One list of everything that decides whether this installation works, each
@@ -48,9 +50,24 @@ export async function doctor(service) {
     if (problem) check(tool, 'fail', problem, 'The ' + purpose + ' do not work until it is updated.');
     else check(tool, found ? 'ok' : 'fail', found ? found + (findOnPath(tool) ? '' : ' (the copy that ships with your editor)') : tool + ' is not on PATH; it is required for ' + purpose, found ? null : installHint(tool));
   }
-  // File modes mean nothing on Windows: there, privacy of the instance comes from living in the owner's own profile.
-  if (process.platform === 'win32' && !within(os.homedir(), service.instanceRoot)) check('instance', 'warn', 'The instance directory ' + service.instanceRoot + ' is outside your user profile.',
-    'Other accounts on this computer may be able to read its owner token and credentials. Keep the instance under ' + os.homedir() + ', or restrict the folder\'s permissions.');
+  // The instance directory is its owner's alone (../platform/instance-acl.mjs): as the runtime found it at its start and
+  // since. Other accounts of this computer reach the loopback ports; what keeps them from acting as the owner is that
+  // they cannot read what is in it.
+  if (process.platform === 'win32') {
+    const root = service.instanceRoot, protection = service.instanceProtection || inspectInstance(root);
+    if (!protection.protected) check('instance', 'fail', 'The instance directory ' + root + ' is not its owner\'s alone: ' + protection.reason + '.',
+      'Other accounts of this computer (the sandbox users of a coding agent among them) may read the owner key and the credentials in it, and act as you. DevMate sets its permissions at every start; on a drive that keeps no permissions (FAT, exFAT, many network drives) it cannot: move the instance to an NTFS drive.');
+    else check('instance', 'ok', 'The instance directory is readable by you and the system only.', protection.previously?.length
+      ? 'Until this start it was readable by ' + protection.previously.join(', ') + '. Treat what was in it as possibly seen, and renew it: the quick tunnel\'s address (devmate connect quick --new-address, then devmate restart); the key of another public address (devmate connect <kind> --new-address); a relay\'s key (devmate relay remove, then devmate relay setup); OAuth sign-ins (delete oauth-signing-key in the instance directory and restart: every client signs in again); and the keys in secrets.json, at their providers.'
+      : null);
+    // Codex gives its sandbox group read access to every folder directly in the profile, at the start of each session.
+    if (path.dirname(path.resolve(root)).toLowerCase() === path.resolve(os.homedir()).toLowerCase()) check('instance location', 'warn', 'The instance directory lies directly in your user profile.',
+      'A coding agent\'s sandbox may be given read access to it at the start of every session (DevMate takes it away again within ten minutes). Keep it one level deeper, as the default ' + path.join(os.homedir(), '.devmate', 'runtime') + ' is.');
+    let open = [];
+    try { open = writableByOthers(path.dirname(path.resolve(root))); } catch { /* not known */ }
+    if (open.length) check('instance location', 'warn', 'Other accounts can create files in the folder the instance directory lies in (' + open.join(', ') + ').',
+      'Such an account could make a folder of the instance before DevMate does and keep access to it. Keep the instance in a folder of your own, not in a temporary or shared one.');
+  }
   const projects = service.store.count('project');
   check('projects', projects ? 'ok' : 'warn', projects + ' project(s) registered', projects ? null : 'Register one with devmate project add, or share a folder from an editor that runs DevMate.');
   // A folder that was moved, renamed or deleted after it was shared stays on the list, and every call for it fails.

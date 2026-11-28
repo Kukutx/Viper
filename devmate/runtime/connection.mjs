@@ -10,6 +10,7 @@ import { createConnectionRecovery } from './connection-recovery.mjs';
 import { createOpenAiTunnel } from './openai-tunnel.mjs';
 import { ownedProcess } from './platform/owned-process.mjs';
 import { startable } from './platform/tools.mjs';
+import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
 
 const { childExited, terminateProcessTree } = processTree;
 const executeFile = promisify(execFile);
@@ -151,7 +152,7 @@ export function createConnection({
       if (!startable(settings.executable)) throw new Error('Official tunnel-client executable is not installed at the selected path');
       const runtimeKey = env[settings.runtimeKeyEnv];
       if (typeof runtimeKey !== 'string' || !runtimeKey.trim()) throw new Error(`Missing runtime key environment variable: ${settings.runtimeKeyEnv}`);
-      fs.mkdirSync(path.dirname(healthFile), { recursive: true, mode: 0o700 });
+      ensureInstanceDirectory(path.dirname(healthFile));
       fs.rmSync(healthFile, { force: true });
       await owned?.reap();
       const args = [

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,6 +10,7 @@ import { Store } from '../runtime/store.mjs';
 import { createSecretStore } from '../runtime/secrets.mjs';
 import { normalizeConfig } from '../runtime/config.mjs';
 import { main as cli } from '../runtime/cli.mjs';
+import { protectInstance } from '../runtime/platform/instance-acl.mjs';
 
 const require = createRequire(import.meta.url);
 const { createVscodeRuntimeEntry } = require('../vscode-host/runtime-entry.cjs');
@@ -25,6 +27,8 @@ async function service(t, config, extra = {}) {
   const instance = new DevMateService({ instanceRoot: path.join(temp, 'instance'), endpoint: '', config, ...extra });
   owned.close = () => instance.close();
   await instance.ready;
+  // (As a runtime does at its start: the instance directory is its owner's alone.)
+  instance.instanceProtection = protectInstance(instance.instanceRoot);
   return { service: instance, temp };
 }
 
@@ -725,10 +729,14 @@ test('restorable versions are bounded by age and by total size, least recently u
   assert.doesNotThrow(() => __test.pruneHistory(path.join(owned.directory, 'missing'), 1000));
 });
 
-test('the doctor warns when the instance lives where other accounts of this computer can read it', { skip: process.platform !== 'win32' && 'file modes protect the instance elsewhere' }, async t => {
+test('the doctor says whether the instance directory is its owner\'s alone, and what to do where it is not', { skip: process.platform !== 'win32' && 'file modes protect the instance elsewhere' }, async t => {
   const outside = await service(t, {});
-  const check = (await outside.service.call('runtime.doctor', {}, owner)).checks.find(item => item.id === 'instance');
-  if (path.relative(os.homedir(), outside.temp).startsWith('..') || path.parse(outside.temp).root !== path.parse(os.homedir()).root) {
-    assert.equal(check.status, 'warn'); assert.match(check.fix, /owner token and credentials/);
-  } else assert.equal(check, undefined);
+  const look = async () => (await outside.service.call('runtime.doctor', {}, owner)).checks.find(item => item.id === 'instance');
+  const closed = await look();
+  assert.equal(closed.status, 'ok', JSON.stringify(closed)); assert.match(closed.detail, /readable by you and the system only/);
+  // Users given read access afterwards, as a sandbox's group is: other accounts may read it.
+  spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'), [outside.service.instanceRoot, '/grant', '*S-1-5-32-545:(OI)(CI)(RX)'], { windowsHide: true });
+  outside.service.instanceProtection = null;
+  const open = await look();
+  assert.equal(open.status, 'fail', JSON.stringify(open)); assert.match(open.fix, /Other accounts of this computer/);
 });
