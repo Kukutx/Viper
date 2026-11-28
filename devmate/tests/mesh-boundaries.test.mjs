@@ -523,3 +523,35 @@ test('a long token across the windows of the check, one across the cut of a stre
   assert.equal(sensitive('A blob: ' + 'QUJD'.repeat(1000) + ' end.', { accounts: [] }), true);
   assert.equal(sensitive(filler(300 * 1024), { accounts: [] }), false);
 });
+
+test('a place is freed by what this computer has, not by what the Hub was told: a mapping the Hub missed holds it, and an exit not written yet is written at a later look', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  const broken = () => Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' });
+  // The Hub is not told that the attempt was mapped: its agent runs all the same, and the place stays held until its
+  // process is seen to end.
+  const advance = box.hub.advance.bind(box.hub);
+  box.hub.advance = (attemptId, phase) => { if (phase === 'mapped') throw broken(); return advance(attemptId, phase); };
+  factory.closeFails = true;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(task.id, 'completed');
+  await pause(150);
+  assert.deepEqual([box.hub.attempt(asked.meshAttemptId).mappedAt, box.hub.store.slotsInUse()], [null, 1]);
+  box.hub.advance = advance;
+  factory.closeFails = false;
+  await box.service.call('agents.stop', { id: meshAgent(box, asked.meshAttemptId).id }, local);
+  await until(() => box.hub.store.slotsInUse() === 0, 'the place to be freed');
+  // That the process ended cannot be written here at first: it is kept, and written at the first look that can.
+  const record = box.mesh.bridge.record.bind(box.mesh.bridge);
+  let failing = true, failed = 0;
+  box.mesh.bridge.record = (attemptId, patch) => { if (patch.exitedAt && failing) { failed++; throw broken(); } return record(attemptId, patch); };
+  const second = send(), again = await question(second.id);
+  await answer(box.service, again.id, 'allow_once');
+  await settled(second.id, 'completed');
+  await until(() => failed > 0, 'the write to fail');
+  box.mesh.bridge.tick();
+  assert.deepEqual([failed > 1, box.hub.store.slotsInUse()], [true, 1], 'tried again, and not freed without it');
+  failing = false;
+  box.mesh.bridge.tick();
+  assert.deepEqual([box.hub.store.slotsInUse(), typeof box.mesh.bridge.local(again.meshAttemptId).exitedAt], [0, 'string']);
+});

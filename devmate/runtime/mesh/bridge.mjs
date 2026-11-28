@@ -105,6 +105,8 @@ function sensitiveWindow(text, { home = os.homedir(), places = [], hosts = [os.h
   return [...accounts, ...hosts].some(word => typeof word === 'string' && word.length >= 3 && new RegExp('(?<![A-Za-z0-9_])' + literal(word) + '(?![A-Za-z0-9_])', 'i').test(text));
 }
 function account() { try { return os.userInfo().username; } catch { return null; } }
+// The agent this computer has for an attempt, by the attempt, whatever its record says.
+const meshAgentOf = (service, attemptId) => service.store.one('agent', 'meshAttemptId', attemptId);
 // Whether the folder a command ran in, as Codex names it, is this folder.
 function sameFolder(named, folder) {
   if (typeof named !== 'string' || !named) return false;
@@ -123,6 +125,8 @@ export class MeshBridge {
     this.finishing = new Map();
     this.interrupted = new Map();
     this.launched = new Set();
+    // Processes of attempts seen to end, by the attempt, until that is written here (see exited).
+    this.exits = new Map();
     this.intake = true;
     // Nothing is taken up, asked about or granted before the reconcile of a start wrote what it found (createMesh
     // opens the bridge then).
@@ -176,6 +180,7 @@ export class MeshBridge {
     const now = this.clock();
     // Receipts and acknowledged notifications past their keeping time, now and then.
     if (!(now - this.prunedAt < 6 * 3600000)) { this.prunedAt = now; this.hub.prune(); }
+    this.writeExits();
     for (const task of this.hub.overdue()) this.hub.expire(task.id);
     // (A question whose showing here could not be written is tried again at the next look.)
     for (const [attemptId, approvalId] of [...this.questions]) {
@@ -241,7 +246,7 @@ export class MeshBridge {
   // Hub has no more than the grant, and there is no mark of a start) is taken back; any other may have started.
   without(attempt, record) {
     const reason = record?.agentId ? 'delivery_missing' : record?.startMarker ? 'start_interrupted' : attempt.phase !== 'granted' ? 'local_record_missing' : null;
-    return this.hub.finish(attempt.id, reason ? { outcome: 'unknown', reason } : { outcome: 'revoked', reason: 'runtime_interrupted' });
+    return this.hub.finish(attempt.id, reason ? { outcome: 'unknown', reason } : { outcome: 'revoked', reason: 'runtime_interrupted', unstarted: true });
   }
 
   // A task that was taken up: asked about at this computer, unless delegation is off there.
@@ -309,12 +314,12 @@ export class MeshBridge {
         // What was mapped has started: its delivery says how it went. Anything before that started nothing (the commit
         // that maps it is the one that makes the agent and its task). A write of this computer that failed, the mark or
         // that commit, is taken back and asked about anew.
-        if (this.local(attempt.id)?.agentId) throw error;
+        if (this.local(attempt.id)?.agentId || meshAgentOf(this.service, attempt.id)) throw error;
         const written = !(error instanceof DomainError) && !/^[a-z][a-z0-9_]*$/.test(String(error.code || ''));
-        this.hub.finish(attempt.id, ['mesh_canceled', 'runtime_stopping'].includes(error.code) ? { outcome: 'revoked', reason: error.code === 'mesh_canceled' ? 'canceled' : 'runtime_stopping' }
+        this.hub.finish(attempt.id, { unstarted: true, ...(['mesh_canceled', 'runtime_stopping'].includes(error.code) ? { outcome: 'revoked', reason: error.code === 'mesh_canceled' ? 'canceled' : 'runtime_stopping' }
           : written ? { outcome: 'revoked', reason: 'local_write_failed' }
           : error.code === 'delegation_off' ? { outcome: 'rejected', reason: 'delegation_off' }
-          : { outcome: 'failed', reason: UNAVAILABLE.has(error.code) ? 'target_unavailable' : error.code });
+          : { outcome: 'failed', reason: UNAVAILABLE.has(error.code) ? 'target_unavailable' : error.code }) });
       }
     })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.launching.delete(attempt.id));
     this.launching.set(attempt.id, work);
@@ -370,11 +375,22 @@ export class MeshBridge {
   }
   // The process of a Mesh agent was seen to end (the coordination layer says so when it closed one, while the runtime
   // stops too): written here first, so that a restart before the Hub has it still knows, then given to the Hub.
+  // The report is kept until it is written: a write that fails is tried again at each look (the coordination layer
+  // has forgotten the session by then, and does not say it again).
   exited(agentId) {
     const attemptId = this.find('agent', agentId)?.meshAttemptId;
     if (!attemptId) return;
-    this.record(attemptId, { exitedAt: new Date(this.clock()).toISOString() });
-    try { this.hub.confirmStopped(attemptId); } catch (error) { this.log('Mesh: ' + error.message); }
+    this.exits.set(attemptId, new Date(this.clock()).toISOString());
+    this.writeExits();
+  }
+  writeExits() {
+    for (const [attemptId, at] of [...this.exits]) {
+      try { this.record(attemptId, { exitedAt: at }); }
+      catch (error) { this.log('Mesh: that the process of ' + attemptId + ' ended is not written yet: ' + error.message); continue; }
+      this.exits.delete(attemptId);
+      // (What is written here is what a later look gives the Hub where this fails: see lateEvidence.)
+      try { this.hub.confirmStopped(attemptId); } catch (error) { this.log('Mesh: ' + error.message); }
+    }
   }
   // Of an attempt that ended and holds its place: evidence that its process ended, found later, in this runtime or after
   // a restart (what this computer wrote down of it). That its turn came to an end is no such evidence: a process of

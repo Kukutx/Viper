@@ -118,11 +118,11 @@ test('the start grant takes a place and a start of the day in one commit, and co
   assert.equal(answers.filter(answer => answer.granted).length, 2);
   assert.ok(answers.filter(answer => !answer.granted).every(answer => answer.code === 'budget_concurrency' && answer.wait));
   assert.equal(hub.store.slotsInUse(), 2);
-  // A place is freed when an attempt ends in a way that is known.
+  // A place is freed when the process of an attempt was seen to end.
   const [first, next] = answers.map((answer, index) => answer.granted ? attempts[index] : null).filter(Boolean);
-  hub.finish(first.id, { outcome: 'completed', result: { answer: 'done', changedFiles: 1 } });
+  hub.finish(first.id, { outcome: 'completed', result: { answer: 'done', changedFiles: 1 }, stopConfirmed: true });
   assert.equal(hub.grant(attempts.find(attempt => hub.attempt(attempt.id).phase === 'approved').id, { delegation: 'ask' }).granted, true);
-  hub.finish(next.id, { outcome: 'failed', reason: 'turn_failed' });
+  hub.finish(next.id, { outcome: 'failed', reason: 'turn_failed', stopConfirmed: true });
   // The third start of the day was the last one: the day's limit holds although a place is free.
   const waiting = attempts.filter(attempt => hub.attempt(attempt.id).phase === 'approved');
   assert.deepEqual(hub.grant(waiting[0].id, { delegation: 'ask' }), { granted: false, code: 'budget_daily', wait: true });

@@ -335,7 +335,8 @@ export class MeshHub {
   // The end of an attempt as this computer saw it. Only the current attempt of a task that has not ended changes the
   // task, and only once: what arrives later is kept in the audit, and of it only that the process was seen to stop.
   // revoked: nothing ran, and the task goes back to wait to be taken up (resubmit), or ends as the cancel request said.
-  finish(attemptId, { outcome, reason = null, result = null, stopConfirmed = false }) {
+  // unstarted: what this computer has shows that nothing was mapped to an agent for an attempt with its grant.
+  finish(attemptId, { outcome, reason = null, result = null, stopConfirmed = false, unstarted = false }) {
     return this.change('bridge', 'finish', attemptId, at => {
       const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
       if (!attempt || !task) throw fault('not_found', 'No such attempt.');
@@ -346,9 +347,11 @@ export class MeshHub {
       }
       this.store.updateAttempt(attemptId, { phase: 'ended', outcome, reason: reasonCode(reason), endedAt: at, ...(stopConfirmed ? { stopConfirmed: true } : {}) });
       // A place in the budget is freed by evidence that the attempt's process ended (stopConfirmed, or confirmStopped
-      // later), not by its outcome: a turn that ended may still have its process. One that was never mapped to an agent
-      // and ended in a way that is known had none; one whose outcome nobody knows may have started half.
-      if (stopConfirmed || (outcome !== 'unknown' && ['claimed', 'approved', 'granted'].includes(attempt.phase))) this.releaseSlot(attempt);
+      // later), not by its outcome: a turn that ended may still have its process. One without its grant had none (the
+      // grant is what lets anything start). Of one with its grant, it is what this computer has that shows whether an
+      // agent was mapped to it (unstarted), not the phase the Hub was told: the Hub may not have been told. One whose
+      // outcome nobody knows may have started half.
+      if (stopConfirmed || (outcome !== 'unknown' && (['claimed', 'approved'].includes(attempt.phase) || unstarted))) this.releaseSlot(attempt);
       if (outcome === 'revoked' && !task.cancelAt) {
         this.store.updateTask(task.id, { state: 'submitted', currentAttempt: null, updatedAt: at });
         return { late: false, attempt: this.store.attempt(attemptId) };
