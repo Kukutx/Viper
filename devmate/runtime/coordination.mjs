@@ -1105,6 +1105,9 @@ export class AgentCoordinator {
     }
     const answer = kind === 'approval' ? { optionId } : response;
     if (answer === undefined) throw new DomainError('invalid_input', 'A response is required.');
+    // Refused before anything is decided anywhere: an answer to a question that changed meanwhile (what ready writes,
+    // the Mesh Hub's decision among it, is not taken back).
+    if (expectedRevision !== undefined && item.revision !== expectedRevision) throw new DomainError('conflict', 'The item changed; refresh before applying this decision.', { currentRevision: item.revision });
     pending.ready?.(optionId);
     if (kind === 'input' && sender?.client) {
       const session = this.sessions.get(pending.agentId);

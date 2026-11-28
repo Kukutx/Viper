@@ -151,6 +151,16 @@ test('settling an unknown task does not free a place that may still be in use: t
   assert.deepEqual([turns().length, box.hub.store.slotsInUse()], [2, 0]);
 });
 
+test('a decision the workbench sends with a stale revision is refused before it reaches the Hub', async t => {
+  const { box, send, question, settled, turns } = await fixture(t);
+  const task = send(), asked = await question(task.id);
+  await assert.rejects(box.service.call('approval.resolve', { id: asked.id, optionId: 'allow_once', expectedRevision: asked.revision + 5 }, local), { code: 'conflict' });
+  await pause(100);
+  assert.deepEqual([box.hub.attempt(asked.meshAttemptId).phase, turns()], ['claimed', []]);
+  await box.service.call('approval.resolve', { id: asked.id, optionId: 'allow_once', expectedRevision: asked.revision }, local);
+  await settled(task.id, 'completed');
+});
+
 test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
   const { box, factory, send, question, settled } = await fixture(t);
   const run = async text => {
