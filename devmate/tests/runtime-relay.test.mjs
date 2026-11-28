@@ -93,6 +93,75 @@ test('the server script really runs: it writes the site, keeps a good list, is t
     assert.equal(main(), '# what the distribution ships\n:80 {\n\tfile_server\n}\n\n');
   });
 
+// Oracle's Ubuntu, as it comes: SSH is let through, and the INPUT chain ends with a REJECT.
+const ORACLE = ['-P INPUT ACCEPT', '-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT', '-A INPUT -p icmp -j ACCEPT', '-A INPUT -i lo -j ACCEPT',
+  '-A INPUT -p udp -m udp --sport 123 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT', '-A INPUT -j REJECT --reject-with icmp-host-prohibited'];
+function firewallServer(work, rules, { persistent = true } = {}) {
+  const root = path.join(work, 'root'), bin = path.join(work, 'bin'), calls = path.join(work, 'calls.log'), file = path.join(work, 'rules');
+  fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(calls, '');
+  fs.writeFileSync(file, rules.join('\n') + '\n');
+  const stand = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/sh\necho "' + name + ' $*" >> "' + calls + '"\n' + body + '\n', { mode: 0o755 });
+  stand('caddy', 'if [ "${1:-}" = version ]; then echo "v2.10.2 stand-in"; fi');
+  // A stand-in for iptables that keeps its INPUT chain in a file: -S, -I at a place among the rules, -D by the rule.
+  stand('iptables', String.raw`F="${file}"
+case "$1" in
+  -S) cat "$F";;
+  -I) shift 2; N="$1"; shift; R="-A INPUT $*"; awk -v n="$N" -v r="$R" '/^-A /{c++; if (c == n) print r} {print} END {if (c < n) print r}' "$F" > "$F.next" && mv "$F.next" "$F";;
+  -D) shift 2; R="-A INPUT $*"; grep -vxF -- "$R" "$F" > "$F.next" || true; mv "$F.next" "$F";;
+  *) exit 2;;
+esac`);
+  stand('iptables-save', 'cat "' + file + '"');
+  if (persistent) stand('netfilter-persistent', '');
+  const run = (script, env = {}) => {
+    const at = path.join(work, 'script.sh'); fs.writeFileSync(at, script);
+    const result = spawnSync('sh', [at], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', DEVMATE_RELAY_ROOT: root, DEVMATE_RELAY_FIREWALL: '1', SSH_CLIENT: '198.51.100.7 51234 22', ...env } });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+  return { root, run, rules: () => fs.readFileSync(file, 'utf8').trim().split('\n'), called: () => fs.readFileSync(calls, 'utf8') };
+}
+
+test('where the server\'s own firewall turns 80 and 443 away, they are let through before that rule and saved; run again it changes nothing, and removal takes only its own away',
+  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-firewall-'));
+    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+    const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
+    const ours = port => '-A INPUT -p tcp --dport ' + port + ' -m comment --comment devmate-relay -j ACCEPT';
+    const saves = said => said.split('\n').filter(line => line.startsWith('netfilter-persistent save')).length;
+    const oracle = firewallServer(path.join(work, 'oracle'), ORACLE);
+    assert.match(oracle.run(script), /devmate-relay: opened TCP 80 443 in this server's own firewall \(iptables\), before the rule that turned them away/);
+    assert.deepEqual(oracle.rules(), [...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]]);
+    assert.equal(saves(oracle.called()), 1);
+    // Run again: found, and nothing changes.
+    assert.doesNotMatch(oracle.run(script), /opened TCP/);
+    assert.deepEqual([oracle.rules(), saves(oracle.called())], [[...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]], 1]);
+    // Removal takes its own two away again, and saves that.
+    assert.match(oracle.run(relayRemovalScript()), /closed again what the relay had opened in this server's own firewall/);
+    assert.deepEqual([oracle.rules(), saves(oracle.called())], [ORACLE, 2]);
+
+    // Let through by hand already (as on the first real relay): nothing is added, and removal leaves the owner's rules.
+    const byHand = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT', ORACLE[6]];
+    const owners = firewallServer(path.join(work, 'by-hand'), byHand);
+    assert.doesNotMatch(owners.run(script), /opened TCP/);
+    owners.run(relayRemovalScript());
+    assert.deepEqual([owners.rules(), saves(owners.called())], [byHand, 0]);
+    // One port by hand, as a list (multiport), the other not; and a DROP instead of a REJECT.
+    const half = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m multiport --dports 22,443 -j ACCEPT', '-A INPUT -j DROP'];
+    const partly = firewallServer(path.join(work, 'half'), half);
+    assert.match(partly.run(script), /opened TCP 80 in/);
+    assert.deepEqual(partly.rules(), [...half.slice(0, 7), ours(80), half[7]]);
+    // Without netfilter-persistent the rules are written into /etc/iptables/rules.v4.
+    const plain = firewallServer(path.join(work, 'plain'), ORACLE, { persistent: false });
+    plain.run(script);
+    assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
+    // Nothing turns anything away (no REJECT, no DROP): nothing is added.
+    const open = firewallServer(path.join(work, 'open'), ORACLE.slice(0, 6));
+    assert.doesNotMatch(open.run(script), /opened TCP/); assert.deepEqual(open.rules(), ORACLE.slice(0, 6));
+    // Tried out under DEVMATE_RELAY_ROOT without DEVMATE_RELAY_FIREWALL: the firewall is not looked at at all.
+    const untouched = firewallServer(path.join(work, 'untouched'), ORACLE);
+    untouched.run(script, { DEVMATE_RELAY_FIREWALL: '' });
+    assert.deepEqual([untouched.rules(), untouched.called().includes('iptables')], [ORACLE, false]);
+  });
 test('a relay reached by its address gets a Caddy that can do that: this script\'s own is brought up to date from Caddy\'s repository, the owner\'s is left alone',
   { skip: process.platform === 'win32' ? 'a POSIX shell script; run on Linux and macOS' : spawnSync('sh', ['-c', 'command -v caddy'], { env: { PATH: '/usr/bin:/bin' } }).status === 0 && 'this machine has a Caddy of its own' }, t => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-caddy-'));
@@ -162,6 +231,12 @@ test('setting a relay up runs that script over the owner\'s own SSH, and says pl
     { code: 'ssh_failed', message: /without a password: .*Permission denied.*Set up key login first/ });
   await assert.rejects(setupRelay({ target: 'deploy@203.0.113.7', domain: 'devmate.example.com', executable: '/usr/bin/ssh', run: answering(3, 'devmate-relay: error: this needs root. Log in as root, or give deploy sudo without a password.\n') }),
     { code: 'relay_setup_failed', message: /this needs root/ });
+  // OpenSSH that ends with 255 and says nothing did not start or connect: that is said, with its code, and not that the
+  // login wants a password.
+  const silent = await setupRelay({ target: 'deploy@203.0.113.7', domain: 'devmate.example.com', executable: '/usr/bin/ssh', run: answering(255, '', '') }).catch(error => error);
+  assert.equal(silent.code, 'ssh_failed');
+  assert.match(silent.message, /^OpenSSH did not start or did not connect to deploy@203\.0\.113\.7, and said nothing \(ssh exit code 255\)/);
+  assert.doesNotMatch(silent.message, /without a password|Set up key login/);
   // Removing insists on the server key it already knows.
   runs.length = 0;
   assert.deepEqual(await removeRelay({ target: 'deploy@203.0.113.7', executable: '/usr/bin/ssh', run: answering(0, 'devmate-relay: removed: the relay. Caddy was here before and stays.\n') }),
@@ -316,4 +391,29 @@ test('a relay that does not list this computer is told apart from a route that d
   const broken = await verifyPublicMcp({ url, clientFactory: failing, transportFactory: () => ({}), lookup: async () => ({ address: '203.0.113.7', family: 4 }),
     fetchImpl: async () => new Response('Forbidden', { status: 403 }) });
   assert.deepEqual([broken.verified, broken.reachable, broken.pending], [false, false, undefined]);
+});
+
+// OpenSSH for Windows needs ProgramData (where it keeps its own settings): without it, it ends with 255 at once and says
+// nothing, ssh -V included. What it is started with is the few variables it needs, that one among them.
+const sshAt = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
+test('the system\'s OpenSSH is started with ProgramData and nothing of the rest of the environment', async t => {
+  const env = { PATH: 'C:\\bin', SystemRoot: 'C:\\Windows', ProgramData: 'C:\\ProgramData', USERPROFILE: 'C:\\Users\\me', SSH_AUTH_SOCK: '\\\\.\\pipe\\openssh-ssh-agent', OPENAI_API_KEY: 'sk-not-for-ssh', HTTPS_PROXY: 'http://proxy.invalid:1' };
+  const given = [];
+  const spawnImpl = (file, args, options) => { given.push(options.env); const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = { on() {}, end() {} }; child.kill = () => {}; setImmediate(() => child.emit('close', 0)); return child; };
+  await (await import('../runtime/relay.mjs')).runOverSsh({ executable: sshAt, host: '203.0.113.7', options: [], script: '', spawnImpl, env });
+  const connection = createSshConnection({ config: { kind: 'ssh', publicUrl: 'https://devmate.example.com/mcp/' + key, executable: process.execPath, host: '203.0.113.7', user: 'deploy', relay: true },
+    // (The login that tells the relay ends at once; the tunnel runs until it is stopped, by a stand-in that ends no real process.)
+    localMcpUrl: 'http://127.0.0.1:8789/mcp', env, owned: null, terminateImpl: async () => ({ exitConfirmed: true }),
+    spawnImpl: (file, args, options) => { given.push(options.env); const child = new EventEmitter(); child.stderr = new EventEmitter(); setImmediate(() => { child.emit('spawn'); if (args.at(-1).endsWith('allow-owner')) child.emit('exit', 0); }); return child; } });
+  t.after(() => connection.stop().catch(() => {}));
+  await connection.start();
+  assert.ok(given.length >= 3, 'the relay\'s script, the login that tells the relay this computer\'s address, the tunnel');
+  for (const environment of given) assert.deepEqual(Object.keys(environment).sort(), ['PATH', 'ProgramData', 'SSH_AUTH_SOCK', 'SystemRoot', 'USERPROFILE']);
+});
+
+test('the real OpenSSH for Windows starts with what DevMate gives it', { skip: (process.platform !== 'win32' || !fs.existsSync(sshAt)) && 'OpenSSH for Windows' }, async () => {
+  // ssh -V prints its version and ends: it reaches no server, and ends with 255 where ProgramData is missing.
+  const result = await (await import('../runtime/relay.mjs')).runOverSsh({ executable: sshAt, host: 'example.invalid', options: ['-V'], script: '', timeoutMs: 30000 });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stderr, /OpenSSH_for_Windows/);
 });

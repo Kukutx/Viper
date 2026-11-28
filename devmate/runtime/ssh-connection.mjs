@@ -36,6 +36,13 @@ const sshLogin = config => ['-T', '-a', '-F', 'none', '-S', 'none', '-o', 'Batch
 // A relay answers only to the addresses on its list, and this computer's own address is one of them so that the
 // route can be checked from here. That address changes; the relay is told the current one at every connection.
 export const ownerAddressArguments = config => [...sshLogin(config), config.host, '/usr/local/lib/devmate/allow-owner'];
+/**
+ * What the system's OpenSSH is started with: the few variables it needs, and nothing else of the environment (no
+ * credential of another service, no proxy). ProgramData among them: OpenSSH for Windows keeps its own settings there, and
+ * without it ends with 255 at once and says nothing (ssh -V included).
+ */
+const SSH_PASSED = new Set(['path', 'pathext', 'systemroot', 'windir', 'programdata', 'temp', 'tmp', 'home', 'userprofile', 'ssh_auth_sock']);
+export const sshEnvironment = env => Object.fromEntries(Object.entries(env).filter(([name]) => SSH_PASSED.has(name.toLowerCase())));
 export function createSshConnection({ config, localMcpUrl, instanceRoot, env = process.env,
   spawnImpl = spawn, terminateImpl = processTree.terminateProcessTree, tellWaitMs = 5000,
   note = line => process.stderr.write(new Date().toISOString() + ' connection: ' + line + '\n'),
@@ -58,8 +65,7 @@ export function createSshConnection({ config, localMcpUrl, instanceRoot, env = p
       await owned?.reap();
       diagnostic = ''; lastError = null; phase = 'starting';
       // Authentication stays in the native SSH agent/identity files. DevMate stores no SSH password or key.
-      const inherited = new Set(['path', 'pathext', 'systemroot', 'windir', 'temp', 'tmp', 'home', 'userprofile', 'ssh_auth_sock']);
-      const environment = Object.fromEntries(Object.entries(env).filter(([name]) => inherited.has(name.toLowerCase())));
+      const environment = sshEnvironment(env);
       // Best effort and bounded: a relay that cannot be told still forwards, and the check then says what is the matter.
       // The start waits a few seconds for it, so that the check that follows finds this computer on the relay's list,
       // and no longer: a server that does not answer held the start of the whole runtime up for as long as a start is

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import { spawn } from 'node:child_process';
 import { DomainError } from './store.mjs';
+import { sshEnvironment } from './ssh-connection.mjs';
 
 // A relay of the owner's own: a public Linux machine they control, on which Caddy terminates TLS for an address that
 // stays and forwards what arrives to a loopback port; this computer holds that port open from the inside with an
@@ -34,6 +35,17 @@ export function relaySettings({ target, domain, key = randomBytes(24).toString('
   const site = domain || host;
   return { user, host, site, byAddress: !domain, key, remotePort, allowList, publicUrl: 'https://' + site + '/mcp/' + key };
 }
+
+// The server's own firewall, where setup let 80 and 443 through it (its rules carry the mark devmate-relay): saved so that
+// a restart keeps them, by netfilter-persistent where the server has it, into /etc/iptables/rules.v4 otherwise. Under
+// DEVMATE_RELAY_ROOT it is looked at only where DEVMATE_RELAY_FIREWALL says so, so that trying the script out never
+// touches the firewall of the machine it is tried on.
+const FIREWALL = String.raw`firewall() { [ -z "$ROOT" ] || [ -n "${'$'}{DEVMATE_RELAY_FIREWALL:-}" ]; }
+save_firewall() {
+  if command -v netfilter-persistent >/dev/null 2>&1; then $AS_ROOT netfilter-persistent save >/dev/null 2>&1
+  else $AS_ROOT mkdir -p "$ROOT/etc/iptables" && $AS_ROOT iptables-save | $AS_ROOT tee "$ROOT/etc/iptables/rules.v4" >/dev/null
+  fi || say 'warning: the firewall rules could not be saved: a restart of the server may take 80 and 443 away again'
+}`;
 
 // The server's side, as one POSIX shell script that can be run again at any time and leaves the same result. It is
 // fed to "sh -s" over SSH. DEVMATE_RELAY_ROOT moves every path it writes under another directory, for trying it
@@ -189,7 +201,29 @@ MAIN="$ROOT/etc/caddy/Caddyfile"
 [ -f "$MAIN" ] || $AS_ROOT touch "$MAIN"
 grep -qF 'import devmate/site.caddy' "$MAIN" || printf '\nimport devmate/site.caddy\n' | $AS_ROOT tee -a "$MAIN" >/dev/null
 
-# 4. Keep the list current, and start.
+# 4. The server's own firewall. Some images end the INPUT chain with a rule that rejects or drops what no rule before it
+#    let through, and let only SSH through (Oracle's Ubuntu: 22, then REJECT): Caddy can then neither get its certificate
+#    nor answer. Where that is so and 80 or 443 is not let through before that rule, it is, just before it, and the rules
+#    are saved. Run again, it finds them and changes nothing. A firewall of the cloud itself (a security list, a security
+#    group) is not on the server: that one is the owner's to open.
+${FIREWALL}
+OPENED=''
+if firewall && command -v iptables >/dev/null 2>&1 && RULES="$($AS_ROOT iptables -S INPUT 2>/dev/null)"; then
+  AT="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | grep -nE -- '-j (REJECT|DROP)( |$)' | head -n 1 | cut -d: -f1)"
+  if [ -n "$AT" ]; then
+    # (An ACCEPT before it for that port, for every source and interface: one of its own, or the owner's.)
+    BEFORE="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | head -n "$AT" | grep -E -- '-j ACCEPT( |$)' | grep -vE -- ' -(s|i) ' || true)"
+    for P in 443 80; do
+      printf '%s\n' "$BEFORE" | grep -qE -- "--dports? ([0-9,:]*,)?$P(,| |$)" && continue
+      $AS_ROOT iptables -I INPUT "$AT" -p tcp --dport "$P" -m comment --comment devmate-relay -j ACCEPT ||
+        { say "error: TCP $P could not be let through this server's own firewall (iptables), whose INPUT chain turns it away. Let 80 and 443 through it, then run this again."; exit 7; }
+      OPENED="$P $OPENED"
+    done
+  fi
+fi
+if [ -n "$OPENED" ]; then save_firewall; say "opened TCP $(echo $OPENED) in this server's own firewall (iptables), before the rule that turned them away"; fi
+
+# 5. Keep the list current, and start.
 if [ "$ALLOW_LIST" = yes ]; then
   $AS_ROOT "$LIB/refresh-allow" || true
   if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
@@ -221,6 +255,16 @@ if [ -n "$AS_ROOT" ] && ! $AS_ROOT true 2>/dev/null; then say 'error: this needs
 MAIN="$ROOT/etc/caddy/Caddyfile"
 if [ -f "$MAIN" ]; then grep -vF 'import devmate/site.caddy' "$MAIN" | $AS_ROOT tee "$MAIN.devmate-next" >/dev/null && $AS_ROOT mv "$MAIN.devmate-next" "$MAIN"; fi
 $AS_ROOT rm -rf "$ROOT/etc/caddy/devmate" "$ROOT/usr/local/lib/devmate"
+# What setup let through the server's own firewall (its rules carry the mark devmate-relay), and nothing else.
+${FIREWALL}
+if firewall && command -v iptables >/dev/null 2>&1; then
+  MARKED="$($AS_ROOT iptables -S INPUT 2>/dev/null | grep -F -- '--comment devmate-relay' || true)"
+  if [ -n "$MARKED" ]; then
+    printf '%s\n' "$MARKED" | sed 's/^-A /-D /' | while read -r RULE; do $AS_ROOT iptables $RULE || say "warning: a rule of the relay stays in the firewall: $RULE"; done
+    save_firewall
+    say "closed again what the relay had opened in this server's own firewall"
+  fi
+fi
 if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
   $AS_ROOT systemctl disable --now devmate-relay-allow.timer >/dev/null 2>&1 || true
   $AS_ROOT rm -f /etc/systemd/system/devmate-relay-allow.service /etc/systemd/system/devmate-relay-allow.timer
@@ -257,9 +301,7 @@ export function sshOptions({ user, sshPort = 22, identityFile, acceptNewHostKey 
 }
 export function runOverSsh({ executable, host, options, script, command = 'sh -s', spawnImpl = spawn, timeoutMs = 300000, env = process.env }) {
   return new Promise((resolve, reject) => {
-    const inherited = new Set(['path', 'pathext', 'systemroot', 'windir', 'temp', 'tmp', 'home', 'userprofile', 'ssh_auth_sock']);
-    const child = spawnImpl(executable, [...options, host, command], { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-      env: Object.fromEntries(Object.entries(env).filter(([name]) => inherited.has(name.toLowerCase()))) });
+    const child = spawnImpl(executable, [...options, host, command], { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: sshEnvironment(env) });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill?.(); reject(fault('relay_timeout', 'The server did not finish within ' + Math.round(timeoutMs / 1000) + ' seconds.')); }, timeoutMs);
     child.stdout?.on('data', chunk => { stdout = (stdout + chunk).slice(-64000); });
@@ -278,6 +320,9 @@ export async function setupRelay({ target, domain, sshPort = 22, identityFile, e
   const said = result.stdout.split(/\r?\n/).filter(line => line.startsWith('devmate-relay: ')).map(line => line.slice(15));
   if (result.code !== 0 || !said.some(line => line.startsWith('ready: '))) {
     const reason = said.findLast(line => line.startsWith('error: '))?.slice(7) || result.stderr.trim().split(/\r?\n/).slice(-3).join(' | ') || 'the server script ended with code ' + result.code;
+    // OpenSSH ends with 255 where it could not connect or log in, and says why; where it says nothing at all, it did not
+    // start or connect, and that is what is said, not that the login wants a password.
+    if (result.code === 255 && !result.stderr.trim() && !said.length) throw fault('ssh_failed', 'OpenSSH did not start or did not connect to ' + settings.user + '@' + settings.host + ', and said nothing (ssh exit code 255). Check that this OpenSSH runs (' + executable + ' -V) and reaches the server (ssh -i <key> ' + settings.user + '@' + settings.host + ').');
     throw fault(result.code === 255 ? 'ssh_failed' : 'relay_setup_failed', result.code === 255
       ? 'Could not log in to ' + settings.user + '@' + settings.host + ' without a password: ' + reason + '. Set up key login first (ssh-copy-id, or add your public key to ~/.ssh/authorized_keys on the server). Where it is set up already: DevMate does not read ~/.ssh/config, so a key file under a name of its own is named with --identity <file> and another port with --ssh-port <number>; a key with a passphrase needs a running ssh-agent that holds it (on Windows the service "OpenSSH Authentication Agent", which is off until it is switched on).'
       : 'The relay was not set up: ' + reason);
