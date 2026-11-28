@@ -53,6 +53,20 @@ export class MeshBridge {
       try { this.settled(event.entity.meshAttemptId); } catch (error) { this.log('Mesh: ' + (error.stack || error)); }
     };
     service.store.on('event', this.onStoreEvent);
+    service.agents.meshGate = attemptId => this.mayBegin(attemptId);
+  }
+
+  // Asked by the coordination layer just as the turn of an attempt is to begin: the attempt is still the task's, the
+  // task was not canceled, its deadline has not passed (one that passed is written down now, as a cancel request), and
+  // the runtime is not stopping. Returns why not, or null.
+  mayBegin(attemptId) {
+    const attempt = this.hub.attempt(attemptId), task = attempt ? this.hub.task(attempt.taskId) : null;
+    if (!task || task.currentAttempt !== attemptId || attempt.phase === 'ended') return { code: 'not_current', message: 'This attempt of the Mesh task is over.' };
+    if (!task.cancelAt && task.deadline <= this.clock()) this.hub.expire(task.id);
+    const now = this.hub.task(task.id);
+    if (now.cancelAt) return { code: now.cancelReason === 'deadline' ? 'deadline' : 'mesh_canceled', message: 'The Mesh task was ' + (now.cancelReason === 'deadline' ? 'past its deadline' : 'canceled') + ' before its first turn.' };
+    if (!this.intake) return { code: 'runtime_stopping', message: 'The runtime is stopping.' };
+    return null;
   }
 
   local(attemptId) { return this.service.store.one('mesh-attempt', 'attemptId', attemptId); }
@@ -305,6 +319,7 @@ export class MeshBridge {
     await Promise.allSettled([...this.launching.values(), ...this.finishing.values()]);
     this.closed = true;
     this.service.store.off('event', this.onStoreEvent);
+    if (this.service.agents.meshGate) this.service.agents.meshGate = null;
   }
 }
 

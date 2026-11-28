@@ -65,6 +65,8 @@ export class AgentCoordinator {
     this.tokens = new Map();
     this.waiters = new Set();
     this.stopping = false;
+    // Whether the first turn of a Mesh attempt may begin now: null, or why not (runtime/mesh/bridge.mjs sets it).
+    this.meshGate = null;
     // Per-turn launch files of agent processes. Whatever an earlier runtime left is stale.
     this.privateDir = path.join(instanceRoot, 'agents');
     fs.rmSync(this.privateDir, { recursive: true, force: true });
@@ -684,6 +686,13 @@ export class AgentCoordinator {
       catch (error) { this.store.transaction(() => this.abandon(delivery, 'failed', publicError(error))); continue; }
       // Whose task the agent works on, also after it: what it passes on between tasks is passed on for the same one.
       session.lastSender = message.sender;
+      // The turn of a Mesh attempt begins only where the Mesh says now, in the same breath, that it still may (meshGate,
+      // set by its bridge): a cancel or a deadline that came while the session was being started takes the task back
+      // instead. Without a bridge to ask, it does not begin.
+      if (delivery.meshAttemptId) {
+        const refusal = this.meshGate ? this.meshGate(delivery.meshAttemptId) : { code: 'mesh_unavailable', message: 'The Mesh is not there to say that this task may begin.' };
+        if (refusal) { this.store.transaction(() => this.abandon(delivery, 'cancelled', refusal)); continue; }
+      }
       const job = this.store.transaction(() => {
         const job = this.store.create('job', { projectId: agent.projectId, workflowId: agent.workflowId,
           agentId, deliveryId: delivery.id, taskId: delivery.taskId, kind: 'agent-turn', status: 'running', output: '' });
