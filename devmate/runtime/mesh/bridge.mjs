@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 import { codexLogin } from '../agents/codex.mjs';
+import { modelName } from '../agents/common.mjs';
 import { submitDelegation } from '../operations/agents.mjs';
 import { named, plainName } from '../operations/shared.mjs';
 import { redactSecrets } from '../platform/redact.mjs';
@@ -632,9 +633,11 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     addConnector: async input => (await opened()).addConnector(input),
     revokeConnector: async id => (await existing()).revokeConnector(id),
     addTarget: async ({ projectId, model, description }) => {
-      // (What can be checked before the Mesh is opened is: a project that cannot be shared makes no Mesh.)
+      // (What can be checked before the Mesh is opened is: a project that cannot be shared, or a model name Codex would
+      // refuse, makes no Mesh.)
       const project = service.project(projectId, { write: true });
       resolveProjectPath(project);
+      modelName(model);
       await open();
       const gate = await bridge.gate({ model });
       const target = hub.setTarget({ projectId, model, description: description || 'Codex (' + model + ') in a copy of the project ' + plainName(project.name), gate });

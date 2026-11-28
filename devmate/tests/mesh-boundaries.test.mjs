@@ -7,7 +7,7 @@ import path from 'node:path';
 import { DevMateService } from '../runtime/service.mjs';
 import { createMesh, sensitive } from '../runtime/mesh/bridge.mjs';
 import { LIMITS, MeshHub } from '../runtime/mesh/core.mjs';
-import { answer, cancelOf, connected, deaf, deferred, fixture, killed, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
+import { answer, cancelOf, connected, deaf, deferred, fixture, git, killed, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
 // The Mesh at the boundaries where one write has happened and the next has not: what it does there, said in turns sent
 // to the agent, notifications to the connector and places taken in the budget.
@@ -306,6 +306,13 @@ test('an instance that used the Mesh carries a format that older entries refuse;
   await assert.rejects(plain.call('mesh.target.add', { projectId: 'proj-missing', model: 'gpt-test' }, local), { code: 'not_found' });
   const unmarked = () => [plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))];
   assert.deepEqual(unmarked(), [1, false], 'a target in a project that is not there');
+  // A project that can be shared, and a model name that Codex would refuse.
+  const root = path.join(temp, 'shared'); fs.mkdirSync(root);
+  git(root, 'init', '-q'); git(root, 'config', 'user.email', 'mesh@test.invalid'); git(root, 'config', 'user.name', 'Mesh test');
+  fs.writeFileSync(path.join(root, 'README.md'), '# Shared\n'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'start');
+  const shared = await plain.call('project.create', { root, name: 'shared' }, local);
+  await assert.rejects(plain.call('mesh.target.add', { projectId: shared.id, model: 'not a model; rm -rf' }, local), { code: 'invalid_input' });
+  assert.deepEqual(unmarked(), [1, false], 'a model name that Codex would refuse');
   for (const [name, args] of [['mesh.approve', { taskId: 'mtask-x' }], ['mesh.reject', { taskId: 'mtask-x' }], ['mesh.pause', {}], ['mesh.resume', {}],
     ['mesh.connector.revoke', { connectorId: 'mconn-x' }], ['mesh.resolve', { taskId: 'mtask-x', outcome: 'retry' }], ['mesh.stopped', { taskId: 'mtask-x' }]])
     await assert.rejects(plain.call(name, args, local), { code: 'mesh_not_set_up' }, name);
