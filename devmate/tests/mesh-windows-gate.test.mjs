@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { answer, fixture, local } from './mesh-fixture.mjs';
+import { answer, deferred, fixture, local, until } from './mesh-fixture.mjs';
 import { probeAccount, sweepProbeFolders } from '../runtime/mesh/bridge.mjs';
 import { createMeshListener } from '../runtime/mesh/http.mjs';
 import { configuredProxy, onThisComputer, proxyAutoDetect } from '../runtime/mesh/proxy-check.mjs';
@@ -251,6 +251,26 @@ test('within the five minutes a check of the environment is kept, a proxy switch
   assert.deepEqual([second, third].map(task => [box.hub.task(task.id).reason, attempts.filter(item => item.taskId === task.id).map(item => item.environment)]),
     [['target_unavailable', ['system_proxy']], ['target_unavailable', ['instance_unprotected']]]);
   assert.equal(runs.length, 1, 'no probe was run for it');
+});
+test('a check of the environment made before a task had to wait (a pause, the budget) is not taken for its grant once the wait is over', async t => {
+  const state = { proxy: null, held: null, asked: 0 };
+  const { box, runs, send, question, settled } = await gateOf(t, {}, { proxyCheck: async () => { state.asked++; if (state.held) await state.held.promise; return state.proxy; } });
+  const first = send(); await answer(box.service, (await question(first.id)).id, 'allow_once');
+  await settled(first.id, 'completed');
+  // The check for the second task is under way when the Mesh is paused: it ends, and the task waits.
+  state.held = deferred();
+  const second = send(), before = state.asked;
+  await answer(box.service, (await question(second.id)).id, 'allow_once');
+  await until(() => state.asked > before, 'the check before the grant');
+  await box.service.call('mesh.pause', {}, local);
+  state.held.resolve(); state.held = null;
+  await until(() => box.mesh.bridge.checking === null, 'the check to end');
+  // Meanwhile a proxy on this computer is switched on; then the Mesh goes on.
+  state.proxy = { kind: 'wininet', detail: 'on this computer' };
+  await box.service.call('mesh.resume', {}, local);
+  await settled(second.id, 'failed');
+  assert.deepEqual([box.hub.task(second.id).reason, box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), runs.length],
+    ['target_unavailable', ['system_proxy'], 1]);
 });
 test('what the probe left is taken only from a folder that is the owner\'s alone, and only as the sandbox account\'s own files', async t => {
   // Files written by another account than the one the probe says it ran as (the owner's, a stranger's), or owners

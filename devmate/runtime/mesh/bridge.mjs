@@ -278,7 +278,9 @@ export class MeshBridge {
       // Whether the Hub would grant it now is asked first (paused, the budget used up, delegation off, canceled): only an
       // attempt that would be granted waits for the environment to be checked again.
       const delegation = this.service.delegation, refusal = this.hub.grantable(attempt.id, { delegation });
-      if (refusal) return this.refused(attempt, refusal);
+      // (A check made for a grant that is not given now is not taken for one given later, after a wait: the environment
+      // is looked at again then.)
+      if (refusal) { if (this.checkedEnvironment) this.checkedEnvironment.confirmed = false; return this.refused(attempt, refusal); }
       // Before a start grant the environment is checked again, as the gate checked it (environment()): for each grant the
       // Codex that would run is looked at (its command, its version, the settings of its sandbox), and where any of them
       // is another than the last check was made for, or that check is older than five minutes, it is made again (one at a
