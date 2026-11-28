@@ -7,7 +7,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
-import { Store, STATE_MINOR } from '../runtime/store.mjs';
+import { Store, STATE_MINOR, BASE_STATE_MINOR } from '../runtime/store.mjs';
 import { createSecretStore } from '../runtime/secrets.mjs';
 import { createJobRunner } from '../runtime/jobs.mjs';
 import { createProcessManager } from '../runtime/processes.mjs';
@@ -33,20 +33,31 @@ async function until(check, label, ms = 10000) {
 test('stored state says which DevMate wrote it, and a DevMate that would misread it leaves it alone and says why', t => {
   const directory = scratch(t, 'format');
   const first = new Store(directory);
-  assert.deepEqual(first.setting('state.format'), { minor: STATE_MINOR, writtenBy: VERSION });
+  // (An instance that never used the DevMate Mesh carries the base number; one that did, the highest this release reads.)
+  assert.deepEqual(first.setting('state.format'), { minor: BASE_STATE_MINOR, writtenBy: VERSION });
   // State of the release before the owner was asked about a client's tasks (it wrote 0) is opened and from then on
   // carries this release's number, which that release refuses: an entry that was not updated cannot start a runtime
   // that would run those tasks unasked. The number is therefore not to go back below 1.
-  assert.ok(STATE_MINOR >= 1);
+  assert.ok(BASE_STATE_MINOR >= 1 && STATE_MINOR >= BASE_STATE_MINOR);
   const kept = first.create('project', { name: 'kept', root: directory });
   first.setting('delegation.mode', 'allow');
   first.setting('state.format', { minor: 0, writtenBy: '4.0.5' });
   first.close();
   const opened = new Store(directory);
-  assert.deepEqual(opened.setting('state.format'), { minor: STATE_MINOR, writtenBy: VERSION });
-  assert.deepEqual([opened.get('project', kept.id).name, opened.setting('delegation.mode')], ['kept', 'allow'], 'what was stored is all there');
-  opened.setting('state.format', { minor: STATE_MINOR + 1, writtenBy: '4.99.0' });
+  assert.deepEqual(opened.setting('state.format'), { minor: BASE_STATE_MINOR, writtenBy: VERSION });
+  // Used with the Mesh, it carries the higher number from then on, and is not written back below it.
+  opened.markMesh();
   opened.close();
+  const meshed = new Store(directory);
+  assert.deepEqual(meshed.setting('state.format'), { minor: STATE_MINOR, writtenBy: VERSION });
+  meshed.close();
+  const again = new Store(directory);
+  assert.equal(again.setting('state.format').minor, STATE_MINOR);
+  again.close();
+  const reopened = new Store(directory);
+  assert.deepEqual([reopened.get('project', kept.id).name, reopened.setting('delegation.mode')], ['kept', 'allow'], 'what was stored is all there');
+  reopened.setting('state.format', { minor: STATE_MINOR + 1, writtenBy: '4.99.0' });
+  reopened.close();
   assert.throws(() => new Store(directory), error => error.code === 'state_version' && /last used by DevMate 4\.99\.0/.test(error.message) && /Update this DevMate/.test(error.message));
   // Nothing was touched by the refusal, and the file is not held: the newer DevMate still finds its state.
   const raw = new DatabaseSync(path.join(directory, 'state.sqlite'));

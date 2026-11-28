@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DevMateService } from '../runtime/service.mjs';
+import { createMesh } from '../runtime/mesh/bridge.mjs';
 import { LIMITS } from '../runtime/mesh/core.mjs';
 import { answer, cancelOf, connected, deaf, deferred, fixture, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
@@ -246,4 +251,20 @@ test('a Mesh agent runs with the fixed limits, not with what providers.configure
   assert.equal(box.hub.task(task.id).state, 'working');
   instances.at(-1).turn.resolve({ status: 'completed', text: 'Done.' });
   await settled(task.id, 'completed');
+});
+
+test('an instance that used the Mesh carries a format that older entries refuse; one that did not stays as it was', async t => {
+  const { box } = await fixture(t);
+  assert.equal(box.service.store.setting('state.format').minor, 2, 'set up: devmate mesh … wrote to it');
+  await box.restart();
+  assert.equal(box.service.store.setting('state.format').minor, 2, 'and it stays so');
+  // Another instance where the Mesh was only asked about.
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-plain-'));
+  const plain = new DevMateService({ instanceRoot: path.join(temp, 'plain'), endpoint: '' });
+  t.after(async () => { await plain.close(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  await plain.ready;
+  plain.mesh = createMesh({ instanceRoot: path.join(temp, 'plain'), service: plain, listen: false });
+  await plain.mesh.start();
+  assert.equal((await plain.call('mesh.status', {}, local)).enabled, false);
+  assert.deepEqual([plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))], [1, false]);
 });

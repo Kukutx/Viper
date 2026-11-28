@@ -61,7 +61,12 @@ const STATE_MAJOR = 4;
 // setting delegation.mode). A release before that would neither ask nor ever run or end such a task: started by an
 // entry that was not updated, it would run a client's tasks unasked where the owner had chosen to be asked. It refuses
 // this state instead, with the release that wrote it, and still joins a runtime of that release that is running.
-export const STATE_MINOR = 1;
+// 2: the instance has used the DevMate Mesh. Its agents and deliveries are the Mesh's alone (mesh_owned), and its Hub
+// is opened by the runtime: a release before that would do neither, and would let any caller resume or give work to
+// an agent of a Mesh task. Only an instance that used the Mesh is raised to it (markMesh); every other one is written
+// as 1 (BASE_STATE_MINOR), and entries of a release before the Mesh go on starting on it.
+export const STATE_MINOR = 2;
+export const BASE_STATE_MINOR = 1;
 
 export class Store extends EventEmitter {
   constructor(instanceRoot) {
@@ -118,10 +123,16 @@ export class Store extends EventEmitter {
       'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL CHECK(json_valid(value)));',
       'PRAGMA user_version=' + STATE_MAJOR + ';'
     ].join('\n'));
-    if (!format || format.minor !== STATE_MINOR || format.writtenBy !== VERSION) {
+    // (Never written back below what it is: an instance that used the Mesh stays one.)
+    const minor = Math.max(format?.minor ?? BASE_STATE_MINOR, BASE_STATE_MINOR);
+    if (!format || format.minor !== minor || format.writtenBy !== VERSION) {
       this.db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-        .run('state.format', JSON.stringify({ minor: STATE_MINOR, writtenBy: VERSION }));
+        .run('state.format', JSON.stringify({ minor, writtenBy: VERSION }));
     }
+  }
+  // The instance uses the DevMate Mesh from now on: an entry of a release before it refuses to start a runtime here.
+  markMesh() {
+    if ((this.setting('state.format')?.minor ?? 0) < STATE_MINOR) this.setting('state.format', { minor: STATE_MINOR, writtenBy: VERSION });
   }
 
   recordNotificationFailure(error) {

@@ -396,6 +396,8 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     if (hub) return Promise.resolve(hub);
     if (stopping) return Promise.reject(new DomainError('runtime_stopping', 'Runtime is stopping.'));
     return opening ||= (async () => {
+      // Before the Mesh is there: an entry that knows nothing of it refuses this instance from now on.
+      service.store.markMesh();
       store = new MeshStore(file);
       const opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
       bridge = new MeshBridge({ hub: opened, service, clock, login, log });
