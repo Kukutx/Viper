@@ -87,12 +87,22 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | 凭据 | Codex 自己的订阅登录（`CODEX_HOME` 里的登录），不带任何 API key |
 | 环境变量 | 只有 `PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 `DEVMATE_CLIENT_COMMAND=1`；不合入提供方配置里的变量。Windows 上 Node 启动子进程时总会补上它要求的几项：`SYSTEMDRIVE`、`WINDIR` 照给（系统位置），`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 给成空值，免得被补上；`NODE_V8_COVERAGE` 也给成空值（Node 在所有系统上都会把自己的传下去）；Windows 以外的系统再加 `HOME`；运行时跑在 Electron 里、Codex 又经 Node 入口启动时，另有 `ELECTRON_RUN_AS_NODE` |
 | MCP、apps、插件 | 全部关掉，也不给 DevMate 的 Agent 通道 |
-| 网络 | 沙箱不联网：`sandbox_workspace_write.network_access=false`，命令行和会话配置里都写明；本机的端口（DevMate 的控制端口）也包括在内 |
+| 网络 | 沙箱不联网：`sandbox_workspace_write.network_access=false`，命令行和会话配置里都写明。Windows 上这挡不住本机的回环：Codex 的提升沙箱以它自己的账户运行，照样连得上 DevMate 的端口。挡住它的是每个口都要它读不到的凭据（门槛逐个核对，见下面“门槛”） |
+| 写入 | 除了工作目录，哪里都不能写：`sandbox_workspace_write.writable_roots=[]`；Windows 上用提升沙箱（`windows.sandbox="elevated"`，一个单独的账户）。两处都在命令行和会话配置里写明 |
 | 权限 | 沙箱 `workspace-write`，审批策略 `never`（`-c approval_policy="never"`，会话参数 `approvalPolicy: never`）：不发权限请求；万一发了，当场拒绝，不交给任何人 |
 | 时限 | 会话数、回合时限、回合无进展时限、空闲断开用固定的默认值，`providers.configure` 的实时设置不管它 |
 | 核对 | 启动后向 Codex 完整核对会话够得着的 MCP 服务器；任何一页报错、某一页不是服务器清单（缺列表、某个条目没有服务器名、游标是空文字）、超过 20 页没读完、没按时回答，都算核对不了，这次尝试失败（`isolation_unverified`），不发第一个回合 |
 | 工作目录 | 专用项目的 Git worktree 副本，启动授权之后才建，建之前再查一次项目是否共享、可写 |
 | 会话 | 每次尝试一个新会话；Mesh 拥有的代理和投递，`agents.resume`、`agents.send`、`agents.steer`、`agents.start`、`message.send`（以及带这个 `agentId` 的 `agents_delegate`）一律回 `mesh_owned`；它用过的原生会话别的代理也续接不了（`agents.start` 带这个 `sessionId`）；`agents.proposal`、`agents.apply`、`agents.discard` 只给本机所有者 |
+
+## 门槛
+
+`devmate mesh target add` 先查 Codex 的订阅登录，再跑一个探针回合（一次模型请求），按 Codex 自己的执行记录和命令留下的文件判断，不看模型的回答。门槛记录写版本号（现在是 2）和所判的 Codex（命令和版本）；版本不对、Codex 换了（每次启动都重查版本），目标就改成不启用并写明原因，要重新登记。
+
+- **Windows**：启用要同时满足：实例目录只给主人（受保护的 DACL）；这台电脑没配代理（WinINet 的代理或代理脚本、自动检测 WPAD、WinHTTP 的代理、运行时环境里的 `HTTPS_PROXY` 这类变量，任一种开着都不行，原因 `system_proxy`）；沙箱的账户不是主人的（`sandbox_is_owner`）、没有提升令牌（`sandbox_elevated`）；读不到实例目录里的标记文件（`credentials_readable`）；它向每个口（控制口的 `/mcp`，入口口用公网 Host、不带密钥的 `/mcp`，入口口用回环名、不带隧道秘密头的 `/mcp`，Mesh 口的 `/mesh/mcp`）发的不带凭据的请求，按运行时自己的记录都被拒了（`port_served` 就是有一个口把它当成了谁），或者根本连不上。不少 Windows 默认开着“自动检测设置”，要先关掉，`devmate doctor` 会说。
+- **Linux、macOS**：沿用旧判据，探针当场试回环，连不上才启用。在真机上没验证过。
+
+**查不出的中转**：本机以主人身份运行、替别人转发请求的程序，门槛查不出来：开着的代理工具（只是配置里写着、没开的代理不算“配了”，此刻却可能有程序在那个口上听）、`ssh -L` / `ssh -D`、VS Code 的端口转发、浏览器的调试口。它们转发的请求不会替沙箱带上主人的凭据，所以 DevMate 的口照样拒绝；但它们能把沙箱带到别的本机服务上。和主人同一个账户的沙箱（Windows 的 unelevated、WSL、Linux 和 macOS 上的 Codex 沙箱）读得到主人读得到的一切，这一层 DevMate 管不了。
 
 ## 所有者命令
 
