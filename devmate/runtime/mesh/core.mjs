@@ -63,12 +63,16 @@ export const reasonCode = value => typeof value === 'string' && /^[a-z][a-z0-9_]
 
 // Why an attempt may not be given its start grant now, or null where it may. wait: the reason passes by itself
 // (a pause, a full budget); otherwise the attempt cannot start at all.
-export function grantRefusal({ task, attempt, now, paused, delegation, inUse, startsToday, budget }) {
+// target: the target as it is now. The owner approved the target as it was when they were asked (its version): one
+// registered anew since is asked about again (target_changed), one that is no longer enabled ends the attempt.
+export function grantRefusal({ task, attempt, target, now, paused, delegation, inUse, startsToday, budget }) {
   if (!task || !attempt || task.currentAttempt !== attempt.id) return { code: 'not_current', wait: false };
   if (task.cancelAt) return { code: task.cancelReason === 'deadline' ? 'deadline' : 'canceled', wait: false };
   if (task.state !== 'awaiting-approval' || attempt.phase !== 'approved') return { code: 'not_approved', wait: false };
   if (task.deadline <= now) return { code: 'deadline', wait: false };
   if (delegation === 'off') return { code: 'delegation_off', wait: false };
+  if (!target?.enabled) return { code: 'target_unavailable', wait: false };
+  if (target.version !== attempt.targetVersion) return { code: 'target_changed', wait: false };
   if (paused) return { code: 'paused', wait: true };
   if (inUse >= budget.concurrency) return { code: 'budget_concurrency', wait: true };
   if (startsToday >= budget.dailyStarts) return { code: 'budget_daily', wait: true };
@@ -249,8 +253,10 @@ export class MeshHub {
   claim(taskId) {
     return this.change('bridge', 'claim', taskId, at => {
       const task = this.store.task(taskId);
-      if (task?.state !== 'submitted' || task.cancelAt || this.paused(task.target)) throw fault('not_claimable', 'This task is not waiting to be taken up.');
-      const attempt = { id: newId('mattempt'), taskId, claimedAt: at };
+      const target = task ? this.store.target(task.target) : null;
+      if (task?.state !== 'submitted' || task.cancelAt || this.paused(task.target) || !target?.enabled) throw fault('not_claimable', 'This task is not waiting to be taken up.');
+      // What the owner is asked about is the target as it is now: this version of it.
+      const attempt = { id: newId('mattempt'), taskId, targetVersion: target.version, claimedAt: at };
       this.store.insertAttempt(attempt);
       this.store.updateTask(taskId, { state: 'awaiting-approval', currentAttempt: attempt.id, updatedAt: at });
       return this.store.attempt(attempt.id);
@@ -281,7 +287,7 @@ export class MeshHub {
     const at = this.clock();
     return this.store.transaction(() => {
       const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
-      const refusal = grantRefusal({ task, attempt, now: at, paused: task ? this.paused(task.target) : false, delegation,
+      const refusal = grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
         inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
       if (refusal) {
         if (!refusal.wait) this.store.audit({ at, actor: 'bridge', operation: 'grant', object: attemptId, ok: false, code: refusal.code });

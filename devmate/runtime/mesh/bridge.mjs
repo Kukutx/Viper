@@ -96,7 +96,9 @@ export class MeshBridge {
       if (grant.granted) return this.launch(grant.attempt);
       if (grant.wait) return;
       if (grant.code === 'delegation_off') return this.hub.finish(attempt.id, { outcome: 'rejected', reason: 'delegation_off' });
-      if (['canceled', 'deadline'].includes(grant.code)) this.hub.finish(attempt.id, { outcome: 'revoked', reason: grant.code });
+      if (grant.code === 'target_unavailable') return this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' });
+      // (Approved for the target as it was: taken back, and asked about anew with the target as it is.)
+      if (['canceled', 'deadline', 'target_changed'].includes(grant.code)) this.hub.finish(attempt.id, { outcome: 'revoked', reason: grant.code });
       return;
     }
     if (this.launching.has(attempt.id)) return;

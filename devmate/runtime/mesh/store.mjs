@@ -11,13 +11,14 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS connectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, allowed_targets TEXT NOT NULL CHECK(json_valid(allowed_targets)),',
   '  created_at INTEGER NOT NULL, revoked_at INTEGER, last_seq INTEGER NOT NULL DEFAULT 0);',
   'CREATE TABLE IF NOT EXISTS targets (id TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, project_id TEXT NOT NULL, isolation TEXT NOT NULL,',
-  '  description TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 0, gate TEXT CHECK(gate IS NULL OR json_valid(gate)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
+  '  description TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 0, gate TEXT CHECK(gate IS NULL OR json_valid(gate)), version INTEGER NOT NULL DEFAULT 1,',
+  '  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
   'CREATE TABLE IF NOT EXISTS tasks (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, requester TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL,',
   '  instruction TEXT NOT NULL, state TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, cancel_at INTEGER, cancel_reason TEXT,',
   '  reason TEXT, result TEXT CHECK(result IS NULL OR json_valid(result)), note TEXT, current_attempt TEXT);',
   'CREATE INDEX IF NOT EXISTS tasks_by_state ON tasks(state, seq);',
   'CREATE INDEX IF NOT EXISTS tasks_by_requester ON tasks(requester, seq);',
-  'CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), phase TEXT NOT NULL, decision TEXT, decided_by TEXT,',
+  'CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), target_version INTEGER NOT NULL, phase TEXT NOT NULL, decision TEXT, decided_by TEXT,',
   '  claimed_at INTEGER NOT NULL, decided_at INTEGER, granted_at INTEGER, grant_day TEXT, mapped_at INTEGER, started_at INTEGER, ended_at INTEGER, outcome TEXT, reason TEXT,',
   '  stop_confirmed INTEGER NOT NULL DEFAULT 0, slot_held INTEGER NOT NULL DEFAULT 0, slot_released INTEGER NOT NULL DEFAULT 0);',
   'CREATE INDEX IF NOT EXISTS attempts_by_task ON attempts(task_id);',
@@ -33,11 +34,11 @@ const SCHEMA = [
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
   createdAt: 'created_at', updatedAt: 'updated_at', cancelAt: 'cancel_at', cancelReason: 'cancel_reason', reason: 'reason', result: 'result', note: 'note', currentAttempt: 'current_attempt' };
-const ATTEMPT = { id: 'id', taskId: 'task_id', phase: 'phase', decision: 'decision', decidedBy: 'decided_by', claimedAt: 'claimed_at', decidedAt: 'decided_at', grantedAt: 'granted_at',
+const ATTEMPT = { id: 'id', taskId: 'task_id', targetVersion: 'target_version', phase: 'phase', decision: 'decision', decidedBy: 'decided_by', claimedAt: 'claimed_at', decidedAt: 'decided_at', grantedAt: 'granted_at',
   grantDay: 'grant_day', mappedAt: 'mapped_at', startedAt: 'started_at', endedAt: 'ended_at', outcome: 'outcome', reason: 'reason',
   stopConfirmed: 'stop_confirmed', slotHeld: 'slot_held', slotReleased: 'slot_released' };
 const TARGET = { id: 'id', provider: 'provider', model: 'model', projectId: 'project_id', isolation: 'isolation', description: 'description', paused: 'paused',
-  enabled: 'enabled', gate: 'gate', createdAt: 'created_at', updatedAt: 'updated_at' };
+  enabled: 'enabled', gate: 'gate', version: 'version', createdAt: 'created_at', updatedAt: 'updated_at' };
 const CONNECTOR = { id: 'id', name: 'name', tokenHash: 'token_hash', allowedTargets: 'allowed_targets', createdAt: 'created_at', revokedAt: 'revoked_at', lastSeq: 'last_seq' };
 const JSON_COLUMNS = new Set(['result', 'gate', 'allowed_targets']);
 const FLAGS = new Set(['stop_confirmed', 'slot_held', 'slot_released', 'paused', 'enabled']);
@@ -125,10 +126,11 @@ export class MeshStore {
   }
 
   // Targets.
+  // Registered anew, a target is another version of itself: what was approved for the one before is not for it.
   upsertTarget(target) {
     this.db.prepare('INSERT INTO targets(id,provider,model,project_id,isolation,description,paused,enabled,gate,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) ' +
       'ON CONFLICT(id) DO UPDATE SET provider=excluded.provider, model=excluded.model, project_id=excluded.project_id, isolation=excluded.isolation, description=excluded.description, ' +
-      'enabled=excluded.enabled, gate=excluded.gate, updated_at=excluded.updated_at')
+      'enabled=excluded.enabled, gate=excluded.gate, updated_at=excluded.updated_at, version=version+1')
       .run(target.id, target.provider, target.model, target.projectId, target.isolation, target.description, 0, target.enabled ? 1 : 0, JSON.stringify(target.gate), target.createdAt, target.updatedAt);
   }
   target(id) { return shaped(TARGET, this.db.prepare('SELECT * FROM targets WHERE id=?').get(id)); }
@@ -160,8 +162,8 @@ export class MeshStore {
   }
 
   // Attempts.
-  insertAttempt({ id, taskId, claimedAt }) {
-    this.db.prepare("INSERT INTO attempts(id,task_id,phase,claimed_at) VALUES(?,?,'claimed',?)").run(id, taskId, claimedAt);
+  insertAttempt({ id, taskId, targetVersion, claimedAt }) {
+    this.db.prepare("INSERT INTO attempts(id,task_id,target_version,phase,claimed_at) VALUES(?,?,?,'claimed',?)").run(id, taskId, targetVersion, claimedAt);
   }
   attempt(id) { return shaped(ATTEMPT, this.db.prepare('SELECT * FROM attempts WHERE id=?').get(id)); }
   updateAttempt(id, patch) { const { sets, values } = assignments(ATTEMPT, patch); this.db.prepare('UPDATE attempts SET ' + sets + ' WHERE id=?').run(...values, id); }
