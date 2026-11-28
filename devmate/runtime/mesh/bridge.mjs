@@ -247,16 +247,24 @@ export class MeshBridge {
     if (!(now - this.prunedAt < 6 * 3600000)) { this.prunedAt = now; this.hub.prune(); }
     this.writeExits();
     for (const task of this.hub.overdue()) this.hub.expire(task.id);
-    // (A question whose showing here could not be written is tried again at the next look.)
+    this.settleQuestions();
+    for (const attempt of this.hub.liveAttempts()) this.step(attempt, now);
+    // What a step ended (a target that cannot run it any more) takes its question with it in the same look.
+    this.settleQuestions();
+    for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
+    if (this.intake && this.opened) for (const task of this.hub.claimable()) this.take(task);
+  }
+
+  // The questions this runtime asked of attempts that are past them: settled here as the Hub decided (or withdrawn,
+  // where the attempt ended without a decision). (One whose showing here could not be written is tried again at the
+  // next look.)
+  settleQuestions() {
     for (const [attemptId, approvalId] of [...this.questions]) {
       const attempt = this.hub.attempt(attemptId);
       if (attempt?.phase === 'claimed') continue;
       try { if (this.service.agents.meshSettle(approvalId, attempt?.decision === 'approved' ? 'allow_once' : attempt?.decision === 'rejected' ? 'deny' : null)) this.questions.delete(attemptId); }
       catch (error) { this.log('Mesh: the question of ' + attemptId + ' is not written as settled yet: ' + error.message); }
     }
-    for (const attempt of this.hub.liveAttempts()) this.step(attempt, now);
-    for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
-    if (this.intake && this.opened) for (const task of this.hub.claimable()) this.take(task);
   }
 
   step(attempt, now) {

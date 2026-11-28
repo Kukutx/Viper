@@ -189,9 +189,14 @@ test('a decision the workbench sends with a stale revision is refused before it 
 test('a project made read only or taken out of sharing ends the tasks that wait for it as target_unavailable', async t => {
   const { box, send, question, settled, turns, notified, project } = await fixture(t);
   const first = send(); await question(first.id);
+  // The look of the bridge that ends the task takes its question with it: no look leaves a question of an ended task.
+  const bridge = box.mesh.bridge, look = bridge.tick.bind(bridge), left = [];
+  bridge.tick = () => { look(); if (box.hub.task(first.id).state === 'failed') left.push(pending(box, first.id).length); };
+  t.after(() => { bridge.tick = look; });
   await box.service.call('project.update', { id: project.id, access: 'read' }, local);
   await settled(first.id, 'failed');
-  assert.deepEqual([box.hub.task(first.id).reason, pending(box, first.id), notified(first.id)], ['target_unavailable', [], ['failed']]);
+  assert.deepEqual([box.hub.task(first.id).reason, pending(box, first.id), notified(first.id), left[0]], ['target_unavailable', [], ['failed'], 0]);
+  bridge.tick = look;
   await box.service.call('project.update', { id: project.id, access: 'write' }, local);
   // Approved, not granted yet (paused), and the project removed: its question went with it.
   const second = send(), asked = await question(second.id);
