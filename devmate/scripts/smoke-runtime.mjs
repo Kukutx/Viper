@@ -53,8 +53,15 @@ export async function smokeRuntime({candidate,manifestPath,pluginManifestPath,re
     assert.equal(JSON.parse(fs.readFileSync(path.join(instance,'runtime.json'),'utf8')).generation,record.generation);
     const health=await(await fetch(base+'/health',{signal:AbortSignal.timeout(5000)})).json();
     assert.equal(health.status,'ready');assert.equal(health.generation,record.generation);assert.equal(health.pid,child.pid);
+    // Every caller proves who it is, on this computer too: a request without a credential is refused, and the packaged
+    // command line gives a client one of its own, as the owner does with devmate client add (--http: the address and the header).
+    const anonymousCall=await fetch(base+'/mcp',{method:'POST',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':protocol},
+      body:JSON.stringify({jsonrpc:'2.0',id:0,method:'tools/list',params:{}})});
+    assert.equal(anonymousCall.status,401);await anonymousCall.text();
+    const access=cli('client add candidate-smoke-http --http');assert.match(access.headers.Authorization,/^Bearer dmk_/);
     async function rpc(method,params={}){
       const response=await fetch(base+'/mcp',{method:'POST',signal:AbortSignal.timeout(15000),headers:{
+        Authorization:access.headers.Authorization,
         'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':protocol,'MCP-Method':method,
         ...((params.name||params.uri)?{'MCP-Name':params.name||params.uri}:{})
       },body:JSON.stringify({jsonrpc:'2.0',id:++sequence,method,params:{...params,_meta:{
@@ -109,9 +116,11 @@ export async function smokeRuntime({candidate,manifestPath,pluginManifestPath,re
     assert.equal(entered.status,200);assert.equal(entered.headers.get('set-cookie'),null);
     const viewed=await fetch(base+'/api/snapshot',{headers:{authorization:'Bearer '+(await entered.json()).result.session},signal:AbortSignal.timeout(5000)});assert.equal(viewed.status,200);await viewed.text();
     assert.equal(cli('mcp-url',undefined,true).trim(),base+'/mcp');
-    // The packaged stdio entry: a client that starts its server as a program reaches the same runtime and the same tools.
+    // The packaged stdio entry: a client that starts its server as a program, with the credential it was given, reaches the
+    // same runtime and the same tools.
+    const piped=cli('client add candidate-smoke-stdio');assert.match(piped.credential,/^[a-z0-9]{12}$/);
     const stdio=new Client({name:'devmate-candidate-smoke-stdio',version:'4'});
-    await stdio.connect(new StdioClientTransport({command:process.execPath,args:[path.join(candidate,'runtime','cli.mjs'),'mcp','--instance',instance],stderr:'ignore'}));
+    await stdio.connect(new StdioClientTransport({command:process.execPath,args:[path.join(candidate,'runtime','cli.mjs'),'mcp','--instance',instance,'--client',piped.credential],stderr:'ignore'}));
     try{
       assert.equal((await stdio.listTools()).tools.length,tools.length);
       const viaStdio=await stdio.callTool({name:'workspace_read',arguments:{projectId:project.id,path:'roundtrip.txt'}});
@@ -123,7 +132,7 @@ export async function smokeRuntime({candidate,manifestPath,pluginManifestPath,re
     assert.equal(exit.code,0,diagnostic);assert.equal(fs.existsSync(path.join(instance,'runtime.json')),false);assert.equal(fs.existsSync(path.join(instance,'owner-token')),false);
     assert.deepEqual(cli('status'),{state:'stopped',instanceRoot:instance,running:false});
     assert.equal(await(await fetch(unrelatedUrl)).text(),'unrelated');clean=true;
-    result={ok:true,candidate,version:health.version,protocol,tools:tools.length,checks:['native-child-port-0','MCP-discover','global-workbench-resource','MCP-file-roundtrip','CLI-file-write-read','CLI-owned-job','single-instance','workbench-sign-in-link','stdio-entry','identity-checked-stop','unrelated-listener-preserved']};
+    result={ok:true,candidate,version:health.version,protocol,tools:tools.length,checks:['native-child-port-0','credential-required','MCP-discover','global-workbench-resource','MCP-file-roundtrip','CLI-file-write-read','CLI-owned-job','single-instance','workbench-sign-in-link','stdio-entry','identity-checked-stop','unrelated-listener-preserved']};
   }finally{
     if(child.exitCode===null&&child.signalCode===null){
       try{if(record)cli('stop');}catch{}

@@ -151,13 +151,17 @@ test('devmate client list names each credential and where it is registered; devm
   assert.equal((await run(['add', 'codex'])).code, 0);
   const cursor = await run(['add', 'cursor']);
   assert.equal(cursor.code, 0, cursor.err); assert.doesNotMatch(cursor.out, /dmk_/, 'nothing secret is printed without --http');
+  // With --http the address and the header are what the owner enters in the client: the header is printed whole.
+  const byHttp = await run(['add', 'zed', '--http']);
+  assert.equal(byHttp.code, 0, byHttp.err);
+  assert.match(JSON.parse(byHttp.out).headers.Authorization, /^Bearer dmk_[A-Za-z0-9_-]{43}$/);
   const listed = JSON.parse((await run(['list'])).out).clients;
-  assert.deepEqual(listed.map(item => [item.name, item.registeredIn]), [['codex', 'codex'], ['cursor', undefined]]);
+  assert.deepEqual(listed.map(item => [item.name, item.registeredIn]), [['codex', 'codex'], ['cursor', undefined], ['zed', undefined]]);
   assert.ok(listed.every(item => /^[a-z0-9]{12}$/.test(item.id) && item.issuedAt && !('hash' in item) && !('secret' in item)));
   const revoked = await run(['revoke', listed[1].id]);
   assert.deepEqual(JSON.parse(revoked.out).revoked, [{ id: listed[1].id, name: 'cursor' }]);
   assert.deepEqual(JSON.parse((await run(['revoke', 'nobody'])).out).revoked, []);
-  assert.deepEqual(JSON.parse((await run(['list'])).out).clients.map(item => item.name), ['codex']);
+  assert.deepEqual(JSON.parse((await run(['list'])).out).clients.map(item => item.name), ['codex', 'zed']);
 });
 
 test('devmate mcp is started with a client\'s credential: without one, or with one that was revoked, it says how to add the client', async t => {

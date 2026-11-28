@@ -547,9 +547,12 @@ export async function main(argv = process.argv.slice(2), {
         // A client whose settings DevMate does not write, or any client with --http (its settings are then left as they
         // are): what to put into them, and nothing secret but with --http.
         const issued = registration.issue(which, { http: options.http === true, origin: (() => { try { return client.origin(); } catch { return 'http://127.0.0.1:8788'; } })() });
-        print({ ...issued, next: options.http === true
+        const shown = { ...issued, next: options.http === true
           ? ['Enter this address and this header in the client. The credential is then kept in that client\'s settings, where other accounts of this computer may be able to read it: where the client can start a command instead, use that (devmate client add ' + which + ' without --http). Revoke it with: devmate client revoke ' + which]
-          : ['In the client, add an MCP server that starts this command with these arguments (stdio). Nothing in it is secret: the credential stays in DevMate\'s instance directory. Revoke it with: devmate client revoke ' + which] });
+          : ['In the client, add an MCP server that starts this command with these arguments (stdio). Nothing in it is secret: the credential stays in DevMate\'s instance directory. Revoke it with: devmate client revoke ' + which] };
+        // With --http the header is what the owner enters in the client: printed whole, where print would take it out as
+        // it takes out every Authorization it prints.
+        if (options.http === true) stdout.write(JSON.stringify(shown, null, 2) + '\n'); else print(shown);
         return 0;
       }
       const done = action === 'add' ? registration.add(which) : registration.remove(which);
