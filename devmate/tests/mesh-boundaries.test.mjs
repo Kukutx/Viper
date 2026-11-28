@@ -161,6 +161,22 @@ test('a decision the workbench sends with a stale revision is refused before it 
   await settled(task.id, 'completed');
 });
 
+test('a project made read only or taken out of sharing ends the tasks that wait for it as target_unavailable', async t => {
+  const { box, send, question, settled, turns, notified, project } = await fixture(t);
+  const first = send(); await question(first.id);
+  await box.service.call('project.update', { id: project.id, access: 'read' }, local);
+  await settled(first.id, 'failed');
+  assert.deepEqual([box.hub.task(first.id).reason, pending(box, first.id), notified(first.id)], ['target_unavailable', [], ['failed']]);
+  await box.service.call('project.update', { id: project.id, access: 'write' }, local);
+  // Approved, not granted yet (paused), and the project removed: its question went with it.
+  const second = send(), asked = await question(second.id);
+  await box.service.call('mesh.pause', {}, local);
+  await answer(box.service, asked.id, 'allow_once');
+  await box.service.call('project.remove', { id: project.id }, local);
+  await settled(second.id, 'failed');
+  assert.deepEqual([box.hub.task(second.id).reason, turns(), notified(second.id), box.hub.store.slotsInUse()], ['target_unavailable', [], ['failed'], 0]);
+});
+
 test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
   const { box, factory, send, question, settled } = await fixture(t);
   const run = async text => {

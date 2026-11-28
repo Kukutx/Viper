@@ -52,6 +52,8 @@ export class MeshBridge {
     this.closed = false;
     // What an agent of an attempt did is followed by its exact delivery, as it is written.
     this.onStoreEvent = event => {
+      // (A project taken out of sharing or made read only ends what waits for it: looked at now.)
+      if (['project.updated', 'project.removed'].includes(event.type)) return this.kick();
       if (event.type !== 'delivery.updated' || !event.entity?.meshAttemptId || !SETTLED.has(event.entity.status)) return;
       try { this.settled(event.entity.meshAttemptId); } catch (error) { this.log('Mesh: ' + (error.stack || error)); }
     };
@@ -106,7 +108,11 @@ export class MeshBridge {
   }
 
   step(attempt, now) {
-    if (attempt.phase === 'claimed' || this.finishing.has(attempt.id)) return;
+    if (this.finishing.has(attempt.id)) return;
+    // Waiting for the owner or for its grant, for a target that cannot run it any more (its project was taken out of
+    // sharing or made read only, the target is not enabled): it ends, and its question with it.
+    if (['claimed', 'approved'].includes(attempt.phase) && !this.usable(attempt)) return this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' });
+    if (attempt.phase === 'claimed') return;
     if (attempt.phase === 'approved') {
       if (!this.intake || this.launching.has(attempt.id)) return;
       const grant = this.hub.grant(attempt.id, { delegation: this.service.delegation });
@@ -124,6 +130,11 @@ export class MeshBridge {
     if (!delivery) return this.without(attempt, record);
     if (SETTLED.has(delivery.status)) return this.conclude(attempt, record, delivery);
     if (this.hub.task(attempt.taskId).cancelAt) this.halt(attempt, record, delivery, now);
+  }
+
+  usable(attempt) {
+    const target = this.hub.target(this.hub.task(attempt.taskId)?.target), project = target ? this.find('project', target.projectId) : null;
+    return !!target?.enabled && project?.access === 'write';
   }
 
   // What this computer has of an attempt: its record, and the agent and the delivery that carry the attempt, found by
