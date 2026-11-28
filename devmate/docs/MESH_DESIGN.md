@@ -520,3 +520,198 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 3. `icacls /save` 文件的格式，以及按 SID `/remove` 的写法。
 4. Codex deny_read 的正确写法（实测 9）。
 5. 测试套件加上对端账户检查以后慢多少。
+
+### 19.9 定下的做法：每个调用方都用凭据证明自己（乙，2026-11-28 定）
+
+**谁定的**：协调者 2026-11-28 定了乙，负责人同日说“都按照你的推荐来”，又补了方向：10-11 定的规矩是旧写法，不能挡住更好的迭代；DevMate 是给一个人用的，但别人也会各自装来给自己用，要想清楚别人怎么用。
+
+**不变的**：每份安装只有一个主人。不做多人共用一个运行时的团队账号（负责人 10-11 的原话是“就算是团队也是各自用各自的”）。
+
+**改掉的**：“连得上端口就是主人”。任何人的电脑上，以下这些都连得上回环：别的系统账户、代理工具的沙箱用户、本机代理、WSL、容器、共用的 Linux 机器。所以对每份安装都一样：任何调用方，不论本机还是公网，都要用凭据证明自己，不因为在同一台电脑上就被信任。成熟产品也这样做，例如 Jupyter 在 localhost 上同样要令牌。
+
+不做对端账户检查（甲）：本机中转都以主人身份运行，查出来的就是主人。第七轮实测：这台电脑配着 `127.0.0.1:10810` 的系统代理，当时关着；对端检查的原型从沙箱查出的是沙箱账户，但查不穿中转。乙不怕中转，因为中转不会替请求带上主人的凭据。
+
+#### 一、本机凭据
+
+主人密钥（`owner-token`）每次启动都换，只放在只有主人读得到的实例目录里（见四）。CLI 和 DevMate 自己的宿主（VS Code、Obsidian 扩展里 DevMate 的代码，以及 Chrome 原生消息宿主）用它，走 `/api/*`、`/events`，并铸工作台登录链接。这些都和现在一样：
+
+- 工作台会话照旧只能由主人密钥铸出。
+- 一次性登录链接不变。
+
+**客户端凭据**：每个 MCP 客户端一个，有名字，能单独吊销，只在 `/mcp` 上有效，身份是连进来的客户端（MCP 那一面）。
+
+这和现在本机 MCP 客户端拿到的身份完全一样：
+- 只在本机才能做的操作，它做不了：答复代理的审批、改访问档、管 Mesh、发登录码，都不经过 MCP。
+- 它也到不了 `/api/*`。
+- 所以不用给调用方分角色（`AGENTS.md` 第 43 行不许）。
+
+Chrome 原生宿主要做的 `chrome.attach`、`chrome.next` 和铸登录链接，正是只在本机才能做的操作，所以它和别的宿主一样用主人密钥，不另发凭据。这一点和协调者 11-28 原话里的“Chrome 原生宿主用自己的凭据”不同，理由就是这一条。
+
+- `devmate client add <客户端>`：
+  - 发一个凭据（`dmk_` 加 43 个字符；`dmc_` 已被 OAuth 授权码占用，`dmk_` 和 `dmm_` 加进脱敏规则）。
+  - 客户端配置里只写启动器和凭据 id：`node <实例>\clients\devmate-mcp.mjs --client <id>`。启动器把 `--client` 传给桥。
+  - 秘密留在实例目录的 `clients\keys\<id>`；`clients\credentials.json` 只存哈希。
+  - 不把秘密写进客户端配置：`~/.claude.json`、`~/.codex/config.toml` 这些文件放在用户目录里，沙箱用户读得到。
+  - 认识的三个客户端照旧（claude-code、codex、claude-desktop）。别的名字也能发，会打印出要填的 stdio 命令（命令里没有秘密）。
+  - `--http` 给只支持 HTTP 的客户端：打印地址和这个客户端的凭据，并说明它会存进那个客户端的配置，别的账户可能读得到，泄露了就吊销。
+- `devmate client list`：列出名字、id、发出的时间和注册状态；运行时在跑时，还有最近一次使用的时间（运行时只记在内存里，不写文件）。
+- `devmate client revoke <名字|id>`：立刻作废。运行时按 `credentials.json` 的修改时间重新读，并关掉这个凭据正开着的 MCP 流。
+- `devmate client remove <客户端>`：去掉注册，同时吊销凭据。
+- 写 `credentials.json` 时加锁：CLI 和 VS Code 宿主都会写，运行时只读。
+- 运行时每次启动都会让 DevMate 自己写下的注册保持可用（`refresh()` 本来就做这件事）。启动器后面还没有 `--client` 的旧注册，在这一步发凭据、改写配置，所以升级时不会断。升级前已经在运行的旧桥会收到 401，要重启客户端，这一点写进 CHANGELOG。
+- VS Code 扩展：内置 MCP 用凭据 `vscode`。由扩展宿主用同一个模块发出，秘密同样放在 `keys\` 里。只在 `resolveMcpServerDefinition` 里带上，不放进 VS Code 可能缓存的定义。凭据不随重启变，不用刷新。
+- 发出凭据之前先认运行时：凭据长期有效，运行时不在的时候，别的账户可能占住端口骗走它。所以 stdio 桥和 VS Code 每次连接前先问 `/health?proof=<随机数>`，运行时用主人密钥算 HMAC 回答，对不上就不发。主人密钥每次启动都换，被这样骗走也只在运行时起来之前有用，CLI 不做这一步。
+- stdio 桥用固定的请求头带凭据，不用 SDK 的 `authProvider`：后者的 401 不带状态码，桥会报成“不知道有没有生效”。被拒时说清原因，例如凭据被吊销了，请运行 `devmate client add <客户端>`。不带 `--client` 的 `devmate mcp` 会拒绝，并说用 `devmate client add`。
+- 控制口的 `/mcp` 认客户端凭据和主人密钥：
+  - 不再接受 OAuth 访问令牌，401 也不带 OAuth 质询；
+  - Mesh 凭据照旧最先被拒；
+  - `/api/agent`、`/health`、工作台页面、一次性登录链接的兑换都不变。
+
+**审计**：凭据的名字放进 `context.client`（`id` 仍是 owner，幂等回执和 `noteCall` 不变），现有的按客户端计数和改动记录就记在这个名字下。读操作本来就不进审计。经 `shell_run` 运行的 `devmate` 命令记不到是哪个凭据，写进风险。
+
+**吊销的限度**：拿着凭据的客户端能用 `shell_run`。DevMate 以主人身份执行它，能读出别的秘密，也能自己加凭据。所以吊销只对泄露了、还没被这样用过的凭据有效。SECURITY.md 写明。
+
+**工作台会话只放在标签页内存里**：现在放在 `sessionStorage`，浏览器把它写到 `AppData\Local\…\Session Storage`。这台电脑上 Chrome 和 Edge 的这个目录都对 CodexSandboxUsers 可读，实测为证。改了以后：
+- 刷新标签页要重新从编辑器或 `devmate ui` 打开，工作台里那两个“重新加载”按钮也要跟着改；
+- `bridge.bundle.js` 要重新构建；
+- 不改用 cookie：cookie 会发给本机别的端口的网页服务。
+
+**手工接法**：
+- 填本机 HTTP 地址的客户端会失效；
+- README 里 `{"command":"devmate","args":["mcp"]}` 的写法要加 `--client`。
+
+`devmate mcp-url`、编辑器和 Chrome 面板的“复制 MCP 地址”照旧给出本机地址，并写明它要带凭据，推荐用 `devmate client add`。allowedOrigins 对控制口来说，现在只放行带凭据的浏览器客户端，相应的报错文字和 README 一起改。
+#### 二、公网入口
+
+不再有“公网 none、谁到了谁就是主人”的模式。每种连接方式都要一个沙箱读不到的秘密：
+- 主人自己的 OAuth 登录：照旧是 `/mcp`。
+- 路径密钥：
+  - quick 隧道：已有，`quick-tunnel.key`，不变；
+  - relay：已有，在配置的地址里，不变。`devmate relay setup` 重做时会故意保留旧密钥，要换就先 `devmate relay remove`，再 `relay setup`；
+  - none 模式下原本没有密钥的路由（external-https、Cloudflare 命名隧道、以 `/mcp` 结尾的 ssh）：地址后面加上实例里 `route.key` 的密钥，只回答 `<配置的地址>/<密钥>`。密钥是 24 个随机字节、32 个 base64url 字符，和 quick 隧道的格式一样，这样现有的打码规则（`/mcp/` 后面至少 20 个字符）和 ssh 的地址校验（32–64 个字符）都认得它。
+- 内置 OpenAI 隧道客户端：用秘密头（已有）。不带秘密头的回环请求不再接受。
+- 外部 tunnel-client：交给它的目标改成 `http://127.0.0.1:<入口口>/mcp/<route.key>`，到这个路径的请求就算隧道来的（和秘密头同等）。目标改用环境变量 `MCP_SERVER_URL` 传，不再写在命令行上（SECURITY.md 已有“密钥不上连接器的命令行”这条；POSIX 上别的用户看得到命令行，看不到环境变量）。OpenAI 文档写明支持这个变量，但没用真程序验证过。OAuth 模式下也一样：OpenAI 的隧道只给它所属的账户用，所以到这个路径的请求也算主人的，不再要 OAuth 令牌。这改变了 SECURITY.md 第 23 行，也是对用 OAuth 加外部 tunnel-client 的现有用户的影响。
+
+带密钥的地址只在一处算出来（新模块：从配置和实例目录算出公网地址），以下几处都用它：
+- 运行时的入口路径；
+- 运行时检查自己的公网通路；
+- `connection.status`，因此 `devmate mcp-url`、编辑器和 Chrome 面板也跟着用它；
+- 离线的 doctor。
+
+`connection.status` 给连进来的客户端看时，`url` 和 `localMcpUrl` 里的密钥也去掉。doctor 只对 relay 说 relay 的那段话。命名隧道的 cloudflared 输出、外部 tunnel-client 的输出，进 diagnostic 之前都去掉密钥。`devmate connect <方式> --new-address` 对 https、Cloudflare 命名隧道、普通 ssh 和外部 tunnel-client 换一个新的 `route.key`。本机客户端不要配公网地址（它会存进沙箱读得到的客户端配置），用 `devmate client add`。
+
+**对现有用户的影响**：
+- none 模式下用 external-https、命名隧道、普通 ssh 的：要把新地址（`devmate mcp-url`）给客户端一次；反向代理要转发 `/mcp/*`。
+- 用外部 tunnel-client 的：什么都不用做。
+- 用 OAuth、quick 隧道、relay、内置 OpenAI 隧道的：不变。
+
+**地址就是密码**。它会出现在所有者打印或复制过的地方，例如终端、剪贴板，以及代理会话的记录（`~/.claude/projects`、`~/.codex/sessions` 对沙箱用户可读）。SECURITY.md 写明这一点，以及泄露了怎么换（`--new-address`、`devmate relay setup`）。
+
+#### 三、Mesh
+
+每个用户有自己的 Hub。任何代理都按同一个加入流程接入（第五节）：主人在本机新发连接器凭据，亲手交给代理，以后可以吊销。Muse 只是第一个这样接入的。
+
+门槛按系统分：
+- **Windows**，按 19.4，并补上：
+  - **系统代理**：配了就不启用（`system_proxy`），每次发授权前的自检也查。“配了”是以下任一种：
+    - WinINet 开着代理或 PAC（现成的 `windowsSystemProxy`）；
+    - WinINet 开着自动检测（WPAD）；
+    - WinHTTP 配了代理（`netsh winhttp show proxy`）；
+    - 运行时环境里有 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`。
+
+    现成的 `windowsSystemProxy` 只认第一种，所以另写一个读法，覆盖 WPAD 和 WinHTTP。只认“开着的”代理，不认“写着没开、此刻有程序在听”的（这台电脑的 `127.0.0.1:10810` 就是这种）。代理工具在听，就和 `ssh -D` 一样，是查不出来的中转，写进风险，不当成判据，否则这台电脑上只要代理工具在跑，Mesh 就永远不能启用。
+  - **三个口**：以运行时自己的记录为准。带探针标记（请求头 `X-DevMate-Mesh-Probe`）的请求，没被当成所有者服务就记 refused，被服务了就记 served。入口口的探针用公网 Host 和不带密钥的 `/mcp`，这才是攻击者会发的请求；内置 OpenAI 隧道是不带秘密头的回环请求。
+  - **两套探针并存**：Windows 用请求头；POSIX 保留旧的 `/health?mesh-probe=`。
+  - **门槛记录**：判据版本号 2，Codex 的路径和版本。版本不对、Codex 换了、自检没过，目标都改成不启用并写明原因。
+  - **发授权前的自检**：
+    - 事务外异步做，每个尝试同时只有一个；
+    - 先用 Hub 的纯函数判断这次授权会不会因为暂停或预算等着，会等就先不查；
+    - 结果 5 分钟内有效；
+    - 停机时等它结束，并结束它的进程；
+    - 用 Mesh 的启动命令和环境去跑 `codex sandbox`。
+  - **Mesh 会话写死**：`windows.sandbox="elevated"` 和 `writable_roots=[]`，进程参数和线程配置两处都写。
+- **Linux、macOS**：探针当场测回环，连不上才启用（旧判据）。在真机上没验证过，写进 STATUS。
+
+#### 四、实例目录只给主人
+
+按 19.2 做，并改正几处：
+- **顺序**：拿到实例锁之后、写 owner-token 之前。
+- **核对的文件**：`secrets.json`、`state.sqlite` 及其 `-wal`、`-shm`，`mesh.sqlite`，`route.key`，`quick-tunnel.key`，`oauth-signing-key`，`config.json`，`clients\` 整个目录（含 `keys\`），`chrome\`，`host-assets\`（Obsidian 宿主会执行它）。
+- **其它入口**：cli 的 connect、relay setup、secret set，auth 的签名密钥，Obsidian 的 runtime-assets，客户端注册和 Chrome 注册，都会先建实例目录。这些重复的建目录代码合成一个函数 `ensureInstanceDirectory`，建的同时就收紧权限。
+- **保护失败时照样启动**。FAT、exFAT、网络盘上根本设不了 ACL。但要让人看得见：doctor 报 fail，运行时日志写一行，Mesh 不启用。不放进不鉴权的 `/health`，否则等于对回环上的任何人宣布这个实例可读。
+- **运行中重新核对**：每 10 分钟核对一次根目录，被加回了就重新收紧。Codex 在实例被当作工作目录、或者实例放在用户目录第一层时，会在会话开始时往根目录上加显式 ACE。
+- 建实例目录的入口还有 `launcher.mjs`（先建 `runtime.log`）、`connection.mjs` 和 `instance-lock.mjs`（POSIX），一并合进 `ensureInstanceDirectory`。
+- **POSIX**：照旧 0700。
+- **runtime-copies 不保护**（协调者定）。Mesh 代理要写自己的副本，项目本身也不在受保护的目录里。
+
+#### 五、doctor 查有风险的环境，并说明怎么处理
+
+- 实例目录的权限被放宽了：列出多出来的账户或组，例如 CodexSandboxUsers，给出处理命令。
+- 实例直接放在用户目录第一层（Codex 每次都会补读权限，见 19.1）。
+- 系统代理开着（对 Mesh）。
+- 有旧的客户端注册。
+- 实例的上一层目录别的账户可写（例如放在临时目录里）：对方可以抢先建好子目录，成为它的所有者，以后随时把权限改回来。
+- 这台电脑上有 Codex 的沙箱用户组时提示：这个版本之前，实例目录对它们可读，quick 隧道的密钥、relay 的密钥、`secrets.json`、`oauth-signing-key` 都应当当作可能泄露过，并给出换法。
+
+#### 六、文档面向所有用户
+
+README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。作者这台电脑上的情况只当例子，不当规则。AGENTS.md 和 SECURITY.md 里只在作者电脑上成立、或者会挡住通用化的规则，列进报告，和这次直接相关的直接改。
+
+#### 七、知道但这次不做的
+
+记进 STATUS 或报告：
+- 运行时重启的空档里，别的账户可能抢先占住端口，收到带密钥的请求、OAuth 令牌和连接器凭据；
+- 预览服务器在回环上不鉴权，提供项目文件（只读）；
+- OAuth 一次性登录码会出现在终端和剪贴板里（10 分钟有效）；
+- 浏览器调试口能驱动主人的浏览器；
+- 实例锁的命名管道名字算得出来，别人可以先占住，让运行时起不来；
+- 能否改放到系统钥匙串，记进待办；
+- 和主人同一个账户的沙箱，以主人身份读文件，主人读得到的它们都读得到，乙挡不住：WSL 经 `/mnt/c` 访问、macOS 和 Linux 上 Codex、Claude Code 的沙箱、Windows 的 unelevated 和 mxc。“对每份安装都一样”指的是别的账户；
+- 在 DevMate 仓库里跑 Codex 会话时，仓库对沙箱可写，它改了 `runtime/*.mjs` 就等于以主人身份执行；
+- 委派代理的通道令牌经 `thread/start` 传给 Codex，会不会被写进沙箱可读的 `~/.codex/sessions`，没验证；
+- 本机客户端存着的公网秘密（OAuth 令牌、带密钥的公网地址）放在沙箱读得到的地方。
+
+#### 八、第一轮盲审（审 19.9 草稿）的处理
+
+共 40 条：
+- 1.4、2.8、2.10 由实测或改动直接解决：Codex 起的 MCP 服务器以主人身份运行，已验证；客户端凭据不随重启变；改成写 token 之前收紧权限。
+- 1.2、1.6、4.1（会话）按“一”改。
+- 1.5、4.2（别让人把主人密钥贴进配置）按客户端凭据改。
+- 1.7、2.2、2.3、2.4、2.12、4.3 按“二”改。
+- 1.9 按“三”的系统代理改。
+- 2.5、2.6、2.7、2.11、3.1、3.2、3.3、3.5、3.6、3.7 按对应小节改。
+- 2.9 改了文件清单。
+- 3.4（测试和 CI）实现时一并改。
+- 3.8、4.4、4.5 记进“七”。
+- 2.1（relay 换密钥）照旧用 relay setup。
+- 1.1、1.3、1.8、4.6 补写了依据和说明。
+- 3.9 写明不做。
+- 不改的 0 条。
+
+#### 九、第二轮盲审（审改过的 19.9）的处理
+
+共 50 条，按条处理如下（上面各节已改）：
+- 1.1、1.2、4.3：客户端凭据只在 MCP 上有效，`/api` 和会话不变，Chrome 宿主用主人密钥。
+- 1.3、4.8：写明吊销的限度和审计漏掉的路。
+- 1.4：doctor 提示换掉可能泄露过的密钥。
+- 1.5、4.6、4.10、4.2：写进“七”。
+- 1.6、1.7：加锁，最近使用时间只记在内存里，`vscode` 的秘密放在 `keys\`。
+- 1.8：不放进 `/health`。
+- 1.9、1.10：定了 `route.key` 的格式，前缀改成 `dmk_`。
+- 2.1：relay 要先 remove。
+- 2.2：启动器传 `--client`，`ours()` 改认新形式。
+- 2.3：桥用固定的请求头。
+- 2.4：审计写进 `context.client`。
+- 2.5：合并建目录的入口。
+- 2.6、3.7、4.9：系统代理只认开着的。
+- 2.7：doctor 那一项改。
+- 2.8、3.6：README 和“重新加载”按钮一起改。
+- 3.1：在 `refresh()` 里升级旧注册。
+- 3.2：分开发布的版本错配写进 CHANGELOG。
+- 3.3：tunnel-client 的目标改用环境变量；OAuth 模式下的影响写明。
+- 3.4：保护失败时日志和 doctor 都说。
+- 3.5：测试夹具一并改。
+- 4.1：连接前先认运行时。
+- 4.4：每 10 分钟重新核对。
+- 4.5：doctor 提示上一层可写。
+- 4.7：`--http` 的风险写明。
