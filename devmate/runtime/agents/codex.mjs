@@ -108,8 +108,10 @@ export class CodexAdapter extends AdapterBase {
       let cursor = null;
       for (let page = 0; page < 20; page++) {
         const result = await this.request('mcpServerStatus/list', { threadId: this.sessionId, detail: 'toolsAndAuthOnly', limit: 100, ...(cursor ? { cursor } : {}) });
-        // A page that is not a list of servers (no data, a cursor that is no text) says nothing of what the session reaches.
-        if (strict && (!Array.isArray(result?.data) || (result.nextCursor != null && typeof result.nextCursor !== 'string'))) throw unverified('Codex answered with a page that is not a list of servers');
+        // A page that is not a list of servers (no data, an entry that names no server, a cursor that is neither null
+        // nor text, an empty one, which ends nothing clearly) says nothing of what the session reaches.
+        if (strict && (!Array.isArray(result?.data) || !(result.nextCursor == null || (typeof result.nextCursor === 'string' && result.nextCursor)))) throw unverified('Codex answered with a page that is not a list of servers');
+        if (strict && result.data.some(server => !server || typeof server !== 'object' || typeof server.name !== 'string' || !server.name)) throw unverified('a server on the list has no name');
         for (const server of result?.data || []) {
           const usable = ['connected', 'starting'].includes(server.runtimeStatus) || Object.keys(server.tools || {}).length > 0;
           if (usable && !own.has(server.name)) reachable.push(server.name);

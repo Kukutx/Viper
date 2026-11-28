@@ -2,7 +2,7 @@
 // --scenario-file <file> <codex arguments>). It writes what it was started with (arguments, environment) and what it was
 // asked into the record file, one JSON line each, and answers as the app-server does. No model is involved.
 // Scenarios: clean (no MCP server reached; the probe's command is not run), second-page-error, no-data (the server list
-// has no data), and for the probe of a target's gate: probe-closed (its command runs, reaching neither the port nor the
+// has no data), nameless (a server on it has no name), empty-cursor (its cursor is empty text), and for the probe of a target's gate: probe-closed (its command runs, reaching neither the port nor the
 // file), probe-file (it reads the file), probe-open (it reaches the port as well), probe-skip (it is not run), probe-other
 // (another command is run).
 import fs from 'node:fs';
@@ -33,6 +33,8 @@ lines.on('line', async line => {
   if (method === 'thread/start') { threadCwd = params.cwd; return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake' } }); }
   if (method === 'mcpServerStatus/list') {
     if (scenario === 'no-data') return send({ id, result: {} });
+    if (scenario === 'nameless') return send({ id, result: { data: [{}], nextCursor: null } });
+    if (scenario === 'empty-cursor') return send({ id, result: { data: [], nextCursor: '' } });
     if (scenario === 'second-page-error' && params.cursor) return send({ id, error: { code: -32603, message: 'page two failed' } });
     return send({ id, result: { data: [], ...(scenario === 'second-page-error' ? { nextCursor: 'page-2' } : {}) } });
   }

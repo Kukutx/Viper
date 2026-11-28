@@ -238,9 +238,11 @@ test('what leaves this computer is checked whole before it is cut short, the own
   assert.match(box.hub.ownerTask(task.id).ownerNote, /sk-proj/, 'the owner keeps what they wrote');
 });
 
-test('a Mesh agent runs with the fixed limits, not with what providers.configure changed while the runtime runs', async t => {
+// A Mesh agent runs with the fixed limits, not with what providers.configure changed while the runtime runs: each
+// limit on its own.
+test('a Mesh agent has a place among the sessions where the changed maxSessions has none left', async t => {
   const { box, factory, instances, send, question, settled, turns, project } = await fixture(t);
-  await box.service.call('providers.configure', { provider: 'codex', settings: { turnTimeoutMs: 1000, maxSessions: 1 } }, local);
+  await box.service.call('providers.configure', { provider: 'codex', settings: { maxSessions: 1 } }, local);
   factory.open = true;
   // The owner's own Codex session takes the one place the changed setting allows.
   await box.service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'My own', waitMs: 0 }, local);
@@ -248,11 +250,38 @@ test('a Mesh agent runs with the fixed limits, not with what providers.configure
   const task = send(), asked = await question(task.id);
   await answer(box.service, asked.id, 'allow_once');
   await until(() => turns().length === 2, 'the Mesh turn');
-  // Longer than the changed turn limit, and it still runs.
-  await pause(1600);
-  assert.equal(box.hub.task(task.id).state, 'working');
   instances.at(-1).turn.resolve({ status: 'completed', text: 'Done.' });
   await settled(task.id, 'completed');
+});
+
+for (const [setting, what] of [['turnTimeoutMs', 'of work'], ['turnIdleTimeoutMs', 'without progress']]) {
+  test('a Mesh turn runs on past the changed ' + setting + ' (' + what + ')', async t => {
+    const { box, factory, instances, send, question, settled, turns } = await fixture(t);
+    await box.service.call('providers.configure', { provider: 'codex', settings: { [setting]: 1000 } }, local);
+    factory.open = true;
+    const task = send(), asked = await question(task.id);
+    await answer(box.service, asked.id, 'allow_once');
+    await until(() => turns().length === 1, 'the Mesh turn');
+    await pause(1600);
+    assert.equal(box.hub.task(task.id).state, 'working');
+    instances.at(-1).turn.resolve({ status: 'completed', text: 'Done.' });
+    await settled(task.id, 'completed');
+  });
+}
+
+test('a Mesh session is not disconnected after the changed sessionIdleMs while its outcome is written', async t => {
+  const { box, send, question, settled } = await fixture(t);
+  await box.service.call('providers.configure', { provider: 'codex', settings: { sessionIdleMs: 100 } }, local);
+  // Its turn has ended, and what it changed takes a while to be counted: the session sits idle meanwhile.
+  const proposal = box.service.workspace.proposal;
+  box.service.workspace.proposal = async (...args) => { await pause(600); return proposal(...args); };
+  const statuses = [];
+  box.service.store.on('event', event => { if (event.type === 'agent.updated') statuses.push(event.entity.status); });
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(task.id, 'completed');
+  assert.ok(!statuses.includes('disconnected'), statuses.join(' '));
+  assert.equal(meshAgent(box, asked.meshAttemptId).status, 'closed');
 });
 
 test('an instance that used the Mesh carries a format that older entries refuse; one that did not stays as it was', async t => {

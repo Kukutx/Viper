@@ -57,9 +57,9 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
   assert.deepEqual([turns.length, turns[0].params.input[0].text, notified(task.id)], [1, asked.details.task, ['completed']]);
 });
 
-test('a server list that a page of cannot be read, or that has no list, keeps the Mesh session from its first turn', async t => {
+test('a server list that a page of cannot be read, that has no list, names no server or ends unclearly keeps the Mesh session from its first turn', async t => {
   const { box, send, question, settled, records, scenario, notified } = await spawned(t);
-  for (const name of ['second-page-error', 'no-data']) {
+  for (const name of ['second-page-error', 'no-data', 'nameless', 'empty-cursor']) {
     scenario(name);
     const task = send(), asked = await question(task.id);
     await answer(box.service, asked.id, 'allow_once');
