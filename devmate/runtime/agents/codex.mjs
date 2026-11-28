@@ -46,6 +46,10 @@ export class CodexAdapter extends AdapterBase {
         for (const [feature, value] of Object.entries(withheld.features)) args.push('-c', 'features.' + feature + '=' + value);
         this.assertOpen();
       }
+      // sandboxNetwork false (an agent of a Mesh task): the workspace sandbox reaches no network, this computer's own
+      // ports included. Said to the process, and to the thread, whose configuration takes the place of the process's.
+      const offline = this.options.sandboxNetwork === false;
+      if (offline) args.push('-c', 'sandbox_workspace_write.network_access=false');
       this.transport = new JsonProcess({ command, args, cwd: this.cwd, env, jsonrpc: false,
         onMessage: message => this.handle(message),
         onDiagnostic: text => this.emit('diagnostic', { nativeMethod: 'stderr', text, delta: true }),
@@ -61,7 +65,7 @@ export class CodexAdapter extends AdapterBase {
       // The thread is told the same again. What a thread is given as configuration takes the place of what the
       // process was started with, table by table: with DevMate's own server named here and nothing else, Codex
       // 0.161.0 had every server that was switched off on the command line back and connected.
-      const config = inherit ? {} : { features: withheld.features };
+      const config = { ...(inherit ? {} : { features: withheld.features }), ...(offline ? { sandbox_workspace_write: { network_access: false } } : {}) };
       const servers = { ...(inherit ? {} : withheld.mcp_servers), ...Object.fromEntries((this.options.mcpServers || []).map(server => [server.name, {
         command: server.command, args: server.args || [], enabled: true, ...(server.env ? { env: server.env } : {})
       }])) };

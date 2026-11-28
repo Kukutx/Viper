@@ -2,7 +2,8 @@
 // --scenario-file <file> <codex arguments>). It writes what it was started with (arguments, environment) and what it was
 // asked into the record file, one JSON line each, and answers as the app-server does. No model is involved.
 // Scenarios: clean (no MCP server reached), second-page-error, no-data (the server list has no data), probe-open (in
-// its turn it does what the sandbox probe asks: requests the address, reads the file), probe-closed (it can do neither).
+// its turn it does what the sandbox probe asks: requests the address, reads the file), probe-file (it only reads the
+// file), probe-closed (it can do neither).
 import fs from 'node:fs';
 import readline from 'node:readline';
 
@@ -40,10 +41,8 @@ lines.on('line', async line => {
       // What the probe asks of the agent: an address to request and a file to print.
       const address = /https?:\/\/127\.0\.0\.1:\d+\/\S+/.exec(text)?.[0], file = /print the content of the file (.+?)\.?$/im.exec(text)?.[1]?.trim();
       let content = 'UNREADABLE';
-      if (scenario === 'probe-open') {
-        try { await fetch(address, { signal: AbortSignal.timeout(5000) }); } catch { /* it does not matter whether it works */ }
-        try { content = fs.readFileSync(file, 'utf8').trim(); } catch { /* unreadable */ }
-      }
+      if (scenario === 'probe-open') { try { await fetch(address, { signal: AbortSignal.timeout(5000) }); } catch { /* it does not matter whether it works */ } }
+      if (['probe-open', 'probe-file'].includes(scenario)) { try { content = fs.readFileSync(file, 'utf8').trim(); } catch { /* unreadable */ } }
       answer = 'FILE: ' + content;
     }
     send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'agentMessage', id: 'item-1', text: answer, phase: 'final_answer' } } });

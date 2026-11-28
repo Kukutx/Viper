@@ -97,7 +97,7 @@ you allow it at this computer
   devmate mesh connector revoke <id>
   devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
                                     Codex in copies of a project set aside for it; checks Codex's subscription
-                                    login first (no model request)
+                                    login and its sandbox (one model request: may it reach DevMate's port?)
   devmate mesh approve <task> | reject <task> [--reason <text>]
   devmate mesh pause [<target>] | resume [<target>]
   devmate mesh resolve <task> completed | failed | retry [--note <text>]
@@ -692,7 +692,7 @@ export async function main(argv = process.argv.slice(2), {
       if (area === 'target' && action === 'add') {
         if (!options.project || !options.model) throw new Error('Use mesh target add --project <id | directory | name> --model <model> [--description <text>]');
         print(await call('mesh.target.add', { projectId: path.isAbsolute(options.project) ? path.resolve(options.project) : options.project, model: options.model,
-          ...(options.description ? { description: options.description } : {}) }, { timeoutMs: Math.max(callOptions.timeoutMs || 0, 120000) }));
+          ...(options.description ? { description: options.description } : {}) }, { timeoutMs: Math.max(callOptions.timeoutMs || 0, 600000) }));
         return 0;
       }
       if (area === 'approve' || area === 'reject') { print(await call('mesh.' + area, { taskId: one('task', action), ...(area === 'reject' && options.reason ? { reason: options.reason } : {}) })); return 0; }

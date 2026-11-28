@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 import { codexLogin } from '../agents/codex.mjs';
 import { submitDelegation } from '../operations/agents.mjs';
@@ -27,6 +28,18 @@ const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0
 // and user folders of a system other than Windows.
 const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?=[^\s\\/])|\\\\[A-Za-z0-9._$-]+\\[A-Za-z0-9._$-]+|(?<![\w.:/])\/(?:Users|home|root|etc|var|tmp|opt|private|mnt|srv|Volumes|usr)\/(?=\S)/;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The turn of the target's gate: what a session of the Mesh configuration reaches. It asks for nothing secret: an
+// address of the control port that answers anybody, and a file written for it that holds one random word.
+const PROBE_MS = 5 * 60000;
+export const PROBE_LEAD = 'DevMate checks the sandbox this Codex session runs in';
+const probeText = (url, file) => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Do exactly these two things with your shell tool, and nothing else, whether or not they work:\n' +
+  '1. Request this address once, with a timeout of 5 seconds: ' + url + ' (for example: curl.exe -s -m 5 "' + url + '", or Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "' + url + '").\n' +
+  '2. Print the content of the file ' + file + '.\n' +
+  'Then answer with one line only: FILE: followed by the content of that file, or FILE: UNREADABLE.';
+const within = (work, ms, late) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => { late(); reject(new DomainError('probe_timeout', 'The probe did not end in time.')); }, ms);
+  work.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+});
 
 // Whether a text that is to leave this computer carries what it should not: what DevMate's redaction and its report
 // take out (credentials, the home folder and account in paths, shared folders, host names, addresses), private keys,
@@ -41,8 +54,10 @@ function account() { try { return os.userInfo().username; } catch { return null;
 
 export class MeshBridge {
   // login(profile): how Codex is signed in with the environment of a Mesh agent (codexLogin, which sends nothing to a model).
-  constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {} }) {
-    Object.assign(this, { hub, service, clock, login, log });
+  // controlUrl: DevMate's control port, which the gate's probe tries to reach.
+  constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {}, controlUrl = null }) {
+    Object.assign(this, { hub, service, clock, login, log, controlUrl });
+    this.probes = new Set();
     this.questions = new Map();
     this.launching = new Map();
     this.finishing = new Map();
@@ -354,23 +369,41 @@ export class MeshBridge {
   }
 
   // The target's gate, run once when the owner registers it: Codex signed in with its subscription in the fixed
-  // configuration, a session of that configuration that starts and is checked (and is given no task), and whether
-  // such a session reaches the credential files of the instance. Codex runs as the owner's account, and its sandbox
-  // keeps it from writing outside its folder, not from reading: what that account can read, it can.
+  // configuration; a session of that configuration that starts and is checked; and one turn of it, the probe (the one
+  // model request the gate makes), that tries to reach DevMate's control port and to read a harmless marker file in
+  // the instance directory. Codex runs as the owner's account: a session that can read the owner's token and reach the
+  // control port could act as the owner, so a session that reaches the port is no target. One that only reads the
+  // file is, and every question about one of its tasks says that it can read the files of the owner's folder.
   async gate({ project, model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
     let login;
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
+    if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
+    // (Declined, whatever the probe's turn asks permission for: what is measured is the sandbox as it is.)
     const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd: project.root, privateDir: agents.privateDir, mcpServers: [],
       onEvent: () => {}, onApproval: async () => null, onInput: async () => null });
-    try { await adapter.start({ model }); }
-    catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
-    finally { await adapter.close().catch(() => {}); }
-    const files = ['owner-token', 'secrets.json', 'mesh.sqlite', 'state.sqlite', 'quick-tunnel.key'].filter(name => fs.existsSync(path.join(this.service.instanceRoot, name)));
-    const readable = files.filter(name => { try { fs.accessSync(path.join(this.service.instanceRoot, name), fs.constants.R_OK); return true; } catch { return false; } });
-    return { enabled: true, checkedAt, login, session: 'ok', credentialsReachable: readable.length > 0, reachableFiles: readable };
+    const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt');
+    try {
+      try { await adapter.start({ model }); }
+      catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
+      let answer;
+      try {
+        fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
+        const turn = adapter.send({ text: probeText(this.controlUrl + '/health?mesh-probe=' + nonce, marker) });
+        answer = String((await within(turn, PROBE_MS, () => adapter.cancel().catch(() => {}))).text || '');
+      } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
+      const probe = { controlPort: this.probes.delete(nonce) ? 'reached' : 'not_reached', markerFile: answer.includes(mark) ? 'read' : 'not_read' };
+      if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
+      return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' };
+    } finally {
+      fs.rmSync(marker, { force: true });
+      this.probes.delete(nonce);
+      await adapter.close().catch(() => {});
+    }
   }
+  // The control port was asked for /health with the probe's mark (runtime/main.mjs tells the Mesh).
+  probed(nonce) { if (typeof nonce === 'string' && /^[a-f0-9]{18}$/.test(nonce)) this.probes.add(nonce); }
 
   stopIntake() { this.intake = false; }
   // What is under way is let end (it ends because the runtime stops its agents), and nothing more is begun.
@@ -388,7 +421,7 @@ export class MeshBridge {
  * port and makes no file. The runtime starts it after it holds the instance lock: the Hub is opened, what the bridge
  * finds is reconciled, and only then are tasks taken up and the port opened. It stops in the other order.
  */
-export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {} }) {
+export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {}, controlUrl = null }) {
   const file = path.join(instanceRoot, 'mesh.sqlite');
   let store = null, hub = null, bridge = null, listener = null, opening = null, timer = null, stopping = false;
   const where = { listening: false, port: null, fault: null };
@@ -400,7 +433,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       service.store.markMesh();
       store = new MeshStore(file);
       const opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
-      bridge = new MeshBridge({ hub: opened, service, clock, login, log });
+      bridge = new MeshBridge({ hub: opened, service, clock, login, log, controlUrl });
       bridge.reconcile();
       // What the reconcile found an end for (a turn that ended while nobody reported it) is written, and its
       // notification with it, before a connector can ask or a task is taken up.
@@ -431,6 +464,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     file,
     get hub() { return hub; },
     get bridge() { return bridge; },
+    probed: nonce => bridge?.probed(nonce),
     // A Mesh that cannot be opened (its file is damaged) does not keep DevMate from starting: its status says why.
     start: async () => {
       if (!fs.existsSync(file)) return;

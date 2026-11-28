@@ -43,10 +43,12 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
     assert.deepEqual([env.DEVMATE_CLIENT_COMMAND, ...EMPTY.map(name => env[name])], ['1', ...EMPTY.map(() => '')], argv.join(' '));
   }
   const servers = starts.filter(entry => entry.argv[0] === 'app-server');
-  for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false']) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
+  // No network for the sandbox: said to the process, and to the thread, whose configuration counts over the process's.
+  for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false', 'sandbox_workspace_write.network_access=false']) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
   const threads = asks.filter(entry => entry.method === 'thread/start');
   for (const { params } of threads) {
-    assert.deepEqual([params.sandbox, params.approvalPolicy, params.config?.mcp_servers, params.config?.features], ['workspace-write', 'on-request', undefined, { apps: false, plugins: false }]);
+    assert.deepEqual([params.sandbox, params.approvalPolicy, params.config?.mcp_servers, params.config?.features, params.config?.sandbox_workspace_write],
+      ['workspace-write', 'on-request', undefined, { apps: false, plugins: false }, { network_access: false }]);
   }
   assert.ok(threads.at(-1).params.cwd.includes('instance-copies'), 'the task runs in a copy: ' + threads.at(-1).params.cwd);
   const turns = asks.filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.includes('Add the line "hello"'));
@@ -63,4 +65,26 @@ test('a server list that a page of cannot be read, or that has no list, keeps th
     assert.deepEqual([box.hub.task(task.id).reason, notified(task.id), box.hub.store.slotsInUse()], ['isolation_unverified', ['failed'], 0], name);
   }
   assert.equal(records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.includes('Add the line')).length, 0, 'no turn was sent');
+});
+
+test('the gate\'s probe: a session that reaches the control port is no target; one that only reads the marker file is, with a warning', async t => {
+  const { box, project, send, question, records, scenario, instanceRoot } = await spawned(t);
+  const add = () => box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, { id: 'owner', surface: 'local' });
+  scenario('probe-open');
+  const reached = await add();
+  assert.deepEqual([reached.enabled, reached.gate.reason, reached.gate.probe], [false, 'control_port_reachable', { controlPort: 'reached', markerFile: 'read' }]);
+  scenario('probe-file');
+  const reads = await add();
+  assert.deepEqual([reads.enabled, reads.gate.credentialsReachable, reads.gate.probe], [true, true, { controlPort: 'not_reached', markerFile: 'read' }]);
+  const asked = await question(send().id);
+  assert.match(asked.details.note, /can read the files in your user folder/);
+  await box.service.call('mesh.reject', { taskId: box.hub.attempt(asked.meshAttemptId).taskId }, { id: 'owner', surface: 'local' });
+  scenario('probe-closed');
+  const closed = await add();
+  assert.deepEqual([closed.enabled, closed.gate.credentialsReachable, closed.gate.probe], [true, false, { controlPort: 'not_reached', markerFile: 'not_read' }]);
+  // What the probe asked: the control port's /health and a file of the instance with one random word, removed afterwards.
+  const probes = records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.startsWith('DevMate checks the sandbox'));
+  assert.equal(probes.length, 4, 'the gate of each registration, the first included, made one turn');
+  assert.match(probes[1].params.input[0].text, /http:\/\/127\.0\.0\.1:\d+\/health\?mesh-probe=[a-f0-9]{18}/);
+  assert.deepEqual(fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-')), []);
 });

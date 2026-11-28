@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DevMateService } from '../runtime/service.mjs';
-import { createMesh } from '../runtime/mesh/bridge.mjs';
+import http from 'node:http';
+import { createMesh, PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
 import { FIXED_TARGET } from '../runtime/mesh/core.mjs';
 
 // The execution bridge in a runtime of its own: DevMate's service with a stand-in for Codex (every text it is sent is
@@ -51,6 +52,10 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
   const instanceRoot = path.join(temp, 'instance'), { factory, instances } = adapters();
   const clock = { now: Date.now() };
   const box = {};
+  // A stand-in for DevMate's control port, which tells the Mesh when the probe of a target's gate reached it.
+  const control = http.createServer((req, res) => { const probe = new URL(req.url, 'http://x').searchParams.get('mesh-probe'); if (probe) box.mesh?.probed(probe); res.end('{}'); });
+  await new Promise(resolve => control.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { control.close(resolve); control.closeAllConnections(); }));
   // A runtime of this instance, as main.mjs starts and stops one. lost: the bridge hears nothing more of what its agents
   // do, as when the runtime is killed before it could report.
   box.open = async () => {
@@ -58,7 +63,8 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
     await box.service.ready;
     // (What a test changes in the service before the Mesh of this runtime opens.)
     box.beforeMesh?.(box.service);
-    box.mesh = box.service.mesh = createMesh({ instanceRoot, service: box.service, listen: false, clock: () => clock.now, tickMs: 3600000, login, ...meshOptions });
+    box.mesh = box.service.mesh = createMesh({ instanceRoot, service: box.service, listen: false, clock: () => clock.now, tickMs: 3600000, login,
+      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions });
     await box.mesh.start();
     box.hub = box.mesh.hub;
   };
@@ -86,7 +92,8 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
   };
   const state = taskId => box.hub.task(taskId).state;
   const settled = (taskId, ...states) => until(() => states.includes(state(taskId)), taskId + ' to be ' + states.join(' or '));
-  const turns = () => instances.flatMap(instance => instance.sent);
+  // (The turn of a target's gate, its probe, is no task's.)
+  const turns = () => instances.flatMap(instance => instance.sent).filter(text => !text.startsWith(PROBE_LEAD));
   // Notifications of the connector, of every task or of one.
   const notified = taskId => box.hub.store.db.prepare('SELECT event FROM notifications WHERE recipient=?' + (taskId ? ' AND task_id=?' : '') + ' ORDER BY seq').all(muse.id, ...(taskId ? [taskId] : [])).map(row => row.event);
   return { box, factory, instances, clock, project, muse, send, question, state, settled, turns, notified, temp, instanceRoot, root };

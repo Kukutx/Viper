@@ -294,8 +294,9 @@ export class AgentCoordinator {
   // and none of the provider's configured variables; it gets no MCP server, no apps and no plugins (DevMate's channel
   // to other agents neither), and it does not begin unless Codex confirmed that completely (strictIsolation). Nothing
   // of what providers.configure changed while the runtime runs applies to it.
+  // Its sandbox reaches no network (sandboxNetwork), this computer's own ports, DevMate's control port among them, included.
   meshProfile() {
-    return { command: this.meshCommand(), env: meshAgentEnvironment(), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true };
+    return { command: this.meshCommand(), env: meshAgentEnvironment(), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true, sandboxNetwork: false };
   }
 
   async connect(agent, previous) {

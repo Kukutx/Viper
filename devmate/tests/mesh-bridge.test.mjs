@@ -16,7 +16,8 @@ test('a Mesh task is asked about at this computer, runs once it is allowed, and 
   assert.deepEqual(asked.options.map(option => option.optionId), ['allow_once', 'deny']);
   assert.match(asked.summary, /^The DevMate Mesh connector "Muse" asks codex@pc to run a task in the project "mesh-sandbox": "Add a line"$/);
   assert.match(asked.details.task, /^A task from the DevMate Mesh connector "Muse" \(mconn-[^)]+\), Mesh task mtask-\S+: "Add a line"\n\nAdd the line "hello" to README\.md\.$/);
-  assert.match(asked.details.note, /can read the files in your user folder/);
+  // (The stand-in did not read the probe's file at the gate: no warning. tests/mesh-codex-spawn.test.mjs has the other case.)
+  assert.doesNotMatch(asked.details.note, /can read the files in your user folder/);
   assert.equal(box.hub.task(task.id).state, 'awaiting-approval');
   // Nothing was started for it, and no copy of the project made: that comes after the grant.
   assert.deepEqual([turns(), fs.existsSync(instanceRoot + '-copies') && fs.readdirSync(instanceRoot + '-copies').length], [[], false]);
@@ -24,7 +25,7 @@ test('a Mesh task is asked about at this computer, runs once it is allowed, and 
   await settled(task.id, 'completed');
   // The agent was given exactly what the owner was shown, in a session of the fixed configuration.
   assert.deepEqual(turns(), [asked.details.task]);
-  const agent = instances.find(instance => instance.sent.length);
+  const agent = instances.find(instance => instance.sent.includes(asked.details.task));
   assert.deepEqual([agent.options.mcpServers, agent.options.exactEnvironment, agent.options.strictIsolation, agent.options.inheritApiKeys], [[], true, true, false]);
   assert.equal(agent.options.env.DEVMATE_CLIENT_COMMAND, '1');
   assert.ok(Object.keys(agent.options.env).every(name => ['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', 'HOME', 'SYSTEMDRIVE', 'WINDIR', 'USERNAME', 'USERDOMAIN', 'LOGONSERVER', 'DEVMATE_CLIENT_COMMAND'].includes(name.toUpperCase())), Object.keys(agent.options.env).join());
@@ -339,7 +340,8 @@ test('the target gate: no subscription login, no target; and a connected client 
   assert.deepEqual([target.enabled, target.gate.login, target.gate.reason], [false, 'api-key', 'subscription_login_unusable']);
   box.mesh.bridge.login = async () => ({ method: 'chatgpt' });
   const enabled = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
-  assert.deepEqual([enabled.enabled, enabled.gate.session, enabled.gate.credentialsReachable], [true, 'ok', true]);
+  // (The stand-in's probe reached neither the control port nor the marker file.)
+  assert.deepEqual([enabled.enabled, enabled.gate.session, enabled.gate.probe, enabled.gate.credentialsReachable], [true, 'ok', { controlPort: 'not_reached', markerFile: 'not_read' }, false]);
   for (const name of ['mesh.status', 'mesh.connector.add', 'mesh.approve', 'mesh.log']) {
     await assert.rejects(box.service.call(name, name === 'mesh.connector.add' ? { name: 'x' } : name === 'mesh.approve' ? { taskId: 'mtask-x' } : {}, connected), { code: 'forbidden' });
   }

@@ -9,6 +9,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
 import { createOpenAiTunnel } from '../runtime/openai-tunnel.mjs';
+import { PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
 
 // A real runtime on a temporary instance: its ports, its databases, a project that is a Git repository, and a stand-in
 // for Codex. The Mesh port is reached the way a connector reaches it, over HTTP with the MCP client SDK.
@@ -135,7 +136,8 @@ test('a connector works through the seven tools and reaches only its own tasks, 
   await until(async () => (await a.tool('mesh_task_get', { taskId: created.id })).state === 'completed', 'the task to complete');
   const read = await a.tool('mesh_task_get', { taskId: created.id });
   assert.deepEqual([read.result.answer, read.result.changedFiles], ['Added the line.', 0]);
-  assert.deepEqual(instances.flatMap(instance => instance.sent).length, 1);
+  // (One turn of the task; the other is the probe of the target's gate.)
+  assert.deepEqual(instances.flatMap(instance => instance.sent).filter(text => !text.startsWith(PROBE_LEAD)).length, 1);
   const inbox = await a.tool('mesh_inbox');
   assert.deepEqual(inbox.items.map(item => [item.seq, item.taskId, item.event]), [[1, created.id, 'completed']]);
   assert.deepEqual(await a.tool('mesh_inbox'), inbox, 'what is not acknowledged is given again');

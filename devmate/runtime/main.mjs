@@ -287,7 +287,11 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     if (FORWARDED_HEADERS.some(name => req.headers[name] !== undefined)) return refuse(res, 'forwarded_request', 'The local control port must not be published. Point the tunnel or proxy at the ingress port.');
     const requestOrigin = 'http://' + requestHost;
     const url = new URL(req.url, requestOrigin);
-    if (url.pathname === '/health' && req.method === 'GET') return send(res, 200, filesGone() ? { ...health, filesGone: true } : health);
+    if (url.pathname === '/health' && req.method === 'GET') {
+      // (The probe of a Mesh target's gate asks for this, with its mark: it reached the control port.)
+      if (url.searchParams.has('mesh-probe')) service?.mesh?.probed(url.searchParams.get('mesh-probe'));
+      return send(res, 200, filesGone() ? { ...health, filesGone: true } : health);
+    }
     const allowedOrigins = new Set([requestOrigin, ...(config.allowedOrigins || [])]);
     if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) return refuse(res, 'invalid_origin', 'The origin ' + req.headers.origin + ' is not allowed. A browser-based client you run yourself is allowed by adding its origin to "allowedOrigins" in the DevMate configuration; on the local port such an origin acts as the owner.');
     if (url.pathname === '/mcp') return serveMcp(req, res, true);
@@ -522,7 +526,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     // bridge finds is reconciled, and then its port is opened and tasks are taken up.
     mesh = service.mesh = createMesh({ instanceRoot, service, port: meshPort ?? config.mesh?.port ?? DEFAULT_MESH_PORT,
       budget: Object.fromEntries(['concurrency', 'dailyStarts', 'backlog'].filter(name => config.mesh?.[name] !== undefined).map(name => [name, config.mesh[name]])),
-      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), ...meshOptions });
+      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), controlUrl: 'http://127.0.0.1:' + port, ...meshOptions });
     await mesh.start();
     // A browser the owner registered starts and loads this copy of DevMate from now on (nothing where none is registered).
     try { createChromeRegistration({ instanceRoot, cli: fileURLToPath(new URL('./cli.mjs', import.meta.url)) }).refresh(); }
