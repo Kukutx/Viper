@@ -27,6 +27,7 @@ import { createChromeRegistration } from './platform/chrome-registration.mjs';
 import { createClientRegistration } from './platform/client-registration.mjs';
 import { createMesh } from './mesh/bridge.mjs';
 import { authorizationsOf, DEFAULT_MESH_PORT } from './mesh/http.mjs';
+import { ownerRouteRefusal } from './mesh/core.mjs';
 
 const FORWARDED_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip'];
 const WORKBENCH_PATHS = ['/', '/workbench', '/workbench/'];
@@ -36,7 +37,7 @@ const BODY_LIMIT = 16 * 1024 * 1024;
 const REVERIFY_MS = 10 * 60_000;
 const UPKEEP_MS = 60_000;
 const LOG_LIMIT_BYTES = 8 * 1024 * 1024;
-const STATUS = { unauthorized: 401, mesh_credential_on_owner_route: 401, forbidden: 403, scope_mismatch: 403, invalid_origin: 403, not_found: 404, unknown_operation: 404,
+const STATUS = { unauthorized: 401, mesh_credential_on_owner_route: 401, ambiguous_authorization: 400, forbidden: 403, scope_mismatch: 403, invalid_origin: 403, not_found: 404, unknown_operation: 404,
   conflict: 409, operation_conflict: 409, body_too_large: 413, invalid_host: 421, forwarded_request: 421,
   runtime_stopping: 503, runtime_unavailable: 503 };
 // What the runtime's own client of OpenAI's tunnel says with every call it hands to the ingress port.
@@ -217,9 +218,8 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     // it is refused before anything else is looked at, whether it is valid, revoked or made up: in "none" mode a
     // request with no accepted credential would otherwise be the owner's. Every Authorization header counts (Node
     // keeps the first and drops the others), and a request with several is refused as saying two things.
-    const authorizations = authorizationsOf(req);
-    if (authorizations.some(value => /^\s*bearer\s+dmm_/i.test(value))) return refuse(res, 'mesh_credential_on_owner_route', 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.');
-    if (authorizations.length > 1) return refuse(res, 'ambiguous_authorization', 'This request has more than one Authorization header. Send one.');
+    const refusal = ownerRouteRefusal(authorizationsOf(req));
+    if (refusal) return refuse(res, refusal.code, refusal.message);
     if (!mcp || stopping) return refuse(res, 'runtime_unavailable', 'Runtime is starting or stopping.');
     const cors = req.headers.origin ? { 'Access-Control-Allow-Origin': req.headers.origin, Vary: 'Origin',
       'Access-Control-Expose-Headers': 'WWW-Authenticate' } : {};

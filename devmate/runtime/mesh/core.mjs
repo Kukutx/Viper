@@ -33,6 +33,17 @@ export function presentedToken(header) {
   const match = /^Bearer (\S+)$/i.exec(typeof header === 'string' ? header.trim() : '');
   return match && TOKEN.test(match[1]) ? match[1] : null;
 }
+// What the Authorization headers of a request (every value, as sent) say on DevMate's own MCP: a Mesh credential among
+// them is refused, whether it is valid, revoked or made up; several are refused as saying two things. null: neither.
+// The two refusals are passed on as themselves wherever DevMate's MCP is reached through (OpenAI's tunnel among them).
+export const OWNER_ROUTE_REFUSALS = Object.freeze({
+  mesh_credential_on_owner_route: Object.freeze({ status: 401, message: 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.' }),
+  ambiguous_authorization: Object.freeze({ status: 400, message: 'This request has more than one Authorization header. Send one.' })
+});
+export function ownerRouteRefusal(values) {
+  const code = values.some(value => /^\s*bearer\s+dmm_/i.test(String(value))) ? 'mesh_credential_on_owner_route' : values.length > 1 ? 'ambiguous_authorization' : null;
+  return code ? { code, ...OWNER_ROUTE_REFUSALS[code] } : null;
+}
 export const newId = prefix => prefix + '-' + Date.now().toString(36).padStart(9, '0') + randomBytes(6).toString('hex');
 // The date of the owner's computer, where the day of a start is counted.
 export function localDay(ms) {

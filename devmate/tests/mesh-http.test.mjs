@@ -9,6 +9,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
 import { createOpenAiTunnel } from '../runtime/openai-tunnel.mjs';
+import { createConnection } from '../runtime/connection.mjs';
+import { createSecretStore } from '../runtime/secrets.mjs';
 import { PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
 
 // A real runtime on a temporary instance: its ports, its databases, a project that is a Git repository, and a stand-in
@@ -203,4 +205,44 @@ test('through OpenAI\'s tunnel, a call the endpoint refused is passed on as that
   await until(() => posts.length === 1, 'the answer');
   assert.deepEqual([posts[0].resp_code, posts[0].resp_type, posts[0].resp_json], [401, 'jsonrpc_response',
     { jsonrpc: '2.0', id: 'rpc_1', error: { code: -32001, message: refusal.error.message, data: { code: 'mesh_credential_on_owner_route' } } }]);
+});
+
+test('through OpenAI\'s tunnel to the real ingress: every Authorization value is looked at before they are merged, and only the Mesh refusals are passed on as themselves', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-tunnel-')));
+  const instanceRoot = path.join(temp, 'instance');
+  fs.mkdirSync(instanceRoot);
+  fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ connection: { kind: 'openai-tunnel', tunnelId: 'tunnel_abc123' } }));
+  createSecretStore(instanceRoot).set('CONTROL_PLANE_API_KEY', 'the-runtime-key');
+  const queue = [], posts = [];
+  // OpenAI's control plane; everything else is the runtime's own ingress, reached for real.
+  const fetchImpl = async (input, init = {}) => {
+    const url = new URL(String(input));
+    if (url.origin !== 'https://api.openai.com') return fetch(url, init);
+    if (url.pathname.endsWith('/poll')) {
+      if (queue.length) return Response.json({ commands: queue.splice(0) });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      return new Response(null, { status: 204 });
+    }
+    posts.push(JSON.parse(init.body));
+    return Response.json({ status: 'ok' });
+  };
+  const runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: options => createConnection({ ...options, fetchImpl }) });
+  t.after(async () => { await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  let id = 0;
+  const call = async headers => {
+    const request = 'req_' + (++id);
+    queue.push({ request_id: request, shard_token: 's', command_type: 'jsonrpc', channel: 'main', created_at: '2026-11-28T00:00:00Z', response_timeout: '30s',
+      jsonrpc: { jsonrpc: '2.0', id: 'rpc_' + id, method: 'tools/list', params: {} }, headers: { 'Mcp-Protocol-Version': ['2025-06-18'], ...headers } });
+    await until(() => posts.find(post => post.request_id === request), 'the answer to ' + request);
+    const post = posts.find(item => item.request_id === request);
+    return [post.resp_code, post.resp_json?.error?.data?.code ?? post.resp_json?.error?.data?.tunnel_failure?.source ?? (post.resp_json?.result ? 'result' : null)];
+  };
+  const mesh = 'Bearer dmm_' + 'A'.repeat(43);
+  // Merged into one header, the second value would reach the ingress as "Bearer something, Bearer dmm_…".
+  assert.deepEqual(await call({ Authorization: ['Bearer something', mesh] }), [401, 'mesh_credential_on_owner_route']);
+  assert.deepEqual(await call({ Authorization: ['Bearer one', 'Bearer two'] }), [400, 'ambiguous_authorization']);
+  assert.deepEqual(await call({ Authorization: [mesh] }), [401, 'mesh_credential_on_owner_route']);
+  // Any other refusal of the endpoint goes the way it always went.
+  assert.deepEqual(await call({ Origin: ['https://page.example'] }), [502, 'target_http']);
+  assert.deepEqual(await call({}), [200, 'result']);
 });
