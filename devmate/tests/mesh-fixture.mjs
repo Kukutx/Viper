@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { DevMateService } from '../runtime/service.mjs';
 import http from 'node:http';
 import { createMesh, PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
+import { standInProbe } from './fixtures/probe-stand-in.mjs';
 import { FIXED_TARGET } from '../runtime/mesh/core.mjs';
 
 // The execution bridge in a runtime of its own: DevMate's service with a stand-in for Codex (every text it is sent is
@@ -17,7 +18,7 @@ export const deferred = () => { let resolve, reject; const promise = new Promise
 
 // factory.open: turns stay open until the test ends them (instance.turn); factory.during(instance, text): what the agent
 // does in its turn; factory.failing: what a start fails with; factory.ignoreCancel: a turn that does not confirm a stop;
-// factory.starting: a promise a start waits for.
+// factory.starting: a promise a start waits for; factory.probe: what it does with the probe of a target's gate.
 export function adapters() {
   const instances = [];
   const factory = options => {
@@ -25,6 +26,12 @@ export function adapters() {
       async start() { if (factory.starting) await factory.starting; if (factory.failing) throw factory.failing; return { sessionId: 'native-' + instances.indexOf(instance), model: options.model || 'fixture', capabilities: instance.capabilities }; },
       async send({ text }) {
         instance.sent.push(text);
+        // The probe of a target's gate: done as factory.probe says (run, reach, read, other), and reported as Codex does.
+        if (text.startsWith(PROBE_LEAD)) {
+          const item = await standInProbe(text, options.cwd, factory.probe);
+          if (item) options.onEvent?.({ type: 'tool', native: { method: 'item/completed', params: { item } } });
+          return { status: 'completed', text: 'Done.', native: {} };
+        }
         await factory.during?.(instance, text);
         if (!factory.open) return { status: 'completed', text: factory.answer ?? 'Added the line.', native: {} };
         instance.turn = deferred();

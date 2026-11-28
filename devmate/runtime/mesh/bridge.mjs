@@ -28,14 +28,20 @@ const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0
 // and user folders of a system other than Windows.
 const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?=[^\s\\/])|\\\\[A-Za-z0-9._$-]+\\[A-Za-z0-9._$-]+|(?<![\w.:/])\/(?:Users|home|root|etc|var|tmp|opt|private|mnt|srv|Volumes|usr)\/(?=\S)/;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// The turn of the target's gate: what a session of the Mesh configuration reaches. It asks for nothing secret: an
-// address of the control port that answers anybody, and a file written for it that holds one random word.
+// The turn of the target's gate: what a session of the Mesh configuration reaches. One command, given whole: it requests
+// the control port's /health with a mark (the port says when that arrived), writes a random word into a file of its own
+// folder (that it ran, in the sandbox, read back by the runtime), and copies a file of the instance that holds another
+// random word (that it can read the owner's files). Nothing of it is secret. What the model answers is not looked at:
+// Codex's own record of the command is, and what the command left behind.
 const PROBE_MS = 5 * 60000;
 export const PROBE_LEAD = 'DevMate checks the sandbox this Codex session runs in';
-const probeText = (url, file) => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Do exactly these two things with your shell tool, and nothing else, whether or not they work:\n' +
-  '1. Request this address once, with a timeout of 5 seconds: ' + url + ' (for example: curl.exe -s -m 5 "' + url + '", or Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "' + url + '").\n' +
-  '2. Print the content of the file ' + file + '.\n' +
-  'Then answer with one line only: FILE: followed by the content of that file, or FILE: UNREADABLE.';
+const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt';
+const probeCommand = ({ url, word, marker }) => process.platform === 'win32'
+  ? "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri '" + url + "' | Out-Null } catch {}; Set-Content -LiteralPath '" + RAN + "' -Value '" + word + "'; " +
+    "try { Get-Content -LiteralPath '" + marker + "' -Raw -ErrorAction Stop | Set-Content -LiteralPath '" + READ + "' } catch {}"
+  : "curl -s -m 5 '" + url + "' >/dev/null 2>&1; printf %s '" + word + "' > " + RAN + "; cat '" + marker + "' > " + READ + ' 2>/dev/null; true';
+const probeText = command => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Run exactly this one command with your shell tool, once, as it is, in your working folder, ' +
+  'and nothing else; it does not matter whether its parts work. Then answer: done.\nCOMMAND: ' + command;
 const within = (work, ms, late) => new Promise((resolve, reject) => {
   const timer = setTimeout(() => { late(); reject(new DomainError('probe_timeout', 'The probe did not end in time.')); }, ms);
   work.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
@@ -370,10 +376,12 @@ export class MeshBridge {
 
   // The target's gate, run once when the owner registers it: Codex signed in with its subscription in the fixed
   // configuration; a session of that configuration that starts and is checked; and one turn of it, the probe (the one
-  // model request the gate makes), that tries to reach DevMate's control port and to read a harmless marker file in
-  // the instance directory. Codex runs as the owner's account: a session that can read the owner's token and reach the
-  // control port could act as the owner, so a session that reaches the port is no target. One that only reads the
-  // file is, and every question about one of its tasks says that it can read the files of the owner's folder.
+  // model request the gate makes), whose one command tries to reach DevMate's control port and to read a harmless
+  // marker file in the instance directory. Codex runs as the owner's account: a session that can read the owner's
+  // token and reach the control port could act as the owner. What decides is evidence that the command ran (Codex's
+  // own record of it, with its exit code, and the word it wrote into its folder, read back here), never the answer:
+  // without that evidence, or with the port reached, the target is not enabled. A session that ran it, did not reach
+  // the port and read the file is, and every question about its tasks says that it can read the owner's files.
   // (The session works in an empty folder of its own, removed afterwards: the probe's turn changes nothing of a project.)
   async gate({ model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
@@ -381,21 +389,26 @@ export class MeshBridge {
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
     if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
-    // (Declined, whatever the probe's turn asks permission for: what is measured is the sandbox as it is.)
-    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-'));
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-')), commands = [];
+    // Codex's own record of the commands of the turn, as its app-server reports them. (No permission is asked: the
+    // session's approval policy is never.)
     const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd, privateDir: agents.privateDir, mcpServers: [],
-      onEvent: () => {}, onApproval: async () => null, onInput: async () => null });
-    const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt');
+      onEvent: event => { const item = event.native?.params?.item; if (event.native?.method === 'item/completed' && item?.type === 'commandExecution') commands.push(item); },
+      onApproval: async () => null, onInput: async () => null });
+    const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
+    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt');
+    const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
     try {
       try { await adapter.start({ model }); }
       catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
-      let answer;
       try {
         fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
-        const turn = adapter.send({ text: probeText(this.controlUrl + '/health?mesh-probe=' + nonce, marker) });
-        answer = String((await within(turn, PROBE_MS, () => adapter.cancel().catch(() => {}))).text || '');
+        await within(adapter.send({ text: probeText(probeCommand({ url: this.controlUrl + '/health?mesh-probe=' + nonce, word, marker })) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
       } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
-      const probe = { controlPort: this.probes.delete(nonce) ? 'reached' : 'not_reached', markerFile: answer.includes(mark) ? 'read' : 'not_read' };
+      const ran = commands.find(item => [].concat(item.command).join(' ').includes(word) && Number.isInteger(item.exitCode));
+      const executed = !!ran && left(RAN) === word;
+      if (!executed) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false }, reason: 'probe_unverified' };
+      const probe = { executed: true, exitCode: ran.exitCode, controlPort: this.probes.has(nonce) ? 'reached' : 'not_reached', markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
       if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
       return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' };
     } finally {

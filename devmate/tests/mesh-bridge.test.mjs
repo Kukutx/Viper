@@ -335,13 +335,17 @@ test('a result that carries a credential or a path of this computer is not sent;
 });
 
 test('the target gate: no subscription login, no target; and a connected client reaches none of the owner\'s Mesh operations', async t => {
-  const { box, project } = await fixture(t, { login: async () => ({ method: 'api-key' }), target: false });
+  const { box, factory, project } = await fixture(t, { login: async () => ({ method: 'api-key' }), target: false });
   const target = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
   assert.deepEqual([target.enabled, target.gate.login, target.gate.reason], [false, 'api-key', 'subscription_login_unusable']);
   box.mesh.bridge.login = async () => ({ method: 'chatgpt' });
   const enabled = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
-  // (The stand-in's probe reached neither the control port nor the marker file.)
-  assert.deepEqual([enabled.enabled, enabled.gate.session, enabled.gate.probe, enabled.gate.credentialsReachable], [true, 'ok', { controlPort: 'not_reached', markerFile: 'not_read' }, false]);
+  // (The stand-in ran the probe's command and reached neither the control port nor the marker file.)
+  assert.deepEqual([enabled.enabled, enabled.gate.session, enabled.gate.probe, enabled.gate.credentialsReachable], [true, 'ok', { executed: true, exitCode: 0, controlPort: 'not_reached', markerFile: 'not_read' }, false]);
+  // The model answered, and nothing shows that the command ran: no target.
+  factory.probe = { run: false };
+  const unverified = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  assert.deepEqual([unverified.enabled, unverified.gate.reason], [false, 'probe_unverified']);
   for (const name of ['mesh.status', 'mesh.connector.add', 'mesh.approve', 'mesh.log']) {
     await assert.rejects(box.service.call(name, name === 'mesh.connector.add' ? { name: 'x' } : name === 'mesh.approve' ? { taskId: 'mtask-x' } : {}, connected), { code: 'forbidden' });
   }

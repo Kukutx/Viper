@@ -12,6 +12,7 @@ import { createOpenAiTunnel } from '../runtime/openai-tunnel.mjs';
 import { createConnection } from '../runtime/connection.mjs';
 import { createSecretStore } from '../runtime/secrets.mjs';
 import { PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
+import { standInProbe } from './fixtures/probe-stand-in.mjs';
 
 // A real runtime on a temporary instance: its ports, its databases, a project that is a Git repository, and a stand-in
 // for Codex. The Mesh port is reached the way a connector reaches it, over HTTP with the MCP client SDK.
@@ -22,7 +23,12 @@ function adapters() {
   const factory = options => {
     const instance = { options, sent: [], capabilities: { steer: true, approvals: true, mcp: true },
       async start() { return { sessionId: 'native-' + instances.indexOf(instance), model: 'fixture', capabilities: instance.capabilities }; },
-      async send({ text }) { instance.sent.push(text); return { status: 'completed', text: 'Added the line.', native: {} }; },
+      async send({ text }) {
+        instance.sent.push(text);
+        // (The probe of the target's gate: its command run, and reported as Codex does.)
+        if (text.startsWith(PROBE_LEAD)) { const item = await standInProbe(text, options.cwd); if (item) options.onEvent?.({ type: 'tool', native: { method: 'item/completed', params: { item } } }); return { status: 'completed', text: 'Done.', native: {} }; }
+        return { status: 'completed', text: 'Added the line.', native: {} };
+      },
       async cancel() { return { requested: false }; }, async close() {} };
     instances.push(instance);
     return instance;

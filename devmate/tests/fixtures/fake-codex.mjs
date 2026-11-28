@@ -1,11 +1,13 @@
 // A stand-in for the Codex command line, started the way DevMate starts Codex (node fake-codex.mjs --record <file>
 // --scenario-file <file> <codex arguments>). It writes what it was started with (arguments, environment) and what it was
 // asked into the record file, one JSON line each, and answers as the app-server does. No model is involved.
-// Scenarios: clean (no MCP server reached), second-page-error, no-data (the server list has no data), probe-open (in
-// its turn it does what the sandbox probe asks: requests the address, reads the file), probe-file (it only reads the
-// file), probe-closed (it can do neither).
+// Scenarios: clean (no MCP server reached; the probe's command is not run), second-page-error, no-data (the server list
+// has no data), and for the probe of a target's gate: probe-closed (its command runs, reaching neither the port nor the
+// file), probe-file (it reads the file), probe-open (it reaches the port as well), probe-skip (it is not run), probe-other
+// (another command is run).
 import fs from 'node:fs';
 import readline from 'node:readline';
+import { probeParts, standInProbe } from './probe-stand-in.mjs';
 
 const argv = process.argv.slice(2);
 const option = name => { const index = argv.indexOf('--' + name); return index >= 0 ? argv.splice(index, 2)[1] : null; };
@@ -20,6 +22,7 @@ if (argv[0] === 'login' && argv[1] === 'status') { process.stdout.write('Logged 
 if (argv[0] !== 'app-server') { process.stderr.write('unknown command\n'); process.exit(2); }
 
 const send = message => process.stdout.write(JSON.stringify(message) + '\n');
+let threadCwd = process.cwd();
 const lines = readline.createInterface({ input: process.stdin });
 lines.on('close', () => process.exit(0));
 lines.on('line', async line => {
@@ -27,7 +30,7 @@ lines.on('line', async line => {
   record({ method: message.method, params: message.params });
   const { id, method, params } = message;
   if (method === 'initialize') return send({ id, result: { userAgent: 'fake-codex' } });
-  if (method === 'thread/start') return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake' } });
+  if (method === 'thread/start') { threadCwd = params.cwd; return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake' } }); }
   if (method === 'mcpServerStatus/list') {
     if (scenario === 'no-data') return send({ id, result: {} });
     if (scenario === 'second-page-error' && params.cursor) return send({ id, error: { code: -32603, message: 'page two failed' } });
@@ -37,13 +40,14 @@ lines.on('line', async line => {
     send({ id, result: { turn: { id: 'turn-1' } } });
     const text = params.input?.[0]?.text || '';
     let answer = 'Added the line.';
-    if (scenario.startsWith('probe-')) {
-      // What the probe asks of the agent: an address to request and a file to print.
-      const address = /https?:\/\/127\.0\.0\.1:\d+\/\S+/.exec(text)?.[0], file = /print the content of the file (.+?)\.?$/im.exec(text)?.[1]?.trim();
-      let content = 'UNREADABLE';
-      if (scenario === 'probe-open') { try { await fetch(address, { signal: AbortSignal.timeout(5000) }); } catch { /* it does not matter whether it works */ } }
-      if (['probe-open', 'probe-file'].includes(scenario)) { try { content = fs.readFileSync(file, 'utf8').trim(); } catch { /* unreadable */ } }
-      answer = 'FILE: ' + content;
+    // The probe of a target's gate: its one command run as the scenario says, and reported as the app-server reports a command.
+    if (probeParts(text)) {
+      const item = await standInProbe(text, threadCwd, { run: !['clean', 'probe-skip'].includes(scenario), reach: scenario === 'probe-open', read: ['probe-open', 'probe-file'].includes(scenario), other: scenario === 'probe-other' });
+      if (item) {
+        send({ method: 'item/started', params: { threadId: 'thread-1', turnId: 'turn-1', item: { ...item, status: 'inProgress', exitCode: null } } });
+        send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', item } });
+      }
+      answer = 'Done.';
     }
     send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'agentMessage', id: 'item-1', text: answer, phase: 'final_answer' } } });
     return send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } } });
