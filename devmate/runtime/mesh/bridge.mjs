@@ -25,17 +25,19 @@ const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'proje
 const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), or a run of characters too long to be checked whole, so it was not sent. The owner can read it on their computer.';
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
-// An absolute path of a computer, whatever it names and in whatever letters: a drive or its root (C:\, D:/), a share
-// (\\host\share), an absolute path of a system other than Windows (/srv/data, /data, /资料/合同), a path in the home
-// folder (~/notes). Not a URL, a fraction, "and/or" or a closing tag.
-const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[\p{L}\p{N}._$-]+\\[\p{L}\p{N}._$-]+|(?<![\w.:/~<-])\/[\p{L}\p{N}._-]+|(?<![\w])~\/[\p{L}\p{N}._-]/u;
+// An absolute path of a computer, whatever it names and in whatever letters, symbols (an emoji among them) or marks: a
+// drive or its root (C:\, D:/), a share (\\host\share), an absolute path of a system other than Windows (/srv/data,
+// /data, /资料/合同, /😀notes), a path in the home folder (~/notes). Not a URL, a fraction, "and/or" or a closing tag.
+const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[\p{L}\p{N}\p{S}\p{M}._$-]+\\[\p{L}\p{N}\p{S}\p{M}._$-]+|(?<![\w.:/~<-])\/[\p{L}\p{N}\p{S}\p{M}._-]+|(?<![\w])~\/[\p{L}\p{N}\p{S}\p{M}._-]/u;
 // The rules of DevMate's redaction take a time that grows with the square of an unbroken run of letters, so a long
 // text is checked in windows. A window begins and ends where no token does: between two characters of which one is
 // not a token's (TOKEN: letters and digits of ASCII and what keys, tokens and encoded data are written with). Each
 // window overlaps the next by at least OVERLAP characters, and a run of token characters is never cut, so every
 // match of a rule is seen whole in one window: one no longer than OVERLAP, and one that is a run with a shorter part
 // before it (bearer and a token, a JWT). A run longer than LONGEST_RUN cannot be checked whole: it does not leave.
-// (SPAN > OVERLAP + 2 × LONGEST_RUN: each window begins after the one before.)
+// (SPAN > OVERLAP + 2 × LONGEST_RUN: each window begins after the one before.) White space, however long a run of it,
+// is checked as one space: a rule that takes a label and a value with white space between them (NAME = value,
+// --password value) sees both in one window.
 const TOKEN = /[A-Za-z0-9_\-.+/=%~]/, RUN = /[A-Za-z0-9_\-.+/=%~]+/g;
 const SPAN = 8192, OVERLAP = 1024, LONGEST_RUN = 3072;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -110,8 +112,9 @@ const within = (work, ms, late) => new Promise((resolve, reject) => {
 // Whether a text that is to leave this computer carries what it should not: what DevMate's redaction and its report
 // take out (credentials, the home folder and account in paths, shared folders, host names, addresses), private keys,
 // tokens by their prefix, any absolute local path, and the names of this computer and of the owner's account.
-export function sensitive(text, options = {}) {
-  if (typeof text !== 'string' || !text) return false;
+export function sensitive(given, options = {}) {
+  if (typeof given !== 'string' || !given) return false;
+  const text = given.replace(/\s{2,}/g, ' ');
   for (const run of text.matchAll(RUN)) if (run[0].length > LONGEST_RUN) return true;
   if (text.length <= SPAN) return sensitiveWindow(text, options);
   const between = at => at <= 0 || at >= text.length || !TOKEN.test(text[at - 1]) || !TOKEN.test(text[at]);
@@ -126,11 +129,12 @@ export function sensitive(text, options = {}) {
   }
 }
 // Where a check of what is cut away from a text at cut has to end: past the run of token characters the cut falls in,
-// and OVERLAP further, at a place between two tokens, so that whatever the cut goes through is seen whole.
+// and OVERLAP characters further that are not white space (which is checked as one space), at a place between two
+// tokens, so that whatever the cut goes through is seen whole.
 export function pastCut(text, cut) {
   let end = cut;
   while (end < text.length && TOKEN.test(text[end])) end++;
-  end = Math.min(text.length, end + OVERLAP);
+  for (let counted = 0; end < text.length && counted < OVERLAP; end++) if (!/\s/.test(text[end])) counted++;
   while (end < text.length && TOKEN.test(text[end - 1]) && TOKEN.test(text[end])) end++;
   return end;
 }

@@ -640,3 +640,40 @@ test('the control port takes only the mark of a probe that runs now, and what th
   await settled(second.id, 'canceled');
   await until(() => box.mesh.bridge.launched.size === 0 && box.mesh.bridge.interrupted.size === 0, 'what the bridge keeps of the two to be let go');
 });
+
+test('a label and its value with a long run of white space between them, whole or across the cut of a streamed answer, and a path that begins with a symbol or a mark do not leave', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  const seen = async () => {
+    const task = send(), asked = await question(task.id);
+    await answer(box.service, asked.id, 'allow_once');
+    await settled(task.id, 'completed');
+    const requester = box.hub.task(task.id).requester;
+    return { result: box.hub.getTask(requester, task.id).result, out: JSON.stringify([box.hub.getTask(requester, task.id), box.hub.inbox(requester, {})]) };
+  };
+  const filler = length => 'word '.repeat(Math.ceil(length / 5)).slice(0, length), value = 'correcthorsebatterystaple';
+  // About 12 000 characters, whole within the 16 KB that would go out: the label in one window of the check, the
+  // value in the next.
+  factory.answer = filler(2000) + ' DB_PASSWORD =' + ' '.repeat(9000) + value + ' ' + filler(1000);
+  const whole = await seen();
+  assert.deepEqual([whole.result.resultWithheld, whole.out.includes(value)], [true, false], 'given whole');
+  // Streamed, with no final text: the 256 KiB the coordination layer keeps begin just before the end of the label, and
+  // 3 000 spaces come before the value.
+  factory.answer = undefined;
+  const head = filler(5000) + ' DB_PASSWORD=';
+  factory.during = instance => { for (const piece of [head, (' '.repeat(3000) + value + ' ' + filler(256 * 1024)).slice(0, 256 * 1024 - 3)]) instance.options.onEvent({ type: 'message', text: piece, delta: true }); };
+  const streamed = box.service.agents.adapterFactory;
+  box.service.agents.adapterFactory = options => { const made = streamed(options); const sent = made.send; made.send = async input => { const result = await sent(input); return input.text.startsWith('DevMate checks') ? result : { status: 'completed', native: {} }; }; return made; };
+  const cut = await seen();
+  box.service.agents.adapterFactory = streamed;
+  factory.during = undefined;
+  assert.deepEqual([cut.result.resultWithheld, cut.out.includes(value)], [true, false], 'in pieces');
+  // A path whose first part begins with an emoji.
+  factory.answer = 'The plan is in /😀notes/plan.md now.';
+  const emoji = await seen();
+  assert.deepEqual([emoji.result.resultWithheld, emoji.out.includes('notes/plan')], [true, false], 'a path that begins with an emoji');
+  // The same, of the check itself: a long option and its value, a path that begins with a combining mark; and a long
+  // text with long runs of white space and nothing in it.
+  assert.equal(sensitive('run it with --password' + ' '.repeat(9000) + 'hunter2hunter2', { accounts: [] }), true);
+  assert.equal(sensitive('see /\u0301x/y', { accounts: [] }), true);
+  assert.equal(sensitive((filler(3000) + ' '.repeat(5000) + '\n\n\n').repeat(40), { accounts: [] }), false);
+});
