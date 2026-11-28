@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createAgentAdapter } from '../runtime/agents/index.mjs';
 import { codexLogin } from '../runtime/agents/codex.mjs';
@@ -15,6 +16,10 @@ const fake = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url)
 // by DevMate, and the account and its domain are given empty. NODE_V8_COVERAGE, which Node passes on everywhere, too.)
 const WINDOWS = process.platform === 'win32', EMPTY = [...(WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : []), 'NODE_V8_COVERAGE'];
 const GIVEN = ['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME', ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME']), ...EMPTY, 'DEVMATE_CLIENT_COMMAND'];
+// What a Node program has in its environment when it is started with none at all: what the system puts there by itself,
+// which nobody passes and nobody keeps out (on macOS CoreFoundation sets __CF_USER_TEXT_ENCODING in every process that
+// loads it, Node included). Seen as the program sees it, the way the stand-in records what it was started with.
+const OWN = JSON.parse(spawnSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(Object.keys(process.env)))'], { env: {}, encoding: 'utf8' }).stdout).map(name => name.toUpperCase());
 
 async function spawned(t) {
   const scratch = fs.mkdtempSync(path.join(fs.realpathSync.native(process.env.TEMP || process.env.TMPDIR || '/tmp'), 'fake-codex-'));
@@ -43,7 +48,7 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
   // Every program the Mesh started (the gate's login status, the list of MCP servers, the app-server) got the same few variables.
   assert.ok(starts.length >= 4, 'login status, and for the gate and the task each a server list and an app-server: ' + starts.length);
   for (const { argv, env } of starts) {
-    assert.deepEqual(Object.keys(env).filter(name => !GIVEN.includes(name.toUpperCase())), [], argv.join(' '));
+    assert.deepEqual(Object.keys(env).filter(name => !GIVEN.includes(name.toUpperCase()) && !OWN.includes(name.toUpperCase())), [], argv.join(' '));
     // CODEX_HOME is the Mesh's own, beside the instance: never the owner's.
     assert.equal(env.CODEX_HOME, path.join(path.dirname(box.service.instanceRoot), path.basename(box.service.instanceRoot) + '-mesh', 'codex-home'), argv.join(' '));
     assert.deepEqual([env.DEVMATE_CLIENT_COMMAND, ...EMPTY.map(name => env[name])], ['1', ...EMPTY.map(() => '')], argv.join(' '));
