@@ -72,6 +72,17 @@ export function agentEnvironment(provider, { env = {}, inheritApiKeys = false } 
   // An agent's own shell is a connected client's shell: the devmate command line run there says so.
   return { ...inherited, ...env, [CLIENT_COMMAND_ENV]: '1' };
 }
+// What an agent of a DevMate Mesh task is given of the runtime's environment, and nothing more: where programs are,
+// the system folder, temporary folders, the profile folders (where Codex keeps its own login) and CODEX_HOME. No API
+// key, no proxy and none of the provider's configured variables; on a system other than Windows HOME stands for the
+// profile folder. The mark that makes a devmate command it starts a connected client's is there as for every agent.
+const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME',
+  ...(process.platform === 'win32' ? [] : ['HOME'])]);
+export function meshAgentEnvironment(source = process.env) {
+  const inherited = {};
+  for (const [name, value] of Object.entries(source)) if (typeof value === 'string' && MESH_INHERITED.has(name.toUpperCase())) inherited[name] = value;
+  return { ...inherited, [CLIENT_COMMAND_ENV]: '1' };
+}
 // A helper DevMate starts with its own Node binary. Under an Electron host that
 // binary is the editor, which runs scripts only when told to behave as Node.
 export const nodeHelperEnvironment = () => process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};

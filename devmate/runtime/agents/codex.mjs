@@ -27,7 +27,8 @@ export class CodexAdapter extends AdapterBase {
     try {
       const command = await resolveAgentCommand('codex', this.options.command);
       this.assertOpen();
-      const env = agentEnvironment('codex', this.options);
+      // exactEnvironment: the environment is the one given, as it is (an agent of a Mesh task, meshAgentEnvironment).
+      const env = this.options.exactEnvironment === true ? { ...this.options.env } : agentEnvironment('codex', this.options);
       const inherit = this.options.inheritMcpServers === true;
       const own = new Set((this.options.mcpServers || []).map(server => server.name));
       const args = ['app-server'];
@@ -89,9 +90,12 @@ export class CodexAdapter extends AdapterBase {
     if (unusable !== undefined) throw fail('mcp_isolation_failed', 'Codex MCP server ' + JSON.stringify(unusable) + ' cannot be switched off by name. ' + INHERIT_HINT);
     return names;
   }
-  // What the started thread can actually reach, as the app-server itself reports it.
+  // What the started thread can actually reach, as the app-server itself reports it. strictIsolation (an agent of a
+  // Mesh task): a session that cannot be checked completely does not begin, whether a page was refused or there were
+  // more pages than are read.
   async assertMcpIsolation(own) {
-    const reachable = [];
+    const reachable = [], strict = this.options.strictIsolation === true;
+    const unverified = why => fail('isolation_unverified', 'It could not be confirmed which MCP servers this Codex session reaches (' + why + '), so it does not begin.');
     try {
       let cursor = null;
       for (let page = 0; page < 20; page++) {
@@ -103,7 +107,9 @@ export class CodexAdapter extends AdapterBase {
         cursor = result?.nextCursor || null;
         if (!cursor) break;
       }
+      if (cursor && strict) throw unverified('more than 20 pages');
     } catch (error) {
+      if (strict && error.code !== 'isolation_unverified') throw unverified(error.code === 'request_timeout' ? 'Codex did not answer in time' : error.code === 'rpc_error' ? 'Codex refused the question: ' + String(error.message).slice(0, 200) : error.message);
       // Codex answers once every server of the session has started or failed. One that has not answered in time
       // leaves it unknown what the session reaches: said as that, not as a request that timed out.
       if (error.code === 'request_timeout') throw fail('mcp_isolation_failed', 'Codex did not say in time which MCP servers this session reaches (it answers once all of them have started), so it is not known that the owner\'s own servers are kept out of it. ' + INHERIT_HINT);
@@ -319,4 +325,13 @@ export class CodexAdapter extends AdapterBase {
     }
     this.transport.respondError(id, -32601, 'Unsupported Codex server request: ' + method);
   }
+}
+
+// How Codex is signed in with the environment it is given, as `codex login status` says: chatgpt (the subscription),
+// api-key, or none. Nothing is sent to a model. What it printed is not kept: it can name part of a key.
+export async function codexLogin({ command: override, env }) {
+  const command = await resolveAgentCommand('codex', override);
+  const result = await runCommand(command, ['login', 'status'], { env, timeoutMs: 30000 });
+  const said = result.stdout + '\n' + result.stderr;
+  return { method: result.code === 0 && /chatgpt/i.test(said) ? 'chatgpt' : result.code === 0 && /api key/i.test(said) ? 'api-key' : 'none' };
 }
