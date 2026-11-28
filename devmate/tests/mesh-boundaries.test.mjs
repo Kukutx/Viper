@@ -192,6 +192,17 @@ test('after a restart the outcome this computer kept is in the Hub before the Me
   assert.equal(box.hub.task(task.id).state, 'completed', 'written before start() returned, which is before the port opens');
 });
 
+test('the copy of a Mesh agent is read, applied or discarded by the owner at this computer only', async t => {
+  const { box, send, question, settled } = await fixture(t);
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(task.id, 'completed');
+  const agentId = meshAgent(box, asked.meshAttemptId).id;
+  for (const name of ['agents.proposal', 'agents.apply', 'agents.discard']) await assert.rejects(box.service.call(name, { agentId }, connected), { code: 'mesh_owned' }, name);
+  assert.ok(Array.isArray((await box.service.call('agents.proposal', { agentId }, local)).files));
+  assert.equal((await box.service.call('agents.discard', { agentId }, local)).agentId, agentId);
+});
+
 test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
   const { box, factory, send, question, settled } = await fixture(t);
   const run = async text => {

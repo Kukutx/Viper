@@ -108,9 +108,11 @@ export function defineAgentOperations(service, add) {
     async (args, context) => withChanges(await service.agents.outcome(named(args), { jobId: args.jobId, deliveryId: args.deliveryId, waitMs: args.waitMs ?? 0, signal: service.waitSignal(context) })),
     { present: turnText, meta: turnMeta, projectOf: args => service.store.get('agent', named(args)).projectId });
 
-  // The work of an agent that has a copy of its own: read it, bring it into the project, or drop it.
-  const copyOf = args => {
+  // The work of an agent that has a copy of its own: read it, bring it into the project, or drop it. The copy of an
+  // agent of a Mesh task is the owner's to do that with, at this computer: no connected client's.
+  const copyOf = (args, context) => {
     const agent = service.store.get('agent', named(args));
+    if (agent.meshAttemptId && context?.surface !== 'local') throw new DomainError('mesh_owned', 'This agent belongs to a DevMate Mesh task: what it did in its copy is read, applied or discarded by the owner at this computer.');
     if (!agent.isolated) throw new DomainError('not_isolated', 'This agent works in the project itself, not in a copy of its own: there is nothing to review, apply or discard.');
     if (agent.isolated.settled) throw new DomainError('agent_finished', 'The work of this agent was already ' + agent.isolated.settled + '.');
     return agent;
@@ -132,14 +134,14 @@ export function defineAgentOperations(service, add) {
   const projectOfAgent = args => service.store.get('agent', named(args)).projectId;
   add('agents.proposal', { agentId: id, paths: z.array(projectPath).max(100).optional() }, true,
     'Read what an agent that works in a copy of its own (agents_delegate with isolate:true) proposes: the files it changed and the diff against the commit it started from. paths narrows the diff to some of them.',
-    args => { const agent = copyOf(args); return service.workspace.proposal(service.project(agent.projectId), agent.isolated, { paths: args.paths }); },
+    (args, context) => { const agent = copyOf(args, context); return service.workspace.proposal(service.project(agent.projectId), agent.isolated, { paths: args.paths }); },
     { present: result => (result.files.map(file => file.status + ' ' + file.path).join('\n') || 'The agent changed nothing.') + (result.stdout ? '\n\n' + result.stdout : ''), meta: ['branch', 'base', 'truncated'], projectOf: projectOfAgent });
   add('agents.apply', { agentId: id, ...mutation }, false,
     'Bring the work of an agent that has a copy of its own into the project, as changes in the working tree (not a commit): all of it, or none of it when the project changed in the same places meanwhile. The agent is stopped and its copy removed. The changes are in workspace_history like any other, so workspace_restore with since takes them back.',
-    args => { const agent = copyOf(args); return settle(agent, 'applied', () => service.workspace.applyProposal(service.project(agent.projectId, { write: true }), agent.isolated)); },
+    (args, context) => { const agent = copyOf(args, context); return settle(agent, 'applied', () => service.workspace.applyProposal(service.project(agent.projectId, { write: true }), agent.isolated)); },
     { destructive: true, projectOf: projectOfAgent });
   add('agents.discard', { agentId: id, ...mutation }, false, 'Throw away the copy of an agent and everything it did there. The project is not touched.',
-    args => { const agent = copyOf(args); return settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated)); },
+    (args, context) => { const agent = copyOf(args, context); return settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated)); },
     { destructive: true, idempotent: false, projectOf: projectOfAgent });
 
   add('agents.list', listOptions, true, 'List native agent sessions.', (args, context) => service.list('agent', args, context));
