@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createAgentAdapter, inspectAgentProvider, AGENT_PROVIDERS } from './agents/index.mjs';
-import { modelName, nodeHelperEnvironment } from './agents/common.mjs';
+import { meshAgentEnvironment, modelName, nodeHelperEnvironment } from './agents/common.mjs';
 import { DomainError } from './store.mjs';
 import { resolveProviderSettings } from './config.mjs';
 import { resolveProjectPath } from './workspace.mjs';
@@ -46,15 +46,20 @@ const ASKED_OF_TOO_MANY = Object.freeze({ code: 'delegation_backlog', message: '
 // Of an agent a connected client had written down, once nothing of what it was written down for waits any more: it
 // was refused or taken back, the runtime was restarted meanwhile, or it could not be started. The task says which.
 const NEVER_RAN = Object.freeze({ code: 'agent_never_ran', message: 'No task of this agent ran: what it was written down for ended before it began (the task says why), and the agent was closed with that. Start a new agent for the next task.' });
+// What the owner may answer about a task that comes through the DevMate Mesh: this one task, or not. Nothing the
+// owner chose for connected clients (delegation allow, an agent's later tasks, full access) answers it for them.
+const MESH_OPTIONS = Object.freeze([{ optionId: 'allow_once', name: 'Run this task once' }, { optionId: 'deny', name: 'Do not run it' }]);
+const meshOwned = what => new DomainError('mesh_owned', what + ' belongs to a DevMate Mesh task: only the Mesh bridge starts it and gives it work. The owner can still stop or cancel it at this computer.');
 
 export class AgentCoordinator {
   // delegation: whether a task that a connected client sends is run: 'ask' (the owner allows each at the computer),
   // 'allow' or 'off'. What the owner sends at the computer is not asked about.
   // discardCopy(agent): removes the copy of the project that was made for an agent which then never ran.
   // folderGone(project): the folder of a project was looked for, for an agent, and is not there.
+  // meshCommand(): where Codex is, as the configuration file names it, for an agent of a Mesh task (see meshProfile).
   constructor({ store, adapterFactory = createAgentAdapter, endpoint, providerSettings = {}, instanceRoot = path.dirname(store.filePath), cancelGraceMs = 15000,
-    grantsApprovals = () => false, delegation = () => 'ask', discardCopy = null, folderGone = null }) {
-    Object.assign(this, { store, adapterFactory, endpoint, providerSettings, cancelGraceMs, grantsApprovals, delegation, discardCopy, folderGone });
+    grantsApprovals = () => false, delegation = () => 'ask', discardCopy = null, folderGone = null, meshCommand = () => undefined }) {
+    Object.assign(this, { store, adapterFactory, endpoint, providerSettings, cancelGraceMs, grantsApprovals, delegation, discardCopy, folderGone, meshCommand });
     this.sessions = new Map();
     this.decisions = new Map();
     this.tokens = new Map();
@@ -173,9 +178,10 @@ export class AgentCoordinator {
       'or allow more: providers.configure {provider:"' + provider + '", settings:{maxSessions:<more>}}.');
   }
 
-  // With delegation off, a connected client (and an agent that works for one) is refused before anything is made.
+  // With delegation off, a connected client (and an agent that works for one) is refused before anything is made, and
+  // so is a task that comes through the Mesh.
   offered(sender) {
-    if (sender?.client && this.delegation() === 'off') throw delegationOff();
+    if ((sender?.client || sender?.kind === 'mesh') && this.delegation() === 'off') throw delegationOff();
   }
   // Whether the owner is asked before this agent runs a task of this sender: one that a connected client sent (or an
   // agent that works for one), unless the owner chose not to be asked, or said so for this agent while it is connected.
@@ -217,6 +223,7 @@ export class AgentCoordinator {
     if (this.stopping) throw new DomainError('runtime_stopping', 'Runtime is stopping.');
     this.offered(sender);
     const { project, workflow } = this.scope(projectId, workflowId);
+    if (workflow.meshAttemptId) throw meshOwned('This workflow');
     // Where the owner is asked first, a connected client starts no process: the agent is written down, and the first
     // task of it that the owner allows starts it. Until then it takes no place among the sessions.
     const later = this.asks(null, sender);
@@ -270,6 +277,15 @@ export class AgentCoordinator {
     return agent.isolated.root;
   }
 
+  // How an agent of a Mesh task is started: Codex where the configuration file says it is, with its own subscription
+  // login and nothing else. Its environment is the few variables of meshAgentEnvironment, as they are, with no API key
+  // and none of the provider's configured variables; it gets no MCP server, no apps and no plugins (DevMate's channel
+  // to other agents neither), and it does not begin unless Codex confirmed that completely (strictIsolation). Nothing
+  // of what providers.configure changed while the runtime runs applies to it.
+  meshProfile() {
+    return { command: this.meshCommand(), env: meshAgentEnvironment(), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true };
+  }
+
   async connect(agent, previous) {
     const session = { provider: agent.provider, adapter: null, token: null, current: null, turn: null, output: '', stopped: false, ready: false,
       draining: null, closing: null };
@@ -280,19 +296,19 @@ export class AgentCoordinator {
       released = previous?.closing ? await previous.closing : await true;
       if (!released) throw new DomainError('shutdown_unconfirmed', 'The previous agent process has not confirmed its exit. Stop the agent before resuming it.');
       if (session.stopped || this.stopping) return;
-      const cwd = this.place(agent);
-      const settings = resolveProviderSettings(this.providerSettings[agent.provider]);
-      session.record = settings.recordNativeEvents === true;
-      this.issue(agent, session);
+      const cwd = this.place(agent), mesh = !!agent.meshAttemptId;
+      const settings = mesh ? this.meshProfile() : resolveProviderSettings(this.providerSettings[agent.provider]);
+      session.record = !mesh && settings.recordNativeEvents === true;
+      if (!mesh) this.issue(agent, session);
       session.adapter = this.adapterFactory({
         ...settings, provider: agent.provider, cwd, privateDir: this.privateDir,
-        mcpServers: [...(settings.mcpServers || []), this.channel(session)],
+        mcpServers: mesh ? [] : [...(settings.mcpServers || []), this.channel(session)],
         onEvent: event => this.nativeEvent(agent.id, session, event),
         onApproval: (request, extra) => this.request(agent.id, 'approval', request, extra),
         onInput: (request, extra) => this.request(agent.id, 'input', request, extra)
       });
       // A provider that runs one process per turn gets a channel credential per turn.
-      session.perTurn = session.adapter.capabilities?.process === 'per-turn' && typeof session.adapter.setMcpServer === 'function';
+      session.perTurn = !mesh && session.adapter.capabilities?.process === 'per-turn' && typeof session.adapter.setMcpServer === 'function';
       if (session.perTurn) this.revoke(session);
       const started = await session.adapter.start({ sessionId: agent.nativeSessionId || undefined, model: agent.model || undefined });
       if (session.stopped || this.stopping) { await (session.closing || this.shut(agent.id, session)); return; }
@@ -573,10 +589,13 @@ export class AgentCoordinator {
     }
     const { project, workflow } = this.scope(projectId, workflowId);
     if (project.access !== 'write') throw new DomainError('read_only', 'Native execution requires a writable project.');
+    // Nothing reaches an agent of a Mesh task but the task it was started for (meshSubmit).
+    if (workflow.meshAttemptId) throw meshOwned('This workflow');
     const asleep = [], held = new Map();
     for (const id of recipients) {
       const agent = this.store.get('agent', id);
       if (agent.projectId !== projectId || agent.workflowId !== workflowId) throw new DomainError('scope_mismatch', 'Recipient belongs to another workflow.');
+      if (agent.meshAttemptId) throw meshOwned('This agent');
       // A task the owner is asked about first is held, here, where it is taken in: it needs no session until it is
       // allowed, so none is started for it, and the agent goes on with whatever else it has.
       const waits = this.asks(agent, sender);
@@ -817,7 +836,9 @@ export class AgentCoordinator {
       summary: typeof nativeRequest.summary === 'string' && nativeRequest.summary.trim() ? nativeRequest.summary.slice(0, 500) : nativeRequest.kind,
       options: nativeRequest.options || [], details, ...(session.record ? { native: nativeRequest.native } : {}) };
     // Full access is the owner's standing answer: the permission is granted at once, and what was granted stays on record.
-    const granted = kind === 'approval' && this.grantsApprovals() ? grantOnce(record.options) : undefined;
+    // Not in the turn of a Mesh task: what its agent asks is answered by the owner at this computer, every time.
+    const mesh = !!agent.meshAttemptId;
+    const granted = kind === 'approval' && !mesh && this.grantsApprovals() ? grantOnce(record.options) : undefined;
     if (granted) {
       const answer = { optionId: granted };
       this.store.create(kind, { ...record, status: 'resolved', answer, automatic: true });
@@ -848,7 +869,7 @@ export class AgentCoordinator {
         this.store.transaction(() => {
           item = this.store.create(kind, { ...record, status: 'pending' });
           this.store.update('agent', agentId, { status: 'waiting' });
-          this.decisions.set(item.id, { kind, agentId, signal, resolve, reject, abort, nativeRequest });
+          this.decisions.set(item.id, { kind, agentId, signal, resolve, reject, abort, nativeRequest, ...(mesh ? { mesh: true } : {}) });
         });
       } catch (error) {
         if (item) this.decisions.delete(item.id);
@@ -955,6 +976,31 @@ export class AgentCoordinator {
     return item.id;
   }
 
+  // The owner's word for one task that came through the DevMate Mesh, asked where approvals are asked. It is only the
+  // showing of a decision the Mesh Hub keeps (by the attempt): decide(optionId) writes that decision there, and an
+  // answer the Hub does not take (the task was canceled meanwhile) is refused here too. The answer starts nothing:
+  // the bridge does, with the Hub's start grant (answered tells it to look). In either access profile and whatever
+  // the delegation setting, the answers are this once or no, and the owner gives them at this computer.
+  // details: what the owner is shown, the task as the agent will be given it among it. Returns the id of the question.
+  meshAsk({ attemptId, projectId, summary, details }, { decide, answered }) {
+    const item = this.store.create('approval', { projectId, workflowId: null, agentId: null, jobId: null, kind: 'mesh', meshAttemptId: attemptId, status: 'pending',
+      summary, options: MESH_OPTIONS, details });
+    const abort = () => {
+      if (!this.decisions.delete(item.id)) return;
+      try { if (this.find('approval', item.id)?.status === 'pending') this.store.update('approval', item.id, { status: 'expired' }); } catch (error) { this.store.recordNotificationFailure(error); }
+    };
+    this.decisions.set(item.id, { kind: 'approval', mesh: true, meshAttemptId: attemptId, ready: optionId => decide(optionId), resolve: () => answered(), abort, nativeRequest: { options: MESH_OPTIONS } });
+    return item.id;
+  }
+  // The question of an attempt is over without the owner answering it here (the task was canceled, or they answered
+  // with devmate mesh): expired, or resolved as what they said.
+  meshSettle(approvalId, optionId) {
+    const pending = this.decisions.get(approvalId);
+    if (!pending?.mesh) return;
+    if (optionId) { try { return this.resolve('approval', { id: approvalId, optionId }); } catch (error) { if (error.code !== 'request_expired') throw error; } }
+    pending.abort();
+  }
+
   // Said with the question of a task that waits although the owner chose not to be asked: what it waits for instead
   // (null: for their answer, like any other).
   waitsFor(id, reason) {
@@ -1020,10 +1066,10 @@ export class AgentCoordinator {
     return { again, ended };
   }
 
-  // Permissions that were already waiting when the owner chose full access.
+  // Permissions that were already waiting when the owner chose full access. (Not what a Mesh task asks: see request.)
   grantWaiting() {
     for (const [id, pending] of [...this.decisions]) {
-      if (pending.kind !== 'approval' || pending.consent || !this.grantsApprovals()) continue;
+      if (pending.kind !== 'approval' || pending.consent || pending.mesh || !this.grantsApprovals()) continue;
       const optionId = grantOnce(pending.nativeRequest.options || []);
       try { if (optionId) this.resolve('approval', { id, optionId, automatic: true }); }
       catch (error) { if (error.code !== 'request_expired') this.store.recordNotificationFailure(error); }
@@ -1085,6 +1131,7 @@ export class AgentCoordinator {
   // its tasks for this agent need no asking; and from then on the task carries a client's words, so that what the
   // agent passes on is passed on for the client.
   async steer(id, text, sender) {
+    if (this.store.get('agent', id).meshAttemptId) throw meshOwned('This agent');
     this.unasked(this.store.get('agent', id), sender, 'Steering a task that runs adds to it without the owner being asked.');
     const session = this.sessions.get(id);
     if (!session || session.stopped) throw new DomainError('agent_disconnected', 'Agent is not connected.');
@@ -1135,6 +1182,8 @@ export class AgentCoordinator {
   // whose tasks the owner is asked about: the first task that is allowed starts it.
   resume(id, sender) {
     const agent = this.store.get('agent', id);
+    // An attempt of a Mesh task is one session: it is never started again, by anybody.
+    if (agent.meshAttemptId) throw meshOwned('This agent');
     this.unasked(agent, sender, 'An agent is started again for a connected client by a task, not on its own.');
     const previous = this.startable(agent);
     const next = this.store.update('agent', id, { status: 'starting', error: null });
@@ -1144,14 +1193,17 @@ export class AgentCoordinator {
 
   // Start (provider) or continue (agentId) an agent with one task and wait up to waitMs
   // for exactly that task. The outcome names its delivery and job for agents.result.
-  async delegate({ projectId, provider, prompt, agentId, workflowId, model, waitMs = 30000, isolated } = {}, sender) {
+  // mesh: the attempt of a Mesh task this is, from the bridge that holds its start grant (see meshSubmit).
+  async delegate({ projectId, provider, prompt, agentId, workflowId, model, waitMs = 30000, isolated } = {}, sender, { mesh } = {}) {
     if (this.stopping) throw new DomainError('runtime_stopping', 'Runtime is stopping.');
     // Before a workflow or an agent is made for it.
     this.offered(sender);
     if (!prompt?.trim()) throw new DomainError('invalid_input', 'A task prompt is required.');
+    if (sender?.kind === 'mesh') return this.meshSubmit({ projectId, provider, model, prompt, isolated }, sender, mesh);
     let agent;
     if (agentId) {
       agent = this.store.get('agent', agentId);
+      if (agent.meshAttemptId) throw meshOwned('This agent');
       if ((projectId && agent.projectId !== projectId) || (workflowId && agent.workflowId !== workflowId))
         throw new DomainError('scope_mismatch', 'Agent belongs to another project.');
       if (provider && agent.provider !== provider) throw new DomainError('invalid_input', 'This agent runs ' + agent.provider + '. Omit provider to continue it, or omit agentId to start a new agent.');
@@ -1176,6 +1228,29 @@ export class AgentCoordinator {
     }
     const message = this.send({ projectId: agent.projectId, workflowId: agent.workflowId, recipientIds: [agent.id], body: prompt }, sender, { continues: true });
     return this.outcome(agent.id, { deliveryId: message.deliveries[0].id, waitMs, announce: true });
+  }
+
+  // The one way work reaches an agent of a Mesh attempt: from the bridge, which holds the attempt's start grant (the
+  // owner allowed this task, task by task, before). It is not asked about again here, and nothing else can give the
+  // agent work (meshOwned). A new workflow, a new agent in a new session, the task queued for it, and the bridge's own
+  // record of them (mesh.mapped, in the same commit): only after that commit is the process started, so a commit that
+  // failed has started nothing. The task is the text the owner was shown, as it is. Returns the agent and the delivery.
+  meshSubmit({ projectId, provider, model, prompt, isolated }, sender, mesh) {
+    if (!mesh?.attemptId || typeof mesh.mapped !== 'function') throw new DomainError('forbidden', 'A Mesh task is handed to an agent by the Mesh bridge only.');
+    const project = this.store.get('project', projectId);
+    this.admit(project, provider, model);
+    const { agent, deliveryId } = this.store.transaction(() => {
+      const workflow = this.store.create('workflow', { projectId, status: 'active', turnBudget: 1, usedTurns: 1, delegated: true, meshAttemptId: mesh.attemptId,
+        title: 'Mesh: ' + (mesh.title || prompt.trim().split(/\r?\n/)[0]).slice(0, 80) });
+      const agent = this.store.create('agent', { projectId, workflowId: workflow.id, provider, model: model || null, label: 'Mesh ' + provider, status: 'starting',
+        nativeSessionId: null, capabilities: {}, error: null, meshAttemptId: mesh.attemptId, ...(isolated ? { isolated } : {}) });
+      const message = this.store.create('message', { projectId, workflowId: workflow.id, sender, recipientIds: [agent.id], body: prompt, status: 'queued', taskId: null });
+      const delivery = this.store.create('delivery', { projectId, workflowId: workflow.id, messageId: message.id, agentId: agent.id, taskId: null, status: 'queued', meshAttemptId: mesh.attemptId });
+      mesh.mapped(agent.id, delivery.id);
+      return { agent, deliveryId: delivery.id };
+    });
+    this.connect(agent).catch(error => this.store.recordNotificationFailure(error));
+    return { agentId: agent.id, deliveryId };
   }
 
   // The state of one task of an agent: the given job or delivery, or its most recent task.

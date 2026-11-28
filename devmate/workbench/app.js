@@ -503,11 +503,13 @@ const ANSWER_LOCALLY = 'Answer this on your computer: in your editor, or in the 
 // Whether a task that a connected client handed to an agent is run at all. It runs on the owner's account with the
 // provider, so full access does not hand this answer to the client either.
 const ALLOW_LOCALLY = 'Whether this task runs is yours to say on your computer, in either access profile: in your editor, or in the local workbench (run “devmate ui”). Not to be asked: devmate delegation allow.';
+// The same for a task that came through the DevMate Mesh: allowed once or refused, at this computer, every time.
+const MESH_LOCALLY = 'Whether this task from the DevMate Mesh runs is yours to say on your computer, every time: in the local workbench (run “devmate ui”), or with devmate mesh approve | reject.';
 const requestTitle = item => str(item.prompt) || str(item.question) || str(item.details?.message) || str(item.summary) || str(item.title) || 'Request from an agent';
 function approvalCard(approval) {
   const options = Array.isArray(approval.options) ? approval.options : [];
   // For a task that waits to be allowed there is no turn yet to cancel, and nothing to answer from inside a chat app.
-  const consent = approval.kind === 'delegation', here = !(consent && bridge.embedded);
+  const mesh = approval.kind === 'mesh', consent = approval.kind === 'delegation' || mesh, here = !(consent && bridge.embedded);
   const asked = consent && approval.details && typeof approval.details === 'object' && typeof approval.details.task === 'string' ? approval.details : null;
   // Once the decision is accepted the request leaves the waiting list at once, not with the next refresh.
   const decide = async optionId => { await mutate('approval.resolve', {id: approval.id, optionId, expectedRevision: approval.revision}, 'Decision sent.'); approval.status = 'resolved'; renderMain(); };
@@ -526,7 +528,7 @@ function approvalCard(approval) {
     el('div', {class: 'actions'}, here ? options.map(option => opButton(str(option.label) || str(option.name) || option.optionId, 'approval.resolve', () => decide(option.optionId))) : null,
       consent ? null : opButton('Cancel turn', 'approval.cancel', () => mutate('approval.cancel', {id: approval.id}, 'Cancellation requested.'), {class: 'danger'})),
     options.length ? null : caption('The agent did not offer any choices for this request.'),
-    here && can('approval.resolve') ? null : caption(consent ? ALLOW_LOCALLY : ANSWER_LOCALLY));
+    here && can('approval.resolve') ? null : caption(mesh ? MESH_LOCALLY : consent ? ALLOW_LOCALLY : ANSWER_LOCALLY));
 }
 // A question is known by its id where the agent gives one (Codex), otherwise by its own text (Claude Code).
 const qid = question => str(question.id) || str(question.question) || str(question.header);

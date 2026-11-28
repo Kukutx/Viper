@@ -8,7 +8,9 @@ import { EventEmitter } from 'node:events';
 export const KINDS = Object.freeze([
   'project', 'workflow', 'agent', 'task', 'message', 'delivery', 'job',
   'approval', 'input', 'reference', 'artifact', 'capability', 'host',
-  'auth-code', 'auth-grant'
+  'auth-code', 'auth-grant',
+  // What this computer keeps of an attempt of a DevMate Mesh task (runtime/mesh/bridge.mjs).
+  'mesh-attempt'
 ]);
 
 // Ids sort in creation order (time, then a per-process counter), so listing by
@@ -196,6 +198,13 @@ export class Store extends EventEmitter {
   marked(kind, field) {
     if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
     return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "') IS 1").all(kind).map(row => JSON.parse(row.data));
+  }
+
+  // The one record of a kind whose field has this value (an attempt of a Mesh task by its attemptId), or null.
+  one(kind, field, value) {
+    if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
+    const row = this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "')=? ORDER BY id LIMIT 1").get(kind, value);
+    return row ? JSON.parse(row.data) : null;
   }
 
   *scan(kind, options = {}) {

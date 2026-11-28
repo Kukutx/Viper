@@ -1,0 +1,394 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DomainError } from '../store.mjs';
+import { codexLogin } from '../agents/codex.mjs';
+import { submitDelegation } from '../operations/agents.mjs';
+import { named, plainName } from '../operations/shared.mjs';
+import { redactSecrets } from '../platform/redact.mjs';
+import { anonymize } from '../report.mjs';
+import { resolveProjectPath } from '../workspace.mjs';
+import { LIMITS, MeshHub, reasonCode } from './core.mjs';
+import { MeshStore } from './store.mjs';
+import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
+
+// The execution bridge: what joins the Mesh Hub to the coding agents of this computer. It runs in the runtime's own
+// process and is the only one that takes up a task, asks the owner about it, asks the Hub for the start grant, starts
+// the agent and reports what came of it. What it keeps of an attempt on this computer (the question it asked, the mark
+// written before anything was started, the agent and the delivery) is in DevMate's state, so that after a restart it is
+// known what may have run: only what can be shown never to have started is taken back and tried again.
+
+const SETTLED = new Set(['delivered', 'failed', 'cancelled', 'unknown']);
+const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'project_busy', 'project_not_registered']);
+const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), so it was not sent. The owner can read it on their computer.';
+const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
+const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Whether a text that is to leave this computer carries what it should not: what DevMate's redaction and its report
+// take out (credentials, the home folder and account in paths, shared folders, host names, addresses), private keys,
+// tokens by their prefix, and the names of this computer and of the owner's account.
+export function sensitive(text, { home = os.homedir(), places = [], hosts = [os.hostname()], accounts = [] } = {}) {
+  if (typeof text !== 'string' || !text) return false;
+  if (PRIVATE_KEY.test(text) || TOKEN_PREFIX.test(text) || redactSecrets(text) !== text) return true;
+  if (anonymize(text, { home, places, hosts }) !== text) return true;
+  return [...accounts, ...hosts].some(word => typeof word === 'string' && word.length >= 3 && new RegExp('(?<![A-Za-z0-9_])' + literal(word) + '(?![A-Za-z0-9_])', 'i').test(text));
+}
+function account() { try { return os.userInfo().username; } catch { return null; } }
+
+export class MeshBridge {
+  // login(profile): how Codex is signed in with the environment of a Mesh agent (codexLogin, which sends nothing to a model).
+  constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {} }) {
+    Object.assign(this, { hub, service, clock, login, log });
+    this.questions = new Map();
+    this.launching = new Map();
+    this.finishing = new Map();
+    this.interrupted = new Map();
+    this.launched = new Set();
+    this.intake = true;
+    this.closed = false;
+    // What an agent of an attempt did is followed by its exact delivery, as it is written.
+    this.onStoreEvent = event => {
+      if (event.type !== 'delivery.updated' || !event.entity?.meshAttemptId || !SETTLED.has(event.entity.status)) return;
+      try { this.settled(event.entity.meshAttemptId); } catch (error) { this.log('Mesh: ' + (error.stack || error)); }
+    };
+    service.store.on('event', this.onStoreEvent);
+  }
+
+  local(attemptId) { return this.service.store.one('mesh-attempt', 'attemptId', attemptId); }
+  record(attemptId, patch) {
+    const current = this.local(attemptId);
+    return current ? this.service.store.update('mesh-attempt', current.id, patch) : this.service.store.create('mesh-attempt', { attemptId, ...patch });
+  }
+  find(kind, id) { try { return id ? this.service.store.get(kind, id) : null; } catch (error) { if (error.code === 'not_found') return null; throw error; } }
+
+  kick() {
+    if (this.scheduled || this.closed) return;
+    this.scheduled = true;
+    setImmediate(() => { this.scheduled = false; try { this.tick(); } catch (error) { this.log('Mesh: ' + (error.stack || error)); } });
+  }
+
+  // One look at everything: deadlines, the questions this runtime asked, every attempt that has not ended, what may
+  // still run of those that ended unknown, and the tasks to take up. Synchronous: what takes time (a copy of the
+  // project, the changed files) runs beside it, one piece of work per attempt.
+  tick() {
+    if (this.closed) return;
+    const now = this.clock();
+    // Receipts and acknowledged notifications past their keeping time, now and then.
+    if (!(now - this.prunedAt < 6 * 3600000)) { this.prunedAt = now; this.hub.prune(); }
+    for (const task of this.hub.overdue()) this.hub.expire(task.id);
+    for (const [attemptId, approvalId] of [...this.questions]) {
+      const attempt = this.hub.attempt(attemptId);
+      if (attempt?.phase === 'claimed') continue;
+      this.questions.delete(attemptId);
+      this.service.agents.meshSettle(approvalId, attempt?.decision === 'approved' ? 'allow_once' : attempt?.decision === 'rejected' ? 'deny' : null);
+    }
+    for (const attempt of this.hub.liveAttempts()) this.step(attempt, now);
+    for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
+    if (this.intake) for (const task of this.hub.claimable()) this.take(task);
+  }
+
+  step(attempt, now) {
+    if (attempt.phase === 'claimed' || this.finishing.has(attempt.id)) return;
+    if (attempt.phase === 'approved') {
+      if (!this.intake || this.launching.has(attempt.id)) return;
+      const grant = this.hub.grant(attempt.id, { delegation: this.service.delegation });
+      if (grant.granted) return this.launch(grant.attempt);
+      if (grant.wait) return;
+      if (grant.code === 'delegation_off') return this.hub.finish(attempt.id, { outcome: 'rejected', reason: 'delegation_off' });
+      if (['canceled', 'deadline'].includes(grant.code)) this.hub.finish(attempt.id, { outcome: 'revoked', reason: grant.code });
+      return;
+    }
+    if (this.launching.has(attempt.id)) return;
+    const record = this.local(attempt.id), delivery = this.find('delivery', record?.deliveryId);
+    if (!delivery) return;
+    if (SETTLED.has(delivery.status)) return this.conclude(attempt, record, delivery);
+    if (this.hub.task(attempt.taskId).cancelAt) this.halt(attempt, record, delivery, now);
+  }
+
+  // A task that was taken up: asked about at this computer, unless delegation is off there.
+  take(task) {
+    let attempt;
+    try { attempt = this.hub.claim(task.id); } catch (error) { if (error.code === 'not_claimable') return; throw error; }
+    if (this.service.delegation === 'off') return this.hub.finish(attempt.id, { outcome: 'rejected', reason: 'delegation_off' });
+    this.record(attempt.id, { taskId: task.id });
+    try { this.ask(attempt, task); }
+    catch (error) { this.log('Mesh: the owner could not be asked about ' + task.id + ': ' + error.message); this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' }); }
+  }
+
+  // What the agent is given, and so what the owner is shown: where the task comes from, then the task.
+  text(task) {
+    const connector = this.hub.store.connector(task.requester);
+    return 'A task from the DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + '), Mesh task ' + task.id + ': ' + named(task.title, LIMITS.titleChars) + '\n\n' + task.instruction;
+  }
+  sender(task, attemptId) {
+    const connector = this.hub.store.connector(task.requester), name = plainName(connector?.name || task.requester);
+    return { kind: 'mesh', id: task.requester, label: 'Mesh connector ' + name, connector: { id: task.requester, name }, attemptId };
+  }
+
+  // The question for one attempt, where approvals are asked. Its answer is written to the Hub, by the attempt.
+  ask(attempt, task) {
+    const target = this.hub.target(task.target);
+    if (!target?.enabled) throw new DomainError('target_unavailable', 'The target is not enabled.');
+    const project = this.service.project(target.projectId, { write: true });
+    resolveProjectPath(project);
+    const connector = this.hub.store.connector(task.requester), text = this.text(task), reach = target.gate?.credentialsReachable !== false;
+    const approvalId = this.service.agents.meshAsk({ attemptId: attempt.id, projectId: project.id,
+      summary: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' asks ' + target.id + ' to run a task in the project ' + named(project.name) + ': ' + named(task.title, 160),
+      details: { askedBy: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + ')', agent: 'codex', model: named(target.model), target: target.id,
+        project: named(project.name), characters: text.length, task: text,
+        note: 'Running it uses your account with Codex, in a copy of the project. A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.' +
+          (reach ? ' This agent can read the files in your user folder, the credentials in the DevMate instance folder among them.' : '') } }, {
+      decide: optionId => this.hub.decide(attempt.id, optionId === 'allow_once' ? 'approved' : 'rejected', 'owner'),
+      answered: () => this.kick() });
+    this.questions.set(attempt.id, approvalId);
+    this.record(attempt.id, { pendingApprovalId: approvalId });
+  }
+
+  // An attempt with its start grant: the mark that something may start, then the copy, the agent and its task. At
+  // every step it is looked again whether the task was canceled meanwhile, and nothing more is started if it was.
+  launch(attempt) {
+    const work = (async () => {
+      const task = this.hub.task(attempt.taskId), target = this.hub.target(task.target);
+      // An attempt is handed to an agent once: what this computer already mapped to it is followed, not delegated again.
+      if (this.local(attempt.id)?.agentId) { this.hub.advance(attempt.id, 'mapped'); this.hub.advance(attempt.id, 'started'); return; }
+      this.record(attempt.id, { startMarker: new Date(this.clock()).toISOString() });
+      const before = step => {
+        if (this.hub.task(task.id).cancelAt) throw new DomainError('mesh_canceled', 'The task was canceled before ' + step + '.');
+        if (!this.intake) throw new DomainError('runtime_stopping', 'The runtime is stopping.');
+      };
+      try {
+        const { started } = await submitDelegation(this.service, { projectId: target.projectId, provider: 'codex', model: target.model, prompt: this.text(task), isolate: true },
+          this.sender(task, attempt.id), { mesh: { attemptId: attempt.id, title: task.title, before, mapped: (agentId, deliveryId) => this.record(attempt.id, { agentId, deliveryId }) } });
+        this.launched.add(started.agentId);
+        this.hub.advance(attempt.id, 'mapped');
+        this.hub.advance(attempt.id, 'started');
+      } catch (error) {
+        // What was mapped has started: its delivery says how it went. Anything before that started nothing.
+        if (this.local(attempt.id)?.agentId) throw error;
+        this.hub.finish(attempt.id, ['mesh_canceled', 'runtime_stopping'].includes(error.code) ? { outcome: 'revoked', reason: error.code === 'mesh_canceled' ? 'canceled' : 'runtime_stopping' }
+          : error.code === 'delegation_off' ? { outcome: 'rejected', reason: 'delegation_off' }
+          : { outcome: 'failed', reason: UNAVAILABLE.has(error.code) ? 'target_unavailable' : error.code });
+      }
+    })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.launching.delete(attempt.id));
+    this.launching.set(attempt.id, work);
+  }
+
+  // A cancel request for an attempt that has started: a task that has not begun is taken back by its delivery; a turn
+  // that runs is told to stop, and has ten minutes to confirm that before its outcome is called unknown.
+  halt(attempt, record, delivery, now) {
+    if (['queued', 'held'].includes(delivery.status)) return this.service.agents.cancelQueued(delivery.id);
+    if (delivery.status !== 'running') return;
+    const sent = this.interrupted.get(attempt.id);
+    if (sent === undefined) {
+      this.interrupted.set(attempt.id, now);
+      this.service.agents.cancel(record.agentId).catch(error => this.log('Mesh: the turn of ' + attempt.id + ' could not be told to stop: ' + error.message));
+    } else if (now - sent >= LIMITS.cancelConfirmMs) this.hub.finish(attempt.id, { outcome: 'unknown', reason: 'cancel_unconfirmed' });
+  }
+
+  settled(attemptId) {
+    const attempt = this.hub.attempt(attemptId);
+    if (!attempt || this.finishing.has(attemptId)) return;
+    if (attempt.phase === 'ended') return attempt.outcome === 'unknown' && !attempt.stopConfirmed ? this.lateEvidence(attempt) : undefined;
+    if (['granted', 'mapped', 'started'].includes(attempt.phase)) {
+      const record = this.local(attemptId), delivery = this.find('delivery', record?.deliveryId);
+      if (delivery && SETTLED.has(delivery.status)) this.conclude(attempt, record, delivery);
+    }
+  }
+
+  // What the end of a delivery means for its attempt. A task that was taken back before it began never ran: where the
+  // runtime stopped (or restarted) meanwhile it is taken up again (revoked), and where it was canceled it ends as that.
+  outcome(task, delivery) {
+    const reason = delivery.error?.code || null;
+    if (delivery.status === 'delivered') return { outcome: 'completed' };
+    if (delivery.status === 'failed') return { outcome: 'failed', reason };
+    if (delivery.status === 'unknown') return { outcome: 'unknown', reason: reason || 'outcome_unknown' };
+    if (!delivery.jobId && (task.cancelAt || reason === 'runtime_interrupted' || !this.intake)) return { outcome: 'revoked', reason: task.cancelAt ? task.cancelReason : reason || 'runtime_stopping' };
+    return { outcome: 'canceled', reason: task.cancelAt ? null : 'stopped_locally' };
+  }
+
+  conclude(attempt, record, delivery) {
+    const work = (async () => {
+      const task = this.hub.task(attempt.taskId), { outcome, reason } = this.outcome(task, delivery);
+      // While the runtime stops, what goes out is said at once, without the count of files that would take Git.
+      const result = outcome === 'revoked' ? null : await this.result(record, delivery, { count: this.intake });
+      this.hub.finish(attempt.id, { outcome, reason, result });
+      // Each attempt has a session of its own, which ends with it. Its process seen to end is what frees a place
+      // held by an outcome nobody knows.
+      if (await this.stopAgent(record.agentId)) this.hub.confirmStopped(attempt.id);
+    })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
+    this.finishing.set(attempt.id, work);
+  }
+  // Of an attempt that ended unknown: its turn ended later after all, in this runtime. That is kept in the audit, and
+  // its process seen to stop frees its place.
+  lateEvidence(attempt) {
+    if (this.finishing.has(attempt.id)) return;
+    const record = this.local(attempt.id), delivery = this.find('delivery', record?.deliveryId);
+    if (!record?.agentId || !delivery || !SETTLED.has(delivery.status) || !this.launched.has(record.agentId)) return;
+    const work = (async () => {
+      if (await this.stopAgent(record.agentId)) this.hub.finish(attempt.id, { ...this.outcome(this.hub.task(attempt.taskId), delivery), stopConfirmed: true });
+    })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
+    this.finishing.set(attempt.id, work);
+  }
+  // Whether the process of an agent of this runtime was seen to end. One of an earlier runtime proves nothing.
+  async stopAgent(agentId) {
+    if (!agentId || !this.launched.has(agentId)) return false;
+    try { await this.service.agents.stop(agentId); return true; }
+    catch (error) { this.log('Mesh: the agent ' + agentId + ' has not confirmed that it stopped: ' + error.message); return false; }
+  }
+
+  // What leaves this computer of a result: the agent's last answer (at most 16 KB, its end) and how many files it
+  // changed in its copy. Checked before it is written to the Hub; where the check finds something, the outcome stays
+  // what it was and only a note goes out.
+  async result(record, delivery, { count = true } = {}) {
+    const job = this.find('job', delivery.jobId), agent = this.find('agent', record?.agentId);
+    let answer = typeof job?.output === 'string' ? job.output : '', cut = false;
+    const bytes = Buffer.from(answer, 'utf8');
+    if (bytes.length > LIMITS.answerBytes) { answer = bytes.subarray(bytes.length - LIMITS.answerBytes).toString('utf8').replace(/^�+/, ''); cut = true; }
+    let changedFiles = null;
+    if (count && agent?.isolated && !agent.isolated.settled) {
+      try { changedFiles = (await this.service.workspace.proposal(this.service.project(agent.projectId), agent.isolated, { namesOnly: true })).files.length; } catch { changedFiles = null; }
+    }
+    const project = agent ? this.find('project', agent.projectId) : null;
+    const places = [[this.service.instanceRoot, '<instance>'], ...(project ? [[project.root, '<folder>']] : []), ...(agent?.isolated?.root ? [[agent.isolated.root, '<copy>']] : [])];
+    if (sensitive(answer, { places, accounts: [account()] })) return { resultWithheld: true, note: WITHHELD, changedFiles };
+    return { answer, ...(cut ? { answerTruncated: true, note: 'The beginning of the answer was left out: it is longer than 16 KB.' } : {}), changedFiles };
+  }
+
+  // After a restart, before anything is taken up: what each attempt that had not ended may have done, by what this
+  // computer kept of it. A question that went with the restart is asked again, of the same attempt (the Hub's
+  // decision, where there is one, stands). An attempt that has no mark of a start started nothing, and is taken back.
+  // One with the mark and no agent may have started half: its outcome is unknown. One with an agent is what its
+  // delivery says: a task that was still queued never ran, one that ran and ended is that end, and anything else unknown.
+  reconcile() {
+    for (const attempt of this.hub.liveAttempts()) {
+      const record = this.local(attempt.id), task = this.hub.task(attempt.taskId);
+      if (attempt.phase === 'claimed' || attempt.phase === 'approved') {
+        if (!record) this.record(attempt.id, { taskId: task.id });
+        if (attempt.phase === 'approved') continue;
+        try { this.ask(attempt, task); }
+        catch { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'not_asked_again' }); }
+        continue;
+      }
+      if (!record?.startMarker) { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'runtime_interrupted' }); continue; }
+      if (!record.agentId) { this.hub.finish(attempt.id, { outcome: 'unknown', reason: 'start_interrupted' }); continue; }
+      const delivery = this.find('delivery', record.deliveryId);
+      if (delivery && ['delivered', 'failed', 'cancelled'].includes(delivery.status)) { this.conclude(attempt, record, delivery); continue; }
+      this.hub.finish(attempt.id, { outcome: 'unknown', reason: delivery ? delivery.error?.code || 'runtime_interrupted' : 'delivery_missing' });
+    }
+  }
+
+  // The target's gate, run once when the owner registers it: Codex signed in with its subscription in the fixed
+  // configuration, a session of that configuration that starts and is checked (and is given no task), and whether
+  // such a session reaches the credential files of the instance. Codex runs as the owner's account, and its sandbox
+  // keeps it from writing outside its folder, not from reading: what that account can read, it can.
+  async gate({ project, model }) {
+    const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
+    let login;
+    try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
+    if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
+    const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd: project.root, privateDir: agents.privateDir, mcpServers: [],
+      onEvent: () => {}, onApproval: async () => null, onInput: async () => null });
+    try { await adapter.start({ model }); }
+    catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
+    finally { await adapter.close().catch(() => {}); }
+    const files = ['owner-token', 'secrets.json', 'mesh.sqlite', 'state.sqlite', 'quick-tunnel.key'].filter(name => fs.existsSync(path.join(this.service.instanceRoot, name)));
+    const readable = files.filter(name => { try { fs.accessSync(path.join(this.service.instanceRoot, name), fs.constants.R_OK); return true; } catch { return false; } });
+    return { enabled: true, checkedAt, login, session: 'ok', credentialsReachable: readable.length > 0, reachableFiles: readable };
+  }
+
+  stopIntake() { this.intake = false; }
+  // What is under way is let end (it ends because the runtime stops its agents), and nothing more is begun.
+  async drain() {
+    await Promise.allSettled([...this.launching.values(), ...this.finishing.values()]);
+    this.closed = true;
+    this.service.store.off('event', this.onStoreEvent);
+  }
+}
+
+/**
+ * The Mesh of one runtime: its Hub (mesh.sqlite), the bridge and the Mesh port. It is there once the owner set it up
+ * (the first devmate mesh command that changes something makes the file); a runtime whose instance has none opens no
+ * port and makes no file. The runtime starts it after it holds the instance lock: the Hub is opened, what the bridge
+ * finds is reconciled, and only then are tasks taken up and the port opened. It stops in the other order.
+ */
+export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {} }) {
+  const file = path.join(instanceRoot, 'mesh.sqlite');
+  let store = null, hub = null, bridge = null, listener = null, opening = null, timer = null, stopping = false;
+  const where = { listening: false, port: null, fault: null };
+  const open = () => {
+    if (hub) return Promise.resolve(hub);
+    if (stopping) return Promise.reject(new DomainError('runtime_stopping', 'Runtime is stopping.'));
+    return opening ||= (async () => {
+      store = new MeshStore(file);
+      const opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
+      bridge = new MeshBridge({ hub: opened, service, clock, login, log });
+      bridge.reconcile();
+      hub = opened;
+      if (listen) {
+        listener = createMeshListener({ hub, host, port, log });
+        // A port that is taken keeps connectors out, not the owner's own work: said in the status, not fatal.
+        try { where.port = await listener.listen(); where.listening = true; }
+        catch (error) { where.fault = { code: error.code || 'listen_failed', message: error.message }; log('Mesh: ' + error.message); }
+      }
+      timer = setInterval(() => { bridge.kick(); }, tickMs);
+      timer.unref?.();
+      bridge.kick();
+      return hub;
+    })();
+  };
+  const opened = async () => { await open(); return hub; };
+  const decide = async ({ taskId, attemptId }, decision, by, reason) => {
+    await open();
+    const id = attemptId || hub.task(taskId)?.currentAttempt;
+    if (!id) throw new DomainError('not_awaiting_approval', 'This task does not wait for a decision.');
+    const attempt = hub.decide(id, decision, by, reason);
+    bridge.kick();
+    return hub.ownerTask(attempt.taskId);
+  };
+  return {
+    file,
+    get hub() { return hub; },
+    get bridge() { return bridge; },
+    // A Mesh that cannot be opened (its file is damaged) does not keep DevMate from starting: its status says why.
+    start: async () => {
+      if (!fs.existsSync(file)) return;
+      try { await open(); } catch (error) { where.fault = { code: error.code || 'mesh_unavailable', message: error.message }; log('Mesh: ' + error.message); }
+    },
+    open: opened,
+    status: () => ({ enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, listening: where.listening, ...(where.fault ? { fault: where.fault } : {}),
+      ...(hub ? hub.status() : {}) }),
+    addConnector: async input => (await opened()).addConnector(input),
+    revokeConnector: async id => (await opened()).revokeConnector(id),
+    addTarget: async ({ projectId, model, description }) => {
+      await open();
+      const project = service.project(projectId, { write: true });
+      resolveProjectPath(project);
+      const gate = await bridge.gate({ project, model });
+      const target = hub.setTarget({ projectId, model, description: description || 'Codex (' + model + ') in a copy of the project ' + plainName(project.name), gate });
+      bridge.kick();
+      return target;
+    },
+    decide,
+    pause: async (target, paused) => { const done = (await opened()).pause(target, paused); bridge.kick(); return done; },
+    resolve: async (taskId, outcome, note) => { const done = (await opened()).resolve(taskId, outcome, note); bridge.kick(); return done; },
+    tasks: input => hub ? hub.allTasks(input) : { items: [] },
+    log: input => hub ? hub.audit(input) : { items: [] },
+    // First: nothing more is taken up, and the port is closed. The runtime then stops its agents, whose ends the
+    // bridge still writes; then close waits for that and closes the Hub.
+    async quiesce() {
+      stopping = true;
+      clearInterval(timer);
+      await opening?.catch(() => {});
+      bridge?.stopIntake();
+      await listener?.close();
+      where.listening = false;
+    },
+    async close() {
+      await this.quiesce();
+      await bridge?.drain();
+      store?.close();
+      store = hub = null;
+    }
+  };
+}

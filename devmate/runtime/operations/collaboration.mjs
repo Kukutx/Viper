@@ -8,6 +8,10 @@ import { actor, hash, id, listOptions, mutation, projectPath, projectScope, revi
 // the decisions agents wait on, and the references and artifacts a workflow carries.
 export function defineCollaborationOperations(service, add) {
   const writable = projectId => service.store.get('project', projectId).access === 'write';
+  // Whether a task that came through the DevMate Mesh is run, and what its agent asks while it runs, are answered by
+  // the owner at this computer: in either access profile, never by a connected client.
+  const meshQuestion = item => item.kind === 'mesh' || (item.agentId && service.store.get('agent', item.agentId).meshAttemptId);
+  const MESH_HERE = 'This belongs to a task that came through the DevMate Mesh: the owner answers it at their own computer, in either access profile (the DevMate workbench there, devmate ui, or devmate mesh approve | reject).';
   add('workflow.list', listOptions, true, 'List project workflows.', (args, context) => service.list('workflow', args, context));
   add('workflow.create', { ...projectScope, title: z.string().min(1).max(200), turnBudget: z.number().int().min(1).max(10000).default(40), ...mutation }, false,
     'Create a workflow with an explicit native-turn budget.', args => {
@@ -97,17 +101,28 @@ export function defineCollaborationOperations(service, add) {
     'Return the user\'s decision to the exact waiting permission request: optionId is one of the options approval.list shows for it. Whether a task a connected client handed to an agent is run at all (kind delegation) is answered at the owner\'s computer alone.', (args, context) => {
       // Full access hands the owner's client what the owner decides about this computer. Whether a task is run on
       // their account with a provider is not among that: the client that asked would be the one to answer.
-      if (service.store.get('approval', args.id).kind === 'delegation' && context.surface !== 'local') throw new DomainError('forbidden', 'Whether this task is run is the owner\'s to say at their own computer, in either access profile: ' +
+      const asked = service.store.get('approval', args.id);
+      if (asked.kind === 'delegation' && context.surface !== 'local') throw new DomainError('forbidden', 'Whether this task is run is the owner\'s to say at their own computer, in either access profile: ' +
         'in the DevMate workbench there (devmate ui) or in their editor. devmate delegation allow, run there, ends the asking.');
+      if (meshQuestion(asked) && context.surface !== 'local') throw new DomainError('forbidden', MESH_HERE);
       return service.agents.resolve('approval', args);
     }, { destructive: true, openWorld: true, humanOnly: true });
   add('input.list', listOptions, true, 'List native input requests.', (args, context) => service.list('input', args, context));
   add('input.respond', { id, ...revision, ...mutation, response: z.unknown() }, false,
     'Return the user\'s answer to the exact waiting request (input.list shows it under details). For an agent\'s question: the answer as plain text when there is one question, otherwise {answers:{"<question id or text>":"<answer>"}}. For a form (details.requestedSchema): {action:"accept", content:{…}}, {action:"decline"} or {action:"cancel"}.',
     // Who answers goes with it: what a connected client answers (it can, with full access) is its text in the task.
-    (args, context) => service.store.get('input', args.id).source === 'mcp' ? service.inputs.respond(args) : service.agents.resolve('input', args, actor(context)), { humanOnly: true });
-  add('approval.cancel', { id, ...mutation }, false, 'Cancel the native turn that is awaiting this approval. Of a task that waits for the owner to allow it (kind delegation) there is no turn yet: that task is taken back.', args => {
+    (args, context) => {
+      const asked = service.store.get('input', args.id);
+      if (asked.source !== 'mcp' && meshQuestion(asked) && context.surface !== 'local') throw new DomainError('forbidden', MESH_HERE);
+      return asked.source === 'mcp' ? service.inputs.respond(args) : service.agents.resolve('input', args, actor(context));
+    }, { humanOnly: true });
+  add('approval.cancel', { id, ...mutation }, false, 'Cancel the native turn that is awaiting this approval. Of a task that waits for the owner to allow it (kind delegation) there is no turn yet: that task is taken back.', (args, context) => {
     const approval = service.store.get('approval', args.id);
+    // Of a task that came through the Mesh, taking it back is the owner's refusal of it, given at this computer.
+    if (approval.kind === 'mesh') {
+      if (context.surface !== 'local' || !service.mesh) throw new DomainError('forbidden', MESH_HERE);
+      return service.mesh.decide({ attemptId: approval.meshAttemptId }, 'rejected', 'owner');
+    }
     if (approval.kind !== 'delegation') return service.agents.cancel(approval.agentId);
     return { id: approval.agentId, requested: ['queued', 'held'].includes(service.store.get('delivery', approval.deliveryId).status) && service.agents.cancelQueued(approval.deliveryId).status === 'cancelled' };
   });

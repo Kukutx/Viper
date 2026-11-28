@@ -1,0 +1,58 @@
+import http from 'node:http';
+import { createMcpHandler } from '@modelcontextprotocol/server';
+import { toNodeHandler } from '@modelcontextprotocol/node';
+import { DomainError } from '../store.mjs';
+import { createConnectorServer } from './connector-tools.mjs';
+
+// The Mesh port: a listener of its own, beside DevMate's ports and apart from them, with one route, /mesh/mcp. A
+// request is answered only with a connector credential (Authorization: Bearer dmm_…), looked up anew every time: there
+// is no "no credential is the owner" here, from this computer neither. A route from outside forwards to this port and
+// to nothing else of DevMate's.
+export const MESH_PATH = '/mesh/mcp';
+export const DEFAULT_MESH_PORT = 8790;
+// A task is at most 16 KB; what a call carries besides is small.
+const BODY_LIMIT = 256 * 1024;
+
+function refuse(res, status, code, message) {
+  if (res.headersSent) return res.end();
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ ok: false, error: { code, message } }));
+}
+
+export function createMeshListener({ hub, host = '127.0.0.1', port = DEFAULT_MESH_PORT, log = () => {} }) {
+  const mcp = createMcpHandler(({ authInfo }) => {
+    const connectorId = authInfo?.extra?.meshConnector;
+    if (!connectorId) throw new DomainError('unauthorized', 'A Mesh connector credential is required.');
+    return createConnectorServer(hub, connectorId);
+  }, { maxRequestBodySize: BODY_LIMIT });
+  const handle = toNodeHandler(mcp, { maxRequestBodySize: BODY_LIMIT });
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://mesh.invalid');
+      if (url.pathname !== MESH_PATH) return refuse(res, 404, 'not_found', 'Only ' + MESH_PATH + ' is served on the Mesh port.');
+      // A connector is a service, not a page in somebody's browser: what a browser sends is not answered.
+      if (req.headers.origin !== undefined) return refuse(res, 403, 'invalid_origin', 'The Mesh port does not answer requests from a browser page.');
+      const connector = hub.authenticate(req.headers.authorization);
+      if (!connector) return refuse(res, 401, 'unauthorized', 'A valid Mesh connector credential is required: Authorization: Bearer dmm_… (the owner issues one with devmate mesh connector add).');
+      req.auth = { clientId: connector.id, scopes: ['mesh'], extra: { meshConnector: connector.id } };
+      await handle(req, res);
+    } catch (error) {
+      log('Mesh request ' + req.method + ' ' + String(req.url).split('?')[0] + ': ' + (error.stack || error));
+      refuse(res, 500, 'internal_error', 'The Mesh could not answer this request.');
+    }
+  });
+  return {
+    server,
+    listen: () => new Promise((resolve, reject) => {
+      const failed = error => reject(error.code === 'EADDRINUSE' ? new DomainError('port_in_use', 'Port ' + port + ' on ' + host + ' is already used by another program. Name another one for the Mesh as mesh.port in config.json.') : error);
+      server.once('error', failed);
+      server.listen({ host, port }, () => { server.off('error', failed); resolve(server.address().port); });
+    }),
+    close: () => new Promise(resolve => {
+      if (!server.listening) return resolve();
+      server.close(() => resolve());
+      server.closeAllConnections();
+      mcp.close?.().catch?.(() => {});
+    })
+  };
+}

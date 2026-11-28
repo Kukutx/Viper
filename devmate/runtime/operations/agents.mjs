@@ -5,6 +5,34 @@ import { DomainError } from '../store.mjs';
 import { resolveProjectPath } from '../workspace.mjs';
 import { actor, id, listOptions, mutation, ownerCommand, projectPath, projectScope, text, waitMs, workflowScope } from './shared.mjs';
 
+// Handing a task to a coding agent, up to the point where it is handed over (waiting for it is the caller's): the
+// project and its folder, the checks that refuse it before anything is made, the copy of the project it asked for,
+// and the task. agents.delegate comes this way for the owner and for a connected client (sender), and so does the
+// Mesh bridge for an attempt that holds its start grant (mesh: the attempt; mesh.before(step) looks once more whether
+// its task was canceled, before the copy is made and before the agent is). A copy that was made for a task that could
+// not be handed over is removed again. Returns what was started and the copy.
+export async function submitDelegation(service, args, sender, { mesh } = {}) {
+  const project = service.project(args.projectId, { write: true });
+  // Before a workflow, an agent or a question to the owner is made for it: a folder that is not there.
+  resolveProjectPath(project);
+  const { waitMs: _wait, operationId: _operation, isolate, ...task } = args;
+  if (args.agentId && service.store.get('agent', args.agentId).isolated?.settled) throw new DomainError('agent_finished', 'The work of this agent was ' + service.store.get('agent', args.agentId).isolated.settled + ' and its copy is gone. Start a new agent for the next task.');
+  if (isolate && args.agentId) throw new DomainError('invalid_input', 'isolate is chosen when an agent is started. An agent that continues keeps working where it started.');
+  // Refused before a copy is made for it: where delegation is off, and where the owner already has as many tasks
+  // to answer as may wait. (A copy that was made for a task the owner then does not allow is removed with it.)
+  service.agents.offered(sender);
+  if (isolate && service.agents.asks(null, sender)) service.agents.backlog(1);
+  mesh?.before('copy');
+  const isolated = isolate ? await service.workspace.isolate(project, 'copy-' + randomBytes(6).toString('hex')) : null;
+  // The task is handed over first; waiting for it is separate, so giving up on the wait never withdraws the task.
+  let started;
+  try {
+    mesh?.before('start');
+    started = await service.agents.delegate({ ...task, waitMs: 0, ...(isolated ? { isolated: { root: isolated.root, branch: isolated.branch, base: isolated.base } } : {}) }, sender, { mesh });
+  } catch (error) { if (isolated) await service.workspace.discardProposal(project, isolated).catch(() => {}); throw error; }
+  return { started, isolated };
+}
+
 // Coding agents installed on this computer: one-call delegation for a connected
 // model, and the finer session operations the workbench uses.
 export function defineAgentOperations(service, add) {
@@ -68,22 +96,8 @@ export function defineAgentOperations(service, add) {
     'It runs on the owner\'s account with that agent\'s provider: unless they chose otherwise, the owner allows each task at their computer before it runs, and the answer says when one waits for that. With isolate:true the agent works in a copy whose changes are reviewed (agents.proposal) and then applied or discarded. ' +
     'Without agentId a new session starts; with agentId the task continues that session. Returns the result when it finishes within waitMs (default 30s, at most 50s), otherwise follow with agents_result.',
     async (args, context) => {
-      const project = service.project(args.projectId, { write: true });
-      // Before a workflow, an agent or a question to the owner is made for it: a folder that is not there.
-      resolveProjectPath(project);
-      const { waitMs: wait = 30000, operationId, isolate, ...task } = args;
-      if (args.agentId && service.store.get('agent', args.agentId).isolated?.settled) throw new DomainError('agent_finished', 'The work of this agent was ' + service.store.get('agent', args.agentId).isolated.settled + ' and its copy is gone. Start a new agent for the next task.');
-      if (isolate && args.agentId) throw new DomainError('invalid_input', 'isolate is chosen when an agent is started. An agent that continues keeps working where it started.');
-      // Refused before a copy is made for it: where delegation is off, and where the owner already has as many tasks
-      // to answer as may wait. (A copy that was made for a task the owner then does not allow is removed with it.)
-      service.agents.offered(actor(context));
-      if (isolate && service.agents.asks(null, actor(context))) service.agents.backlog(1);
-      const isolated = isolate ? await service.workspace.isolate(project, 'copy-' + randomBytes(6).toString('hex')) : null;
-      // The task is handed over first; waiting for it is separate, so giving up on the wait never withdraws the task.
-      let started;
-      try { started = await service.agents.delegate({ ...task, waitMs: 0, ...(isolated ? { isolated: { root: isolated.root, branch: isolated.branch, base: isolated.base } } : {}) }, actor(context)); }
-      catch (error) { if (isolated) await service.workspace.discardProposal(project, isolated).catch(() => {}); throw error; }
-      const outcome = await withChanges(await service.agents.outcome(started.agentId, { deliveryId: started.deliveryId, waitMs: wait, signal: service.waitSignal(context), announce: true }));
+      const { started, isolated } = await submitDelegation(service, args, actor(context));
+      const outcome = await withChanges(await service.agents.outcome(started.agentId, { deliveryId: started.deliveryId, waitMs: args.waitMs ?? 30000, signal: service.waitSignal(context), announce: true }));
       // What a copy lacks decides whether the agent can check its own work there: said every time one is made.
       return isolated ? { ...outcome, copyNote: 'The agent\'s copy holds what is committed' + (isolated.uncommitted ? ': ' + isolated.uncommitted + ' uncommitted change(s) of the project are not in it, and neither are' : ', not') +
         ' ignored files such as installed dependencies and build output. To run tests there the agent has to install what it needs first; say so in the task.' } : outcome;
