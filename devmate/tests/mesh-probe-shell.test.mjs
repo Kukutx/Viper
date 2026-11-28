@@ -12,8 +12,11 @@ import { probeCommand, probeNetwork, windowsProbeCommand } from '../runtime/mesh
 // nothing listens.
 const WINDOWS = process.platform === 'win32';
 const shells = WINDOWS ? ['powershell.exe', ...(spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).status === 0 ? ['pwsh'] : [])] : ['sh'];
+// The probe runs with the Mesh's environment, which names no proxy: so does it here, whatever proxy the computer the
+// tests run on names (curl and PowerShell 7 would send the request through it).
+const PROXY = /^(https?|all|no|ftp)_proxy$/i, environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !PROXY.test(name)));
 const run = (shell, command, cwd) => new Promise(resolve => {
-  const child = spawn(shell, WINDOWS ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command], { cwd, windowsHide: true });
+  const child = spawn(shell, WINDOWS ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command], { cwd, windowsHide: true, env: environment });
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { output += chunk; });
   child.on('close', code => resolve({ code, output }));
