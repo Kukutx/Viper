@@ -1,4 +1,6 @@
 import test from 'node:test';
+import tls from 'node:tls';
+import { verifyPublicMcp } from '../runtime/connection-verify.mjs';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -739,4 +741,25 @@ test('the doctor says whether the instance directory is its owner\'s alone, and 
   outside.service.instanceProtection = null;
   const open = await look();
   assert.equal(open.status, 'fail', JSON.stringify(open)); assert.match(open.fix, /Other accounts of this computer/);
+});
+
+test('a public address whose TLS handshake the other side ends with an alert is said as that, with where to look, and not as a route a client in the cloud may still get through', async t => {
+  // A TLS server with a certificate for no name a client that connects by its address could ask for (as Caddy behind
+  // the 1:1 NAT of a cloud server is, without default_sni): it ends the handshake with an alert.
+  const server = tls.createServer({ SNICallback: (name, done) => done(new Error('no certificate for ' + name)) });
+  server.on('tlsClientError', () => {});
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const at = 'https://127.0.0.1:' + server.address().port + '/mcp/' + 'k'.repeat(32);
+  const verified = await verifyPublicMcp({ url: at, expectedGeneration: 'x', knownPublicly: async () => true, lookup: async () => ({}) });
+  assert.deepEqual([verified.verified, verified.reachable, verified.tls], [false, false, 'alert']);
+  assert.match(verified.reason, /^The TLS handshake with the public address failed: the server there ended it with an alert \(ERR_SSL_[A-Z0-9_/]*ALERT[A-Z0-9_]*\)\.$/);
+  const relayed = await service(t, { connection: { kind: 'ssh', publicUrl: 'https://203.0.113.7/mcp/' + 'k'.repeat(32), executable: process.execPath, host: '203.0.113.7', user: 'deploy', relay: true } },
+    { verifier: async () => verifyPublicMcp({ url: at, expectedGeneration: 'x', knownPublicly: async () => true, lookup: async () => ({}) }) });
+  relayed.service.connection = { status: () => ({ kind: 'ssh', phase: 'connected' }) };
+  const line = (await relayed.service.call('runtime.doctor', {}, owner)).checks.find(item => item.id === 'connection.public');
+  assert.equal(line.status, 'fail');
+  assert.match(line.detail, /TLS handshake with the public address failed/);
+  assert.doesNotMatch(line.detail, /may still get through/);
+  assert.match(line.fix, /A client in the cloud meets the same/); assert.match(line.fix, /default_sni/); assert.match(line.fix, /devmate relay setup/);
 });

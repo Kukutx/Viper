@@ -42,6 +42,9 @@ test('the server script forwards one unguessable path, unbuffered, and by defaul
   assert.ok(!script.includes('profile shortlived'));
   const byAddress = relayScript(relaySettings({ target: 'root@203.0.113.7', key }));
   assert.match(byAddress, /profile shortlived/); assert.match(byAddress, /cannot get a certificate for an IP address/);
+  // A client that connects by an address names no host: the script for an address sets default_sni, one for a name does not.
+  assert.match(byAddress, /default_sni %s # devmate-relay/); assert.ok(!script.includes('default_sni'));
+  assert.match(relayRemovalScript(), /default_sni \.\* # devmate-relay/);
   // Where that Caddy comes from when the system's own is too old: Caddy's own repository, by the steps Caddy publishes.
   assert.match(byAddress, /dl\.cloudsmith\.io\/public\/caddy\/stable\/gpg\.key/); assert.match(byAddress, /dnf copr enable -y @caddy\/caddy/); assert.match(byAddress, /It was here before, so it is left as it is/);
   assert.match(relayScript(relaySettings({ target: 'root@203.0.113.7', key, allowList: false })), /ALLOW_LIST='no'/);
@@ -96,7 +99,8 @@ test('the server script really runs: it writes the site, keeps a good list, is t
 // Oracle's Ubuntu, as it comes: SSH is let through, and the INPUT chain ends with a REJECT.
 const ORACLE = ['-P INPUT ACCEPT', '-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT', '-A INPUT -p icmp -j ACCEPT', '-A INPUT -i lo -j ACCEPT',
   '-A INPUT -p udp -m udp --sport 123 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT', '-A INPUT -j REJECT --reject-with icmp-host-prohibited'];
-function firewallServer(work, rules, { persistent = true } = {}) {
+// A server for the relay script, as stand-ins: Caddy 2.10, iptables with its INPUT chain in a file, netfilter-persistent.
+function standInServer(work, rules, { persistent = true } = {}) {
   const root = path.join(work, 'root'), bin = path.join(work, 'bin'), calls = path.join(work, 'calls.log'), file = path.join(work, 'rules');
   fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(calls, '');
   fs.writeFileSync(file, rules.join('\n') + '\n');
@@ -112,13 +116,14 @@ case "$1" in
 esac`);
   stand('iptables-save', 'cat "' + file + '"');
   if (persistent) stand('netfilter-persistent', '');
-  const run = (script, env = {}) => {
+  const attempt = (script, env = {}) => {
     const at = path.join(work, 'script.sh'); fs.writeFileSync(at, script);
-    const result = spawnSync('sh', [at], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', DEVMATE_RELAY_ROOT: root, DEVMATE_RELAY_FIREWALL: '1', SSH_CLIENT: '198.51.100.7 51234 22', ...env } });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    return result.stdout;
+    return spawnSync('sh', [at], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', DEVMATE_RELAY_ROOT: root, DEVMATE_RELAY_FIREWALL: '1', SSH_CLIENT: '198.51.100.7 51234 22', ...env } });
   };
-  return { root, run, rules: () => fs.readFileSync(file, 'utf8').trim().split('\n'), called: () => fs.readFileSync(calls, 'utf8') };
+  const run = (script, env = {}) => { const result = attempt(script, env); assert.equal(result.status, 0, result.stdout + result.stderr); return result.stdout; };
+  // The main Caddyfile: written where text is given, and read.
+  const caddyfile = text => { const file = path.join(root, 'etc', 'caddy', 'Caddyfile'); if (text !== undefined) fs.writeFileSync(file, text); return fs.readFileSync(file, 'utf8'); };
+  return { root, run, attempt, caddyfile, rules: () => fs.readFileSync(file, 'utf8').trim().split('\n'), called: () => fs.readFileSync(calls, 'utf8') };
 }
 
 test('where the server\'s own firewall turns 80 and 443 away, they are let through before that rule and saved; run again it changes nothing, and removal takes only its own away',
@@ -128,7 +133,7 @@ test('where the server\'s own firewall turns 80 and 443 away, they are let throu
     const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
     const ours = port => '-A INPUT -p tcp --dport ' + port + ' -m comment --comment devmate-relay -j ACCEPT';
     const saves = said => said.split('\n').filter(line => line.startsWith('netfilter-persistent save')).length;
-    const oracle = firewallServer(path.join(work, 'oracle'), ORACLE);
+    const oracle = standInServer(path.join(work, 'oracle'), ORACLE);
     assert.match(oracle.run(script), /devmate-relay: opened TCP 80 443 in this server's own firewall \(iptables\), before the rule that turned them away/);
     assert.deepEqual(oracle.rules(), [...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]]);
     assert.equal(saves(oracle.called()), 1);
@@ -141,26 +146,65 @@ test('where the server\'s own firewall turns 80 and 443 away, they are let throu
 
     // Let through by hand already (as on the first real relay): nothing is added, and removal leaves the owner's rules.
     const byHand = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT', ORACLE[6]];
-    const owners = firewallServer(path.join(work, 'by-hand'), byHand);
+    const owners = standInServer(path.join(work, 'by-hand'), byHand);
     assert.doesNotMatch(owners.run(script), /opened TCP/);
     owners.run(relayRemovalScript());
     assert.deepEqual([owners.rules(), saves(owners.called())], [byHand, 0]);
     // One port by hand, as a list (multiport), the other not; and a DROP instead of a REJECT.
     const half = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m multiport --dports 22,443 -j ACCEPT', '-A INPUT -j DROP'];
-    const partly = firewallServer(path.join(work, 'half'), half);
+    const partly = standInServer(path.join(work, 'half'), half);
     assert.match(partly.run(script), /opened TCP 80 in/);
     assert.deepEqual(partly.rules(), [...half.slice(0, 7), ours(80), half[7]]);
     // Without netfilter-persistent the rules are written into /etc/iptables/rules.v4.
-    const plain = firewallServer(path.join(work, 'plain'), ORACLE, { persistent: false });
+    const plain = standInServer(path.join(work, 'plain'), ORACLE, { persistent: false });
     plain.run(script);
     assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
     // Nothing turns anything away (no REJECT, no DROP): nothing is added.
-    const open = firewallServer(path.join(work, 'open'), ORACLE.slice(0, 6));
+    const open = standInServer(path.join(work, 'open'), ORACLE.slice(0, 6));
     assert.doesNotMatch(open.run(script), /opened TCP/); assert.deepEqual(open.rules(), ORACLE.slice(0, 6));
     // Tried out under DEVMATE_RELAY_ROOT without DEVMATE_RELAY_FIREWALL: the firewall is not looked at at all.
-    const untouched = firewallServer(path.join(work, 'untouched'), ORACLE);
+    const untouched = standInServer(path.join(work, 'untouched'), ORACLE);
     untouched.run(script, { DEVMATE_RELAY_FIREWALL: '' });
     assert.deepEqual([untouched.rules(), untouched.called().includes('iptables')], [ORACLE, false]);
+  });
+// Ubuntu's own Caddyfile, as its package ships it: no global options.
+const UBUNTU = '# The Caddyfile is an easy way to configure your Caddy web server.\n#\n# Unless the file starts with a global options block, the first\n# uncommented line is always the address of your site.\n:80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n';
+test('a relay reached by its address gives Caddy default_sni of that address: a global block of its own, or one line in the owner\'s, never over another; run again it changes nothing, and removal takes only its own away',
+  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-sni-'));
+    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+    const byAddress = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', key, allowList: false })), removal = relayRemovalScript();
+    const imported = '\nimport devmate/site.caddy\n', line = '\tdefault_sni 203.0.113.7 # devmate-relay\n';
+    const block = '# Global options: default_sni, set by devmate relay setup for a relay reached by its address (devmate-relay)\n{\n' + line + '}\n\n';
+    // No global block (Ubuntu's own file): a block of the relay's own, first in the file.
+    const plain = standInServer(path.join(work, 'plain'), ORACLE.slice(0, 6)); plain.caddyfile(UBUNTU);
+    assert.match(plain.run(byAddress), /devmate-relay: set default_sni 203\.0\.113\.7 in the global options of Caddy/);
+    assert.equal(plain.caddyfile(), block + UBUNTU + imported);
+    assert.doesNotMatch(plain.run(byAddress), /set default_sni/); assert.equal(plain.caddyfile(), block + UBUNTU + imported, 'run again: the same');
+    plain.run(removal); assert.equal(plain.caddyfile(), UBUNTU + '\n');
+    // A global block of the owner's: one line in it, first, and the rest as it was (a block within it too).
+    const options = '{\n\temail ops@example.com\n\tservers {\n\t\tprotocols h1 h2\n\t}\n}\n\n';
+    const owned = standInServer(path.join(work, 'owned'), ORACLE.slice(0, 6)); owned.caddyfile('# mine\n' + options + UBUNTU);
+    owned.run(byAddress);
+    assert.equal(owned.caddyfile(), '# mine\n{\n' + line + options.slice(2) + UBUNTU + imported);
+    owned.run(byAddress); assert.equal(owned.caddyfile(), '# mine\n{\n' + line + options.slice(2) + UBUNTU + imported, 'run again: the same');
+    owned.run(removal); assert.equal(owned.caddyfile(), '# mine\n' + options + UBUNTU + '\n');
+    // A default_sni of another value is the owner's: not written over, and setup stops and says so, with nothing written.
+    const elsewhere = '{\n\tdefault_sni 198.51.100.9\n}\n\n' + UBUNTU;
+    const clash = standInServer(path.join(work, 'clash'), ORACLE.slice(0, 6)); clash.caddyfile(elsewhere);
+    const refused = clash.attempt(byAddress);
+    assert.equal(refused.status, 8, refused.stdout + refused.stderr);
+    assert.match(refused.stdout, /devmate-relay: error: the main Caddyfile \(.*Caddyfile\) sets default_sni 198\.51\.100\.9\. A relay reached by its address needs default_sni 203\.0\.113\.7/);
+    assert.equal(clash.caddyfile(), elsewhere);
+    // The same value set by the owner already: nothing is added, and removal leaves it.
+    const already = '{\n\tdefault_sni 203.0.113.7\n}\n\n' + UBUNTU;
+    const same = standInServer(path.join(work, 'same'), ORACLE.slice(0, 6)); same.caddyfile(already);
+    assert.doesNotMatch(same.run(byAddress), /set default_sni/); assert.equal(same.caddyfile(), already + imported);
+    same.run(removal); assert.equal(same.caddyfile(), already + '\n');
+    // A relay with a name of its own: its clients name it, and nothing is added.
+    const named = standInServer(path.join(work, 'named'), ORACLE.slice(0, 6)); named.caddyfile(UBUNTU);
+    named.run(relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false })));
+    assert.equal(named.caddyfile(), UBUNTU + imported);
   });
 test('a relay reached by its address gets a Caddy that can do that: this script\'s own is brought up to date from Caddy\'s repository, the owner\'s is left alone',
   { skip: process.platform === 'win32' ? 'a POSIX shell script; run on Linux and macOS' : spawnSync('sh', ['-c', 'command -v caddy'], { env: { PATH: '/usr/bin:/bin' } }).status === 0 && 'this machine has a Caddy of its own' }, t => {

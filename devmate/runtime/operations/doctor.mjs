@@ -161,8 +161,11 @@ export async function doctor(service) {
       // (An address without sign-in ends in its key: what is forwarded is everything below /mcp/.)
       const forwardsPath = new URL(url).pathname !== '/mcp' && !connection.relay ? ', the whole path (/mcp/ and the key after it),' : '';
       check('connection.public', verification.verified ? 'ok' : verification.reachable || verification.pending ? 'warn' : 'fail',
-        shown + (verification.verified ? ' reaches this runtime' : ' — ' + shownText(verification.reason) + (verification.reachable || verification.pending ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
-        verification.verified ? null : connection.kind === 'cloudflare' ? 'In the Cloudflare dashboard, route the hostname to ' + (status.routeService || 'the ingress port') + '.'
+        shown + (verification.verified ? ' reaches this runtime' : ' — ' + shownText(verification.reason) + (verification.reachable || verification.pending || verification.tls ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
+        verification.verified ? null
+          // (The server ended the TLS handshake: it gives no certificate for this address, to anyone.)
+          : verification.tls === 'alert' ? 'A client in the cloud meets the same: what answers at this address gives no certificate for it. A relay reached by its address needs default_sni in its Caddy (a client that connects by an address names no host): run devmate relay setup again, which sets it. A proxy or tunnel of your own: look at its TLS settings, its certificate for this address.'
+          : connection.kind === 'cloudflare' ?'In the Cloudflare dashboard, route the hostname to ' + (status.routeService || 'the ingress port') + '.'
           : connection.kind === 'cloudflare-quick' ? 'A quick tunnel comes and goes. For a new one, and with it a new address (devmate mcp-url): devmate connect quick --new-address, then devmate restart.'
           : connection.relay ? 'devmate restart opens the forward to the relay again.' + lastSaid
           : connection.kind === 'ssh' ? 'The web server on ' + connection.host + ' has to send this address on to 127.0.0.1:' + (connection.remotePort ?? 18443) + ' there' + forwardsPath + ' and ' + passOn + '.' + lastSaid

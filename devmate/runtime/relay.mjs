@@ -47,6 +47,48 @@ save_firewall() {
   fi || say 'warning: the firewall rules could not be saved: a restart of the server may take 80 and 443 away again'
 }`;
 
+// A relay reached by its address, and the global options of the main Caddyfile. A client that connects by an address
+// names no host (it sends no SNI, RFC 6066), and Caddy then looks for a certificate for the address the connection came
+// in on: behind the 1:1 NAT of a cloud server (Oracle, AWS, GCP) that is the server's private address, for which it has
+// none, and the handshake ends with an alert. default_sni names the certificate such a client is given. Setup puts it
+// into a block of the relay's own, first in the file, where there is no global block, and as one line into the owner's
+// where there is one (both marked devmate-relay); a default_sni of another value is the owner's and is not written over.
+// Removal takes away only what setup added.
+const SNI_NOTE = '# Global options: default_sni, set by devmate relay setup for a relay reached by its address (devmate-relay)';
+const SNI_SETUP = String.raw`NOTE='${SNI_NOTE}'
+SNI="$(awk '
+  !started && /^[[:space:]]*(#|$)/ { next }
+  !started { started = 1; if ($0 ~ /^[[:space:]]*[{][[:space:]]*(#.*)?$/) { depth = 1; next } exit }
+  { line = $0; sub(/(^|[[:space:]])#.*$/, "", line) }
+  depth == 1 && line ~ /^[[:space:]]*default_sni[[:space:]]/ { split(line, word); print word[2]; exit }
+  { depth += gsub(/[{]/, "{", line) - gsub(/[}]/, "}", line); if (depth <= 0) exit }
+' "$MAIN")"
+GLOBAL="$(awk '!/^[[:space:]]*(#|$)/ { if ($0 ~ /^[[:space:]]*[{][[:space:]]*(#.*)?$/) print "yes"; else print "no"; found = 1; exit } END { if (!found) print "no" }' "$MAIN")"
+if [ -n "$SNI" ] && [ "$SNI" != "$SITE" ]; then
+  say "error: the main Caddyfile ($MAIN) sets default_sni $SNI. A relay reached by its address needs default_sni $SITE: a client that connects by an address names no host, and Caddy gives it the certificate default_sni names. It was left as it is: set it to $SITE there, or give the relay a name with --domain."; exit 8
+fi
+if [ -z "$SNI" ]; then
+  if [ "$GLOBAL" = yes ]; then
+    awk -v sni="$SITE" '!done && /^[[:space:]]*[{][[:space:]]*(#.*)?$/ { print; printf "\tdefault_sni %s # devmate-relay\n", sni; done = 1; next } { print }' "$MAIN" | $AS_ROOT tee "$MAIN.devmate-next" >/dev/null
+  else
+    { printf '%s\n{\n\tdefault_sni %s # devmate-relay\n}\n\n' "$NOTE" "$SITE"; cat "$MAIN"; } | $AS_ROOT tee "$MAIN.devmate-next" >/dev/null
+  fi
+  $AS_ROOT mv "$MAIN.devmate-next" "$MAIN"
+  say "set default_sni $SITE in the global options of Caddy: a client that connects by the address names no host"
+fi
+`;
+const SNI_REMOVAL = String.raw`NOTE='${SNI_NOTE}'
+if [ -f "$MAIN" ] && grep -q 'devmate-relay' "$MAIN"; then
+  awk -v note="$NOTE" '{ line[NR] = $0 } END {
+    for (at = 1; at <= NR; at++) {
+      if (line[at] == note && line[at + 1] ~ /^[{][[:space:]]*$/ && line[at + 2] ~ /^[[:space:]]*default_sni .* # devmate-relay$/ && line[at + 3] ~ /^[}][[:space:]]*$/) { at += 3; if (line[at + 1] == "") at++; continue }
+      if (line[at] == note || line[at] ~ /^[[:space:]]*default_sni .* # devmate-relay$/) continue
+      print line[at]
+    }
+  }' "$MAIN" | $AS_ROOT tee "$MAIN.devmate-next" >/dev/null && $AS_ROOT mv "$MAIN.devmate-next" "$MAIN"
+fi
+`;
+
 // The server's side, as one POSIX shell script that can be run again at any time and leaves the same result. It is
 // fed to "sh -s" over SSH. DEVMATE_RELAY_ROOT moves every path it writes under another directory, for trying it
 // out without being root.
@@ -199,7 +241,7 @@ ${byAddress ? '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\
 SITE
 MAIN="$ROOT/etc/caddy/Caddyfile"
 [ -f "$MAIN" ] || $AS_ROOT touch "$MAIN"
-grep -qF 'import devmate/site.caddy' "$MAIN" || printf '\nimport devmate/site.caddy\n' | $AS_ROOT tee -a "$MAIN" >/dev/null
+${byAddress ? SNI_SETUP : ''}grep -qF 'import devmate/site.caddy' "$MAIN" || printf '\nimport devmate/site.caddy\n' | $AS_ROOT tee -a "$MAIN" >/dev/null
 
 # 4. The server's own firewall. Some images end the INPUT chain with a rule that rejects or drops what no rule before it
 #    let through, and let only SSH through (Oracle's Ubuntu: 22, then REJECT): Caddy can then neither get its certificate
@@ -254,7 +296,7 @@ if [ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ]; then AS_ROOT=''; else AS_ROOT='sudo -
 if [ -n "$AS_ROOT" ] && ! $AS_ROOT true 2>/dev/null; then say 'error: this needs root.'; exit 3; fi
 MAIN="$ROOT/etc/caddy/Caddyfile"
 if [ -f "$MAIN" ]; then grep -vF 'import devmate/site.caddy' "$MAIN" | $AS_ROOT tee "$MAIN.devmate-next" >/dev/null && $AS_ROOT mv "$MAIN.devmate-next" "$MAIN"; fi
-$AS_ROOT rm -rf "$ROOT/etc/caddy/devmate" "$ROOT/usr/local/lib/devmate"
+${SNI_REMOVAL}$AS_ROOT rm -rf "$ROOT/etc/caddy/devmate" "$ROOT/usr/local/lib/devmate"
 # What setup let through the server's own firewall (its rules carry the mark devmate-relay), and nothing else.
 ${FIREWALL}
 if firewall && command -v iptables >/dev/null 2>&1; then
