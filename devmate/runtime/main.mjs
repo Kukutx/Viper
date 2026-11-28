@@ -278,6 +278,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       if (challenge) res.setHeader('WWW-Authenticate', challenge);
       return refuse(res, 'unauthorized', reason || 'MCP authorization required.');
     }
+    req.meshProbeServed = true;
     if (credential) {
       credentialUse.set(credential.id, new Date().toISOString());
       const open = credentialStreams.get(credential.id) || credentialStreams.set(credential.id, new Set()).get(credential.id);
@@ -290,10 +291,17 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     // The tunnel carries event streams; only the quick tunnel's own address does not.
     return await (plainMcp && !local && !tunnel ? plainMcp : mcp)(req, res);
   }
+  // A request with the mark of a Mesh gate's probe (X-DevMate-Mesh-Probe) is told to the Mesh with what was done with it:
+  // served, where a principal was taken for it (serveMcp marks that), refused otherwise. The gate judges by this.
+  const noteProbe = (req, res, where) => {
+    const mark = req.headers['x-devmate-mesh-probe'];
+    if (typeof mark === 'string' && mark) res.once('finish', () => service?.mesh?.probed(mark, where, req.meshProbeServed ? 'served' : 'refused'));
+  };
   const ingress = http.createServer(guarded(async (req, res) => {
     // An OpenAI tunnel client forwards to this loopback port itself; every other
     // route arrives through a proxy that preserves the configured public host.
     const loopback = loopbackHost(ingress, req.headers.host);
+    noteProbe(req, res, loopback ? 'ingress-loopback' : 'ingress');
     const byHeader = loopback && equalSecret(req.headers[TUNNEL_HEADER], tunnelSecret);
     const byPath = loopback && !!tunnelClientPath && equalSecret(String(req.url || '').split('?')[0], tunnelClientPath);
     const tunnelLocal = byHeader || byPath;
@@ -323,6 +331,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     return windowId ? { windowId, projectId: service.windows.get(windowId).selectedProjectId } : null;
   }
   const server = http.createServer(guarded(async (req, res) => {
+    noteProbe(req, res, 'control');
     const requestHost = req.headers.host;
     if (!localName(requestHost)) return refuse(res, 'invalid_host', 'Unexpected host.');
     // A proxy in front of the control port means the owner surface is being published by mistake.
@@ -576,9 +585,15 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     }
     // The DevMate Mesh, where the owner set it up: its Hub is opened (this runtime holds the instance lock), what its
     // bridge finds is reconciled, and then its port is opened and tasks are taken up.
+    // What the Windows gate's probe asks, as a stranger would: the control port's /mcp, the ingress under the public host
+    // (without the key) and under the loopback name (without the tunnel's secret), and the Mesh port.
+    const probeTargets = () => [{ where: 'control', port, host: '127.0.0.1:' + port, path: '/mcp' },
+      ...(ingressPort ? [...(currentOrigin() ? [{ where: 'ingress', port: ingressPort, host: new URL(currentOrigin()).host, path: '/mcp' }] : []), { where: 'ingress-loopback', port: ingressPort, host: '127.0.0.1:' + ingressPort, path: '/mcp' }] : []),
+      ...(mesh?.port ? [{ where: 'mesh', port: mesh.port, host: '127.0.0.1:' + mesh.port, path: '/mesh/mcp' }] : [])];
+    const { gate: meshGate = {}, ...meshRest } = meshOptions;
     mesh = service.mesh = createMesh({ instanceRoot, service, port: meshPort ?? config.mesh?.port ?? DEFAULT_MESH_PORT,
       budget: Object.fromEntries(['concurrency', 'dailyStarts', 'backlog'].filter(name => config.mesh?.[name] !== undefined).map(name => [name, config.mesh[name]])),
-      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), controlUrl: 'http://127.0.0.1:' + port, ...meshOptions });
+      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), controlUrl: 'http://127.0.0.1:' + port, ...meshRest, gate: { targets: probeTargets, ...meshGate } });
     await mesh.start();
     // A browser the owner registered starts and loads this copy of DevMate from now on (nothing where none is registered).
     try { createChromeRegistration({ instanceRoot, cli: fileURLToPath(new URL('./cli.mjs', import.meta.url)) }).refresh(); }

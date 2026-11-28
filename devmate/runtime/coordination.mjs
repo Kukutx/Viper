@@ -305,11 +305,14 @@ export class AgentCoordinator {
   // and none of the provider's configured variables; it gets no MCP server, no apps and no plugins (DevMate's channel
   // to other agents neither), and it does not begin unless Codex confirmed that completely (strictIsolation). Nothing
   // of what providers.configure changed while the runtime runs applies to it.
-  // Its sandbox reaches no network (sandboxNetwork), this computer's own ports, DevMate's control port among them, included;
-  // and it asks for no permission beyond the sandbox (approvalPolicy never), so that those bounds hold for the whole task.
+  // Its sandbox is asked for no network (sandboxNetwork) and may write nothing outside its working folder (writableRoots);
+  // on Windows it is the elevated sandbox, which runs as an account of its own (windowsSandbox), and that account reaches
+  // this computer's loopback all the same: what keeps it from DevMate is that every port asks for a credential it cannot
+  // read (the gate checks that, ./mesh/bridge.mjs). It asks for no permission beyond the sandbox (approvalPolicy never),
+  // so that those bounds hold for the whole task.
   meshProfile() {
     return { command: this.meshCommand(), env: meshAgentEnvironment(), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true,
-      sandboxNetwork: false, approvalPolicy: 'never' };
+      sandboxNetwork: false, approvalPolicy: 'never', writableRoots: [], ...(process.platform === 'win32' ? { windowsSandbox: 'elevated' } : {}) };
   }
 
   async connect(agent, previous) {

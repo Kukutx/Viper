@@ -61,7 +61,7 @@ async function fixture(t) {
   // A public route is configured, so that the ingress port, DevMate's way in from outside, is there as well.
   fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ connection: { kind: 'external-https', url: 'https://mesh-test.example/mcp' } }));
   const { factory, instances } = adapters();
-  const runtime = await startRuntime({ instanceRoot, port: 0, meshPort: 0, connectionFactory: localConnection, adapterFactory: factory, meshOptions: { login: async () => ({ method: 'chatgpt' }) } });
+  const runtime = await startRuntime({ instanceRoot, port: 0, meshPort: 0, connectionFactory: localConnection, adapterFactory: factory, meshOptions: { login: async () => ({ method: 'chatgpt' }), gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }) } } });
   t.after(async () => { await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const token = fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8');
   const call = async (operation, input = {}) => {

@@ -46,12 +46,14 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
     assert.deepEqual([env.DEVMATE_CLIENT_COMMAND, ...EMPTY.map(name => env[name])], ['1', ...EMPTY.map(() => '')], argv.join(' '));
   }
   const servers = starts.filter(entry => entry.argv[0] === 'app-server');
-  // No network for the sandbox: said to the process, and to the thread, whose configuration counts over the process's.
-  for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false', 'sandbox_workspace_write.network_access=false', 'approval_policy="never"']) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
+  // No network for the sandbox, no folder to write besides its own, and on Windows the elevated sandbox (an account of its
+  // own): said to the process, and to the thread, whose configuration counts over the process's.
+  const pinned = ['sandbox_workspace_write.writable_roots=[]', ...(WINDOWS ? ['windows.sandbox="elevated"'] : [])];
+  for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false', 'sandbox_workspace_write.network_access=false', 'approval_policy="never"', ...pinned]) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
   const threads = asks.filter(entry => entry.method === 'thread/start');
   for (const { params } of threads) {
-    assert.deepEqual([params.sandbox, params.approvalPolicy, params.config?.mcp_servers, params.config?.features, params.config?.sandbox_workspace_write],
-      ['workspace-write', 'never', undefined, { apps: false, plugins: false }, { network_access: false }]);
+    assert.deepEqual([params.sandbox, params.approvalPolicy, params.config?.mcp_servers, params.config?.features, params.config?.sandbox_workspace_write, params.config?.windows],
+      ['workspace-write', 'never', undefined, { apps: false, plugins: false }, { network_access: false, writable_roots: [] }, WINDOWS ? { sandbox: 'elevated' } : undefined]);
   }
   assert.ok(threads.at(-1).params.cwd.includes('instance-copies'), 'the task runs in a copy: ' + threads.at(-1).params.cwd);
   const turns = asks.filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.includes('Add the line "hello"'));

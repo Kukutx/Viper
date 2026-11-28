@@ -72,7 +72,8 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
     // (What a test changes in the service before the Mesh of this runtime opens.)
     box.beforeMesh?.(box.service);
     box.mesh = box.service.mesh = createMesh({ instanceRoot, service: box.service, listen: false, clock: () => clock.now, tickMs: 3600000, login,
-      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions });
+      // (The gate of Linux and macOS, which this stand-in speaks: tests of the Windows gate name theirs, mesh-windows-gate.)
+      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions, gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }), ...(meshOptions.gate || {}) } });
     await box.mesh.start();
     box.hub = box.mesh.hub;
   };

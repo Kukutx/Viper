@@ -26,7 +26,9 @@ function refuse(res, status, code, message) {
   res.end(JSON.stringify({ ok: false, error: { code, message } }));
 }
 
-export function createMeshListener({ hub, host = '127.0.0.1', port = DEFAULT_MESH_PORT, log = () => {} }) {
+// probed(nonce, 'mesh', outcome): a request with the mark of a gate's probe (X-DevMate-Mesh-Probe), and whether it was
+// served or refused: the gate judges by this record, never by what the probe was answered.
+export function createMeshListener({ hub, host = '127.0.0.1', port = DEFAULT_MESH_PORT, log = () => {}, probed = () => {} }) {
   const mcp = createMcpHandler(({ authInfo }) => {
     const connectorId = authInfo?.extra?.meshConnector;
     if (!connectorId) throw new DomainError('unauthorized', 'A Mesh connector credential is required.');
@@ -34,6 +36,8 @@ export function createMeshListener({ hub, host = '127.0.0.1', port = DEFAULT_MES
   }, { maxRequestBodySize: BODY_LIMIT });
   const handle = toNodeHandler(mcp, { maxRequestBodySize: BODY_LIMIT });
   const server = http.createServer(async (req, res) => {
+    const mark = req.headers['x-devmate-mesh-probe'];
+    if (typeof mark === 'string' && mark) res.once('finish', () => probed(mark, 'mesh', req.meshProbeServed ? 'served' : 'refused'));
     try {
       const url = new URL(req.url, 'http://mesh.invalid');
       if (url.pathname !== MESH_PATH) return refuse(res, 404, 'not_found', 'Only ' + MESH_PATH + ' is served on the Mesh port.');
@@ -42,6 +46,7 @@ export function createMeshListener({ hub, host = '127.0.0.1', port = DEFAULT_MES
       if (authorizationsOf(req).length > 1) return refuse(res, 400, 'ambiguous_authorization', 'This request has more than one Authorization header. Send one.');
       const connector = hub.authenticate(req.headers.authorization);
       if (!connector) return refuse(res, 401, 'unauthorized', 'A valid Mesh connector credential is required: Authorization: Bearer dmm_… (the owner issues one with devmate mesh connector add).');
+      req.meshProbeServed = true;
       req.auth = { clientId: connector.id, scopes: ['mesh'], extra: { meshConnector: connector.id } };
       await handle(req, res);
     } catch (error) {

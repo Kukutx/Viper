@@ -298,7 +298,7 @@ test('an instance that used the Mesh carries a format that older entries refuse;
   const plain = new DevMateService({ instanceRoot: path.join(temp, 'plain'), endpoint: '' });
   t.after(async () => { await plain.close(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   await plain.ready;
-  plain.mesh = createMesh({ instanceRoot: path.join(temp, 'plain'), service: plain, listen: false });
+  plain.mesh = createMesh({ instanceRoot: path.join(temp, 'plain'), service: plain, listen: false, gate: { gateKind: 'loopback' } });
   await plain.mesh.start();
   assert.equal((await plain.call('mesh.status', {}, local)).enabled, false);
   assert.deepEqual([(await plain.call('mesh.tasks', {}, local)).items, (await plain.call('mesh.log', {}, local)).items], [[], []]);

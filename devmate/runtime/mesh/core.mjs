@@ -403,6 +403,16 @@ export class MeshHub {
       return this.store.target(FIXED_TARGET);
     });
   }
+  // A target whose gate no longer holds (its version is an earlier one, Codex is another program now): not enabled from
+  // now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
+  disableTarget(reason) {
+    return this.change('runtime', 'target_disable', FIXED_TARGET, at => {
+      const before = this.store.target(FIXED_TARGET);
+      if (!before?.enabled) return before;
+      this.store.upsertTarget({ ...before, enabled: false, gate: { ...before.gate, enabled: false, reason }, updatedAt: at });
+      return this.store.target(FIXED_TARGET);
+    });
+  }
   target(id) { return this.store.target(id); }
   // Of everything, or of one target. Nothing is taken up or granted meanwhile; what has its grant runs on.
   pause(targetId, paused) {

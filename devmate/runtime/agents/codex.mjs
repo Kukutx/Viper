@@ -46,10 +46,15 @@ export class CodexAdapter extends AdapterBase {
         for (const [feature, value] of Object.entries(withheld.features)) args.push('-c', 'features.' + feature + '=' + value);
         this.assertOpen();
       }
-      // sandboxNetwork false (an agent of a Mesh task): the workspace sandbox reaches no network, this computer's own
-      // ports included. Said to the process, and to the thread, whose configuration takes the place of the process's.
-      const offline = this.options.sandboxNetwork === false;
+      // sandboxNetwork false (an agent of a Mesh task): the workspace sandbox is asked for no network. On Windows that does
+      // not keep it from this computer's loopback (the Mesh gate checks what it reaches there). writableRoots: the only
+      // folders it may write besides its working folder (none for a Mesh agent). windowsSandbox: the sandbox of Windows
+      // (elevated: an account of its own). Each is said to the process, and to the thread, whose configuration takes the
+      // place of the process's.
+      const offline = this.options.sandboxNetwork === false, roots = this.options.writableRoots, windows = this.options.windowsSandbox;
       if (offline) args.push('-c', 'sandbox_workspace_write.network_access=false');
+      if (Array.isArray(roots)) args.push('-c', 'sandbox_workspace_write.writable_roots=' + JSON.stringify(roots));
+      if (windows) args.push('-c', 'windows.sandbox=' + JSON.stringify(windows));
       // approvalPolicy (an agent of a Mesh task: never): what the session may ask permission for. Never, it can ask for
       // nothing beyond its sandbox, so the sandbox's bounds hold for the whole task.
       const approvals = this.options.approvalPolicy || 'on-request';
@@ -69,7 +74,8 @@ export class CodexAdapter extends AdapterBase {
       // The thread is told the same again. What a thread is given as configuration takes the place of what the
       // process was started with, table by table: with DevMate's own server named here and nothing else, Codex
       // 0.161.0 had every server that was switched off on the command line back and connected.
-      const config = { ...(inherit ? {} : { features: withheld.features }), ...(offline ? { sandbox_workspace_write: { network_access: false } } : {}) };
+      const workspace = { ...(offline ? { network_access: false } : {}), ...(Array.isArray(roots) ? { writable_roots: roots } : {}) };
+      const config = { ...(inherit ? {} : { features: withheld.features }), ...(Object.keys(workspace).length ? { sandbox_workspace_write: workspace } : {}), ...(windows ? { windows: { sandbox: windows } } : {}) };
       const servers = { ...(inherit ? {} : withheld.mcp_servers), ...Object.fromEntries((this.options.mcpServers || []).map(server => [server.name, {
         command: server.command, args: server.args || [], enabled: true, ...(server.env ? { env: server.env } : {})
       }])) };

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createChromeRegistration } from '../platform/chrome-registration.mjs';
@@ -9,6 +10,7 @@ import { TUNNEL_HELP } from '../openai-tunnel.mjs';
 import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
 import { inspectInstance, writableByOthers } from '../platform/instance-acl.mjs';
+import { configuredProxy } from '../mesh/proxy-check.mjs';
 
 /**
  * One list of everything that decides whether this installation works, each
@@ -67,6 +69,14 @@ export async function doctor(service) {
     try { open = writableByOthers(path.dirname(path.resolve(root))); } catch { /* not known */ }
     if (open.length) check('instance location', 'warn', 'Other accounts can create files in the folder the instance directory lies in (' + open.join(', ') + ').',
       'Such an account could make a folder of the instance before DevMate does and keep access to it. Keep the instance in a folder of your own, not in a temporary or shared one.');
+    // A proxy that is set forwards what a sandbox sends as your account: where the Mesh is set up, its target is not
+    // enabled while one is (../mesh/proxy-check.mjs).
+    if (fs.existsSync(path.join(root, 'mesh.sqlite'))) {
+      let proxy = null;
+      try { proxy = await configuredProxy({ env: process.env }); } catch { /* not known */ }
+      if (proxy) check('mesh.proxy', 'warn', 'A proxy is set on this computer: ' + proxy.detail + '. A program on this computer that forwards requests does it as your account, so the Mesh target is not enabled while one is set.',
+        'Switch it off (Windows Settings, Network and internet, Proxy: both automatic detection and the manual proxy; netsh winhttp reset proxy for WinHTTP; or take HTTPS_PROXY out of DevMate\'s environment), then register the target again: devmate mesh target add.');
+    }
   }
   const projects = service.store.count('project');
   check('projects', projects ? 'ok' : 'warn', projects + ' project(s) registered', projects ? null : 'Register one with devmate project add, or share a folder from an editor that runs DevMate.');

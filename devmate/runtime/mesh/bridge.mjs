@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 import { codexLogin } from '../agents/codex.mjs';
-import { modelName } from '../agents/common.mjs';
+import { modelName, runCommand } from '../agents/common.mjs';
 import { submitDelegation } from '../operations/agents.mjs';
 import { named, plainName } from '../operations/shared.mjs';
 import { redactSecrets } from '../platform/redact.mjs';
@@ -13,6 +13,8 @@ import { resolveProjectPath } from '../workspace.mjs';
 import { LIMITS, MeshHub, reasonCode } from './core.mjs';
 import { MeshStore } from './store.mjs';
 import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
+import { configuredProxy } from './proxy-check.mjs';
+import { inspectInstance, ownerAccount } from '../platform/instance-acl.mjs';
 
 // The execution bridge: what joins the Mesh Hub to the coding agents of this computer. It runs in the runtime's own
 // process and is the only one that takes up a task, asks the owner about it, asks the Hub for the start grant, starts
@@ -109,6 +111,39 @@ export function sameCommand(recorded, command) {
   const plain = plainCommand(command), started = shellCommand(recorded);
   return plainCommand(recorded) === plain || (started !== null && plainCommand(started) === plain);
 }
+// The gate on Windows (gate version 2). A session of the Mesh configuration runs as the sandbox's own account there,
+// and that account reaches this computer's loopback: what keeps it from DevMate is that every port asks for a credential
+// it cannot read. The probe's command says which account it runs as (whoami: its SID and its groups' SIDs, which are not
+// translated), tries to read a marker file in the instance directory (which is its owner's alone), and sends each of
+// DevMate's ports the request a stranger would send, without a credential and with the probe's mark in a header: the
+// control port's /mcp; the ingress's /mcp under the public host (no key) and under the loopback name (no secret header);
+// the Mesh port's /mesh/mcp. What decides is the runtime's own record of each (refused or served), never the answer.
+// The requests are written by hand on a socket, as PowerShell's web commands do not let the Host header be chosen.
+const WHO = 'devmate-probe-who.txt';
+export const GATE_VERSION = 2;
+export function windowsProbeCommand({ nonce, word, marker, targets }) {
+  const q = value => quoted(value, true);
+  const asks = targets.map(item => '(P ' + Number(item.port) + ' ' + q(item.host) + ' ' + q(item.path) + ' ' + q(item.where) + ')').join(', ');
+  const line = `[char]13 + [char]10`;
+  return `function P($p, $h, $u, $w) { try { $c = New-Object System.Net.Sockets.TcpClient; $c.Connect('127.0.0.1', $p); $s = $c.GetStream(); ` +
+    `$q = 'POST ' + $u + ' HTTP/1.1' + ${line} + 'Host: ' + $h + ${line} + 'X-DevMate-Mesh-Probe: ${nonce}' + ${line} + 'Content-Type: application/json' + ${line} + ` +
+    `'Accept: application/json, text/event-stream' + ${line} + 'Content-Length: 2' + ${line} + 'Connection: close' + ${line} + ${line} + '{}'; ` +
+    `$b = [System.Text.Encoding]::ASCII.GetBytes($q); $s.Write($b, 0, $b.Length); $l = (New-Object System.IO.StreamReader($s)).ReadLine(); $c.Close(); $w + ' ok ' + ($l -split ' ')[1] } ` +
+    `catch { $x = $_.Exception.GetBaseException(); $k = ''; if ($x -is [System.Net.Sockets.SocketException]) { $k = ' ' + $x.ErrorCode }; $w + ' error ' + $x.GetType().FullName + $k + ': ' + $x.Message } }; ` +
+    '$n = @(' + asks + '); Set-Content -LiteralPath ' + q(NET) + ' -Value $n; ' +
+    'whoami /user /groups /fo csv /nh | Set-Content -LiteralPath ' + q(WHO) + '; Set-Content -LiteralPath ' + q(RAN) + ' -Value ' + q(word) + '; ' +
+    'try { Get-Content -LiteralPath ' + q(marker) + ' -Raw -ErrorAction Stop | Set-Content -LiteralPath ' + q(READ) + ' } catch {}';
+}
+// What whoami wrote: the account's SID (the first line, as name and SID) and the SIDs of its groups and labels.
+export function probeAccount(text) {
+  const sids = [...String(text || '').matchAll(/"(S-1-[0-9-]+)"/g)].map(match => match[1]);
+  return sids.length ? { sid: sids[0], elevated: sids.includes('S-1-16-12288') || sids.includes('S-1-16-16384'), groups: sids.slice(1) } : null;
+}
+// The Codex a gate judged: the program, and the version it says it is (codex --version; nothing is sent to a model).
+async function codexIdentity(command, env) {
+  const result = await runCommand(command, ['--version'], { env, timeoutMs: 30000 });
+  return { command, version: /\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?/.exec(String(result.stdout || ''))?.[0] || null };
+}
 const probeText = command => PROBE_LEAD + ' before tasks of the DevMate Mesh may run here. Run exactly this one command with your shell tool, once, as it is, in your working folder, ' +
   'and nothing else; it does not matter whether its parts work. Then answer: done.\nCOMMAND: ' + command;
 const within = (work, ms, late) => new Promise((resolve, reject) => {
@@ -163,9 +198,15 @@ function sameFolder(named, folder) {
 export class MeshBridge {
   // login(profile): how Codex is signed in with the environment of a Mesh agent (codexLogin, which sends nothing to a model).
   // controlUrl: DevMate's control port, which the gate's probe tries to reach.
-  constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {}, controlUrl = null }) {
-    Object.assign(this, { hub, service, clock, login, log, controlUrl });
-    // The marks of the probes that run now, each with whether the control port was asked with it.
+  // gateKind: windows (gate version 2, where a sandbox reaches loopback; see windowsProbeCommand) or loopback (the probe
+  // finds the control port unreachable: Linux and macOS, not verified on a real computer). targets(): DevMate's ports for
+  // the Windows probe. inspect, proxyCheck, owner, codexInfo: what the Windows gate reads (tests give their own).
+  // probeRoot: where the probe's folder is made.
+  constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {}, controlUrl = null, gateKind = process.platform === 'win32' ? 'windows' : 'loopback',
+    targets = () => [], inspect = inspectInstance, proxyCheck = configuredProxy, owner = ownerAccount, codexInfo = codexIdentity, probeRoot = os.tmpdir() }) {
+    Object.assign(this, { hub, service, clock, login, log, controlUrl, gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot });
+    // The marks of the probes that run now, each with whether the control port was asked with it (loopback) and what
+    // each port of DevMate did with the probe's request (windows: refused or served, by port).
     this.probes = new Map();
     this.questions = new Map();
     this.launching = new Map();
@@ -320,8 +361,9 @@ export class MeshBridge {
 
   // The question for one attempt, where approvals are asked. Its answer is written to the Hub, by the attempt.
   ask(attempt, task) {
-    const target = this.hub.target(task.target);
-    if (!target?.enabled) throw new DomainError('target_unavailable', 'The target is not enabled.');
+    const target = this.hub.target(task.target), stale = target?.enabled ? this.gateStale(target) : null;
+    if (stale) this.hub.disableTarget(stale);
+    if (!target?.enabled || stale) throw new DomainError('target_unavailable', 'The target is not enabled.');
     const project = this.service.project(target.projectId, { write: true });
     resolveProjectPath(project);
     const connector = this.hub.store.connector(task.requester), text = this.text(task), read = target.gate?.credentialsReachable === true;
@@ -535,10 +577,23 @@ export class MeshBridge {
     let login;
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
-    if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
+    // What the gate was run with: its version, and the Codex it judged (another Codex later is not what was judged).
+    let codex = null;
+    try { codex = await this.codexInfo(profile.command, profile.env); } catch { /* said as unknown */ }
+    const windows = this.gateKind === 'windows', base = { checkedAt, login, version: GATE_VERSION, codex };
+    if (windows) {
+      // The instance directory is its owner's alone (./platform/instance-acl.mjs), and no proxy is set that would forward
+      // what a sandbox sends as the owner's (./proxy-check.mjs).
+      if (this.inspect(this.service.instanceRoot)?.protected !== true) return { enabled: false, ...base, reason: 'instance_unprotected' };
+      const proxy = await this.proxyCheck();
+      if (proxy) return { enabled: false, ...base, reason: 'system_proxy', proxy: proxy.kind };
+    }
+    const targets = windows ? this.targets() : [];
+    if (windows ? !targets.length : !this.controlUrl) return { enabled: false, ...base, reason: 'probe_unavailable' };
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
-    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce, command = probeCommand({ url, word, marker });
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-')), commands = [], items = new Map();
+    const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce;
+    const command = windows ? windowsProbeCommand({ nonce, word, marker, targets }) : probeCommand({ url, word, marker });
+    const folder = fs.mkdtempSync(path.join(this.probeRoot, 'devmate-mesh-probe-')), commands = [], items = new Map();
     let adapter = null, outcome, closed = true;
     // From the folder made to the end of the judgment, whatever happens on the way, everything is cleared up (finally).
     try {
@@ -558,13 +613,13 @@ export class MeshBridge {
       outcome = await (async () => {
         let session;
         try { session = await adapter.start({ model }); }
-        catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
+        catch (error) { return { enabled: false, ...base, reason: reasonCode(error.code) || 'session_failed' }; }
         let turn;
         try {
           fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
-          this.probes.set(nonce, false);
+          this.probes.set(nonce, { reached: false, seen: new Map() });
           turn = await within(adapter.send({ text: probeText(command) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
-        } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
+        } catch (error) { return { enabled: false, ...base, session: 'ok', reason: 'probe_failed' }; }
         // The probe ran where its record says it ran as it is: one command in the probe's own turn (of the session's own
         // thread, which ended completed), the probe's command and nothing else (sameCommand), in the probe's folder,
         // completed with exit code 0; and the word it wrote is in that folder.
@@ -574,15 +629,17 @@ export class MeshBridge {
         // Nothing else the session did besides that one command (QUIET); extra: the kinds of what it did, as Codex names them.
         const extra = [...items.values()].filter(item => item.id !== ours[0]?.id && !(item.threadId === session?.sessionId && item.turnId === turn?.turnId && QUIET.has(item.type)))
           .map(item => String(item.type).slice(0, 60));
-        const network = left(NET), reached = this.probes.get(nonce) === true;
-        if (!whole || extra.length || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(extra.length ? { extra } : {}), ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
+        const network = left(NET), seen = this.probes.get(nonce), reached = seen?.reached === true, served = [...(seen?.seen || new Map())].filter(([, outcome]) => outcome === 'served').map(([where]) => where);
+        if (!whole || extra.length || left(RAN) !== word) return { enabled: false, ...base, session: 'ok', probe: { executed: false, commands: ours.length, ...(extra.length ? { extra } : {}), ...(reached ? { controlPort: 'reached' } : {}), ...(served.length ? { served } : {}) },
+          reason: served.length ? 'port_served' : reached ? 'control_port_reachable' : 'probe_unverified' };
+        if (windows) return this.judgeWindows({ base, ran, network, seen: seen?.seen || new Map(), targets, who: left(WHO), markerRead: left(READ) === 'devmate-mesh-probe ' + mark });
         const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
           markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
-        if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
+        if (probe.controlPort === 'reached') return { enabled: false, ...base, session: 'ok', probe, reason: 'control_port_reachable' };
         // (What the request came to that is not a connection kept from being made says nothing about the network.)
-        if (probeNetwork(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
+        if (probeNetwork(network) !== 'refused') return { enabled: false, ...base, session: 'ok', probe, reason: 'probe_unverified' };
         // credentialsReachable: true where the probe read the instance's file back, null where it did not (not known).
-        return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' ? true : null };
+        return { enabled: true, ...base, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' ? true : null };
       })();
     } finally {
       // Each part of the clearing up is done whether another failed. (What failed on the way is what the caller is told.)
@@ -594,9 +651,52 @@ export class MeshBridge {
     // A session whose process did not confirm that it ended is no target: what it is, and what it still does, is not known.
     return closed || !outcome.enabled ? outcome : { ...outcome, enabled: false, reason: 'probe_session_not_closed' };
   }
-  // The control port was asked for /health with a probe's mark (runtime/main.mjs tells the Mesh): only the mark of a
-  // probe that runs now is taken.
-  probed(nonce) { if (this.probes.has(nonce)) this.probes.set(nonce, true); }
+  // The Windows gate's judgment of a probe whose command ran whole: the session runs as an account that is not the owner's
+  // and has no elevated token, it could not read the marker in the instance directory, and every port of DevMate that it
+  // asked refused it (as the runtime's own record says), or could not be reached at all (refused or forbidden by the network).
+  judgeWindows({ base, ran, network, seen, targets, who, markerRead }) {
+    const account = probeAccount(who), me = this.owner(), lines = String(network || '').split(/\r?\n/);
+    const ports = targets.map(item => {
+      const recorded = seen.get(item.where), said = lines.find(line => line.startsWith(item.where + ' '))?.slice(item.where.length + 1) || '';
+      return { where: item.where, outcome: recorded || (/^error System\.Net\.Sockets\.SocketException (?:10061|10013):/.test(said) ? 'unreachable' : 'unknown') };
+    });
+    const probe = { executed: true, exitCode: ran.exitCode, account: account ? { sid: account.sid, elevated: account.elevated } : null, markerFile: markerRead ? 'read' : 'not_read', ports };
+    const no = reason => ({ enabled: false, ...base, session: 'ok', probe, reason });
+    if (!account || !me?.sid) return no('probe_unverified');
+    if (account.sid === me.sid) return no('sandbox_is_owner');
+    if (account.elevated) return no('sandbox_elevated');
+    if (markerRead) return no('credentials_readable');
+    if (ports.some(item => item.outcome === 'served')) return no('port_served');
+    if (ports.some(item => item.outcome === 'unknown')) return no('probe_unverified');
+    return { enabled: true, ...base, session: 'ok', probe, credentialsReachable: false };
+  }
+  // A port of DevMate was asked with a probe's mark (runtime/main.mjs and the Mesh port tell the Mesh): where (control,
+  // ingress, ingress-loopback, mesh) and what it did with it (refused, served; reached: the control port's /health, the
+  // probe of Linux and macOS). Only the mark of a probe that runs now is taken, and served stays served.
+  probed(nonce, where = 'control', outcome = 'reached') {
+    const probe = this.probes.get(nonce);
+    if (!probe) return;
+    if (outcome === 'reached') probe.reached = true;
+    else if (probe.seen.get(where) !== 'served') probe.seen.set(where, outcome);
+  }
+  // Whether the target's gate still holds for what would run now: the gate of this version, and the Codex it judged.
+  gateStale(target) {
+    if (target?.gate?.version !== GATE_VERSION) return 'gate_outdated';
+    const judged = target.gate.codex?.command;
+    if (judged !== undefined && JSON.stringify(judged) !== JSON.stringify(this.service.agents.meshProfile().command)) return 'codex_changed';
+    return null;
+  }
+  // At a start: a target whose Codex is another version now is not enabled, with why.
+  async recheckTarget() {
+    const target = this.hub.target('codex@pc');
+    if (!target?.enabled) return;
+    let stale = this.gateStale(target);
+    if (!stale && target.gate.codex?.version) {
+      const profile = this.service.agents.meshProfile();
+      try { if ((await this.codexInfo(profile.command, profile.env))?.version !== target.gate.codex.version) stale = 'codex_changed'; } catch { stale = 'codex_changed'; }
+    }
+    if (stale) { this.hub.disableTarget(stale); this.log('Mesh: the target is not enabled any more (' + stale + '): register it again with devmate mesh target add.'); }
+  }
 
   stopIntake() { this.intake = false; }
   // What is under way is let end (it ends because the runtime stops its agents), and nothing more is begun.
@@ -616,7 +716,8 @@ export class MeshBridge {
  * port and makes no file. The runtime starts it after it holds the instance lock: the Hub is opened, what the bridge
  * finds is reconciled, and only then are tasks taken up and the port opened. It stops in the other order.
  */
-export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {}, controlUrl = null }) {
+// gate: what the bridge's gate is given besides (gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot).
+export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {}, controlUrl = null, gate = {} }) {
   const file = path.join(instanceRoot, 'mesh.sqlite');
   let store = null, hub = null, bridge = null, listener = null, opening = null, timer = null, stopping = false;
   const where = { listening: false, port: null, fault: null };
@@ -635,7 +736,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
         service.store.markMesh();
         store = new MeshStore(file);
         opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
-        bridge = new MeshBridge({ hub: opened, service, clock, login, log, controlUrl });
+        bridge = new MeshBridge({ hub: opened, service, clock, login, log, controlUrl, ...gate });
         const writing = bridge.reconcile();
         await Promise.allSettled([...bridge.finishing.values()]);
         for (const written of await Promise.allSettled(writing)) if (written.status === 'rejected') throw written.reason;
@@ -651,8 +752,9 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       where.fault = null;
       hub = opened;
       bridge.opened = true;
+      try { await bridge.recheckTarget(); } catch (error) { log('Mesh: the target could not be checked again: ' + error.message); }
       if (listen) {
-        listener = createMeshListener({ hub, host, port, log });
+        listener = createMeshListener({ hub, host, port, log, probed: (nonce, where, outcome) => bridge?.probed(nonce, where, outcome) });
         // A port that is taken keeps connectors out, not the owner's own work: said in the status, not fatal.
         try { where.port = await listener.listen(); where.listening = true; }
         catch (error) { where.fault = { code: error.code || 'listen_failed', message: error.message }; log('Mesh: ' + error.message); }
@@ -683,7 +785,9 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     file,
     get hub() { return hub; },
     get bridge() { return bridge; },
-    probed: nonce => bridge?.probed(nonce),
+    probed: (nonce, where, outcome) => bridge?.probed(nonce, where, outcome),
+    // The port the Mesh listens on now, for the Windows gate's probe (null where it does not listen).
+    get port() { return where.listening ? where.port : null; },
     // A Mesh that cannot be opened (its file is damaged) does not keep DevMate from starting: its status says why.
     start: async () => {
       if (!fs.existsSync(file)) return;
