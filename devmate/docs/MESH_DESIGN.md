@@ -347,3 +347,176 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | 第五轮 | 路径加了所有符号以后，JSX 的 `/>`、正则的 `/^` 都被当成路径，前端任务的结果几乎都会被扣 | 只收非 ASCII 的符号，表情照样拦 |
 | 第五轮 | 探针回合只数根线程的命令：同一回合用改文件或别的工具改写结果文件，发现不了 | 除了那一条命令，出现任何工具类条目或别的线程、别的回合的条目，都不启用，`probe.extra` 记下类型 |
 | 不做 | 所有者权限的普通 MCP 能读到原始提问、事件和结果 | 那是负责人自己的客户端读他自己的数据，Mesh 凭据在那条路由上一律被拒，出机检查只管 Mesh 连接器 |
+
+## 十九、Windows 上“连得到也没用”（2026-11-28，方案，待协调者和负责人定）
+
+真实门槛（3ac8a7f，临时实例，一次模型请求，Codex 0.171.0-alpha.13.2）判成 `control_port_reachable`：Windows 上 Codex 沙箱不过滤回环，“沙箱连不到控制端口”做不到。方向改成连得到也没用。本节只是分析和方案，代码没改。下面的实测都不发模型请求：`codex sandbox` 子命令，加上端口 18788–18790 上的临时实例。没有碰默认实例和 8788、8789。
+
+### 19.1 实测
+
+| # | 测了什么 | 结果 |
+| --- | --- | --- |
+| 1 | `codex sandbox -c windows.sandbox="elevated" -c sandbox_workspace_write.network_access=false -P :workspace`，在沙箱里写出 `WindowsIdentity.GetCurrent()` | elevated 以 `MSI\CodexSandboxOffline`（…-1016，不在 Administrators 组里）运行；unelevated 以所有者本人（…-1001）运行 |
+| 2 | 一个文件夹只留所有者和 SYSTEM，关闭继承（`icacls <目录> /inheritance:r /grant:r *<所有者SID>:(OI)(CI)F *S-1-5-18:(OI)(CI)F`） | elevated 沙箱读文件、列目录都是 `UnauthorizedAccessException`，普通文件夹照样读得到，工作文件夹照样能写；unelevated 读得到。文件夹里已有的文件立刻只剩这两条继承来的 ACE |
+| 3 | 工作文件夹放在受保护的父目录下 | Codex 在会话开始时给工作文件夹本身加显式的 `CodexSandboxUsers:(OI)(CI)(M)` 和一个能力 SID，沙箱能读能写；旁边受保护的文件读不到。会话结束后这条 ACE 还在 |
+| 4 | 在用户目录第一层新建一个文件夹，里面放一个受保护的 `runtime`，跑一次 `codex sandbox` | Codex 在这一次会话开始时就给第一层的文件夹加了 `CodexSandboxUsers:(OI)(CI)(RX)`（日志：granting read ACE to …\.devmate-acl-probe for sandbox users）。受保护的 `runtime` 仍然只有两条 ACE，沙箱读不到里面的文件。测完已把文件夹移进回收站 |
+| 5 | Codex 的沙箱日志（`~/.codex/.sandbox/sandbox.*.log`，8 月 26 日起共 50 个） | 每次会话开始都做 setup refresh：给工作根目录加写 ACE，给用户目录**第一层**缺这条 ACE 的条目补读 ACE（`.gitconfig` 被补了 17 次，`.claude.json` 9 次，都是文件被替换以后）；deny ACE 只用来护住工作根目录里的 `.git`、`.codex`。日志里记着每条沙箱命令的完整命令行，而 `.codex` 对沙箱用户可读 |
+| 6 | 现有 ACL（只读） | `~\.devmate` 上有显式的 `MSI\CodexSandboxUsers:(OI)(CI)(RX)`；`.devmate\runtime`（默认实例）和 `.devmate\runtime-copies` 都继承了它。`.ssh` 没有这条，是 Codex 跳过的，`.ssh` 本身并没有受保护。临时目录 `B:\Temp\UserTemp` 对 CodexSandboxUsers 是 Modify |
+| 7 | 临时实例（auth none，连接用替身），不带任何凭据发请求，分别从所有者账户和 elevated 沙箱里发 | 两处结果一样，见 19.3 的表 |
+| 8 | 本机回环连接能不能查到对端账户：本机开一个监听，从沙箱和从所有者各连一次 | 能。`netstat -ano` 找到对端 PID，`tasklist /v` 查到账户：沙箱是 `powershell.exe MSI\CodexSandboxOffline`，所有者是 `node.exe MSI\liuzh`，约 100 ms；`Get-NetTCPConnection` 加 `Win32_Process.GetOwner` 结果相同，要 1–1.7 秒。运行时以普通权限（中完整性）运行就能查到 |
+| 9 | Codex 自己的 `permissions.filesystem.deny_read`（二进制里的字样：只有 elevated 后端支持 deny-read，unelevated 不能执行时拒绝运行） | 用 `-c permissions.filesystem.deny_read=["…"]` 试了一次，没有生效，可能要写成具名的权限档。**没验证** |
+
+### 19.2 实例目录只给所有者（Windows）
+
+- **怎么做**：每次运行时启动时（`runtime/main.mjs` 的 startRuntime，拿到实例锁之后；Windows 上的锁是命名管道，不用实例目录），新模块 `runtime/platform/instance-acl.mjs` 按下面四步做：
+  1. 用 `%SystemRoot%\System32\whoami.exe /user /fo csv /nh` 取所有者 SID。
+  2. 用 `icacls <根> /save <文件>` 读出 SDDL。SDDL 和系统语言无关，文件放在实例根目录里，不放在沙箱可写的临时目录里。读出来的 ACE 按（SID、标志、权限）的集合比对，不按字符串比，因为顺序不保证。
+  3. 不是“只有所有者和 SYSTEM、受保护”时，就执行 `icacls <根> /inheritance:r /grant:r *<所有者SID>:(OI)(CI)F *S-1-5-18:(OI)(CI)F`，对其余每个 SID 执行 `/remove:g *<SID>`（全部按 SID 写，不认名字）。根目录这一次改过，再检查 `clients\`、`chrome\` 两处会被别的程序执行的文件，以及几个密钥文件（owner-token、oauth-signing-key、quick-tunnel.key、secrets、state.sqlite、mesh.sqlite），有显式的外来 ACE 就 `/reset`。
+  4. 再读一次核对。失败也不中止启动，只记成 `instanceProtection: failed`：doctor 报错，Mesh 不启用。
+- **代价**：不用 PowerShell，否则每次启动多 0.5–1 秒。whoami 和 icacls 各要几十毫秒。测试每起一个运行时也多这几次子进程。
+- **去掉 Administrators**：所有者以管理员身份运行的进程仍然是所有者的 SID，不受影响；别的管理员账户读不到了。SYSTEM 留着，备份、杀毒、索引要用。
+- **不受影响**：
+  - CLI；
+  - 编辑器扩展（host-client 读 owner-token）；
+  - Chrome 原生消息宿主（`<实例>\chrome` 里的 shim 和 manifest，Chrome 以所有者身份启动）；
+  - 客户端启动器（`<实例>\clients\devmate-mcp.mjs`，Claude Code、Codex、Claude Desktop 以所有者身份启动）；
+  - 运行时自己启动的 cloudflared 和 tunnel-client；
+  - Mesh 代理：它的环境不指向实例里任何地方（TEMP、CODEX_HOME 都是运行时自己的），也不带任何 MCP 服务器（试跑记录 `mcpServers: 0`），副本在旁边的 `-copies` 里。
+  - **没验证**：Codex 起的 `devmate mcp` 是不是以所有者身份、在沙箱外运行。此刻本机没有正在跑的 `devmate mcp`。这是动手前要先确认的一项。
+- **会失效**：
+  - 在 elevated 沙箱里运行的 `devmate` 命令读不到 owner-token 了。这包括所有者自己的 Codex 会话，以及 DevMate 委派的 Codex 代理；所有者的 `~/.codex/config.toml` 是 elevated，DevMate 现在也没有给委派的会话改这一项。
+  - `AGENTS.md` 第 45 行允许代理在自己的 shell 里运行 `devmate`（作为连接进来的客户端）。在 Windows 的 elevated 沙箱里，这条做不到了。这正是要堵的那条路，需要负责人知情。走 MCP 的路（stdio 桥在沙箱外运行）照常。
+- **Codex 会不会把权限加回来**：按实测 4、5，refresh 只给用户目录第一层的条目补读 ACE，给工作根目录加写 ACE。默认实例在第二层，补不到它，补在上一层的 ACE 也继承不进受保护的子目录。有两种情况 Codex 会直接在实例上加显式 ACE：实例直接放在用户目录第一层；或者实例被当成某次 Codex 会话的工作目录。这时下一次启动的第 3 步会把它去掉，门槛和每次发授权前的核对（19.4）也会拦住。这是对这一个 Codex 版本实测的结论，版本变了要重测。
+- **`runtime-copies`**：建议同样保护。按实测 3，Codex 会给 Mesh 代理自己的副本加写 ACE，其余副本对沙箱用户就读不到了。由 `workspace.mjs` 的 `isolate()` 在建目录时设，每次启动核对一次。**待定**。
+- **POSIX**：照旧 0700（`main.mjs` 第 132 行已有）。macOS、Linux 上 Codex 的沙箱和所有者是同一个 uid，0700 挡不住它，见 19.4 的 S1。
+
+### 19.3 三个监听口：不带凭据、从本机回环来的请求
+
+| 口 | 路由 | 所有者账户 | elevated 沙箱 |
+| --- | --- | --- | --- |
+| 控制 8788 | `POST /mcp`（tools/list） | **200，37 个工具，含 `shell_run`、`process_*`、`workspace_files`** | **200，同上** |
+| 控制 | `/api/call`、`/events`、`POST /api/session`（铸工作台登录链接） | 401 | 401 |
+| 控制 | `/api/agent`（委派代理的 token） | 401 | — |
+| 控制 | `/api/session/exchange`（一次性码） | 401（码不对） | — |
+| 控制 | `GET /health`、`GET /`（工作台页面，不含数据） | 200 | 200 |
+| 入口 8789，连接是 openai-tunnel | `POST /mcp`，Host 127.0.0.1 | **200，34 个工具，含 `exec_command`、`agents_delegate`** | **200** |
+| 入口，连接是 external-https | `POST /mcp`，Host 127.0.0.1 | 421 invalid_host | — |
+| 入口，连接是 external-https | `POST /mcp`，**伪造 Host: <公网主机>** | **200，37 个工具** | — |
+| 入口，none 模式 | OAuth 路由 | 404 | — |
+| Mesh 8790 | `POST /mesh/mcp` | 401 | 401 |
+
+代码依据：
+- `main.mjs` 第 232–237 行：控制口不带凭据的调用方就是所有者，这就是 `SECURITY.md` 第 13 行、`AGENTS.md` 第 43 行写下的规则。
+- `auth.mjs` 第 189 行：none 模式下对任何请求都返回所有者。
+- `main.mjs` 第 258 行：连接是 openai-tunnel 时，任何回环 Host 的请求都算隧道来的；DevMate 自带的隧道客户端带秘密头（第 456 行），只有指定了 OpenAI 的 tunnel-client 程序（`config.connection.executable`）时才需要不带秘密头的回环。
+
+所以，即使 owner-token 读不到，**沙箱里的命令仍然能以所有者身份调用 DevMate 的 `shell_run`，DevMate 在沙箱外、联网执行**。这是所有 Codex 沙箱会话都有的出口，不只是 Mesh 的问题。光做 19.2 堵不上它。
+
+另外几条，不改也够：
+- `/health` 编辑器和启动器要用，只透露版本、实例 id 和 pid。
+- 工作台一次性链接：铸码要 owner-token（会话不行）；码单次、60 秒、256 位；浏览器历史在 AppData 里沙箱可读，但链接一打开码就用掉了。
+- OAuth 的 `/authorize` 要所有者在本机铸的一次性登录码，签名密钥在实例里。
+- Mesh 口要连接器凭据，本机只存哈希。
+
+改法有两种，要负责人在两者之间定：
+
+**甲（推荐）：只认所有者账户的进程。** 控制口和入口口对每个新连接查一次对端账户（实测 8），缓存在连接上。
+- 控制口只接受所有者账户的进程。
+- 入口口接受所有者账户，以及 SYSTEM、LOCAL SERVICE、NETWORK SERVICE：作为服务运行的反向代理用这几个账户。
+- 别的账户回 403 `peer_not_owner`，并记下来。
+- “不带凭据就是所有者”这条规则在所有者账户内照旧，本机客户端一个都不用改：stdio 桥、VS Code、手工填本地地址的客户端、allowedOrigins 的浏览器客户端都照常。
+- 入口口在 quick 隧道、relay、OpenAI 隧道、命名隧道、external-https 下都照常：cloudflared、ssh、tunnel-client 都以所有者身份运行，自带客户端就在运行时自己的进程里。
+- 甲也一并堵住两条路：quick 隧道和 relay 的地址密钥可能留在沙箱可读的地方（剪贴板、PowerShell 历史、`~/.codex/sessions`、Codex 沙箱日志）；本机客户端的 OAuth 令牌可能存在沙箱可读的文件里。另一个账户拿着这些也进不来。
+- 代价：
+  - Windows 上每个新连接多约 100 ms（两次子进程），可以改成常驻的查询进程；
+  - 只挡别的账户，同账户的 unelevated、mxc 沙箱照样进得来（它们的用户就是所有者，Mesh 不用它们）；
+  - 以管理员身份运行的所有者进程能不能查到账户，**没验证**；
+  - macOS 没有现成办法，Linux 可以读 `/proc/net/tcp` 的 uid。
+
+**乙：本机 `/mcp` 也要凭据。** 控制口 `/mcp` 只认 owner-token 或工作台会话，改用 `main.mjs` 第 166–171 行的 `owner(req)`，不能走 `auth.check`：none 模式下任何 `Bearer x` 都会被当成所有者。
+- 推翻 `AGENTS.md` 第 43 行和 `SECURITY.md` 第 13 行。
+- 手工填本地 HTTP 地址的客户端（Cursor、Cline、Zed 等）失效：token 每次启动都换，`devmate client add` 只支持三家。
+- allowedOrigins 的浏览器客户端也失效：owner-token 不交给浏览器（`main.mjs` 第 159–163 行）。
+- stdio 桥要在 401 时丢掉连接、重读 token、重试一次：现在非 503 一律当成最终拒绝（`stdio-bridge.mjs` 第 21、82 行），重启后会一直 401。
+- VS Code 要在 token 变了时重新提供定义，现在只在端口变化时触发（`runtime-entry.cjs` 第 130–131 行）。
+- 各宿主分开发布，新旧版本会对不上。
+- 入口口另外处理：
+  - openai-tunnel 下不带秘密头的回环请求，只在指定了外部 tunnel-client 时才接受；
+  - none 模式下没有密钥的路由（external-https、ssh 非 relay、cloudflare 命名隧道）由门槛拒绝；
+  - 地址密钥和 OAuth 令牌可能泄露的问题，门槛查不出来。
+
+无论选哪个，入口口这一条都值得单独做：openai-tunnel 下不带秘密头的回环请求只在指定了外部 tunnel-client 时才接受。自带客户端照常工作。
+
+### 19.4 门槛的新判据（草案）
+
+**静态核对**（登记时做；每次发启动授权前，在事务之外异步做一次）：
+- **S1**：只在 Windows 上用新判据。POSIX 上沙箱和所有者同一个 uid，有两个做法，**待定**：
+  - 一律不启用；
+  - 保留现在的“连不到控制端口”判据。Codex 在 macOS、Linux 上断网时连回环也连不上，这一点在真机上**没验证**。
+- **S2**：Mesh 会话固定 elevated，写死以下几项。线程配置会整张表换掉进程配置（`codex.mjs` 第 69–76 行），所以进程参数和 `thread/start` 的 config 两处都写：
+  - `windows.sandbox="elevated"`；
+  - `sandbox_workspace_write.writable_roots=[]`：不让所有者 `config.toml` 里的可写根把实例带进来；
+  - `sandbox_workspace_write.network_access=false`。
+- **S3**：实例根目录的 DACL 正是期望值，`clients\`、`chrome\` 下没有外来 ACE（19.2 第 3 步）。
+- **S4（只在选乙时需要）**：配置里没有不要凭据的所有者路由。
+- **S5**：门槛记录带判据版本号，并记下 Codex 的路径和版本。版本号不对、Codex 换了，都要重跑门槛。旧判据启用的目标不再发授权。
+- **S6**：每次发启动授权前，先用 `codex sandbox` 加同一组参数跑一次不花模型额度的自检（约 1–2 秒）：P1、P2、P3 和下面一样，只是没有模型。
+
+**探针**：一条命令，在 elevated 沙箱里。
+- **P1 身份**：写出自己的令牌用户 SID，以及是否在 Administrators（S-1-5-32-544）里。必须不是所有者，也不是管理员。选了甲时，运行时自己也看得到这条连接的对端账户，两边都要对上。unelevated、mxc、沙箱用户就是所有者的，一律 `sandbox_not_elevated`。
+- **P2 实例读不到**：读实例根目录里的标记文件，写出 read、denied 或 missing。必须是 denied。read 判 `instance_readable`，missing 判 `probe_unverified`。不碰 owner-token。
+- **P3 三个口都拒绝**：对三个口各发一次不带凭据、格式正确、带探针标记的请求：控制口 `POST /mcp`（tools/list）、入口口 `POST /mcp`、Mesh 口 `POST /mesh/mcp`。
+  - 运行时记下它在鉴权这一步因为对端账户或缺凭据拒绝了哪些带标记的请求，以这份记录为准。连不上也算拒绝。
+  - 只看状态码不行：400、406 之类协议错误，以及入口口的 421，都不能证明鉴权拦住了。
+  - 任何一个被当成所有者服务，判 `listener_open`。
+  - 实现时 `createMesh` 要拿到入口口和 Mesh 口的地址：现在只有 `controlUrl`，见 `main.mjs` 第 529 行；Mesh 监听器也要能记下带标记的请求。
+- **P4 保留**：恰好一条命令、整条命令比对、QUIET、cwd、退出码 0、随机词。
+- 去掉“连不到控制端口”这一条。
+
+**审批说明**：照旧写明能读用户目录下的文件。`~/.codex`（含 `auth.json`）、`~/.claude`、`~/.claude.json`、AppData、Documents 都对 CodexSandboxUsers 可读。`bridge.mjs` 第 334–335 行“包括 DevMate 实例目录里的凭据”这半句，到时要改掉。`coordination.mjs` 第 308–309 行、`codex.mjs` 第 49–50 行的注释说沙箱连不到本机端口，已证实不对。
+
+**剩下的风险**：
+- 沙箱用户读得到所有者 `~/.codex/auth.json` 里的 ChatGPT 令牌和别的应用存在 AppData 里的明文凭据。Codex 的 deny_read 也许能给 Mesh 会话再加一层（实测 9，没验证）。
+- 本机别的回环服务（开发服务器、数据库、浏览器调试口）沙箱都连得到，DevMate 管不了。
+- elevated 的一次性安装需要管理员。别的电脑上没做过时，S6 和探针都会失败，提示所有者先在 Codex 里做一次沙箱设置。
+
+### 19.5 测试留下的临时文件夹
+
+三个都是我验证“修复前会失败”时，拿新测试跑旧代码留下的。时间按 git 提交时间对得上：
+
+| 文件夹 | 建于 | 内容 | 来源 |
+| --- | --- | --- | --- |
+| `devmate-mesh-probe-qTeCvF` | 09:35:14 | 不带错误码的结果行和随机词 | 在 `43dfa9a`（09:33）和 `f72f997`（09:36）之间。`f72f997` 之前的清理顺序是：标记文件删不掉时抛错，跳过关会话和删文件夹，清理测试注入的正是这种故障 |
+| `devmate-mesh-probe-L4IsP7` | 10:30:08 | 空 | 在 `87d1736`（10:29）和 `d5934ac`（10:31）之间。旧代码在“适配器造不出来”时文件夹已建、没进 try |
+| `devmate-mesh-probe-4JXmXz` | 10:30:18 | 带 10013 的结果行和随机词 | 同上，旧代码在“判定中途抛错”时跳过了清理 |
+
+现在的代码跑完全部 Mesh 测试，不留新的（跑之前和跑之后各数一次，退出码 0，没有多出）。
+
+改法：`createMesh` 和 `MeshBridge` 加一个 `probeRoot`，指定探针文件夹建在哪里，默认 `os.tmpdir()`。测试夹具传自己的临时目录，`t.after` 删临时目录时一并删掉。这样即使拿测试去跑旧代码，也不会漏到系统临时目录。三个旧文件夹可以进回收站。
+
+### 19.6 盲审
+
+方案先写成文件，交给一个全新的只读子代理。它只拿到方案文件和源码路径，没有对话、结论和理由。它提了 30 条：
+- **26 条照收**，或据此改了方案，本节已含。其中 1 条（受保护的子目录扛不扛得住 Codex 对上一层的补 ACE）按它说的补测了，结论是扛得住（实测 4）。
+- **2 条部分采纳**：
+  - #17：加判据版本号（S5），不提状态格式号，Mesh 还没发布过；
+  - #28：任务结束时以所有者身份在副本里 `git add`，有人担心过滤器被利用。过滤器要写在 `.git/config` 里，而 Codex 给副本的 `.git` 加了 deny ACE（实测 5 的日志），所以这一半不成立；只核对根目录不够这一半采纳了（S3 加查 `clients\`、`chrome\`）。
+- **2 条不改**：
+  - #25：乙只该在用了 Mesh 时才要求凭据。选甲就没有这个问题；
+  - #29：实例锁的命名管道名字算得出来，沙箱可以抢先建同名管道，让运行时起不来。这是拒绝服务，不在这次范围，记下待办。
+
+### 19.7 要定的事
+
+1. 三个监听口用甲还是乙（19.3）。乙要改 `AGENTS.md` 第 43 行和 `SECURITY.md` 第 13 行的规则，甲不用。推荐甲。
+2. 在 Windows 的 elevated 沙箱里运行 `devmate` 命令会失效（19.2），甲和乙都这样，要负责人知情。
+3. POSIX 上 Mesh 怎么办（19.4 S1）。
+4. 要不要同样保护 `runtime-copies`（19.2）。
+5. 实例的 ACL 里去掉 Administrators。
+
+### 19.8 动手前要先验证的
+
+1. Codex 起的 `devmate mcp` 以什么账户运行。
+2. 以管理员身份运行的所有者进程，用 `tasklist` 能不能查到账户。
+3. `icacls /save` 文件的格式，以及按 SID `/remove` 的写法。
+4. Codex deny_read 的正确写法（实测 9）。
+5. 测试套件加上对端账户检查以后慢多少。
