@@ -90,6 +90,7 @@ export class MeshBridge {
     service.store.on('event', this.onStoreEvent);
     service.agents.meshGate = attemptId => this.mayBegin(attemptId);
     service.agents.meshScreen = text => this.sensitiveText(text);
+    service.agents.meshExited = agentId => this.exited(agentId);
   }
 
   // Asked by the coordination layer just as the turn of an attempt is to begin: the attempt is still the task's, the
@@ -299,35 +300,31 @@ export class MeshBridge {
       // While the runtime stops, what goes out is said at once, without the count of files that would take Git.
       const result = outcome === 'revoked' ? null : await this.result(record, delivery, { count: this.intake });
       this.hub.finish(attempt.id, { outcome, reason, result });
-      // Each attempt has a session of its own, which ends with it. Its process seen to end is what frees a place
-      // held by an outcome nobody knows: written here first, so that a restart before the Hub has it still knows.
-      if (await this.stopAgent(record.agentId)) { this.record(attempt.id, { stopConfirmedAt: new Date(this.clock()).toISOString() }); this.hub.confirmStopped(attempt.id); }
+      // Each attempt has a session of its own, which ends with it: its process seen to end (exited) is what frees the
+      // place it holds, whatever its outcome.
+      await this.stopAgent(record.agentId);
     })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
     this.finishing.set(attempt.id, work);
   }
-  // Of an attempt that ended unknown and holds its place: evidence that it stopped, found later, in this runtime or
-  // after a restart. Its delivery came to an end of its own (the turn was over), or this computer wrote down that
-  // its process was seen to end: that is kept in the audit and frees the place, once. A delivery whose outcome is
-  // unknown is no such evidence unless the process of this runtime is seen to end now.
+  // The process of a Mesh agent was seen to end (the coordination layer says so when it closed one, while the runtime
+  // stops too): written here first, so that a restart before the Hub has it still knows, then given to the Hub.
+  exited(agentId) {
+    const attemptId = this.find('agent', agentId)?.meshAttemptId;
+    if (!attemptId) return;
+    this.record(attemptId, { exitedAt: new Date(this.clock()).toISOString() });
+    try { this.hub.confirmStopped(attemptId); } catch (error) { this.log('Mesh: ' + error.message); }
+  }
+  // Of an attempt that ended and holds its place: evidence that its process ended, found later, in this runtime or after
+  // a restart (what this computer wrote down of it). That its turn came to an end is no such evidence: a process of
+  // this runtime is then stopped, which is.
   lateEvidence(attempt) {
     if (this.finishing.has(attempt.id)) return;
     const { record, delivery } = this.evidence(attempt.id);
-    const late = delivery ? this.outcome(this.hub.task(attempt.taskId), delivery) : { outcome: 'unknown' };
-    if (record?.stopConfirmedAt || (delivery && ['delivered', 'failed', 'cancelled'].includes(delivery.status))) {
-      this.hub.finish(attempt.id, { ...late, stopConfirmed: true });
-      // (A session of this runtime that is still there ends with it.)
-      if (this.launched.has(record?.agentId)) this.stopAgent(record.agentId).catch(() => {});
-      return;
-    }
-    if (delivery?.status !== 'unknown' || !this.launched.has(record?.agentId)) return;
-    const work = (async () => {
-      if (!(await this.stopAgent(record.agentId))) return;
-      this.record(attempt.id, { stopConfirmedAt: new Date(this.clock()).toISOString() });
-      this.hub.finish(attempt.id, { ...late, stopConfirmed: true });
-    })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
+    if (record?.exitedAt) return void this.hub.finish(attempt.id, { ...(delivery ? this.outcome(this.hub.task(attempt.taskId), delivery) : { outcome: 'unknown' }), stopConfirmed: true });
+    if (!delivery || !SETTLED.has(delivery.status) || !this.launched.has(record?.agentId)) return;
+    const work = this.stopAgent(record.agentId).catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
     this.finishing.set(attempt.id, work);
   }
-  // Whether the process of an agent of this runtime was seen to end. One of an earlier runtime proves nothing.
   async stopAgent(agentId) {
     if (!agentId || !this.launched.has(agentId)) return false;
     try { await this.service.agents.stop(agentId); return true; }
@@ -440,6 +437,7 @@ export class MeshBridge {
     this.service.store.off('event', this.onStoreEvent);
     if (this.service.agents.meshGate) this.service.agents.meshGate = null;
     if (this.service.agents.meshScreen) this.service.agents.meshScreen = null;
+    if (this.service.agents.meshExited) this.service.agents.meshExited = null;
   }
 }
 

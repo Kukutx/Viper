@@ -343,8 +343,10 @@ export class MeshHub {
         return { late: true, attempt: this.store.attempt(attemptId) };
       }
       this.store.updateAttempt(attemptId, { phase: 'ended', outcome, reason: reasonCode(reason), endedAt: at, ...(stopConfirmed ? { stopConfirmed: true } : {}) });
-      // A place in the budget is free again once the attempt ended in a way that is known, or was seen to stop.
-      if (outcome !== 'unknown' || stopConfirmed) this.releaseSlot(attempt);
+      // A place in the budget is freed by evidence that the attempt's process ended (stopConfirmed, or confirmStopped
+      // later), not by its outcome: a turn that ended may still have its process. One that was never mapped to an agent
+      // and ended in a way that is known had none; one whose outcome nobody knows may have started half.
+      if (stopConfirmed || (outcome !== 'unknown' && ['claimed', 'approved', 'granted'].includes(attempt.phase))) this.releaseSlot(attempt);
       if (outcome === 'revoked' && !task.cancelAt) {
         this.store.updateTask(task.id, { state: 'submitted', currentAttempt: null, updatedAt: at });
         return { late: false, attempt: this.store.attempt(attemptId) };

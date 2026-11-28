@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { sensitive } from '../runtime/mesh/bridge.mjs';
 import { LIMITS } from '../runtime/mesh/core.mjs';
-import { answer, connected, fixture, local, until } from './mesh-fixture.mjs';
+import { answer, connected, fixture, killed, local, until } from './mesh-fixture.mjs';
 
 
 test('a Mesh task is asked about at this computer, runs once it is allowed, and its checked result reaches the connector\'s inbox', async t => {
@@ -293,6 +293,7 @@ test('a restart takes back what never started, asks again what waited, and never
   const running = send(), fifth = await question(running.id);
   await answer(box.service, fifth.id, 'allow_once');
   await until(() => turns().length === 3, 'the turn to begin');
+  killed(box);
   await box.restart({ lost: true });
   assert.deepEqual([box.hub.task(running.id).state, box.hub.attempt(fifth.meshAttemptId).stopConfirmed, box.hub.store.slotsInUse()], ['unknown', false, 1]);
   box.mesh.bridge.tick();

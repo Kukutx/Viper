@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DevMateService } from '../runtime/service.mjs';
 import { createMesh, sensitive } from '../runtime/mesh/bridge.mjs';
 import { LIMITS } from '../runtime/mesh/core.mjs';
-import { answer, cancelOf, connected, deaf, deferred, fixture, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
+import { answer, cancelOf, connected, deaf, deferred, fixture, killed, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
 // The Mesh at the boundaries where one write has happened and the next has not: what it does there, said in turns sent
 // to the agent, notifications to the connector and places taken in the budget.
@@ -100,6 +100,7 @@ test('an attempt the Hub knows as started is not asked again where this computer
   await answer(box.service, asked.id, 'allow_once');
   await until(() => turns().length === 1, 'the turn');
   box.service.store.remove('mesh-attempt', box.mesh.bridge.local(asked.meshAttemptId).id);
+  killed(box);
   await box.restart({ lost: true });
   await pause(100);
   assert.deepEqual([box.hub.task(task.id).state, pending(box, task.id).length, turns().length, notified(task.id)], ['unknown', 0, 1, ['unknown']]);
@@ -143,6 +144,7 @@ test('settling an unknown task does not free a place that may still be in use: t
   const task = send(), asked = await question(task.id);
   await answer(box.service, asked.id, 'allow_once');
   await until(() => turns().length === 1, 'the turn');
+  killed(box);
   await box.restart({ lost: true });
   assert.deepEqual([box.hub.task(task.id).state, box.hub.store.slotsInUse()], ['unknown', 1]);
   await box.service.call('mesh.resolve', { taskId: task.id, outcome: 'retry' }, local);
@@ -306,4 +308,30 @@ test('an answer is checked before the first cut, also where it arrives in pieces
     assert.equal(sensitive(text, { accounts: [] }), true, text);
   for (const text of ['closed with </div>', 'and/or', 'https://example.com/docs/a', '1/2 of it', 'see README.md'])
     assert.equal(sensitive(text, { accounts: [] }), false, text);
+});
+
+test('the end of a turn is not the end of its process: the place is freed when the process is seen to end, here or before a restart', async t => {
+  const { box, factory, send, question, settled, notified } = await fixture(t);
+  // The turn ends, and its process does not confirm that it ended: the task is done, its place stays held.
+  factory.closeFails = true;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(task.id, 'completed');
+  await pause(150);
+  assert.deepEqual([box.hub.store.slotsInUse(), box.hub.attempt(asked.meshAttemptId).stopConfirmed, notified(task.id)], [1, false, ['completed']]);
+  // It ends after all: the place is free.
+  factory.closeFails = false;
+  await box.service.call('agents.stop', { id: meshAgent(box, asked.meshAttemptId).id }, local);
+  await until(() => box.hub.store.slotsInUse() === 0, 'the place to be freed');
+  // A runtime that was killed while a turn ran wrote nothing of its process: after the restart the place stays held,
+  // whatever its delivery says, until the owner says the agent no longer runs.
+  factory.open = true;
+  const second = send(), again = await question(second.id);
+  await answer(box.service, again.id, 'allow_once');
+  await until(() => box.service.store.list('job', {}).some(job => job.agentId === meshAgent(box, again.meshAttemptId)?.id), 'the turn');
+  killed(box);
+  await box.restart({ lost: true });
+  assert.deepEqual([box.hub.task(second.id).state, box.hub.store.slotsInUse()], ['unknown', 1]);
+  await box.service.call('mesh.stopped', { taskId: second.id }, local);
+  assert.equal(box.hub.store.slotsInUse(), 0);
 });

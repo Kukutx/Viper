@@ -175,8 +175,8 @@ export class MeshStore {
   attemptsOfTask(taskId) { return this.db.prepare('SELECT * FROM attempts WHERE task_id=? ORDER BY claimed_at, id').all(taskId).map(row => shaped(ATTEMPT, row)); }
   // Attempts that have not ended, oldest first.
   liveAttempts() { return this.db.prepare("SELECT * FROM attempts WHERE phase<>'ended' ORDER BY claimed_at, id").all().map(row => shaped(ATTEMPT, row)); }
-  // Attempts that ended with an outcome nobody knows and whose stopping was not confirmed: what may still run.
-  unconfirmed() { return this.db.prepare("SELECT * FROM attempts WHERE phase='ended' AND outcome='unknown' AND stop_confirmed=0 ORDER BY claimed_at, id").all().map(row => shaped(ATTEMPT, row)); }
+  // Attempts that ended and still hold their place, their process not seen to end: what may still run.
+  unconfirmed() { return this.db.prepare("SELECT * FROM attempts WHERE phase='ended' AND slot_held=1 AND slot_released=0 ORDER BY claimed_at, id").all().map(row => shaped(ATTEMPT, row)); }
   slotsInUse() { return this.db.prepare('SELECT COUNT(*) AS total FROM attempts WHERE slot_held=1 AND slot_released=0').get().total; }
   startsOn(day) { return this.db.prepare('SELECT COUNT(*) AS total FROM attempts WHERE grant_day=?').get(day).total; }
 

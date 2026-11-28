@@ -69,6 +69,8 @@ export class AgentCoordinator {
     // must not leave this computer (runtime/mesh/bridge.mjs sets both).
     this.meshGate = null;
     this.meshScreen = null;
+    // Told when the process of a Mesh agent was seen to end (set by the bridge too).
+    this.meshExited = null;
     // Per-turn launch files of agent processes. Whatever an earlier runtime left is stale.
     this.privateDir = path.join(instanceRoot, 'agents');
     fs.rmSync(this.privateDir, { recursive: true, force: true });
@@ -370,6 +372,8 @@ export class AgentCoordinator {
     catch (error) { session.closeError = error; return false; }
     session.closeError = null;
     if (this.sessions.get(agentId) === session) this.sessions.delete(agentId);
+    // The process of a Mesh agent was seen to end: what frees its attempt's place (meshExited, set by the bridge).
+    if (session.mesh) { try { this.meshExited?.(agentId); } catch (error) { this.store.recordNotificationFailure(error); } }
     // A place among the sessions is free: where the owner chose not to be asked, a task that was kept waiting only
     // for want of one is let through now.
     if (!this.stopping && this.delegation() === 'allow') this.guard(() => this.allowWaiting())();

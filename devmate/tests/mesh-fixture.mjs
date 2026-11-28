@@ -39,7 +39,11 @@ export function adapters() {
       },
       async steer() { return { steered: true }; },
       async cancel() { if (!instance.turn) return { requested: false }; if (!factory.ignoreCancel) instance.turn.resolve({ status: 'interrupted', text: '' }); return { requested: true }; },
-      async close() { instance.closed = true; instance.turn?.reject(Object.assign(new Error('The process ended.'), { code: 'process_exited' })); }
+      async close() {
+        // factory.closeFails: the process does not confirm that it ended.
+        if (factory.closeFails) throw Object.assign(new Error('The process did not confirm that it ended.'), { code: 'shutdown_unconfirmed' });
+        instance.closed = true; instance.turn?.reject(Object.assign(new Error('The process ended.'), { code: 'process_exited' }));
+      }
     };
     instances.push(instance);
     return instance;
@@ -113,3 +117,5 @@ export const pending = (box, taskId) => box.service.store.list('approval', { sta
 export const meshAgent = (box, attemptId) => box.service.store.list('agent', {}).find(item => item.meshAttemptId === attemptId);
 // The bridge hears nothing more of its agents, as a runtime that is killed before it could report.
 export const deaf = box => { box.mesh.bridge.closed = true; box.service.store.off('event', box.mesh.bridge.onStoreEvent); };
+// Killed: nothing more is written for its agents either, not even that their processes ended.
+export const killed = box => { deaf(box); box.service.agents.meshExited = null; };
