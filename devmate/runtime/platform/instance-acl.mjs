@@ -32,6 +32,21 @@ const ALIASES = { SY: SYSTEM, BA: ADMINISTRATORS, BU: 'S-1-5-32-545', BG: 'S-1-5
   PO: 'S-1-5-32-550', BO: 'S-1-5-32-551', RE: 'S-1-5-32-552', RU: 'S-1-5-32-554', RD: 'S-1-5-32-555', NO: 'S-1-5-32-556', AU: 'S-1-5-11', WD: 'S-1-1-0',
   CO: 'S-1-3-0', CG: 'S-1-3-1', OW: 'S-1-3-4', LS: 'S-1-5-19', NS: 'S-1-5-20', IU: 'S-1-5-4', SU: 'S-1-5-6', AN: 'S-1-5-7', NU: 'S-1-5-2', PS: 'S-1-5-10',
   RC: 'S-1-5-12', AC: 'S-1-15-2-1' };
+// The aliases SDDL writes for an account or group of this computer or of its domain stand for a SID that is not the same
+// on every computer: LA, the computer's built-in Administrator (RID 500, the account an owner may well work as: GitHub's
+// Windows runners do), LG its guest, DA, DU and the other groups of a domain. What one stands for is asked of Windows
+// itself (the owner of a security descriptor written with it) and kept while this runs. One Windows does not know here,
+// or that could not be asked, stays as it is written: nobody's SID, never the owner's or the system's.
+const RELATIVE = new Map();
+function relativeAlias(code) {
+  if (!RELATIVE.has(code)) {
+    const result = acl.run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', "(New-Object Security.AccessControl.RawSecurityDescriptor 'O:" + code + "').Owner.Value"]);
+    const sid = result.ok ? /^S-1-[0-9-]+$/.exec(result.said.trim())?.[0] : null;
+    if (!sid) return code;
+    RELATIVE.set(code, sid);
+  }
+  return RELATIVE.get(code);
+}
 
 /** What was in an instance another account could read is renewed: what to do, as it is said to the owner. */
 export const RENEW = 'Treat what was in it as possibly seen, and renew it: the clients\' credentials (devmate client revoke <name>, then devmate client add <name>); the Mesh connectors\' credentials (devmate mesh connector revoke <id>, then devmate mesh connector add <name>); the quick tunnel\'s address (devmate connect quick --new-address, then devmate restart); the key of another public address (devmate connect <kind> --new-address); a relay\'s key (devmate relay remove, then devmate relay setup); OAuth sign-ins (delete oauth-signing-key in the instance directory and restart: every client signs in again); and the keys in secrets.json, at their providers. (The owner key is a new one at every start.)';
@@ -52,7 +67,7 @@ export function parseDacl(sddl) {
   if (!dacl) return null;
   return { protected: dacl[1].includes('P'), entries: [...dacl[2].matchAll(/\(([^)]*)\)/g)].map(match => {
     const [type, flags, rights, , , sid] = match[1].split(';');
-    return { type, flags, rights, sid: ALIASES[sid] || sid };
+    return { type, flags, rights, sid: ALIASES[sid] || (WINDOWS && /^[A-Z]{2}$/.test(sid || '') ? relativeAlias(sid) : sid) };
   }) };
 }
 // The access mask of the rights of an SDDL entry: a number (0x…), or two-letter codes. A code not known here counts as
@@ -180,18 +195,20 @@ export function inspectInstance(root) {
 
 /**
  * Makes the instance directory the owner's alone (Windows; elsewhere 0700): { protected, changed, previously?,
- * previouslyNames?, reason? }. previously: the SIDs that could read it before (empty where it already was the owner's
- * alone); previouslyNames: the same, by name, to be said to the owner. Whatever goes wrong is said, never thrown: a
+ * previouslyNames?, notSeen?, reason? }. previously: the SIDs that could read it before (empty where it already was the
+ * owner's alone); previouslyNames: the same, by name, to be said to the owner; notSeen: why who could read what was in
+ * it could not all be seen before it was set (it is then not ruled out). Whatever goes wrong is said, never thrown: a
  * runtime that cannot protect its instance starts all the same, and says so.
  */
 export function protectInstance(root) {
   if (!WINDOWS) {
     try { fs.chmodSync(root, 0o700); return { protected: true, changed: false }; } catch (error) { return { protected: false, changed: false, reason: error.message }; }
   }
-  let changed = false, previously = [];
+  // notSeen: why who could read what was in it before could not be seen (it may then have been anybody).
+  let changed = false, previously = [], notSeen = null;
   const result = extra => {
     const sids = [...new Set(previously)];
-    return { changed, previously: sids, ...(sids.length ? { previouslyNames: accountNames(sids) } : {}), ...extra };
+    return { changed, previously: sids, ...(sids.length ? { previouslyNames: accountNames(sids) } : {}), ...(notSeen ? { notSeen } : {}), ...extra };
   };
   try {
     const me = ownerAccount();
@@ -201,6 +218,12 @@ export function protectInstance(root) {
     if (!expected(top.dacl, me)) {
       changed = true;
       previously.push(...others(top.dacl, me));
+      // Who could read what lies below it is looked at before that is reset with it (a credential file may have
+      // granted another account where the directory itself named nobody else). Where that cannot be seen (a deny entry
+      // of the directory may keep its owner from listing it until it is set), that is said, and it is set all the same.
+      const before = below(root);
+      if (before.complete) for (const item of before.found) previously.push(...others(item.dacl, me));
+      else notSeen = before.reason;
       // Without a privilege the owner does not hold (/restore wants one), and whatever the folder carries: entries of
       // accounts no longer known (icacls cannot name them to remove them), deny entries, entries copied from the folder
       // it was made in. Every entry of its own goes (/reset), what it inherits goes and the owner's and the system's are
@@ -212,28 +235,43 @@ export function protectInstance(root) {
       acl.run('icacls.exe', [path.join(root, '*'), '/reset', '/T', '/C', '/Q']);
     }
     // What below it names another account (a file brought in from elsewhere keeps the permissions it had there; a folder
-    // a coding session worked in was given its sandbox's) inherits from it again.
-    let scan = below(root);
-    if (!scan.complete) return result({ protected: false, unknown: true, reason: scan.reason });
-    const stray = scan.found.filter(item => !only(item.dacl, me));
-    for (const item of stray) previously.push(...others(item.dacl, me));
-    for (const item of stray) { changed = true; acl.run('icacls.exe', [item.path, '/reset', ...(fs.statSync(item.path, { throwIfNoEntry: false })?.isDirectory() ? ['/T'] : []), '/C', '/Q']); }
-    if (stray.length) {
+    // a coding session worked in was given its sandbox's) inherits from it again. Returns the look at it afterwards, or
+    // why that does not hold.
+    const inheriting = () => {
+      let scan = below(root);
+      if (!scan.complete) return { failed: result({ protected: false, unknown: true, reason: scan.reason }) };
+      const stray = scan.found.filter(item => !only(item.dacl, me));
+      for (const item of stray) previously.push(...others(item.dacl, me));
+      for (const item of stray) { changed = true; acl.run('icacls.exe', [item.path, '/reset', ...(fs.statSync(item.path, { throwIfNoEntry: false })?.isDirectory() ? ['/T'] : []), '/C', '/Q']); }
+      if (!stray.length) return { scan };
       scan = below(root);
-      if (!scan.complete) return result({ protected: false, unknown: true, reason: scan.reason });
+      if (!scan.complete) return { failed: result({ protected: false, unknown: true, reason: scan.reason }) };
       const still = scan.found.filter(item => !only(item.dacl, me));
-      if (still.length) return result({ protected: false, reason: still.length + ' item(s) below it still name another account: ' + still.slice(0, 3).map(item => item.path).join(', ') });
-    }
+      return still.length ? { failed: result({ protected: false, reason: still.length + ' item(s) below it still name another account: ' + still.slice(0, 3).map(item => item.path).join(', ') }) } : { scan };
+    };
+    let looked = inheriting();
+    if (looked.failed) return looked.failed;
     // What another account owns, it may give itself access to again whenever it likes: it is taken back by the owner
-    // (the owner's full control lets it take what is in its own folder), and looked at again.
-    let owned = strayOwners(root, scan.found, me);
+    // (the owner's full control lets it take what is in its own folder), and looked at again: its owner may have changed
+    // its permissions until then, and what it granted does not stay either.
+    let owned = strayOwners(root, looked.scan.found, me);
     if (!owned.known) return result({ protected: false, unknown: true, reason: 'the owners of the instance directory and what is in it could not be read' });
     if (owned.stray.length) {
       changed = true;
       previously.push(...owned.stray.map(item => item.owner).filter(sid => sid !== '?'));
       for (const item of owned.stray) acl.run('icacls.exe', [item.path, '/setowner', '*' + me.sid, '/C', '/Q']);
-      owned = strayOwners(root, scan.found, me);
+      owned = strayOwners(root, looked.scan.found, me);
       if (!owned.known || owned.stray.length) return result({ protected: false, reason: 'what another account owns in the instance could not be taken back: ' + (owned.stray || []).slice(0, 3).map(item => item.path).join(', ') });
+      top = read();
+      if (!top || !expected(top.dacl, me)) {
+        previously.push(...others(top?.dacl, me));
+        acl.run('icacls.exe', [root, '/reset', '/C', '/Q']);
+        acl.run('icacls.exe', [root, '/inheritance:r', '/grant:r', '*' + me.sid + ':(OI)(CI)F', '*' + SYSTEM + ':(OI)(CI)F', '/Q']);
+        top = read();
+        if (!top || !expected(top.dacl, me)) return result({ protected: false, reason: 'its permissions could not be set to the owner and the system alone once it was taken back (left: ' + (others(top?.dacl, me).join(', ') || 'entries of another kind') + ')' });
+      }
+      looked = inheriting();
+      if (looked.failed) return looked.failed;
     }
     return result({ protected: true });
   } catch (error) { return result({ protected: false, unknown: true, reason: 'its permissions could not be set: ' + error.message }); }

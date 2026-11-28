@@ -155,7 +155,8 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   let protection = madeNow ? inspectInstance(instanceRoot) : protectInstance(instanceRoot);
   if (madeNow) protection = protection.protected ? { protected: true, changed: true, previously: [] } : { ...protectInstance(instanceRoot) };
   if (!protection.protected) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory ' + instanceRoot + ' could not be made its owner\'s alone: ' + protection.reason + '. Other accounts of this computer may read the owner key and the credentials in it (devmate doctor).\n');
-  else if (protection.previously?.length) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory was readable by ' + (protection.previouslyNames || protection.previously).join(', ') + ' until now; it is its owner\'s alone from now on. ' + RENEW + '\n');
+  else if (protection.previously?.length || protection.notSeen) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory was ' + (protection.previously?.length ? 'readable by ' + (protection.previouslyNames || protection.previously).join(', ') : 'not its owner\'s alone') + ' until now' +
+    (protection.notSeen ? ', and who could read what was in it could not all be seen (' + protection.notSeen + ')' : '') + '; it is its owner\'s alone from now on. ' + RENEW + '\n');
   const recordFile = path.join(instanceRoot, 'runtime.json'), tokenFile = path.join(instanceRoot, 'owner-token');
   // Whether the stop under way is one to start again after: said in a file beside the instance, just before, by the
   // launcher that asks for it. (Read once; a word older than two minutes is no word for this stop.)
@@ -673,8 +674,9 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
           protectedAt = Date.now();
           const again = protectInstance(instanceRoot);
           // Taken away, it was there until now: what was in the instance may have been read meanwhile, and is renewed.
-          if (again.changed) process.stderr.write(new Date().toISOString() + ' DevMate: permissions of another account on the instance directory were found and taken away again (' + (again.previouslyNames || again.previously || []).join(', ') + '). ' + RENEW + '\n');
-          service.instanceProtection = again.changed || !again.protected ? { ...again, previously: [...new Set([...(protection.previously || []), ...(again.previously || [])])], previouslyNames: [...new Set([...(protection.previouslyNames || []), ...(again.previouslyNames || [])])] } : service.instanceProtection;
+          if (again.changed) process.stderr.write(new Date().toISOString() + ' DevMate: permissions of another account on the instance directory were found and taken away again (' + (again.previouslyNames || again.previously || []).join(', ') + ')' + (again.notSeen ? '; who could read what was in it could not all be seen (' + again.notSeen + ')' : '') + '. ' + RENEW + '\n');
+          service.instanceProtection = again.changed || !again.protected ? { ...again, previously: [...new Set([...(protection.previously || []), ...(again.previously || [])])], previouslyNames: [...new Set([...(protection.previouslyNames || []), ...(again.previouslyNames || [])])],
+            ...(again.notSeen || protection.notSeen ? { notSeen: again.notSeen || protection.notSeen } : {}) } : service.instanceProtection;
           protection = service.instanceProtection;
         }
         if ((fs.statSync(logFile, { throwIfNoEntry: false })?.size || 0) > LOG_LIMIT_BYTES) { fs.copyFileSync(logFile, logFile + '.1'); fs.truncateSync(logFile, 0); }

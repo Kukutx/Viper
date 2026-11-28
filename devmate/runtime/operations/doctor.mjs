@@ -60,8 +60,9 @@ export async function doctor(service) {
     const root = service.instanceRoot, protection = service.instanceProtection || inspectInstance(root);
     if (!protection.protected) check('instance', 'fail', protection.unknown ? 'Whether the instance directory ' + root + ' is its owner\'s alone could not be checked: ' + protection.reason + '. It is not taken to be.' : 'The instance directory ' + root + ' is not its owner\'s alone: ' + protection.reason + '.',
       'Other accounts of this computer (the sandbox users of a coding agent among them) may read the owner key and the credentials in it, and act as you. DevMate sets its permissions at every start; on a drive that keeps no permissions (FAT, exFAT, many network drives) it cannot: move the instance to an NTFS drive.');
-    else check('instance', 'ok', 'The instance directory is readable by you and the system only.', protection.previously?.length
-      ? 'Until this start it was readable by ' + (protection.previouslyNames || protection.previously).join(', ') + '. ' + RENEW
+    else check('instance', 'ok', 'The instance directory is readable by you and the system only.', protection.previously?.length || protection.notSeen
+      ? (protection.previously?.length ? 'Until this start it was readable by ' + (protection.previouslyNames || protection.previously).join(', ') + '. ' : '') +
+        (protection.notSeen ? 'Who could read what was in it until this start could not all be seen (' + protection.notSeen + '). ' : '') + RENEW
       : null);
     // Codex gives its sandbox group read access to every folder directly in the profile, at the start of each session.
     if (path.dirname(path.resolve(root)).toLowerCase() === path.resolve(os.homedir()).toLowerCase()) check('instance location', 'warn', 'The instance directory lies directly in your user profile.',
