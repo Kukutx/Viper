@@ -3,89 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { DevMateService } from '../runtime/service.mjs';
-import { createMesh, sensitive } from '../runtime/mesh/bridge.mjs';
-import { FIXED_TARGET, LIMITS } from '../runtime/mesh/core.mjs';
+import { sensitive } from '../runtime/mesh/bridge.mjs';
+import { LIMITS } from '../runtime/mesh/core.mjs';
+import { answer, connected, fixture, local, until } from './mesh-fixture.mjs';
 
-// The execution bridge in a runtime of its own: DevMate's service with a stand-in for Codex (every text it is sent is
-// a turn that would have been paid for), a project that is a Git repository with one commit, and the Mesh with a
-// clock the test moves. Nothing here sends anything to a model.
-const local = Object.freeze({ id: 'owner', surface: 'local' });
-const connected = Object.freeze({ id: 'owner' });
-const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); promise.catch(() => {}); return { promise, resolve, reject }; };
-
-// factory.open: turns stay open until the test ends them (instance.turn); factory.during(instance, text): what the agent
-// does in its turn; factory.failing: what a start fails with; factory.ignoreCancel: a turn that does not confirm a stop.
-function adapters() {
-  const instances = [];
-  const factory = options => {
-    const instance = { options, sent: [], turn: null, closed: false, capabilities: { steer: true, approvals: true, mcp: true },
-      async start() { if (factory.failing) throw factory.failing; return { sessionId: 'native-' + instances.indexOf(instance), model: options.model || 'fixture', capabilities: instance.capabilities }; },
-      async send({ text }) {
-        instance.sent.push(text);
-        await factory.during?.(instance, text);
-        if (!factory.open) return { status: 'completed', text: factory.answer ?? 'Added the line.', native: {} };
-        instance.turn = deferred();
-        return instance.turn.promise;
-      },
-      async steer() { return { steered: true }; },
-      async cancel() { if (!instance.turn) return { requested: false }; if (!factory.ignoreCancel) instance.turn.resolve({ status: 'interrupted', text: '' }); return { requested: true }; },
-      async close() { instance.closed = true; instance.turn?.reject(Object.assign(new Error('The process ended.'), { code: 'process_exited' })); }
-    };
-    instances.push(instance);
-    return instance;
-  };
-  return { factory, instances };
-}
-const git = (cwd, ...args) => { const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }); assert.equal(result.status, 0, result.stderr); return result.stdout; };
-const until = async (ready, what) => {
-  for (let round = 0; round < 400; round++) { if (await ready()) return; await new Promise(resolve => setTimeout(resolve, 25)); }
-  assert.fail('timed out waiting for ' + what);
-};
-
-async function fixture(t, { login = async () => ({ method: 'chatgpt' }), target = true } = {}) {
-  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-')));
-  const instanceRoot = path.join(temp, 'instance'), { factory, instances } = adapters();
-  const clock = { now: Date.now() };
-  const box = {};
-  // A runtime of this instance, as main.mjs starts and stops one. lost: the bridge hears nothing more of what its agents
-  // do, as when the runtime is killed before it could report.
-  box.open = async () => {
-    box.service = new DevMateService({ instanceRoot, endpoint: 'http://127.0.0.1:1/api/agent', adapterFactory: factory });
-    await box.service.ready;
-    box.mesh = box.service.mesh = createMesh({ instanceRoot, service: box.service, listen: false, clock: () => clock.now, tickMs: 3600000, login });
-    await box.mesh.start();
-    box.hub = box.mesh.hub;
-  };
-  box.stop = async ({ lost = false } = {}) => {
-    if (lost) { box.mesh.bridge.stopIntake(); box.mesh.bridge.closed = true; box.service.store.off('event', box.mesh.bridge.onStoreEvent); }
-    await box.mesh.quiesce(); await box.service.close(); await box.mesh.close();
-  };
-  box.restart = async options => { await box.stop(options); await box.open(); };
-  await box.open();
-  t.after(async () => { try { await box.stop(); } catch {} fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
-  const root = path.join(temp, 'mesh-sandbox'); fs.mkdirSync(root);
-  git(root, 'init', '-q'); git(root, 'config', 'user.email', 'mesh@test.invalid'); git(root, 'config', 'user.name', 'Mesh test');
-  fs.writeFileSync(path.join(root, 'README.md'), '# Sandbox\n'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'start');
-  const project = await box.service.call('project.create', { root, name: 'mesh-sandbox' }, local);
-  if (target) await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
-  const muse = await box.service.call('mesh.connector.add', { name: 'Muse' }, local);
-  box.hub = box.mesh.hub;
-  let keys = 0;
-  const send = (extra = {}) => box.hub.createTask(muse.id, { target: FIXED_TARGET, title: 'Add a line', instruction: 'Add the line "hello" to README.md.', idempotencyKey: 'k' + (++keys), ...extra });
-  // What the owner is asked about the task, once the bridge took it up.
-  const question = async taskId => {
-    let found;
-    await until(() => { found = box.service.store.list('approval', { status: 'pending' }).find(item => item.kind === 'mesh' && box.hub.attempt(item.meshAttemptId)?.taskId === taskId); return found; }, 'the question about ' + taskId);
-    return found;
-  };
-  const state = taskId => box.hub.task(taskId).state;
-  const settled = (taskId, ...states) => until(() => states.includes(state(taskId)), taskId + ' to be ' + states.join(' or '));
-  const turns = () => instances.flatMap(instance => instance.sent);
-  return { box, factory, instances, clock, project, muse, send, question, state, settled, turns, temp, instanceRoot, root };
-}
-const answer = (service, id, optionId, context = local) => service.call('approval.resolve', { id, optionId }, context);
 
 test('a Mesh task is asked about at this computer, runs once it is allowed, and its checked result reaches the connector\'s inbox', async t => {
   const { box, instances, send, question, settled, turns, temp, instanceRoot } = await fixture(t);

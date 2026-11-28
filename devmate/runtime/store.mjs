@@ -200,12 +200,12 @@ export class Store extends EventEmitter {
     return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "') IS 1").all(kind).map(row => JSON.parse(row.data));
   }
 
-  // The one record of a kind whose field has this value (an attempt of a Mesh task by its attemptId), or null.
-  one(kind, field, value) {
+  // The records of a kind whose field has this value (the agents that had one native session), oldest first; one: the first, or null.
+  every(kind, field, value) {
     if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
-    const row = this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "')=? ORDER BY id LIMIT 1").get(kind, value);
-    return row ? JSON.parse(row.data) : null;
+    return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "')=? ORDER BY id").all(kind, value).map(row => JSON.parse(row.data));
   }
+  one(kind, field, value) { return this.every(kind, field, value)[0] || null; }
 
   *scan(kind, options = {}) {
     let afterId = options.afterId;

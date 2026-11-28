@@ -224,6 +224,7 @@ export class AgentCoordinator {
     this.offered(sender);
     const { project, workflow } = this.scope(projectId, workflowId);
     if (workflow.meshAttemptId) throw meshOwned('This workflow');
+    if (this.meshSession(provider, sessionId)) throw meshOwned('This ' + provider + ' session');
     // Where the owner is asked first, a connected client starts no process: the agent is written down, and the first
     // task of it that the owner allows starts it. Until then it takes no place among the sessions.
     const later = this.asks(null, sender);
@@ -275,6 +276,12 @@ export class AgentCoordinator {
       '. It was removed outside DevMate. What the agent had committed there is still on the branch ' + agent.isolated.branch + ' of the project\'s repository; what it had not committed went with the folder. ' +
       'This agent cannot go on: start a new one for the next task. agents.discard takes its branch away as well, so look at the branch first if the work matters.');
     return agent.isolated.root;
+  }
+
+  // Whether a native session is one that an agent of a Mesh attempt had: it is that attempt's, and no other agent takes
+  // it up, in any workflow, before or after a restart (the agents' records keep their sessions).
+  meshSession(provider, sessionId) {
+    return !!sessionId && this.store.every('agent', 'nativeSessionId', sessionId).some(agent => agent.meshAttemptId && agent.provider === provider);
   }
 
   // How an agent of a Mesh task is started: Codex where the configuration file says it is, with its own subscription
@@ -1173,6 +1180,7 @@ export class AgentCoordinator {
     if (previous && !previous.stopped) throw new DomainError('agent_connected', 'Agent already has a connected process.');
     if (previous?.closeError) throw new DomainError('shutdown_unconfirmed', 'The previous agent process has not confirmed its exit. Stop the agent before resuming it.');
     if (agent.isolated?.settled) throw new DomainError('agent_finished', 'The work of this agent was ' + agent.isolated.settled + ' and its copy is gone. Start a new agent for the next task.');
+    if (!agent.meshAttemptId && this.meshSession(agent.provider, agent.nativeSessionId)) throw meshOwned('This ' + agent.provider + ' session');
     const { project } = this.scope(agent.projectId, agent.workflowId);
     this.admit(project, agent.provider, agent.model);
     return previous;
