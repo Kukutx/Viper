@@ -68,7 +68,8 @@ export class AgentCoordinator {
     this.waiters = new Set();
     this.stopping = false;
     // Whether the first turn of a Mesh attempt may begin now: null, or why not; whether a Mesh agent's answer holds what
-    // must not leave this computer (runtime/mesh/bridge.mjs sets both).
+    // must not leave this computer, meshScreen(text, cut): of a text cut at cut, the part that is cut away (and
+    // whatever the cut goes through) (runtime/mesh/bridge.mjs sets both).
     this.meshGate = null;
     this.meshScreen = null;
     // Told when the process of a Mesh agent was seen to end (set by the bridge too).
@@ -547,7 +548,7 @@ export class AgentCoordinator {
         ? !!session.outputTruncated || next.length > MAX_NATIVE_OUTPUT_TAIL
         : next.length > MAX_NATIVE_OUTPUT_TAIL;
       // (Of a Mesh agent, what is cut away is looked at first: see meshWithheld.)
-      if (session.mesh && !session.withheld && next.length > MAX_NATIVE_OUTPUT_TAIL && (!this.meshScreen || this.meshScreen(next.slice(0, next.length - MAX_NATIVE_OUTPUT_TAIL + 256)))) session.withheld = true;
+      if (session.mesh && !session.withheld && next.length > MAX_NATIVE_OUTPUT_TAIL && (!this.meshScreen || this.meshScreen(next, next.length - MAX_NATIVE_OUTPUT_TAIL))) session.withheld = true;
       session.output = next.length > MAX_NATIVE_OUTPUT_TAIL
         ? next.slice(-MAX_NATIVE_OUTPUT_TAIL) : next;
     }

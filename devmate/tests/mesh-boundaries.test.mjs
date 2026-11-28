@@ -333,7 +333,7 @@ test('an answer is checked before the first cut, also where it arrives in pieces
     return box.hub.getTask(box.hub.task(task.id).requester, task.id).result;
   };
   // Longer than the 256 KiB the coordination layer keeps of an answer: what begins it is gone before the bridge looks.
-  const long = 'ghp_' + 'a1'.repeat(20) + ' ' + 'x'.repeat(300 * 1024);
+  const long = 'ghp_' + 'a1'.repeat(20) + ' ' + 'word '.repeat(60 * 1024);
   factory.answer = long;
   assert.equal((await run()).resultWithheld, true, 'given whole');
   // The same answer in pieces, with no final text: only what streamed is there.
@@ -489,4 +489,37 @@ test('the probe\'s clearing up: a marker file that cannot be removed keeps nothi
   const unclosed = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
   factory.closeFails = false;
   assert.deepEqual([unclosed.enabled, unclosed.gate.reason, fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-'))], [false, 'probe_session_not_closed', []]);
+});
+
+test('a long token across the windows of the check, one across the cut of a streamed answer, and a path in any letters do not leave', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  const seen = async () => {
+    const task = send(), asked = await question(task.id);
+    await answer(box.service, asked.id, 'allow_once');
+    await settled(task.id, 'completed');
+    const requester = box.hub.task(task.id).requester;
+    return { result: box.hub.getTask(requester, task.id).result, out: JSON.stringify([box.hub.getTask(requester, task.id), box.hub.inbox(requester, {})]) };
+  };
+  const filler = length => 'word '.repeat(Math.ceil(length / 5)).slice(0, length);
+  // A JWT of about 2 000 characters, whole within the 16 KB that would go out, where a window of the check ends.
+  const last = 'SflKxwRJSMeKKF2QT4fwpMeJf36P'.repeat(20), jwt = 'eyJ' + 'hbGciOiJIUzI1NiJ9abc'.repeat(30) + '.' + 'eyJzdWIiOiIxMjM0NTY3ODkwIn0x'.repeat(30) + '.' + last;
+  factory.answer = filler(7000) + ' ' + jwt + ' ' + filler(3000);
+  const whole = await seen();
+  assert.deepEqual([whole.result.resultWithheld, whole.out.includes(last.slice(0, 40))], [true, false], 'given whole');
+  // Streamed, with no final text: the cut of the 256 KiB the coordination layer keeps goes through the middle of it.
+  factory.answer = undefined;
+  factory.during = instance => { for (const piece of [filler(5000), jwt + filler(256 * 1024 - Math.floor(jwt.length / 2))]) instance.options.onEvent({ type: 'message', text: piece, delta: true }); };
+  const streamed = box.service.agents.adapterFactory;
+  box.service.agents.adapterFactory = options => { const made = streamed(options); const sent = made.send; made.send = async input => { const result = await sent(input); return input.text.startsWith('DevMate checks') ? result : { status: 'completed', native: {} }; }; return made; };
+  const cut = await seen();
+  box.service.agents.adapterFactory = streamed;
+  factory.during = undefined;
+  assert.deepEqual([cut.result.resultWithheld, cut.out.includes(last.slice(0, 40))], [true, false], 'in pieces');
+  // An absolute path in letters other than ASCII.
+  factory.answer = 'The contract is in /资料/合同.docx now.';
+  const unicode = await seen();
+  assert.deepEqual([unicode.result.resultWithheld, unicode.out.includes('资料')], [true, false], 'a path in other letters');
+  // A run of token characters too long to be checked whole does not leave either; a long text of short words is checked.
+  assert.equal(sensitive('A blob: ' + 'QUJD'.repeat(1000) + ' end.', { accounts: [] }), true);
+  assert.equal(sensitive(filler(300 * 1024), { accounts: [] }), false);
 });

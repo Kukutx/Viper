@@ -21,16 +21,22 @@ import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
 
 const SETTLED = new Set(['delivered', 'failed', 'cancelled', 'unknown']);
 const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'project_busy', 'project_not_registered']);
-const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), so it was not sent. The owner can read it on their computer.';
+const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), or a run of characters too long to be checked whole, so it was not sent. The owner can read it on their computer.';
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
-// An absolute path of a computer, whatever it names: a drive or its root (C:\, D:/), a share (\\host\share), an
-// absolute path of a system other than Windows (/srv/data, /data), a path in the home folder (~/notes). Not a URL, a
-// fraction, "and/or" or a closing tag.
-const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._$-]+\\[A-Za-z0-9._$-]+|(?<![\w.:/~<-])\/[A-Za-z0-9._-]+|(?<![\w])~\/[A-Za-z0-9._-]/;
-// The rules of DevMate's redaction take a time that grows with the square of an unbroken run of letters: a long text
-// is checked in windows of this many characters, each overlapping the next by enough to hold any key or path whole.
-const WINDOW = 1024, OVERLAP = 256;
+// An absolute path of a computer, whatever it names and in whatever letters: a drive or its root (C:\, D:/), a share
+// (\\host\share), an absolute path of a system other than Windows (/srv/data, /data, /资料/合同), a path in the home
+// folder (~/notes). Not a URL, a fraction, "and/or" or a closing tag.
+const LOCAL_PATH = /(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[\p{L}\p{N}._$-]+\\[\p{L}\p{N}._$-]+|(?<![\w.:/~<-])\/[\p{L}\p{N}._-]+|(?<![\w])~\/[\p{L}\p{N}._-]/u;
+// The rules of DevMate's redaction take a time that grows with the square of an unbroken run of letters, so a long
+// text is checked in windows. A window begins and ends where no token does: between two characters of which one is
+// not a token's (TOKEN: letters and digits of ASCII and what keys, tokens and encoded data are written with). Each
+// window overlaps the next by at least OVERLAP characters, and a run of token characters is never cut, so every
+// match of a rule is seen whole in one window: one no longer than OVERLAP, and one that is a run with a shorter part
+// before it (bearer and a token, a JWT). A run longer than LONGEST_RUN cannot be checked whole: it does not leave.
+// (SPAN > OVERLAP + 2 × LONGEST_RUN: each window begins after the one before.)
+const TOKEN = /[A-Za-z0-9_\-.+/=%~]/, RUN = /[A-Za-z0-9_\-.+/=%~]+/g;
+const SPAN = 8192, OVERLAP = 1024, LONGEST_RUN = 3072;
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The turn of the target's gate: what a session of the Mesh configuration reaches. One command, given whole: it requests
 // the control port's /health with a mark (the port says when that arrived) and writes what came of the request into a
@@ -71,9 +77,27 @@ const within = (work, ms, late) => new Promise((resolve, reject) => {
 // tokens by their prefix, any absolute local path, and the names of this computer and of the owner's account.
 export function sensitive(text, options = {}) {
   if (typeof text !== 'string' || !text) return false;
-  if (text.length <= WINDOW + OVERLAP) return sensitiveWindow(text, options);
-  for (let at = 0; at < text.length; at += WINDOW) if (sensitiveWindow(text.slice(at, at + WINDOW + OVERLAP), options)) return true;
-  return false;
+  for (const run of text.matchAll(RUN)) if (run[0].length > LONGEST_RUN) return true;
+  if (text.length <= SPAN) return sensitiveWindow(text, options);
+  const between = at => at <= 0 || at >= text.length || !TOKEN.test(text[at - 1]) || !TOKEN.test(text[at]);
+  for (let start = 0; ;) {
+    let end = Math.min(text.length, start + SPAN);
+    while (!between(end)) end--;
+    if (sensitiveWindow(text.slice(start, end), options)) return true;
+    if (end >= text.length) return false;
+    let next = end - OVERLAP;
+    while (!between(next)) next--;
+    start = next;
+  }
+}
+// Where a check of what is cut away from a text at cut has to end: past the run of token characters the cut falls in,
+// and OVERLAP further, at a place between two tokens, so that whatever the cut goes through is seen whole.
+export function pastCut(text, cut) {
+  let end = cut;
+  while (end < text.length && TOKEN.test(text[end])) end++;
+  end = Math.min(text.length, end + OVERLAP);
+  while (end < text.length && TOKEN.test(text[end - 1]) && TOKEN.test(text[end])) end++;
+  return end;
 }
 function sensitiveWindow(text, { home = os.homedir(), places = [], hosts = [os.hostname()], accounts = [] }) {
   if (PRIVATE_KEY.test(text) || TOKEN_PREFIX.test(text) || LOCAL_PATH.test(text) || redactSecrets(text) !== text) return true;
@@ -113,7 +137,8 @@ export class MeshBridge {
     };
     service.store.on('event', this.onStoreEvent);
     service.agents.meshGate = attemptId => this.mayBegin(attemptId);
-    service.agents.meshScreen = text => this.sensitiveText(text);
+    // (cut: where what comes before is to be cut away; that part is checked, through whatever the cut goes through.)
+    service.agents.meshScreen = (text, cut) => this.sensitiveText(cut === undefined ? text : text.slice(0, pastCut(text, cut)));
     service.agents.meshExited = agentId => this.exited(agentId);
   }
 
