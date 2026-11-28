@@ -164,10 +164,18 @@ test('where the server\'s own firewall turns 80 and 443 away, they are let throu
     const partly = standInServer(path.join(work, 'half'), half);
     assert.match(partly.run(script), /opened TCP 80 in/);
     assert.deepEqual(partly.rules(), [...half.slice(0, 7), ours(80), half[7]]);
-    // Without netfilter-persistent the rules are written into /etc/iptables/rules.v4.
+    // Without netfilter-persistent the rules are written into /etc/iptables/rules.v4, which nothing there loads when the
+    // server starts: that a restart takes 80 and 443 away again is said, with what keeps them.
     const plain = standInServer(path.join(work, 'plain'), ORACLE, { persistent: false });
-    plain.run(script);
+    assert.match(plain.run(script), /devmate-relay: warning: this server has no netfilter-persistent, which loads \/etc\/iptables\/rules\.v4 when it starts: .*restart.*netfilter-persistent/);
     assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
+    // What lets another protocol through, or only what is established, or only from somewhere, is no way in for TCP:
+    // the relay's own rule is added all the same.
+    for (const other of ['-A INPUT -p udp -m udp --dport 443 -j ACCEPT', '-A INPUT -p tcp -m conntrack --ctstate RELATED,ESTABLISHED -m tcp --dport 443 -j ACCEPT', '-A INPUT -d 10.0.0.5/32 -p tcp -m tcp --dport 443 -j ACCEPT']) {
+      const rules = [...ORACLE.slice(0, 6), other, ORACLE[6]], server = standInServer(path.join(work, 'other-' + rules.length + '-' + other.length), rules);
+      assert.match(server.run(script), /opened TCP 80 443 in/, other);
+      assert.deepEqual(server.rules(), [...rules.slice(0, 7), ours(80), ours(443), ORACLE[6]], other);
+    }
     // Nothing turns anything away (no REJECT, no DROP): nothing is added.
     const open = standInServer(path.join(work, 'open'), ORACLE.slice(0, 6));
     assert.doesNotMatch(open.run(script), /opened TCP/); assert.deepEqual(open.rules(), ORACLE.slice(0, 6));
@@ -198,13 +206,25 @@ test('a relay reached by its address gives Caddy default_sni of that address: a 
     assert.equal(owned.caddyfile(), '# mine\n{\n' + line + options.slice(2) + UBUNTU + imported);
     owned.run(byAddress); assert.equal(owned.caddyfile(), '# mine\n{\n' + line + options.slice(2) + UBUNTU + imported, 'run again: the same');
     owned.run(removal); assert.equal(owned.caddyfile(), '# mine\n' + options + UBUNTU + '\n');
-    // A default_sni of another value is the owner's: not written over, and setup stops and says so, with nothing written.
+    // A default_sni of another value is the owner's: not written over, and setup stops and says so, with nothing written:
+    // the site of a relay set up before (its key, which the runtime still uses) stays as it was.
     const elsewhere = '{\n\tdefault_sni 198.51.100.9\n}\n\n' + UBUNTU;
     const clash = standInServer(path.join(work, 'clash'), ORACLE.slice(0, 6)); clash.caddyfile(elsewhere);
+    const site = path.join(clash.root, 'etc', 'caddy', 'devmate', 'site.caddy'), before = '# the site of a relay set up before, with its key\n';
+    fs.mkdirSync(path.dirname(site), { recursive: true }); fs.writeFileSync(site, before);
     const refused = clash.attempt(byAddress);
     assert.equal(refused.status, 8, refused.stdout + refused.stderr);
     assert.match(refused.stdout, /devmate-relay: error: the main Caddyfile \(.*Caddyfile\) sets default_sni 198\.51\.100\.9\. A relay reached by its address needs default_sni 203\.0\.113\.7/);
     assert.equal(clash.caddyfile(), elsewhere);
+    assert.equal(fs.readFileSync(site, 'utf8'), before);
+    // So does it where the server's own firewall cannot be opened.
+    const shut = standInServer(path.join(work, 'shut'), ORACLE); shut.caddyfile(UBUNTU);
+    const shutSite = path.join(shut.root, 'etc', 'caddy', 'devmate', 'site.caddy');
+    fs.mkdirSync(path.dirname(shutSite), { recursive: true }); fs.writeFileSync(shutSite, before);
+    fs.writeFileSync(path.join(path.dirname(shut.root), 'bin', 'iptables'), '#!/bin/sh\n[ "$1" = -S ] && printf \'%s\\n\' ' + ORACLE.map(rule => "'" + rule + "'").join(' ') + ' && exit 0\nexit 1\n', { mode: 0o755 });
+    const unopened = shut.attempt(byAddress, { DEVMATE_RELAY_FIREWALL: '1' });
+    assert.equal(unopened.status, 7, unopened.stdout + unopened.stderr);
+    assert.equal(fs.readFileSync(shutSite, 'utf8'), before);
     // The same value set by the owner already: nothing is added, and removal leaves it.
     const already = '{\n\tdefault_sni 203.0.113.7\n}\n\n' + UBUNTU;
     const same = standInServer(path.join(work, 'same'), ORACLE.slice(0, 6)); same.caddyfile(already);

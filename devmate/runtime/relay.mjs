@@ -37,14 +37,19 @@ export function relaySettings({ target, domain, key = randomBytes(24).toString('
 }
 
 // The server's own firewall, where setup let 80 and 443 through it (its rules carry the mark devmate-relay): saved so that
-// a restart keeps them, by netfilter-persistent where the server has it, into /etc/iptables/rules.v4 otherwise. Under
-// DEVMATE_RELAY_ROOT it is looked at only where DEVMATE_RELAY_FIREWALL says so, so that trying the script out never
-// touches the firewall of the machine it is tried on.
+// a restart keeps them, by netfilter-persistent where the server has it. Where it has not, they are written into
+// /etc/iptables/rules.v4 all the same (where netfilter-persistent, once installed, takes them from), but nothing loads
+// that file when the server starts: that is said, with what keeps them. Under DEVMATE_RELAY_ROOT it is looked at only
+// where DEVMATE_RELAY_FIREWALL says so, so that trying the script out never touches the firewall of the machine it is
+// tried on.
 const FIREWALL = String.raw`firewall() { [ -z "$ROOT" ] || [ -n "${'$'}{DEVMATE_RELAY_FIREWALL:-}" ]; }
 save_firewall() {
-  if command -v netfilter-persistent >/dev/null 2>&1; then $AS_ROOT netfilter-persistent save >/dev/null 2>&1
-  else $AS_ROOT mkdir -p "$ROOT/etc/iptables" && $AS_ROOT iptables-save | $AS_ROOT tee "$ROOT/etc/iptables/rules.v4" >/dev/null
-  fi || say 'warning: the firewall rules could not be saved: a restart of the server may take 80 and 443 away again'
+  if command -v netfilter-persistent >/dev/null 2>&1; then
+    $AS_ROOT netfilter-persistent save >/dev/null 2>&1 || say 'warning: the firewall rules could not be saved: a restart of the server may take 80 and 443 away again'
+  else
+    { $AS_ROOT mkdir -p "$ROOT/etc/iptables" && $AS_ROOT iptables-save | $AS_ROOT tee "$ROOT/etc/iptables/rules.v4" >/dev/null; } || true
+    say 'warning: this server has no netfilter-persistent, which loads /etc/iptables/rules.v4 when it starts: what was changed in its firewall holds until it restarts (it is written in that file). To keep it, install netfilter-persistent (Debian, Ubuntu: apt install iptables-persistent), then run this again.'
+  fi
 }`;
 
 // A relay reached by its address, and the global options of the main Caddyfile. A client that connects by an address
@@ -205,7 +210,36 @@ printf 'remote_ip ${ANTHROPIC_RANGES.join(' ')}\n' | $AS_ROOT tee "$DIR/anthropi
 # The login that holds the tunnel keeps its own address current; it needs to write that one file.
 $AS_ROOT chown "$LOGIN" "$DIR/owner.ranges" 2>/dev/null || true
 
-# 3. The site: DevMate's path (with its key, behind the address list) and the Mesh's /mesh/mcp (its own credential is the
+# 3. What may stop the setup is done before the site is written: a setup that stops leaves a relay set up before as it
+#    was, with the key its computer still uses (a later refresh of the list reloads Caddy, and would take the new one).
+MAIN="$ROOT/etc/caddy/Caddyfile"
+[ -f "$MAIN" ] || $AS_ROOT touch "$MAIN"
+${byAddress ? SNI_SETUP : ''}
+# The server's own firewall. Some images end the INPUT chain with a rule that rejects or drops what no rule before it
+# let through, and let only SSH through (Oracle's Ubuntu: 22, then REJECT): Caddy can then neither get its certificate
+# nor answer. Where that is so and 80 or 443 is not let through before that rule, it is, just before it, and the rules
+# are saved. Run again, it finds them and changes nothing. A firewall of the cloud itself (a security list, a security
+# group) is not on the server: that one is the owner's to open.
+${FIREWALL}
+OPENED=''
+if firewall && command -v iptables >/dev/null 2>&1 && RULES="$($AS_ROOT iptables -S INPUT 2>/dev/null)"; then
+  AT="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | grep -nE -- '-j (REJECT|DROP)( |$)' | head -n 1 | cut -d: -f1)"
+  if [ -n "$AT" ]; then
+    # (An ACCEPT before it for that TCP port, for every source, destination and interface, new connections included:
+    # one of its own, or the owner's. One for UDP, for what is established only, or with a negation is no way in.)
+    BEFORE="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | head -n "$AT" | grep -E -- '-j ACCEPT( |$)' | grep -E -- ' -p tcp( |$)' | grep -vE -- ' -(s|d|i) | ! ' |
+      awk '{ if (match($0, /--(ct)?state [A-Z,]+/) && substr($0, RSTART, RLENGTH) !~ /NEW/) next; print }' || true)"
+    for P in 443 80; do
+      printf '%s\n' "$BEFORE" | grep -qE -- "--dports? ([0-9,:]*,)?$P(,| |$)" && continue
+      $AS_ROOT iptables -I INPUT "$AT" -p tcp --dport "$P" -m comment --comment devmate-relay -j ACCEPT ||
+        { say "error: TCP $P could not be let through this server's own firewall (iptables), whose INPUT chain turns it away. Let 80 and 443 through it, then run this again."; exit 7; }
+      OPENED="$P $OPENED"
+    done
+  fi
+fi
+if [ -n "$OPENED" ]; then save_firewall; say "opened TCP $(echo $OPENED) in this server's own firewall (iptables), before the rule that turned them away"; fi
+
+# 4. The site: DevMate's path (with its key, behind the address list) and the Mesh's /mesh/mcp (its own credential is the
 # door, from any address) are forwarded, unbuffered; everything else does not exist.
 if [ "$ALLOW_LIST" = yes ]; then
   GATE="@stranger {
@@ -241,31 +275,7 @@ ${byAddress ? '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\
 	}
 }
 SITE
-MAIN="$ROOT/etc/caddy/Caddyfile"
-[ -f "$MAIN" ] || $AS_ROOT touch "$MAIN"
-${byAddress ? SNI_SETUP : ''}grep -qF 'import devmate/site.caddy' "$MAIN" || printf '\nimport devmate/site.caddy\n' | $AS_ROOT tee -a "$MAIN" >/dev/null
-
-# 4. The server's own firewall. Some images end the INPUT chain with a rule that rejects or drops what no rule before it
-#    let through, and let only SSH through (Oracle's Ubuntu: 22, then REJECT): Caddy can then neither get its certificate
-#    nor answer. Where that is so and 80 or 443 is not let through before that rule, it is, just before it, and the rules
-#    are saved. Run again, it finds them and changes nothing. A firewall of the cloud itself (a security list, a security
-#    group) is not on the server: that one is the owner's to open.
-${FIREWALL}
-OPENED=''
-if firewall && command -v iptables >/dev/null 2>&1 && RULES="$($AS_ROOT iptables -S INPUT 2>/dev/null)"; then
-  AT="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | grep -nE -- '-j (REJECT|DROP)( |$)' | head -n 1 | cut -d: -f1)"
-  if [ -n "$AT" ]; then
-    # (An ACCEPT before it for that port, for every source and interface: one of its own, or the owner's.)
-    BEFORE="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | head -n "$AT" | grep -E -- '-j ACCEPT( |$)' | grep -vE -- ' -(s|i) ' || true)"
-    for P in 443 80; do
-      printf '%s\n' "$BEFORE" | grep -qE -- "--dports? ([0-9,:]*,)?$P(,| |$)" && continue
-      $AS_ROOT iptables -I INPUT "$AT" -p tcp --dport "$P" -m comment --comment devmate-relay -j ACCEPT ||
-        { say "error: TCP $P could not be let through this server's own firewall (iptables), whose INPUT chain turns it away. Let 80 and 443 through it, then run this again."; exit 7; }
-      OPENED="$P $OPENED"
-    done
-  fi
-fi
-if [ -n "$OPENED" ]; then save_firewall; say "opened TCP $(echo $OPENED) in this server's own firewall (iptables), before the rule that turned them away"; fi
+grep -qF 'import devmate/site.caddy' "$MAIN" || printf '\nimport devmate/site.caddy\n' | $AS_ROOT tee -a "$MAIN" >/dev/null
 
 # 5. Keep the list current, and start.
 if [ "$ALLOW_LIST" = yes ]; then
