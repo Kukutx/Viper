@@ -211,6 +211,16 @@ test('through OpenAI\'s tunnel, a call the endpoint refused is passed on as that
   await until(() => posts.length === 1, 'the answer');
   assert.deepEqual([posts[0].resp_code, posts[0].resp_type, posts[0].resp_json], [401, 'jsonrpc_response',
     { jsonrpc: '2.0', id: 'rpc_1', error: { code: -32001, message: refusal.error.message, data: { code: 'mesh_credential_on_owner_route' } } }]);
+  // A notification has no answer: its command is ended as the protocol ends one of a notification (notify_ack), with
+  // the refusal's status, and no error with an id of null. A batch is answered request by request, its notification not.
+  const headers = { Authorization: ['Bearer dmm_' + 'A'.repeat(43)] };
+  queue.push({ request_id: 'req_2', shard_token: 's', command_type: 'jsonrpc', channel: 'main', created_at: '2026-11-28T00:00:00Z', jsonrpc: { jsonrpc: '2.0', method: 'notifications/initialized' }, headers });
+  queue.push({ request_id: 'req_3', shard_token: 's', command_type: 'jsonrpc', channel: 'main', created_at: '2026-11-28T00:00:00Z', headers,
+    jsonrpc: [{ jsonrpc: '2.0', id: 'a', method: 'tools/list' }, { jsonrpc: '2.0', method: 'notifications/initialized' }, { jsonrpc: '2.0', id: 'b', method: 'ping' }] });
+  await until(() => posts.length === 3, 'the two answers');
+  const of = request => posts.find(post => post.request_id === request);
+  assert.deepEqual([of('req_2').resp_type, of('req_2').resp_code, 'resp_json' in of('req_2')], ['notify_ack', 401, false]);
+  assert.deepEqual([of('req_3').resp_type, of('req_3').resp_code, of('req_3').resp_json.map(answer => [answer.id, answer.error.data.code])], ['jsonrpc_response', 401, [['a', 'mesh_credential_on_owner_route'], ['b', 'mesh_credential_on_owner_route']]]);
 });
 
 test('through OpenAI\'s tunnel to the real ingress: every Authorization value is looked at before they are merged, and only the Mesh refusals are passed on as themselves', async t => {

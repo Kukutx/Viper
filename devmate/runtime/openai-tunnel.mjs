@@ -170,9 +170,17 @@ export function createOpenAiTunnel({ tunnelId, runtimeKeyEnv = 'CONTROL_PLANE_AP
       await pause(Math.max(wait, jitter(delay)), signal);
     }
   }
-  // One of DevMate's refusals of the Authorization headers, in the protocol's words: its status, its code and its message.
-  const refused = (message, { code, status, message: words }) => ({ resp_type: 'jsonrpc_response', resp_code: status, resp_headers: { 'Content-Type': ['application/json'] },
-    resp_json: { jsonrpc: '2.0', id: Array.isArray(message) ? null : message?.id ?? null, error: { code: -32001, message: words, data: { code } } } });
+  // One of DevMate's refusals of the Authorization headers, in the protocol's words: its status, its code and its message,
+  // as the answer to each request of the command that has an id. A notification has no answer: its command is ended
+  // with the acknowledgment the protocol gives a notification (notify_ack), with the refusal's status. A batch is
+  // answered as JSON-RPC answers one, an error for each request in it and nothing for its notifications.
+  const isRequest = item => !!item && typeof item === 'object' && item.id !== undefined && item.id !== null && typeof item.method === 'string';
+  const refused = (message, { code, status, message: words }) => {
+    const error = id => ({ jsonrpc: '2.0', id, error: { code: -32001, message: words, data: { code } } });
+    const answers = (Array.isArray(message) ? message : [message]).filter(isRequest).map(item => error(item.id));
+    if (!answers.length) return { resp_type: 'notify_ack', resp_code: status };
+    return { resp_type: 'jsonrpc_response', resp_code: status, resp_headers: { 'Content-Type': ['application/json'] }, resp_json: Array.isArray(message) ? answers : answers[0] };
+  };
   const failure = (message, source, received, upstream) => ({ resp_type: 'jsonrpc_response', resp_code: 502, resp_headers: { 'Content-Type': ['application/json'] },
     resp_json: { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32603, message: 'Bad Gateway',
       data: { tunnel_failure: { version: 1, source, upstream_response_received: received, ...(upstream ? { upstream_status: upstream } : {}) } } } } });
