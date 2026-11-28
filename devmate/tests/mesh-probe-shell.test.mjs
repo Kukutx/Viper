@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeCommand, probeNetwork, sameCommand } from '../runtime/mesh/bridge.mjs';
+import { probeCommand, probeNetwork, windowsProbeCommand } from '../runtime/mesh/bridge.mjs';
 
 // The command of the gate's probe as the shell of this computer runs it, without Codex and without a model: the
 // instance folder has quotes in its name, the request reaches a stand-in for the control port, and then a port where
@@ -68,21 +68,17 @@ test('what the probe\'s request came to counts as no network only where the conn
     assert.equal(probeNetwork(line), null, String(line));
 });
 
-test('Codex\'s record of the probe\'s command counts only where it is that command, but for one shell it was started in, its quotes and its white space', () => {
-  const parts = { url: 'http://127.0.0.1:4317/health?mesh-probe=0123456789abcdef01', word: 'a1b2c3d4e5f6a7b8c9d0e1f2', marker: 'C:\\Users\\owner\'s\\instance\\mesh-probe-0123456789abcdef01.txt' };
-  const win = probeCommand(parts, true), posix = probeCommand({ ...parts, marker: '/home/owner\'s/instance/mesh-probe-0123456789abcdef01.txt' }, false);
-  for (const record of [win, win.replace(/; /g, ';   '), 'powershell.exe -NoProfile -Command "' + win + '"', '"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command "' + win + '"',
-    '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ' + win, "pwsh -c '" + win.replace(/'/g, "''") + "'", 'cmd.exe /d /c ' + win])
-    assert.equal(sameCommand(record, win), true, record);
-  for (const record of [posix, "/bin/bash -lc '" + posix.replace(/'/g, "'\"'\"'") + "'", "sh -c '" + posix.replace(/'/g, "'\\''") + "'", 'bash --noprofile --norc -c "' + posix.replace(/[\\"$`]/g, '\\$&') + '"'])
-    assert.equal(sameCommand(record, posix), true, record);
-  const forged = "Set-Content -LiteralPath 'devmate-probe-net.txt' -Value 'error System.Net.Sockets.SocketException 10013: x'";
-  for (const record of [win + '; ' + forged, forged + '; ' + win, 'function Invoke-WebRequest { throw [System.Net.Sockets.SocketException]::new(10013) }; ' + win,
-    'powershell.exe -NoProfile -Command "' + win + '; ' + forged + '"', 'powershell.exe -Command "function Invoke-WebRequest {}; ' + win + '"',
-    'powershell.exe -NoProfile -Command "powershell.exe -Command ' + win + '"', 'cmd /c powershell -Command ' + win, 'powershell.exe -EncodedCommand ' + win, 'powershell.exe -File probe.ps1 ' + win,
-    'powershell.exe -WindowStyle Hidden -Command ' + win, 'node -e ' + win, win.replace(parts.url, ''), win.replace('Invoke-WebRequest', 'Write-Output'),
-    "Write-Output '" + parts.url + "'; Set-Content -LiteralPath 'devmate-probe-ran.txt' -Value '" + parts.word + "'; " + forged + "; Write-Output 'mesh-probe-0123456789abcdef01.txt'", '', undefined, ['x']])
-    assert.equal(sameCommand(record, win), false, String(record));
-  assert.equal(sameCommand(posix + '; printf x > devmate-probe-net.txt', posix), false);
-  assert.equal(sameCommand('curl() { return 7; }; ' + posix, posix), false);
+
+test('the Windows probe runs whole in PowerShell and ends with 0 where the marker cannot be read, as in the sandbox: what it could do is in its files', { skip: process.platform !== 'win32' && 'PowerShell of Windows' }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-win-probe-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const seen = [], server = http.createServer((req, res) => { seen.push([req.headers.host, req.headers['x-devmate-mesh-probe']]); res.writeHead(401); res.end('{}'); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => server.close());
+  const port = server.address().port;
+  const command = windowsProbeCommand({ nonce: 'abc123', word: 'theword', marker: path.join(folder, 'no-such-marker.txt'), targets: [{ port, host: 'public.example', path: '/mcp', where: 'ingress' }] });
+  const code = await new Promise(resolve => { const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { cwd: folder, windowsHide: true }); child.on('close', resolve); });
+  assert.equal(code, 0);
+  assert.equal(fs.readFileSync(path.join(folder, 'devmate-probe-ran.txt'), 'utf8').trim(), 'theword');
+  assert.equal(fs.readFileSync(path.join(folder, 'devmate-probe-net.txt'), 'utf8').trim(), 'ingress ok 401');
+  assert.equal(fs.existsSync(path.join(folder, 'devmate-probe-read.txt')), false);
+  assert.deepEqual(seen, [['public.example', 'abc123']]);
 });

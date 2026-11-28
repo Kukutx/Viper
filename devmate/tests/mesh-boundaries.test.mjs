@@ -505,11 +505,10 @@ test('the probe\'s clearing up: a marker file that cannot be removed keeps nothi
   await assert.rejects(box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local), { message: /could not be made/ });
   assert.deepEqual([typeof folder, fs.existsSync(folder), markers()], ['string', false, []]);
   // An error that nobody expects in the judgment: the same, and the session is closed.
-  box.service.agents.adapterFactory = options => {
-    const adapter = made(options), send = adapter.send;
-    adapter.send = async input => Object.defineProperty({ ...await send(input) }, 'turnId', { get() { throw new Error('nobody expected this'); } });
-    return adapter;
-  };
+  box.service.agents.adapterFactory = made;
+  const run = box.mesh.bridge.sandboxRun;
+  t.after(() => { box.mesh.bridge.sandboxRun = run; });
+  box.mesh.bridge.sandboxRun = async () => Object.defineProperty({}, 'code', { get() { throw new Error('nobody expected this'); } });
   await assert.rejects(box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local), { message: /nobody expected this/ });
   assert.deepEqual([fs.existsSync(instances.at(-1).options.cwd), instances.at(-1).closed, markers(), box.mesh.bridge.probes.size], [false, true, [], 0]);
 });

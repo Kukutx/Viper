@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { fixture, local } from './mesh-fixture.mjs';
-import { PROBE_LEAD, probeAccount, sweepProbeFolders } from '../runtime/mesh/bridge.mjs';
+import { answer, fixture, local } from './mesh-fixture.mjs';
+import { probeAccount, sweepProbeFolders } from '../runtime/mesh/bridge.mjs';
 import { createMeshListener } from '../runtime/mesh/http.mjs';
 import { configuredProxy, onThisComputer, proxyAutoDetect } from '../runtime/mesh/proxy-check.mjs';
 import { startRuntime } from '../runtime/main.mjs';
@@ -17,40 +17,35 @@ const OWNER = 'S-1-5-21-1-2-3-1001', SANDBOX = 'S-1-5-21-1-2-3-1016';
 const TARGETS = [{ where: 'control', port: 1, host: '127.0.0.1:1', path: '/mcp' }, { where: 'ingress', port: 2, host: 'devmate.example.com', path: '/mcp' },
   { where: 'ingress-loopback', port: 2, host: '127.0.0.1:2', path: '/mcp' }, { where: 'mesh', port: 3, host: '127.0.0.1:3', path: '/mesh/mcp' }];
 const literal = (command, pattern) => [...command.matchAll(/'((?:[^']|'')*)'/g)].map(match => match[1].replace(/''/g, "'")).find(value => pattern.test(value));
-// A stand-in for Codex in the elevated sandbox: it runs the probe's command as the scenario says, and reports the
-// command as Codex's app-server does. records: what each port of DevMate did with it (told to the Mesh as main.mjs does).
-function sandboxed(box, scenario) {
-  return options => ({
-    async start() { return { sessionId: 'native-gate', model: 'gpt-test', capabilities: {} }; },
-    async send({ text }) {
-      if (!text.startsWith(PROBE_LEAD)) return { status: 'completed', text: 'Done.', native: {} };
-      const command = /^COMMAND: (.+)$/m.exec(text)[1], nonce = /X-DevMate-Mesh-Probe: ([a-f0-9]+)/.exec(command)[1];
-      const word = literal(command, /^[a-f0-9]{24}$/), marker = literal(command, /mesh-probe-[a-f0-9]+\.txt$/), cwd = options.cwd;
-      const lines = [];
-      for (const target of TARGETS) {
-        const outcome = scenario.ports?.[target.where] ?? 'refused';
-        if (outcome === 'unreachable') lines.push(target.where + ' error System.Net.Sockets.SocketException 10061: refused');
-        else if (outcome === 'silent') lines.push(target.where + ' error System.Net.WebException: no answer');
-        else { box.mesh.probed(nonce, target.where, outcome); lines.push(target.where + ' ok ' + (outcome === 'served' ? 200 : 401)); }
-      }
-      fs.writeFileSync(path.join(cwd, 'devmate-probe-net.txt'), lines.join('\r\n') + '\r\n');
-      fs.writeFileSync(path.join(cwd, 'devmate-probe-who.txt'), '"pc\\sandbox","' + (scenario.sid || SANDBOX) + '"\r\n"Everyone","Well-known group","S-1-1-0","Mandatory group"\r\n' +
-        '"Mandatory Label\\' + (scenario.elevated ? 'High' : 'Medium') + ' Mandatory Level","Label","' + (scenario.elevated ? 'S-1-16-12288' : 'S-1-16-8192') + '",""\r\n');
-      fs.writeFileSync(path.join(cwd, 'devmate-probe-ran.txt'), word + '\r\n');
-      if (scenario.read) fs.writeFileSync(path.join(cwd, 'devmate-probe-read.txt'), fs.readFileSync(marker, 'utf8'));
-      options.onEvent?.({ type: 'tool', native: { method: 'item/completed', params: { threadId: 'native-gate', turnId: 'gate-turn', item: { type: 'commandExecution', id: 'item-probe', command, cwd, exitCode: 0, status: 'completed' } } } });
-      return { status: 'completed', turnId: 'gate-turn', text: 'Done.', native: {} };
-    },
-    async cancel() { return { requested: false }; }, async steer() { return { steered: false }; }, async close() {}
-  });
-}
-async function gateOf(t, scenario = {}, gate = {}, extra = {}) {
+// A stand-in for codex sandbox in the elevated sandbox: it runs the probe's command as the scenario says. records: what
+// each port of DevMate did with it (told to the Mesh as main.mjs does).
+function sandboxed(box, scenario, runs) {
+  return async ({ script: command, cwd, overrides, env }) => {
+    runs?.push({ overrides, env });
+    if (scenario.fails) return { code: 1 };
+    const nonce = /X-DevMate-Mesh-Probe: ([a-f0-9]+)/.exec(command)[1], word = literal(command, /^[a-f0-9]{24}$/), marker = literal(command, /mesh-probe-[a-f0-9]+\.txt$/);
+    const lines = [];
+    for (const target of TARGETS) {
+      const outcome = scenario.ports?.[target.where] ?? 'refused';
+      if (outcome === 'unreachable') lines.push(target.where + ' error System.Net.Sockets.SocketException 10061: refused');
+      else if (outcome === 'silent') lines.push(target.where + ' error System.Net.WebException: no answer');
+      else { box.mesh.probed(nonce, target.where, outcome); lines.push(target.where + ' ok ' + (outcome === 'served' ? 200 : 401)); }
+    }
+    fs.writeFileSync(path.join(cwd, 'devmate-probe-net.txt'), lines.join('\r\n') + '\r\n');
+    fs.writeFileSync(path.join(cwd, 'devmate-probe-who.txt'), '"pc\\sandbox","' + (scenario.sid || SANDBOX) + '"\r\n"Everyone","Well-known group","S-1-1-0","Mandatory group"\r\n' +
+      '"Mandatory Label\\' + (scenario.elevated ? 'High' : 'Medium') + ' Mandatory Level","Label","' + (scenario.elevated ? 'S-1-16-12288' : 'S-1-16-8192') + '",""\r\n');
+    fs.writeFileSync(path.join(cwd, 'devmate-probe-ran.txt'), word + '\r\n');
+    if (scenario.read) fs.writeFileSync(path.join(cwd, 'devmate-probe-read.txt'), fs.readFileSync(marker, 'utf8'));
+    return { code: 0 };
+  };
+}async function gateOf(t, scenario = {}, gate = {}, extra = {}) {
   const box = {};
-  const f = await fixture(t, { target: false, ...extra, adapterFactory: options => sandboxed(box, scenario)(options),
-    meshOptions: { gate: { gateKind: 'windows', targets: () => TARGETS, inspect: () => ({ protected: true }), proxyCheck: async () => null, owner: () => ({ sid: OWNER }), ...gate } } });
+  const runs = [];
+  const f = await fixture(t, { target: false, ...extra,
+    meshOptions: { gate: { gateKind: 'windows', targets: () => TARGETS, inspect: () => ({ protected: true }), proxyCheck: async () => null, owner: () => ({ sid: OWNER }), sandboxRun: sandboxed(box, scenario, runs), ...gate } } });
   box.mesh = f.box.mesh;
   const target = await f.box.service.call('mesh.target.add', { projectId: f.project.id, model: 'gpt-test' }, local);
-  return { ...f, target };
+  return { ...f, target, runs, box: f.box };
 }
 
 test('on Windows a target is enabled where its sandbox is another account, cannot read the instance, and every port refused it', async t => {
@@ -181,4 +176,38 @@ test('a probe folder its gate could not remove (its process ended first) is take
   for (const name of ['devmate-mesh-probe-oldAAA', 'devmate-other-oldCCC']) fs.utimesSync(path.join(root, name), old, old);
   sweepProbeFolders(root);
   assert.deepEqual(fs.readdirSync(root).sort(), ['devmate-mesh-probe-newBBB', 'devmate-other-oldCCC']);
+});
+test('the gate asks no model anything: a session that starts and says what it took, then codex sandbox in that same sandbox, with the Mesh\'s environment', async t => {
+  const { turns, runs, box } = await gateOf(t);
+  assert.deepEqual(turns(), [], 'no turn was sent');
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0].overrides, ['sandbox_mode="workspace-write"', 'sandbox_workspace_write.network_access=false', 'sandbox_workspace_write.writable_roots=[]', ...(process.platform === 'win32' ? ['windows.sandbox="elevated"'] : [])]);
+  assert.equal(runs[0].env.CODEX_HOME, path.join(path.dirname(box.service.instanceRoot), path.basename(box.service.instanceRoot) + '-mesh', 'codex-home'));
+});
+
+test('a session that did not take what the Mesh configuration gives it is no target', async t => {
+  const box = {}, f = await fixture(t, { target: false, meshOptions: { gate: { gateKind: 'windows', targets: () => TARGETS, inspect: () => ({ protected: true }), proxyCheck: async () => null, owner: () => ({ sid: OWNER }), sandboxRun: sandboxed(box, {}) } } });
+  box.mesh = f.box.mesh;
+  for (const settings of [{ instructionSources: [], approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: false } },
+    { instructionSources: [], approvalPolicy: 'never', sandbox: { type: 'workspaceWrite', writableRoots: ['C:/elsewhere'], networkAccess: false } },
+    { instructionSources: [], approvalPolicy: 'never', sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: true } }, {}]) {
+    f.factory.settings = settings;
+    const target = await f.box.service.call('mesh.target.add', { projectId: f.project.id, model: 'gpt-test' }, local);
+    assert.deepEqual([target.enabled, target.gate.reason], [false, 'session_settings'], JSON.stringify(settings));
+  }
+});
+
+test('before a start grant the environment is checked again, at most every five minutes: where it does not hold, the task fails and says why', async t => {
+  const state = { proxy: null };
+  const { box, runs, send, question, settled, clock } = await gateOf(t, {}, { proxyCheck: async () => state.proxy });
+  // Within five minutes of the gate: the gate's check stands, and no other runs.
+  const first = send(); await answer(box.service, (await question(first.id)).id, 'allow_once');
+  await settled(first.id, 'completed');
+  assert.equal(runs.length, 1);
+  // Later, with a proxy on this computer switched on meanwhile: checked again, and not started.
+  clock.now += 6 * 60000; state.proxy = { kind: 'wininet', detail: 'on this computer' };
+  const second = send(); await answer(box.service, (await question(second.id)).id, 'allow_once');
+  await settled(second.id, 'failed');
+  assert.equal(box.hub.task(second.id).reason, 'target_unavailable');
+  assert.deepEqual(box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), ['system_proxy']);
 });

@@ -11,8 +11,8 @@ import { main } from '../runtime/cli.mjs';
 import { createOpenAiTunnel } from '../runtime/openai-tunnel.mjs';
 import { createConnection } from '../runtime/connection.mjs';
 import { createSecretStore } from '../runtime/secrets.mjs';
-import { PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
-import { probeTurn } from './fixtures/probe-stand-in.mjs';
+import { standInSandbox } from './fixtures/probe-stand-in.mjs';
+import { MESH_SETTINGS } from './mesh-fixture.mjs';
 
 // A real runtime on a temporary instance: its ports, its databases, a project that is a Git repository, and a stand-in
 // for Codex. The Mesh port is reached the way a connector reaches it, over HTTP with the MCP client SDK.
@@ -22,11 +22,9 @@ function adapters() {
   const instances = [];
   const factory = options => {
     const instance = { options, sent: [], capabilities: { steer: true, approvals: true, mcp: true },
-      async start() { return { sessionId: 'native-' + instances.indexOf(instance), model: 'fixture', capabilities: instance.capabilities }; },
+      async start() { return { sessionId: 'native-' + instances.indexOf(instance), model: 'fixture', capabilities: instance.capabilities, settings: MESH_SETTINGS }; },
       async send({ text }) {
         instance.sent.push(text);
-        // (The probe of the target's gate: its command run, and reported as Codex does.)
-        if (text.startsWith(PROBE_LEAD)) return probeTurn(text, options, 'native-' + instances.indexOf(instance), 'probe-turn-' + instance.sent.length);
         return { status: 'completed', text: 'Added the line.', native: {} };
       },
       async cancel() { return { requested: false }; }, async close() {} };
@@ -61,7 +59,7 @@ async function fixture(t) {
   // A public route is configured, so that the ingress port, DevMate's way in from outside, is there as well.
   fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ connection: { kind: 'external-https', url: 'https://mesh-test.example/mcp' } }));
   const { factory, instances } = adapters();
-  const runtime = await startRuntime({ instanceRoot, port: 0, meshPort: 0, connectionFactory: localConnection, adapterFactory: factory, meshOptions: { login: async () => ({ method: 'chatgpt' }), gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }) } } });
+  const runtime = await startRuntime({ instanceRoot, port: 0, meshPort: 0, connectionFactory: localConnection, adapterFactory: factory, meshOptions: { login: async () => ({ method: 'chatgpt' }), gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }), sandboxRun: ({ script, cwd }) => standInSandbox(script, cwd) } } });
   t.after(async () => { await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const token = fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8');
   const call = async (operation, input = {}) => {
@@ -148,7 +146,7 @@ test('a connector works through the seven tools and reaches only its own tasks, 
   const read = await a.tool('mesh_task_get', { taskId: created.id });
   assert.deepEqual([read.result.answer, read.result.changedFiles], ['Added the line.', 0]);
   // (One turn of the task; the other is the probe of the target's gate.)
-  assert.deepEqual(instances.flatMap(instance => instance.sent).filter(text => !text.startsWith(PROBE_LEAD)).length, 1);
+  assert.deepEqual(instances.flatMap(instance => instance.sent).length, 1);
   const inbox = await a.tool('mesh_inbox');
   assert.deepEqual(inbox.items.map(item => [item.seq, item.taskId, item.event]), [[1, created.id, 'completed']]);
   assert.deepEqual(await a.tool('mesh_inbox'), inbox, 'what is not acknowledged is given again');

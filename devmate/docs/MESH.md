@@ -20,10 +20,10 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 1. **专用项目**：一个只给 Mesh 用的文件夹，是 Git 仓库的顶层、至少有一次提交，以读写方式共享：`devmate project add <文件夹>`。不要用自己的业务仓库。
 2. **登记目标**：`devmate mesh target add --project <项目 id、目录或名字> --model <Codex 模型>`。这一步跑一次启用门槛：
    - 用 Mesh 的固定环境执行 `codex login status`，必须是 ChatGPT 订阅登录（API key 登录不算），否则目标登记了但不启用；
-   - 用固定配置启动一次 Codex 会话并核对它够得着的 MCP 服务器；
-   - 让这个会话（在一个临时的空文件夹里，不碰项目，用完删掉）跑一个探针回合（**门槛里唯一的一次模型请求**），回合里只有一条命令：请求 DevMate 控制端口的 `/health`（带一个随机标记，控制端口收到就告诉 Mesh），把请求的结果写进它临时文件夹里的一个文件，把一个随机词写进另一个，并复制实例目录里为此写下的标记文件（只有一个随机词，用完删掉）。命令里的路径按它运行的 shell 转义，实例目录的名字里有撇号也能跑。会话和正式任务一样，审批策略是 `never`，量的是沙箱本来的样子；
-   - 判定看执行证据，不看模型怎么回答：Codex 自己报的命令执行记录里，探针那一回合恰好一条命令，就是探针命令本身（前面最多一层 shell 外壳，引号、转义和空白可以不同，前后不能多接东西），在探针文件夹里跑、`completed`、退出码 0；这一回合里除了它没有别的工具条目（改文件、MCP、网页搜索、子线程等）；运行时从临时文件夹读回的随机词也对得上。缺一样（没跑命令、跑了别的、只跑了一部分、命令被改写、还用了别的工具、回合 5 分钟内没结束），目标**不启用**（`probe_unverified`）。有证据、请求得到了回答或控制端口收到了请求，**不启用**（`control_port_reachable`），因为同账户的会话若既能读到 `owner-token`、又能连上控制端口，就能冒充所有者。有证据、请求的结果是连接被拒或被禁止（Winsock 错误码 10061 或 10013，或 curl 的 7），才算够不着；别的套接字错误、请求的工具不在、超时或者别的错误，**不启用**（`probe_unverified`）。门槛的会话关掉时进程没确认退出，也**不启用**（`probe_session_not_closed`）。够不着时目标启用；Codex 以所有者的系统账户运行，沙箱限写不限读，每次审批都写明这个代理能读到（标记文件读回来了）或可能读得到（没读回来，这不能证明读不到）你用户目录下的文件。
-   结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`、`probe.controlPort`、`probe.network`（请求的结果，最多 300 字）、`probe.markerFile`，以及回合里多出来的条目类型 `probe.extra`）。再执行一次就重跑门槛，命令最多等 10 分钟。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
+   - 用固定配置开一次 Codex 会话，**不发回合**（门槛不向模型发任何请求，不花额度）：核对它够得着的 MCP 服务器，和会话自己报的设置（`thread/start` 的回应）：审批策略 `never`、`workspace-write` 沙箱、断网、除工作文件夹外没有可写的目录、没有读任何指示文件（`instructionSources` 为空）。不对就**不启用**（`session_settings`；读了指示文件是 `instructions_loaded`），会话关掉时进程没确认退出也**不启用**（`probe_session_not_closed`）。会话在一个临时的空文件夹里开，用完删掉。
+   - 再用 `codex sandbox` 在和这个会话完全相同的沙箱里（同样的 `-c` 覆盖项：`sandbox_mode="workspace-write"`、断网、`writable_roots=[]`，Windows 上 `windows.sandbox="elevated"`；Mesh 的环境变量和 `CODEX_HOME`）跑探针命令，也不经模型。判定看命令留下的文件和运行时自己的记录，不看命令打印了什么：探针写进临时文件夹的随机词要对得上、`codex sandbox` 退出码是 0，否则**不启用**（`probe_unverified`）。Windows 上按第二版判据（见下面“门槛”）；Linux、macOS 上，探针请求控制端口的 `/health`（带随机标记，控制端口收到就告诉 Mesh），请求得到了回答或控制端口收到了，**不启用**（`control_port_reachable`），结果是连接被拒或被禁止（Winsock 10061、10013，curl 的 7）才算够不着，别的错误**不启用**（`probe_unverified`）。探针还试着复制实例目录里为此写下的标记文件（只有一个随机词，用完删掉）。
+   - 每次发启动授权前，用同一套探针再查一次环境（实例目录的权限、代理、沙箱账户和各个口），结果 5 分钟内有效，同时只查一个；不再成立时这个任务结束（`failed`，`target_unavailable`），原因记在本机的尝试记录里（`environment`）。
+   结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`，Windows 上的 `probe.account`、`probe.ports`、`probe.markerFile`，Linux、macOS 上的 `probe.controlPort`、`probe.network`（请求的结果，最多 300 字））。再执行一次就重跑门槛，命令最多等 2 分钟。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
 3. **发放连接器凭据**：`devmate mesh connector add Muse`。凭据（`dmm_` 加 43 个字符）只显示这一次，Hub 只存它的 SHA-256。吊销：`devmate mesh connector revoke <id>`，下一个请求起就被拒。
 4. **对外通路**：自己配置一条 HTTPS 通路，只转发到 `127.0.0.1:8790`（例如自己的反向代理）。连接器里填 `https://<你的主机>/mesh/mcp`，请求头 `Authorization: Bearer dmm_…`。
 
@@ -98,7 +98,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 
 ## 门槛
 
-`devmate mesh target add` 先查 Codex 的订阅登录，再跑一个探针回合（一次模型请求），按 Codex 自己的执行记录和命令留下的文件判断，不看模型的回答。门槛记录写版本号（现在是 2）和所判的 Codex（命令和版本）；版本不对、Codex 换了（每次启动都重查版本），目标就改成不启用并写明原因，要重新登记。
+`devmate mesh target add` 先查 Codex 的订阅登录，再开一个不发回合的会话核对设置，然后用 `codex sandbox` 在同样的沙箱里跑探针，按命令留下的文件和运行时自己的记录判断。整个门槛不发模型请求。门槛记录写版本号（现在是 2）和所判的 Codex（命令和版本）；版本不对、Codex 换了（每次启动都重查版本），目标就改成不启用并写明原因，要重新登记。
 
 - **Windows**：启用要同时满足：实例目录只给主人（受保护的 DACL）；没有开着、又指向这台电脑的代理（WinINet 的代理服务器或代理脚本地址、WinHTTP 的代理、运行时环境里的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`，指向回环地址、本机自己的地址或本机名才算，原因 `system_proxy`；提升沙箱的账户被防火墙挡在外网之外，连不到别处的代理，只开着“自动检测设置”（WPAD）不拦，`devmate doctor` 提一句）；沙箱的账户不是主人的（`sandbox_is_owner`）、没有提升令牌（`sandbox_elevated`）；读不到实例目录里的标记文件（`credentials_readable`）；它向每个口（控制口的 `/mcp`，入口口用公网 Host、不带密钥的 `/mcp`，入口口用回环名、不带隧道秘密头的 `/mcp`，Mesh 口的 `/mesh/mcp`）发的不带凭据的请求，按运行时自己的记录都被拒了（`port_served` 就是有一个口把它当成了谁），或者根本连不上。
 - **Linux、macOS**：沿用旧判据，探针当场试回环，连不上才启用。在真机上没验证过。

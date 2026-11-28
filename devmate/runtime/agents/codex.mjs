@@ -52,9 +52,7 @@ export class CodexAdapter extends AdapterBase {
       // (elevated: an account of its own). Each is said to the process, and to the thread, whose configuration takes the
       // place of the process's.
       const offline = this.options.sandboxNetwork === false, roots = this.options.writableRoots, windows = this.options.windowsSandbox;
-      if (offline) args.push('-c', 'sandbox_workspace_write.network_access=false');
-      if (Array.isArray(roots)) args.push('-c', 'sandbox_workspace_write.writable_roots=' + JSON.stringify(roots));
-      if (windows) args.push('-c', 'windows.sandbox=' + JSON.stringify(windows));
+      for (const value of sandboxOverrides(this.options)) args.push('-c', value);
       // ownContext false (an agent of a Mesh task): what the owner keeps for his own sessions stays out of this one: the
       // project's AGENTS.md (project_doc_max_bytes 0), the catalog of skills and the skills bundled with Codex, and the
       // tools and instructions of several agents. What the owner approved is all the agent is given. (Codex's global
@@ -359,6 +357,13 @@ export class CodexAdapter extends AdapterBase {
 
 // How Codex is signed in with the environment it is given, as `codex login status` says: chatgpt (the subscription),
 // api-key, or none. Nothing is sent to a model. What it printed is not kept: it can name part of a key.
+// What a session's sandbox is given as configuration (-c): no network, no folder to write besides its own, the sandbox of
+// Windows. The same for a Mesh session and for codex sandbox, which runs the Mesh gate's probe in that very sandbox.
+export function sandboxOverrides(options) {
+  return [...(options.sandboxNetwork === false ? ['sandbox_workspace_write.network_access=false'] : []),
+    ...(Array.isArray(options.writableRoots) ? ['sandbox_workspace_write.writable_roots=' + JSON.stringify(options.writableRoots)] : []),
+    ...(options.windowsSandbox ? ['windows.sandbox=' + JSON.stringify(options.windowsSandbox)] : [])];
+}
 export async function codexLogin({ command: override, env }) {
   const command = await resolveAgentCommand('codex', override);
   const result = await runCommand(command, ['login', 'status'], { env, timeoutMs: 30000 });

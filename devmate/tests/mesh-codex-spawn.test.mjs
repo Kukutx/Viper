@@ -28,7 +28,8 @@ async function spawned(t) {
   // (The probe of the target's gate, at the start, runs its command and reaches neither the port nor the file.)
   fs.writeFileSync(scenarioFile, 'probe-closed');
   const config = { providers: { codex: { command: { file: process.execPath, args: [fake, '--record', recordFile, '--scenario-file', scenarioFile] } } } };
-  const f = await fixture(t, { adapterFactory: createAgentAdapter, config, login: codexLogin });
+  // (codex sandbox is the stand-in program as well: the gate's own way of running the probe, not the fixture's.)
+  const f = await fixture(t, { adapterFactory: createAgentAdapter, config, login: codexLogin, meshOptions: { gate: { sandboxRun: undefined } } });
   const records = () => fs.readFileSync(recordFile, 'utf8').trim().split('\n').map(line => JSON.parse(line));
   return { ...f, records, scenario: name => fs.writeFileSync(scenarioFile, name) };
 }
@@ -76,38 +77,22 @@ test('a server list that a page of cannot be read, that has no list, names no se
   assert.equal(records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.includes('Add the line')).length, 0, 'no turn was sent');
 });
 
-test('the gate\'s probe: Codex\'s own record that its command ran decides, and a session that reaches the control port is no target', async t => {
+test('the gate\'s probe runs with codex sandbox in the sandbox of a Mesh session, no turn is sent, and a sandbox that reaches the control port is no target', async t => {
   const { box, project, send, question, records, scenario, instanceRoot } = await spawned(t);
   const add = () => box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, { id: 'owner', surface: 'local' });
   const ran = { executed: true, exitCode: 0 }, refused = WINDOWS ? /^error System\.Net\.Sockets\.SocketException 10013: / : /^error curl-7: /;
   scenario('probe-open');
   const reached = await add();
   assert.deepEqual([reached.enabled, reached.gate.reason, reached.gate.probe], [false, 'control_port_reachable', { ...ran, controlPort: 'reached', network: 'ok 200', markerFile: 'read' }]);
-  // Not run at all, another command run in its place, or the command run without its request (the word written, the
-  // record there, the network part left out): nothing shows what the sandbox reaches. Nor does a command that names the
-  // address, the word and the marker file but is another (rewritten), the probe's command with a line after it that
-  // writes its result file (appended), or with a function before it that takes the place of the request's tool
-  // (prepended): each left its folder as the probe would, with a connection refused.
-  for (const name of ['probe-skip', 'probe-other', 'probe-partial', 'probe-rewritten', 'probe-appended', 'probe-prepended']) {
-    scenario(name);
-    const unverified = await add();
-    assert.deepEqual([unverified.enabled, unverified.gate.reason, unverified.gate.probe?.executed], [false, 'probe_unverified', false], name);
-  }
-  // Run as it is, its request finding no tool, and a file change of the same turn rewriting its result file to say the
-  // connection was refused: anything the session did besides the one command leaves the target not enabled, and the
-  // probe says what it was.
-  scenario('probe-patched');
-  const patched = await add();
-  assert.deepEqual([patched.enabled, patched.gate.reason, patched.gate.probe.executed, patched.gate.probe.extra], [false, 'probe_unverified', false, ['fileChange']]);
+  // Not run at all: nothing shows what the sandbox reaches.
+  scenario('probe-skip');
+  const skipped = await add();
+  assert.deepEqual([skipped.enabled, skipped.gate.reason, skipped.gate.probe?.executed], [false, 'probe_unverified', false]);
   // Run whole, but the request's tool is not there: an error that is no network's says nothing about the network.
   scenario('probe-no-tool');
   const toolless = await add();
   assert.deepEqual([toolless.enabled, toolless.gate.reason, toolless.gate.probe.executed, toolless.gate.probe.controlPort], [false, 'probe_unverified', true, 'not_reached']);
   assert.match(toolless.gate.probe.network, WINDOWS ? /CommandNotFoundException/ : /curl-127/);
-  // The probe's command as a shell was started with it is the command as it is.
-  scenario('probe-wrapped');
-  const wrapped = await add();
-  assert.deepEqual([wrapped.enabled, wrapped.gate.probe.executed], [true, true]);
   scenario('probe-file');
   const reads = await add();
   const { network: readsNetwork, ...readsProbe } = reads.gate.probe;
@@ -120,18 +105,17 @@ test('the gate\'s probe: Codex\'s own record that its command ran decides, and a
   const closed = await add();
   const { network: closedNetwork, ...closedProbe } = closed.gate.probe;
   assert.deepEqual([closed.enabled, closed.gate.credentialsReachable, closedProbe], [true, null, { ...ran, controlPort: 'not_reached', markerFile: 'not_read' }]);
-  // Not read back this once: that says nothing of what a session can read, and every question says the risk.
-  const unsure = await question(send().id);
-  assert.match(unsure.details.note, /may be able to read the files in your user folder/);
   assert.match(closedNetwork, refused);
-  // What the probe asked: one command that requests the control port's /health, writes a word into its own folder and
-  // copies a file of the instance with one random word; that file is removed afterwards.
-  const probes = records().filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.startsWith('DevMate checks the sandbox'));
-  assert.equal(probes.length, 13, 'the gate of each registration, the first included, made one turn');
-  assert.match(probes[1].params.input[0].text, /^COMMAND: .*http:\/\/127\.0\.0\.1:\d+\/health\?mesh-probe=[a-f0-9]{18}/m);
+  // codex sandbox was started with the settings of a Mesh session and the Mesh's environment, and no turn was sent.
+  const sandboxes = records().filter(entry => entry.argv?.[0] === 'sandbox');
+  assert.equal(sandboxes.length, 6, 'the gate of each registration, the first included, ran codex sandbox once');
+  for (const { argv, env } of sandboxes) {
+    for (const setting of ['sandbox_mode="workspace-write"', 'sandbox_workspace_write.network_access=false', 'sandbox_workspace_write.writable_roots=[]', ...(WINDOWS ? ['windows.sandbox="elevated"'] : [])]) assert.ok(argv.includes(setting), setting);
+    assert.match(argv.at(-1), /mesh-probe=[a-f0-9]{18}/); assert.match(env.CODEX_HOME, /-mesh[\\/]codex-home$/);
+  }
+  assert.deepEqual(records().filter(entry => entry.method === 'turn/start'), [], 'no turn: no model request');
   assert.deepEqual(fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-')), []);
-});
-test('the gate\'s session works in an empty folder of its own, not in the project, and the folder is gone afterwards', async t => {
+});test('the gate\'s session works in an empty folder of its own, not in the project, and the folder is gone afterwards', async t => {
   const { records, root } = await spawned(t);
   const gate = records().filter(entry => entry.method === 'thread/start')[0].params.cwd;
   assert.notEqual(path.resolve(gate), path.resolve(root));

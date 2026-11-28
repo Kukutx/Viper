@@ -5,8 +5,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DevMateService } from '../runtime/service.mjs';
 import http from 'node:http';
-import { createMesh, PROBE_LEAD } from '../runtime/mesh/bridge.mjs';
-import { probeTurn } from './fixtures/probe-stand-in.mjs';
+import { createMesh } from '../runtime/mesh/bridge.mjs';
+import { standInSandbox } from './fixtures/probe-stand-in.mjs';
 import { FIXED_TARGET } from '../runtime/mesh/core.mjs';
 
 // The execution bridge in a runtime of its own: DevMate's service with a stand-in for Codex (every text it is sent is
@@ -18,16 +18,17 @@ export const deferred = () => { let resolve, reject; const promise = new Promise
 
 // factory.open: turns stay open until the test ends them (instance.turn); factory.during(instance, text): what the agent
 // does in its turn; factory.failing: what a start fails with; factory.ignoreCancel: a turn that does not confirm a stop;
-// factory.starting: a promise a start waits for; factory.probe: what it does with the probe of a target's gate.
+// factory.starting: a promise a start waits for; factory.probe: what codex sandbox does with the probe of a target's gate
+// (probe-stand-in.mjs); factory.settings: what a thread says it took (the Mesh configuration where not given).
+// What a thread of the Mesh configuration says it took (Codex 0.171).
+export const MESH_SETTINGS = Object.freeze({ instructionSources: [], approvalPolicy: 'never', sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: false } });
 export function adapters() {
   const instances = [];
   const factory = options => {
     const instance = { options, sent: [], turn: null, closed: false, capabilities: { steer: true, approvals: true, mcp: true },
-      async start() { if (factory.starting) await factory.starting; if (factory.failing) throw factory.failing; return { sessionId: 'native-' + instances.indexOf(instance), model: options.model || 'fixture', capabilities: instance.capabilities }; },
+      async start() { if (factory.starting) await factory.starting; if (factory.failing) throw factory.failing; return { sessionId: 'native-' + instances.indexOf(instance), model: options.model || 'fixture', capabilities: instance.capabilities, settings: factory.settings || MESH_SETTINGS }; },
       async send({ text }) {
         instance.sent.push(text);
-        // The probe of a target's gate: done as factory.probe says (run, reach, read, other), and reported as Codex does.
-        if (text.startsWith(PROBE_LEAD)) return probeTurn(text, options, 'native-' + instances.indexOf(instance), 'probe-turn-' + instance.sent.length, factory.probe);
 
         await factory.during?.(instance, text);
         if (!factory.open) return { status: 'completed', text: factory.answer ?? 'Added the line.', native: {} };
@@ -73,7 +74,7 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
     box.beforeMesh?.(box.service);
     box.mesh = box.service.mesh = createMesh({ instanceRoot, service: box.service, listen: false, clock: () => clock.now, tickMs: 3600000, login,
       // (The gate of Linux and macOS, which this stand-in speaks: tests of the Windows gate name theirs, mesh-windows-gate.)
-      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions, gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }), ...(meshOptions.gate || {}) } });
+      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions, gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }), sandboxRun: ({ script, cwd }) => standInSandbox(script, cwd, factory.probe), ...(meshOptions.gate || {}) } });
     await box.mesh.start();
     box.hub = box.mesh.hub;
   };
@@ -101,8 +102,8 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
   };
   const state = taskId => box.hub.task(taskId).state;
   const settled = (taskId, ...states) => until(() => states.includes(state(taskId)), taskId + ' to be ' + states.join(' or '));
-  // (The turn of a target's gate, its probe, is no task's.)
-  const turns = () => instances.flatMap(instance => instance.sent).filter(text => !text.startsWith(PROBE_LEAD));
+  // (The gate sends no turn: every turn is a task's.)
+  const turns = () => instances.flatMap(instance => instance.sent);
   // Notifications of the connector, of every task or of one.
   const notified = taskId => box.hub.store.db.prepare('SELECT event FROM notifications WHERE recipient=?' + (taskId ? ' AND task_id=?' : '') + ' ORDER BY seq').all(muse.id, ...(taskId ? [taskId] : [])).map(row => row.event);
   return { box, factory, instances, clock, project, muse, send, question, state, settled, turns, notified, temp, instanceRoot, root };
