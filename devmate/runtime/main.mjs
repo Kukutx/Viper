@@ -26,7 +26,7 @@ import { VERIFY_CLIENT } from './connection-verify.mjs';
 import { createChromeRegistration } from './platform/chrome-registration.mjs';
 import { createClientRegistration } from './platform/client-registration.mjs';
 import { createMesh } from './mesh/bridge.mjs';
-import { DEFAULT_MESH_PORT } from './mesh/http.mjs';
+import { authorizationsOf, DEFAULT_MESH_PORT } from './mesh/http.mjs';
 
 const FORWARDED_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip'];
 const WORKBENCH_PATHS = ['/', '/workbench', '/workbench/'];
@@ -215,8 +215,11 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   async function serveMcp(req, res, local, tunnel = null) {
     // A credential of the DevMate Mesh is for the Mesh port and nothing else. Here, on every way to DevMate's own MCP,
     // it is refused before anything else is looked at, whether it is valid, revoked or made up: in "none" mode a
-    // request with no accepted credential would otherwise be the owner's.
-    if (/^\s*bearer\s+dmm_/i.test(String(req.headers.authorization || ''))) return refuse(res, 'mesh_credential_on_owner_route', 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.');
+    // request with no accepted credential would otherwise be the owner's. Every Authorization header counts (Node
+    // keeps the first and drops the others), and a request with several is refused as saying two things.
+    const authorizations = authorizationsOf(req);
+    if (authorizations.some(value => /^\s*bearer\s+dmm_/i.test(value))) return refuse(res, 'mesh_credential_on_owner_route', 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.');
+    if (authorizations.length > 1) return refuse(res, 'ambiguous_authorization', 'This request has more than one Authorization header. Send one.');
     if (!mcp || stopping) return refuse(res, 'runtime_unavailable', 'Runtime is starting or stopping.');
     const cors = req.headers.origin ? { 'Access-Control-Allow-Origin': req.headers.origin, Vary: 'Origin',
       'Access-Control-Expose-Headers': 'WWW-Authenticate' } : {};

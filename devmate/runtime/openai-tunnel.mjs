@@ -217,6 +217,10 @@ export function createOpenAiTunnel({ tunnelId, runtimeKeyEnv = 'CONTROL_PLANE_AP
       if (!asked && (!text.trim() || response.status === 202)) return answered({ resp_type: 'notify_ack' });
       let answer = null; try { answer = JSON.parse(text); } catch { /* not JSON: decided below */ }
       if (answer && typeof answer === 'object' && (answer.jsonrpc === '2.0' || Array.isArray(answer))) return answered({ resp_json: answer, resp_type: 'jsonrpc_response' });
+      // A call the endpoint itself refused (DevMate's own refusal: a status of the 400s and its error) is passed on as that
+      // refusal, with its status and its code, and not as a gateway that failed.
+      if (asked && response.status >= 400 && response.status < 500 && answer?.ok === false && typeof answer.error?.code === 'string')
+        return answered({ resp_type: 'jsonrpc_response', resp_json: { jsonrpc: '2.0', id: message.id, error: { code: -32001, message: String(answer.error.message || answer.error.code).slice(0, 2000), data: { code: answer.error.code.slice(0, 80) } } } });
       return post(command, failure(message, 'target_http', true, response.status >= 400 && response.status <= 599 ? response.status : undefined), { ...scope, terminal: true });
     } catch {
       if (signal.aborted || (deadline !== null && now() >= deadline)) return false;

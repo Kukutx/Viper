@@ -13,6 +13,13 @@ export const DEFAULT_MESH_PORT = 8790;
 // A task is at most 16 KB; what a call carries besides is small.
 const BODY_LIMIT = 256 * 1024;
 
+// Every Authorization header of a request as it arrived: req.headers keeps the first of them and drops the others.
+export const authorizationsOf = req => {
+  const values = [];
+  for (let index = 0; index < req.rawHeaders.length; index += 2) if (req.rawHeaders[index].toLowerCase() === 'authorization') values.push(req.rawHeaders[index + 1]);
+  return values;
+};
+
 function refuse(res, status, code, message) {
   if (res.headersSent) return res.end();
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -32,6 +39,7 @@ export function createMeshListener({ hub, host = '127.0.0.1', port = DEFAULT_MES
       if (url.pathname !== MESH_PATH) return refuse(res, 404, 'not_found', 'Only ' + MESH_PATH + ' is served on the Mesh port.');
       // A connector is a service, not a page in somebody's browser: what a browser sends is not answered.
       if (req.headers.origin !== undefined) return refuse(res, 403, 'invalid_origin', 'The Mesh port does not answer requests from a browser page.');
+      if (authorizationsOf(req).length > 1) return refuse(res, 400, 'ambiguous_authorization', 'This request has more than one Authorization header. Send one.');
       const connector = hub.authenticate(req.headers.authorization);
       if (!connector) return refuse(res, 401, 'unauthorized', 'A valid Mesh connector credential is required: Authorization: Bearer dmm_… (the owner issues one with devmate mesh connector add).');
       req.auth = { clientId: connector.id, scopes: ['mesh'], extra: { meshConnector: connector.id } };

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
+import { createOpenAiTunnel } from '../runtime/openai-tunnel.mjs';
 
 // A real runtime on a temporary instance: its ports, its databases, a project that is a Git repository, and a stand-in
 // for Codex. The Mesh port is reached the way a connector reaches it, over HTTP with the MCP client SDK.
@@ -159,4 +160,45 @@ test('devmate mesh is the owner\'s at their own terminal: a command a client or 
   const response = await fetch('http://127.0.0.1:' + runtime.port + '/api/call', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, 'x-devmate-via': 'client' },
     body: JSON.stringify({ operation: 'mesh.status', input: {} }) });
   assert.deepEqual([response.status, (await response.json()).error.code], [403, 'forbidden']);
+});
+
+test('every Authorization header of a request is looked at: a Mesh credential among several is refused, and several are refused as ambiguous', async t => {
+  const { runtime, root, call } = await fixture(t);
+  const project = await call('project.create', { root, name: 'mesh-sandbox' });
+  await call('mesh.target.add', { projectId: project.id, model: 'gpt-test' });
+  const muse = await call('mesh.connector.add', { name: 'Muse' }), meshPort = Number(new URL((await call('mesh.status')).url).port);
+  const headers = { 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list' };
+  // Node keeps the first Authorization header of a request and drops the others: the second one is the Mesh's.
+  for (const [port, extra] of [[runtime.port, {}], [runtime.ingressPort, { host: 'mesh-test.example' }]]) {
+    const hidden = await raw(port, '/mcp', { headers: { ...headers, ...extra, authorization: ['Bearer something-else', 'Bearer ' + muse.token] }, body: listTools });
+    assert.deepEqual([hidden.status, hidden.json?.error?.code], [401, 'mesh_credential_on_owner_route'], port + ': ' + hidden.text);
+    const two = await raw(port, '/mcp', { headers: { ...headers, ...extra, authorization: ['Bearer one', 'Bearer two'] }, body: listTools });
+    assert.deepEqual([two.status, two.json?.error?.code], [400, 'ambiguous_authorization'], port + ': ' + two.text);
+  }
+  const twice = await raw(meshPort, '/mesh/mcp', { headers: { ...headers, authorization: ['Bearer ' + muse.token, 'Bearer dmm_' + 'B'.repeat(43)] }, body: listTools });
+  assert.deepEqual([twice.status, twice.json?.error?.code], [400, 'ambiguous_authorization']);
+});
+
+test('through OpenAI\'s tunnel, a call the endpoint refused is passed on as that refusal, with its status and code', async t => {
+  const posts = [], queue = [];
+  const refusal = { ok: false, error: { code: 'mesh_credential_on_owner_route', message: 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.' } };
+  const fetchImpl = async (input, init = {}) => {
+    const url = new URL(String(input));
+    if (url.origin !== 'https://api.openai.com') return new Response(JSON.stringify(refusal), { status: 401, headers: { 'content-type': 'application/json; charset=utf-8' } });
+    if (url.pathname.endsWith('/poll')) {
+      if (queue.length) return Response.json({ commands: queue.splice(0) });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      return new Response(null, { status: 204 });
+    }
+    posts.push(JSON.parse(init.body));
+    return Response.json({ status: 'ok' });
+  };
+  const tunnel = createOpenAiTunnel({ tunnelId: 'tunnel_abc123', localMcpUrl: 'http://127.0.0.1:1/mcp', instanceId: 'i', env: { CONTROL_PLANE_API_KEY: 'k' }, fetchImpl, pause: async () => {} });
+  t.after(() => tunnel.stop());
+  await tunnel.start();
+  queue.push({ request_id: 'req_1', shard_token: 's', command_type: 'jsonrpc', channel: 'main', created_at: '2026-11-28T00:00:00Z', jsonrpc: { jsonrpc: '2.0', id: 'rpc_1', method: 'tools/list', params: {} },
+    headers: { Authorization: ['Bearer dmm_' + 'A'.repeat(43)] } });
+  await until(() => posts.length === 1, 'the answer');
+  assert.deepEqual([posts[0].resp_code, posts[0].resp_type, posts[0].resp_json], [401, 'jsonrpc_response',
+    { jsonrpc: '2.0', id: 'rpc_1', error: { code: -32001, message: refusal.error.message, data: { code: 'mesh_credential_on_owner_route' } } }]);
 });
