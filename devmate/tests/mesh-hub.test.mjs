@@ -202,3 +202,17 @@ test('the Hub refuses a database of another format, and its audit has a line for
   const store = new MeshStore(other); store.db.exec('PRAGMA user_version=7'); store.close();
   assert.throws(() => new MeshStore(other), error => error.code === 'mesh_state_version');
 });
+
+test('an acknowledgement reaches only what was handed out, and a page cursor only the connector\'s own tasks', t => {
+  const { hub, muse, other, create } = fixture(t);
+  for (const task of [create(muse), create(muse), create(muse)]) hub.cancelTask(muse.id, { taskId: task.id, idempotencyKey: 'x-' + task.id });
+  // Three are written; the connector was handed two of them.
+  assert.deepEqual(hub.inbox(muse.id, { limit: 2 }).items.map(item => item.seq), [1, 2]);
+  assert.deepEqual(hub.ack(muse.id, { upTo: 3 }), { acknowledged: 2, upTo: 2 });
+  assert.deepEqual(hub.inbox(muse.id, {}).items.map(item => item.seq), [3], 'the third is still given');
+  assert.deepEqual(hub.ack(muse.id, { upTo: 3 }), { acknowledged: 1, upTo: 3 });
+  // Another connector's task is no cursor of this one's list.
+  const theirs = create(other);
+  create(muse);
+  failsWith(() => hub.listTasks(muse.id, { after: theirs.id }), 'invalid_cursor');
+});

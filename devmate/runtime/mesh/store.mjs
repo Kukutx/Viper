@@ -25,7 +25,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS attempts_by_phase ON attempts(phase);',
   'CREATE INDEX IF NOT EXISTS attempts_by_day ON attempts(grant_day);',
   'CREATE TABLE IF NOT EXISTS notifications (recipient TEXT NOT NULL, seq INTEGER NOT NULL, task_id TEXT NOT NULL, event TEXT NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)),',
-  '  created_at INTEGER NOT NULL, acked_at INTEGER, PRIMARY KEY (recipient, seq));',
+  '  created_at INTEGER NOT NULL, delivered_at INTEGER, acked_at INTEGER, PRIMARY KEY (recipient, seq));',
   'CREATE TABLE IF NOT EXISTS receipts (connector TEXT NOT NULL, operation TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL CHECK(json_valid(result)),',
   '  created_at INTEGER NOT NULL, PRIMARY KEY (connector, operation, key));',
   'CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, operation TEXT NOT NULL, object TEXT, ok INTEGER NOT NULL, code TEXT);',
@@ -149,7 +149,8 @@ export class MeshStore {
     const clauses = [], args = [];
     if (requester) { clauses.push('requester=?'); args.push(requester); }
     if (states?.length) { clauses.push('state IN (' + states.map(() => '?').join(',') + ')'); args.push(...states); }
-    if (after) { clauses.push('seq > coalesce((SELECT seq FROM tasks WHERE id=?), 9223372036854775807)'); args.push(after); }
+    // (A cursor is a task of the same requester: another's names no place in this list.)
+    if (after) { clauses.push('seq > coalesce((SELECT seq FROM tasks WHERE id=?' + (requester ? ' AND requester=?' : '') + '), 9223372036854775807)'); args.push(after, ...(requester ? [requester] : [])); }
     args.push(limit);
     return this.db.prepare('SELECT * FROM tasks' + (clauses.length ? ' WHERE ' + clauses.join(' AND ') : '') + ' ORDER BY seq LIMIT ?').all(...args).map(row => shaped(TASK, row));
   }
@@ -183,8 +184,15 @@ export class MeshStore {
     return this.db.prepare('SELECT seq, task_id, event, body FROM notifications WHERE recipient=? AND acked_at IS NULL AND seq>? ORDER BY seq LIMIT ?').all(recipient, after, limit)
       .map(row => ({ seq: row.seq, taskId: row.task_id, event: row.event, ...JSON.parse(row.body) }));
   }
+  // Handed out to the connector: from then on it may be acknowledged.
+  delivered(recipient, seqs, at) {
+    for (const seq of seqs) this.db.prepare('UPDATE notifications SET delivered_at=? WHERE recipient=? AND seq=? AND delivered_at IS NULL').run(at, recipient, seq);
+  }
+  // The highest number of a notification that was handed out, or 0.
+  lastDelivered(recipient) { return this.db.prepare('SELECT coalesce(max(seq),0) AS seq FROM notifications WHERE recipient=? AND delivered_at IS NOT NULL').get(recipient).seq; }
+  // What was handed out, up to a number: what was not is not acknowledged in advance.
   acknowledge(recipient, upTo, at) {
-    return Number(this.db.prepare('UPDATE notifications SET acked_at=? WHERE recipient=? AND seq<=? AND acked_at IS NULL').run(at, recipient, upTo).changes);
+    return Number(this.db.prepare('UPDATE notifications SET acked_at=? WHERE recipient=? AND seq<=? AND acked_at IS NULL AND delivered_at IS NOT NULL').run(at, recipient, upTo).changes);
   }
 
   // Receipts of calls that may be repeated.

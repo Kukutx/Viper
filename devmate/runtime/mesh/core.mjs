@@ -193,6 +193,7 @@ export class MeshHub {
   getTask(connectorId, taskId) { this.live(connectorId); return taskView(this.own(connectorId, taskId)); }
   listTasks(connectorId, { state, after, limit = 50 }) {
     this.live(connectorId);
+    if (after && this.store.task(after)?.requester !== connectorId) throw fault('invalid_cursor', 'after is not a task of this connector: give the nextAfter of the page before.');
     const items = this.store.tasks({ requester: connectorId, states: state ? [state] : null, after, limit: limit + 1 });
     return { items: items.slice(0, limit).map(taskView), ...(items.length > limit ? { nextAfter: items[limit - 1].id } : {}) };
   }
@@ -224,16 +225,21 @@ export class MeshHub {
     }
     return this.store.task(taskId);
   }
-  // Unacknowledged notifications by number, from after on: one that is not acknowledged is handed out again.
+  // Unacknowledged notifications by number, from after on: one that is not acknowledged is handed out again. What is
+  // handed out is noted, so that only that can be acknowledged.
   inbox(connectorId, { after = 0, limit = 50 }) {
     this.live(connectorId);
-    const items = this.store.unacknowledged(connectorId, after, limit + 1);
-    return { items: items.slice(0, limit), ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
+    return this.store.transaction(() => {
+      const items = this.store.unacknowledged(connectorId, after, limit + 1).slice(0, limit + 1), page = items.slice(0, limit);
+      this.store.delivered(connectorId, page.map(item => item.seq), this.clock());
+      return { items: page, ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
+    });
   }
-  // Up to a number that was handed out: one that has not been can not be acknowledged in advance.
+  // Up to a number, of what was handed out: one that has not been is not acknowledged in advance.
   ack(connectorId, { upTo }) {
     return this.change('connector:' + connectorId, 'mesh_ack', null, at => {
-      const connector = this.live(connectorId), upToSeq = Math.min(upTo, connector.lastSeq);
+      this.live(connectorId);
+      const upToSeq = Math.min(upTo, this.store.lastDelivered(connectorId));
       return { acknowledged: this.store.acknowledge(connectorId, upToSeq, at), upTo: upToSeq };
     });
   }
