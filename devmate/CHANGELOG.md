@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.1.0
 - **Upgrading: what changes for you, all at once.** MCP clients on this computer that are connected when DevMate is updated (Claude Code, Codex, Claude Desktop, VS Code's built-in MCP) have to be started again once: until they are, each of their requests is refused (`unauthorized`), because the bridge they started before the update brings no credential. ChatGPT through OpenAI's tunnel and Claude on the web through the address that ends in a key are not affected: the tunnel, the address and its key stay as they were. Calls that are under way when the runtime restarts are cut off.
   1. Update every DevMate entry on the computer together: the command line (npm), the VS Code extension and the Obsidian plugin; then restart the runtime (`devmate restart`). An entry that was not updated refuses to start a runtime on the instance, and says which entries to update: the first time this release opens an instance, it writes a state format that every earlier release refuses, with or without the Mesh. A runtime of an earlier release that still runs serves until it stops.
   2. Start every MCP client on this computer that uses DevMate again: a new session of Claude Code or Codex, Claude Desktop quit and opened again, VS Code once its extension is updated. What DevMate wrote into their settings is given a credential of its own at the first start of the new runtime.
