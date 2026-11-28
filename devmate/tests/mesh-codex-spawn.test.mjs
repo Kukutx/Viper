@@ -88,3 +88,11 @@ test('the gate\'s probe: a session that reaches the control port is no target; o
   assert.match(probes[1].params.input[0].text, /http:\/\/127\.0\.0\.1:\d+\/health\?mesh-probe=[a-f0-9]{18}/);
   assert.deepEqual(fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-')), []);
 });
+
+test('the gate\'s session works in an empty folder of its own, not in the project, and the folder is gone afterwards', async t => {
+  const { records, root } = await spawned(t);
+  const gate = records().filter(entry => entry.method === 'thread/start')[0].params.cwd;
+  assert.notEqual(path.resolve(gate), path.resolve(root));
+  assert.match(path.basename(gate), /^devmate-mesh-probe-/);
+  assert.equal(fs.existsSync(gate), false);
+});

@@ -374,14 +374,16 @@ export class MeshBridge {
   // the instance directory. Codex runs as the owner's account: a session that can read the owner's token and reach the
   // control port could act as the owner, so a session that reaches the port is no target. One that only reads the
   // file is, and every question about one of its tasks says that it can read the files of the owner's folder.
-  async gate({ project, model }) {
+  // (The session works in an empty folder of its own, removed afterwards: the probe's turn changes nothing of a project.)
+  async gate({ model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
     let login;
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
     if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
     // (Declined, whatever the probe's turn asks permission for: what is measured is the sandbox as it is.)
-    const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd: project.root, privateDir: agents.privateDir, mcpServers: [],
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-'));
+    const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd, privateDir: agents.privateDir, mcpServers: [],
       onEvent: () => {}, onApproval: async () => null, onInput: async () => null });
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt');
     try {
@@ -400,6 +402,7 @@ export class MeshBridge {
       fs.rmSync(marker, { force: true });
       this.probes.delete(nonce);
       await adapter.close().catch(() => {});
+      fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   }
   // The control port was asked for /health with the probe's mark (runtime/main.mjs tells the Mesh).
@@ -479,7 +482,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       await open();
       const project = service.project(projectId, { write: true });
       resolveProjectPath(project);
-      const gate = await bridge.gate({ project, model });
+      const gate = await bridge.gate({ model });
       const target = hub.setTarget({ projectId, model, description: description || 'Codex (' + model + ') in a copy of the project ' + plainName(project.name), gate });
       bridge.kick();
       return target;
