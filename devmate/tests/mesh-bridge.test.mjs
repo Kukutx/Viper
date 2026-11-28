@@ -360,6 +360,11 @@ test('with the Mesh set up, delegating at this computer and a connected client\'
   await box.service.call('delegation.update', { mode: 'allow' }, local);
   const allowed = await box.service.call('agents.result', { agentId: asked.agentId, deliveryId: asked.deliveryId, waitMs: 5000 }, connected);
   assert.deepEqual([allowed.settled, allowed.output], [true, 'Added the line.']);
+  // A new task under allow, handed over with the default wait, runs at once; asked after later by its delivery, it is the same.
+  const direct = await box.service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Straight away' }, connected);
+  assert.deepEqual([direct.settled, direct.output, direct.approvals], [true, 'Added the line.', []]);
+  const again = await box.service.call('agents.result', { agentId: direct.agentId, deliveryId: direct.deliveryId }, connected);
+  assert.deepEqual([again.deliveryId, again.output, again.settled], [direct.deliveryId, 'Added the line.', true]);
   await box.service.call('delegation.update', { mode: 'off' }, local);
   await assert.rejects(box.service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Off', waitMs: 0 }, connected), { code: 'delegation_off' });
   assert.equal(box.service.visibleOperations(connected).some(operation => operation.name === 'agents.delegate'), false);
