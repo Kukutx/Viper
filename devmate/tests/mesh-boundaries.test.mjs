@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { DevMateService } from '../runtime/service.mjs';
 import { createMesh, sensitive } from '../runtime/mesh/bridge.mjs';
-import { LIMITS } from '../runtime/mesh/core.mjs';
+import { LIMITS, MeshHub } from '../runtime/mesh/core.mjs';
 import { answer, cancelOf, connected, deaf, deferred, fixture, killed, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
 // The Mesh at the boundaries where one write has happened and the next has not: what it does there, said in turns sent
 // to the agent, notifications to the connector and places taken in the budget.
+
+const freePort = () => new Promise((resolve, reject) => { const server = net.createServer(); server.on('error', reject); server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); }); });
+const reachable = port => new Promise(resolve => { const socket = net.connect(port, '127.0.0.1'); socket.once('connect', () => { socket.destroy(); resolve(true); }); socket.once('error', () => resolve(false)); });
 
 test('the native session of a Mesh agent is not taken up by another agent, in another workflow or after a restart', async t => {
   const { box, send, question, settled, turns, project } = await fixture(t);
@@ -412,4 +416,55 @@ test('a restart ends what waits for a target that cannot run it any more, as the
   await box.restart({ lost: true });
   await settled(second.id, 'failed');
   assert.deepEqual([box.hub.task(second.id).reason, box.hub.store.attemptsOfTask(second.id).length, turns(), notified(second.id), box.hub.store.slotsInUse()], ['target_unavailable', 1, [], ['failed'], 0]);
+});
+
+// A runtime whose Mesh listens on its port: a turn ended while nobody reported it, and a task was sent meanwhile.
+async function endedUnreported(t) {
+  const port = await freePort();
+  const f = await fixture(t, { meshOptions: { listen: true, port } });
+  const { box, factory, instances, send, question, turns } = f;
+  factory.open = true;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => turns().length === 1, 'the turn');
+  deaf(box);
+  instances.at(-1).turn.resolve({ status: 'completed', text: 'Added the line.' });
+  await until(() => box.service.store.list('delivery', {}).some(item => item.meshAttemptId === asked.meshAttemptId && item.status === 'delivered'), 'the turn to end');
+  factory.open = false;
+  return { ...f, port, task, waiting: send() };
+}
+
+test('after a restart the port opens and tasks are taken up only once what the reconcile found is written', async t => {
+  const { box, port, task, waiting, question } = await endedUnreported(t);
+  // While the reconcile counts the changed files, the bridge is asked to look (as another write of the reconcile
+  // would): nothing is taken up, and the port is closed.
+  const seen = [];
+  box.beforeMesh = service => {
+    const proposal = service.workspace.proposal;
+    service.workspace.proposal = async (...args) => { box.mesh.bridge.kick(); await pause(150); seen.push([await reachable(port), box.mesh.bridge.hub.store.attemptsOfTask(waiting.id).length]); return proposal(...args); };
+  };
+  await box.restart({ lost: true });
+  assert.deepEqual(seen, [[false, 0]]);
+  assert.deepEqual([box.hub.task(task.id).state, box.mesh.status().listening, await reachable(port)], ['completed', true, true]);
+  await question(waiting.id);
+});
+
+test('a restart whose reconcile cannot write what it found opens neither the port nor the intake, says why, and is tried again', async t => {
+  const { box, port, task, waiting, question, settled } = await endedUnreported(t);
+  const finish = MeshHub.prototype.finish;
+  t.after(() => { MeshHub.prototype.finish = finish; });
+  MeshHub.prototype.finish = () => { throw Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' }); };
+  await box.restart({ lost: true });
+  const status = await box.service.call('mesh.status', {}, local);
+  assert.deepEqual([status.enabled, status.listening, status.fault?.code, await reachable(port)], [false, false, 'mesh_unavailable', false]);
+  assert.match(status.fault.message, /disk I\/O error/);
+  // The next command of the owner opens it, once the write goes through.
+  MeshHub.prototype.finish = finish;
+  await box.service.call('mesh.resume', {}, local);
+  box.hub = box.mesh.hub;
+  const again = await box.service.call('mesh.status', {}, local);
+  assert.deepEqual([box.hub.task(task.id).state, again.listening, again.fault, await reachable(port)], ['completed', true, undefined, true]);
+  const asked = await question(waiting.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(waiting.id, 'completed');
 });

@@ -79,6 +79,9 @@ export class MeshBridge {
     this.interrupted = new Map();
     this.launched = new Set();
     this.intake = true;
+    // Nothing is taken up, asked about or granted before the reconcile of a start wrote what it found (createMesh
+    // opens the bridge then).
+    this.opened = false;
     this.closed = false;
     // What an agent of an attempt did is followed by its exact delivery, as it is written.
     this.onStoreEvent = event => {
@@ -137,7 +140,7 @@ export class MeshBridge {
     }
     for (const attempt of this.hub.liveAttempts()) this.step(attempt, now);
     for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
-    if (this.intake) for (const task of this.hub.claimable()) this.take(task);
+    if (this.intake && this.opened) for (const task of this.hub.claimable()) this.take(task);
   }
 
   step(attempt, now) {
@@ -145,9 +148,17 @@ export class MeshBridge {
     // Waiting for the owner or for its grant, for a target that cannot run it any more (its project was taken out of
     // sharing or made read only, the target is not enabled): it ends, and its question with it.
     if (['claimed', 'approved'].includes(attempt.phase) && !this.usable(attempt)) return this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' });
-    if (attempt.phase === 'claimed') return;
+    if (attempt.phase === 'claimed') {
+      // A question that went with a restart is asked again, of the same attempt (the Hub's decision, where there is
+      // one, stands), once the bridge is open.
+      if (this.opened && !this.questions.has(attempt.id)) {
+        try { this.ask(attempt, this.hub.task(attempt.taskId)); }
+        catch { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'not_asked_again' }); }
+      }
+      return;
+    }
     if (attempt.phase === 'approved') {
-      if (!this.intake || this.launching.has(attempt.id)) return;
+      if (!this.intake || !this.opened || this.launching.has(attempt.id)) return;
       const grant = this.hub.grant(attempt.id, { delegation: this.service.delegation });
       if (grant.granted) return this.launch(grant.attempt);
       if (grant.wait) return;
@@ -295,6 +306,7 @@ export class MeshBridge {
     return { outcome: 'canceled', reason: task.cancelAt ? null : 'stopped_locally' };
   }
 
+  // Returns the work, which fails where the outcome could not be written (the reconcile of a start waits for that).
   conclude(attempt, record, delivery, { restarted = false } = {}) {
     const work = (async () => {
       const task = this.hub.task(attempt.taskId), { outcome, reason } = this.outcome(task, delivery, { restarted });
@@ -304,8 +316,9 @@ export class MeshBridge {
       // Each attempt has a session of its own, which ends with it: its process seen to end (exited) is what frees the
       // place it holds, whatever its outcome.
       await this.stopAgent(record.agentId);
-    })().catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
-    this.finishing.set(attempt.id, work);
+    })();
+    this.finishing.set(attempt.id, work.catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id)));
+    return work;
   }
   // The process of a Mesh agent was seen to end (the coordination layer says so when it closed one, while the runtime
   // stops too): written here first, so that a restart before the Hub has it still knows, then given to the Hub.
@@ -358,31 +371,32 @@ export class MeshBridge {
   }
 
   // After a restart, before anything is taken up: what each attempt that had not ended may have done, by what this
-  // computer kept of it. A question that went with the restart is asked again, of the same attempt (the Hub's
-  // decision, where there is one, stands). An attempt that has no mark of a start started nothing, and is taken back.
-  // One with the mark and no agent may have started half: its outcome is unknown. One with an agent is what its
-  // delivery says: a task that was still queued never ran, one that ran and ended is that end, and anything else unknown.
+  // computer kept of it. One that waited for the owner or for its grant goes on waiting (it is asked again once the
+  // bridge is open, see step), unless its target cannot run it any more. An attempt that has no mark of a start
+  // started nothing, and is taken back. One with the mark and no agent may have started half: its outcome is unknown.
+  // One with an agent is what its delivery says: a task that was still queued never ran, one that ran and ended is
+  // that end, and anything else unknown. Returns the outcomes that take a while to write: the bridge opens once every
+  // one of them is written.
   reconcile() {
+    const writing = [];
     for (const attempt of this.hub.liveAttempts()) {
       const record = this.local(attempt.id), task = this.hub.task(attempt.taskId);
       if (attempt.phase === 'claimed' || attempt.phase === 'approved') {
         if (!record) this.record(attempt.id, { taskId: task.id });
         // (What waits for a target that cannot run it any more ends as it does while the runtime runs: see step.)
-        if (!this.usable(attempt)) { this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' }); continue; }
-        if (attempt.phase === 'approved') continue;
-        try { this.ask(attempt, task); }
-        catch { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'not_asked_again' }); }
+        if (!this.usable(attempt)) this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' });
         continue;
       }
       // (The agent and the delivery are found by the attempt also where its record was lost; the Hub's phase says
       // whether this computer had mapped it.)
       const evidence = this.evidence(attempt.id), delivery = evidence.delivery;
       if (!delivery) { this.without(attempt, evidence.record); continue; }
-      if (['delivered', 'failed', 'cancelled'].includes(delivery.status)) { this.conclude(attempt, evidence.record, delivery, { restarted: true }); continue; }
+      if (['delivered', 'failed', 'cancelled'].includes(delivery.status)) { writing.push(this.conclude(attempt, evidence.record, delivery, { restarted: true })); continue; }
       this.hub.finish(attempt.id, { outcome: 'unknown', reason: delivery.error?.code || 'runtime_interrupted' });
     }
-    // Attempts that ended unknown before and still hold their place: what this computer kept may show they stopped.
+    // Attempts that ended before and still hold their place: what this computer kept may show their processes ended.
     for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
+    return writing;
   }
 
   // The target's gate, run once when the owner registers it: Codex signed in with its subscription in the fixed
@@ -463,11 +477,25 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       store = new MeshStore(file);
       const opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
       bridge = new MeshBridge({ hub: opened, service, clock, login, log, controlUrl });
-      bridge.reconcile();
       // What the reconcile found an end for (a turn that ended while nobody reported it) is written, and its
-      // notification with it, before a connector can ask or a task is taken up.
-      await Promise.allSettled([...bridge.finishing.values()]);
+      // notification with it, before a connector can ask or a task is taken up, asked about or started. Where one of
+      // those writes fails, none of that happens: the status says why, and the next command of the owner tries again.
+      try {
+        const writing = bridge.reconcile();
+        await Promise.allSettled([...bridge.finishing.values()]);
+        for (const written of await Promise.allSettled(writing)) if (written.status === 'rejected') throw written.reason;
+      } catch (error) {
+        bridge.stopIntake();
+        await bridge.drain();
+        store.close();
+        store = bridge = opening = null;
+        where.fault = { code: 'mesh_unavailable', message: 'What the Mesh found after the restart could not be written: ' + (error.message || error) };
+        log('Mesh: ' + where.fault.message);
+        throw new DomainError('mesh_unavailable', where.fault.message);
+      }
+      where.fault = null;
       hub = opened;
+      bridge.opened = true;
       if (listen) {
         listener = createMeshListener({ hub, host, port, log });
         // A port that is taken keeps connectors out, not the owner's own work: said in the status, not fatal.
