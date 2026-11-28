@@ -301,7 +301,14 @@ test('an instance that used the Mesh carries a format that older entries refuse;
   plain.mesh = createMesh({ instanceRoot: path.join(temp, 'plain'), service: plain, listen: false });
   await plain.mesh.start();
   assert.equal((await plain.call('mesh.status', {}, local)).enabled, false);
-  assert.deepEqual([plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))], [1, false]);
+  // First commands that fail make no Mesh: a target in a project that is not there, and what acts on a Mesh that is.
+  await assert.rejects(plain.call('mesh.target.add', { projectId: 'proj-missing', model: 'gpt-test' }, local), { code: 'not_found' });
+  const unmarked = () => [plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))];
+  assert.deepEqual(unmarked(), [1, false], 'a target in a project that is not there');
+  for (const [name, args] of [['mesh.approve', { taskId: 'mtask-x' }], ['mesh.reject', { taskId: 'mtask-x' }], ['mesh.pause', {}], ['mesh.resume', {}],
+    ['mesh.connector.revoke', { connectorId: 'mconn-x' }], ['mesh.resolve', { taskId: 'mtask-x', outcome: 'retry' }], ['mesh.stopped', { taskId: 'mtask-x' }]])
+    await assert.rejects(plain.call(name, args, local), { code: 'mesh_not_set_up' }, name);
+  assert.deepEqual(unmarked(), [1, false]);
 });
 
 test('the native session of a Mesh agent stays the Mesh\'s after its project was taken out of sharing and shared again', async t => {

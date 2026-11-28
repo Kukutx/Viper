@@ -509,8 +509,14 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     })();
   };
   const opened = async () => { await open(); return hub; };
+  // What acts on a Mesh that is set up is refused where there is none, before anything is made: only setting it up
+  // (a connector or the target) makes the Mesh, and marks the instance as one that used it.
+  const existing = async () => {
+    if (!hub && !fs.existsSync(file)) throw new DomainError('mesh_not_set_up', 'The DevMate Mesh is not set up on this computer: devmate mesh connector add and devmate mesh target add set it up.');
+    return opened();
+  };
   const decide = async ({ taskId, attemptId }, decision, by, reason) => {
-    await open();
+    await existing();
     const id = attemptId || hub.task(taskId)?.currentAttempt;
     if (!id) throw new DomainError('not_awaiting_approval', 'This task does not wait for a decision.');
     const attempt = hub.decide(id, decision, by, reason);
@@ -531,26 +537,27 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     status: () => ({ enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, listening: where.listening, ...(where.fault ? { fault: where.fault } : {}),
       ...(hub ? hub.status() : {}) }),
     addConnector: async input => (await opened()).addConnector(input),
-    revokeConnector: async id => (await opened()).revokeConnector(id),
+    revokeConnector: async id => (await existing()).revokeConnector(id),
     addTarget: async ({ projectId, model, description }) => {
-      await open();
+      // (What can be checked before the Mesh is opened is: a project that cannot be shared makes no Mesh.)
       const project = service.project(projectId, { write: true });
       resolveProjectPath(project);
+      await open();
       const gate = await bridge.gate({ model });
       const target = hub.setTarget({ projectId, model, description: description || 'Codex (' + model + ') in a copy of the project ' + plainName(project.name), gate });
       bridge.kick();
       return target;
     },
     decide,
-    pause: async (target, paused) => { const done = (await opened()).pause(target, paused); bridge.kick(); return done; },
+    pause: async (target, paused) => { const done = (await existing()).pause(target, paused); bridge.kick(); return done; },
     // What the owner notes is checked as every result is before it goes out; they keep what they wrote either way.
     resolve: async (taskId, outcome, note) => {
-      await open();
+      await existing();
       const done = hub.resolve(taskId, outcome, note, { noteWithheld: !!note && bridge.sensitiveText(note) });
       bridge.kick();
       return done;
     },
-    stopped: async taskId => { const done = (await opened()).ownerStopped(taskId); bridge.kick(); return done; },
+    stopped: async taskId => { const done = (await existing()).ownerStopped(taskId); bridge.kick(); return done; },
     tasks: input => hub ? hub.allTasks(input) : { items: [] },
     log: input => hub ? hub.audit(input) : { items: [] },
     // First: nothing more is taken up, and the port is closed. The runtime then stops its agents, whose ends the
