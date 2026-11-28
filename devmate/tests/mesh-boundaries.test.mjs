@@ -177,6 +177,21 @@ test('a project made read only or taken out of sharing ends the tasks that wait 
   assert.deepEqual([box.hub.task(second.id).reason, turns(), notified(second.id), box.hub.store.slotsInUse()], ['target_unavailable', [], ['failed'], 0]);
 });
 
+test('after a restart the outcome this computer kept is in the Hub before the Mesh opens', async t => {
+  const { box, factory, instances, send, question, turns } = await fixture(t);
+  factory.open = true;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => turns().length === 1, 'the turn');
+  deaf(box);
+  instances.at(-1).turn.resolve({ status: 'completed', text: 'Added the line.' });
+  await until(() => box.service.store.list('delivery', {}).some(item => item.meshAttemptId === asked.meshAttemptId && item.status === 'delivered'), 'the turn to end');
+  // Counting the changed files takes a while after the restart.
+  box.beforeMesh = service => { const proposal = service.workspace.proposal; service.workspace.proposal = async (...args) => { await pause(300); return proposal(...args); }; };
+  await box.restart({ lost: true });
+  assert.equal(box.hub.task(task.id).state, 'completed', 'written before start() returned, which is before the port opens');
+});
+
 test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
   const { box, factory, send, question, settled } = await fixture(t);
   const run = async text => {

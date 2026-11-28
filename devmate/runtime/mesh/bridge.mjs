@@ -400,6 +400,9 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       const opened = new MeshHub({ store, clock, budget, onChange: () => bridge?.kick() });
       bridge = new MeshBridge({ hub: opened, service, clock, login, log });
       bridge.reconcile();
+      // What the reconcile found an end for (a turn that ended while nobody reported it) is written, and its
+      // notification with it, before a connector can ask or a task is taken up.
+      await Promise.allSettled([...bridge.finishing.values()]);
       hub = opened;
       if (listen) {
         listener = createMeshListener({ hub, host, port, log });
