@@ -87,6 +87,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | 凭据 | Codex 自己的订阅登录（`CODEX_HOME` 里的登录），不带任何 API key |
 | 环境变量 | 只有 `PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 `DEVMATE_CLIENT_COMMAND=1`；不合入提供方配置里的变量。Windows 上 Node 启动子进程时总会补上它要求的几项：`SYSTEMDRIVE`、`WINDIR` 照给（系统位置），`USERNAME`、`USERDOMAIN`、`LOGONSERVER` 给成空值，免得被补上；`NODE_V8_COVERAGE` 也给成空值（Node 在所有系统上都会把自己的传下去）；Windows 以外的系统再加 `HOME`；运行时跑在 Electron 里、Codex 又经 Node 入口启动时，另有 `ELECTRON_RUN_AS_NODE` |
 | MCP、apps、插件 | 全部关掉，也不给 DevMate 的 Agent 通道 |
+| 主人自己的上下文 | 不带：项目的 AGENTS.md（`project_doc_max_bytes=0`）、技能目录和 Codex 自带的技能（`skills.include_instructions=false`、`skills.bundled.enabled=false`）、多代理（`agents.enabled=false`、`features.multi_agent=false`），命令行和会话配置里都写明。Codex 的全局 AGENTS.md（`CODEX_HOME` 里的）没有开关：会话开出来时 Codex 会报它读了哪些指示文件（`instructionSources`），有任何一个，会话就不开始，门槛判 `instructions_loaded` |
 | 网络 | 沙箱不联网：`sandbox_workspace_write.network_access=false`，命令行和会话配置里都写明。Windows 上这挡不住本机的回环：Codex 的提升沙箱以它自己的账户运行，照样连得上 DevMate 的端口。挡住它的是每个口都要它读不到的凭据（门槛逐个核对，见下面“门槛”） |
 | 写入 | 除了工作目录，哪里都不能写：`sandbox_workspace_write.writable_roots=[]`；Windows 上用提升沙箱（`windows.sandbox="elevated"`，一个单独的账户）。两处都在命令行和会话配置里写明 |
 | 权限 | 沙箱 `workspace-write`，审批策略 `never`（`-c approval_policy="never"`，会话参数 `approvalPolicy: never`）：不发权限请求；万一发了，当场拒绝，不交给任何人 |

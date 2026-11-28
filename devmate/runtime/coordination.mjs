@@ -312,7 +312,7 @@ export class AgentCoordinator {
   // so that those bounds hold for the whole task.
   meshProfile() {
     return { command: this.meshCommand(), env: meshAgentEnvironment(), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true,
-      sandboxNetwork: false, approvalPolicy: 'never', writableRoots: [], ...(process.platform === 'win32' ? { windowsSandbox: 'elevated' } : {}) };
+      sandboxNetwork: false, approvalPolicy: 'never', writableRoots: [], ownContext: false, ...(process.platform === 'win32' ? { windowsSandbox: 'elevated' } : {}) };
   }
 
   async connect(agent, previous) {

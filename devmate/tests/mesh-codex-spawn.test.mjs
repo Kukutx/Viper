@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAgentAdapter } from '../runtime/agents/index.mjs';
 import { codexLogin } from '../runtime/agents/codex.mjs';
-import { answer, fixture } from './mesh-fixture.mjs';
+import { answer, fixture, local } from './mesh-fixture.mjs';
 
 // A Mesh agent as the child process sees it: DevMate's own Codex adapter, the real command line of the target's gate,
 // and a stand-in for the Codex program (tests/fixtures/fake-codex.mjs) that writes down what it was started with
@@ -48,12 +48,14 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
   const servers = starts.filter(entry => entry.argv[0] === 'app-server');
   // No network for the sandbox, no folder to write besides its own, and on Windows the elevated sandbox (an account of its
   // own): said to the process, and to the thread, whose configuration counts over the process's.
-  const pinned = ['sandbox_workspace_write.writable_roots=[]', ...(WINDOWS ? ['windows.sandbox="elevated"'] : [])];
+  // Nor anything the owner keeps for his own sessions: the project's AGENTS.md, skills, several agents.
+  const pinned = ['sandbox_workspace_write.writable_roots=[]', ...(WINDOWS ? ['windows.sandbox="elevated"'] : []), 'project_doc_max_bytes=0', 'skills.include_instructions=false', 'skills.bundled.enabled=false', 'agents.enabled=false', 'features.multi_agent=false'];
   for (const { argv } of servers) for (const setting of ['features.apps=false', 'features.plugins=false', 'sandbox_workspace_write.network_access=false', 'approval_policy="never"', ...pinned]) assert.ok(argv.includes(setting), setting + ' in ' + argv.join(' '));
   const threads = asks.filter(entry => entry.method === 'thread/start');
   for (const { params } of threads) {
     assert.deepEqual([params.sandbox, params.approvalPolicy, params.config?.mcp_servers, params.config?.features, params.config?.sandbox_workspace_write, params.config?.windows],
-      ['workspace-write', 'never', undefined, { apps: false, plugins: false }, { network_access: false, writable_roots: [] }, WINDOWS ? { sandbox: 'elevated' } : undefined]);
+      ['workspace-write', 'never', undefined, { apps: false, plugins: false, multi_agent: false }, { network_access: false, writable_roots: [] }, WINDOWS ? { sandbox: 'elevated' } : undefined]);
+    assert.deepEqual([params.config?.project_doc_max_bytes, params.config?.skills, params.config?.agents], [0, { include_instructions: false, bundled: { enabled: false } }, { enabled: false }]);
   }
   assert.ok(threads.at(-1).params.cwd.includes('instance-copies'), 'the task runs in a copy: ' + threads.at(-1).params.cwd);
   const turns = asks.filter(entry => entry.method === 'turn/start' && entry.params.input[0].text.includes('Add the line "hello"'));
@@ -133,4 +135,11 @@ test('the gate\'s session works in an empty folder of its own, not in the projec
   assert.notEqual(path.resolve(gate), path.resolve(root));
   assert.match(path.basename(gate), /^devmate-mesh-probe-/);
   assert.equal(fs.existsSync(gate), false);
+});
+
+test('a Mesh session whose thread takes instructions of its own (a global AGENTS.md) does not begin, and its target is not enabled', async t => {
+  const { box, project, scenario } = await spawned(t);
+  scenario('global-agents');
+  const target = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  assert.deepEqual([target.enabled, target.gate.reason], [false, 'instructions_loaded']);
 });

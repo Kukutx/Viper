@@ -1,7 +1,7 @@
 // A stand-in for the Codex command line, started the way DevMate starts Codex (node fake-codex.mjs --record <file>
 // --scenario-file <file> <codex arguments>). It writes what it was started with (arguments, environment) and what it was
 // asked into the record file, one JSON line each, and answers as the app-server does. No model is involved.
-// Scenarios: clean (no MCP server reached; the probe's command is not run), second-page-error, no-data (the server list
+// Scenarios: clean (no MCP server reached; the probe's command is not run), global-agents (the thread takes a global AGENTS.md), second-page-error, no-data (the server list
 // has no data), nameless (a server on it has no name), empty-cursor (its cursor is empty text), and for the probe of a target's gate: probe-closed (its command runs, reaching neither the port nor the
 // file), probe-file (it reads the file), probe-open (it reaches the port as well), probe-skip (it is not run), probe-other
 // (another command is run), probe-partial (it is run without its request), probe-no-tool (the request's tool is not there),
@@ -34,7 +34,7 @@ lines.on('line', async line => {
   record({ method: message.method, params: message.params });
   const { id, method, params } = message;
   if (method === 'initialize') return send({ id, result: { userAgent: 'fake-codex' } });
-  if (method === 'thread/start') { threadCwd = params.cwd; return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake' } }); }
+  if (method === 'thread/start') { threadCwd = params.cwd; return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake', instructionSources: scenario === 'global-agents' ? ['C:/Users/someone/.codex/AGENTS.md'] : [], approvalPolicy: params.approvalPolicy, sandbox: { type: 'workspaceWrite', writableRoots: params.config?.sandbox_workspace_write?.writable_roots || [], networkAccess: params.config?.sandbox_workspace_write?.network_access !== false } } }); }
   if (method === 'mcpServerStatus/list') {
     if (scenario === 'no-data') return send({ id, result: {} });
     if (scenario === 'nameless') return send({ id, result: { data: [{}], nextCursor: null } });

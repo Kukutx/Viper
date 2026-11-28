@@ -55,6 +55,13 @@ export class CodexAdapter extends AdapterBase {
       if (offline) args.push('-c', 'sandbox_workspace_write.network_access=false');
       if (Array.isArray(roots)) args.push('-c', 'sandbox_workspace_write.writable_roots=' + JSON.stringify(roots));
       if (windows) args.push('-c', 'windows.sandbox=' + JSON.stringify(windows));
+      // ownContext false (an agent of a Mesh task): what the owner keeps for his own sessions stays out of this one: the
+      // project's AGENTS.md (project_doc_max_bytes 0), the catalog of skills and the skills bundled with Codex, and the
+      // tools and instructions of several agents. What the owner approved is all the agent is given. (Codex's global
+      // AGENTS.md in CODEX_HOME has no switch: the thread says which instruction files it took, and a strict session
+      // with any refuses to begin, below.)
+      const withheldContext = this.options.ownContext === false ? { project_doc_max_bytes: 0, skills: { include_instructions: false, bundled: { enabled: false } }, agents: { enabled: false } } : null;
+      if (withheldContext) args.push('-c', 'project_doc_max_bytes=0', '-c', 'skills.include_instructions=false', '-c', 'skills.bundled.enabled=false', '-c', 'agents.enabled=false', '-c', 'features.multi_agent=false');
       // approvalPolicy (an agent of a Mesh task: never): what the session may ask permission for. Never, it can ask for
       // nothing beyond its sandbox, so the sandbox's bounds hold for the whole task.
       const approvals = this.options.approvalPolicy || 'on-request';
@@ -75,7 +82,8 @@ export class CodexAdapter extends AdapterBase {
       // process was started with, table by table: with DevMate's own server named here and nothing else, Codex
       // 0.161.0 had every server that was switched off on the command line back and connected.
       const workspace = { ...(offline ? { network_access: false } : {}), ...(Array.isArray(roots) ? { writable_roots: roots } : {}) };
-      const config = { ...(inherit ? {} : { features: withheld.features }), ...(Object.keys(workspace).length ? { sandbox_workspace_write: workspace } : {}), ...(windows ? { windows: { sandbox: windows } } : {}) };
+      const features = { ...(inherit ? {} : withheld.features), ...(withheldContext ? { multi_agent: false } : {}) };
+      const config = { ...(Object.keys(features).length ? { features } : {}), ...(Object.keys(workspace).length ? { sandbox_workspace_write: workspace } : {}), ...(windows ? { windows: { sandbox: windows } } : {}), ...(withheldContext || {}) };
       const servers = { ...(inherit ? {} : withheld.mcp_servers), ...Object.fromEntries((this.options.mcpServers || []).map(server => [server.name, {
         command: server.command, args: server.args || [], enabled: true, ...(server.env ? { env: server.env } : {})
       }])) };
@@ -86,10 +94,14 @@ export class CodexAdapter extends AdapterBase {
       const result = await this.request(sessionId ? 'thread/resume' : 'thread/start', sessionId ? { ...params, threadId: sessionId, excludeTurns: true } : params);
       this.sessionId = textInput(result?.thread?.id, 'thread.id');
       this.model = result.model || model || null;
+      // What the thread says it took (Codex 0.171: instructionSources, approvalPolicy, sandbox): kept for whoever started it.
+      this.settings = { instructionSources: result.instructionSources, approvalPolicy: result.approvalPolicy, sandbox: result.sandbox, multiAgentMode: result.multiAgentMode };
+      if (withheldContext && this.options.strictIsolation === true && (!Array.isArray(result.instructionSources) || result.instructionSources.length))
+        throw fail('instructions_loaded', Array.isArray(result.instructionSources) ? 'Codex gives this session instructions of its own (' + result.instructionSources.map(file => String(file).split(/[\\/]/).slice(-2).join('/')).join(', ') + '), which the owner did not approve, so it does not begin. A global AGENTS.md in CODEX_HOME has no switch to leave it out.' : 'Codex did not say which instruction files this session takes, so it does not begin.');
       if (!inherit) await this.assertMcpIsolation(own);
       this.assertOpen();
       this.setState('ready');
-      return { sessionId: this.sessionId, model: this.model, capabilities: this.capabilities };
+      return { sessionId: this.sessionId, model: this.model, capabilities: this.capabilities, settings: this.settings };
     } catch (error) { await this.close(); throw error; }
   }
   async configuredMcpServers(command, env) {
