@@ -143,6 +143,8 @@ export function defineRuntimeOperations(service, add) {
     }, local);
   }
 
+  // When each client's credential was last used, by its id, while this runtime runs (devmate client list).
+  add('client.used', {}, true, 'When each MCP client\'s credential was last used, by its id, since this runtime started (devmate client list).', () => Object.fromEntries(service.credentialUse || []), local);
   add('runtime.doctor', {}, true, 'Check everything this installation needs and say exactly what to fix: tools, shell, projects, editor windows, installed agents, the connection and its public route, the permission profile, storage.', () => doctor(service), diagnostic);
   add('runtime.report', {}, true, 'One text for a bug report: the doctor\'s findings, how every operation went since the start, the newest failures and the last lines of the runtime log, with credentials, private paths, account names and addresses taken out.',
     () => report(service), { ...diagnostic, present: result => result.text });

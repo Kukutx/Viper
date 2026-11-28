@@ -96,6 +96,12 @@ function createHostClient(options = {}) {
     /** A single-use link that signs the user's browser in to the workbench. */
     async workbenchUrl() { return (await client()).signInUrl(); },
     async mcpUrl() { return (await client()).origin() + '/mcp'; },
+    // The local MCP address and the credential of a client of this host by its name (an editor's own language-model
+    // features: vscode), issued where it has none, and given only to the DevMate that proves it is this one.
+    async mcpServer(name) {
+      const runtime = await client(), { issueCredential } = await import('./platform/client-credentials.mjs');
+      return runtime.mcp({ credential: issueCredential(runtime.instanceRoot, name).secret });
+    },
     subscribe(listener, onError = () => {}, onConnected = () => {}, { scoped = true } = {}) {
       const abort = new AbortController();
       subscriptions.add(abort);

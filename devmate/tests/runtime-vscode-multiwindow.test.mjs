@@ -12,6 +12,7 @@ const require=createRequire(import.meta.url);
 const { createVscodeRuntimeEntry } = require('../vscode-host/runtime-entry.cjs');
 const { createHostClient } = require('../runtime/host-client.cjs');
 import { __test as tools } from '../runtime/platform/tools.mjs';
+import { credentialSecret, listCredentials } from '../runtime/platform/client-credentials.mjs';
 
 // One VS Code window: its folders, its settings and what the person at it answers.
 function fakeWindow(instanceRoot, name, roots, { share = 'Read and write', settings = {}, client, hostOptions = {}, memory = new Map() } = {}) {
@@ -86,7 +87,16 @@ test('two real VS Code host instances attach independent windows to the same loc
     // The editor's own language-model features get the local endpoint without configuration.
     const [definition]=await windows[i].providers[0].provider.provideMcpServerDefinitions();
     assert.equal(windows[i].providers[0].id,'devMate.runtime');assert.equal(definition.uri,'http://127.0.0.1:'+f.runtime.port+'/mcp');
+    // What the editor keeps holds no credential; as it starts the server, it is given the editor's own (vscode), which
+    // the runtime takes. Every window of every editor has the same one.
+    assert.deepEqual(definition.headers,{});
+    const resolved=await windows[i].providers[0].provider.resolveMcpServerDefinition(definition);
+    assert.match(resolved.headers.Authorization,/^Bearer dmk_[A-Za-z0-9_-]{43}$/);
+    assert.equal(resolved.headers.Authorization,'Bearer '+credentialSecret(f.instanceRoot,listCredentials(f.instanceRoot).find(item=>item.name==='vscode').id));
+    const answered=await fetch(resolved.uri,{method:'POST',headers:{...resolved.headers,'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})});
+    assert.equal(answered.status,200);
   }
+  assert.deepEqual(listCredentials(f.instanceRoot).map(item=>item.name),['vscode']);
   await windows[0].entry.deactivate();
   assert.equal((await f.call('window.list')).items.length,1);
   assert.equal((await windows[1].client.call('project.list')).items[0].id,attachments[1].selectedProjectId);

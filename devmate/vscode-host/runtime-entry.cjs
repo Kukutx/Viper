@@ -526,7 +526,7 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
           (connection.remoteMcpVerified === false ? ' It has not been checked end to end yet: "DevMate: Doctor" says whether it reaches this computer.' : '')
         // In a remote window the extension, and with it DevMate, runs on the remote computer.
         : 'Copied the local MCP URL' + (vscode.env.remoteName ? ' of the remote computer this window works on (' + vscode.env.remoteName + '); it answers there, not on this computer' : '') +
-          '. Cloud clients need a public connection: run "DevMate: Configure Connection".');
+          '. A client on this computer is given a credential of its own with "devmate client add <client>" (the address alone is refused). Cloud clients need a public connection: run "DevMate: Configure Connection".');
     return value;
   }
   async function loginCode() {
@@ -738,7 +738,14 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       context.subscriptions.push(mcpChanged, vscode.lm.registerMcpServerDefinitionProvider('devMate.runtime', {
         onDidChangeMcpServerDefinitions: mcpChanged.event,
         provideMcpServerDefinitions: async () => state.running
-          ? [new vscode.McpHttpServerDefinition('DevMate', vscode.Uri.parse(await client.mcpUrl()), {}, state.record?.version)] : []
+          ? [new vscode.McpHttpServerDefinition('DevMate', vscode.Uri.parse(await client.mcpUrl()), {}, state.record?.version)] : [],
+        // The editor's credential of its own (vscode) goes into the definition only as it starts: a definition the editor
+        // keeps for later holds none. It stays valid across restarts of DevMate, until it is revoked.
+        resolveMcpServerDefinition: async server => {
+          const { url, headers } = await client.mcpServer('vscode');
+          server.uri = vscode.Uri.parse(url); server.headers = { ...(server.headers || {}), ...headers };
+          return server;
+        }
       }));
     }
     const handlers = {

@@ -14,6 +14,7 @@ import { READ_ONLY, RUN_STEPS, createCapabilities } from '../chrome-extension/ca
 import { startRuntime } from '../runtime/main.mjs';
 import { DevMateService } from '../runtime/service.mjs';
 import { main as cli } from '../runtime/cli.mjs';
+import { issueCredential } from '../runtime/platform/client-credentials.mjs';
 
 const owner = { id: 'owner', surface: 'local' }, connected = { id: 'owner' };
 const output = () => { const sink = { text: '', write(value) { sink.text += value; } }; return sink; };
@@ -828,7 +829,9 @@ test('the browser host is the link, end to end: started as a browser starts it, 
   await assert.rejects(removing, { code: 'not_found', message: 'No bookmark has the id 404.' });
   // A model's client is given a console as lines, through the tool it knows.
   const model = new Client({ name: 'openai-mcp', version: '1' }, { versionNegotiation: { mode: 'auto' } });
-  await model.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + runtime.port + '/mcp')));
+  // (With a credential of its own, as every caller on this computer's port.)
+  const { secret } = issueCredential(instanceRoot, 'openai-mcp');
+  await model.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + runtime.port + '/mcp'), { requestInit: { headers: { Authorization: 'Bearer ' + secret } } }));
   const looking = model.callTool({ name: 'capability_query', arguments: { capability: 'chrome.page.console' } });
   const look = await hear(message => message.type === 'call', 'the look at the console to reach the browser');
   say({ type: 'result', id: look.id, ok: true, result: { tabId: 7, items: [{ seq: 1, level: 'error', text: 'boom' }], cursor: 1, untrusted: true } });

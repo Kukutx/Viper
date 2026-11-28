@@ -118,8 +118,8 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 `;
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
-  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state']);
-const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address']);
+  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client']);
+const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http']);
 
 export function parseCli(argv) {
   const positional = [];
@@ -464,11 +464,17 @@ export async function main(argv = process.argv.slice(2), {
       // Standard output belongs to the protocol from here on: nothing else may be written to it.
       const { serveStdioBridge } = await import('./stdio-bridge.mjs');
       const note = line => stderr.write('devmate mcp: ' + line + '\n');
+      // The client that started this bridge, by the credential it was given (devmate client add writes the command
+      // with it): its secret is read here, from the instance directory, and is in no settings file of the client.
+      const { credentialSecret } = await import('./platform/client-credentials.mjs');
+      if (!options.client) throw new Error('devmate mcp is started by an MCP client with the credential DevMate gave it: add the client with devmate client add <client>, which writes the command that starts it (devmate client add <name> prints it for a client DevMate does not know).');
+      const credential = credentialSecret(instanceRoot, options.client);
+      if (!credential) throw new Error('This client\'s credential (' + options.client + ') was revoked or is not one of this DevMate. Add the client again at this computer: devmate client add <client>.');
       const connect = async () => {
         const current = await status(runtimeOptions), stale = olderRuntime(current);
         if (!current.running) { note('starting the runtime'); await launch(runtimeOptions); }
         if (stale) note(stale.detail + ' ' + stale.fix);
-        return clientFactory(runtimeOptions).origin() + '/mcp';
+        return clientFactory(runtimeOptions).mcp({ credential });
       };
       await connect();
       const bridge = await serveStdioBridge({ connect, stdin, stdout: wire, log: note });
@@ -482,14 +488,37 @@ export async function main(argv = process.argv.slice(2), {
     }
     if (command === 'client') {
       const action = positional[0] || 'status', which = positional[1];
-      if (!['add', 'remove', 'status'].includes(action)) throw new Error('Use client add <claude-code|codex|claude-desktop>, client remove <…>, or client alone to see where DevMate is added');
+      if (!['add', 'remove', 'status', 'list', 'revoke'].includes(action)) throw new Error('Use client add <claude-code|codex|claude-desktop|another name> [--http], client remove <…>, client list, client revoke <name or id>, or client alone to see where DevMate is added');
       // What a client on this computer starts is set at this computer, by its owner.
       if (viaClient && action !== 'status') throw new Error('devmate client ' + action + ' is run by the owner in their own terminal, not through a connected client');
       const { createClientRegistration } = await import('./platform/client-registration.mjs');
       // (The home of the environment it was given, as the clients themselves take it.)
       const registration = createClientRegistration({ instanceRoot, cli: fileURLToPath(import.meta.url), env, home: (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || undefined });
       if (action === 'status') { print(registration.status()); return 0; }
-      if (!which) throw new Error('Name the client: devmate client ' + action + ' claude-code | codex | claude-desktop');
+      const credentials = await import('./platform/client-credentials.mjs');
+      if (action === 'list') {
+        // When each was last used is known to a runtime that runs (it counts nothing in a file).
+        let used = {};
+        try { if ((await status(runtimeOptions)).running) used = await client.call('client.used', {}, callOptions); } catch { /* not known now */ }
+        // And which client's settings start DevMate with it (of the clients whose settings DevMate writes).
+        const where = Object.fromEntries(registration.status().clients.filter(item => item.credential).map(item => [item.credential, item.client]));
+        print({ clients: credentials.listCredentials(instanceRoot).map(item => ({ ...item, ...(where[item.id] ? { registeredIn: where[item.id] } : {}), ...(used[item.id] ? { lastUsedAt: used[item.id] } : {}) })) });
+        return 0;
+      }
+      if (!which) throw new Error('Name the client: devmate client ' + action + (action === 'revoke' ? ' <name or id> (devmate client list shows them)' : ' claude-code | codex | claude-desktop | another name'));
+      if (action === 'revoke') {
+        const gone = credentials.revokeCredential(instanceRoot, which);
+        print({ revoked: gone, next: gone.length ? ['A request with it is refused from now on; what it has open ends within seconds. Give the client a new one with: devmate client add <client>'] : ['No client has that name or id: devmate client list'] });
+        return 0;
+      }
+      if (action === 'add' && !['claude-code', 'codex', 'claude-desktop'].includes(which)) {
+        // A client whose settings DevMate does not write: what to put into them, and nothing secret but with --http.
+        const issued = registration.issue(which, { http: options.http === true, origin: (() => { try { return client.origin(); } catch { return 'http://127.0.0.1:8788'; } })() });
+        print({ ...issued, next: options.http === true
+          ? ['Enter this address and this header in the client. The credential is then kept in that client\'s settings, where other accounts of this computer may be able to read it: where the client can start a command instead, use that (devmate client add ' + which + ' without --http). Revoke it with: devmate client revoke ' + which]
+          : ['In the client, add an MCP server that starts this command with these arguments (stdio). Nothing in it is secret: the credential stays in DevMate\'s instance directory. Revoke it with: devmate client revoke ' + which] });
+        return 0;
+      }
       const done = action === 'add' ? registration.add(which) : registration.remove(which);
       const app = { 'claude-code': 'Claude Code', codex: 'Codex', 'claude-desktop': 'Claude Desktop' }[which];
       print({ ...done, next: [action === 'add' ? 'Start a new ' + app + ' session (Claude Desktop: quit it and open it again): it reads its settings when it starts, and DevMate is then one of its MCP servers, named devmate.'
@@ -660,17 +689,17 @@ export async function main(argv = process.argv.slice(2), {
       const remote = connection.tunnelId || connection.publicUrl || connection.url;
       // A quick tunnel without an address has nothing a client in the cloud could use, and the local address is not it.
       if (connection.kind === 'cloudflare-quick' && !remote) {
-        stderr.write('The quick tunnel has not been given its address yet. Try again in a few seconds; devmate doctor shows what the tunnel says. Clients on this computer use ' + local + '\n');
+        stderr.write('The quick tunnel has not been given its address yet. Try again in a few seconds; devmate doctor shows what the tunnel says. Clients on this computer are added with: devmate client add <client>\n');
         return 1;
       }
       stdout.write((remote || local) + '\n');
-      stderr.write(connection.tunnelId ? 'In ChatGPT choose the Tunnel connection type and enter this tunnel ID. Clients on this computer use ' + local + '\n'
+      stderr.write(connection.tunnelId ? 'In ChatGPT choose the Tunnel connection type and enter this tunnel ID. Clients on this computer are added with: devmate client add <client>\n'
         : remote ? (connection.temporaryAddress ? 'This address ends in a key that stays until you ask for a new address (devmate connect quick --new-address): give it to your own client only. ' : '') +
             (connection.remoteMcpVerified === false ? 'It has not been checked end to end yet (devmate doctor). ' : '') +
             // The address serves every client; the tunnel beside it serves ChatGPT of the account it belongs to.
             (connection.openaiTunnel?.tunnelId ? 'ChatGPT of the account the tunnel belongs to can use the Tunnel connection type instead, with the tunnel ID ' + connection.openaiTunnel.tunnelId + '. ' : '') +
-            'Clients on this computer can also use ' + local + '\n'
-        : 'This address works only on this computer. Cloud clients such as ChatGPT need: devmate connect\n');
+            'Clients on this computer are added with: devmate client add <client>\n'
+        : 'This address works only on this computer, and only for a client with a credential of its own: devmate client add <client> writes it into Claude Code, Codex or Claude Desktop, and devmate client add <name> prints the command for another client (--http: the address and the header). Cloud clients such as ChatGPT need: devmate connect\n');
       return 0;
     }
     if (command === 'login-code') {

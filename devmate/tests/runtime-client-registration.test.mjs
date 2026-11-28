@@ -31,21 +31,25 @@ test('each client is given DevMate in its own settings file, where its documenta
   fs.writeFileSync(codex, tomlBefore);
   const cli = path.join(instance, 'cli.mjs'), node = process.execPath;
   const registration = createClientRegistration({ instanceRoot: instance, cli, node, platform: 'win32', env, home });
-  for (const client of CLIENTS) assert.equal(registration.add(client).added, true);
+  const added = {};
+  for (const client of CLIENTS) { added[client] = registration.add(client); assert.equal(added[client].added, true); }
   const launcher = path.join(instance, 'clients', 'devmate-mcp.mjs');
+  // Each with the command that starts DevMate's bridge and the id of its own credential (never the secret).
+  const args = client => [launcher, '--client', added[client].credential];
+  assert.equal(new Set(CLIENTS.map(client => added[client].credential)).size, CLIENTS.length, 'a credential for each');
   // Claude Code: a user server, as "claude mcp add --scope user" writes it; everything else of the file as it was.
   const claudeSettings = JSON.parse(fs.readFileSync(claude, 'utf8'));
-  assert.deepEqual(claudeSettings.mcpServers.devmate, { type: 'stdio', command: node, args: [launcher], env: {} });
+  assert.deepEqual(claudeSettings.mcpServers.devmate, { type: 'stdio', command: node, args: args('claude-code'), env: {} });
   assert.deepEqual([claudeSettings.numStartups, claudeSettings.mcpServers.other, claudeSettings.projects], [7, { type: 'stdio', command: 'other' }, { a: { x: 1 } }]);
   // Codex: its table where the older one stood, with time for a runtime to start and the owner's variables a runtime
   // needs named to it; every other line of the file as it was, its line endings, and the comment of the next table.
   const toml = fs.readFileSync(codex, 'utf8');
-  const table = '[mcp_servers.devmate]\r\ncommand = ' + JSON.stringify(node) + '\r\nargs = [' + JSON.stringify(launcher) + ']\r\nstartup_timeout_sec = 60\r\ntool_timeout_sec = 330\r\nenv_vars = [';
+  const table = '[mcp_servers.devmate]\r\ncommand = ' + JSON.stringify(node) + '\r\nargs = [' + args('codex').map(value => JSON.stringify(value)).join(', ') + ']\r\nstartup_timeout_sec = 60\r\ntool_timeout_sec = 330\r\nenv_vars = [';
   assert.ok(toml.startsWith('# my settings\r\nmodel = "gpt"\r\n\r\n' + table), toml);
   assert.match(toml, /env_vars = \[(?=[^\]]*"CODEX_HOME")(?=[^\]]*"HTTPS_PROXY")(?=[^\]]*"https_proxy")(?=[^\]]*"SSH_AUTH_SOCK")(?=[^\]]*"NODE_EXTRA_CA_CERTS")[^\]]*\]\r\n\r\n# the other one, mine\r\n\[mcp_servers\.other\]\r\ncommand = "other" # mine\r\nargs = \["a\\n\\n\\nb"\]\r\n$/);
   assert.equal((toml.match(/\[mcp_servers\.devmate/g) || []).length, 1, toml); assert.doesNotMatch(toml, /old\.mjs/); assert.doesNotMatch(toml.replace(/\r\n/g, ''), /\n/, 'no line ending of another kind');
   // Claude Desktop: its mcpServers.
-  assert.deepEqual(JSON.parse(fs.readFileSync(desktop, 'utf8')).mcpServers.devmate, { command: node, args: [launcher] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(desktop, 'utf8')).mcpServers.devmate, { command: node, args: args('claude-desktop') });
   assert.deepEqual(registration.status().clients.map(item => [item.client, item.registered, item.stale, item.elsewhere]), CLIENTS.map(client => [client, true, undefined, undefined]));
   // Taken out again: DevMate's entries go, the owner's stay.
   for (const client of CLIENTS) assert.equal(registration.remove(client).removed, true);
@@ -67,11 +71,11 @@ test('a settings file DevMate cannot read is left as it is, and a registration o
   assert.match(registration.status().clients[0].problem, /is not JSON DevMate can read/);
   fs.writeFileSync(claude, JSON.stringify({ mcpServers: { devmate: { command: process.execPath, args: [path.join(home, 'another-instance', 'clients', 'devmate-mcp.mjs')] } } }));
   assert.deepEqual(registration.status().clients[0], { client: 'claude-code', file: claude, registered: false, elsewhere: true });
-  registration.add('claude-code');
+  const { credential } = registration.add('claude-code');
   const settings = JSON.parse(fs.readFileSync(claude, 'utf8'));
   settings.mcpServers.devmate.command = path.join(home, 'node-that-was-removed.exe');
   fs.writeFileSync(claude, JSON.stringify(settings));
-  assert.deepEqual(registration.status().clients[0], { client: 'claude-code', file: claude, registered: true, stale: true });
+  assert.deepEqual(registration.status().clients[0], { client: 'claude-code', file: claude, registered: true, credential, stale: true });
 });
 
 test('a config.toml DevMate cannot edit safely is left as it is, and said for what it is: devmate defined another way, mcp_servers given a value of its own, a multi-line string', t => {
@@ -124,8 +128,9 @@ test('in config.toml, devmate\'s table is found however its header is quoted and
     ['spaces, a basic-quoted name, a comment and values DevMate does not write', '[ mcp_servers . "devmate" ] # mine\ncommand = \'C:\\x\\y\'\nhttp_headers = { a = "b" }\nstartup_timeout_sec = 20.5\n# the next one\n[next]\n', table + '# the next one\n[next]\n']]) {
     fs.writeFileSync(codex, before);
     registration.add('codex');
-    const written = fs.readFileSync(codex, 'utf8');
-    assert.equal(written, after, why); assert.equal(declared(written), 1, why);
+    // (Taken out, a client's credential is revoked with it: added again, it is given a new one.)
+    const written = fs.readFileSync(codex, 'utf8'), credential = text => text.replace(/"--client", "[a-z0-9]{12}"/g, '"--client", "…"');
+    assert.equal(credential(written), credential(after), why); assert.equal(declared(written), 1, why);
     assert.equal(registration.status().clients[1].registered, true, why);
     registration.remove('codex');
     if (after !== table && after.endsWith(table)) assert.equal(fs.readFileSync(codex, 'utf8'), before, why + ': taken out again, the file as it was');
@@ -198,14 +203,15 @@ test('what a client starts runs DevMate\'s stdio bridge for this instance with t
   const registration = createClientRegistration({ instanceRoot: instance, cli: first, platform: 'win32', env, home });
   // A start of the runtime writes nothing where no client was added.
   assert.equal(registration.refresh().refreshed, false); assert.equal(fs.existsSync(path.join(instance, 'clients')), false);
-  registration.add('codex');
-  const run = () => { const result = spawnSync(process.execPath, [registration.launcher], { encoding: 'utf8', timeout: 30000 }); assert.equal(result.status, 0, result.stderr); return JSON.parse(fs.readFileSync(said, 'utf8')); };
-  assert.deepEqual(run(), { argv: ['mcp', '--instance', instance], cli: first });
+  const { credential } = registration.add('codex');
+  // Started as the client starts it: with what its settings say after the launcher.
+  const run = () => { const result = spawnSync(process.execPath, [registration.launcher, '--client', credential], { encoding: 'utf8', timeout: 30000 }); assert.equal(result.status, 0, result.stderr); return JSON.parse(fs.readFileSync(said, 'utf8')); };
+  assert.deepEqual(run(), { argv: ['mcp', '--instance', instance, '--client', credential], cli: first });
   // An update: the runtime now runs another copy of DevMate, and its start says so to the bridge. The client's
   // settings are not touched for it.
   const before = fs.readFileSync(clientFile('codex', { home, env }), 'utf8');
   assert.equal(createClientRegistration({ instanceRoot: instance, cli: second, platform: 'win32', env, home }).refresh().refreshed, true);
-  assert.deepEqual(run(), { argv: ['mcp', '--instance', instance], cli: second });
+  assert.deepEqual(run(), { argv: ['mcp', '--instance', instance, '--client', credential], cli: second });
   assert.equal(fs.readFileSync(clientFile('codex', { home, env }), 'utf8'), before);
   // A copy of DevMate that is not there is not written down.
   assert.equal(createClientRegistration({ instanceRoot: instance, cli: path.join(root, 'gone', 'cli.mjs'), platform: 'win32', env, home }).refresh().refreshed, false);

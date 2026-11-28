@@ -556,6 +556,7 @@
     "chrome.result",
     "chrome.state",
     "chrome.status",
+    "client.used",
     "connection.restart",
     "connection.start",
     "connection.status",

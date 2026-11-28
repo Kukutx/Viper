@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { createHmac } from 'node:crypto';
+import { startRuntime } from '../runtime/main.mjs';
+import { main } from '../runtime/cli.mjs';
+import { createRuntimeClient } from '../runtime/client.mjs';
+import { credentialSecret, issueCredential, listCredentials, revokeCredential } from '../runtime/platform/client-credentials.mjs';
+import { createClientRegistration } from '../runtime/platform/client-registration.mjs';
+
+// On this computer's port every caller proves who it is: the owner key (the command line, the hosts) or the credential of
+// a client (devmate client add), with a name of its own and revocable on its own. Reaching the port says nothing: other
+// accounts of the same computer reach it too.
+const local = () => ({ async start() {}, async stop() {}, status() { return { kind: 'local', status: 'ready' }; } });
+async function runtimeFor(t) {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-credentials-'))), instanceRoot = path.join(temp, 'instance');
+  let runtime;
+  t.after(async () => { await runtime?.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: local });
+  return { runtime, temp, instanceRoot, token: fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8').trim() };
+}
+const MCP = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' };
+const call = (port, authorization, method = 'tools/list', params = {}) => new Promise(resolve => {
+  const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/mcp', headers: { ...MCP, ...(authorization ? { authorization } : {}) } }, res => {
+    let text = ''; res.setEncoding('utf8'); res.on('data', chunk => { text += chunk; }); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+  });
+  req.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+});
+
+test('on this computer\'s port a caller without a credential is refused, the owner key and a client\'s own credential are taken, and what a client does is counted under its name', async t => {
+  const { runtime, instanceRoot, token } = await runtimeFor(t);
+  const none = await call(runtime.port);
+  assert.deepEqual([none.status, JSON.parse(none.text).error.code, none.headers['www-authenticate']], [401, 'unauthorized', undefined]);
+  assert.match(JSON.parse(none.text).error.message, /devmate client add/);
+  assert.equal((await call(runtime.port, 'Bearer made-up')).status, 401, 'nothing else is taken, an OAuth access token neither');
+  assert.equal((await call(runtime.port, 'Bearer ' + token)).status, 200, 'the owner key');
+  const { secret } = issueCredential(instanceRoot, 'claude-code');
+  const listed = await call(runtime.port, 'Bearer ' + secret);
+  assert.equal(listed.status, 200);
+  assert.match(listed.text, /"tools"/);
+  await call(runtime.port, 'Bearer ' + secret, 'tools/call', { name: 'project_list', arguments: {} });
+  assert.ok([...runtime.service.clients.values()].some(entry => entry.name === 'claude-code' && entry.via === 'local'), JSON.stringify([...runtime.service.clients.values()]));
+  assert.ok(runtime.service.credentialUse.has(listCredentials(instanceRoot)[0].id), 'when it was last used is known while the runtime runs');
+});
+
+test('a revoked credential is refused at once, and what it has open ends', async t => {
+  const { runtime, instanceRoot } = await runtimeFor(t);
+  const { secret } = issueCredential(instanceRoot, 'codex');
+  // A request held open: headers sent, the body not finished.
+  const ended = new Promise(resolve => {
+    const socket = net.connect(runtime.port, '127.0.0.1', () => socket.write('POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:' + runtime.port + '\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nAuthorization: Bearer ' + secret + '\r\nContent-Length: 1000\r\n\r\n{'));
+    socket.on('close', () => resolve(Date.now()));
+    socket.on('error', () => {});
+  });
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const revokedAt = Date.now();
+  assert.deepEqual(revokeCredential(instanceRoot, 'codex').map(item => item.name), ['codex']);
+  assert.equal((await call(runtime.port, 'Bearer ' + secret)).status, 401);
+  assert.ok((await ended) - revokedAt < 9000, 'its open request was ended');
+  assert.equal(credentialSecret(instanceRoot, listCredentials(instanceRoot)[0]?.id), null);
+});
+
+test('/health answers a proof only the holder of this start\'s owner key can make, and a client gives its credential to nothing else', async t => {
+  const { runtime, instanceRoot, token } = await runtimeFor(t);
+  const health = await (await fetch('http://127.0.0.1:' + runtime.port + '/health?proof=abcdefghijklmnop')).json();
+  assert.equal(health.proof, createHmac('sha256', token).update('devmate-proof:abcdefghijklmnop').digest('hex'));
+  const real = await createRuntimeClient({ instanceRoot }).mcp({ credential: 'dmk_x' });
+  assert.deepEqual([real.url, real.headers], ['http://127.0.0.1:' + runtime.port + '/mcp', { Authorization: 'Bearer dmk_x' }]);
+  // Something else on a port, answering as DevMate does without its key: it is given nothing.
+  const asked = [];
+  const impostor = http.createServer((req, res) => { asked.push(req.url + ' ' + (req.headers.authorization || '')); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ...health, proof: 'f'.repeat(64) })); });
+  await new Promise(resolve => impostor.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => impostor.close(resolve)));
+  await assert.rejects(createRuntimeClient({ instanceRoot, baseUrl: 'http://127.0.0.1:' + impostor.address().port }).mcp({ credential: 'dmk_secret' }), { code: 'RUNTIME_NOT_PROVEN' });
+  assert.equal(asked.some(line => line.includes('dmk_secret')), false);
+});
+
+test('a client is added with a credential of its own: its settings name the credential, never its secret; it is revoked with the client', t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-client-add-'))), home = path.join(temp, 'home'), instanceRoot = path.join(temp, 'instance');
+  fs.mkdirSync(home);
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const registration = createClientRegistration({ instanceRoot, cli: process.argv[1], home, env: {} });
+  const added = registration.add('claude-code');
+  const settings = fs.readFileSync(path.join(home, '.claude.json'), 'utf8'), entry = JSON.parse(settings).mcpServers.devmate;
+  assert.deepEqual(entry.args, [registration.launcher, '--client', added.credential]);
+  const secret = credentialSecret(instanceRoot, added.credential);
+  assert.match(secret, /^dmk_[A-Za-z0-9_-]{43}$/);
+  assert.equal(settings.includes(secret), false, 'the secret is not in the client\'s settings');
+  assert.equal(registration.add('claude-code').credential, added.credential, 'added again, it keeps its credential');
+  assert.match(fs.readFileSync(registration.launcher, 'utf8'), /process\.argv\.slice\(2\)/, 'the launcher passes --client on');
+  // A client DevMate does not know: the command to put into it, and with --http the address and the header.
+  const other = registration.issue('cursor');
+  assert.deepEqual([other.command, other.args], [process.execPath, [registration.launcher, '--client', other.credential]]);
+  assert.match(registration.issue('zed', { http: true }).headers.Authorization, /^Bearer dmk_/);
+  assert.deepEqual(listCredentials(instanceRoot).map(item => item.name).sort(), ['claude-code', 'cursor', 'zed']);
+  registration.remove('claude-code');
+  assert.equal(credentialSecret(instanceRoot, added.credential), null, 'removed, its credential is gone');
+});
+
+test('what DevMate wrote for a client before clients had credentials of their own is given one at the next start of the runtime', t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-client-renew-'))), home = path.join(temp, 'home'), instanceRoot = path.join(temp, 'instance');
+  fs.mkdirSync(home);
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const registration = createClientRegistration({ instanceRoot, cli: process.argv[1], home, env: {} });
+  registration.add('claude-code');
+  // As an earlier DevMate wrote it: the launcher, and nothing after it.
+  const file = path.join(home, '.claude.json'), settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+  settings.mcpServers.devmate.args = [registration.launcher];
+  fs.writeFileSync(file, JSON.stringify(settings));
+  revokeCredential(instanceRoot, 'claude-code');
+  assert.equal(registration.status().clients.find(item => item.client === 'claude-code').stale, true);
+  assert.deepEqual(registration.refresh(), { refreshed: true, renewed: ['claude-code'] });
+  const now = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers.devmate.args;
+  assert.deepEqual([now.length, now[1], typeof credentialSecret(instanceRoot, now[2])], [3, '--client', 'string']);
+  assert.equal(registration.status().clients.find(item => item.client === 'claude-code').stale, undefined);
+  // One whose credential was revoked since stays revoked: a start of the runtime does not give it a new one.
+  revokeCredential(instanceRoot, 'claude-code');
+  assert.deepEqual(registration.refresh(), { refreshed: true });
+  assert.equal(registration.status().clients.find(item => item.client === 'claude-code').stale, true);
+  assert.deepEqual(listCredentials(instanceRoot), []);
+});
+
+test('devmate client list names each credential and where it is registered; devmate client revoke takes one by name or id', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-client-list-'))), home = path.join(temp, 'home'), instanceRoot = path.join(temp, 'instance');
+  fs.mkdirSync(home);
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), CODEX_HOME: path.join(home, 'codex'), APPDATA: path.join(home, 'roaming'), LOCALAPPDATA: path.join(home, 'local') };
+  delete env.DEVMATE_CLIENT_COMMAND;
+  const run = async args => { const said = { out: '', err: '' }; const code = await main(['client', ...args, '--instance', instanceRoot], { stdout: { write: text => { said.out += text; } }, stderr: { write: text => { said.err += text; } }, env }); return { code, ...said }; };
+  assert.equal((await run(['add', 'codex'])).code, 0);
+  const cursor = await run(['add', 'cursor']);
+  assert.equal(cursor.code, 0, cursor.err); assert.doesNotMatch(cursor.out, /dmk_/, 'nothing secret is printed without --http');
+  const listed = JSON.parse((await run(['list'])).out).clients;
+  assert.deepEqual(listed.map(item => [item.name, item.registeredIn]), [['codex', 'codex'], ['cursor', undefined]]);
+  assert.ok(listed.every(item => /^[a-z0-9]{12}$/.test(item.id) && item.issuedAt && !('hash' in item) && !('secret' in item)));
+  const revoked = await run(['revoke', listed[1].id]);
+  assert.deepEqual(JSON.parse(revoked.out).revoked, [{ id: listed[1].id, name: 'cursor' }]);
+  assert.deepEqual(JSON.parse((await run(['revoke', 'nobody'])).out).revoked, []);
+  assert.deepEqual(JSON.parse((await run(['list'])).out).clients.map(item => item.name), ['codex']);
+});
+
+test('devmate mcp is started with a client\'s credential: without one, or with one that was revoked, it says how to add the client', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mcp-cli-'))), instanceRoot = path.join(temp, 'instance');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const said = [];
+  const io = { stdout: { write: text => said.push(text) }, stderr: { write: text => said.push(text) } };
+  assert.notEqual(await main(['mcp', '--instance', instanceRoot], io), 0);
+  assert.match(said.join(''), /devmate client add/);
+  const { id } = issueCredential(instanceRoot, 'codex');
+  revokeCredential(instanceRoot, id);
+  said.length = 0;
+  assert.notEqual(await main(['mcp', '--instance', instanceRoot, '--client', id], io), 0);
+  assert.match(said.join(''), /was revoked or is not one of this DevMate/);
+});

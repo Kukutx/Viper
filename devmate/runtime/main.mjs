@@ -4,7 +4,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { createMcpServer } from './mcp.mjs';
 import { toNodeHandler } from '@modelcontextprotocol/node';
@@ -29,6 +29,7 @@ import { createMesh } from './mesh/bridge.mjs';
 import { authorizationsOf, DEFAULT_MESH_PORT } from './mesh/http.mjs';
 import { ownerRouteRefusal } from './mesh/core.mjs';
 import { ensureInstanceDirectory, inspectInstance, protectInstance } from './platform/instance-acl.mjs';
+import { createCredentialCheck } from './platform/client-credentials.mjs';
 
 const FORWARDED_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip'];
 const WORKBENCH_PATHS = ['/', '/workbench', '/workbench/'];
@@ -45,6 +46,8 @@ const STATUS = { unauthorized: 401, mesh_credential_on_owner_route: 401, ambiguo
   runtime_stopping: 503, runtime_unavailable: 503 };
 // What the runtime's own client of OpenAI's tunnel says with every call it hands to the ingress port.
 const TUNNEL_HEADER = 'x-devmate-tunnel';
+// An origin let in still proves who it is, as every caller does: on this computer's port with a credential of its own.
+const originRefused = origin => 'The origin ' + origin + ' is not allowed. A browser-based client you run yourself is allowed by adding its origin to "allowedOrigins" in the DevMate configuration; it still proves who it is, as every caller does (on this computer\'s port with a credential of its own: devmate client add <name> --http).';
 // Request headers an MCP client may send from a browser. Mcp-Param-* carries tool arguments by name.
 const MCP_REQUEST_HEADER = /^(authorization|content-type|accept|last-event-id|mcp-[a-z0-9-]+)$/i;
 
@@ -158,6 +161,15 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   // A word left from a stop before (one this runtime's predecessor never read) is no word for this runtime's stop.
   try { fs.rmSync(path.join(instanceRoot, 'restarting'), { force: true }); } catch { /* the next stop reads only a fresh one */ }
   const token = randomBytes(32).toString('hex');
+  // The credentials of the MCP clients on this computer (devmate client add): read from the instance directory, again
+  // where the list changed. What each did is counted under its name; when it was last used is known while this runs.
+  // The streams a credential has open end soon after it is revoked.
+  const credentials = createCredentialCheck(instanceRoot), credentialUse = new Map(), credentialStreams = new Map();
+  const credentialWatch = setInterval(() => {
+    const known = credentials.known();
+    for (const [id, open] of credentialStreams) if (!known.has(id)) { for (const res of open) res.destroy(); credentialStreams.delete(id); }
+  }, 5000);
+  credentialWatch.unref();
   let config;
   try {
     config = readConfig(instanceRoot);
@@ -237,22 +249,36 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
         'Access-Control-Allow-Headers': [...new Set(['Authorization', 'Content-Type', 'Accept', 'Last-Event-ID', 'MCP-Protocol-Version', 'Mcp-Method', 'Mcp-Name', ...requested])].join(', ') });
       return res.end();
     }
-    // The control port is reachable only from this computer, so a caller that
-    // presents no credentials is its owner in either auth mode. A caller that
-    // does present a token is exactly who that token says, or nobody. What the runtime's own tunnel client hands over
-    // is the owner's in the same way: OpenAI lets a tunnel be used by the account it belongs to and by nobody else, and
-    // no sign-in page can be reached through it.
-    const { principal, reason } = (local || tunnel?.proven) && !req.headers.authorization ? { principal: { id: 'owner' }, reason: null } : service.auth.check(req);
+    // Every caller proves who it is. Reaching this computer's port says nothing: other accounts of the same computer
+    // reach it as well (a coding agent's sandbox users, a container, a program behind a local proxy). Here a caller is
+    // the owner by the owner key, or a client by its own credential (devmate client add); nothing else, OAuth's tokens
+    // neither (they are for the public address). What the runtime's own tunnel client hands over is the owner's: it
+    // proves itself by the secret of this start, and OpenAI lets a tunnel be used by the account it belongs to alone.
+    let principal = null, reason = null, credential = null;
+    if (local) {
+      const presented = /^Bearer (\S+)$/.exec(req.headers.authorization || '')?.[1] || null;
+      if (presented && equalSecret(presented, token)) principal = { id: 'owner' };
+      else if ((credential = credentials.verify(presented))) principal = { id: 'owner' };
+      else reason = presented ? 'This credential is not one of this DevMate (it was revoked, or it is another\'s). Add the client again at this computer: devmate client add <client>.'
+        : 'A client on this computer proves who it is too: add it at this computer with devmate client add <client>, which gives it a credential of its own.';
+    } else ({ principal, reason } = tunnel?.proven && !req.headers.authorization ? { principal: { id: 'owner' }, reason: null } : service.auth.check(req));
     for (const [name, value] of Object.entries(cors)) res.setHeader(name, value);
     if (!principal) {
-      // The challenge tells a client where to sign in, and whether the token it sent was the problem.
-      const challenge = service.auth.challenge(reason);
+      // The challenge tells a client where to sign in, and whether the token it sent was the problem. (Not on this
+      // computer's port: a client here is not sent to sign in at the public address.)
+      const challenge = local ? null : service.auth.challenge(reason);
       if (challenge) res.setHeader('WWW-Authenticate', challenge);
       return refuse(res, 'unauthorized', reason || 'MCP authorization required.');
     }
+    if (credential) {
+      credentialUse.set(credential.id, new Date().toISOString());
+      const open = credentialStreams.get(credential.id) || credentialStreams.set(credential.id, new Set()).get(credential.id);
+      open.add(res); res.once('close', () => open.delete(res));
+    }
     // The official Node adapter passes this verified identity to its per-request factory.
-    // via: the way this request came, which connection_status tells the caller back.
-    req.auth = { clientId: principal.id, scopes: ['devmate'], extra: { devmatePrincipal: principal, via: local ? 'local' : tunnel ? 'openai-tunnel' : 'address', ...(tunnel ? { tunnel: true } : {}) } };
+    // via: the way this request came, which connection_status tells the caller back. credential: the client's name.
+    req.auth = { clientId: principal.id, scopes: ['devmate'], extra: { devmatePrincipal: principal, via: local ? 'local' : tunnel ? 'openai-tunnel' : 'address', ...(tunnel ? { tunnel: true } : {}),
+      ...(credential ? { credential: credential.name } : {}) } };
     // The tunnel carries event streams; only the quick tunnel's own address does not.
     return await (plainMcp && !local && !tunnel ? plainMcp : mcp)(req, res);
   }
@@ -279,7 +305,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     const requestOrigin = tunnelLocal ? 'http://' + req.headers.host : publicOrigin;
     const url = new URL(req.url, requestOrigin);
     if (service?.auth && await service.auth.handle(req, res, url)) return;
-    if (req.headers.origin && !new Set([requestOrigin, ...(config.allowedOrigins || [])]).has(req.headers.origin)) return refuse(res, 'invalid_origin', 'The origin ' + req.headers.origin + ' is not allowed. A browser-based client you run yourself is allowed by adding its origin to "allowedOrigins" in the DevMate configuration; on the local port such an origin acts as the owner.');
+    if (req.headers.origin && !new Set([requestOrigin, ...(config.allowedOrigins || [])]).has(req.headers.origin)) return refuse(res, 'invalid_origin', originRefused(req.headers.origin));
     // The key in a public address belongs to that address; the tunnel comes by the plain path.
     if (equalSecret(url.pathname, tunnelLocal ? '/mcp' : mcpPath)) return serveMcp(req, res, false, tunnelLocal ? { proven } : null);
     return refuse(res, 'not_found', 'Only MCP and OAuth routes are exposed through the public ingress.');
@@ -296,12 +322,19 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     const requestOrigin = 'http://' + requestHost;
     const url = new URL(req.url, requestOrigin);
     if (url.pathname === '/health' && req.method === 'GET') {
+      // A client that is about to give its credential asks first whether this is its DevMate: the answer is a code only
+      // the holder of the owner key of this start can make (a program that took the port while DevMate was away cannot).
+      const nonce = url.searchParams.get('proof');
+      if (nonce !== null) {
+        if (!/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) return refuse(res, 'invalid_input', 'proof is 16 to 128 letters, digits, dashes or underscores.');
+        return send(res, 200, { ...health, proof: createHmac('sha256', token).update('devmate-proof:' + nonce).digest('hex') });
+      }
       // (The probe of a Mesh target's gate asks for this, with its mark: it reached the control port.)
       if (url.searchParams.has('mesh-probe')) service?.mesh?.probed(url.searchParams.get('mesh-probe'));
       return send(res, 200, filesGone() ? { ...health, filesGone: true } : health);
     }
     const allowedOrigins = new Set([requestOrigin, ...(config.allowedOrigins || [])]);
-    if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) return refuse(res, 'invalid_origin', 'The origin ' + req.headers.origin + ' is not allowed. A browser-based client you run yourself is allowed by adding its origin to "allowedOrigins" in the DevMate configuration; on the local port such an origin acts as the owner.');
+    if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) return refuse(res, 'invalid_origin', originRefused(req.headers.origin));
     if (url.pathname === '/mcp') return serveMcp(req, res, true);
     if (req.headers.origin && req.headers.origin !== requestOrigin) return refuse(res, 'invalid_origin', 'Use the local workbench origin.');
     if (!service || health.status === 'starting') return refuse(res, 'runtime_unavailable', 'Runtime is starting.');
@@ -399,7 +432,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     stopping = true; health.status = 'stopping';
     // The short delay lets the response to a runtime.stop request leave first.
     stopPromise = new Promise(resolve => setTimeout(resolve, 20)).then(async () => {
-      clearTimeout(verifyTimer); clearInterval(upkeepTimer);
+      clearTimeout(verifyTimer); clearInterval(upkeepTimer); clearInterval(credentialWatch);
       streams?.close();
       // A runtime that stops in order to start again (a restart, an update; whoever asks for it says so beside the
       // instance, see ../launcher.mjs) leaves a quick tunnel running for the next one. One that failed does not: until
@@ -442,6 +475,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       onStop: input => { void stop(input); } });
     service.filesGone = filesGone;
     service.instanceProtection = protection;
+    service.credentialUse = credentialUse;
     await service.ready;
     streams = createEventStreams({ store: service.store });
     const requestedPort = port;
@@ -502,7 +536,8 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     const serverFor = ({ authInfo }) => {
       const principal = authInfo?.extra?.devmatePrincipal;
       if (!principal) throw new DomainError('unauthorized', 'A verified MCP identity is required.');
-      const client = asked.getStore()?.client;
+      // A client with a credential of its own is known by its name; one without, by the name it gives itself.
+      const client = authInfo?.extra?.credential || asked.getStore()?.client;
       return createMcpServer(service, { ...principal, ...(authInfo.extra.via ? { via: authInfo.extra.via } : {}), ...(client ? { client } : {}) }, asked.getStore());
     };
     // The SDK default also serves MCP clients that still speak a 2025 protocol

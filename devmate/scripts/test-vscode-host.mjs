@@ -15,6 +15,8 @@ import { spawn } from 'node:child_process';
 import { runtimeStatus, stopRuntime } from '../runtime/launcher.mjs';
 import { createRuntimeClient } from '../runtime/client.mjs';
 import processTree from '../runtime/platform/process-tree.js';
+import hostClient from '../runtime/host-client.cjs';
+const { createHostClient } = hostClient;
 
 const repo = path.resolve(import.meta.dirname, '..');
 const extension = path.resolve(process.argv[2] || repo);
@@ -107,11 +109,14 @@ try {
   const windows = await until(async () => { const { items } = await client.call('window.list', {}); return items.every(item => item.selectedProjectId) ? items : null; }, 'every window bound its shared folder', 60000);
   // Editor state of a shared window reaches the runtime.
   assert.ok((await client.call('editor.context', { projectId: windows[0].selectedProjectId })).attachedWindows >= 1);
-  // The local MCP endpoint the editors advertise really answers.
+  // The local MCP endpoint the editors advertise really answers, with the editor's credential (as the extension gives it
+  // to the editor as it starts the server), and refuses a caller without one.
   const protocol = '2026-07-28';
-  const tools = await fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list' },
+  const list = authorization => fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list', ...(authorization ? { authorization } : {}) },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': protocol, 'io.modelcontextprotocol/clientInfo': { name: 'host-test', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} } } }) });
-  assert.ok((await tools.json()).result.tools.length > 20);
+  assert.equal((await list()).status, 401);
+  const { headers } = await createHostClient({ instanceRoot }).mcpServer('vscode');
+  assert.ok((await (await list(headers.Authorization)).json()).result.tools.length > 20);
   // Closing every editor leaves the shared runtime running.
   fs.writeFileSync(done, 'done');
   assert.deepEqual(await Promise.all(editors.map(editor => Promise.race([editor.exited, wait(60000).then(() => 'still running')]))), [0, 0]);

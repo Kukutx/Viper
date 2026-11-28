@@ -100,7 +100,7 @@ test('the Mesh port answers only a live connector credential, and every way to D
   const { tool } = await connect(muse.token);
   assert.deepEqual((await tool('mesh_targets')).items.map(item => item.id), ['codex@pc']);
   // DevMate's own MCP: on the control port and through the ingress, a Mesh credential is refused before anything else,
-  // whether it is valid, revoked or made up. Without one, nothing changed: the owner's MCP answers as before.
+  // whether it is valid, revoked or made up. The owner's MCP answers its own key (or a client's credential).
   const other = await call('mesh.connector.add', { name: 'Revoked' });
   await call('mesh.connector.revoke', { connectorId: other.id });
   for (const credential of [muse.token, other.token, forged]) {
@@ -109,7 +109,8 @@ test('the Mesh port answers only a live connector credential, and every way to D
       assert.deepEqual([refused.status, refused.json?.error?.code], [401, 'mesh_credential_on_owner_route'], port + ': ' + refused.text);
     }
   }
-  const owner = await raw(runtime.port, '/mcp', { headers: { 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list' }, body: listTools });
+  assert.equal((await raw(runtime.port, '/mcp', { headers: { 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list' }, body: listTools })).status, 401, 'nobody is the owner for reaching the port');
+  const owner = await raw(runtime.port, '/mcp', { headers: { 'mcp-protocol-version': protocol, 'mcp-method': 'tools/list', authorization: 'Bearer ' + fs.readFileSync(path.join(instanceRoot, 'owner-token'), 'utf8').trim() }, body: listTools });
   assert.equal(owner.status, 200);
   assert.ok(JSON.parse(owner.text.match(/\{.*\}/s)[0]).result.tools.some(item => item.name === 'shell_run'));
   // Revoked: the very next request is refused.

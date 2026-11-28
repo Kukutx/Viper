@@ -11,6 +11,7 @@ import { verifyPublicMcp } from '../runtime/connection-verify.mjs';
 import { createConnection, normalizeConnectionConfig } from '../runtime/connection.mjs';
 import { normalizeConfig } from '../runtime/config.mjs';
 import { forgetQuickTunnelKey, quickTunnelKey } from '../runtime/cloudflare-connection.mjs';
+import { issueCredential } from '../runtime/platform/client-credentials.mjs';
 
 const fakeConnection = kind => () => ({ async start() {}, async stop() {}, status() { return { kind, phase: 'fixture', remoteMcpVerified: false }; } });
 function request(port, pathname, { method = 'GET', headers = {}, body } = {}) {
@@ -436,7 +437,10 @@ test('the ingress answers a quick tunnel only under the address the tunnel holds
   const places = ['APPDATA', 'LOCALAPPDATA', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', ...(process.platform === 'darwin' ? ['HOME'] : [])], before = Object.fromEntries(places.map(name => [name, process.env[name]]));
   const home = process.platform === 'darwin' ? fs.mkdtempSync('/tmp/devmate-home-') : temp;
   for (const name of places) process.env[name] = name === 'HOME' ? home : temp;
-  fs.writeFileSync(path.join(temp, '.claude.json'), JSON.stringify({ mcpServers: { devmate: { command: path.join(temp, 'gone', 'node.exe'), args: [path.join(instanceRoot, 'clients', 'devmate-mcp.mjs')] } } }));
+  // (Written as DevMate writes it now, with a credential: one written before clients had credentials of their own is
+  // written again by the start of the runtime.)
+  const { id: credential } = issueCredential(instanceRoot, 'claude-code');
+  fs.writeFileSync(path.join(temp, '.claude.json'), JSON.stringify({ mcpServers: { devmate: { command: path.join(temp, 'gone', 'node.exe'), args: [path.join(instanceRoot, 'clients', 'devmate-mcp.mjs'), '--client', credential] } } }));
   let address = null, keyPath = null;
   const since = '2026-10-31T00:00:00.000Z';
   const runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: ({ localMcpUrl }) => { keyPath = new URL(localMcpUrl).pathname; return { async start() {}, async stop() {}, publicUrl: () => address,
@@ -588,7 +592,9 @@ test('through a quick tunnel every answer is one JSON body, also for a call that
     return new Response(answer.text || null, { status: answer.status, headers: answer.headers['content-type'] ? { 'content-type': answer.headers['content-type'] } : {} });
   } }));
   assert.ok(tunnelled.includes('edit') && !tunnelled.includes('browser_tabs'), 'the tools of Claude: ' + tunnelled.join());
-  const local = await tools(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + runtime.port + '/mcp')));
+  // (On this computer's port with a credential of its own, as every client there.)
+  const { secret } = issueCredential(instanceRoot, 'claude-code');
+  const local = await tools(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + runtime.port + '/mcp'), { requestInit: { headers: { Authorization: 'Bearer ' + secret } } }));
   assert.ok(local.includes('browser_tabs') && !local.includes('edit'), 'what DevMate adds to a coding agent\'s tools: ' + local.join());
 });
 test('a new address is not asked for before the world knows it, and a stale local answer is not called a broken route', async () => {

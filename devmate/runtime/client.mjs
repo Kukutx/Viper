@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const DEFAULT_RUNTIME_PORT = 8788;
 // Set in the environment of every command and agent the runtime starts for a caller. The devmate command line
@@ -204,9 +205,31 @@ export function createRuntimeClient({
     }
   }
 
+  // Whether what answers on the recorded port is this DevMate: it proves that it holds the owner key of this start,
+  // which only its owner can read. Asked before a credential that stays valid is given to it: a program that took the
+  // port while DevMate was away would otherwise be handed it.
+  async function proven(origin) {
+    const nonce = randomBytes(24).toString('base64url');
+    const response = await reach(new URL('/health?proof=' + nonce, origin), { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000) });
+    const said = await response.json().catch(() => null);
+    let owner;
+    try { owner = ownerToken || readOwnerToken(directory); } catch (error) { if (error.code === 'ENOENT') throw stopped('its owner token is gone'); throw error; }
+    const expected = Buffer.from(createHmac('sha256', owner).update('devmate-proof:' + nonce).digest('hex')), given = Buffer.from(String(said?.proof || ''));
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw Object.assign(new Error('What answers on DevMate\'s port could not prove that it is this DevMate, so nothing was sent to it. Start DevMate again: devmate start.'), { code: 'RUNTIME_NOT_PROVEN' });
+    }
+  }
+
   return {
     instanceRoot: directory,
     origin: () => target(false).origin,
+    // The local MCP address and what a client presents there: its own credential (devmate client add), given only to
+    // the DevMate that proves it is this one.
+    async mcp({ credential }) {
+      const { origin } = target(false);
+      await proven(origin);
+      return { url: origin + '/mcp', headers: { Authorization: 'Bearer ' + credential } };
+    },
     health: options => request('/health', { timeoutMs: 2000, ...options, authenticated: false }),
     snapshot: options => request('/api/snapshot', { timeoutMs: 30000, ...options }),
     call(operation, input = {}, options = {}) {

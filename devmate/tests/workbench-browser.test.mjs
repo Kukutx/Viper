@@ -513,9 +513,13 @@ test('the local page signs in per tab: the code leaves the address bar and the s
   const carried=()=>server.seen.filter(item=>item.url==='/api/call'||item.url==='/events');
   assert.ok(carried().length>1&&carried().every(item=>/^Bearer tab-/.test(item.authorization)&&item.cookie===undefined),JSON.stringify(carried().slice(0,3)));
   assert.equal(await page.evaluate(()=>document.cookie),'');
-  // A reload keeps the tab signed in: the session lives in the tab, not in the link.
-  await page.reload();await selectScope(page);
-  await until(()=>server.streams.size===1,'the event stream after reloading');
+  // The session lives in the tab's memory only: no file of the browser holds it (the browser writes sessionStorage into
+  // its profile, which other accounts of the computer may read). A reload therefore signs the tab out, and the page says
+  // how to get in again.
+  assert.deepEqual(await page.evaluate(()=>[sessionStorage.length,localStorage.length]),[0,0]);
+  await page.reload();
+  await page.getByRole('alert').filter({hasText:'This tab is not signed in to DevMate'}).waitFor();
+  assert.equal(await page.locator('#connection').textContent(),'Signed out');
   // Another tab of the same browser, opened without a link, is given nothing and told how to get in.
   const other=await page.context().newPage();await other.goto(server.url+'/');
   const told=other.getByRole('alert').filter({hasText:'This tab is not signed in to DevMate'});
@@ -528,7 +532,7 @@ test('the local page signs in per tab: the code leaves the address bar and the s
   await second.goto(server.url+used);await second.getByRole('alert').filter({hasText:'This tab is not signed in to DevMate'}).waitFor();
   assert.deepEqual(errors,[]);
 });
-test('finding 4: after a restart the page says so and offers Reload instead of failing silently',{skip,timeout:60000},async t=>{
+test('finding 4: after a restart the page says so and how to open it again instead of failing silently',{skip,timeout:60000},async t=>{
   const f=fixture(),server=await serverFixture(f);t.after(server.close);
   const {page,errors}=await open(t,server);
   await selectScope(page);
@@ -548,11 +552,13 @@ test('finding 4: after a restart the page says so and offers Reload instead of f
   await page.getByRole('button',{name:'Refresh',exact:true}).click();await delay(300);
   assert.equal(f.count('workbench.snapshot'),refused,'nothing is retried behind the banner');
   server.signIn();
-  await reload.click();
+  // Opened again from a place only its owner reaches (a new single-use link), the tab is signed in again. (A reload would
+  // not: the sign-in lived in the page's memory alone.)
+  await page.goto(server.url+server.link());
   await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
   assert.equal(await page.locator('#session').isVisible(),false);
   // The same when a call is the first thing to notice it, here from an open dialog.
-  await until(()=>server.streams.size===1,'the event stream after reloading');
+  await until(()=>server.streams.size===1,'the event stream after opening it again');
   await page.getByRole('button',{name:'Add project',exact:true}).first().click();
   await page.getByLabel('Name',{exact:true}).fill('Any');await page.getByLabel('Folder on this DevMate computer').fill('C:/any');
   server.signOut({dropStreams:false});

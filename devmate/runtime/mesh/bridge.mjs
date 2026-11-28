@@ -24,7 +24,7 @@ const SETTLED = new Set(['delivered', 'failed', 'cancelled', 'unknown']);
 const UNAVAILABLE = new Set(['not_found', 'read_only', 'project_missing', 'project_busy', 'project_not_registered']);
 const WITHHELD = 'The result contains what looks like private information (a credential, a key, a path, host or account name of the owner\'s computer), or a run of characters too long to be checked whole, so it was not sent. The owner can read it on their computer.';
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
-const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dmm_[A-Za-z0-9_-]{8,})/;
+const TOKEN_PREFIX = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{12,}|xox[abprs]-[A-Za-z0-9-]{6,}|dm[mk]_[A-Za-z0-9_-]{8,})/;
 // An absolute path of a computer, whatever it names and in whatever letters, marks or symbols that are not ASCII (an
 // emoji among them): a drive or its root (C:\, D:/), a share (\\host\share), an absolute path of a system other than
 // Windows (/srv/data, /data, /资料/合同, /😀notes), a path in the home folder (~/notes). Not a URL, a fraction,

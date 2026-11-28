@@ -6,6 +6,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { startRuntime } from '../runtime/main.mjs';
 import { probeInstanceLock } from '../runtime/instance-lock.mjs';
+import { issueCredential } from '../runtime/platform/client-credentials.mjs';
 
 const protocol = '2026-07-28';
 function localConnection() { return { async start() {}, async stop() {}, status() { return { kind: 'local', status: 'ready' }; } }; }
@@ -31,10 +32,12 @@ async function fixture(t, extra = {}) {
       body: JSON.stringify({ operation, input }), signal: AbortSignal.timeout(5000) });
     return { status: response.status, body: await response.json() };
   };
+  // An MCP client of this computer, with a credential of its own (devmate client add).
+  const { secret: credential } = issueCredential(instanceRoot, 'runtime-http-fixture');
   let sequence = 0;
   const rpc = async (method, params = {}, headers = {}) => {
     const response = await fetch(base + '/mcp', { method: 'POST', signal: AbortSignal.timeout(5000),
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + credential,
         'mcp-protocol-version': protocol, 'mcp-method': method, ...(params.name ? { 'mcp-name': params.name } : {}), ...headers },
       body: JSON.stringify({ jsonrpc: '2.0', id: ++sequence, method, params: { ...params, _meta: {
         'io.modelcontextprotocol/protocolVersion': protocol,
@@ -114,8 +117,10 @@ test('the control API validates its envelope and answers with the right status',
   assert.equal(invalid.status, 400); assert.match(invalid.body.error.message, /Invalid input for project\.create: root/);
   assert.equal((await raw(runtime.port, '/nothing', { headers: { authorization: 'Bearer ' + token } })).status, 404);
 });
-test('auth:none MCP 2026 discovers and calls real project/file tools without private-control token', async t => {
+test('a client of this computer discovers and calls real project/file tools over MCP 2026 with its own credential, not the owner key', async t => {
   const { rpc, call, projectRoot, runtime } = await fixture(t);
+  // Without one it is refused: reaching the port says nothing about who is calling.
+  assert.equal((await rpc('tools/list', {}, { authorization: '' })).status, 401);
   const discovery = await rpc('server/discover');
   assert.equal(discovery.status, 200, JSON.stringify(discovery.body));
   assert.ok(discovery.body.result.supportedVersions.includes(protocol));
@@ -191,10 +196,12 @@ test('the command line a connected client starts is answered as that client, and
   const ran = await rpc('tools/call', { name: 'shell_run', arguments: { command: 'echo marker=' + variable } });
   assert.match(ran.body.result.content[0].text, /marker=1/);
 });
-test('MCP refuses browser cross-origin access despite auth:none, and answers preflight for the headers clients send', async t => {
+test('MCP refuses browser cross-origin access even with a credential, and answers preflight for the headers clients send', async t => {
   const { rpc, runtime } = await fixture(t);
   const denied = await rpc('tools/list', {}, { origin: 'https://untrusted.example' });
   assert.equal(denied.status, 403, 'Cross-origin MCP request must be rejected before tool dispatch');
+  // What it says: an origin let in proves who it is all the same.
+  assert.match(denied.body.error.message, /allowedOrigins.*still proves who it is.*devmate client add/); assert.doesNotMatch(denied.body.error.message, /acts as the owner/);
   const origin = 'http://127.0.0.1:' + runtime.port;
   const preflight = await raw(runtime.port, '/mcp', { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST',
     'access-control-request-headers': 'mcp-method, mcp-name, mcp-param-path, mcp-protocol-version, x-evil' } });

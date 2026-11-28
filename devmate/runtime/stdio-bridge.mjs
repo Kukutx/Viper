@@ -5,13 +5,15 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
  * DevMate for a client that starts its MCP servers as programs and talks to
  * them over standard input and output (`devmate mcp`). This process keeps no
  * state of its own: it relays every message to the one runtime of the
- * instance, on its local port, where a caller without credentials is the owner.
+ * instance, on its local port, with the credential of the client that started
+ * it (devmate client add): there, as everywhere, a caller proves who it is.
  * Both ends are the official SDK transports, so framing, streaming answers and
  * protocol headers are theirs.
  *
- * `connect` resolves the runtime's MCP address, starting the runtime when it is
- * not running. It is asked again when the runtime cannot be reached, so the
- * bridge survives a restart of the runtime. A message is sent again only when
+ * `connect` resolves the runtime's MCP address and the headers that go with it
+ * ({ url, headers }), starting the runtime when it is not running. It is asked
+ * again when the runtime cannot be reached, so the bridge survives a restart of
+ * the runtime. A message is sent again only when
  * it certainly did not arrive: a call that may have started is never run twice.
  * What happens to one request never decides another: a refusal or a broken
  * connection is the answer to that request alone.
@@ -54,7 +56,8 @@ export async function serveStdioBridge({ connect, stdin = process.stdin, stdout 
   // the tools of the model it is.
   let clientName = '';
   const open = () => opening ||= (async () => {
-    const transport = new StreamableHTTPClientTransport(new URL(await connect()), { requestInit: { redirect: 'error', ...(clientName ? { headers: { 'user-agent': 'devmate-mcp (' + clientName + ')' } } : {}) } });
+    const { url, headers = {} } = await connect();
+    const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { redirect: 'error', headers: { ...headers, ...(clientName ? { 'user-agent': 'devmate-mcp (' + clientName + ')' } : {}) } } });
     transport.onmessage = message => {
       // A client of an earlier protocol revision names its revision once; every later request must carry it.
       if (typeof message?.result?.protocolVersion === 'string') { protocolVersion = message.result.protocolVersion; transport.setProtocolVersion?.(protocolVersion); }

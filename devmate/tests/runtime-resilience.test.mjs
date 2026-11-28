@@ -227,7 +227,7 @@ test('devmate mcp never sends a call twice that may have started, and does look 
   // 1. The runtime dies while the call is in progress: the request arrived, so it is not replayed.
   let arrived = 0;
   const dying = await standIn(t, (req, res) => { req.resume(); req.on('end', () => { arrived++; res.socket.destroy(); }); });
-  const first = await bridged(t, async () => dying.url);
+  const first = await bridged(t, async () => ({ url: dying.url }));
   const lost = await first.ask(1);
   assert.equal(arrived, 1, 'the call reached the runtime exactly once');
   assert.match(lost.error.message, /may or may not have taken effect/);
@@ -237,19 +237,23 @@ test('devmate mcp never sends a call twice that may have started, and does look 
   const deadUrl = 'http://127.0.0.1:' + closed.address().port + '/mcp';
   await new Promise(resolve => closed.close(resolve));
   let served = 0;
+  const presented = [];
   const alive = await standIn(t, (req, res) => {
+    presented.push(req.headers.authorization);
     let body = ''; req.on('data', chunk => { body += chunk; });
     req.on('end', () => { served++; res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(body).id, result: { content: [{ type: 'text', text: 'ran once' }] } })); });
   });
   const addresses = [deadUrl, alive.url];
-  const second = await bridged(t, async () => addresses.shift() || alive.url);
+  // (With the credential of the client that started it, on every request.)
+  const second = await bridged(t, async () => ({ url: addresses.shift() || alive.url, headers: { Authorization: 'Bearer dmk_of-the-client' } }));
   const answered = await second.ask(2);
   assert.equal(answered.result.content[0].text, 'ran once'); assert.equal(served, 1);
+  assert.deepEqual(presented, ['Bearer dmk_of-the-client']);
   // 3. A runtime that turns the call away while stopping has not started it either.
   let refusals = 0;
   const stopping = await standIn(t, (req, res) => { req.resume(); req.on('end', () => { refusals++; res.writeHead(503, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error":{"code":"runtime_stopping"}}'); }); });
   const routes = [stopping.url, alive.url];
-  const third = await bridged(t, async () => routes.shift() || alive.url);
+  const third = await bridged(t, async () => ({ url: routes.shift() || alive.url }));
   assert.equal((await third.ask(3)).result.content[0].text, 'ran once');
   assert.equal(refusals, 1); assert.equal(served, 2);
 });
