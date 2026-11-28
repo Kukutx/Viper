@@ -369,7 +369,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | 5 | Codex 的沙箱日志（`~/.codex/.sandbox/sandbox.*.log`，8 月 26 日起共 50 个） | 每次会话开始都做 setup refresh：给工作根目录加写 ACE，给用户目录**第一层**缺这条 ACE 的条目补读 ACE（`.gitconfig` 被补了 17 次，`.claude.json` 9 次，都是文件被替换以后）；deny ACE 只用来护住工作根目录里的 `.git`、`.codex`。日志里记着每条沙箱命令的完整命令行，而 `.codex` 对沙箱用户可读 |
 | 6 | 现有 ACL（只读） | `~\.devmate` 上有显式的 `MSI\CodexSandboxUsers:(OI)(CI)(RX)`；`.devmate\runtime`（默认实例）和 `.devmate\runtime-copies` 都继承了它。`.ssh` 没有这条，是 Codex 跳过的，`.ssh` 本身并没有受保护。临时目录 `B:\Temp\UserTemp` 对 CodexSandboxUsers 是 Modify |
 | 7 | 临时实例（auth none，连接用替身），不带任何凭据发请求，分别从所有者账户和 elevated 沙箱里发 | 两处结果一样，见 19.3 的表 |
-| 8 | 本机回环连接能不能查到对端账户：本机开一个监听，从沙箱和从所有者各连一次 | 能。`netstat -ano` 找到对端 PID，`tasklist /v` 查到账户：沙箱是 `powershell.exe MSI\CodexSandboxOffline`，所有者是 `node.exe MSI\liuzh`，约 100 ms；`Get-NetTCPConnection` 加 `Win32_Process.GetOwner` 结果相同，要 1–1.7 秒。运行时以普通权限（中完整性）运行就能查到 |
+| 8 | 本机回环连接能不能查到对端账户：本机开一个监听，从沙箱和从所有者各连一次 | 能。`netstat -ano` 找到对端 PID，`tasklist /v` 查到账户：沙箱是 `powershell.exe <计算机>\CodexSandboxOffline`，所有者是 `node.exe <计算机>\<所有者>`，约 100 ms；`Get-NetTCPConnection` 加 `Win32_Process.GetOwner` 结果相同，要 1–1.7 秒。运行时以普通权限（中完整性）运行就能查到 |
 | 9 | Codex 自己的 `permissions.filesystem.deny_read`（二进制里的字样：只有 elevated 后端支持 deny-read，unelevated 不能执行时拒绝运行） | 用 `-c permissions.filesystem.deny_read=["…"]` 试了一次，没有生效，可能要写成具名的权限档。**没验证** |
 
 ### 19.2 实例目录只给所有者（Windows）
