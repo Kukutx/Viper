@@ -51,7 +51,7 @@ function sandboxed(box, scenario, runs) {
 test('on Windows a target is enabled where its sandbox is another account, cannot read the instance, and every port refused it', async t => {
   const { target } = await gateOf(t);
   assert.equal(target.enabled, true, JSON.stringify(target.gate));
-  assert.deepEqual([target.gate.version, target.gate.credentialsReachable, target.gate.codex.version], [2, false, '0.0.0-test']);
+  assert.deepEqual([target.gate.version, target.gate.credentialsReachable, target.gate.codex.version], [3, false, '0.0.0-test']);
   assert.deepEqual(target.gate.probe.account, { sid: SANDBOX, elevated: false });
   assert.deepEqual(target.gate.probe.ports.map(item => [item.where, item.outcome]), TARGETS.map(item => [item.where, 'refused']));
   // A port the sandbox could not reach at all (the network refused the connection) keeps it out as well.

@@ -52,7 +52,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 ## 五、入口和凭据
 
 - **Mesh 有自己的监听端口**（默认 `127.0.0.1:8790`，可配置），这个端口上只有 `/mesh/mcp`。执行桥在第一期和 Hub 在同一个进程里，用进程内接口，不走网络。所有者的管理操作走 DevMate 现有的本机控制通道（`devmate mesh …`），只认本机所有者，带 `DEVMATE_CLIENT_COMMAND` 标记的命令（连接客户端或委派代理启动的）一律拒绝。
-- **对外只暴露 Mesh 端口**：第一期真实验收用一条明确配置的 HTTPS 通路，只转发到 `127.0.0.1:8790`。DevMate 现有的通路（快速隧道、SSH 中继、OpenAI 隧道）转发的都是 DevMate 的 `/mcp`，不复用。
+- **对外只暴露 Mesh 端口**：第一期真实验收用一条明确配置的 HTTPS 通路，只转发到 `127.0.0.1:8790`。（11-28 改：DevMate 已有的公网连接顺带把 `/mesh/mcp` 转到 Mesh，见第二十节。）
 - **凭据格式保留**：连接器令牌是 `dmm_` 加 43 个 base64url 字符（32 字节随机数），只显示一次，只存 SHA-256。`/mesh/mcp` 只接受 `Authorization: Bearer dmm_…`，没有“无认证即所有者”这一档，本机来的请求也一样。
 - **旧入口拒绝 Mesh 凭据**：DevMate 的 `/mcp`（本机和所有公网通路）在分派之前检查请求头，凡是 `Bearer dmm_` 开头的，不管令牌有效、已吊销还是伪造，都回 401（`mesh_credential_on_owner_route`）。`auth.mode: none` 的其余行为不变。
 - **吊销立即生效**：每个请求都重新查令牌，不缓存授权结果。
@@ -726,6 +726,36 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 
 - 已做：实例目录只给主人；客户端凭据（`devmate client add/list/revoke`、stdio 桥和 VS Code 先认运行时再给凭据）；工作台会话只在内存里；公网入口的 `route.key` 和外部 tunnel-client 的带密钥路径；Windows 门槛第 2 版（沙箱账户不是主人、没有提升令牌、读不到实例里的标记文件、几个口都按运行时自己的记录拒绝了不带凭据的请求、系统代理、实例目录的保护），门槛记录写版本号和所判的 Codex（命令和版本），版本不对或 Codex 换了就改成不启用并写明原因；Mesh 会话写死 `windows.sandbox="elevated"` 和 `writable_roots=[]`；doctor 说系统代理挡住了 Mesh。
 - 探针在 Windows 上自己在套接字上写 HTTP 请求：PowerShell 的网页命令不许改 Host 头，入口口要用公网 Host 才是攻击者会发的请求。Windows PowerShell 5.1 和 PowerShell 7 都实测跑通。
-- 还没做：每次发授权前的 `codex sandbox` 自检（第三部分“发授权前的自检”）。现在只在登记目标时判一次，之后靠版本和 Codex 的核对，以及每次启动时重查 Codex 版本。写进 STATUS。
+- 门槛不经模型（11-28 晚）：开会话不发回合核对设置，探针用 `codex sandbox` 在同样的沙箱里跑；发授权前的自检用同一套，5 分钟内有效。
 - 工作台那两个“重新加载”按钮没改：本机页面登录不会抛错，“连不上”那一栏只在嵌入的宿主里出现，那里重新加载框架是对的；会话横幅上的按钮本来就写着重新加载会丢掉输入、要从编辑器或 `devmate ui` 重新打开。
 - 代理判据（协调者 11-28 改定）：只拦开着、并且指向本机（回环地址、本机地址、本机名）的代理：手动代理服务器、PAC 地址、WinHTTP、运行时环境里的 `HTTP(S)_PROXY`、`ALL_PROXY`。只开着“自动检测设置”不拦，doctor 提一句。理由：提升沙箱的账户被防火墙挡在外网之外，连不到 WPAD 找到的远程代理，危险的只有本机上的代理或中转。本机代理程序关了系统代理、仍在回环上监听的，查不出来，写进 SECURITY.md 和 MESH.md 的已知风险。
+## 二十、Mesh 的公网通路：借用已有的 DevMate 连接（2026-11-28，方案）
+
+**要解决的**：Muse 这类云端连接器要连进来，现在得用户自己另配一条只转发到 `127.0.0.1:8790` 的 HTTPS 通路（第五节），对别人不好用。
+
+**做法**：用户已有的 DevMate 公网连接顺带把 `/mesh/mcp` 转到 Mesh。
+- 入口口（ingress）在公网 Host 下多认一个路径：`/mesh/mcp`（精确匹配），交给 Mesh 自己的请求处理函数（和 Mesh 口用同一个函数，进程内调用，不走网络）。认证照旧只认 `Authorization: Bearer dmm_…`，Mesh 自己的规则一条不变：不认浏览器页面（带 `Origin` 的拒绝）、多个 Authorization 头拒绝、每个请求重新查凭据、没有“无凭据即所有者”。
+- `/mcp` 那边不变：带 `dmm_` 的照样 401（`mesh_credential_on_owner_route`）；`/mesh/mcp` 上带主人密钥、客户端凭据、OAuth 令牌的，Mesh 照样拒绝（它只认 `dmm_`）。
+- **不带路径密钥**：`/mesh/mcp` 在公网 origin 的根下，不放在 `/mcp/<key>` 下面。理由：Mesh 有自己的 32 字节凭据，再叠一层路径密钥不增加多少安全，反而让连接器该填的地址带上密钥（要求是 `devmate mesh status` 给出的地址不带任何密钥），quick 隧道、命名隧道换密钥时连接器的地址也得跟着换。成熟做法也是固定地址加持有者令牌。代价：知道公网主机名的人能连到 `/mesh/mcp`，但没有 `dmm_` 凭据只拿到 401，和 Mesh 口本身一样；quick 隧道的主机名经 DNS 明文传播，这一点写进 SECURITY.md。
+- 各种连接：
+  - quick 隧道：可以。地址 `https://<分到的主机名>/mesh/mcp`，主机名换了地址就换（`devmate mesh status` 给当前的）。quick 隧道不传事件流，`/mesh/mcp` 在这条路上也只回单个 JSON，和 `/mcp` 一样处理。
+  - Cloudflare 命名隧道、external-https、普通 ssh：可以，地址 `<配置的 origin>/mesh/mcp`。前面的代理要把 `/mesh/mcp` 也转给入口口（命名隧道按主机名整体转发，不用改；自己的反向代理要加这一条），写进文档。
+  - relay：relay 的 Caddy 现在只转发 `/mcp/<key>`。下次 `devmate relay setup` 时多加一段 `handle /mesh/mcp`，转发到同一个口，不套 relay 的来源地址名单（连接器不一定从 ChatGPT、Claude 的地址来，凭据就是门）。没重做 setup 之前，status 写明这条路还没开。
+  - OpenAI 隧道：不行。它只把 ChatGPT 的调用交给 DevMate 的 `/mcp`，不是一条 HTTP 通路。status 写明。
+  - 只在本机（local）：没有公网地址，status 写明。
+- `devmate mesh status` 多一项 `publicUrl`（连接器该填的地址，不带任何密钥）和 `publicNote`（为什么没有、或要做什么）。
+- Mesh 没设置（没有 `mesh.sqlite`）时，入口口的 `/mesh/mcp` 回 404，和别的路径一样，不开口子。
+- Windows 门槛的探针多问一个口：入口口用公网 Host、不带凭据的 `/mesh/mcp`，按运行时记录必须是拒绝。
+
+**不做的**：不另开端口，不给 Mesh 单独配隧道，不改 `/mcp` 和 Mesh 的认证规则。
+
+**盲审（一轮，8 条，没有阻断项）的处理**：
+1. 探针记录：入口口按路径记，`/mesh/mcp` 记成 `ingress-mesh`；入口口进程内调用 Mesh 的处理函数时不再记 `mesh`（那是 Mesh 口自己的）；门槛版本升到 3，之前判过的目标要重新登记。
+2. OAuth 模式：公网的 `/mesh/mcp` 回 401 时带 `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mesh/mcp"`，入口口提供这份元数据，`resource` 是 `<origin>/mesh/mcp`，不列授权服务器，免得连接器被引到主人的登录、拿到 `/mcp` 的令牌。
+3. quick 隧道：Mesh 另有一个只回单个 JSON 的处理函数，请求体上限仍是 Mesh 自己的 256 KiB。
+4. 入口口只用已经打开的 Hub（从不打开 Mesh，不建 `mesh.sqlite`，不给实例打标记）；运行时停止中回 503。
+5. relay：`devmate relay setup` 在 Caddy 里加 `handle /mesh/mcp` 时，在连接配置里写 `mesh: true`，status 按它判断；relay 和 doctor 里“只转发一条路径”的话跟着改；按 IP 建的 relay 会被扫描到，写进风险。
+6. 公网 `/mesh/mcp` 真实往返的核对：这次不做，`publicNote` 写明“没核对过，前面的代理要转发 /mesh/mcp”，写进 STATUS。
+7. 地址只从一处来：`new URL(currentOrigin()).origin + /mesh/mcp`，和入口口认的 Host 是同一个；测试断言地址里没有密钥。
+8. 入口口的 Mesh 分支写明：不是隧道（`!tunnelLocal`），Host 是公网 Host。
+第五节“不复用现有通路”的话改成指向这一节。

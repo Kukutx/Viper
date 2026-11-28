@@ -149,7 +149,8 @@ printf 'remote_ip ${ANTHROPIC_RANGES.join(' ')}\n' | $AS_ROOT tee "$DIR/anthropi
 # The login that holds the tunnel keeps its own address current; it needs to write that one file.
 $AS_ROOT chown "$LOGIN" "$DIR/owner.ranges" 2>/dev/null || true
 
-# 3. The site: one path is forwarded, unbuffered; everything else does not exist.
+# 3. The site: DevMate's path (with its key, behind the address list) and the Mesh's /mesh/mcp (its own credential is the
+# door, from any address) are forwarded, unbuffered; everything else does not exist.
 if [ "$ALLOW_LIST" = yes ]; then
   GATE="@stranger {
 			not {
@@ -170,6 +171,11 @@ $AS_ROOT tee "$DIR/site.caddy" >/dev/null <<SITE
 $SITE {
 ${byAddress ? '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\n' : ''}	handle /mcp/$KEY {
 		$GATE
+		reverse_proxy 127.0.0.1:$PORT {
+			flush_interval -1
+		}
+	}
+	handle /mesh/mcp {
 		reverse_proxy 127.0.0.1:$PORT {
 			flush_interval -1
 		}

@@ -611,7 +611,8 @@ export async function main(argv = process.argv.slice(2), {
       // Setting the same server up again keeps its address: the same key under the same name.
       const relay = await setup({ ...login, domain: options.domain, allowList: !options['any-address'],
         ...(mine && (!options.domain || new URL(current.connection.publicUrl).hostname === options.domain) ? { key: new URL(current.connection.publicUrl).pathname.split('/')[2] } : {}) });
-      saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true }, auth: { mode: 'none' } });
+      // (mesh: this relay forwards the Mesh's /mesh/mcp as well, docs/MESH_DESIGN.md part twenty.)
+      saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true, mesh: true }, auth: { mode: 'none' } });
       // The relay takes the place of the connection. A tunnel that ran beside the connection runs beside the relay; one
       // that was the connection is no longer used, which is said with the way to have it beside the relay.
       const alone = current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null;

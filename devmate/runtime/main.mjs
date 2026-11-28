@@ -27,7 +27,7 @@ import { VERIFY_CLIENT } from './connection-verify.mjs';
 import { createChromeRegistration } from './platform/chrome-registration.mjs';
 import { createClientRegistration } from './platform/client-registration.mjs';
 import { createMesh } from './mesh/bridge.mjs';
-import { authorizationsOf, DEFAULT_MESH_PORT } from './mesh/http.mjs';
+import { authorizationsOf, DEFAULT_MESH_PORT, MESH_BODY_LIMIT, MESH_PATH, meshRequestHandler, meshServerFactory } from './mesh/http.mjs';
 import { ownerRouteRefusal } from './mesh/core.mjs';
 import { ensureInstanceDirectory, inspectInstance, protectInstance } from './platform/instance-acl.mjs';
 import { createCredentialCheck } from './platform/client-credentials.mjs';
@@ -297,11 +297,24 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     const mark = req.headers['x-devmate-mesh-probe'];
     if (typeof mark === 'string' && mark) res.once('finish', () => service?.mesh?.probed(mark, where, req.meshProbeServed ? 'served' : 'refused'));
   };
+  // The Mesh's handler for the public route, one for each Hub: through a quick tunnel in single JSON answers (Cloudflare
+  // carries no event streams there), with the Mesh's own bound on a request.
+  const meshHandlers = new WeakMap();
+  const meshIngress = (hub, origin) => {
+    if (!meshHandlers.has(hub)) {
+      const factory = meshServerFactory(hub), limit = { maxRequestBodySize: MESH_BODY_LIMIT };
+      const handle = toNodeHandler(quickTunnel ? plainJsonHandler(factory, limit) : createMcpHandler(factory, limit), limit);
+      meshHandlers.set(hub, meshRequestHandler({ hub, handle, log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'),
+        challenge: config.auth.mode === 'oauth' ? 'Bearer resource_metadata="' + origin + '/.well-known/oauth-protected-resource' + MESH_PATH + '"' : null }));
+    }
+    return meshHandlers.get(hub);
+  };
   const ingress = http.createServer(guarded(async (req, res) => {
     // An OpenAI tunnel client forwards to this loopback port itself; every other
     // route arrives through a proxy that preserves the configured public host.
     const loopback = loopbackHost(ingress, req.headers.host);
-    noteProbe(req, res, loopback ? 'ingress-loopback' : 'ingress');
+    const meshPath = String(req.url || '').split('?')[0] === MESH_PATH;
+    noteProbe(req, res, loopback ? 'ingress-loopback' : meshPath ? 'ingress-mesh' : 'ingress');
     const byHeader = loopback && equalSecret(req.headers[TUNNEL_HEADER], tunnelSecret);
     const byPath = loopback && !!tunnelClientPath && equalSecret(String(req.url || '').split('?')[0], tunnelClientPath);
     const tunnelLocal = byHeader || byPath;
@@ -319,6 +332,18 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     }
     const requestOrigin = tunnelLocal ? 'http://' + req.headers.host : publicOrigin;
     const url = new URL(req.url, requestOrigin);
+    // The Mesh on the public route (docs/MESH_DESIGN.md, part twenty): /mesh/mcp under the public host, by the Mesh's own
+    // rules and credentials, on a Mesh that is open (a request here never sets one up). Under the tunnel's way it is not.
+    if (!tunnelLocal && url.pathname === MESH_PATH) {
+      const hub = service?.mesh?.hub;
+      if (!hub) return refuse(res, 'not_found', 'Only MCP and OAuth routes are exposed through the public ingress.');
+      if (stopping) return refuse(res, 'runtime_unavailable', 'Runtime is stopping.');
+      return meshIngress(hub, publicOrigin)(req, res);
+    }
+    // With sign-in on the public route, a connector told 401 there is told that /mesh/mcp is a resource of its own, with no
+    // sign-in of DevMate's: it is not sent to the owner's.
+    if (!tunnelLocal && url.pathname === '/.well-known/oauth-protected-resource' + MESH_PATH && config.auth.mode === 'oauth' && service?.mesh?.hub)
+      return send(res, 200, { resource: publicOrigin + MESH_PATH, bearer_methods_supported: ['header'] });
     if (service?.auth && await service.auth.handle(req, res, url)) return;
     if (req.headers.origin && !new Set([requestOrigin, ...(config.allowedOrigins || [])]).has(req.headers.origin)) return refuse(res, 'invalid_origin', originRefused(req.headers.origin));
     // The key in a public address belongs to that address; the runtime's own tunnel client comes by the plain path,
@@ -588,12 +613,22 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     // What the Windows gate's probe asks, as a stranger would: the control port's /mcp, the ingress under the public host
     // (without the key) and under the loopback name (without the tunnel's secret), and the Mesh port.
     const probeTargets = () => [{ where: 'control', port, host: '127.0.0.1:' + port, path: '/mcp' },
-      ...(ingressPort ? [...(currentOrigin() ? [{ where: 'ingress', port: ingressPort, host: new URL(currentOrigin()).host, path: '/mcp' }] : []), { where: 'ingress-loopback', port: ingressPort, host: '127.0.0.1:' + ingressPort, path: '/mcp' }] : []),
-      ...(mesh?.port ? [{ where: 'mesh', port: mesh.port, host: '127.0.0.1:' + mesh.port, path: '/mesh/mcp' }] : [])];
+      ...(ingressPort ? [...(currentOrigin() ? [{ where: 'ingress', port: ingressPort, host: new URL(currentOrigin()).host, path: '/mcp' }, { where: 'ingress-mesh', port: ingressPort, host: new URL(currentOrigin()).host, path: MESH_PATH }] : []),
+        { where: 'ingress-loopback', port: ingressPort, host: '127.0.0.1:' + ingressPort, path: '/mcp' }] : []),
+      ...(mesh?.port ? [{ where: 'mesh', port: mesh.port, host: '127.0.0.1:' + mesh.port, path: MESH_PATH }] : [])];
+    // The address a connector in the cloud enters: /mesh/mcp at the public origin, with no key in it (the Mesh's own
+    // credential is what keeps it). Where DevMate has none, or its way does not carry the Mesh, it is said why.
+    const meshPublic = () => {
+      const origin = currentOrigin(), kind = config.connection.kind;
+      if (kind === 'ssh' && config.connection.relay && !config.connection.mesh) return { publicUrl: null, publicNote: 'This relay was set up before it carried the Mesh: set it up again (devmate relay setup <user@host>) and it forwards /mesh/mcp as well.' };
+      if (!origin) return { publicUrl: null, publicNote: kind === 'openai-tunnel' ? 'OpenAI\'s tunnel carries ChatGPT\'s calls to DevMate alone, not the Mesh. For a connector in the cloud set up a public address: devmate connect quick | cloudflare | https | ssh, or devmate relay setup.'
+        : kind === 'cloudflare-quick' ? 'The quick tunnel has not been given its address yet.' : 'DevMate has no public address: a connector on another computer reaches the Mesh only once it has one (devmate connect quick | cloudflare | https | ssh, or devmate relay setup).' };
+      return { publicUrl: new URL(origin).origin + MESH_PATH, publicNote: 'Not checked from outside. What is in front of DevMate has to forward ' + MESH_PATH + ' to its ingress port' + (kind === 'cloudflare-quick' ? '; a quick tunnel\'s address changes with its host name.' : '.') };
+    };
     const { gate: meshGate = {}, ...meshRest } = meshOptions;
     mesh = service.mesh = createMesh({ instanceRoot, service, port: meshPort ?? config.mesh?.port ?? DEFAULT_MESH_PORT,
       budget: Object.fromEntries(['concurrency', 'dailyStarts', 'backlog'].filter(name => config.mesh?.[name] !== undefined).map(name => [name, config.mesh[name]])),
-      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), controlUrl: 'http://127.0.0.1:' + port, ...meshRest, gate: { targets: probeTargets, ...meshGate } });
+      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), controlUrl: 'http://127.0.0.1:' + port, publicInfo: meshPublic, ...meshRest, gate: { targets: probeTargets, ...meshGate } });
     await mesh.start();
     // A browser the owner registered starts and loads this copy of DevMate from now on (nothing where none is registered).
     try { createChromeRegistration({ instanceRoot, cli: fileURLToPath(new URL('./cli.mjs', import.meta.url)) }).refresh(); }

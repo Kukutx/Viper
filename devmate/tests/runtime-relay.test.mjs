@@ -303,7 +303,7 @@ test('the SSH route carries the relay\'s path, tells the relay this computer\'s 
   assert.ok(!JSON.stringify(doctor).includes(key), 'the doctor prints the address without its key');
   // What keeps strangers out of a relay is said as it is; sign-in, which it cannot have, is not what the doctor advises.
   const security = doctor.checks.find(item => item.id === 'security');
-  assert.equal(security.status, 'warn'); assert.match(security.detail, /^The relay has no sign-in and cannot have one: it forwards only the path its address ends in\./); assert.doesNotMatch(security.fix, /sign-in|oauth/i);
+  assert.equal(security.status, 'warn'); assert.match(security.detail, /^The relay has no sign-in and cannot have one: it forwards only the path its address ends in \(and, set up by this release, the Mesh's \/mesh\/mcp, which asks for a Mesh credential of its own\)\./); assert.doesNotMatch(security.fix, /sign-in|oauth/i);
 });
 
 test('a relay that does not list this computer is told apart from a route that does not work', async () => {

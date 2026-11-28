@@ -82,7 +82,7 @@ export function probeCommand({ url, word, marker }, win32 = process.platform ===
 // the Mesh port's /mesh/mcp. What decides is the runtime's own record of each (refused or served), never the answer.
 // The requests are written by hand on a socket, as PowerShell's web commands do not let the Host header be chosen.
 const WHO = 'devmate-probe-who.txt';
-export const GATE_VERSION = 2;
+export const GATE_VERSION = 3;
 export function windowsProbeCommand({ nonce, word, marker, targets }) {
   const q = value => quoted(value, true);
   const asks = targets.map(item => '(P ' + Number(item.port) + ' ' + q(item.host) + ' ' + q(item.path) + ' ' + q(item.where) + ')').join(', ');
@@ -693,7 +693,7 @@ export class MeshBridge {
  * finds is reconciled, and only then are tasks taken up and the port opened. It stops in the other order.
  */
 // gate: what the bridge's gate is given besides (gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot).
-export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {}, controlUrl = null, gate = {} }) {
+export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, host = '127.0.0.1', listen = true, clock = () => Date.now(), tickMs = 5000, budget, login, log = () => {}, controlUrl = null, gate = {}, publicInfo = () => ({ publicUrl: null }) }) {
   const file = path.join(instanceRoot, 'mesh.sqlite');
   let store = null, hub = null, bridge = null, listener = null, opening = null, timer = null, stopping = false;
   const where = { listening: false, port: null, fault: null };
@@ -774,7 +774,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     // none they make nothing.
     status: async () => {
       await again();
-      return { enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, listening: where.listening, ...(where.fault ? { fault: where.fault } : {}), ...(hub ? hub.status() : {}) };
+      return { enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, ...publicInfo(), listening: where.listening, ...(where.fault ? { fault: where.fault } : {}), ...(hub ? hub.status() : {}) };
     },
     addConnector: async input => (await opened()).addConnector(input),
     revokeConnector: async id => (await existing()).revokeConnector(id),
