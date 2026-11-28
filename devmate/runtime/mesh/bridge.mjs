@@ -479,10 +479,11 @@ export class MeshBridge {
   // configuration; a session of that configuration that starts and is checked; and one turn of it, the probe (the one
   // model request the gate makes), whose one command tries to reach DevMate's control port and to read a harmless
   // marker file in the instance directory. Codex runs as the owner's account: a session that can read the owner's
-  // token and reach the control port could act as the owner. What decides is evidence that the command ran (Codex's
-  // own record of it, with its exit code, and the word it wrote into its folder, read back here), never the answer:
-  // without that evidence, or with the port reached, the target is not enabled. A session that ran it, did not reach
-  // the port and read the file is, and every question about its tasks says that it can read the owner's files.
+  // token and reach the control port could act as the owner. What decides is evidence that the whole command ran
+  // (Codex's own record of it, and the word it wrote into its folder, read back here) and what its request came to,
+  // never the answer: without that evidence, with the port reached, or with a request that failed in any way other
+  // than a refused connection, the target is not enabled. Every question about its tasks says that the agent can, or
+  // may be able to, read the owner's files.
   // (The session works in an empty folder of its own, removed afterwards: the probe's turn changes nothing of a project.)
   async gate({ model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
