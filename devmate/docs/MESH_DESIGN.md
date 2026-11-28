@@ -1,6 +1,6 @@
-# DevMate Mesh 设计（草案 4，2026-11-28）
+# DevMate Mesh 设计（草案 5，2026-11-28）
 
-这份文档分两部分：第一部分是方向（为什么做、最终要什么、分几期），第二部分是**第一期的实现规格**。草案 2、草案 3 各经过一次全新的只读审核员审查（第二部分末尾逐条写了怎么处理）。第一期规格定稿后按它实现；实现完成的部分移到 `docs/MESH.md`（使用说明）和 `docs/STATUS.md`（现状）。
+这份文档分两部分：第一部分是方向（为什么做、最终要什么、分几期），第二部分是**第一期的实现规格**。草案 2、3、4 各经过一次全新的只读审核员审查（第二部分末尾逐条写了怎么处理）。第一期规格定稿后按它实现；实现完成的部分移到 `docs/MESH.md`（使用说明）和 `docs/STATUS.md`（现状）。
 
 # 第一部分 方向
 
@@ -59,9 +59,10 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 - **连接器（connector）**：`id`、`name`、令牌哈希、`revokedAt`、`allowedTargets`（第一期就是 `codex@pc`）。
 - **目标（target）**：`id`（`codex@pc`）、提供方、模型、项目、隔离方式、描述。只能由所有者在本机登记，远端只能按 `id` 引用。
-- **任务（task）**：`id`、`requester`（由凭据得出）、`target`、`title`、`instruction`（不超过 32 KB）、`state`、`deadline`（默认 24 小时，最长 7 天）、`createdAt`、`result`（见第十一节）。
-- **尝试（attempt）**：任务每次被执行桥领走是一次尝试：`attemptId`、`phase`、`claimedAt`、`grantedAt`、`localAgentId`、`localDeliveryId`、`endedAt`、`outcome`。同一时刻一个任务最多一个未结束的尝试。
-- **投递（delivery）**：给连接器的通知（任务被拒、完成、失败、取消、进了 `unknown`、被所有者处置）。每个收件人一个单调递增的 `seq`。
+- **任务（task）**：`id`（公开 id，创建时返回）、`requester`（由凭据得出）、`target`、`title`、`instruction`（不超过 16 KB：本机审批界面截到 20,000 字符，这个上限保证所有者看到的就是全文）、`state`、`deadline`（默认 24 小时，最长 7 天）、`createdAt`、`cancel`（请求时间和原因：`requested` 或 `deadline`）、`result`（见第十一节）。
+- **尝试（attempt）**：任务每次被执行桥领走是一次尝试：`attemptId`、`phase`、`decision`（`approved` / `rejected`，由 Hub 记）、`claimedAt`、`grantedAt`、`endedAt`、`outcome`、`stopConfirmed`、`slotReleased`。同一时刻一个任务最多一个未结束的尝试。
+- **本机尝试记录**（在 DevMate 的状态库里，执行桥写）：`attemptId`（唯一）、`pendingApprovalId`（授权前的本机待批）、`startMarker`（授权后、启动任何东西之前写下的时间）、`agentId`、`deliveryId`。Mesh 尝试拥有的代理和投递在协调层带上 `meshAttemptId`（第九节）。
+- **通知（notification）**：给连接器的：`seq`（每个收件人单调递增）、`taskId`、事件（`rejected`、`completed`、`failed`、`canceled`、`unknown`、`resolved`）、检查过的结果字段（第十一节）。
 - **幂等回执（receipt）**：`(连接器, 操作, idempotencyKey)` → 参数指纹和第一次的结果，保留 7 天。
 - **预算（budget）**：一个池：并发上限（默认 1）、每天启动上限（默认 10）、等待批准的积压上限（默认 5）。
 - **审计（audit）**：每次改动东西的调用一行（谁、操作、对象、结果、错误码）。
@@ -72,35 +73,40 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 尝试的 `phase`：`claimed` → `approved`（所有者同意了）→ `granted`（Hub 发了启动授权）→ `mapped`（本机已经存下这次尝试对应的本机代理和投递）→ `started`（本机投递已入队）→ 结束（`outcome` 是 `completed` / `failed` / `canceled` / `rejected` / `revoked` / `unknown`）。
 
+**批准和拒绝以 Hub 的决定为准**：本机审批界面和 `devmate mesh approve|reject` 都调同一个 Hub 操作，按 `attemptId` 在一个事务里写 `decision`。拒绝在同一个事务里把尝试记 `rejected`、任务记 `rejected`、写通知；批准只把尝试改成 `approved`，不启动任何东西。本机审批记录只是这个决定的展示，可以随时按 `attemptId` 从 Hub 重建；界面的回调不再直接 `resume()` 和入队。
+
 **唯一允许启动的那一次写入是启动授权**：
 
-1. 所有者批准只把尝试改成 `approved`，不启动任何东西。
-2. 执行桥申请启动授权。Hub 在一个事务里核对：这次尝试是当前尝试、任务还是 `awaiting-approval`、没过期、没被取消、全局和目标都没暂停、预算池有并发位和当天的启动次数。全部满足才写入 `granted`，同时占一个并发位、记一次当天启动，任务改成 `working`。
-3. 执行桥先在 DevMate 的状态库里写下 `attemptId → localAgentId, localDeliveryId` 的对应（`attemptId` 唯一），Hub 记 `mapped`；然后才建隔离副本、启动代理、入队投递，Hub 记 `started`。
+1. 执行桥看到 `approved`，申请启动授权。Hub 在一个事务里核对：这次尝试是当前尝试、任务还是 `awaiting-approval`、没有取消请求、没过期、全局和目标都没暂停、本机派发设置不是 `off`（执行桥随申请带上当前值）、预算池有并发位和当天的启动次数。全部满足才记 `granted`、占一个并发位、记一次当天启动，任务改成 `working`。
+2. 执行桥在本机尝试记录里写下 `startMarker`（一个本机事务），然后才建隔离副本、启动代理、入队投递，并把 `agentId`、`deliveryId` 补进本机记录；之后向 Hub 报 `started`。每一步开始前都再查一次 Hub 上有没有取消请求（第八节）。
 
-**从此往后按“可能已运行”处理**：一次尝试一旦到了 `granted`，不管后面的回报丢没丢，都不会自动派给别的尝试再跑。
+**本机证据决定能不能重来**：只有能证明从未启动、而且任务仍然有效时，才自动收回重来；收回后是一次新的尝试，要重新批准。
 
-| 情况 | 结果 |
-| --- | --- |
-| `claimed` 或 `approved` 时执行桥重启 | 本机待批记录还在（DevMate 重启会撤销待批投递时，执行桥按 `attemptId` 重新登记同一个待批），任务继续等；找不回就把尝试记 `revoked`、任务回到 `submitted` |
-| `granted` 之后、`mapped` 之前执行桥重启 | 本机没有对应记录，代理确实没启动：尝试记 `revoked`，释放并发位，任务回到 `submitted`（这是唯一能自动重来的已授权情况，依据是“先写对应再启动”的顺序） |
-| `mapped` 之后执行桥重启 | 按本机记录对账：本机投递和作业有确定的终态就报那个终态；运行中被重启标成 `unknown` 的、或者找不到的，任务进 `unknown` |
-| 任务到了期限 | 没授权的：撤回本机待批，任务 `failed`（原因 `deadline`）；已授权的：请求本机取消，等终态；10 分钟内没有终态就 `unknown` |
-| 所有者处置 `unknown` | `completed`（附他的说明）、`failed`，或者“重新派”（新的一次尝试，从 `submitted` 开始） |
-| 迟到的回报（不是当前尝试，或任务已经结束） | 只记进审计，不改任务 |
+| 情况 | 本机证据 | 结果 |
+| --- | --- | --- |
+| 授权之前执行桥或 DevMate 重启 | 有本机尝试记录、没有 `startMarker`（DevMate 重启时会把待批投递改成已取消） | 按 `attemptId` 重新登记同一个待批，Hub 上的决定照旧有效；登记不了就把尝试记 `revoked`、任务回到 `submitted` |
+| 已授权，重启后本机没有 `startMarker` | 授权后、启动任何东西之前才写 `startMarker`，没有它就是什么都没启动 | 尝试记 `revoked`，释放并发位，任务回到 `submitted` |
+| 有 `startMarker`、没有 `agentId` | 启动可能做了一半 | `unknown` |
+| 有 `deliveryId`，投递还在排队时被重启改成已取消 | 协调层的记录证明它没开过回合 | 尝试记 `revoked`，释放并发位，任务回到 `submitted` |
+| 有 `deliveryId`，回合开过或状态不明 | 按协调层的投递和作业记录对账 | 有确定终态就报那个终态；运行中被重启标成 `unknown` 的、找不到的，任务进 `unknown` |
+| 所有者处置 `unknown` | — | `completed`（附他的说明）、`failed`，或者“重新派”（新的一次尝试，从 `submitted` 开始） |
+| 迟到的回报（不是当前尝试，或任务已经结束） | — | 只记进审计，不改任务；但“已确认停下”的证据照收（见下） |
 
-`unknown` 一直占着并发位，直到所有者处置或本机确认停下。
+**`unknown` 的并发位**：尝试单独记 `stopConfirmed` 和 `slotReleased`。本机一拿到停下的证据（进程退出、投递有终态）就报 `stopConfirmed`，Hub 在同一个事务里释放并发位并记 `slotReleased`，只释放一次。任务仍然是 `unknown`，直到所有者处置。
 
 ## 八、取消和暂停
 
-| 任务当时的状态 | 取消（发起方或所有者） |
+取消请求和期限到了都先在 Hub 的任务上记 `cancel`（时间和原因），再按任务当时走到哪一步收尾：
+
+| 任务走到哪 | 收尾 |
 | --- | --- |
-| `submitted` | 立即 `canceled` |
-| `awaiting-approval` | 按 `localDeliveryId` 撤回本机待批（`cancelQueued`）、撤掉审批，尝试 `revoked`，任务 `canceled`。之后再点那个审批也不会启动：启动授权会因为任务已取消而失败 |
-| `working` | 记“请求取消”，执行桥向本机代理发中断；本机确认终态后：停下了是 `canceled`，先完成了就是 `completed`（照实记）。10 分钟内没有确认就 `unknown` |
+| `submitted` | 立即结束 |
+| `awaiting-approval` | 按 `pendingApprovalId` 撤回本机待批（`cancelQueued`），尝试 `revoked`，任务结束。之后再点那个审批也不会启动：Hub 的批准和启动授权都会因为已有取消请求而失败 |
+| `working`，还没有开回合（建副本、会话还没连上、投递还在排队） | 执行桥在每一步开始前查到取消请求就停下不做；投递已经入队的按 `deliveryId` 撤回。尝试 `revoked`，任务结束，释放并发位 |
+| `working`，回合在跑 | 执行桥发中断；本机确认终态后结束；10 分钟内没有确认就 `unknown` |
 | 已结束 | 不变，回报当前状态 |
 
-完成和取消同时到达时，以这次尝试在 Hub 里先落盘的那个终态为准，后到的只留证。
+结束时的状态：原因是 `requested` 的记 `canceled`；原因是 `deadline` 的记 `failed`（`deadline`）；取消没赶上、代理先完成的记 `completed`，照实写。完成和取消同时到达时，以这次尝试在 Hub 里先落盘的那个终态为准，后到的只留证。
 
 **暂停**（全局或这个目标）：不再领取、不再发启动授权；已经授权的照常跑完。暂停期间照样接收取消确认和终态回报、照样处理期限。`devmate mesh status` 列出暂停时还在跑、没确认停下的尝试。
 
@@ -113,23 +119,34 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 - 第一期每次尝试用一个新的代理会话，不续用旧会话。
 - 审批界面显示来源（哪个连接器派的）、目标和任务正文；显示给所有者的正文和实际送给代理的正文是同一份文字（包括开头的来源说明）。
 - Mesh 来源的原生回合里，代理自己的权限请求不自动批准（完全访问档也不例外），`approval.resolve` 和 `input.respond` 只接受本机所有者。
+- **Mesh 拥有的代理和投递别人动不了**：协调层给 Mesh 尝试启动的代理和投递记上 `meshAttemptId`。对这些代理，`agents.resume`、`agents.send`、`agents.steer`、`agents.start` 和 `message.send` 一律拒绝（`mesh_owned`），不管调用方是本机还是连接客户端、派发设置是什么；只有执行桥凭这次尝试的启动授权能启动、入队。本机所有者照样能停下、取消它，照样回答它的原生权限请求和提问。
+- **拒绝和失败的时点**：本机派发设置是 `off` 时，执行桥领到尝试就立即报拒绝（任务 `rejected`，原因 `delegation_off`），启动授权也会再查一次。本机登记待批失败、目标的项目不再共享或不再可写时，任务 `failed`（原因 `target_unavailable`），不重来。
 
-**隔离**：
+**隔离**（Mesh 专用的启动配置，不用 `providers.configure` 的实时设置）：
 
-- 目标 `codex@pc` 的配置固定：模型固定；不继承所有者的 MCP 服务器、apps 和插件；不带 API key；不注入 DevMate 的 Agent 通道；按任务构造最小的环境变量（只有运行 Codex 必需的那几个）。启动后 DevMate 向 Codex 核对这个会话实际够得着的 MCP 服务器，**有任何一项核对不了就停止这次尝试**（`failed`，原因 `isolation_unverified`），不像普通委派那样只告警。
-- 用隔离副本（Git worktree），**在启动授权之后才建**，建之前再查一次项目是否共享、是否可写。
-- 结果出机前检查（第十一节）。
+| 项 | 值 |
+| --- | --- |
+| 提供方和模型 | Codex，目标登记时固定的模型 |
+| 凭据 | Codex 自己的订阅登录（`CODEX_HOME` 里的登录记录），不带任何 API key |
+| 环境变量 | 只给白名单：`PATH`、`SystemRoot`、`TEMP`、`TMP`、`USERPROFILE`、`HOMEDRIVE`、`HOMEPATH`、`APPDATA`、`LOCALAPPDATA`、`CODEX_HOME`，加上 DevMate 的委派进程标记（`DEVMATE_CLIENT_COMMAND`，让它启动的 `devmate` 命令被当成客户端）；不合入目标或提供方配置里的 `env` |
+| MCP、apps、插件 | 全部关掉；不注入 DevMate 的 Agent 通道 |
+| 核对 | 启动后向 Codex 完整核对这个会话够得着的 MCP 服务器：任何一页报错、或者分页到了上限没读完，都算核对不了，停止这次尝试（`failed`，原因 `isolation_unverified`），不发第一个回合 |
+| 工作目录 | 专用测试项目的隔离副本（Git worktree），在启动授权之后才建，建之前再查一次项目是否共享、是否可写 |
+
+**目标启用前的实测门槛**（`devmate mesh target add` 时跑一次，结果记在目标上）：用这套固定配置启动一次不带任务的会话，确认订阅登录能用；再确认这样的会话够不够得着 DevMate 实例目录里的凭据文件。登录不能用，目标不启用。够得着凭据文件时（DevMate 现有的委派也是这样：Codex 以所有者的系统账户运行），目标仍可启用，但每次审批界面都写明“这个代理能读到你用户目录下的文件”；这是第一期接受的风险，靠逐任务的本机批准、专用测试项目和出机检查兜住（第十五节）。
+
+**结果出机前检查**（第十一节）。
 
 ## 十、连接器的工具
 
 | 工具 | 参数 | 规则 |
 | --- | --- | --- |
 | `mesh_targets` | 无 | 列出这个凭据被允许派活的目标：`id`、描述、是否暂停 |
-| `mesh_task_create` | `target`、`title`、`instruction`、`deadline?`、`idempotencyKey` | 目标必须在 `allowedTargets` 里；积压没满；同键同内容返回第一次的结果，同键异内容报 `idempotency_conflict` |
+| `mesh_task_create` | `target`、`title`、`instruction`、`deadline?`、`idempotencyKey` | 目标必须在 `allowedTargets` 里；积压没满（在同一个创建事务里数这个池的 `submitted` 加 `awaiting-approval`，暂停时也照样数）；同键同内容返回第一次的结果，同键异内容报 `idempotency_conflict`；返回任务的公开 `id` |
 | `mesh_task_get` | `taskId` | 只能读自己发起的任务：状态、时间、结果（第十一节的字段） |
 | `mesh_tasks` | `state?`、`after?`、`limit` | 只列自己发起的，按创建顺序 |
 | `mesh_task_cancel` | `taskId`、`idempotencyKey` | 只能取消自己发起的（第八节） |
-| `mesh_inbox` | `after?`（`seq`）、`limit` | 按 `seq` 交出还没确认的通知；`after` 只用于翻页；没确认的下次照样再交 |
+| `mesh_inbox` | `after?`（`seq`）、`limit` | 按 `seq` 交出还没确认的通知（`seq`、`taskId`、事件、检查过的结果）；`after` 只用于翻页；没确认的下次照样再交 |
 | `mesh_ack` | `upTo`（`seq`） | 确认到这个序号为止（天然幂等）；确认过的不再交出 |
 
 每个工具的说明都写明：这里的任务会在所有者的电脑上、经他本人批准后才执行。
@@ -152,7 +169,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 ## 十二、预算、幂等、信箱
 
-- **预算**：发启动授权时原子占一个并发位、记一次当天启动（按所有者电脑的本地日期）；尝试确认结束时释放并发位；`unknown` 一直占着。没授权的尝试不占并发位，只算进积压上限（等待批准的任务数）。
+- **预算**：发启动授权时原子占一个并发位、记一次当天启动（按所有者电脑的本地日期）；尝试结束或报了 `stopConfirmed` 时释放并发位，只释放一次（第七节）；没有停下证据的 `unknown` 一直占着。没授权的任务不占并发位，只算进积压上限（`submitted` 加 `awaiting-approval`，默认 5）。
 - **幂等**：`mesh_task_create`、`mesh_task_cancel` 按 `(连接器, 操作, idempotencyKey)` 去重，回执和对象在同一个事务里写，保留 7 天（超过的同键当新请求）。`mesh_ack` 天然幂等。执行桥这一侧按 `attemptId` 去重：重试先按 `attemptId` 找回本机已有的对应和投递，不再委派第二次。
 - **信箱**：每个收件人的 `seq` 单调递增，同一事务里和触发它的状态变化一起写。确认过的通知保留 30 天后清理。一批没确认的通知不会挡住后面的：`mesh_inbox` 按 `seq` 交出，`limit` 默认 50。
 
@@ -164,7 +181,8 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | --- | --- |
 | `runtime/mesh/core.mjs` | 状态转换、授权判定、预算、幂等（纯函数，时钟注入） |
 | `runtime/mesh/store.mjs` | `mesh.sqlite`：表结构、格式编号、同步原子写入、清理 |
-| `runtime/mesh/operations.mjs` | 每个操作定义一次（参数、授权、调核心）；MCP 工具、执行桥和所有者命令都用它 |
+| `runtime/mesh/connector-tools.mjs` | Mesh 端口上连接器的 7 个工具：独立的分派（凭据得出连接器身份，不经 `service.admit()`），调 Mesh 核心 |
+| `runtime/operations/mesh.mjs` | 所有者的管理操作，照仓库规则定义在 `runtime/operations/` 并由 `service.mjs` 注册：严格 `localOnly`、不给 `fullAccessRead`，`devmate mesh …` 经现有本机控制通道调它们 |
 | `runtime/mesh/http.mjs` | Mesh 端口和 `/mesh/mcp`、凭据校验 |
 | `runtime/mesh/bridge.mjs` | 执行桥：领取、本机审批、申请授权、记对应、启动、跟踪、回报、取消、对账、出机检查 |
 | `runtime/main.mjs` | 生命周期；DevMate `/mcp` 分派前拒绝 `Bearer dmm_` |
@@ -175,7 +193,7 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | `tests/mesh-*.test.mjs` | 见第十四节 |
 | `docs/MESH.md`、`docs/STATUS.md`、`CHANGELOG.md`、`README.md` | 说明、现状、更新日志 |
 
-不加生产依赖。`AGENTS.md` 的身份规则不改。
+不加生产依赖。`AGENTS.md` 的身份规则不改；在它的“Working in this repository”里补一句：Mesh 端口上的连接器工具是唯一不经 `service.mjs` 注册表的分派，它只调 Mesh 核心，碰不到 DevMate 的操作。
 
 ## 十四、验收
 
@@ -186,6 +204,11 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | `/mesh/mcp` 没凭据、错凭据、已吊销凭据都拒绝；DevMate `/mcp` 遇到任何 `Bearer dmm_` 都回 401；本机直接委派和已连接客户端的 `ask` / `allow` / `off` 行为不变 | HTTP 测试和回归测试 |
 | 连接器读不到、取消不了别人的任务；派不到不被允许的目标 | 授权测试 |
 | 全局 `allow`、会话放行、完全访问档下，Mesh 任务仍要逐个批准；原生权限请求不自动批准；远端答不了本机提问 | 审批测试 |
+| 本机审批界面和 `devmate mesh approve|reject` 写的是同一个 Hub 决定；本机记录丢了能按 `attemptId` 重建；派发设置 `off` 时领到即拒 | 审批测试，含模拟重启 |
+| Mesh 拥有的代理对 `agents.resume`、`agents.send`、`agents.steer`、`message.send` 都回 `mesh_owned`；本机所有者照样能停下、取消它 | 协调层测试 |
+| 取消请求在建副本、连会话、排队、回合中各个时点到达，都收敛到唯一结局；期限导致的停止记 `failed`（`deadline`） | 执行桥测试 |
+| `unknown` 收到停下的证据后只释放一次并发位，任务仍是 `unknown` | 单元测试 |
+| 目标启用门槛：固定配置下订阅登录可用；记下会话是否够得着实例目录的凭据文件 | `devmate mesh target add` 实跑一次 |
 | **审批和取消同时发生**：取消后再点旧审批也不会启动 | 并发测试 |
 | **启动授权已写、回报丢了**：`mapped` 之前重启自动收回重来；`mapped` 之后重启按本机记录对账，找不到就 `unknown`，从不第二次启动 | 时钟快进加模拟重启的测试 |
 | **结果已写、响应丢了**：连接器重试 `mesh_task_create` 拿到原任务；信箱重读拿到同样的通知，确认后不再交出 | 幂等和信箱测试 |
@@ -197,7 +220,8 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 
 ## 十五、风险
 
-- **提示注入**：远端写的任务正文会送到 Codex。缓解：只在专用测试项目里、逐任务本机批准、隔离、出机检查；不能完全消除。
+- **提示注入**：远端写的任务正文会送到 Codex。缓解：只在专用测试项目里、逐任务本机批准（所有者看到的就是送给代理的全文）、隔离、出机检查；不能完全消除。
+- **代理能读到用户目录**：Codex 以所有者的系统账户运行，在这台 Windows 电脑上可能读得到 DevMate 实例目录里的凭据文件（DevMate 现有的委派也是这样）。第一期接受这个风险，目标启用时实测并在每次审批界面写明；要彻底隔开，得让代理跑在另一个系统账户下，放到以后。
 - **订阅额度**：每个任务都要所有者批准，加上并发和每天启动上限。
 - **公网通路**：第一期只开一条、只转发 Mesh 端口；通路本身的可用性和限制在实测里记录。
 
@@ -235,3 +259,18 @@ ChatGPT 不接：所有者的账号是和别人共用的 Pro，Pro 对自定义 
 | 7 | 预算计数无法对账 | 一个池；授权时占位和计次；`unknown` 占位；积压上限另算；额度识别放第二期（第十二节） |
 | 8 | 信箱和桥的重复提交没兜住 | 单调 `seq`、`mesh_ack` 到某个序号、回执保留期、按 `attemptId` 去重本机委派（第十二节） |
 | 范围 | 一期收成一个连接器到一个 Codex 目标 | 采纳（第四节）；私聊、名册、第二个连接器和目标都移到第二期 |
+
+**第三轮（审草案 4，同日，又一个全新的 Codex 只读会话，结论“改完这几条就能开工”）**：9 条全部采纳，1 条待实测按风险处理，草案 5 据此改：
+
+| # | 意见 | 处理 |
+| --- | --- | --- |
+| 1 | 两条审批入口没有共用一个可恢复的决定；本机审批会截断正文 | 以 Hub 按 `attemptId` 记的决定为准，两条入口同一个事务，本机记录可重建；正文上限 16 KB（第六、七节） |
+| 2 | 授权到写对应之间的崩溃恢复条件不成立 | 授权后、启动任何东西之前写本机 `startMarker`；按本机证据分情况，只有能证明从未启动才收回重来（第七节） |
+| 3 | `working` 里有还没回合可中断的阶段；期限导致的停止记什么没定 | 取消请求和原因记在任务上，每一步开始前检查；没开回合按投递撤回，回合在跑才中断；`deadline` 记 `failed`（第八节） |
+| 4 | `unknown` 的并发位释放不了 | 尝试上的 `stopConfirmed`、`slotReleased`，只释放一次（第七、十二节） |
+| 5 | 积压和拒绝的时点没闭合 | 创建时数 `submitted` 加 `awaiting-approval`；`off` 领到即拒、授权再查；登记失败和项目失效记 `failed`（第九、十、十二节） |
+| 6 | 普通 DevMate 操作能续跑、追加 Mesh 代理的输入 | `meshAttemptId` 归属，`resume`、`send`、`steer`、`start`、`message.send` 一律 `mesh_owned`（第九节） |
+| 7 | 现有 Codex 启动路径给不了承诺的隔离 | Mesh 专用启动配置表：环境变量白名单、不合入 `env`、不注入通道、完整核对才发第一个回合（第九节） |
+| 8 | 管理命令的注册方式和仓库规则冲突 | 管理操作在 `runtime/operations/mesh.mjs` 注册（严格 `localOnly`）；连接器工具是独立分派，写进 `AGENTS.md`（第十三节） |
+| 9 | 通知缺任务关联字段 | 通知带 `taskId`、事件、检查过的结果（第六、十节） |
+| 待实测 | 固定配置下订阅登录能不能用、代理够不够得着本机凭据 | 目标启用门槛实跑；登录不能用就不启用；够得着凭据时第一期接受风险并在审批界面写明，理由是 DevMate 现有委派是同样的处境、靠逐任务批准兜住（第九、十五节）。这一条没有照审核员说的“证实不了就停用”：那样第一期在这台电脑上一定跑不起来，而风险和现在已经在用的委派相同 |
