@@ -211,9 +211,11 @@ test('an owner that is the computer\'s built-in Administrator, which icacls writ
 test('what a file below the instance granted another account is said, also where the instance directory itself names only its owner and the system', { skip: !WINDOWS }, t => {
   const folder = temp(t), parent = path.join(folder, 'parent'), root = path.join(parent, 'instance');
   // The instance directory inherits from a folder of the owner and the system alone: it names nobody else, and is not
-  // protected (so it is set anew), while a credential in it may be read by Users.
-  fs.mkdirSync(parent); icacls(parent, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F');
+  // protected (so it is set anew), while a credential in it may be read by Users. (A folder made by Node carries copies
+  // of its parent's entries of its own, Administrators' among them where its parent has one: they go first.)
+  fs.mkdirSync(parent); icacls(parent, '/reset'); icacls(parent, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F');
   fs.mkdirSync(root); fs.mkdirSync(path.join(root, 'clients'));
+  assert.deepEqual([dacl(root).protected, sids(dacl(root).entries)], [false, [ownerAccount().sid, 'S-1-5-18'].sort()], 'the instance directory names only its owner and the system');
   fs.writeFileSync(path.join(root, 'clients', 'credentials.json'), '{}'); icacls(path.join(root, 'clients', 'credentials.json'), '/grant', '*S-1-5-32-545:(R)');
   const fixed = protectInstance(root);
   assert.deepEqual([fixed.protected, fixed.changed, fixed.previously], [true, true, ['S-1-5-32-545']], JSON.stringify(fixed));
