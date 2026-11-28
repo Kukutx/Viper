@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { inspectInstance } from '../runtime/platform/instance-acl.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,6 +9,8 @@ import { probeAccount, sweepProbeFolders } from '../runtime/mesh/bridge.mjs';
 import { createMeshListener } from '../runtime/mesh/http.mjs';
 import { configuredProxy, onThisComputer, proxyAutoDetect } from '../runtime/mesh/proxy-check.mjs';
 import { startRuntime } from '../runtime/main.mjs';
+import { spawnSync } from 'node:child_process';
+import { shownText } from '../runtime/public-address.mjs';
 
 // The gate of a Mesh target on Windows (gate version 2). A session of the Mesh configuration runs as the sandbox's own
 // account and reaches this computer's loopback; it is a target only where it is not the owner's account, has no elevated
@@ -38,11 +41,14 @@ function sandboxed(box, scenario, runs) {
     if (scenario.read) fs.writeFileSync(path.join(cwd, 'devmate-probe-read.txt'), fs.readFileSync(marker, 'utf8'));
     return { code: 0 };
   };
-}async function gateOf(t, scenario = {}, gate = {}, extra = {}) {
+}
+// What owns the files the probe left: the sandbox account it says it ran as (scenario.fileOwner: another one).
+const owning = scenario => paths => paths.map(() => scenario.fileOwner || scenario.sid || SANDBOX);
+async function gateOf(t, scenario = {}, gate = {}, extra = {}) {
   const box = {};
   const runs = [];
   const f = await fixture(t, { target: false, ...extra,
-    meshOptions: { gate: { gateKind: 'windows', targets: () => TARGETS, inspect: () => ({ protected: true }), proxyCheck: async () => null, owner: () => ({ sid: OWNER }), sandboxRun: sandboxed(box, scenario, runs), ...gate } } });
+    meshOptions: { gate: { gateKind: 'windows', targets: () => TARGETS, inspect: () => ({ protected: true }), proxyCheck: async () => null, owner: () => ({ sid: OWNER }), sandboxRun: sandboxed(box, scenario, runs), filesOwner: owning(scenario), ...gate } } });
   box.mesh = f.box.mesh;
   const target = await f.box.service.call('mesh.target.add', { projectId: f.project.id, model: 'gpt-test' }, local);
   return { ...f, target, runs, box: f.box };
@@ -210,4 +216,119 @@ test('before a start grant the environment is checked again, at most every five 
   await settled(second.id, 'failed');
   assert.equal(box.hub.task(second.id).reason, 'target_unavailable');
   assert.deepEqual(box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), ['system_proxy']);
+});
+test('what the probe left is taken only from a folder that is the owner\'s alone, and only as the sandbox account\'s own files', async t => {
+  // Files written by another account than the one the probe says it ran as (the owner's, a stranger's), or owners
+  // that could not be read: nothing of them is taken.
+  for (const fileOwner of [OWNER, 'S-1-5-21-9-9-9-2001']) {
+    const { target } = await gateOf(t, { fileOwner });
+    assert.deepEqual([target.enabled, target.gate.reason, target.gate.probe.files], [false, 'probe_unverified', 'not_the_sandbox'], fileOwner);
+  }
+  const unread = await gateOf(t, {}, { filesOwner: () => null });
+  assert.deepEqual([unread.target.enabled, unread.target.gate.reason], [false, 'probe_unverified']);
+  // A folder that cannot be made the owner's alone: the probe is not run in it.
+  const { target, runs } = await gateOf(t, {}, { protect: () => false });
+  assert.deepEqual([target.enabled, target.gate.reason, runs.length], [false, 'probe_folder_unprotected', 0]);
+  // The real folder of a probe is the owner's alone while codex sandbox runs in it (on Windows: by its DACL).
+  let looked = null;
+  const seen = await gateOf(t, {}, { sandboxRun: async args => { looked = process.platform === 'win32' ? inspectInstance(args.cwd) : { protected: (fs.statSync(args.cwd).mode & 0o077) === 0 }; return sandboxed({ mesh: null }, { fails: true })(args); } });
+  assert.deepEqual([looked, seen.target.gate.reason], [{ protected: true }, 'probe_unverified']);
+});
+
+test('what a port says of a probe\'s mark is taken only while codex sandbox runs the probe', async t => {
+  const { box } = await gateOf(t);
+  const bridge = box.mesh.bridge, record = { reached: false, seen: new Map(), running: false };
+  bridge.probes.set('aaaaaaaaaaaaaaaaaa', record);
+  t.after(() => bridge.probes.delete('aaaaaaaaaaaaaaaaaa'));
+  box.mesh.probed('aaaaaaaaaaaaaaaaaa', 'ingress', 'refused'); box.mesh.probed('aaaaaaaaaaaaaaaaaa');
+  assert.deepEqual([record.reached, [...record.seen]], [false, []], 'before it runs');
+  record.running = true;
+  box.mesh.probed('aaaaaaaaaaaaaaaaaa', 'ingress', 'refused');
+  assert.deepEqual([...record.seen], [['ingress', 'refused']], 'while it runs');
+  record.running = false;
+  box.mesh.probed('aaaaaaaaaaaaaaaaaa', 'mesh', 'refused');
+  assert.deepEqual([...record.seen], [['ingress', 'refused']], 'after it ran');
+});
+test('a check before a grant is taken only for the Codex it was made for: another version or program, and it is made again; one whose version is unknown starts nothing', async t => {
+  const codex = { path: ['C:/codex/a/codex.exe'], version: '0.171.0' };
+  const { box, runs, send, question, settled } = await gateOf(t, {}, { codexInfo: async command => ({ command, ...codex }) });
+  const run = async () => { const task = send(); await answer(box.service, (await question(task.id)).id, 'allow_once'); return task; };
+  await settled((await run()).id, 'completed');
+  assert.equal(runs.length, 1, 'the same Codex, within five minutes: the gate\'s check stands');
+  codex.version = '0.172.0';
+  await settled((await run()).id, 'completed');
+  assert.equal(runs.length, 2, 'another version: checked again');
+  codex.path = ['C:/codex/b/codex.exe'];
+  await settled((await run()).id, 'completed');
+  assert.equal(runs.length, 3, 'another program: checked again');
+  codex.version = null;
+  const unknown = await run();
+  await settled(unknown.id, 'failed');
+  assert.deepEqual([runs.length, box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === unknown.id).map(item => item.environment)], [3, ['codex_unknown']]);
+});
+
+test('a gate whose Codex says no version judges nothing', async t => {
+  const { target, runs } = await gateOf(t, {}, { codexInfo: async command => ({ command, version: null }) });
+  assert.deepEqual([target.enabled, target.gate.reason, runs.length], [false, 'codex_unknown', 0]);
+});
+
+test('whether the Hub would grant a task is asked before the environment is checked again: a paused target\'s task waits without a probe', async t => {
+  const { box, runs, send, question, settled, clock } = await gateOf(t);
+  // Asked about, then paused, and approved while paused, five minutes after the gate's check.
+  const task = send(), asked = await question(task.id);
+  await box.service.call('mesh.pause', {}, local);
+  clock.now += 6 * 60000;
+  await answer(box.service, asked.id, 'allow_once');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(runs.length, 1, 'no check for a task that would wait in any case');
+  await box.service.call('mesh.resume', {}, local);
+  await settled(task.id, 'completed');
+  assert.equal(runs.length, 2, 'checked once it would be granted');
+});
+
+test('a probe that runs when the runtime stops is ended, and the stop waits for its process', async t => {
+  const order = [];
+  let started;
+  const running = new Promise(resolve => { started = resolve; });
+  const { box, send, question } = await gateOf(t, {}, {});
+  // From now on the check before a grant meets a probe that runs until it is told to end.
+  box.mesh.bridge.checkedEnvironment = null;
+  box.mesh.bridge.sandboxRun = ({ signal }) => new Promise(resolve => { started(); order.push('probe started'); signal.addEventListener('abort', () => setTimeout(() => { order.push('probe ended'); resolve({ code: 1 }); }, 200), { once: true }); });
+  const task = send(); await answer(box.service, (await question(task.id)).id, 'allow_once');
+  await running;
+  await box.stop();
+  order.push('stopped');
+  assert.deepEqual(order, ['probe started', 'probe ended', 'stopped']);
+});
+
+test('a proxy setting that cannot be read is not taken as none: the target is not enabled, and says why', async t => {
+  const local_ = () => false;
+  assert.equal((await configuredProxy({ env: {}, platform: 'win32', internet: async () => { throw new Error('reg failed'); }, binary: async () => null, local: local_ })).kind, 'unknown');
+  assert.equal((await configuredProxy({ env: {}, platform: 'win32', internet: async () => 'HKEY_CURRENT_USER\\...\r\n    ProxyEnable    REG_DWORD    0x0\r\n', binary: async () => { throw new Error('reg failed'); }, local: local_ })).kind, 'unknown');
+  const proxy = await gateOf(t, {}, { proxyCheck: async () => ({ kind: 'unknown', detail: 'the WinHTTP proxy of this computer could not be read' }) });
+  assert.deepEqual([proxy.target.enabled, proxy.target.gate.reason], [false, 'proxy_unknown']);
+  // What names an account in a proxy's address is not said.
+  const said = await configuredProxy({ env: {}, platform: 'win32', internet: async () => 'X\r\n    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http://bob:secret@127.0.0.1:8080\r\n', binary: async () => null, local: host => host === '127.0.0.1' });
+  assert.deepEqual([said.kind, said.detail.includes('secret'), said.detail.includes('bob'), /127\.0\.0\.1:8080/.test(said.detail)], ['wininet', false, false, true]);
+});
+test('devmate mesh login makes a CODEX_HOME that is there already its owner\'s alone first, and says who could read it', { skip: process.platform !== 'win32' && 'its permissions are a Windows matter' }, async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.TEMP, 'devmate-mesh-login-'))), instanceRoot = path.join(temp, 'instance'), home = path.join(temp, 'instance-mesh', 'codex-home');
+  const icacls = (...args) => spawnSync(path.join(process.env.SystemRoot, 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true });
+  t.after(() => { icacls(temp, '/reset', '/T', '/C', '/Q'); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  fs.mkdirSync(instanceRoot); fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ providers: { codex: { command: { file: process.execPath, args: ['codex-stand-in.mjs'] } } } }));
+  // There already, and readable by Users (a folder made by hand, or by an earlier DevMate).
+  fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'auth.json'), '{}');
+  icacls(home, '/grant', '*S-1-5-32-545:(OI)(CI)(RX)');
+  assert.equal(inspectInstance(home).protected, false);
+  const { main } = await import('../runtime/cli.mjs'), said = { err: '' };
+  const code = await main(['mesh', 'login', '--instance', instanceRoot], { stdout: { write: () => {} }, stderr: { write: text => { said.err += text; } },
+    env: { PATH: process.env.PATH }, loginRunner: async () => { assert.deepEqual(inspectInstance(home), { protected: true }, 'before Codex signs in'); return 0; } });
+  assert.equal(code, 0, said.err);
+  assert.match(said.err, /was readable by .* until now/);
+});
+
+test('why a check of the public route failed is shown without the key, a bearer credential, a DevMate credential or an account in an address', () => {
+  const said = 'fetch failed for https://bob:pw@devmate.example.com/mcp/' + 'k'.repeat(32) + ' with Bearer eyJhbGciOi.abc.def and dmk_' + 'A'.repeat(43) + ' (dmm_' + 'B'.repeat(43) + ')';
+  const shown = shownText(said);
+  assert.equal(shown, 'fetch failed for https://devmate.example.com/mcp/<key> with Bearer <secret> and <credential> (<credential>)');
 });

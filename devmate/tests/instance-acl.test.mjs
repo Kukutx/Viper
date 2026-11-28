@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ensureInstanceDirectory, inspectInstance, ownerAccount, parseDacl, protectInstance, writableByOthers } from '../runtime/platform/instance-acl.mjs';
+import { acl, ensureInstanceDirectory, inspectInstance, ownerAccount, parseDacl, protectInstance, rightsMask, writableByOthers } from '../runtime/platform/instance-acl.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 
 // The instance directory is its owner's alone on Windows: a protected DACL of the owner and the system, and nothing
@@ -70,9 +70,12 @@ test('the folder an instance lies in is said to be writable by others where an a
   // (A folder made by Node carries copies of its parent's entries of its own: they go first.)
   fs.mkdirSync(parent); icacls(parent, '/reset'); icacls(parent, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F');
   ensureInstanceDirectory(root);
-  assert.deepEqual(writableByOthers(parent), []);
-  icacls(parent, '/grant', '*S-1-5-32-545:(RX)', '*S-1-5-11:(OI)(CI)(M)');
-  assert.equal(writableByOthers(parent).length, 1, 'Authenticated Users may write, Users may only read: ' + writableByOthers(parent).join(', '));
+  assert.deepEqual(writableByOthers(parent, root), { known: true, sids: [], names: [] });
+  // Users may only read; Everyone may write only what is made in it (IO); Authenticated Users may write; a deny is no grant.
+  icacls(parent, '/grant', '*S-1-5-32-545:(RX)', '*S-1-5-11:(OI)(CI)(M)', '*S-1-1-0:(OI)(CI)(IO)(M)');
+  icacls(parent, '/deny', '*S-1-5-32-546:(W)');
+  assert.deepEqual(writableByOthers(parent, root).sids, ['S-1-5-11']);
+  assert.deepEqual([rightsMask('FA'), rightsMask('0x1301bf'), rightsMask('GRGX'), rightsMask('ZZ')], [0x1f01ff, 0x1301bf, 0xa0000000, 0xffffffff]);
 });
 
 test('a runtime makes its instance directory its owner\'s alone before it writes the owner key, and doctor says so', { skip: !WINDOWS }, async t => {
@@ -87,4 +90,100 @@ test('a runtime makes its instance directory its owner\'s alone before it writes
   const instance = JSON.stringify(report.checks.filter(item => item.id === 'instance'));
   assert.match(instance, /readable by you and the system only/, instance);
   assert.match(instance, /Until this start it was readable by/, instance);
+  // What to renew: the clients' and connectors' credentials among it.
+  assert.match(instance, /devmate client revoke <name>, then devmate client add <name>/); assert.match(instance, /devmate mesh connector revoke/);
+});
+
+// The owner of a file can always read and change its permissions, unless an entry for OWNER RIGHTS (S-1-3-4) says
+// otherwise: with one that denies reading them, and one that denies it to the owner, icacls cannot read that file.
+const unreadable = file => icacls(file, '/deny', '*S-1-3-4:(RC)', '*' + ownerAccount().sid + ':(RC)');
+
+test('a file whose permissions cannot be read leaves the instance not known, never protected, and nothing is reset in the dark', { skip: !WINDOWS }, t => {
+  const root = path.join(temp(t), 'instance');
+  ensureInstanceDirectory(root);
+  fs.mkdirSync(path.join(root, 'clients'));
+  fs.writeFileSync(path.join(root, 'clients', 'devmate-mcp.mjs'), '// launcher');
+  assert.deepEqual(inspectInstance(root), { protected: true });
+  unreadable(path.join(root, 'clients', 'devmate-mcp.mjs'));
+  const found = inspectInstance(root);
+  assert.deepEqual([found.protected, found.unknown], [false, true], JSON.stringify(found));
+  const kept = protectInstance(root);
+  assert.deepEqual([kept.protected, kept.unknown], [false, true], JSON.stringify(kept));
+  // Directly in the instance directory as well.
+  fs.rmSync(path.join(root, 'clients', 'devmate-mcp.mjs'), { force: true });
+  fs.writeFileSync(path.join(root, 'config.json'), '{}'); unreadable(path.join(root, 'config.json'));
+  assert.deepEqual([inspectInstance(root).protected, inspectInstance(root).unknown], [false, true]);
+  fs.rmSync(path.join(root, 'config.json'), { force: true });
+  assert.deepEqual(inspectInstance(root), { protected: true });
+});
+
+// What icacls and PowerShell say, as a test makes them say it: the rest is the real programs.
+function saying(t, change) {
+  const real = acl.run;
+  t.after(() => { acl.run = real; });
+  acl.run = (file, args, input) => change(file, args, input, () => real(file, args, input)) ?? real(file, args, input);
+}
+
+test('what icacls leaves out of what it read, or a failure it reports, is not known: the instance is not said to be protected', { skip: !WINDOWS }, t => {
+  const root = path.join(temp(t), 'instance');
+  ensureInstanceDirectory(root);
+  fs.writeFileSync(path.join(root, 'owner-token'), 'x'); fs.writeFileSync(path.join(root, 'route.key'), 'y');
+  let mode = 'omit';
+  saying(t, (file, args, input, real) => {
+    if (file !== 'icacls.exe' || !args.includes('/save') || !args[0].endsWith('*')) return null;
+    if (mode === 'fail') return { ok: false, said: 'Accesso negato.' };
+    // Written, said to be done, and route.key left out of it.
+    const result = real(), saved = args[args.indexOf('/save') + 1];
+    const lines = fs.readFileSync(saved).toString('utf16le').split(/\r?\n/), kept = [];
+    for (let at = 0; at + 1 < lines.length; at += 2) if (lines[at] && lines[at] !== 'route.key') kept.push(lines[at], lines[at + 1]);
+    fs.writeFileSync(saved, Buffer.from(kept.join('\r\n') + '\r\n', 'utf16le'));
+    return result;
+  });
+  const omitted = inspectInstance(root);
+  assert.deepEqual([omitted.protected, omitted.unknown], [false, true]);
+  assert.match(omitted.reason, /left out 1 item\(s\).*route\.key/);
+  mode = 'fail';
+  const failed = inspectInstance(root);
+  assert.deepEqual([failed.protected, failed.unknown], [false, true]);
+  assert.match(failed.reason, /Accesso negato/);
+});
+
+test('what another account owns in the instance is said, and taken back; the owner is judged by its SID', { skip: !WINDOWS }, t => {
+  const root = path.join(temp(t), 'instance');
+  ensureInstanceDirectory(root);
+  fs.writeFileSync(path.join(root, 'owner-token'), 'x');
+  const stranger = 'S-1-5-21-1111111111-2222222222-3333333333-1015', setowner = [];
+  let owned = 'stranger';
+  saying(t, (file, args, input) => {
+    if (file === 'icacls.exe' && args.includes('/setowner')) { setowner.push(args[0]); if (owned === 'stranger') owned = 'taken'; return { ok: owned !== 'stuck', said: '' }; }
+    if (!file.endsWith('powershell.exe') || !/GetOwner/.test(args.join(' '))) return null;
+    const paths = input.trim().split('\n').map(line => Buffer.from(line, 'base64').toString('utf8'));
+    // The instance directory itself is the stranger's until it is taken back; elevated programs of the owner make what
+    // Administrators own.
+    return { ok: true, said: paths.map(item => item === root && owned !== 'taken' ? stranger : item === root ? ownerAccount().sid : 'S-1-5-32-544').join('\r\n') + '\r\n' };
+  });
+  const found = inspectInstance(root);
+  assert.deepEqual([found.protected, found.others], [false, [stranger]], JSON.stringify(found));
+  const fixed = protectInstance(root);
+  assert.deepEqual([fixed.protected, fixed.changed, fixed.previously, setowner], [true, true, [stranger], [root]], JSON.stringify(fixed));
+  // Where it cannot be taken back, it is said.
+  owned = 'stuck';
+  const stuck = protectInstance(root);
+  assert.deepEqual([stuck.protected, /could not be taken back/.test(stuck.reason)], [false, true], JSON.stringify(stuck));
+});
+
+test('a failure while the permissions are looked at, the removal of icacls\' own file among them, is said and never thrown', { skip: !WINDOWS }, t => {
+  const root = path.join(temp(t), 'instance');
+  ensureInstanceDirectory(root);
+  const rmSync = fs.rmSync;
+  t.after(() => { fs.rmSync = rmSync; });
+  fs.rmSync = (file, ...rest) => { if (path.basename(String(file)).startsWith('.acl-')) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return rmSync(file, ...rest); };
+  assert.deepEqual(inspectInstance(root), { protected: true });
+  assert.equal(protectInstance(root).protected, true);
+  fs.rmSync = rmSync;
+  for (const left of fs.readdirSync(root).filter(name => name.startsWith('.acl-'))) fs.rmSync(path.join(root, left), { force: true });
+  // An error that nobody expects, from one of the programs.
+  saying(t, (file, args) => { if (file === 'icacls.exe' && args.includes('/save')) throw new Error('nobody expected this'); return null; });
+  assert.deepEqual([inspectInstance(root).protected, inspectInstance(root).unknown], [false, true]);
+  assert.deepEqual([protectInstance(root).protected, protectInstance(root).unknown], [false, true]);
 });

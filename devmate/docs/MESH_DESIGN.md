@@ -566,7 +566,7 @@ Chrome 原生宿主要做的 `chrome.attach`、`chrome.next` 和铸登录链接�
 - 写 `credentials.json` 时加锁：CLI 和 VS Code 宿主都会写，运行时只读。
 - 运行时每次启动都会让 DevMate 自己写下的注册保持可用（`refresh()` 本来就做这件事）。启动器后面还没有 `--client` 的旧注册，在这一步发凭据、改写配置，所以升级时不会断。升级前已经在运行的旧桥会收到 401，要重启客户端，这一点写进 CHANGELOG。
 - VS Code 扩展：内置 MCP 用凭据 `vscode`。由扩展宿主用同一个模块发出，秘密同样放在 `keys\` 里。只在 `resolveMcpServerDefinition` 里带上，不放进 VS Code 可能缓存的定义。凭据不随重启变，不用刷新。
-- 发出凭据之前先认运行时：凭据长期有效，运行时不在的时候，别的账户可能占住端口骗走它。所以 stdio 桥和 VS Code 每次连接前先问 `/health?proof=<随机数>`，运行时用主人密钥算 HMAC 回答，对不上就不发。主人密钥每次启动都换，被这样骗走也只在运行时起来之前有用，CLI 不做这一步。
+- 发出凭据之前先认运行时：凭据长期有效，运行时不在的时候，别的账户可能占住端口骗走它。所以 stdio 桥和 VS Code 每次连接前先问 `/health?proof=<随机数>`，运行时用主人密钥算 HMAC 回答，算进去的有这次连接到达的端口（HMAC(主人密钥, 随机数 || 端口)），桥按自己连的端口核对，对不上就不发。别的端口上的中转程序把问题转给真运行时，拿到的是真运行时端口的码，对不上；中转程序也占不了真运行时正在听的端口（11-28 复审第 3 条）。主人密钥每次启动都换，被这样骗走也只在运行时起来之前有用，CLI 不做这一步。
 - stdio 桥用固定的请求头带凭据，不用 SDK 的 `authProvider`：后者的 401 不带状态码，桥会报成“不知道有没有生效”。被拒时说清原因，例如凭据被吊销了，请运行 `devmate client add <客户端>`。不带 `--client` 的 `devmate mcp` 会拒绝，并说用 `devmate client add`。
 - 控制口的 `/mcp` 认客户端凭据和主人密钥：
   - 不再接受 OAuth 访问令牌，401 也不带 OAuth 质询；
@@ -759,3 +759,17 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 7. 地址只从一处来：`new URL(currentOrigin()).origin + /mesh/mcp`，和入口口认的 Host 是同一个；测试断言地址里没有密钥。
 8. 入口口的 Mesh 分支写明：不是隧道（`!tunnelLocal`），Host 是公网 Host。
 第五节“不复用现有通路”的话改成指向这一节。
+
+## 二十一、发版前的复审（Codex，32519bb..18c4a39，2026-11-28）怎么改的
+
+协调者核过十条，全收，按这个顺序改：
+1. 公网地址的路径密钥：带密钥的地址用 URL 对象设路径，不再拼字符串；https、命名隧道、ssh 的地址末尾只有 `?` 或 `#` 也拒收（`url.search`、`url.hash` 这时是空的，看不出来）；启动时核对：不登录的公网入口实际匹配的路径一定以 32 到 64 位的密钥结尾，不是就不启动（`unkeyed_public_route`）。
+2. 混装旧入口：状态格式升到 3，这个版本打开的每个实例都写 3（不再只有用过 Mesh 的才升），4.0.0 到 4.0.7 和 Mesh 的开发版都拒绝（拿 git 里这三版的 store.mjs 实际打开过）。拒绝的话是旧代码写死的，能改的只有 `writtenBy`：写成“版本号（update the DevMate CLI, the VS Code extension and the Obsidian plugin on this computer to it）”，旧入口拒绝时原样说出来。`markMesh` 去掉。
+3. 握手：证明是 HMAC(主人密钥, `devmate-proof:` 随机数 `:` 端口)，端口是这次连接到达的端口（运行时取 `req.socket.localPort`），桥按自己连的端口核对。中转程序在别的端口，拿到的是真运行时端口的码；它也占不了真运行时正在听的端口。VS Code 走的是同一个 `client.mcp()`。
+4. Windows 权限：`icacls /save` 不再带 `/C`（带了它失败也回 0），回非 0 就是“不知道”；扫描前后各列一次文件，前后都在、icacls 却没写的，也是“不知道”；“不知道”一律报失败，不报安全。实际所有者用 PowerShell 按 SID 读（主人、系统、Administrators 才算），别人的会用 `/setowner` 收回再查。所有判断按 SID，名字只拿来显示（PowerShell 把 SID 译成名字）。父目录的检查改读 SDDL 的权限掩码。整个检查不再往外抛错（`saved()` 删临时文件出错也一样），启动照样走降级。
+5. 探针证据：探针文件夹建成只给主人（`protectFolder`），实测 `codex sandbox` 0.171 会自己给沙箱账户加写权限，写出的三个结果文件所有者都是沙箱账户（尾号 1016），和探针报的账户一致；不一致或读不出就不认。各个口的记录只在 `codex sandbox` 运行期间收（`running`）。
+6. 授权前的缓存：键是解析后的程序、版本、覆盖项；每次发授权前都重算键，变了就重查，5 分钟的期限照旧；版本读不出不发授权（`codex_unknown`），登记时读不出也不启用。每个 Mesh 任务的会话在第一个回合前用 `thread/start` 的回应核对审批、沙箱、断网、可写目录（`settingsProblem`，门槛也用它），不对就不发回合（`session_settings`）。
+7. 吊销：`credentials.json` 记 `revoked`（名字和时间），只有主人（`devmate client add`）能重新发；VS Code 自己发会被拒（`credential_revoked`），启动时的 `refresh()` 也不替被吊销的发。客户端配置的读、改、写在锁里，写之前再读一遍，被客户端改过就在新内容上重做（最多三次）；保留原文件的权限（Windows 上原文件有自己的 DACL 时用 SDDL 复制过去，再读回核对；别处保留 mode）。`--http` 按参数分派，内置的三个客户端也一样。
+8. 代理和停机：读不出代理设置（WinINet 的键、WinHTTP 的键）按有代理算（`proxy_unknown`），reg 改成列整个键再找值，不靠本地化的出错文字。先问 Hub 会不会授权（`grantable`），会才复查。停机时结束正在跑的探针和门槛的会话（`AbortController`），`drain` 等它们真的退出；`runCommand` 超时或被取消时，结束进程树后等进程退出再回（最多再等 10 秒，`exitConfirmed`）。
+9. 复核和诊断：复核发现权限被放宽，日志写明轮换哪些凭据（`RENEW`，和 doctor 同一段话，加上了客户端和连接器的凭据）；`mesh login` 前把已经存在的专用目录也设成只给主人，设不成就不登录；doctor 里的代理地址去掉账户；`verification.reason` 在 `connection.status` 和 doctor 里统一过 `shownText`（密钥、Bearer、dmk_/dmm_、地址里的账户）。
+10. 文档：CHANGELOG 的升级说明一段写全（三个入口一起更新、Windows 沙箱里直接跑 devmate 会失去访问、HTTP 客户端、公网地址、中继、Mesh 重新登记），门槛只写第 3 版，“控制口可达就不启用”只写在 Linux、macOS 下；MESH.md、SECURITY.md 跟着改。

@@ -134,21 +134,31 @@ export async function resolveAgentCommand(provider, override) {
 }
 
 // Run a vendor CLI subcommand that only reports (version, configuration); never a prompt.
-export function runCommand(command, args, { cwd, env, timeoutMs = 10000, maxBytes = 1024 * 1024 } = {}) {
+// A program run to its end. Where it does not end in time, or signal says it is no longer wanted, its process tree is
+// ended, and the promise settles once the process is seen to have ended (exitConfirmed), or ten seconds after that was
+// asked without a sign of it (exitConfirmed: false): a caller is not told it stopped before it did.
+export function runCommand(command, args, { cwd, env, timeoutMs = 10000, maxBytes = 1024 * 1024, signal } = {}) {
   return new Promise((resolve, reject) => {
-    let proc, stdout = '', stderr = '', settled = false;
-    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); if (error) reject(error); else resolve(value); };
-    const timer = setTimeout(() => {
+    let proc, stdout = '', stderr = '', settled = false, ending = null, grace = null;
+    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(grace); signal?.removeEventListener('abort', aborted); if (error) reject(error); else resolve(value); };
+    const end = error => {
+      if (ending || settled) return;
+      ending = error;
+      if (!proc) return finish(error);
       void processTree.terminateProcessTree(proc).catch(() => {});
-      finish(fail('request_timeout', path.basename(command.file) + ' ' + args.join(' ') + ' did not finish in time'));
-    }, timeoutMs);
+      grace = setTimeout(() => finish(Object.assign(error, { details: { ...(error.details || {}), exitConfirmed: false } })), 10000);
+    };
+    const timer = setTimeout(() => end(fail('request_timeout', path.basename(command.file) + ' ' + args.join(' ') + ' did not finish in time')), timeoutMs);
+    const aborted = () => end(fail('aborted', path.basename(command.file) + ' ' + args.join(' ') + ' was ended: it is no longer wanted'));
+    if (signal?.aborted) return aborted();
+    signal?.addEventListener('abort', aborted, { once: true });
     try {
       proc = spawn(command.file, [...command.args, ...args], { cwd, env: launchEnvironment(command, env), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) { return finish(fail('process_error', error.message)); }
     proc.stdout.on('data', chunk => { if (stdout.length < maxBytes) stdout += chunk; });
     proc.stderr.on('data', chunk => { if (stderr.length < maxBytes) stderr += chunk; });
-    proc.once('error', error => finish(fail('process_error', error.message)));
-    proc.once('close', code => finish(null, { code, stdout: stdout.slice(0, maxBytes), stderr: stderr.slice(0, maxBytes) }));
+    proc.once('error', error => finish(ending || fail('process_error', error.message)));
+    proc.once('close', code => finish(ending ? Object.assign(ending, { details: { ...(ending.details || {}), exitConfirmed: true } }) : null, { code, stdout: stdout.slice(0, maxBytes), stderr: stderr.slice(0, maxBytes) }));
   });
 }
 

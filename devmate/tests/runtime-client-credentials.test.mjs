@@ -6,11 +6,15 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createHmac } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { ownerAccount } from '../runtime/platform/instance-acl.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
 import { createRuntimeClient } from '../runtime/client.mjs';
 import { credentialSecret, issueCredential, listCredentials, revokeCredential } from '../runtime/platform/client-credentials.mjs';
 import { createClientRegistration } from '../runtime/platform/client-registration.mjs';
+import { createRequire } from 'node:module';
+const { createHostClient } = createRequire(import.meta.url)('../runtime/host-client.cjs');
 
 // On this computer's port every caller proves who it is: the owner key (the command line, the hosts) or the credential of
 // a client (devmate client add), with a name of its own and revocable on its own. Reaching the port says nothing: other
@@ -67,7 +71,8 @@ test('a revoked credential is refused at once, and what it has open ends', async
 test('/health answers a proof only the holder of this start\'s owner key can make, and a client gives its credential to nothing else', async t => {
   const { runtime, instanceRoot, token } = await runtimeFor(t);
   const health = await (await fetch('http://127.0.0.1:' + runtime.port + '/health?proof=abcdefghijklmnop')).json();
-  assert.equal(health.proof, createHmac('sha256', token).update('devmate-proof:abcdefghijklmnop').digest('hex'));
+  // (Made for the port it was asked at: DevMate's own.)
+  assert.equal(health.proof, createHmac('sha256', token).update('devmate-proof:abcdefghijklmnop:' + runtime.port).digest('hex'));
   const real = await createRuntimeClient({ instanceRoot }).mcp({ credential: 'dmk_x' });
   assert.deepEqual([real.url, real.headers], ['http://127.0.0.1:' + runtime.port + '/mcp', { Authorization: 'Bearer dmk_x' }]);
   // Something else on a port, answering as DevMate does without its key: it is given nothing.
@@ -77,6 +82,18 @@ test('/health answers a proof only the holder of this start\'s owner key can mak
   t.after(() => new Promise(resolve => impostor.close(resolve)));
   await assert.rejects(createRuntimeClient({ instanceRoot, baseUrl: 'http://127.0.0.1:' + impostor.address().port }).mcp({ credential: 'dmk_secret' }), { code: 'RUNTIME_NOT_PROVEN' });
   assert.equal(asked.some(line => line.includes('dmk_secret')), false);
+  // A program on another port that passes the question on to the real DevMate and its answer back: the answer is made
+  // for the port DevMate listens on, not for the one the client asked at, and it is given nothing either.
+  const relayed = [];
+  const relay = http.createServer(async (req, res) => {
+    relayed.push(req.url + ' ' + (req.headers.authorization || ''));
+    const answer = await fetch('http://127.0.0.1:' + runtime.port + req.url, { headers: { accept: 'application/json' } });
+    res.statusCode = answer.status; res.setHeader('content-type', 'application/json'); res.end(await answer.text());
+  });
+  await new Promise(resolve => relay.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => relay.close(resolve)));
+  await assert.rejects(createRuntimeClient({ instanceRoot, baseUrl: 'http://127.0.0.1:' + relay.address().port }).mcp({ credential: 'dmk_secret' }), { code: 'RUNTIME_NOT_PROVEN' });
+  assert.deepEqual([relayed.length, relayed.some(line => line.includes('dmk_secret'))], [1, false]);
 });
 
 test('a client is added with a credential of its own: its settings name the credential, never its secret; it is revoked with the client', t => {
@@ -107,11 +124,11 @@ test('what DevMate wrote for a client before clients had credentials of their ow
   t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const registration = createClientRegistration({ instanceRoot, cli: process.argv[1], home, env: {} });
   registration.add('claude-code');
-  // As an earlier DevMate wrote it: the launcher, and nothing after it.
+  // As an earlier DevMate wrote it: the launcher, and nothing after it, and no credentials at all.
   const file = path.join(home, '.claude.json'), settings = JSON.parse(fs.readFileSync(file, 'utf8'));
   settings.mcpServers.devmate.args = [registration.launcher];
   fs.writeFileSync(file, JSON.stringify(settings));
-  revokeCredential(instanceRoot, 'claude-code');
+  fs.rmSync(path.join(instanceRoot, 'clients', 'credentials.json')); fs.rmSync(path.join(instanceRoot, 'clients', 'keys'), { recursive: true, force: true });
   assert.equal(registration.status().clients.find(item => item.client === 'claude-code').stale, true);
   assert.deepEqual(registration.refresh(), { refreshed: true, renewed: ['claude-code'] });
   const now = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers.devmate.args;
@@ -155,4 +172,54 @@ test('devmate mcp is started with a client\'s credential: without one, or with o
   said.length = 0;
   assert.notEqual(await main(['mcp', '--instance', instanceRoot, '--client', id], io), 0);
   assert.match(said.join(''), /was revoked or is not one of this DevMate/);
+});
+
+test('a revoked credential is given again by its owner alone: an editor does not issue its own client one by itself', async t => {
+  const { runtime, instanceRoot } = await runtimeFor(t);
+  const host = createHostClient({ instanceRoot, resolveNode: () => ({ executable: process.execPath }) });
+  t.after(() => host.dispose());
+  const first = await host.mcpServer('vscode');
+  assert.equal((await call(runtime.port, first.headers.Authorization)).status, 200);
+  revokeCredential(instanceRoot, 'vscode');
+  assert.equal((await call(runtime.port, first.headers.Authorization)).status, 401);
+  // The next connection of the editor: no credential, and it says how to have one.
+  await assert.rejects(host.mcpServer('vscode'), error => error.code === 'credential_revoked' && /devmate client add vscode/.test(error.message));
+  assert.throws(() => issueCredential(instanceRoot, 'vscode'), { code: 'credential_revoked' });
+  assert.deepEqual(listCredentials(instanceRoot), []);
+  // The owner gives it one: from then on the editor uses it as before.
+  const given = issueCredential(instanceRoot, 'vscode', { owner: true });
+  assert.equal((await host.mcpServer('vscode')).headers.Authorization, 'Bearer ' + given.secret);
+});
+
+test('a client\'s settings keep the permissions they had, a change the client made meanwhile is not written over, and --http is the address of any client', t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-client-write-'))), home = path.join(temp, 'home'), instanceRoot = path.join(temp, 'instance');
+  fs.mkdirSync(home);
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const file = path.join(home, '.claude.json');
+  fs.writeFileSync(file, JSON.stringify({ theme: 'dark' }));
+  // Permissions of its own: 0600 elsewhere, on Windows a protected DACL of the owner alone.
+  const icacls = (...args) => spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true });
+  const sddl = target => { const out = path.join(temp, 'acl.txt'); icacls(target, '/save', out); try { return fs.readFileSync(out).toString('utf16le').split(/\r?\n/)[1]; } finally { fs.rmSync(out, { force: true }); } };
+  if (process.platform === 'win32') icacls(file, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':F'); else fs.chmodSync(file, 0o640);
+  const before = process.platform === 'win32' ? sddl(file) : fs.statSync(file).mode & 0o777;
+  const registration = createClientRegistration({ instanceRoot, cli: process.argv[1], home, env: {} });
+  registration.add('claude-code');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).theme, 'dark');
+  assert.deepEqual(process.platform === 'win32' ? sddl(file) : fs.statSync(file).mode & 0o777, before, 'its permissions are what they were');
+  // The client writes its settings while DevMate writes them: what it wrote stays, and DevMate's change is made on it.
+  const readFileSync = fs.readFileSync;
+  let wrote = false;
+  t.after(() => { fs.readFileSync = readFileSync; });
+  // (It writes just before DevMate looks again, with its own file written beside it.)
+  fs.readFileSync = (target, ...rest) => {
+    if (!wrote && String(target) === file && fs.readdirSync(home).some(name => name.startsWith('.claude.json.devmate-'))) { wrote = true; fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(String(readFileSync(target, 'utf8'))), theme: 'light' })); }
+    return readFileSync(target, ...rest);
+  };
+  registration.remove('claude-code');
+  fs.readFileSync = readFileSync;
+  const now = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual([wrote, now.theme, now.mcpServers?.devmate], [true, 'light', undefined]);
+  // --http for a client whose settings DevMate writes: the address and its credential; its settings stay as they are.
+  const http_ = registration.issue('codex', { http: true });
+  assert.deepEqual([http_.url, /^Bearer dmk_/.test(http_.headers.Authorization), fs.existsSync(path.join(home, '.codex', 'config.toml'))], ['http://127.0.0.1:8788/mcp', true, false]);
 });

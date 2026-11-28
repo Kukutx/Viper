@@ -26,7 +26,8 @@ export const TUNNEL_CLIENT_SETUP = Object.freeze({
 
 function httpTarget(value, { publicOnly = false } = {}) {
   const url = new URL(value);
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash || url.search) throw new Error('MCP target must be an HTTP URL without credentials, query, or fragment');
+  // (An empty query or fragment, a bare ? or #, is one as well: it is not in url.search or url.hash, but it is in the address.)
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || /[?#]/.test(url.href)) throw new Error('MCP target must be an HTTP URL without credentials, query, or fragment');
   if (publicOnly && url.protocol !== 'https:') throw new Error('External MCP target must use HTTPS');
   return url.href;
 }

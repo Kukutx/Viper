@@ -13,7 +13,7 @@ export function normalizeSshConfig(input) {
   if (!input || Object.keys(input).some(key => !allowed.has(key))) throw fault('invalid_connection', 'Unsupported SSH connection setting.');
   const url = new URL(input.publicUrl);
   // The path is /mcp, or /mcp/<key> where the server forwards only a path nobody can guess (devmate relay setup).
-  if (url.protocol !== 'https:' || !/^\/mcp(?:\/[A-Za-z0-9_-]{32,64})?$/.test(url.pathname) || url.username || url.password || url.search || url.hash) throw fault('invalid_connection', 'SSH publicUrl must be an HTTPS /mcp URL without credentials.');
+  if (url.protocol !== 'https:' || !/^\/mcp(?:\/[A-Za-z0-9_-]{32,64})?$/.test(url.pathname) || url.username || url.password || /[?#]/.test(url.href)) throw fault('invalid_connection', 'SSH publicUrl must be an HTTPS /mcp URL without credentials, query or fragment.');
   if (input.relay !== undefined && typeof input.relay !== 'boolean') throw fault('invalid_connection', 'relay is true for a server set up with devmate relay setup.');
   if (input.mesh !== undefined && (typeof input.mesh !== 'boolean' || !input.relay)) throw fault('invalid_connection', 'mesh is true for a relay set up to forward the Mesh as well.');
   if (!path.isAbsolute(input.executable || '') || /\.(cmd|bat|ps1)$/i.test(input.executable)) throw fault('invalid_executable', 'Select an absolute native OpenSSH executable.');

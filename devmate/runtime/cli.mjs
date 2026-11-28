@@ -543,8 +543,9 @@ export async function main(argv = process.argv.slice(2), {
         print({ revoked: gone, next: gone.length ? ['A request with it is refused from now on; what it has open ends within seconds. Give the client a new one with: devmate client add <client>'] : ['No client has that name or id: devmate client list'] });
         return 0;
       }
-      if (action === 'add' && !['claude-code', 'codex', 'claude-desktop'].includes(which)) {
-        // A client whose settings DevMate does not write: what to put into them, and nothing secret but with --http.
+      if (action === 'add' && (options.http === true || !['claude-code', 'codex', 'claude-desktop'].includes(which))) {
+        // A client whose settings DevMate does not write, or any client with --http (its settings are then left as they
+        // are): what to put into them, and nothing secret but with --http.
         const issued = registration.issue(which, { http: options.http === true, origin: (() => { try { return client.origin(); } catch { return 'http://127.0.0.1:8788'; } })() });
         print({ ...issued, next: options.http === true
           ? ['Enter this address and this header in the client. The credential is then kept in that client\'s settings, where other accounts of this computer may be able to read it: where the client can start a command instead, use that (devmate client add ' + which + ' without --http). Revoke it with: devmate client revoke ' + which]
@@ -753,7 +754,13 @@ export async function main(argv = process.argv.slice(2), {
         if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
         const { meshCodexHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
         const home = meshCodexHome(instanceRoot), { readConfig } = await import('./config.mjs');
-        ensureInstanceDirectory(home);
+        // Its folder is its owner's alone before Codex writes the sign-in into it: one made now is made so, one that is
+        // there already is made so as well, or nothing is signed in.
+        if (!ensureInstanceDirectory(home)) {
+          const { protectInstance } = await import('./platform/instance-acl.mjs'), checked = protectInstance(home);
+          if (!checked.protected) throw new Error('The Mesh\'s CODEX_HOME ' + home + ' is not its owner\'s alone and could not be made so (' + checked.reason + '). Nothing was signed in: move it away (DevMate makes a new one), then run devmate mesh login again.');
+          if (checked.previously?.length) stderr.write('The Mesh\'s CODEX_HOME ' + home + ' was readable by ' + (checked.previouslyNames || checked.previously).join(', ') + ' until now; it is its owner\'s alone from now on. A sign-in it held may have been read: this login replaces it.\n');
+        }
         const codex = await resolveAgentCommand('codex', readConfig(instanceRoot).providers.codex?.command);
         stderr.write('Signing the DevMate Mesh in to Codex (CODEX_HOME ' + home + '). Sign in with your ChatGPT subscription in the browser that opens.\n');
         const given = meshAgentEnvironment(env, home);

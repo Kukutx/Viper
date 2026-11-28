@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { report } from '../report.mjs';
 import { DomainError } from '../store.mjs';
 import { readConfig, saveConfig } from '../config.mjs';
-import { keyless } from '../public-address.mjs';
+import { keyless, shownText } from '../public-address.mjs';
 import { hasWords, id, keywords, mutation, now } from './shared.mjs';
 import { doctor } from './doctor.mjs';
 import { snapshot } from './snapshot.mjs';
@@ -33,7 +33,8 @@ export function defineRuntimeOperations(service, add) {
     // The address as this runtime serves it, with its key: what the connector knows is the configured one.
     // (A relay's address carries a key of its own, renewed by setting the relay up again: said, so that it is told apart.)
     const address = { ...(service.address ? { publicUrl: service.address, ...(service.config.connection.kind === 'external-https' ? { url: service.address } : {}) } : {}), ...(service.config.connection.relay ? { relay: true } : {}) };
-    const answer = { ...status, ...address, ...(service.identity ? { instance: service.identity } : {}), remoteMcpVerified: verified, ...(service.verification ? { verification: service.verification } : {}), ...via,
+    // (Why a check of the public route failed is what a client library said of it: shown without what is secret in it.)
+    const answer = { ...status, ...address, ...(service.identity ? { instance: service.identity } : {}), remoteMcpVerified: verified, ...(service.verification ? { verification: { ...service.verification, ...(typeof service.verification.reason === 'string' ? { reason: shownText(service.verification.reason) } : {}) } } : {}), ...via,
       ...(service.connectionFault ? { startError: service.connectionFault } : {}),
       // OpenAI's tunnel where it runs beside this connection: a second way in, with a state of its own.
       ...(tunnel ? { openaiTunnel: { ...tunnel, ...(service.tunnelFault ? { startError: service.tunnelFault } : {}) } } : {}) };

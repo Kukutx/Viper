@@ -96,6 +96,10 @@ export class CodexAdapter extends AdapterBase {
       this.settings = { instructionSources: result.instructionSources, approvalPolicy: result.approvalPolicy, sandbox: result.sandbox, multiAgentMode: result.multiAgentMode };
       if (withheldContext && this.options.strictIsolation === true && (!Array.isArray(result.instructionSources) || result.instructionSources.length))
         throw fail('instructions_loaded', Array.isArray(result.instructionSources) ? 'Codex gives this session instructions of its own (' + result.instructionSources.map(file => String(file).split(/[\\/]/).slice(-2).join('/')).join(', ') + '), which the owner did not approve, so it does not begin. A global AGENTS.md in CODEX_HOME has no switch to leave it out.' : 'Codex did not say which instruction files this session takes, so it does not begin.');
+      // strictIsolation (an agent of a Mesh task, the gate's session): what the thread says it took is what it was given,
+      // or it does not begin, before its first turn: approval, the sandbox, its network, the folders it may write.
+      const loose = this.options.strictIsolation === true ? settingsProblem(this.settings, this.options) : null;
+      if (loose) throw fail('session_settings', 'Codex did not take the settings this session was given (' + loose + '), so it does not begin.');
       if (!inherit) await this.assertMcpIsolation(own);
       this.assertOpen();
       this.setState('ready');
@@ -357,7 +361,22 @@ export class CodexAdapter extends AdapterBase {
 
 // How Codex is signed in with the environment it is given, as `codex login status` says: chatgpt (the subscription),
 // api-key, or none. Nothing is sent to a model. What it printed is not kept: it can name part of a key.
-// What a session's sandbox is given as configuration (-c): no network, no folder to write besides its own, the sandbox of
+/**
+ * How what a thread says it took (thread/start: approvalPolicy, sandbox) differs from what it was given, or null where
+ * it does not: its approval policy, the workspace sandbox, no network where none was given, and no folder to write
+ * besides those it was given.
+ */
+export function settingsProblem(settings, options) {
+  const sandbox = settings?.sandbox || {}, wanted = options.approvalPolicy || 'on-request';
+  if (settings?.approvalPolicy !== wanted) return 'its approval policy is ' + JSON.stringify(settings?.approvalPolicy ?? null) + ', not ' + wanted;
+  if (sandbox.type !== 'workspaceWrite') return 'its sandbox is ' + JSON.stringify(sandbox.type ?? null) + ', not the workspace sandbox';
+  if (options.sandboxNetwork === false && sandbox.networkAccess !== false) return 'its sandbox may reach the network';
+  if (Array.isArray(options.writableRoots)) {
+    const given = new Set(options.writableRoots.map(String));
+    if (!Array.isArray(sandbox.writableRoots) || sandbox.writableRoots.length !== given.size || sandbox.writableRoots.some(root => !given.has(String(root)))) return 'it may write in folders besides those it was given';
+  }
+  return null;
+}// What a session's sandbox is given as configuration (-c): no network, no folder to write besides its own, the sandbox of
 // Windows. The same for a Mesh session and for codex sandbox, which runs the Mesh gate's probe in that very sandbox.
 export function sandboxOverrides(options) {
   return [...(options.sandboxNetwork === false ? ['sandbox_workspace_write.network_access=false'] : []),

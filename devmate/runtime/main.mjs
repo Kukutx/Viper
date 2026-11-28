@@ -4,7 +4,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { createMcpServer } from './mcp.mjs';
 import { toNodeHandler } from '@modelcontextprotocol/node';
@@ -15,7 +15,7 @@ import { createConnection } from './connection.mjs';
 import { endQuickTunnel, keptQuickTunnel, quickTunnelKey } from './cloudflare-connection.mjs';
 import { handleWorkbench } from './workbench.mjs';
 import { readConfig } from './config.mjs';
-import { publicMcpAddress, routeKey, tunnelClientRoute } from './public-address.mjs';
+import { keyedIngressPath, publicMcpAddress, routeKey, tunnelClientRoute } from './public-address.mjs';
 import { acquireInstanceLock } from './instance-lock.mjs';
 import { createEventStreams } from './event-stream.mjs';
 import { writeAtomic } from './platform/atomic-write.mjs';
@@ -27,9 +27,10 @@ import { VERIFY_CLIENT } from './connection-verify.mjs';
 import { createChromeRegistration } from './platform/chrome-registration.mjs';
 import { createClientRegistration } from './platform/client-registration.mjs';
 import { createMesh } from './mesh/bridge.mjs';
+import { runtimeProof } from './client.mjs';
 import { authorizationsOf, DEFAULT_MESH_PORT, MESH_BODY_LIMIT, MESH_PATH, meshRequestHandler, meshServerFactory } from './mesh/http.mjs';
 import { ownerRouteRefusal } from './mesh/core.mjs';
-import { ensureInstanceDirectory, inspectInstance, protectInstance } from './platform/instance-acl.mjs';
+import { ensureInstanceDirectory, inspectInstance, protectInstance, RENEW } from './platform/instance-acl.mjs';
 import { createCredentialCheck } from './platform/client-credentials.mjs';
 
 const FORWARDED_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip'];
@@ -154,7 +155,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   let protection = madeNow ? inspectInstance(instanceRoot) : protectInstance(instanceRoot);
   if (madeNow) protection = protection.protected ? { protected: true, changed: true, previously: [] } : { ...protectInstance(instanceRoot) };
   if (!protection.protected) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory ' + instanceRoot + ' could not be made its owner\'s alone: ' + protection.reason + '. Other accounts of this computer may read the owner key and the credentials in it (devmate doctor).\n');
-  else if (protection.previously?.length) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory was readable by ' + protection.previously.join(', ') + ' until now; it is its owner\'s alone from now on (devmate doctor says what to renew).\n');
+  else if (protection.previously?.length) process.stderr.write(new Date().toISOString() + ' DevMate: the instance directory was readable by ' + (protection.previouslyNames || protection.previously).join(', ') + ' until now; it is its owner\'s alone from now on. ' + RENEW + '\n');
   const recordFile = path.join(instanceRoot, 'runtime.json'), tokenFile = path.join(instanceRoot, 'owner-token');
   // Whether the stop under way is one to start again after: said in a file beside the instance, just before, by the
   // launcher that asks for it. (Read once; a word older than two minutes is no word for this stop.)
@@ -205,7 +206,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   // ./cloudflare-connection.mjs); the owner makes a new one at their computer (devmate connect quick --new-address).
   // A relay of the owner's own forwards one such path as well; there it is part of the configured address and stays.
   // Every other address without sign-in is given the key of route.key after it (./public-address.mjs).
-  const mcpPath = quickTunnel ? '/mcp/' + quickTunnelKey(instanceRoot) : publicUrl ? new URL(publicUrl).pathname : '/mcp';
+  const mcpPath = keyedIngressPath(config, quickTunnel ? '/mcp/' + quickTunnelKey(instanceRoot) : publicUrl ? new URL(publicUrl).pathname : '/mcp', { quickTunnel });
   const currentOrigin = () => {
     if (config.auth.mode === 'oauth') return config.auth.issuer;
     const url = publicUrl || (quickTunnel ? connection?.publicUrl?.() : null);
@@ -365,11 +366,14 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     const url = new URL(req.url, requestOrigin);
     if (url.pathname === '/health' && req.method === 'GET') {
       // A client that is about to give its credential asks first whether this is its DevMate: the answer is a code only
-      // the holder of the owner key of this start can make (a program that took the port while DevMate was away cannot).
+      // the holder of the owner key of this start can make (a program that took the port while DevMate was away cannot),
+      // for the port this connection arrived at. A program on another port that passes the question on to DevMate gets a
+      // code for DevMate's port, which the client, that asked at the other one, does not take; and no program can listen
+      // on the port DevMate listens on.
       const nonce = url.searchParams.get('proof');
       if (nonce !== null) {
         if (!/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) return refuse(res, 'invalid_input', 'proof is 16 to 128 letters, digits, dashes or underscores.');
-        return send(res, 200, { ...health, proof: createHmac('sha256', token).update('devmate-proof:' + nonce).digest('hex') });
+        return send(res, 200, { ...health, proof: runtimeProof(token, nonce, req.socket.localPort) });
       }
       // (The probe of a Mesh target's gate asks for this, with its mark: it reached the control port.)
       if (url.searchParams.has('mesh-probe')) service?.mesh?.probed(url.searchParams.get('mesh-probe'));
@@ -668,8 +672,9 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
         if (Date.now() - protectedAt >= PROTECT_MS) {
           protectedAt = Date.now();
           const again = protectInstance(instanceRoot);
-          if (again.changed) process.stderr.write(new Date().toISOString() + ' DevMate: permissions of another account on the instance directory were found and taken away again (' + (again.previously || []).join(', ') + ').\n');
-          service.instanceProtection = again.changed || !again.protected ? { ...again, previously: [...new Set([...(protection.previously || []), ...(again.previously || [])])] } : service.instanceProtection;
+          // Taken away, it was there until now: what was in the instance may have been read meanwhile, and is renewed.
+          if (again.changed) process.stderr.write(new Date().toISOString() + ' DevMate: permissions of another account on the instance directory were found and taken away again (' + (again.previouslyNames || again.previously || []).join(', ') + '). ' + RENEW + '\n');
+          service.instanceProtection = again.changed || !again.protected ? { ...again, previously: [...new Set([...(protection.previously || []), ...(again.previously || [])])], previouslyNames: [...new Set([...(protection.previouslyNames || []), ...(again.previouslyNames || [])])] } : service.instanceProtection;
           protection = service.instanceProtection;
         }
         if ((fs.statSync(logFile, { throwIfNoEntry: false })?.size || 0) > LOG_LIMIT_BYTES) { fs.copyFileSync(logFile, logFile + '.1'); fs.truncateSync(logFile, 0); }

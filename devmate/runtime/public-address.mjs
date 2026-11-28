@@ -52,10 +52,31 @@ export const usesRouteKey = config => keyedRoute(config) || tunnelClientRoute(co
 export function publicMcpAddress(config, instanceRoot, { makeKey = true } = {}) {
   const url = publicMcpUrl(config);
   if (!url || !keyedRoute(config)) return url || null;
-  if (makeKey) return url + '/' + routeKey(instanceRoot);
-  try { const kept = fs.readFileSync(path.join(instanceRoot, KEY_FILE), 'utf8').trim(); if (KEY.test(kept)) return url + '/' + kept; } catch { /* none yet */ }
-  return url + '/<key>';
+  // The key is the last part of the path, set on the URL itself: never text after an address that may end in a query.
+  const keyed = key => { const address = new URL(url); address.pathname = '/mcp/' + key; address.search = ''; address.hash = ''; return address.href; };
+  if (makeKey) return keyed(routeKey(instanceRoot));
+  try { const kept = fs.readFileSync(path.join(instanceRoot, KEY_FILE), 'utf8').trim(); if (KEY.test(kept)) return keyed(kept); } catch { /* none yet */ }
+  return keyed('<key>').replace('%3Ckey%3E', '<key>');
 }
 
+/**
+ * The path the ingress matches for the owner's MCP, checked before it listens: where a public way in has no sign-in
+ * (a configured address, or a quick tunnel), the path ends in a key (route.key's, a quick tunnel's or a relay's). One
+ * that does not is never served: the runtime does not start.
+ */
+export function keyedIngressPath(config, mcpPath, { quickTunnel }) {
+  const open = config.auth?.mode !== 'oauth' && (quickTunnel || !!publicMcpUrl(config));
+  if (open && !/^\/mcp\/[A-Za-z0-9_-]{32,64}$/.test(mcpPath)) throw Object.assign(new Error('The public address of this DevMate has no sign-in, and the path its ingress would serve (' + keyless(mcpPath) + ') does not end in a key. Set the address again: devmate connect <kind>.'), { code: 'unkeyed_public_route' });
+  return mcpPath;
+}
 /** An address as it may be shown where it could be copied on (a conversation, a bug report): its key left out. */
 export const keyless = value => typeof value === 'string' ? value.replace(/\/mcp\/[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g, '/mcp/<key>') : value;
+/**
+ * Text that came from elsewhere (what a client library or a proxy said of a failed check of the public route), as it is
+ * shown: an address's key, a bearer credential, a DevMate credential, and what names an account in an address (user:
+ * password@) are left out.
+ */
+export const shownText = value => typeof value !== 'string' ? value : keyless(value)
+  .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 <secret>')
+  .replace(/(?<![A-Za-z0-9])dm[km]_[A-Za-z0-9_-]{8,}/g, '<credential>')
+  .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1');

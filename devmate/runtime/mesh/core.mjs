@@ -308,8 +308,7 @@ export class MeshHub {
     const at = this.clock();
     return this.store.transaction(() => {
       const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
-      const refusal = grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
-        inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
+      const refusal = this.refusal(attempt, task, at, delegation);
       if (refusal) {
         if (!refusal.wait) this.store.audit({ at, actor: 'bridge', operation: 'grant', object: attemptId, ok: false, code: refusal.code });
         return { granted: false, ...refusal };
@@ -320,7 +319,16 @@ export class MeshHub {
       return { granted: true, attempt: this.store.attempt(attemptId) };
     });
   }
-  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
+  // Why grant() would not give an attempt its grant now, or null where it would: nothing is written. Asked first, so
+  // that only an attempt that would be granted waits for the check of the environment before it.
+  grantable(attemptId, { delegation }) {
+    const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
+    return this.refusal(attempt, task, this.clock(), delegation);
+  }
+  refusal(attempt, task, at, delegation) {
+    return grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
+      inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
+  }  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
   advance(attemptId, phase) {
     return this.change('bridge', phase, attemptId, at => {
       const attempt = this.store.attempt(attemptId);

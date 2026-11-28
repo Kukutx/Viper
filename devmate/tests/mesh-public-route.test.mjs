@@ -75,3 +75,12 @@ test('where DevMate\'s way does not carry the Mesh, the status says why: OpenAI\
   assert.equal(normalizeSshConfig({ ...relay, mesh: true }).mesh, true);
   assert.throws(() => normalizeSshConfig({ ...relay, relay: undefined, publicUrl: 'https://' + publicHost + '/mcp', mesh: true }), { code: 'invalid_connection' });
 });
+
+test('what a failed check of the public route said is shown without what is secret in it', async t => {
+  const { runtime } = await runtimeWith(t, { connection: { kind: 'external-https', url: 'https://' + publicHost + '/mcp' } });
+  runtime.service.verification = { kind: 'external-https', verified: false, reachable: false, reason: 'request to https://u:p@' + publicHost + '/mcp/' + 'k'.repeat(32) + ' failed, Authorization: Bearer abc.def' };
+  const status = await runtime.service.call('connection.status', {}, owner);
+  assert.equal(status.verification.reason, 'request to https://' + publicHost + '/mcp/<key> failed, Authorization: Bearer <secret>');
+  const doctor = JSON.stringify(await runtime.service.call('runtime.doctor', {}, owner));
+  assert.equal(doctor.includes('k'.repeat(32)) || doctor.includes('abc.def') || doctor.includes('u:p@'), false);
+});

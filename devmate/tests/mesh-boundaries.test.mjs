@@ -1,3 +1,4 @@
+import { STATE_MINOR } from '../runtime/store.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -288,11 +289,11 @@ test('a Mesh session is not disconnected after the changed sessionIdleMs while i
   assert.equal(meshAgent(box, asked.meshAttemptId).status, 'closed');
 });
 
-test('an instance that used the Mesh carries a format that older entries refuse; one that did not stays as it was', async t => {
+test('every instance carries the format older entries refuse, and asking about a Mesh that is not there sets none up', async t => {
   const { box } = await fixture(t);
-  assert.equal(box.service.store.setting('state.format').minor, 2, 'set up: devmate mesh … wrote to it');
+  assert.equal(box.service.store.setting('state.format').minor, STATE_MINOR);
   await box.restart();
-  assert.equal(box.service.store.setting('state.format').minor, 2, 'and it stays so');
+  assert.equal(box.service.store.setting('state.format').minor, STATE_MINOR, 'and it stays so');
   // Another instance where the Mesh was only asked about.
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-plain-'));
   const plain = new DevMateService({ instanceRoot: path.join(temp, 'plain'), endpoint: '' });
@@ -305,18 +306,18 @@ test('an instance that used the Mesh carries a format that older entries refuse;
   // First commands that fail make no Mesh: a target in a project that is not there, and what acts on a Mesh that is.
   await assert.rejects(plain.call('mesh.target.add', { projectId: 'proj-missing', model: 'gpt-test' }, local), { code: 'not_found' });
   const unmarked = () => [plain.store.setting('state.format').minor, fs.existsSync(path.join(temp, 'plain', 'mesh.sqlite'))];
-  assert.deepEqual(unmarked(), [1, false], 'a target in a project that is not there');
+  assert.deepEqual(unmarked(), [STATE_MINOR, false], 'a target in a project that is not there');
   // A project that can be shared, and a model name that Codex would refuse.
   const root = path.join(temp, 'shared'); fs.mkdirSync(root);
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 'mesh@test.invalid'); git(root, 'config', 'user.name', 'Mesh test');
   fs.writeFileSync(path.join(root, 'README.md'), '# Shared\n'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'start');
   const shared = await plain.call('project.create', { root, name: 'shared' }, local);
   await assert.rejects(plain.call('mesh.target.add', { projectId: shared.id, model: 'not a model; rm -rf' }, local), { code: 'invalid_input' });
-  assert.deepEqual(unmarked(), [1, false], 'a model name that Codex would refuse');
+  assert.deepEqual(unmarked(), [STATE_MINOR, false], 'a model name that Codex would refuse');
   for (const [name, args] of [['mesh.approve', { taskId: 'mtask-x' }], ['mesh.reject', { taskId: 'mtask-x' }], ['mesh.pause', {}], ['mesh.resume', {}],
     ['mesh.connector.revoke', { connectorId: 'mconn-x' }], ['mesh.resolve', { taskId: 'mtask-x', outcome: 'retry' }], ['mesh.stopped', { taskId: 'mtask-x' }]])
     await assert.rejects(plain.call(name, args, local), { code: 'mesh_not_set_up' }, name);
-  assert.deepEqual(unmarked(), [1, false]);
+  assert.deepEqual(unmarked(), [STATE_MINOR, false]);
 });
 
 test('the native session of a Mesh agent stays the Mesh\'s after its project was taken out of sharing and shared again', async t => {
@@ -611,13 +612,15 @@ test('an answer to an agent\'s question that cannot be written is not taken as g
 
 test('a Mesh whose opening failed at its first step is opened again by the next look at its status, and nothing of the failed try is kept', async t => {
   const { box } = await fixture(t);
-  let failing = true;
-  box.beforeMesh = service => { const mark = service.store.markMesh.bind(service.store); service.store.markMesh = () => { if (failing) throw Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' }); return mark(); }; };
-  await box.restart();
+  // Its file cannot be opened (a folder stands where it is), and then can.
+  const file = path.join(box.service.instanceRoot, 'mesh.sqlite');
+  await box.stop();
+  fs.renameSync(file, file + '.kept'); fs.mkdirSync(file);
+  await box.open();
   const failed = await box.service.call('mesh.status', {}, local);
   assert.deepEqual([failed.enabled, box.mesh.bridge], [false, null]);
-  assert.match(failed.fault.message, /disk I\/O error/);
-  failing = false;
+  assert.match(failed.fault.message, /could not be opened/);
+  fs.rmdirSync(file); fs.renameSync(file + '.kept', file);
   const opened = await box.service.call('mesh.status', {}, local);
   assert.deepEqual([opened.enabled, opened.fault, opened.targets?.[0]?.id], [true, undefined, 'codex@pc']);
   await box.service.call('mesh.pause', {}, local);

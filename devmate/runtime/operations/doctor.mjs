@@ -9,8 +9,9 @@ import { VERSION } from '../version.mjs';
 import { TUNNEL_HELP } from '../openai-tunnel.mjs';
 import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
-import { inspectInstance, writableByOthers } from '../platform/instance-acl.mjs';
+import { inspectInstance, RENEW, writableByOthers } from '../platform/instance-acl.mjs';
 import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
+import { shownText } from '../public-address.mjs';
 
 /**
  * One list of everything that decides whether this installation works, each
@@ -57,24 +58,27 @@ export async function doctor(service) {
   // they cannot read what is in it.
   if (process.platform === 'win32') {
     const root = service.instanceRoot, protection = service.instanceProtection || inspectInstance(root);
-    if (!protection.protected) check('instance', 'fail', 'The instance directory ' + root + ' is not its owner\'s alone: ' + protection.reason + '.',
+    if (!protection.protected) check('instance', 'fail', protection.unknown ? 'Whether the instance directory ' + root + ' is its owner\'s alone could not be checked: ' + protection.reason + '. It is not taken to be.' : 'The instance directory ' + root + ' is not its owner\'s alone: ' + protection.reason + '.',
       'Other accounts of this computer (the sandbox users of a coding agent among them) may read the owner key and the credentials in it, and act as you. DevMate sets its permissions at every start; on a drive that keeps no permissions (FAT, exFAT, many network drives) it cannot: move the instance to an NTFS drive.');
     else check('instance', 'ok', 'The instance directory is readable by you and the system only.', protection.previously?.length
-      ? 'Until this start it was readable by ' + protection.previously.join(', ') + '. Treat what was in it as possibly seen, and renew it: the quick tunnel\'s address (devmate connect quick --new-address, then devmate restart); the key of another public address (devmate connect <kind> --new-address); a relay\'s key (devmate relay remove, then devmate relay setup); OAuth sign-ins (delete oauth-signing-key in the instance directory and restart: every client signs in again); and the keys in secrets.json, at their providers.'
+      ? 'Until this start it was readable by ' + (protection.previouslyNames || protection.previously).join(', ') + '. ' + RENEW
       : null);
     // Codex gives its sandbox group read access to every folder directly in the profile, at the start of each session.
     if (path.dirname(path.resolve(root)).toLowerCase() === path.resolve(os.homedir()).toLowerCase()) check('instance location', 'warn', 'The instance directory lies directly in your user profile.',
       'A coding agent\'s sandbox may be given read access to it at the start of every session (DevMate takes it away again within ten minutes). Keep it one level deeper, as the default ' + path.join(os.homedir(), '.devmate', 'runtime') + ' is.');
-    let open = [];
-    try { open = writableByOthers(path.dirname(path.resolve(root))); } catch { /* not known */ }
-    if (open.length) check('instance location', 'warn', 'Other accounts can create files in the folder the instance directory lies in (' + open.join(', ') + ').',
+    let open = { known: false, names: [] };
+    try { open = writableByOthers(path.dirname(path.resolve(root)), root); } catch { /* not known */ }
+    if (!open.known) check('instance location', 'warn', 'Whether other accounts can create files in the folder the instance directory lies in could not be read.', 'Keep the instance in a folder of your own, not in a temporary or shared one.');
+    else if (open.names.length) check('instance location', 'warn', 'Other accounts can create files in the folder the instance directory lies in (' + open.names.join(', ') + ').',
       'Such an account could make a folder of the instance before DevMate does and keep access to it. Keep the instance in a folder of your own, not in a temporary or shared one.');
     // A proxy that is set forwards what a sandbox sends as your account: where the Mesh is set up, its target is not
     // enabled while one is (../mesh/proxy-check.mjs).
     if (fs.existsSync(path.join(root, 'mesh.sqlite'))) {
       let proxy = null;
       try { proxy = await configuredProxy({ env: process.env }); } catch { /* not known */ }
-      if (proxy) check('mesh.proxy', 'warn', 'A proxy on this computer is set to be used: ' + proxy.detail + '. It forwards what a sandbox sends it as your account, so the Mesh target is not enabled while it is.',
+      if (proxy?.kind === 'unknown') check('mesh.proxy', 'warn', 'Whether a proxy on this computer is set to be used could not be read: ' + proxy.detail + '. A proxy forwards what a sandbox sends it as your account, so the Mesh target is not enabled while this is not known.',
+        'Run devmate doctor again; where it stays so, check the proxy settings of Windows (Settings, Network and internet, Proxy; netsh winhttp show proxy), then register the target again: devmate mesh target add.');
+      else if (proxy) check('mesh.proxy', 'warn', 'A proxy on this computer is set to be used: ' + proxy.detail + '. It forwards what a sandbox sends it as your account, so the Mesh target is not enabled while it is.',
         'Switch it off (Windows Settings, Network and internet, Proxy: the manual proxy and the setup script; netsh winhttp reset proxy for WinHTTP; or take HTTPS_PROXY out of DevMate\'s environment), then register the target again: devmate mesh target add.');
       else if (await proxyAutoDetect().catch(() => false)) check('mesh.proxy', 'info', 'Automatic proxy detection (WPAD) is on. It does not keep the Mesh target off: a proxy it finds is not on this computer, and the sandbox reaches nothing beyond this computer.');
     }
@@ -157,7 +161,7 @@ export async function doctor(service) {
       // (An address without sign-in ends in its key: what is forwarded is everything below /mcp/.)
       const forwardsPath = new URL(url).pathname !== '/mcp' && !connection.relay ? ', the whole path (/mcp/ and the key after it),' : '';
       check('connection.public', verification.verified ? 'ok' : verification.reachable || verification.pending ? 'warn' : 'fail',
-        shown + (verification.verified ? ' reaches this runtime' : ' — ' + verification.reason + (verification.reachable || verification.pending ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
+        shown + (verification.verified ? ' reaches this runtime' : ' — ' + shownText(verification.reason) + (verification.reachable || verification.pending ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
         verification.verified ? null : connection.kind === 'cloudflare' ? 'In the Cloudflare dashboard, route the hostname to ' + (status.routeService || 'the ingress port') + '.'
           : connection.kind === 'cloudflare-quick' ? 'A quick tunnel comes and goes. For a new one, and with it a new address (devmate mcp-url): devmate connect quick --new-address, then devmate restart.'
           : connection.relay ? 'devmate restart opens the forward to the relay again.' + lastSaid

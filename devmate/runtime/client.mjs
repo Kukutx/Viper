@@ -81,6 +81,9 @@ function stopped(detail) {
   return error;
 }
 
+/** The code by which a runtime proves that it holds the owner key of this start, for a question at one port of it. */
+export const runtimeProof = (ownerKey, nonce, port) => createHmac('sha256', ownerKey).update('devmate-proof:' + nonce + ':' + port).digest('hex');
+
 export function createRuntimeClient({
   instanceRoot, baseUrl, ownerToken, windowId, viaClient = false, fetchImpl = globalThis.fetch, timeoutMs = CALL_TIMEOUT_MS
 } = {}) {
@@ -214,7 +217,7 @@ export function createRuntimeClient({
     const said = await response.json().catch(() => null);
     let owner;
     try { owner = ownerToken || readOwnerToken(directory); } catch (error) { if (error.code === 'ENOENT') throw stopped('its owner token is gone'); throw error; }
-    const expected = Buffer.from(createHmac('sha256', owner).update('devmate-proof:' + nonce).digest('hex')), given = Buffer.from(String(said?.proof || ''));
+    const expected = Buffer.from(runtimeProof(owner, nonce, Number(new URL(origin).port || 80))), given = Buffer.from(String(said?.proof || ''));
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
       throw Object.assign(new Error('What answers on DevMate\'s port could not prove that it is this DevMate, so nothing was sent to it. Start DevMate again: devmate start.'), { code: 'RUNTIME_NOT_PROVEN' });
     }

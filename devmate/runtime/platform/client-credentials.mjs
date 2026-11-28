@@ -25,16 +25,20 @@ const files = instanceRoot => {
   const clients = path.join(instanceRoot, 'clients');
   return { clients, list: path.join(clients, 'credentials.json'), keys: path.join(clients, 'keys'), lock: path.join(clients, '.credentials.lock') };
 };
-function read(instanceRoot) {
+// revoked: the names whose credential the owner revoked, and when. Only the owner gives such a client one again (devmate
+// client add); a host that issues its own client's credential by itself (an editor) does not.
+function state(instanceRoot) {
   try {
     const value = JSON.parse(fs.readFileSync(files(instanceRoot).list, 'utf8'));
-    return Array.isArray(value?.clients) ? value.clients.filter(item => ID.test(item?.id) && NAME.test(item?.name) && /^[0-9a-f]{64}$/.test(item?.hash)) : [];
-  } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    return { clients: Array.isArray(value?.clients) ? value.clients.filter(item => ID.test(item?.id) && NAME.test(item?.name) && /^[0-9a-f]{64}$/.test(item?.hash)) : [],
+      revoked: Array.isArray(value?.revoked) ? value.revoked.filter(item => NAME.test(item?.name)) : [] };
+  } catch (error) { if (error.code === 'ENOENT') return { clients: [], revoked: [] }; throw error; }
 }
+const read = instanceRoot => state(instanceRoot).clients;
 // One writer at a time (the command line, an editor's host): a file made exclusively, given up where it is older than
-// a writer could take.
-function locked(instanceRoot, work) {
-  const { clients, lock } = files(instanceRoot);
+// a writer could take. name: which lock of the clients' folder (the credentials, or the clients' settings files).
+export function locked(instanceRoot, work, name = '.credentials.lock') {
+  const { clients } = files(instanceRoot), lock = path.join(clients, name);
   ensureInstanceDirectory(instanceRoot);
   fs.mkdirSync(clients, { recursive: true, mode: 0o700 });
   for (let attempt = 0; ; attempt++) {
@@ -48,13 +52,18 @@ function locked(instanceRoot, work) {
   }
   try { return work(); } finally { fs.rmSync(lock, { force: true }); }
 }
-const write = (instanceRoot, clients) => writeAtomic(files(instanceRoot).list, JSON.stringify({ version: 1, clients }, null, 2) + '\n');
+const write = (instanceRoot, clients, revoked = state(instanceRoot).revoked) => writeAtomic(files(instanceRoot).list, JSON.stringify({ version: 1, clients, ...(revoked.length ? { revoked } : {}) }, null, 2) + '\n');
 
-/** The credential of a client by its name, issued where it has none (or where its secret is gone): { id, name, secret, issued }. */
-export function issueCredential(instanceRoot, name) {
+/**
+ * The credential of a client by its name, issued where it has none (or where its secret is gone): { id, name, secret,
+ * issued }. owner: the owner asks for it (devmate client add), which also gives one to a client whose credential was
+ * revoked; otherwise (an editor's host for its own client) a revoked client is given none: credential_revoked.
+ */
+export function issueCredential(instanceRoot, name, { owner = false } = {}) {
   if (!NAME.test(String(name || ''))) throw fault('invalid_input', 'A client\'s name is 1 to 64 letters, digits, dots, dashes or underscores.');
   return locked(instanceRoot, () => {
-    const all = read(instanceRoot), { keys } = files(instanceRoot), kept = all.find(item => item.name === name);
+    const { clients: all, revoked } = state(instanceRoot), { keys } = files(instanceRoot), kept = all.find(item => item.name === name);
+    if (!owner && revoked.some(item => item.name === name)) throw fault('credential_revoked', 'The owner revoked the credential of ' + name + '. It is given a new one only at this computer, by the owner: devmate client add ' + name + '.');
     if (kept) {
       try { const secret = fs.readFileSync(path.join(keys, kept.id), 'utf8').trim(); if (SECRET.test(secret) && hash(secret) === kept.hash) return { id: kept.id, name, secret, issued: false }; }
       catch { /* its secret is gone: a new one below */ }
@@ -62,7 +71,7 @@ export function issueCredential(instanceRoot, name) {
     const id = randomBytes(6).toString('hex'), secret = PREFIX + randomBytes(32).toString('base64url');
     fs.mkdirSync(keys, { recursive: true, mode: 0o700 });
     writeAtomic(path.join(keys, id), secret + '\n');
-    write(instanceRoot, [...all.filter(item => item.name !== name), { id, name, hash: hash(secret), issuedAt: new Date().toISOString() }]);
+    write(instanceRoot, [...all.filter(item => item.name !== name), { id, name, hash: hash(secret), issuedAt: new Date().toISOString() }], revoked.filter(item => item.name !== name));
     if (kept) fs.rmSync(path.join(keys, kept.id), { force: true });
     return { id, name, secret, issued: true };
   });
@@ -83,9 +92,10 @@ export function listCredentials(instanceRoot) { return read(instanceRoot).map(({
 /** Revokes the credentials named (by id or by name): their secrets are gone at once. Returns what was revoked. */
 export function revokeCredential(instanceRoot, which) {
   return locked(instanceRoot, () => {
-    const all = read(instanceRoot), gone = all.filter(item => item.id === which || item.name === which);
+    const { clients: all, revoked } = state(instanceRoot), gone = all.filter(item => item.id === which || item.name === which);
     if (!gone.length) return [];
-    write(instanceRoot, all.filter(item => !gone.includes(item)));
+    const names = new Set(gone.map(item => item.name)), at = new Date().toISOString();
+    write(instanceRoot, all.filter(item => !gone.includes(item)), [...revoked.filter(item => !names.has(item.name)), ...[...names].map(name => ({ name, revokedAt: at }))]);
     for (const item of gone) fs.rmSync(path.join(files(instanceRoot).keys, item.id), { force: true });
     return gone.map(({ id, name }) => ({ id, name }));
   });

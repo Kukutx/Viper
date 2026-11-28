@@ -2,7 +2,7 @@
 // --scenario-file <file> <codex arguments>). It writes what it was started with (arguments, environment) and what it was
 // asked into the record file, one JSON line each, and answers as the app-server does. No model is involved.
 // Scenarios: clean (no MCP server reached; codex sandbox does not run the probe), global-agents (the thread takes a global
-// AGENTS.md), second-page-error, no-data (the server list has no data), nameless (a server on it has no name),
+// AGENTS.md), loose-network, loose-roots, loose-approval (the thread says it took other settings than it was given), second-page-error, no-data (the server list has no data), nameless (a server on it has no name),
 // empty-cursor (its cursor is empty text), and for codex sandbox running the probe of a target's gate: probe-closed (it
 // runs, reaching neither the port nor the file), probe-file (it reads the file), probe-open (it reaches the port as
 // well), probe-skip (it is not run), probe-no-tool (the request's tool is not there).
@@ -38,7 +38,10 @@ lines.on('line', async line => {
   record({ method: message.method, params: message.params });
   const { id, method, params } = message;
   if (method === 'initialize') return send({ id, result: { userAgent: 'fake-codex' } });
-  if (method === 'thread/start') { threadCwd = params.cwd; return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake', instructionSources: scenario === 'global-agents' ? ['C:/Users/someone/.codex/AGENTS.md'] : [], approvalPolicy: params.approvalPolicy, sandbox: { type: 'workspaceWrite', writableRoots: params.config?.sandbox_workspace_write?.writable_roots || [], networkAccess: params.config?.sandbox_workspace_write?.network_access !== false } } }); }
+  // (loose-network, loose-roots, loose-approval: the thread says it took other settings than it was given.)
+  if (method === 'thread/start') { threadCwd = params.cwd; return send({ id, result: { thread: { id: 'thread-1' }, model: params.model || 'fake', instructionSources: scenario === 'global-agents' ? ['C:/Users/someone/.codex/AGENTS.md'] : [],
+    approvalPolicy: scenario === 'loose-approval' ? 'on-request' : params.approvalPolicy, sandbox: { type: 'workspaceWrite', writableRoots: scenario === 'loose-roots' ? ['C:/elsewhere'] : params.config?.sandbox_workspace_write?.writable_roots || [],
+      networkAccess: scenario === 'loose-network' || params.config?.sandbox_workspace_write?.network_access !== false } } }); }
   if (method === 'mcpServerStatus/list') {
     if (scenario === 'no-data') return send({ id, result: {} });
     if (scenario === 'nameless') return send({ id, result: { data: [{}], nextCursor: null } });
