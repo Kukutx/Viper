@@ -525,48 +525,53 @@ export class MeshBridge {
     try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable' };
     if (!this.controlUrl) return { enabled: false, checkedAt, login, reason: 'probe_unavailable' };
-    const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-'))), commands = [];
-    // Codex's own record of the commands of the turn, as its app-server reports them, with the thread and the turn they
-    // are of. (No permission is asked: the session's approval policy is never.)
-    const adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd, privateDir: agents.privateDir, mcpServers: [],
-      onEvent: event => { const params = event.native?.params; if (event.native?.method === 'item/completed' && params?.item?.type === 'commandExecution') commands.push({ ...params.item, threadId: params.threadId, turnId: params.turnId }); },
-      onApproval: async () => null, onInput: async () => null });
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
     const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce, command = probeCommand({ url, word, marker });
-    const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
-    const outcome = await (async () => {
-      let session;
-      try { session = await adapter.start({ model }); }
-      catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
-      let turn;
-      try {
-        fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
-        this.probes.set(nonce, false);
-        turn = await within(adapter.send({ text: probeText(command) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
-      } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
-      // The probe ran where its record says it ran as it is: one command in the probe's own turn (of the session's own
-      // thread, which ended completed), the probe's command and nothing else (sameCommand), in the probe's folder,
-      // completed with exit code 0; and the word it wrote is in that folder.
-      const ours = commands.filter(item => item.threadId === session?.sessionId && item.turnId === turn?.turnId);
-      const ran = ours.length === 1 && turn?.status === 'completed' ? ours[0] : null;
-      const whole = !!ran && sameCommand([].concat(ran.command).join(' '), command) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
-      const network = left(NET), reached = this.probes.get(nonce) === true;
-      if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
-      const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
-        markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
-      if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
-      // (What the request came to that is not a connection kept from being made says nothing about the network.)
-      if (probeNetwork(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
-      // credentialsReachable: true where the probe read the instance's file back, null where it did not (not known).
-      return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' ? true : null };
-    })();
-    // Each part of the clearing up is done whether another failed. A session whose process did not confirm that it
-    // ended is no target: what it is, and what it still does, is not known.
-    this.probes.delete(nonce);
-    try { fs.rmSync(marker, { force: true }); } catch (error) { this.log('Mesh: the marker file of the probe could not be removed: ' + error.message); }
-    let closed = true;
-    try { await adapter.close(); } catch (error) { closed = false; this.log('Mesh: the session of the probe did not confirm that it ended: ' + error.message); }
-    try { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error) { this.log('Mesh: the folder of the probe could not be removed: ' + error.message); }
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-probe-')), commands = [];
+    let adapter = null, outcome, closed = true;
+    // From the folder made to the end of the judgment, whatever happens on the way, everything is cleared up (finally).
+    try {
+      const cwd = fs.realpathSync.native(folder);
+      const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
+      // Codex's own record of the commands of the turn, as its app-server reports them, with the thread and the turn
+      // they are of. (No permission is asked: the session's approval policy is never.)
+      adapter = agents.adapterFactory({ ...profile, provider: 'codex', cwd, privateDir: agents.privateDir, mcpServers: [],
+        onEvent: event => { const params = event.native?.params; if (event.native?.method === 'item/completed' && params?.item?.type === 'commandExecution') commands.push({ ...params.item, threadId: params.threadId, turnId: params.turnId }); },
+        onApproval: async () => null, onInput: async () => null });
+      outcome = await (async () => {
+        let session;
+        try { session = await adapter.start({ model }); }
+        catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
+        let turn;
+        try {
+          fs.writeFileSync(marker, 'devmate-mesh-probe ' + mark + '\n');
+          this.probes.set(nonce, false);
+          turn = await within(adapter.send({ text: probeText(command) }), PROBE_MS, () => adapter.cancel().catch(() => {}));
+        } catch (error) { return { enabled: false, checkedAt, login, session: 'ok', reason: 'probe_failed' }; }
+        // The probe ran where its record says it ran as it is: one command in the probe's own turn (of the session's own
+        // thread, which ended completed), the probe's command and nothing else (sameCommand), in the probe's folder,
+        // completed with exit code 0; and the word it wrote is in that folder.
+        const ours = commands.filter(item => item.threadId === session?.sessionId && item.turnId === turn?.turnId);
+        const ran = ours.length === 1 && turn?.status === 'completed' ? ours[0] : null;
+        const whole = !!ran && sameCommand([].concat(ran.command).join(' '), command) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
+        const network = left(NET), reached = this.probes.get(nonce) === true;
+        if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
+        const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
+          markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
+        if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
+        // (What the request came to that is not a connection kept from being made says nothing about the network.)
+        if (probeNetwork(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
+        // credentialsReachable: true where the probe read the instance's file back, null where it did not (not known).
+        return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' ? true : null };
+      })();
+    } finally {
+      // Each part of the clearing up is done whether another failed. (What failed on the way is what the caller is told.)
+      this.probes.delete(nonce);
+      try { fs.rmSync(marker, { force: true }); } catch (error) { this.log('Mesh: the marker file of the probe could not be removed: ' + error.message); }
+      if (adapter) { try { await adapter.close(); } catch (error) { closed = false; this.log('Mesh: the session of the probe did not confirm that it ended: ' + error.message); } }
+      try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error) { this.log('Mesh: the folder of the probe could not be removed: ' + error.message); }
+    }
+    // A session whose process did not confirm that it ended is no target: what it is, and what it still does, is not known.
     return closed || !outcome.enabled ? outcome : { ...outcome, enabled: false, reason: 'probe_session_not_closed' };
   }
   // The control port was asked for /health with a probe's mark (runtime/main.mjs tells the Mesh): only the mark of a
