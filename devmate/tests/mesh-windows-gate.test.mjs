@@ -146,6 +146,22 @@ test('a proxy counts where it is switched on and on this computer: the environme
   assert.equal(await configuredProxy({ env: {}, platform: 'win32', internet: settings({ ProxyEnable: '0x0' }), binary: detect, local }), null);
   assert.equal(await proxyAutoDetect({ binary: detect }), true);
   assert.equal(onThisComputer('127.5.0.1'), true); assert.equal(onThisComputer('::1'), true); assert.equal(onThisComputer('proxy.corp.example'), false);
+  // An IPv4 address written as IPv6 is that address: URL writes [::ffff:127.0.0.1] as ::ffff:7f00:1.
+  assert.equal((await configuredProxy({ env: { HTTPS_PROXY: 'http://[::ffff:127.0.0.1]:7890' }, platform: 'linux' })).kind, 'environment');
+  assert.equal((await ask({ ProxyEnable: '0x1', ProxyServer: '[::ffff:7f00:1]:7890' })).kind, 'wininet');
+  assert.equal(onThisComputer('::ffff:7f00:1'), true); assert.equal(onThisComputer('::ffff:127.0.0.1'), true);
+  assert.equal(onThisComputer('::ffff:c0a8:105', { interfaces: { lan: [{ address: '192.168.1.5' }] }, hostname: 'pc' }), true);
+  assert.equal(onThisComputer('::ffff:c0a8:106', { interfaces: { lan: [{ address: '192.168.1.5' }] }, hostname: 'pc' }), false);
+});
+test('devmate mesh target add gives the runtime the ten minutes a gate may take, or the longer time asked for', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'devmate-mesh-target-')));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const { main } = await import('../runtime/cli.mjs'), asked = [];
+  const clientFactory = () => ({ call: async (operation, input, options) => { asked.push([operation, options?.timeoutMs]); return { id: 'codex@pc', enabled: true }; } });
+  const run = extra => main(['mesh', 'target', 'add', '--project', 'mesh-sandbox', '--model', 'gpt-test', '--instance', path.join(temp, 'instance'), ...extra], { stdout: { write() {} }, stderr: { write() {} }, env: { PATH: process.env.PATH }, clientFactory });
+  assert.equal(await run([]), 0);
+  assert.equal(await run(['--timeout', '900000']), 0);
+  assert.deepEqual(asked, [['mesh.target.add', 600000], ['mesh.target.add', 900000]]);
 });
 test('where the Mesh is set up, the doctor says that a proxy that is set keeps its target off, and how to switch it off', { skip: process.platform !== 'win32' && 'the doctor reads this on Windows' }, async t => {
   const f = await fixture(t, { target: false });
@@ -216,6 +232,25 @@ test('before a start grant the environment is checked again, at most every five 
   await settled(second.id, 'failed');
   assert.equal(box.hub.task(second.id).reason, 'target_unavailable');
   assert.deepEqual(box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), ['system_proxy']);
+});
+test('within the five minutes a check of the environment is kept, a proxy switched on or an instance no longer the owner\'s alone still keeps a task from starting', async t => {
+  const state = { proxy: null, protected: true };
+  const { box, runs, send, question, settled, clock } = await gateOf(t, {}, { proxyCheck: async () => state.proxy, inspect: () => ({ protected: state.protected }) });
+  const first = send(); await answer(box.service, (await question(first.id)).id, 'allow_once');
+  await settled(first.id, 'completed');
+  assert.equal(runs.length, 1);
+  // A minute later: what the probe found stands, the proxy is looked at again.
+  clock.now += 60000; state.proxy = { kind: 'wininet', detail: 'on this computer' };
+  const second = send(); await answer(box.service, (await question(second.id)).id, 'allow_once');
+  await settled(second.id, 'failed');
+  // And so is the instance directory.
+  clock.now += 60000; state.proxy = null; state.protected = false;
+  const third = send(); await answer(box.service, (await question(third.id)).id, 'allow_once');
+  await settled(third.id, 'failed');
+  const attempts = box.service.store.list('mesh-attempt', {});
+  assert.deepEqual([second, third].map(task => [box.hub.task(task.id).reason, attempts.filter(item => item.taskId === task.id).map(item => item.environment)]),
+    [['target_unavailable', ['system_proxy']], ['target_unavailable', ['instance_unprotected']]]);
+  assert.equal(runs.length, 1, 'no probe was run for it');
 });
 test('what the probe left is taken only from a folder that is the owner\'s alone, and only as the sandbox account\'s own files', async t => {
   // Files written by another account than the one the probe says it ran as (the owner's, a stranger's), or owners
@@ -325,6 +360,20 @@ test('devmate mesh login makes a CODEX_HOME that is there already its owner\'s a
     env: { PATH: process.env.PATH }, loginRunner: async () => { assert.deepEqual(inspectInstance(home), { protected: true }, 'before Codex signs in'); return 0; } });
   assert.equal(code, 0, said.err);
   assert.match(said.err, /was readable by .* until now/);
+});
+test('devmate mesh login signs nothing in where the CODEX_HOME it has just made could not be made its owner\'s alone', { skip: process.platform !== 'win32' && 'its permissions are a Windows matter' }, async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.TEMP, 'devmate-mesh-login-'))), instanceRoot = path.join(temp, 'instance');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  fs.mkdirSync(instanceRoot); fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ providers: { codex: { command: { file: process.execPath, args: ['codex-stand-in.mjs'] } } } }));
+  // icacls sets no permissions for this folder: what it then inherits is its parent's.
+  const { acl } = await import('../runtime/platform/instance-acl.mjs'), real = acl.run;
+  t.after(() => { acl.run = real; });
+  acl.run = (file, args, input) => file === 'icacls.exe' && String(args[0]).startsWith(path.join(temp, 'instance-mesh')) && (args.includes('/grant:r') || args.includes('/reset')) ? { ok: false, said: 'Accesso negato.' } : real(file, args, input);
+  const { main } = await import('../runtime/cli.mjs'), said = { err: '' }, ran = [];
+  const code = await main(['mesh', 'login', '--instance', instanceRoot], { stdout: { write: () => {} }, stderr: { write: text => { said.err += text; } },
+    env: { PATH: process.env.PATH }, loginRunner: async () => { ran.push('login'); return 0; } });
+  assert.deepEqual([code, ran], [1, []], said.err);
+  assert.match(said.err, /is not its owner's alone and could not be made so/);
 });
 
 test('why a check of the public route failed is shown without the key, a bearer credential, a DevMate credential or an account in an address', () => {

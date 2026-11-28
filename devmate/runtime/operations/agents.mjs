@@ -103,9 +103,15 @@ export function defineAgentOperations(service, add) {
         ' ignored files such as installed dependencies and build output. To run tests there the agent has to install what it needs first; say so in the task.' } : outcome;
     }, { present: turnText, meta: turnMeta, destructive: true, openWorld: true, delegates: true });
   const named = args => { const agent = args.agentId || args.id; if (!agent) throw new DomainError('invalid_input', 'agentId is required: the one agents_delegate returned.'); return agent; };
+  // What an agent of a Mesh task answered goes to the connector that sent the task, checked before it leaves (and kept
+  // back where it names a credential or a path of this computer), and its copy is the owner's at this computer: neither
+  // is a connected client's to read.
+  const meshOwnedRead = (args, context) => {
+    if (context?.surface !== 'local' && service.store.get('agent', named(args)).meshAttemptId) throw new DomainError('mesh_owned', 'This agent belongs to a DevMate Mesh task: what it answered goes to the connector that sent the task, and the owner reads it and its copy at this computer.');
+  };
   add('agents.result', { agentId: id.optional(), id: id.optional().describe('Same as agentId.'), jobId: id.optional(), deliveryId: id.optional(), waitMs }, true,
     'Read the result of a task given to an agent (agentId, as returned by agents_delegate): the task named by jobId or deliveryId, otherwise its most recent one. Waits up to waitMs for it to finish or to need a decision from the user.',
-    async (args, context) => withChanges(await service.agents.outcome(named(args), { jobId: args.jobId, deliveryId: args.deliveryId, waitMs: args.waitMs ?? 0, signal: service.waitSignal(context) })),
+    async (args, context) => { meshOwnedRead(args, context); return withChanges(await service.agents.outcome(named(args), { jobId: args.jobId, deliveryId: args.deliveryId, waitMs: args.waitMs ?? 0, signal: service.waitSignal(context) })); },
     { present: turnText, meta: turnMeta, projectOf: args => service.store.get('agent', named(args)).projectId });
 
   // The work of an agent that has a copy of its own: read it, bring it into the project, or drop it. The copy of an

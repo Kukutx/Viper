@@ -75,6 +75,19 @@ test('a cancel or a deadline that comes while the session is started stops the f
   assert.deepEqual([box.hub.task(due.id).reason, turns(), notified(due.id), box.hub.store.slotsInUse()], ['deadline', [], ['failed'], 0]);
 });
 
+test('delegation switched off while the session of an allowed task is started: its first turn does not begin, and the task is rejected for that', async t => {
+  const { box, factory, send, question, settled, turns, notified } = await fixture(t);
+  const gate = deferred(); factory.starting = gate.promise;
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => box.mesh.bridge.local(asked.meshAttemptId)?.deliveryId, 'the task to be queued');
+  await box.service.call('delegation.update', { mode: 'off' }, local);
+  gate.resolve();
+  await settled(task.id, 'rejected');
+  await pause(100);
+  assert.deepEqual([box.hub.task(task.id).reason, turns(), notified(task.id), box.hub.store.slotsInUse()], ['delegation_off', [], ['rejected'], 0]);
+});
+
 test('a write of this computer that fails after the grant takes the attempt back and frees its place; the task is asked again', async t => {
   const { box, send, question, settled, turns, notified } = await fixture(t);
   const record = box.mesh.bridge.record.bind(box.mesh.bridge), broken = Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' });
@@ -204,13 +217,18 @@ test('after a restart the outcome this computer kept is in the Hub before the Me
   assert.equal(box.hub.task(task.id).state, 'completed', 'written before start() returned, which is before the port opens');
 });
 
-test('the copy of a Mesh agent is read, applied or discarded by the owner at this computer only', async t => {
-  const { box, send, question, settled } = await fixture(t);
+test('the copy of a Mesh agent is read, applied or discarded by the owner at this computer only, and so is what it answered', async t => {
+  const { box, factory, send, question, settled } = await fixture(t);
+  // An answer that is not sent to the connector, as it names a path of this computer.
+  factory.answer = 'Done, see C:\\Users\\owner\\notes.txt';
   const task = send(), asked = await question(task.id);
   await answer(box.service, asked.id, 'allow_once');
   await settled(task.id, 'completed');
+  assert.equal(box.hub.getTask(box.hub.task(task.id).requester, task.id).result.resultWithheld, true);
   const agentId = meshAgent(box, asked.meshAttemptId).id;
-  for (const name of ['agents.proposal', 'agents.apply', 'agents.discard']) await assert.rejects(box.service.call(name, { agentId }, connected), { code: 'mesh_owned' }, name);
+  for (const name of ['agents.proposal', 'agents.apply', 'agents.discard', 'agents.result']) await assert.rejects(box.service.call(name, { agentId }, connected), { code: 'mesh_owned' }, name);
+  const read = await box.service.call('agents.result', { agentId }, local);
+  assert.deepEqual([read.settled, read.output, Array.isArray(read.proposedFiles)], [true, 'Done, see C:\\Users\\owner\\notes.txt', true]);
   assert.ok(Array.isArray((await box.service.call('agents.proposal', { agentId }, local)).files));
   assert.equal((await box.service.call('agents.discard', { agentId }, local)).agentId, agentId);
 });

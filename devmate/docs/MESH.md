@@ -22,7 +22,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
    - 用 Mesh 的固定环境执行 `codex login status`，必须是 ChatGPT 订阅登录（API key 登录不算），否则目标登记了但不启用；读出将来要跑的 Codex 的版本，读不出就**不启用**（`codex_unknown`）；
    - 用固定配置开一次 Codex 会话，**不发回合**（门槛不向模型发任何请求，不花额度）：核对它够得着的 MCP 服务器，和会话自己报的设置（`thread/start` 的回应）：审批策略 `never`、`workspace-write` 沙箱、断网、除工作文件夹外没有可写的目录、没有读任何指示文件（`instructionSources` 为空）。不对就**不启用**（`session_settings`；读了指示文件是 `instructions_loaded`），会话关掉时进程没确认退出也**不启用**（`probe_session_not_closed`）。会话在一个临时的空文件夹里开，用完删掉。
    - 再用 `codex sandbox` 在和这个会话完全相同的沙箱里（同样的 `-c` 覆盖项：`sandbox_mode="workspace-write"`、断网、`writable_roots=[]`，Windows 上 `windows.sandbox="elevated"`；Mesh 的环境变量和 `CODEX_HOME`）跑探针命令，也不经模型。探针的文件夹只给主人（受保护、不继承临时文件夹的权限，`probe_folder_unprotected`），`codex sandbox` 自己给沙箱账户加写权限。判定看命令留下的文件和运行时自己的记录，不看命令打印了什么：探针写进文件夹的随机词要对得上、`codex sandbox` 退出码是 0，否则**不启用**（`probe_unverified`）；各个口的记录只认这次探针运行期间、带这次标记到达的请求。判据见下面“门槛”。探针还试着复制实例目录里为此写下的标记文件（只有一个随机词，用完删掉）。
-   - 每次发启动授权前，先看 Hub 会不会给这个任务授权（暂停、预算用完、委派关了、已取消就先不查）；会给，再用同一套探针查环境：记下的结果 5 分钟内、而且只对同一个 Codex（解析出的程序、版本、沙箱覆盖项）有效，任何一项变了就重查，同时只查一个；版本读不出（`codex_unknown`）或环境不再成立时这个任务结束（`failed`，`target_unavailable`），原因记在本机的尝试记录里（`environment`）。每个任务的会话在第一个回合之前也核对 `thread/start` 回应里的设置，不对就不发回合，任务记 `failed`（`session_settings`）。运行时停下时，正在跑的探针进程被结束，停机等它真的退出。
+   - 每次发启动授权前，先看 Hub 会不会给这个任务授权（暂停、预算用完、委派关了、已取消就先不查）；会给，再用同一套探针查环境：探针记下的结果 5 分钟内、而且只对同一个 Codex（解析出的程序、版本、沙箱覆盖项）有效，任何一项变了就重查，同时只查一个；不用探针就能看的两项（实例目录只属于主人、这台电脑上没有开着的代理）每次授权前都重新看；版本读不出（`codex_unknown`）或环境不再成立时这个任务结束（`failed`，`target_unavailable`），原因记在本机的尝试记录里（`environment`）。每个任务的会话在第一个回合之前也核对 `thread/start` 回应里的设置，不对就不发回合，任务记 `failed`（`session_settings`）。运行时停下时，正在跑的探针进程被结束，停机等它真的退出。
    结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`，Windows 上的 `probe.account`、`probe.ports`、`probe.markerFile`、`probe.files`，Linux、macOS 上的 `probe.controlPort`、`probe.network`（请求的结果，最多 300 字））。再执行一次就重跑门槛，命令最多等 10 分钟（探针最多 2 分钟）。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
 3. **发放连接器凭据**：`devmate mesh connector add Muse`。凭据（`dmm_` 加 43 个字符）只显示这一次，Hub 只存它的 SHA-256。吊销：`devmate mesh connector revoke <id>`，下一个请求起就被拒。
 4. **对外通路**：DevMate 已有的公网连接（快速隧道、域名上的 Cloudflare 隧道、https、ssh、用这个版本重新 `devmate relay setup` 过的中继）在公网地址下多认一个 `/mesh/mcp`，交给 Mesh，凭据和规则都是 Mesh 自己的。连接器里填 `devmate mesh status` 给的 `publicUrl`（公网地址加 `/mesh/mcp`，不带任何密钥），请求头 `Authorization: Bearer dmm_…`；没有地址时 `publicNote` 写明为什么（OpenAI 隧道只带 ChatGPT 的调用；只在本机；旧的中继要重新 setup）。自己的反向代理要把 `/mesh/mcp` 也转给入口口。有的云端连接器（Muse 所在的云就是）出口不认裸 IP，也不认 sslip.io 这类把 IP 写进名字的主机名：前面要放一个正规的主机名，例如给中继一个自己的域名（`--domain`），或者放一个只转发 `/mesh/mcp` 的 Cloudflare Worker（2026-11-28 的真实闭环就是这样走通的；Worker 要自己建，DevMate 不替你建）。
@@ -49,7 +49,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 
 1. 执行桥领取任务，在本机发问：工作台的审批列表（`devmate ui`），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录（补写之前运行时就重启了的，重启后按 Hub 的决定显示）。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
 2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
-3. 批准后执行桥申请启动授权，Hub 在一个事务里核对：还是当前这次尝试、没有取消请求、没过期、没暂停、派发设置不是 `off`、目标还启用、目标还是你批准时的那一版（重新登记过就收回、按新配置重新问你）、预算有并发位和当天的启动次数。授权之后才建隔离副本、启动 Codex、送出任务；第一个回合开始的那一刻，协调层再向执行桥确认一次没有取消请求、没过期限，否则撤回任务、不开回合。
+3. 批准后执行桥申请启动授权，Hub 在一个事务里核对：还是当前这次尝试、没有取消请求、没过期、没暂停、派发设置不是 `off`、目标还启用、目标还是你批准时的那一版（重新登记过就收回、按新配置重新问你）、预算有并发位和当天的启动次数。授权之后才建隔离副本、启动 Codex、送出任务；第一个回合开始的那一刻，协调层再向执行桥确认一次没有取消请求、没过期限、派发设置没有在这期间改成 `off`，否则撤回任务、不开回合（改成 `off` 的记 `rejected`，`delegation_off`）。
 4. Codex 在副本里干活。它的审批策略是 `never`：不要额外权限，沙箱外的命令直接失败，断网在整个任务里都成立；万一仍有权限请求，DevMate 当场拒绝、记在审批记录里，不来问你。它的提问出现在工作台，只能由你在本机回答，完全访问档也不自动回答；你的回答写不进去时不交给代理，你会看到错误，可以再答一次。
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
 
@@ -94,7 +94,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | 时限 | 会话数、回合时限、回合无进展时限、空闲断开用固定的默认值，`providers.configure` 的实时设置不管它 |
 | 核对 | 启动后向 Codex 完整核对会话够得着的 MCP 服务器；任何一页报错、某一页不是服务器清单（缺列表、某个条目没有服务器名、游标是空文字）、超过 20 页没读完、没按时回答，都算核对不了，这次尝试失败（`isolation_unverified`），不发第一个回合 |
 | 工作目录 | 专用项目的 Git worktree 副本，启动授权之后才建，建之前再查一次项目是否共享、可写 |
-| 会话 | 每次尝试一个新会话；Mesh 拥有的代理和投递，`agents.resume`、`agents.send`、`agents.steer`、`agents.start`、`message.send`（以及带这个 `agentId` 的 `agents_delegate`）一律回 `mesh_owned`；它用过的原生会话别的代理也续接不了（`agents.start` 带这个 `sessionId`）；`agents.proposal`、`agents.apply`、`agents.discard` 只给本机所有者 |
+| 会话 | 每次尝试一个新会话；Mesh 拥有的代理和投递，`agents.resume`、`agents.send`、`agents.steer`、`agents.start`、`message.send`（以及带这个 `agentId` 的 `agents_delegate`）一律回 `mesh_owned`；它用过的原生会话别的代理也续接不了（`agents.start` 带这个 `sessionId`）；`agents.proposal`、`agents.apply`、`agents.discard` 和它的回答（`agents.result`）只给本机所有者 |
 
 ## 门槛
 

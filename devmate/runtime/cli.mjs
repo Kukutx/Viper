@@ -747,7 +747,7 @@ export async function main(argv = process.argv.slice(2), {
       return 0;
     }
     if (command === 'mesh') {
-      const [area, action, ...rest] = positional, call = (operation, input = {}) => client.call(operation, input, callOptions);
+      const [area, action, ...rest] = positional, call = (operation, input = {}, given = callOptions) => client.call(operation, input, given);
       const one = (what, value = rest[0]) => { if (!value) throw new Error('Name the ' + what + ': devmate mesh ' + [area, action].filter(Boolean).join(' ') + ' <' + what + '>'); return value; };
       if (!area || area === 'status') { print(await call('mesh.status')); return 0; }
       // The Mesh's Codex signs in in a CODEX_HOME of its own (beside the instance directory), so that nothing of the
@@ -758,12 +758,12 @@ export async function main(argv = process.argv.slice(2), {
         const { meshCodexHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
         const home = meshCodexHome(instanceRoot), { readConfig } = await import('./config.mjs');
         // Its folder is its owner's alone before Codex writes the sign-in into it: one made now is made so, one that is
-        // there already is made so as well, or nothing is signed in.
-        if (!ensureInstanceDirectory(home)) {
-          const { protectInstance } = await import('./platform/instance-acl.mjs'), checked = protectInstance(home);
-          if (!checked.protected) throw new Error('The Mesh\'s CODEX_HOME ' + home + ' is not its owner\'s alone and could not be made so (' + checked.reason + '). Nothing was signed in: move it away (DevMate makes a new one), then run devmate mesh login again.');
-          if (checked.previously?.length) stderr.write('The Mesh\'s CODEX_HOME ' + home + ' was readable by ' + (checked.previouslyNames || checked.previously).join(', ') + ' until now; it is its owner\'s alone from now on. A sign-in it held may have been read: this login replaces it.\n');
-        }
+        // there already is made so as well, and either is looked at again before anything is signed in. (Making one so
+        // can fail like anything icacls does.)
+        const made = ensureInstanceDirectory(home);
+        const { protectInstance } = await import('./platform/instance-acl.mjs'), checked = protectInstance(home);
+        if (!checked.protected) throw new Error('The Mesh\'s CODEX_HOME ' + home + ' is not its owner\'s alone and could not be made so (' + checked.reason + '). Nothing was signed in: move it away (DevMate makes a new one), then run devmate mesh login again.');
+        if (!made && checked.previously?.length) stderr.write('The Mesh\'s CODEX_HOME ' + home + ' was readable by ' + (checked.previouslyNames || checked.previously).join(', ') + ' until now; it is its owner\'s alone from now on. A sign-in it held may have been read: this login replaces it.\n');
         const codex = await resolveAgentCommand('codex', readConfig(instanceRoot).providers.codex?.command);
         stderr.write('Signing the DevMate Mesh in to Codex (CODEX_HOME ' + home + '). Sign in with your ChatGPT subscription in the browser that opens.\n');
         const given = meshAgentEnvironment(env, home);

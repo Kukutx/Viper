@@ -210,14 +210,16 @@ export class MeshBridge {
   }
 
   // Asked by the coordination layer just as the turn of an attempt is to begin: the attempt is still the task's, the
-  // task was not canceled, its deadline has not passed (one that passed is written down now, as a cancel request), and
-  // the runtime is not stopping. Returns why not, or null.
+  // task was not canceled, its deadline has not passed (one that passed is written down now, as a cancel request), the
+  // owner has not switched delegation off since its grant (which looked at that), and the runtime is not stopping.
+  // Returns why not, or null.
   mayBegin(attemptId) {
     const attempt = this.hub.attempt(attemptId), task = attempt ? this.hub.task(attempt.taskId) : null;
     if (!task || task.currentAttempt !== attemptId || attempt.phase === 'ended') return { code: 'not_current', message: 'This attempt of the Mesh task is over.' };
     if (!task.cancelAt && task.deadline <= this.clock()) this.hub.expire(task.id);
     const now = this.hub.task(task.id);
     if (now.cancelAt) return { code: now.cancelReason === 'deadline' ? 'deadline' : 'mesh_canceled', message: 'The Mesh task was ' + (now.cancelReason === 'deadline' ? 'past its deadline' : 'canceled') + ' before its first turn.' };
+    if (this.service.delegation === 'off') return { code: 'delegation_off', message: 'The owner switched delegation off before the first turn of this Mesh task.' };
     if (!this.intake) return { code: 'runtime_stopping', message: 'The runtime is stopping.' };
     return null;
   }
@@ -283,10 +285,11 @@ export class MeshBridge {
       // time). Where it does not hold any more, the attempt fails, with why.
       const checked = this.checkedEnvironment;
       if (!checked?.confirmed) return this.checkEnvironment();
-      checked.confirmed = false;
-      if (!checked.outcome.enabled) {
-        this.log('Mesh: the environment does not hold any more (' + checked.outcome.reason + '): ' + attempt.taskId + ' is not started.');
-        this.record(attempt.id, { environment: checked.outcome.reason });
+      const outcome = checked.now || checked.outcome;
+      checked.confirmed = false; checked.now = null;
+      if (!outcome.enabled) {
+        this.log('Mesh: the environment does not hold any more (' + outcome.reason + '): ' + attempt.taskId + ' is not started.');
+        this.record(attempt.id, { environment: outcome.reason });
         return this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' });
       }
       const grant = this.hub.grant(attempt.id, { delegation });
@@ -440,6 +443,8 @@ export class MeshBridge {
     if (delivery.status === 'failed') return { outcome: 'failed', reason };
     if (delivery.status === 'unknown') return { outcome: 'unknown', reason: reason || 'outcome_unknown' };
     if (!delivery.jobId && (task.cancelAt || restarted || reason === 'runtime_interrupted' || !this.intake)) return { outcome: 'revoked', reason: task.cancelAt ? task.cancelReason : reason || 'runtime_stopping' };
+    // (Delegation switched off before the first turn: as where it was off when the task was taken up or granted.)
+    if (!delivery.jobId && reason === 'delegation_off') return { outcome: 'rejected', reason: 'delegation_off' };
     return { outcome: 'canceled', reason: task.cancelAt ? null : 'stopped_locally' };
   }
 
@@ -607,17 +612,20 @@ export class MeshBridge {
     try { info = await this.codexInfo(profile.command, profile.env, { signal: this.aborter.signal }); } catch { /* not known */ }
     return { path: info?.path ?? info?.command ?? null, version: info?.version ?? null, overrides: probeOverrides(profile) };
   }
-  // The check before a grant (step()): the key looked at now; the last check taken where it was made for the same and is
-  // not older than five minutes, made again otherwise. confirmed: it may be taken for one grant.
+  // The check before a grant (step()): the key looked at now; what the last probe found taken where it was made for the
+  // same and is not older than five minutes, made again otherwise. What is looked at without a probe (the instance
+  // directory, a proxy) is looked at for every grant. confirmed: it may be taken for one grant.
   checkEnvironment() {
     if (this.checking || this.closed) return;
     this.checking = this.tracked(async () => {
       const key = await this.environmentKey(), held = this.checkedEnvironment;
       if (!key.version) return { key, outcome: { enabled: false, reason: 'codex_unknown' } };
-      if (held && sameKey(held.key, key) && this.clock() - held.at <= CHECK_MS) return { ...held, kept: true };
+      // (now: why this one grant may not be given, where what was looked at without a probe does not hold; what the
+      // probe found is kept as it was.)
+      if (held && sameKey(held.key, key) && this.clock() - held.at <= CHECK_MS) return { ...held, kept: true, now: held.outcome?.enabled ? await this.conditions() : null };
       return { key, outcome: await this.environment() };
     }).catch(error => ({ key: null, outcome: { enabled: false, reason: 'probe_failed', error: String(error.message).slice(0, 120) } }))
-      .then(found => { this.checkedEnvironment = found.kept ? { ...this.checkedEnvironment, confirmed: true } : { at: this.clock(), key: found.key, outcome: found.outcome, confirmed: true }; })
+      .then(found => { this.checkedEnvironment = found.kept ? { ...this.checkedEnvironment, confirmed: true, now: found.now } : { at: this.clock(), key: found.key, outcome: found.outcome, confirmed: true, now: null }; })
       .finally(() => { this.checking = null; if (!this.closed) this.kick(); });
   }
   // Work that runs a probe or a session of the gate: stopped with the bridge (stopIntake), and waited for (drain).
@@ -627,6 +635,14 @@ export class MeshBridge {
     return running.finally(() => this.probing.delete(running));
   }
 
+  // What holds of the environment without a probe, on Windows: the instance directory is its owner's alone, and no
+  // proxy on this computer is set to be used. Why not, as an outcome of the check; null where both hold.
+  async conditions(base = {}) {
+    if (this.gateKind !== 'windows') return null;
+    if (this.inspect(this.service.instanceRoot)?.protected !== true) return { enabled: false, ...base, reason: 'instance_unprotected' };
+    const proxy = await this.proxyCheck();
+    return proxy ? { enabled: false, ...base, reason: proxy.kind === 'unknown' ? 'proxy_unknown' : 'system_proxy', proxy: proxy.kind } : null;
+  }
   // What the environment is now, by a probe run with codex sandbox in the very sandbox of a Mesh session (the same
   // configuration, the Mesh's environment and CODEX_HOME), with no model request: the gate's, and the check before
   // every start grant. On Windows: the instance directory is its owner's alone, no proxy on this computer is set to be
@@ -636,11 +652,8 @@ export class MeshBridge {
   // the runtime's records, never what the probe printed.
   async environment(base = {}) {
     const windows = this.gateKind === 'windows', profile = this.service.agents.meshProfile();
-    if (windows) {
-      if (this.inspect(this.service.instanceRoot)?.protected !== true) return { enabled: false, ...base, reason: 'instance_unprotected' };
-      const proxy = await this.proxyCheck();
-      if (proxy) return { enabled: false, ...base, reason: proxy.kind === 'unknown' ? 'proxy_unknown' : 'system_proxy', proxy: proxy.kind };
-    }
+    const refused = await this.conditions(base);
+    if (refused) return refused;
     const targets = windows ? this.targets() : [];
     if (windows ? !targets.length : !this.controlUrl) return { enabled: false, ...base, reason: 'probe_unavailable' };
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');

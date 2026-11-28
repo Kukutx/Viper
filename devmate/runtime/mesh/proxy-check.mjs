@@ -24,16 +24,25 @@ function readBinary(key, name) {
       resolve(line ? Buffer.from(line[2], 'hex') : null);
     }));
 }
+// An IPv4 address written as IPv6 (::ffff:127.0.0.1, which URL writes as ::ffff:7f00:1) is that IPv4 address.
+const unmapped = name => {
+  const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(name);
+  if (dotted) return dotted[1];
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(name);
+  if (!hex) return name;
+  const [high, low] = [Number.parseInt(hex[1], 16), Number.parseInt(hex[2], 16)];
+  return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+};
 // The host of each address a proxy setting names: "host:port", "http=host:port;https=host:port", a URL, a list.
 const hostsOf = value => String(value || '').split(/[;\s]+/).map(item => item.replace(/^[a-z]+=/i, '').trim()).filter(Boolean).map(item => {
-  try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(item) ? item : 'http://' + item).hostname.replace(/^\[|\]$/g, '').toLowerCase(); } catch { return null; }
+  try { return unmapped(new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(item) ? item : 'http://' + item).hostname.replace(/^\[|\]$/g, '').toLowerCase()); } catch { return null; }
 }).filter(Boolean);
 /** A proxy address as it may be shown: whatever names an account in it (user:password@) left out. */
 export const shownProxy = value => String(value || '').replace(/(^|[\s;=]|:\/\/)[^\s;=@/]*@/g, '$1');
 /** Whether a host is this computer: loopback, one of its own addresses, its name. */
 export function onThisComputer(host, { interfaces = os.networkInterfaces(), hostname = os.hostname() } = {}) {
-  const name = String(host || '').toLowerCase();
-  if (name === 'localhost' || name.endsWith('.localhost') || /^127\./.test(name) || name === '::1' || name === '0.0.0.0' || name === '::' || /^::ffff:127\./.test(name)) return true;
+  const name = unmapped(String(host || '').toLowerCase());
+  if (name === 'localhost' || name.endsWith('.localhost') || /^127\./.test(name) || name === '::1' || name === '0.0.0.0' || name === '::') return true;
   if (name === String(hostname).toLowerCase()) return true;
   return Object.values(interfaces).flat().some(item => item?.address?.toLowerCase() === name);
 }
