@@ -119,10 +119,28 @@ export class MeshBridge {
       return;
     }
     if (this.launching.has(attempt.id)) return;
-    const record = this.local(attempt.id), delivery = this.find('delivery', record?.deliveryId);
-    if (!delivery) return;
+    const { record, delivery } = this.evidence(attempt.id);
+    // Nothing here runs it, and nothing is starting it: what this computer has decides (see without).
+    if (!delivery) return this.without(attempt, record);
     if (SETTLED.has(delivery.status)) return this.conclude(attempt, record, delivery);
     if (this.hub.task(attempt.taskId).cancelAt) this.halt(attempt, record, delivery, now);
+  }
+
+  // What this computer has of an attempt: its record, and the agent and the delivery that carry the attempt, found by
+  // it where the record does not name them (they are then written into the record again).
+  evidence(attemptId) {
+    let record = this.local(attemptId);
+    const delivery = this.find('delivery', record?.deliveryId) || this.service.store.one('delivery', 'meshAttemptId', attemptId);
+    const agent = this.find('agent', record?.agentId) || this.service.store.one('agent', 'meshAttemptId', attemptId);
+    if ((agent && record?.agentId !== agent.id) || (delivery && record?.deliveryId !== delivery.id))
+      record = this.record(attemptId, { ...(agent ? { agentId: agent.id } : {}), ...(delivery ? { deliveryId: delivery.id } : {}) });
+    return { record, agent, delivery };
+  }
+  // An attempt with its start grant of which this computer has no delivery. Only one that shows it never started (the
+  // Hub has no more than the grant, and there is no mark of a start) is taken back; any other may have started.
+  without(attempt, record) {
+    const reason = record?.agentId ? 'delivery_missing' : record?.startMarker ? 'start_interrupted' : attempt.phase !== 'granted' ? 'local_record_missing' : null;
+    return this.hub.finish(attempt.id, reason ? { outcome: 'unknown', reason } : { outcome: 'revoked', reason: 'runtime_interrupted' });
   }
 
   // A task that was taken up: asked about at this computer, unless delegation is off there.
@@ -130,7 +148,9 @@ export class MeshBridge {
     let attempt;
     try { attempt = this.hub.claim(task.id); } catch (error) { if (error.code === 'not_claimable') return; throw error; }
     if (this.service.delegation === 'off') return this.hub.finish(attempt.id, { outcome: 'rejected', reason: 'delegation_off' });
-    this.record(attempt.id, { taskId: task.id });
+    // (What cannot be written here is not asked about: the task ends with that, and is not taken up again and again.)
+    try { this.record(attempt.id, { taskId: task.id }); }
+    catch (error) { this.log('Mesh: ' + error.message); return this.hub.finish(attempt.id, { outcome: 'failed', reason: 'local_write_failed' }); }
     try { this.ask(attempt, task); }
     catch (error) { this.log('Mesh: the owner could not be asked about ' + task.id + ': ' + error.message); this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' }); }
   }
@@ -171,21 +191,25 @@ export class MeshBridge {
       const task = this.hub.task(attempt.taskId), target = this.hub.target(task.target);
       // An attempt is handed to an agent once: what this computer already mapped to it is followed, not delegated again.
       if (this.local(attempt.id)?.agentId) { this.hub.advance(attempt.id, 'mapped'); this.hub.advance(attempt.id, 'started'); return; }
-      this.record(attempt.id, { startMarker: new Date(this.clock()).toISOString() });
       const before = step => {
         if (this.hub.task(task.id).cancelAt) throw new DomainError('mesh_canceled', 'The task was canceled before ' + step + '.');
         if (!this.intake) throw new DomainError('runtime_stopping', 'The runtime is stopping.');
       };
       try {
+        this.record(attempt.id, { startMarker: new Date(this.clock()).toISOString() });
         const { started } = await submitDelegation(this.service, { projectId: target.projectId, provider: 'codex', model: target.model, prompt: this.text(task), isolate: true },
           this.sender(task, attempt.id), { mesh: { attemptId: attempt.id, title: task.title, before, mapped: (agentId, deliveryId) => this.record(attempt.id, { agentId, deliveryId }) } });
         this.launched.add(started.agentId);
         this.hub.advance(attempt.id, 'mapped');
         this.hub.advance(attempt.id, 'started');
       } catch (error) {
-        // What was mapped has started: its delivery says how it went. Anything before that started nothing.
+        // What was mapped has started: its delivery says how it went. Anything before that started nothing (the commit
+        // that maps it is the one that makes the agent and its task). A write of this computer that failed, the mark or
+        // that commit, is taken back and asked about anew.
         if (this.local(attempt.id)?.agentId) throw error;
+        const written = !(error instanceof DomainError) && !/^[a-z][a-z0-9_]*$/.test(String(error.code || ''));
         this.hub.finish(attempt.id, ['mesh_canceled', 'runtime_stopping'].includes(error.code) ? { outcome: 'revoked', reason: error.code === 'mesh_canceled' ? 'canceled' : 'runtime_stopping' }
+          : written ? { outcome: 'revoked', reason: 'local_write_failed' }
           : error.code === 'delegation_off' ? { outcome: 'rejected', reason: 'delegation_off' }
           : { outcome: 'failed', reason: UNAVAILABLE.has(error.code) ? 'target_unavailable' : error.code });
       }
@@ -210,25 +234,26 @@ export class MeshBridge {
     if (!attempt || this.finishing.has(attemptId)) return;
     if (attempt.phase === 'ended') return attempt.outcome === 'unknown' && !attempt.stopConfirmed ? this.lateEvidence(attempt) : undefined;
     if (['granted', 'mapped', 'started'].includes(attempt.phase)) {
-      const record = this.local(attemptId), delivery = this.find('delivery', record?.deliveryId);
+      const { record, delivery } = this.evidence(attemptId);
       if (delivery && SETTLED.has(delivery.status)) this.conclude(attempt, record, delivery);
     }
   }
 
   // What the end of a delivery means for its attempt. A task that was taken back before it began never ran: where the
   // runtime stopped (or restarted) meanwhile it is taken up again (revoked), and where it was canceled it ends as that.
-  outcome(task, delivery) {
+  // restarted: read after a restart, where a task that never began was taken back by the runtime that stopped.
+  outcome(task, delivery, { restarted = false } = {}) {
     const reason = delivery.error?.code || null;
     if (delivery.status === 'delivered') return { outcome: 'completed' };
     if (delivery.status === 'failed') return { outcome: 'failed', reason };
     if (delivery.status === 'unknown') return { outcome: 'unknown', reason: reason || 'outcome_unknown' };
-    if (!delivery.jobId && (task.cancelAt || reason === 'runtime_interrupted' || !this.intake)) return { outcome: 'revoked', reason: task.cancelAt ? task.cancelReason : reason || 'runtime_stopping' };
+    if (!delivery.jobId && (task.cancelAt || restarted || reason === 'runtime_interrupted' || !this.intake)) return { outcome: 'revoked', reason: task.cancelAt ? task.cancelReason : reason || 'runtime_stopping' };
     return { outcome: 'canceled', reason: task.cancelAt ? null : 'stopped_locally' };
   }
 
-  conclude(attempt, record, delivery) {
+  conclude(attempt, record, delivery, { restarted = false } = {}) {
     const work = (async () => {
-      const task = this.hub.task(attempt.taskId), { outcome, reason } = this.outcome(task, delivery);
+      const task = this.hub.task(attempt.taskId), { outcome, reason } = this.outcome(task, delivery, { restarted });
       // While the runtime stops, what goes out is said at once, without the count of files that would take Git.
       const result = outcome === 'revoked' ? null : await this.result(record, delivery, { count: this.intake });
       this.hub.finish(attempt.id, { outcome, reason, result });
@@ -295,11 +320,12 @@ export class MeshBridge {
         catch { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'not_asked_again' }); }
         continue;
       }
-      if (!record?.startMarker) { this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'runtime_interrupted' }); continue; }
-      if (!record.agentId) { this.hub.finish(attempt.id, { outcome: 'unknown', reason: 'start_interrupted' }); continue; }
-      const delivery = this.find('delivery', record.deliveryId);
-      if (delivery && ['delivered', 'failed', 'cancelled'].includes(delivery.status)) { this.conclude(attempt, record, delivery); continue; }
-      this.hub.finish(attempt.id, { outcome: 'unknown', reason: delivery ? delivery.error?.code || 'runtime_interrupted' : 'delivery_missing' });
+      // (The agent and the delivery are found by the attempt also where its record was lost; the Hub's phase says
+      // whether this computer had mapped it.)
+      const evidence = this.evidence(attempt.id), delivery = evidence.delivery;
+      if (!delivery) { this.without(attempt, evidence.record); continue; }
+      if (['delivered', 'failed', 'cancelled'].includes(delivery.status)) { this.conclude(attempt, evidence.record, delivery, { restarted: true }); continue; }
+      this.hub.finish(attempt.id, { outcome: 'unknown', reason: delivery.error?.code || 'runtime_interrupted' });
     }
   }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answer, cancelOf, connected, deferred, fixture, local, meshAgent, pause, until } from './mesh-fixture.mjs';
+import { answer, cancelOf, connected, deaf, deferred, fixture, local, meshAgent, pause, pending, until } from './mesh-fixture.mjs';
 
 // The Mesh at the boundaries where one write has happened and the next has not: what it does there, said in turns sent
 // to the agent, notifications to the connector and places taken in the budget.
@@ -62,6 +62,52 @@ test('a cancel or a deadline that comes while the session is started stops the f
   await settled(due.id, 'failed');
   await pause(100);
   assert.deepEqual([box.hub.task(due.id).reason, turns(), notified(due.id), box.hub.store.slotsInUse()], ['deadline', [], ['failed'], 0]);
+});
+
+test('a write of this computer that fails after the grant takes the attempt back and frees its place; the task is asked again', async t => {
+  const { box, send, question, settled, turns, notified } = await fixture(t);
+  const record = box.mesh.bridge.record.bind(box.mesh.bridge), broken = Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_IOERR' });
+  const failOnce = field => { let done = false; box.mesh.bridge.record = (attemptId, patch) => { if (patch[field] !== undefined && !done) { done = true; throw broken; } return record(attemptId, patch); }; };
+  // The mark that something may start is not written.
+  failOnce('startMarker');
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  const again = await question(task.id);
+  assert.notEqual(again.meshAttemptId, asked.meshAttemptId);
+  assert.deepEqual([box.hub.attempt(asked.meshAttemptId).outcome, box.hub.store.slotsInUse(), turns(), notified(task.id)], ['revoked', 0, [], []]);
+  // The commit that maps the attempt to its agent fails: nothing of it is there, and the copy made for it is gone.
+  failOnce('agentId');
+  await answer(box.service, again.id, 'allow_once');
+  const third = await question(task.id);
+  assert.deepEqual([box.hub.attempt(again.meshAttemptId).outcome, meshAgent(box, again.meshAttemptId), box.hub.store.slotsInUse(), turns(), notified(task.id)], ['revoked', undefined, 0, [], []]);
+  await answer(box.service, third.id, 'allow_once');
+  await settled(task.id, 'completed');
+  assert.deepEqual([turns().length, notified(task.id)], [1, ['completed']]);
+});
+
+test('an attempt the Hub knows as started is not asked again where this computer lost its record: it is what its delivery says', async t => {
+  // (Two at a time: the first attempt keeps its place, as an unknown outcome does.)
+  const { box, factory, instances, send, question, settled, turns, notified } = await fixture(t, { meshOptions: { budget: { concurrency: 2 } } });
+  factory.open = true;
+  // Its turn ran on when the runtime went: unknown, and it is not taken up again.
+  const task = send(), asked = await question(task.id);
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => turns().length === 1, 'the turn');
+  box.service.store.remove('mesh-attempt', box.mesh.bridge.local(asked.meshAttemptId).id);
+  await box.restart({ lost: true });
+  await pause(100);
+  assert.deepEqual([box.hub.task(task.id).state, pending(box, task.id).length, turns().length, notified(task.id)], ['unknown', 0, 1, ['unknown']]);
+  // Its turn had ended, unreported: what the delivery says is the outcome.
+  const done = send(), second = await question(done.id);
+  await answer(box.service, second.id, 'allow_once');
+  await until(() => turns().length === 2, 'the second turn');
+  deaf(box);
+  instances.at(-1).turn.resolve({ status: 'completed', text: 'Added the line.' });
+  await until(() => box.service.store.list('delivery', {}).some(item => item.meshAttemptId === second.meshAttemptId && item.status === 'delivered'), 'the turn to end');
+  box.service.store.remove('mesh-attempt', box.mesh.bridge.local(second.meshAttemptId).id);
+  await box.restart({ lost: true });
+  await settled(done.id, 'completed');
+  assert.deepEqual([turns().length, notified(done.id), box.hub.store.slotsInUse()], [2, ['completed'], 1], 'the place of the first, unknown, stays held');
 });
 
 test('what leaves this computer is checked whole before it is cut short, the owner\'s note too, and paths of any drive', async t => {
