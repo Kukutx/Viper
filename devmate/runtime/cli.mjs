@@ -90,6 +90,20 @@ Connecting an AI client
   devmate login-code                one-time sign-in code for a client (OAuth mode)
   devmate ui [--open]               one-time link to the workbench in your browser
 
+DevMate Mesh (docs/MESH.md): other agents send tasks here through a port of its own, and each runs only once
+you allow it at this computer
+  devmate mesh status               whether it is set up, its port, connectors, target, budget, what may still run
+  devmate mesh connector add <name> issue a connector's credential (dmm_…), shown this once
+  devmate mesh connector revoke <id>
+  devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
+                                    Codex in copies of a project set aside for it; checks Codex's subscription
+                                    login first (no model request)
+  devmate mesh approve <task> | reject <task> [--reason <text>]
+  devmate mesh pause [<target>] | resume [<target>]
+  devmate mesh resolve <task> completed | failed | retry [--note <text>]
+                                    settle a task whose outcome is unknown
+  devmate mesh tasks [--state <state>] | log [--lines <n>]
+
 Everything the runtime can do
   devmate operations                list every operation
   devmate help <operation>          one operation with its exact input schema
@@ -102,7 +116,7 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 `;
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
-  'host', 'user', 'domain', 'ssh-port', 'identity']);
+  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state']);
 const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address']);
 
 export function parseCli(argv) {
@@ -406,7 +420,7 @@ export async function main(argv = process.argv.slice(2), {
     // Started by a connected client (its shell tool, or an agent it delegated to): the runtime then answers as it
     // would answer that client, and what only the owner at this computer does is not done from here.
     const viaClient = env[CLIENT_COMMAND_ENV] === '1';
-    if (viaClient && ['stop', 'restart', 'connect', 'relay', 'secret', 'serve'].includes(command))
+    if (viaClient && ['stop', 'restart', 'connect', 'relay', 'secret', 'serve', 'mesh'].includes(command))
       throw new Error('devmate ' + command + ' is run by the owner in their own terminal, not through a connected client');
     const runtimeOptions = {
       ...(options.instance ? { instanceRoot: path.resolve(options.instance) } : {}),
@@ -662,6 +676,34 @@ export async function main(argv = process.argv.slice(2), {
       stdout.write(issued.code + '\n');
       stderr.write('Enter this code on the DevMate authorization page. It works once and expires at ' + issued.expiresAt + '.\n');
       return 0;
+    }
+    if (command === 'mesh') {
+      const [area, action, ...rest] = positional, call = (operation, input = {}) => client.call(operation, input, callOptions);
+      const one = (what, value = rest[0]) => { if (!value) throw new Error('Name the ' + what + ': devmate mesh ' + [area, action].filter(Boolean).join(' ') + ' <' + what + '>'); return value; };
+      if (!area || area === 'status') { print(await call('mesh.status')); return 0; }
+      if (area === 'connector' && action === 'add') {
+        const issued = await call('mesh.connector.add', { name: one('name', rest.join(' ')) });
+        print(issued);
+        stderr.write('This credential is shown this once: give it to the connector as the header Authorization: Bearer <credential>. Only its hash is kept; revoke it with: devmate mesh connector revoke ' + issued.id + '\n');
+        return 0;
+      }
+      if (area === 'connector' && action === 'revoke') { print(await call('mesh.connector.revoke', { connectorId: one('connector id') })); return 0; }
+      if (area === 'target' && action === 'add') {
+        if (!options.project || !options.model) throw new Error('Use mesh target add --project <id | directory | name> --model <model> [--description <text>]');
+        print(await call('mesh.target.add', { projectId: path.isAbsolute(options.project) ? path.resolve(options.project) : options.project, model: options.model,
+          ...(options.description ? { description: options.description } : {}) }, { timeoutMs: Math.max(callOptions.timeoutMs || 0, 120000) }));
+        return 0;
+      }
+      if (area === 'approve' || area === 'reject') { print(await call('mesh.' + area, { taskId: one('task', action), ...(area === 'reject' && options.reason ? { reason: options.reason } : {}) })); return 0; }
+      if (area === 'pause' || area === 'resume') { print(await call('mesh.' + area, action ? { target: action } : {})); return 0; }
+      if (area === 'resolve') {
+        if (!action || !['completed', 'failed', 'retry'].includes(rest[0])) throw new Error('Use mesh resolve <task> completed | failed | retry [--note <text>]');
+        print(await call('mesh.resolve', { taskId: action, outcome: rest[0], ...(options.note ? { note: options.note } : {}) }));
+        return 0;
+      }
+      if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
+      if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
+      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | tasks | log');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

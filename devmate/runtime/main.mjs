@@ -25,6 +25,8 @@ import { clientSurfaceBy } from './surfaces.mjs';
 import { VERIFY_CLIENT } from './connection-verify.mjs';
 import { createChromeRegistration } from './platform/chrome-registration.mjs';
 import { createClientRegistration } from './platform/client-registration.mjs';
+import { createMesh } from './mesh/bridge.mjs';
+import { DEFAULT_MESH_PORT } from './mesh/http.mjs';
 
 const FORWARDED_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip'];
 const WORKBENCH_PATHS = ['/', '/workbench', '/workbench/'];
@@ -34,7 +36,7 @@ const BODY_LIMIT = 16 * 1024 * 1024;
 const REVERIFY_MS = 10 * 60_000;
 const UPKEEP_MS = 60_000;
 const LOG_LIMIT_BYTES = 8 * 1024 * 1024;
-const STATUS = { unauthorized: 401, forbidden: 403, scope_mismatch: 403, invalid_origin: 403, not_found: 404, unknown_operation: 404,
+const STATUS = { unauthorized: 401, mesh_credential_on_owner_route: 401, forbidden: 403, scope_mismatch: 403, invalid_origin: 403, not_found: 404, unknown_operation: 404,
   conflict: 409, operation_conflict: 409, body_too_large: 413, invalid_host: 421, forwarded_request: 421,
   runtime_stopping: 503, runtime_unavailable: 503 };
 // What the runtime's own client of OpenAI's tunnel says with every call it hands to the ingress port.
@@ -111,7 +113,9 @@ function listen(listener, port, way) {
   });
 }
 
-export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.devmate', 'runtime'), port = 8788, ingressPort,
+// meshPort: the port of the DevMate Mesh (mesh.port in config.json, otherwise 8790). meshOptions: what the Mesh is
+// given besides (tests: its clock, how Codex's login is read).
+export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.devmate', 'runtime'), port = 8788, ingressPort, meshPort, meshOptions = {},
   adapterFactory, connectionFactory = createConnection, capabilitiesFactory, authOptions, onReady, proxy = null, programFile = fileURLToPath(import.meta.url) } = {}) {
   // A runtime keeps answering from memory when the folder it was started from is taken away under it, as an update
   // of an editor's extension does. What it starts from that folder later does not: the channel of a coding agent,
@@ -150,7 +154,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     config = readConfig(instanceRoot);
     publish(tokenFile, token);
   } catch (error) { await lock.close(); throw error; }
-  let stopping = false, stopPromise, connection, tunnelBeside, service, mcp, mcpHandler, plainMcp, plainHandler, streams, verifyTimer, upkeepTimer;
+  let stopping = false, stopPromise, connection, tunnelBeside, service, mcp, mcpHandler, plainMcp, plainHandler, streams, verifyTimer, upkeepTimer, mesh;
   // A browser tab gets a session of its own, bought with a single-use code that only
   // the holder of the owner token can mint. The owner token never leaves the
   // instance directory and is never handed to a browser. The session is no cookie:
@@ -209,6 +213,10 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
   };
   // tunnel: the request came through OpenAI's tunnel; proven where the runtime's own tunnel client handed it over.
   async function serveMcp(req, res, local, tunnel = null) {
+    // A credential of the DevMate Mesh is for the Mesh port and nothing else. Here, on every way to DevMate's own MCP,
+    // it is refused before anything else is looked at, whether it is valid, revoked or made up: in "none" mode a
+    // request with no accepted credential would otherwise be the owner's.
+    if (/^\s*bearer\s+dmm_/i.test(String(req.headers.authorization || ''))) return refuse(res, 'mesh_credential_on_owner_route', 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.');
     if (!mcp || stopping) return refuse(res, 'runtime_unavailable', 'Runtime is starting or stopping.');
     const cors = req.headers.origin ? { 'Access-Control-Allow-Origin': req.headers.origin, Vary: 'Origin',
       'Access-Control-Expose-Headers': 'WWW-Authenticate' } : {};
@@ -384,7 +392,11 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       // to a port nobody holds, and any program of this computer could take that port and be handed the owner's calls.
       const again = restarting(), keep = again;
       if (again) process.stderr.write(new Date().toISOString() + ' stopping to be started again: what lives on between two runtimes stays\n');
+      // The Mesh takes nothing more up and closes its port first; it writes what the agents that are stopped now end
+      // with, and is closed once they have.
+      await mesh?.quiesce().catch(error => process.stderr.write(new Date().toISOString() + ' Mesh: ' + error.message + '\n'));
       const results = await Promise.allSettled([service?.close(), connection?.stop({ keep }), tunnelBeside?.stop(), mcpHandler?.close(), plainHandler?.close()]);
+      results.push(...await Promise.allSettled([mesh?.close()]));
       const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
       if (errors.length) throw new AggregateError(errors, 'Owned processes have not all confirmed shutdown; runtime ownership is retained.');
       const closing = [server, ingress].map(listener => {
@@ -503,6 +515,12 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       service.tunnelFault = { code: error.code || 'connection_error', message: error.message, at: new Date().toISOString() };
       process.stderr.write(new Date().toISOString() + ' OpenAI tunnel: ' + error.message + '\n');
     }
+    // The DevMate Mesh, where the owner set it up: its Hub is opened (this runtime holds the instance lock), what its
+    // bridge finds is reconciled, and then its port is opened and tasks are taken up.
+    mesh = service.mesh = createMesh({ instanceRoot, service, port: meshPort ?? config.mesh?.port ?? DEFAULT_MESH_PORT,
+      budget: Object.fromEntries(['concurrency', 'dailyStarts', 'backlog'].filter(name => config.mesh?.[name] !== undefined).map(name => [name, config.mesh[name]])),
+      log: line => process.stderr.write(new Date().toISOString() + ' ' + line + '\n'), ...meshOptions });
+    await mesh.start();
     // A browser the owner registered starts and loads this copy of DevMate from now on (nothing where none is registered).
     try { createChromeRegistration({ instanceRoot, cli: fileURLToPath(new URL('./cli.mjs', import.meta.url)) }).refresh(); }
     catch (error) { process.stderr.write(new Date().toISOString() + ' browser registration: ' + error.message + '\n'); }
