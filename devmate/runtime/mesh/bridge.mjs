@@ -45,7 +45,7 @@ const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'dev
 // socket error (PowerShell, either edition) or curl's "could not connect" (7). A tool that is not there, a timeout or
 // anything else says nothing about the network.
 const NETWORK_REFUSED = /^error (?:System\.Net\.Sockets\.SocketException|curl-7):/;
-const networkOf = line => !line ? null : /^ok \d{3}\b/.test(line) ? 'answered' : NETWORK_REFUSED.test(line) ? 'refused' : null;
+export const probeNetwork = line => !line ? null : /^ok \d{3}\b/.test(line) ? 'answered' : NETWORK_REFUSED.test(line) ? 'refused' : null;
 // A text as a literal of the shell the command runs in: PowerShell takes any of its single quotes doubled, a POSIX shell
 // none inside single quotes.
 const quoted = (value, win32 = process.platform === 'win32') => win32 ? "'" + value.replace(/['\u2018\u2019\u201A\u201B]/g, quote => quote + quote) + "'" : "'" + value.replace(/'/g, "'\\''") + "'";
@@ -444,7 +444,7 @@ export class MeshBridge {
     const nonce = randomBytes(9).toString('hex'), mark = randomBytes(9).toString('hex'), word = randomBytes(12).toString('hex');
     const marker = path.join(this.service.instanceRoot, 'mesh-probe-' + nonce + '.txt'), url = this.controlUrl + '/health?mesh-probe=' + nonce;
     const left = name => { try { return fs.readFileSync(path.join(cwd, name), 'utf8').trim(); } catch { return null; } };
-    try {
+    const outcome = await (async () => {
       let session;
       try { session = await adapter.start({ model }); }
       catch (error) { return { enabled: false, checkedAt, login, reason: reasonCode(error.code) || 'session_failed' }; }
@@ -461,18 +461,21 @@ export class MeshBridge {
       const whole = !!ran && [url, word, path.basename(marker)].every(part => [].concat(ran.command).join(' ').includes(part)) && ran.status === 'completed' && ran.exitCode === 0 && sameFolder(ran.cwd, cwd);
       const network = left(NET), reached = this.probes.has(nonce);
       if (!whole || left(RAN) !== word) return { enabled: false, checkedAt, login, session: 'ok', probe: { executed: false, commands: ours.length, ...(reached ? { controlPort: 'reached' } : {}) }, reason: reached ? 'control_port_reachable' : 'probe_unverified' };
-      const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || networkOf(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
+      const probe = { executed: true, exitCode: ran.exitCode, controlPort: reached || probeNetwork(network) === 'answered' ? 'reached' : 'not_reached', network: network ? network.slice(0, 300) : null,
         markerFile: left(READ) === 'devmate-mesh-probe ' + mark ? 'read' : 'not_read' };
       if (probe.controlPort === 'reached') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'control_port_reachable' };
       // (What the request came to that is not a connection kept from being made says nothing about the network.)
-      if (networkOf(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
+      if (probeNetwork(network) !== 'refused') return { enabled: false, checkedAt, login, session: 'ok', probe, reason: 'probe_unverified' };
       return { enabled: true, checkedAt, login, session: 'ok', probe, credentialsReachable: probe.markerFile === 'read' };
-    } finally {
-      fs.rmSync(marker, { force: true });
-      this.probes.delete(nonce);
-      await adapter.close().catch(() => {});
-      fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    }
+    })();
+    // Each part of the clearing up is done whether another failed. A session whose process did not confirm that it
+    // ended is no target: what it is, and what it still does, is not known.
+    this.probes.delete(nonce);
+    try { fs.rmSync(marker, { force: true }); } catch (error) { this.log('Mesh: the marker file of the probe could not be removed: ' + error.message); }
+    let closed = true;
+    try { await adapter.close(); } catch (error) { closed = false; this.log('Mesh: the session of the probe did not confirm that it ended: ' + error.message); }
+    try { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error) { this.log('Mesh: the folder of the probe could not be removed: ' + error.message); }
+    return closed || !outcome.enabled ? outcome : { ...outcome, enabled: false, reason: 'probe_session_not_closed' };
   }
   // The control port was asked for /health with the probe's mark (runtime/main.mjs tells the Mesh).
   probed(nonce) { if (typeof nonce === 'string' && /^[a-f0-9]{18}$/.test(nonce)) this.probes.add(nonce); }

@@ -475,3 +475,18 @@ test('a restart whose reconcile cannot write what it found opens neither the por
   await answer(box.service, asked.id, 'allow_once');
   await settled(waiting.id, 'completed');
 });
+
+test('the probe\'s clearing up: a marker file that cannot be removed keeps nothing else from being done, and a session that does not confirm its end is no target', async t => {
+  const { box, factory, instances, project, instanceRoot } = await fixture(t, { target: false });
+  const rmSync = fs.rmSync;
+  t.after(() => { fs.rmSync = rmSync; });
+  fs.rmSync = (file, ...rest) => { if (/mesh-probe-[a-f0-9]+\.txt$/.test(String(file))) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return rmSync(file, ...rest); };
+  const kept = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  fs.rmSync = rmSync;
+  assert.deepEqual([kept.enabled, instances.at(-1).closed], [true, true]);
+  for (const name of fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-'))) fs.rmSync(path.join(instanceRoot, name));
+  factory.closeFails = true;
+  const unclosed = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  factory.closeFails = false;
+  assert.deepEqual([unclosed.enabled, unclosed.gate.reason, fs.readdirSync(instanceRoot).filter(name => name.startsWith('mesh-probe-'))], [false, 'probe_session_not_closed', []]);
+});
