@@ -4,7 +4,7 @@ Contributions should improve the runtime, its hosts (VS Code, Obsidian, the comm
 
 ## Contribution workflow
 
-Fork, branch from `develop` and open a pull request against `develop`. Keep a change focused, describe the concrete problem and the resulting behaviour, and include the checks that establish it. `AGENTS.md` holds the rules that also apply to coding agents working in this repository.
+Fork, branch from `main` and open a pull request against `main`. Keep a change focused, describe the concrete problem and the resulting behaviour, and include the checks that establish it. `AGENTS.md` holds the rules that also apply to coding agents working in this repository.
 
 Do not include credentials, real environment files, private endpoints, keys, databases, provider transcripts or other sensitive state in commits, issues, fixtures or screenshots.
 
