@@ -87,6 +87,33 @@ const hidden = (project, rel) => protects(project) && isSensitiveWorkspacePath(r
 
 // Marks the view of a project that stands in a working copy this runtime made (see inCopy). Not a name data can carry.
 const OWN_COPY = Symbol('own copy');
+// The Git directory the project's repository registered for that copy (copyGitDir), which Git in the copy runs with.
+const COPY_GIT = Symbol('copy git');
+// Where Git keeps a working copy of a project: found from the project's own repository, never from the copy. The
+// copy's .git is a file an agent there can rewrite, to point Git at a repository of its own making whose configuration
+// names programs (a filter, say) that DevMate's Git would then run as the owner. Each worktree the repository has is
+// a folder under its common directory whose gitdir file names the .git of the worktree.
+function copyGitDir(project, root) {
+  const own = path.join(projectRoot(project), '.git'), stat = fs.statSync(own, { throwIfNoEntry: false });
+  let common = own;
+  // (A project that is itself a worktree or a submodule has a .git file, which names where its Git directory is.)
+  if (stat?.isFile()) {
+    const named = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(own, 'utf8'))?.[1];
+    if (!named) throw error('not_a_repository', 'The .git file of the project does not name a Git directory.');
+    common = path.resolve(path.dirname(own), named);
+    const shared = path.join(common, 'commondir');
+    if (fs.existsSync(shared)) common = path.resolve(common, fs.readFileSync(shared, 'utf8').trim());
+  }
+  const same = (a, b) => WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b, wanted = path.join(path.resolve(root), '.git');
+  const worktrees = path.join(common, 'worktrees');
+  for (const entry of fs.existsSync(worktrees) ? fs.readdirSync(worktrees, { withFileTypes: true }) : []) {
+    if (!entry.isDirectory()) continue;
+    let pointer = null;
+    try { pointer = fs.readFileSync(path.join(worktrees, entry.name, 'gitdir'), 'utf8').trim(); } catch { continue; }
+    if (pointer && same(path.resolve(pointer), wanted)) return path.join(worktrees, entry.name);
+  }
+  throw error('not_found', 'The repository of the project has no record of the working copy ' + root + ' (git worktree list shows what it has).');
+}
 // What goes with a project that is taken off the list because its folder was moved (the store removes the records of
 // the project with it, and project.remove the copies): said wherever taking it off is the remedy, so that it is not
 // taken for a small step. What it leaves is said too: kept versions of files and the log go when their time is up,
@@ -303,13 +330,16 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     cwd, shell: false, environment, signal: input.signal || null, enough: input.enough === true,
     timeoutMs: bounded(input.timeoutMs, 30000, 300000), maxOutputChars: bounded(input.maxOutputChars, 120000, 2000000)
   });
+  // Git in a working copy is the Git of the worktree the project's repository registered for it (copyGitDir), with the
+  // copy as its working tree: what the copy's own .git says is not read.
+  const copyGit = project => project[OWN_COPY] ? ['--git-dir=' + project[COPY_GIT], '--work-tree=' + project.root] : [];
   // Read-only Git that cannot run anything the repository itself configures:
   // no hooks, fsmonitor, pager, signature program, external diff, and attributes
   // read from the empty tree so no filter or textconv driver applies. The
   // owner's own system and global configuration (autocrlf, excludes, safe.directory) stays in effect.
   const git = (project, args, input, extra) => invoke('git', [
     '--no-pager', '--attr-source=' + EMPTY_TREE, '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + gitNull,
-    '-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false', ...args
+    '-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false', ...copyGit(project), ...args
   ], projectRoot(project), input, { ...toolEnvironment(), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0',
     GIT_PAGER: 'cat', PAGER: 'cat', GIT_LITERAL_PATHSPECS: '1', ...extra });
   // Only a commit may be named: `HEAD:.env` style object paths would bypass the path policy.
@@ -1117,8 +1147,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   const inCopy = (project, copy) => {
     const root = path.resolve(String(copy?.root || '')), name = project.controlRoot ? path.relative(copiesRoot(project), root) : '';
     if (!/^[A-Za-z0-9-]{1,80}$/.test(name)) throw error('invalid_input', 'This is not a working copy this DevMate made for an agent.');
-    return { ...project, root, controlRoot: null, [OWN_COPY]: true };
+    return { ...project, root, controlRoot: null, [OWN_COPY]: true, [COPY_GIT]: copyGitDir(project, root) };
   };
+  // Git that changes something in a copy, as the worktree the repository registered for it.
+  const gitInCopy = (view, args, input, extra) => gitChange(view.root, [...copyGit(view), ...args], input, extra);
   const copyExists = copy => { if (!copy?.root || !fs.existsSync(copy.root)) throw error('not_found', 'This agent has no working copy of its own (any more).'); };
 
   async function isolate(project, name) {
@@ -1147,7 +1179,7 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     try {
       const index = (await git(view, ['rev-parse', '--git-path', 'index'])).stdout.trim();
       try { if (index) fs.copyFileSync(path.resolve(copy.root, index), scratch); } catch { /* an empty index compares everything, which is slower and as right */ }
-      checkedCommand(await gitChange(copy.root, ['add', '--all', '.'], {}, own));
+      checkedCommand(await gitInCopy(view, ['add', '--all', '.'], {}, own));
       const listed = checkedCommand(await git(view, [...base, '--name-status', '-z'], { ...input, maxOutputChars: 2000000 }, own));
       if (listed.stdoutTruncated) throw error('output_limit', 'The list of changed files exceeds the output bound.');
       const records = listed.stdout.split('\0'), all = [];
@@ -1174,13 +1206,15 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     try { root = projectRoot(project); } catch (failure) { if (!leaving || failure.code !== 'project_missing') throw failure; }
     // Before Git or anything else is asked to remove it: only a folder that is one of this runtime's own copies. (A
     // record that names another folder, another worktree of the same repository among them, is not acted on.)
-    inCopy(project, copy);
+    // (Its Git directory is looked for only to end Git's file watcher in it: a copy Git has no record of any more has none.)
+    let view = null;
+    try { view = inCopy(project, copy); } catch (failure) { if (failure.code !== 'not_found' && failure.code !== 'project_missing') throw failure; }
     if (fs.existsSync(copy.root)) {
       // Where the owner has switched on Git's own file watcher (core.fsmonitor), the agent's Git starts one in the
       // copy, and it stays when the agent has gone, with the folder open (seen with the real Codex on Windows, where
       // such a folder cannot be removed). It is told to end first. A Git that has none, and a copy nobody watches,
       // answer with an error that says nothing here.
-      await gitChange(copy.root, ['fsmonitor--daemon', 'stop'], { timeoutMs: 15000 }).catch(() => {});
+      if (view) await gitInCopy(view, ['fsmonitor--daemon', 'stop'], { timeoutMs: 15000 }).catch(() => {});
       const removed = root ? await gitChange(root, ['worktree', 'remove', '--force', copy.root]) : null;
       // Whatever Git would not remove (a file held open by a program that is still running) must not be reported as gone.
       if (removed?.exitCode !== 0 && fs.existsSync(copy.root)) {
@@ -1228,7 +1262,7 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     writable(project); copyExists(copy);
     await ofWholeProject(project, copy);
     const view = inCopy(project, copy);
-    checkedCommand(await gitChange(copy.root, ['add', '--all', '.']));
+    checkedCommand(await gitInCopy(view, ['add', '--all', '.']));
     const names = checkedCommand(await git(view, ['diff', '--cached', '--no-renames', '--name-only', '-z', copy.base], { maxOutputChars: 2000000 }));
     const files = names.stdout.split('\0').filter(Boolean).map(slash);
     if (!files.length) { await removeCopy(project, copy); return { applied: false, files: [], note: 'The agent changed nothing. Its copy was removed.' }; }
@@ -1250,11 +1284,11 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     }));
     const patchFile = copy.root + '.patch';
     try {
-      checkedCommand(await gitChange(copy.root, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--output=' + patchFile, copy.base]));
+      checkedCommand(await gitInCopy(view, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--output=' + patchFile, copy.base]));
       const root = projectRoot(project), fits = await gitChange(root, ['apply', '--check', '--whitespace=nowarn', patchFile]);
       if (fits.exitCode !== 0) {
         // Kept as a commit on the copy's branch, so the work can still be merged by hand.
-        await gitChange(copy.root, ['-c', 'user.name=DevMate', '-c', 'user.email=devmate@localhost', 'commit', '--quiet', '--no-verify', '-m', 'Work of a delegated agent']);
+        await gitInCopy(view, ['-c', 'user.name=DevMate', '-c', 'user.email=devmate@localhost', 'commit', '--quiet', '--no-verify', '-m', 'Work of a delegated agent']);
         throw error('conflict', 'The project changed in the same places since the agent started, so its work does not apply cleanly. Nothing was applied. It is kept on the branch ' + copy.branch +
           ' (merge it with Git, or discard it with agents.discard). Git says: ' + String(fits.stderr || '').trim().split(/\r?\n/).slice(0, 3).join(' | ').slice(0, 400));
       }
