@@ -199,11 +199,17 @@ test('only what DevMate says is put into the names of a surface: a file, command
   fs.writeFileSync(path.join(f.root, 'AGENTS.md'), words + '\n');
   assert.ok((await call('workspace_read', { path: 'AGENTS.md' })).includes('1\t' + words), 'the file as it is');
   assert.ok((await call('project_overview', {})).includes(words), 'the project\'s instructions');
-  fs.writeFileSync(path.join(f.root, 'says.js'), "console.log(" + JSON.stringify(words) + ");setTimeout(()=>{},3000)");
-  const running = await call('shell_run', { command: run('says.js'), waitMs: 1500 });
-  assert.ok(running.includes(words), running);
-  // The hint after the output is DevMate's, and names the tool of this surface.
+  // What a command printed is given as it is. The command ends after it printed, and shell_run answers when it ends,
+  // however long its start takes on a busy computer (on Windows a start once took more than the 1.5 s this waited).
+  fs.writeFileSync(path.join(f.root, 'says.js'), "console.log(" + JSON.stringify(words) + ")");
+  const said = await call('shell_run', { command: run('says.js') });
+  assert.ok(said.includes(words), said);
+  // The hint after a command that runs on is DevMate's, and names the tool of this surface. This one runs until it is
+  // stopped, so it still runs when shell_run answers, at once.
+  fs.writeFileSync(path.join(f.root, 'stays.js'), 'setInterval(() => {}, 1000)');
+  const running = await call('shell_run', { command: run('stays.js'), waitMs: 0 });
   assert.match(running, /\[still running; write_stdin \{id:"/);
+  await call('process_stop', { id: /\{id:"([^"]+)"/.exec(running)[1] });
   // A path an error says back is the caller's, whatever names of tools it happens to hold.
   for (const missing of ['logs/git.log', 'src/shell.run.ts', 'docs/workspace_read.md']) {
     const refused = await client.callTool({ name: 'workspace_read', arguments: { path: missing } });
