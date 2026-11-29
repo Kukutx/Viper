@@ -134,11 +134,12 @@ export async function terminateProcessTree(child, { graceMs = 1500, forceMs = 25
   if (exit && groupExited) return { terminated: signalled, forced: false, exitConfirmed: true };
 
   const forceDeadline = Date.now() + Math.max(0, Number(forceMs) || 0);
+  // forced: SIGKILL reached the group. (Gone already, ESRCH, it reached nothing either.)
   let forced = true;
   try { killImpl(-pid, 'SIGKILL'); }
   catch (error) {
-    if (error.code === 'EPERM') forced = false;
-    else if (error.code !== 'ESRCH') throw error;
+    if (error.code !== 'EPERM' && error.code !== 'ESRCH') throw error;
+    forced = false;
   }
   exit ||= await waitWithTimeout(exitPromise, forceMs);
   groupExited = await waitForProcessGroupExit(pid, Math.max(0, forceDeadline - Date.now()), killImpl);

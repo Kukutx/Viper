@@ -97,6 +97,10 @@ test('a group that takes no signal (EPERM) is not a failure to end it: whether i
   const late = child(9999993), lateState = { reaped: false };
   const ignoring = (target, signal) => { if (lateState.reaped) throw errno('ESRCH'); if (signal === 'SIGKILL') { reap(late, lateState); throw errno('EPERM'); } };
   assert.deepEqual(await terminateProcessTree(late, { platform: 'darwin', killImpl: ignoring, graceMs: 50, forceMs: 5000 }), { terminated: true, forced: false, exitConfirmed: true });
+  // No signal reached it, and it was gone by the SIGKILL (ESRCH): neither ended nor forced from here.
+  const gone = child(9999999), goneState = { reaped: false };
+  const vanishing = (target, signal) => { if (goneState.reaped) throw errno('ESRCH'); if (signal === 'SIGKILL') { reap(gone, goneState); throw errno('ESRCH'); } throw errno('EPERM'); };
+  assert.deepEqual(await terminateProcessTree(gone, { platform: 'darwin', killImpl: vanishing, graceMs: 50, forceMs: 5000 }), { terminated: false, forced: false, exitConfirmed: true });
   // A group that is not ours to signal and does not end (a setuid program in it): not said to be ended, and no throw.
   const foreign = child(9999995);
   assert.deepEqual(await terminateProcessTree(foreign, { platform: 'linux', killImpl: () => { throw errno('EPERM'); }, graceMs: 50, forceMs: 50 }), { terminated: false, forced: false, exitConfirmed: false });
