@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **A find, a search or a command on macOS no longer fails now and then with `kill EPERM`.** When a program DevMate ends had ended by itself the moment before DevMate took its exit (ripgrep that had written enough, say), macOS answered the signal to its process group with EPERM: its answer for a group whose processes have all ended and wait to be collected. The find or search failed with that. Such a group is now not a failure to end it: whether it ended is seen from its exit and its group being gone, as for every other command, on every system.
+
 ## 4.1.0
 - **Upgrading: what changes for you, all at once.** MCP clients on this computer that are connected when DevMate is updated (Claude Code, Codex, Claude Desktop, VS Code's built-in MCP) have to be started again once: until they are, each of their requests is refused (`unauthorized`), because the bridge they started before the update brings no credential. ChatGPT through OpenAI's tunnel and Claude on the web through the address that ends in a key are not affected: the tunnel, the address and its key stay as they were. Calls that are under way when the runtime restarts are cut off.
   1. Update every DevMate entry on the computer together: the command line (npm), the VS Code extension and the Obsidian plugin; then restart the runtime (`devmate restart`). An entry that was not updated refuses to start a runtime on the instance, and says which entries to update: the first time this release opens an instance, it writes a state format that every earlier release refuses, with or without the Mesh. A runtime of an earlier release that still runs serves until it stops.

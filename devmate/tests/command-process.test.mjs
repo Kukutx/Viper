@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { __test as commandProcessTest, activeCommandProcessCount, commandEnvironment, executeCommand } from '../runtime/platform/command-process.mjs';
+import { __test as commandProcessTest, activeCommandProcessCount, commandEnvironment, executeCommand, terminateProcessTree } from '../runtime/platform/command-process.mjs';
 
 test('normal commands preserve bounded output and exit metadata', async () => {
   const result = await executeCommand(process.execPath, ['-e', "process.stdout.write('abcdef')"], {
@@ -77,6 +78,34 @@ test('process-group exit confirmation waits until no group member remains', asyn
   });
   assert.equal(exited, true);
   assert.ok(probes >= 3);
+});
+
+test('a group that takes no signal (EPERM) is not a failure to end it: whether it ended is what is seen of it', async () => {
+  const errno = code => Object.assign(new Error(code), { code });
+  // (Numbers no process has anywhere: above the largest Linux and macOS allow, and odd, which a Windows one never is.
+  // Should a signal ever miss the stand-in, it reaches nothing.)
+  const child = pid => Object.assign(new EventEmitter(), { pid, exitCode: null, signalCode: null });
+  // Reaped: Node takes the exit of its child, and the group is gone.
+  const reap = (owned, state) => setImmediate(() => { state.reaped = true; owned.exitCode = 0; owned.emit('close', 0, null); });
+  // macOS: a command that ended by itself the moment before Node reaped it. Every signal to its group answers EPERM
+  // (the system's answer for a group whose processes all ended and wait to be reaped), ESRCH once it was reaped.
+  const ended = child(9999991), state = { reaped: false }, asked = [];
+  const zombie = (target, signal) => { asked.push([target, signal]); if (state.reaped) throw errno('ESRCH'); if (signal !== 0) reap(ended, state); throw errno('EPERM'); };
+  assert.deepEqual(await terminateProcessTree(ended, { platform: 'darwin', killImpl: zombie, graceMs: 5000, forceMs: 5000 }), { terminated: false, forced: false, exitConfirmed: true });
+  assert.deepEqual(asked[0], [-9999991, 'SIGTERM']); assert.ok(!asked.some(([, signal]) => signal === 'SIGKILL'), 'nothing is forced on what ended');
+  // The same at the forced end: it ignored SIGTERM, and ended by itself just before SIGKILL.
+  const late = child(9999993), lateState = { reaped: false };
+  const ignoring = (target, signal) => { if (lateState.reaped) throw errno('ESRCH'); if (signal === 'SIGKILL') { reap(late, lateState); throw errno('EPERM'); } };
+  assert.deepEqual(await terminateProcessTree(late, { platform: 'darwin', killImpl: ignoring, graceMs: 50, forceMs: 5000 }), { terminated: true, forced: false, exitConfirmed: true });
+  // No signal reached it, and it was gone by the SIGKILL (ESRCH): neither ended nor forced from here.
+  const gone = child(9999999), goneState = { reaped: false };
+  const vanishing = (target, signal) => { if (goneState.reaped) throw errno('ESRCH'); if (signal === 'SIGKILL') { reap(gone, goneState); throw errno('ESRCH'); } throw errno('EPERM'); };
+  assert.deepEqual(await terminateProcessTree(gone, { platform: 'darwin', killImpl: vanishing, graceMs: 50, forceMs: 5000 }), { terminated: false, forced: false, exitConfirmed: true });
+  // A group that is not ours to signal and does not end (a setuid program in it): not said to be ended, and no throw.
+  const foreign = child(9999995);
+  assert.deepEqual(await terminateProcessTree(foreign, { platform: 'linux', killImpl: () => { throw errno('EPERM'); }, graceMs: 50, forceMs: 50 }), { terminated: false, forced: false, exitConfirmed: false });
+  // Any other answer is not passed over.
+  await assert.rejects(terminateProcessTree(child(9999997), { platform: 'linux', killImpl: () => { throw errno('EINVAL'); }, graceMs: 50, forceMs: 50 }), { code: 'EINVAL' });
 });
 
 test('Git HTTP credential challenges fail instead of hanging an MCP tool call', async t => {
