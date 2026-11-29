@@ -193,7 +193,9 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
   // 4. How clients in the cloud reach it.
   // (Chosen before: the settings name a connection, local only among them. Not chosen yet: nothing does.)
   const saved = deps.readConfig().connection, chosen = deps.connectionChosen();
-  let kind = options.connection || null, connected = true;
+  // storedSecret: a credential was stored just now. The settings may be the same as before, and the connector that runs
+  // was given the credential it had when it started: it is started again with the new one.
+  let kind = options.connection || null, connected = true, storedSecret = false;
   const savedKind = CONNECTION_CHOICES.find(choice => choice.saved === saved.kind && (saved.kind !== 'ssh' || !!saved.relay === (choice.kind === 'relay')))?.kind || saved.kind;
   if (!kind && (chosen || saved.kind !== 'local')) note('connection', 'skipped', (saved.kind === 'local' ? 'DevMate is for clients on this computer only' : 'Clients in the cloud reach DevMate by ' + (CONNECTION_CHOICES.find(choice => choice.kind === savedKind)?.label || saved.kind)) + ', as set up before (another way: devmate setup --connection <kind>).');
   else {
@@ -219,7 +221,7 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
         const answer = await deps.connect(args);
         // (What the relay's server said while it was set up: a warning there is the owner's to read.)
         for (const line of answer?.said || []) if (!/^ready: /.test(line)) say('info', 'The server: ' + line);
-        if (secret) await deps.storeSecret(secret[0], secret[1]);
+        if (secret) { await deps.storeSecret(secret[0], secret[1]); storedSecret = true; }
         note('connection', 'done', 'Clients in the cloud reach DevMate by ' + choice.label + (kind === 'relay' ? ' on ' + answers.target : '') + '.');
         const needs = connectionQuestions(kind).find(question => question.secret);
         if (needs && !secret && !(await deps.hasSecret(needs.secret))) say('info', 'It needs its credential, which is not stored yet: devmate secret set ' + needs.secret + ' (then devmate setup again).');
@@ -232,18 +234,25 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
   if (connected) {
     current = await deps.status();
     const settings = await deps.call('settings.read', {});
-    if (settings.restartRequired || olderThanThis(current.record) || current.health?.filesGone) {
+    if (settings.restartRequired || storedSecret || olderThanThis(current.record) || current.health?.filesGone) {
       const restarted = await deps.restart();
       note('restart', 'done', 'Started the runtime again with what was set up' + (restarted?.note ? '. ' + restarted.note : '.'));
     }
     route = await deps.call('connection.status', {});
+    // A connector that could not start for want of its credential (stored since with devmate secret set, the settings
+    // unchanged) is started again with what is stored now.
+    const wantsCredential = () => [route.error?.code, route.startError?.code].includes('missing_credential');
+    if (wantsCredential()) {
+      await deps.call('connection.restart', {}).catch(() => null);
+      route = await deps.call('connection.status', {});
+    }
     if (route.kind !== 'local') {
       const deadline = Date.now() + (Number(options.wait) > 0 ? Number(options.wait) * 1000 : 180000);
       say('info', 'Waiting until the way in reaches this computer (up to ' + Math.round((deadline - Date.now()) / 1000) + ' seconds)…');
       for (;;) {
         const address = route.tunnelId || route.publicUrl || route.url;
         if (route.kind === 'openai-tunnel' ? route.phase === 'connected' : address && route.remoteMcpVerified === true) break;
-        if (route.kind === 'openai-tunnel' && route.error?.code === 'missing_credential') break;
+        if (wantsCredential()) break;
         if (Date.now() >= deadline) break;
         if (address && route.kind !== 'openai-tunnel') await deps.call('connection.verify', {}).catch(() => null);
         await new Promise(resolve => setTimeout(resolve, deps.pollMs ?? 3000));
@@ -251,7 +260,7 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
       }
       const address = route.tunnelId || route.publicUrl || route.url, works = route.kind === 'openai-tunnel' ? route.phase === 'connected' : route.remoteMcpVerified === true;
       if (works) note('route', 'done', (route.tunnelId ? 'OpenAI\'s tunnel ' + route.tunnelId + ' is connected.' : 'The address ' + keyless(address) + ' reaches this computer, checked end to end.'));
-      else note('route', 'failed', 'The way in does not work yet' + (route.error?.message ? ': ' + keyless(route.error.message) : '') + '. devmate doctor says why and what to do; devmate setup again goes on from here.');
+      else note('route', 'failed', 'The way in does not work yet' + ((route.error || route.startError)?.message ? ': ' + keyless((route.error || route.startError).message) : '') + '. devmate doctor says why and what to do; devmate setup again goes on from here.');
       if (address) {
         const copied = await deps.copy(address);
         say(copied ? 'done' : 'info', copied ? 'The ' + (route.tunnelId ? 'tunnel ID' : 'address') + ' is in your clipboard (it is not shown here: whoever has it works on this computer as you). Paste it only into your own client.'

@@ -113,6 +113,27 @@ test('what is missing is installed only on the owner\'s word, with the system\'s
   assert.deepEqual(Object.keys(TOOLS), ['git', 'rg', 'pwsh', 'cloudflared']);
 });
 
+test('a credential stored by setup is put to use at once, and so is one stored since with devmate secret set', async t => {
+  const where = place(t), { state, deps } = computer(where);
+  // OpenAI's tunnel, saved before and running: setup is asked for it again with a new runtime key, typed hidden.
+  state.running = true; state.chosen = true; state.connection = state.active = { kind: 'openai-tunnel' };
+  const ask = { interactive: true, choose: async (question, choices, preferred = 0) => choices[preferred], text: async (question, { shown }) => question.startsWith('Tunnel ID') ? 'tunnel_abc' : shown || '', secret: async () => 'the-new-key', confirm: async () => false };
+  const calls = [], call = deps.call;
+  deps.call = async (operation, input) => { calls.push(operation); if (operation === 'connection.status') return { kind: 'openai-tunnel', tunnelId: 'tunnel_abc', phase: 'connected' }; return call(operation, input); };
+  deps.connect = async args => { state.did.push(args.join(' ')); };
+  await runSetup({ options: { connection: 'openai-tunnel' }, ask, say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual(state.did.filter(step => !step.startsWith('share')), ['connect openai-tunnel --tunnel-id tunnel_abc', 'secret CONTROL_PLANE_API_KEY', 'restart'], 'the settings are the same: the runtime is started again for the key');
+  // Stored by hand since (devmate secret set), the connection unchanged: the connector that wanted it is started again.
+  state.did.length = 0; calls.length = 0;
+  let wanted = true;
+  deps.call = async (operation, input) => { calls.push(operation); if (operation === 'connection.restart') { wanted = false; return {}; }
+    if (operation === 'connection.status') return wanted ? { kind: 'openai-tunnel', tunnelId: 'tunnel_abc', phase: 'stopped', startError: { code: 'missing_credential', message: 'Missing CONTROL_PLANE_API_KEY' } } : { kind: 'openai-tunnel', tunnelId: 'tunnel_abc', phase: 'connected' };
+    return call(operation, input); };
+  const said = lines();
+  assert.equal((await runSetup({ options: { yes: true }, ask: scriptedPrompter(), say: said.say, deps, version: '9.9.9' })).ok, true, said.said.join('\n'));
+  assert.ok(calls.includes('connection.restart')); assert.ok(said.said.some(line => /OpenAI's tunnel tunnel_abc is connected/.test(line)));
+});
+
 test('the ways in, what each asks and the command that saves them are one list, for devmate setup and for the editor', () => {
   assert.deepEqual(CONNECTION_CHOICES.map(choice => choice.kind), ['quick', 'relay', 'openai-tunnel', 'cloudflare', 'https', 'ssh', 'local']);
   assert.deepEqual(connectionCommand('relay', { target: 'root@203.0.113.7', domain: 'relay.example.com', 'ssh-port': '2222', identity: '/home/me/.ssh/relay' }).args,
@@ -120,6 +141,11 @@ test('the ways in, what each asks and the command that saves them are one list, 
   assert.deepEqual(connectionCommand('cloudflare', { host: 'https://devmate.example.com/x', executable: '/usr/bin/cloudflared', token: 'cf' }, { auth: 'oauth' }),
     { args: ['connect', 'cloudflare', '--url', 'https://devmate.example.com/mcp', '--executable', '/usr/bin/cloudflared', '--auth', 'oauth'], secret: ['CLOUDFLARE_TUNNEL_TOKEN', 'cf'] });
   assert.deepEqual(connectionCommand('openai-tunnel', { 'tunnel-id': 'tunnel_abc', executable: '', key: '' }), { args: ['connect', 'openai-tunnel', '--tunnel-id', 'tunnel_abc'], secret: null });
+  // An SSH route keeps the port and the key file of its login: they are asked, filled in from what was saved.
+  const ssh = { kind: 'ssh', publicUrl: 'https://devmate.example.com/mcp', host: 'server.example.com', user: 'me', executable: '/usr/bin/ssh', sshPort: 2222, identityFile: '/home/me/.ssh/devmate' };
+  const asked = Object.fromEntries(connectionQuestions('ssh', { at: ssh }).map(question => [question.name, question.shown]));
+  assert.deepEqual(asked, { url: ssh.publicUrl, host: ssh.host, user: ssh.user, executable: ssh.executable, 'ssh-port': '2222', identity: ssh.identityFile });
+  assert.deepEqual(connectionCommand('ssh', asked, { auth: 'none' }).args, ['connect', 'ssh', '--url', ssh.publicUrl, '--host', ssh.host, '--user', ssh.user, '--executable', ssh.executable, '--ssh-port', '2222', '--identity', ssh.identityFile, '--auth', 'none']);
   assert.throws(() => connectionCommand('openai-tunnel', { 'tunnel-id': 'abc' }), /The tunnel id begins with tunnel_/);
   assert.throws(() => connectionCommand('quick', { executable: 'cloudflared.exe' }), /Enter the absolute path of the program/);
   // What was saved is what is filled in: the relay's own name, not the server's address.

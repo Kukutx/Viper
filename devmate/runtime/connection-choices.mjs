@@ -45,7 +45,10 @@ export function connectionQuestions(kind, { at = {}, found = {} } = {}) {
     { name: 'url', prompt: 'Public HTTPS URL that your server forwards to this computer', placeholder: 'https://devmate.example.com/mcp', shown: at.kind === 'ssh' && !at.relay ? String(at.publicUrl || '') : '', check: httpsAddress },
     { name: 'host', prompt: 'SSH host name of that server', shown: at.kind === 'ssh' && !at.relay ? String(at.host || '') : '', check: value => String(value).trim() ? null : 'Enter the host name of the server' },
     { name: 'user', prompt: 'SSH user name', shown: at.kind === 'ssh' && !at.relay ? String(at.user || '') : '', check: value => /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(String(value).trim()) ? null : 'Enter the login name' },
-    { name: 'executable', prompt: 'Absolute path of the ssh executable', shown: at.kind === 'ssh' ? String(at.executable || '') || found.ssh || '' : found.ssh || '', check: absolute }];
+    { name: 'executable', prompt: 'Absolute path of the ssh executable', shown: at.kind === 'ssh' ? String(at.executable || '') || found.ssh || '' : found.ssh || '', check: absolute },
+    // (The port and the key file of the login are part of the connection: kept as they were saved, where they were.)
+    { name: 'ssh-port', prompt: 'SSH port of that server (empty: 22)', optional: true, shown: at.kind === 'ssh' && !at.relay && at.sshPort && at.sshPort !== 22 ? String(at.sshPort) : '', check: port },
+    { name: 'identity', prompt: 'Key file for the login (empty: the SSH agent, or your default key)', optional: true, shown: at.kind === 'ssh' && !at.relay ? String(at.identityFile || '') : '', check: value => !String(value).trim() ? null : absolute(value) }];
   return [];
 }
 
@@ -74,7 +77,7 @@ export function connectionCommand(kind, answers = {}, { auth } = {}) {
   if (kind === 'openai-tunnel') return { args: ['connect', 'openai-tunnel', '--tunnel-id', value('tunnel-id'), ...optional('executable')], secret: secretOf(kind) };
   if (kind === 'cloudflare') return { args: ['connect', 'cloudflare', '--url', 'https://' + value('host').replace(/^https?:\/\//, '').replace(/\/.*$/, '') + '/mcp', '--executable', value('executable'), ...signIn], secret: secretOf(kind) };
   if (kind === 'https') return { args: ['connect', 'https', '--url', value('url'), ...signIn], secret: null };
-  if (kind === 'ssh') return { args: ['connect', 'ssh', '--url', value('url'), '--host', value('host'), '--user', value('user'), '--executable', value('executable'), ...signIn], secret: null };
+  if (kind === 'ssh') return { args: ['connect', 'ssh', '--url', value('url'), '--host', value('host'), '--user', value('user'), '--executable', value('executable'), ...optional('ssh-port'), ...optional('identity'), ...signIn], secret: null };
   throw new Error('Choose one of: ' + CONNECTION_CHOICES.map(choice => choice.kind).join(', '));
 }
 

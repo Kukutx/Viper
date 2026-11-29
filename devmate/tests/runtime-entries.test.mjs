@@ -66,6 +66,21 @@ test('what was registered before there were launchers is moved to them at the ne
   assert.equal(fs.readFileSync(codex, 'utf8'), table, 'the client\'s settings stay as they were written');
 });
 
+test('a runtime run in the command line\'s own process (devmate serve) names the runtime file beside it as what starts it again, and nothing where there is none', { timeout: 60000 }, async t => {
+  const root = place(t), { startRuntime } = await import('../runtime/main.mjs');
+  const local = () => ({ async start() {}, async stop() {}, status() { return { kind: 'local', status: 'ready' }; } });
+  const recorded = async (name, beside) => {
+    const program = path.join(root, name, 'runtime', 'cli.mjs'), instance = path.join(root, name, 'instance');
+    fs.mkdirSync(path.dirname(program), { recursive: true }); fs.writeFileSync(program, ''); if (beside) fs.writeFileSync(path.join(path.dirname(program), 'main.mjs'), '');
+    const runtime = await startRuntime({ instanceRoot: instance, port: 0, connectionFactory: local, programFile: program });
+    try { return JSON.parse(fs.readFileSync(path.join(instance, 'runtime.json'), 'utf8')); } finally { await runtime.stop(); }
+  };
+  const packaged = await recorded('package', true);
+  assert.deepEqual([packaged.entry, packaged.node], [path.join(root, 'package', 'runtime', 'main.mjs'), process.execPath]);
+  const alone = await recorded('built-in', false);
+  assert.deepEqual([alone.entry, alone.node], [undefined, undefined], 'a program that is no runtime is not named');
+});
+
 test('a restart from an entry older than the runtime starts the runtime\'s own copy again, and stops nothing where that copy is gone', async t => {
   const root = place(t), entry = path.join(root, 'newer', 'runtime', 'main.mjs'), node = process.execPath;
   fs.mkdirSync(path.dirname(entry), { recursive: true }); fs.writeFileSync(entry, '');
