@@ -169,8 +169,10 @@ if [ -n "$AS_ROOT" ] && ! $AS_ROOT true 2>/dev/null; then
   say "error: this needs root. Log in as root, or give $LOGIN sudo without a password."; exit 3
 fi
 
-# 1. Caddy: from the system's own packages, and from Caddy's own package repository where the system has none or,
-#    for a relay that is reached by its address, one too old for that. These are the steps of caddyserver.com/docs/install.
+# 1. Caddy: on a system with apt or dnf from the package repository of Caddy itself, the steps of
+#    caddyserver.com/docs/install. The system's own packages carry one that is years old (Ubuntu 24.04 and 26.04, Debian
+#    12 and 13: 2.6.2, of 2022), which Caddy no longer supports and the system mends by rebuilds only; the relay is a
+#    server on the internet. From the system's packages where that repository cannot be reached, and on a system with apk.
 APT='env DEBIAN_FRONTEND=noninteractive apt-get'
 KEYRING="$ROOT/usr/share/keyrings/caddy-stable-archive-keyring.gpg"
 SOURCE="$ROOT/etc/apt/sources.list.d/caddy-stable.list"
@@ -199,34 +201,35 @@ from_caddy() {
   fi
   $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.repository-by-devmate"
 }
+version() { caddy version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -n 1; }
+recent() { case "$(version)" in 2.1[0-9]|2.[2-9][0-9]|[3-9].*) return 0;; *) return 1;; esac; }
+INSTALLED_NOW=''
 if ! command -v caddy >/dev/null 2>&1; then
   if ! command -v apt-get >/dev/null 2>&1 && ! command -v dnf >/dev/null 2>&1 && ! command -v apk >/dev/null 2>&1; then
     say 'error: no caddy and no apt-get, dnf or apk to install it with. Install Caddy 2, then run this again.'; exit 4
   fi
-  if ! from_system || ! command -v caddy >/dev/null 2>&1; then
-    say 'this system packages no Caddy: taking it from the package repository of Caddy itself'
-    from_caddy && command -v caddy >/dev/null 2>&1 || { say 'error: Caddy could not be installed, neither from the packages of this system nor from the repository of Caddy itself. Install Caddy 2 (https://caddyserver.com/docs/install), then run this again.'; exit 4; }
+  if ! { from_caddy && command -v caddy >/dev/null 2>&1; }; then
+    [ -z "$STEPS" ] || say 'the package repository of Caddy itself could not be reached: taking Caddy from the packages of this system'
+    from_system && command -v caddy >/dev/null 2>&1 || { say 'error: Caddy could not be installed, neither from the repository of Caddy itself nor from the packages of this system. Install Caddy 2 (https://caddyserver.com/docs/install), then run this again.'; exit 4; }
   fi
   $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.installed-by-devmate"
+  INSTALLED_NOW=yes
+fi
+# A Caddy this script installed before from the system's packages (as earlier releases did for a relay with a name) is
+# brought up to date the same way. One that was here before is the owner's and stays.
+if [ -z "$INSTALLED_NOW" ] && ! recent && [ -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
+  say "this server has Caddy $(version), which an earlier setup took from the packages of this system: taking the current one from the package repository of Caddy itself"
+  from_caddy || true
 fi
 $AS_ROOT mkdir -p "$DIR" "$LIB"
-${byAddress ? String.raw`# A certificate for an address instead of a name is something only a recent Caddy can ask for. A Caddy this script
-# installed is brought up to date from the repository of Caddy itself; one that was here before is the owner's and stays.
-version() { caddy version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -n 1; }
-recent() { case "$(version)" in 2.1[0-9]|2.[2-9][0-9]|[3-9].*) return 0;; *) return 1;; esac; }
+${byAddress ? String.raw`# A certificate for an address instead of a name is something only a recent Caddy can ask for.
 if ! recent; then
-  if [ -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
-    say "this system packages Caddy $(version), which cannot get a certificate for an IP address: taking the current one from the package repository of Caddy itself"
-    from_caddy || true
+  if [ ! -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
+    say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can). It was here before, so it is left as it is. To replace it with the current one, run on the server as root: $STEPS . Or give the relay a name with --domain."
+  else
+    say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can), and a newer one could not be installed here. Give the relay a name with --domain, or install a current Caddy (https://caddyserver.com/docs/install)."
   fi
-  if ! recent; then
-    if [ ! -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
-      say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can). It was here before, so it is left as it is. To replace it with the current one, run on the server as root: $STEPS . Or give the relay a name with --domain."
-    else
-      say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can), and a newer one could not be installed here. Give the relay a name with --domain, or install a current Caddy (https://caddyserver.com/docs/install)."
-    fi
-    exit 6
-  fi
+  exit 6
 fi
 ` : ''}
 # 2. Who may reach the relay: ChatGPT's and Claude's own addresses, and the computer behind it.
