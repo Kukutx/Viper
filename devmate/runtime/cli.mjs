@@ -127,6 +127,8 @@ you allow it at this computer
   devmate mesh status               whether it is set up, its port, connectors, target, budget, what may still run
   devmate mesh login                sign the Mesh's Codex in with your subscription, in a CODEX_HOME of its own
                                     (beside the instance; nothing of your own Codex is in a Mesh session)
+  devmate mesh login --provider claude
+                                    the same for Claude Code, in a CLAUDE_CONFIG_DIR of its own
   devmate mesh connector add <name> issue a connector's credential (dmm_…), shown this once
   devmate mesh connector revoke <id> what it sent and has not ended ends with it
   devmate mesh connector allow <id> <target>…
@@ -134,6 +136,9 @@ you allow it at this computer
   devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
                                     Codex in copies of a project set aside for it; checks Codex's subscription
                                     login and its sandbox (one model request: may it reach DevMate's port?)
+  devmate mesh target add --provider claude --project <…> --model <model>
+                                    Claude Code with the file tools alone, confined to the copy by its own
+                                    refusal; checks its subscription login and that (one model request)
   devmate mesh approve <task> | reject <task> [--reason <text>]
   devmate mesh pause [<target>] | resume [<target>]
   devmate mesh resolve <task> completed | failed | retry [--note <text>]
@@ -159,7 +164,7 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
   'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait',
-  'kind', 'subject', 'body', 'body-file', 'reply-to', 'after']);
+  'kind', 'subject', 'body', 'body-file', 'reply-to', 'after', 'provider']);
 const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http', 'yes', 'install', 'chrome', 'check']);
 
 export function parseCli(argv) {
@@ -881,6 +886,24 @@ export async function main(argv = process.argv.slice(2), {
       // The Mesh's Codex signs in in a CODEX_HOME of its own (beside the instance directory), so that nothing of the
       // owner's Codex (his global AGENTS.md, skills, sessions) is in a Mesh session. Codex's own login: the owner signs in
       // himself, in the browser it opens. Nothing of the owner's ~/.codex is copied.
+      if (area === 'login' && options.provider === 'claude') {
+        // The same for Claude Code, in a CLAUDE_CONFIG_DIR of its own: nothing of the owner's Claude Code (his CLAUDE.md,
+        // settings, plugins, sessions) is in a Mesh session. Claude Code's own login, with the subscription.
+        if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
+        const { meshClaudeHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
+        const home = meshClaudeHome(instanceRoot), { readConfig } = await import('./config.mjs');
+        const made = ensureInstanceDirectory(home);
+        const { protectInstance } = await import('./platform/instance-acl.mjs'), checked = protectInstance(home);
+        if (!checked.protected) throw new Error('The Mesh\'s CLAUDE_CONFIG_DIR ' + home + ' is not its owner\'s alone and could not be made so (' + checked.reason + '). Nothing was signed in: move it away (DevMate makes a new one), then run devmate mesh login --provider claude again.');
+        if (!made && checked.previously?.length) stderr.write('The Mesh\'s CLAUDE_CONFIG_DIR ' + home + ' was readable by ' + (checked.previouslyNames || checked.previously).join(', ') + ' until now; it is its owner\'s alone from now on. A sign-in it held may have been read: this login replaces it.\n');
+        const claude = await resolveAgentCommand('claude', readConfig(instanceRoot).providers.claude?.command);
+        stderr.write('Signing the DevMate Mesh in to Claude Code (CLAUDE_CONFIG_DIR ' + home + '). Sign in with your Claude subscription in the browser that opens.\n');
+        const given = meshAgentEnvironment(env, null, { claudeHome: home });
+        delete given.DEVMATE_CLIENT_COMMAND;
+        const code = await loginRunner(claude, [...(claude.args || []), 'auth', 'login', '--claudeai'], { env: given });
+        stderr.write(code === 0 ? 'Signed in. Register the target (again): devmate mesh target add --provider claude --project <project> --model <model>\n' : 'claude auth login ended with ' + code + '.\n');
+        return code === 0 ? 0 : 1;
+      }
       if (area === 'login') {
         if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
         const { meshCodexHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
@@ -933,8 +956,9 @@ export async function main(argv = process.argv.slice(2), {
         return 0;
       }
       if (area === 'target' && action === 'add') {
-        if (!options.project || !options.model) throw new Error('Use mesh target add --project <id | directory | name> --model <model> [--description <text>]');
+        if (!options.project || !options.model) throw new Error('Use mesh target add [--provider codex | claude] --project <id | directory | name> --model <model> [--description <text>]');
         print(await call('mesh.target.add', { projectId: path.isAbsolute(options.project) ? path.resolve(options.project) : options.project, model: options.model,
+          ...(options.provider ? { provider: options.provider } : {}),
           ...(options.description ? { description: options.description } : {}) }, { timeoutMs: Math.max(callOptions.timeoutMs || 0, 600000) }));
         return 0;
       }

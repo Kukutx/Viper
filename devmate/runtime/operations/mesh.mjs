@@ -34,8 +34,8 @@ export function defineMeshOperations(service, add) {
     args => mesh().inbox({ after: args.after ?? 0, limit: args.limit ?? 50 }), local);
   add('mesh.ack', { upTo: z.number().int().min(0) }, false, 'Acknowledge the messages from Mesh connectors up to a number: they are not shown again.',
     args => mesh().ack(args.upTo), local);
-  add('mesh.target.add', { ...projectScope, model: z.string().min(1).max(200), description: z.string().max(500).optional() }, false,
-    'Register the Mesh target codex@pc: Codex with this model, in copies of this shared, writable project (a folder set aside for it, not a project of your own work). Runs its gate once: Codex has to be signed in with its subscription in the fixed configuration, or the target is not enabled; whether such a session can read the instance\'s credential files is recorded and said in every question.',
+  add('mesh.target.add', { ...projectScope, provider: z.enum(['codex', 'claude']).optional(), model: z.string().min(1).max(200), description: z.string().max(500).optional() }, false,
+    'Register a Mesh target: codex@pc (provider codex, the default) or claude@pc (provider claude: Claude Code with the file tools alone, confined to the copy by its own refusal, which its gate checks with one model request). codex@pc: Codex with this model, in copies of this shared, writable project (a folder set aside for it, not a project of your own work). Runs its gate once: Codex has to be signed in with its subscription in the fixed configuration, or the target is not enabled; whether such a session can read the instance\'s credential files is recorded and said in every question.',
     args => mesh().addTarget(args), local);
   add('mesh.approve', { taskId }, false, 'Allow the task that waits for your decision to run once. The same decision as approving it in the workbench.',
     args => mesh().decide({ taskId: args.taskId }, 'approved', 'owner'), local);

@@ -23,7 +23,8 @@ export class AcpAdapter extends AdapterBase {
       const args = this.provider === 'gemini' ? ['--acp'] : ['agent', 'stdio'];
       if (model) args.push('--model=' + model);
       this.assertOpen();
-      this.transport = new JsonProcess({ command, args, cwd: this.cwd, env: agentEnvironment(this.provider, this.options),
+      // exactEnvironment: the environment is the one given, as it is (an agent of a Mesh task, meshAgentEnvironment).
+      this.transport = new JsonProcess({ command, args, cwd: this.cwd, env: this.options.exactEnvironment === true ? { ...this.options.env } : agentEnvironment(this.provider, this.options),
         onMessage: message => this.handle(message),
         onDiagnostic: text => this.emit('diagnostic', { nativeMethod: 'stderr', text, delta: true }),
         onExit: result => this.exited(result)

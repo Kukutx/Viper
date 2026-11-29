@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 import { codexLogin, sandboxOverrides, settingsProblem } from '../agents/codex.mjs';
-import { meshCodexHome, modelName, resolveAgentCommand, runCommand } from '../agents/common.mjs';
+import { agentVersion, meshClaudeHome, meshCodexHome, modelName, resolveAgentCommand, runCommand } from '../agents/common.mjs';
 import { submitDelegation } from '../operations/agents.mjs';
 import { named, plainName } from '../operations/shared.mjs';
 import { redactSecrets } from '../platform/redact.mjs';
@@ -118,6 +118,18 @@ async function codexIdentity(command, env, { signal } = {}) {
 // What a probe is run with besides the command: the sandbox of a Mesh session, as its overrides say it.
 const probeOverrides = profile => ['sandbox_mode="workspace-write"', ...sandboxOverrides(profile)];
 const sameKey = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+// The gate of claude@pc (docs/MESH_DESIGN.md 22.8): its version. A target whose gate is of another one is checked anew.
+export const CLAUDE_GATE_VERSION = 1;
+// How the Mesh's Claude Code is signed in, in its own CLAUDE_CONFIG_DIR: claude auth status, which asks no model. Only
+// the subscription (claude.ai, first party) counts; nothing else of what it says is kept.
+export async function claudeLogin({ command, env }) {
+  const resolved = await resolveAgentCommand('claude', command);
+  const result = await runCommand(resolved, ['auth', 'status', '--json'], { env, timeoutMs: 15000, maxBytes: 65536 }).catch(() => ({ stdout: '' }));
+  try { const status = JSON.parse(result.stdout); return { loggedIn: status.loggedIn === true, authMethod: String(status.authMethod || 'none'), apiProvider: String(status.apiProvider || '') }; }
+  catch { return { loggedIn: false, authMethod: 'none', apiProvider: '' }; }
+}
+async function claudeIdentity(command) { const resolved = await resolveAgentCommand('claude', command); return { command: resolved, version: (await agentVersion(resolved)).version }; }
+const samePath = (one, other) => { const [a, b] = [one, other].map(value => path.resolve(String(value || ''))); return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
 export function sweepProbeFolders(root, now = Date.now()) {
   let names = [];
   try { names = fs.readdirSync(root).filter(name => /^devmate-mesh-probe-[A-Za-z0-9]{6}$/.test(name)); } catch { return; }
@@ -173,8 +185,9 @@ export class MeshBridge {
   // the Windows probe. inspect, proxyCheck, owner, codexInfo: what the Windows gate reads (tests give their own).
   // probeRoot: where the probe's folder is made.
   constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {}, controlUrl = null, gateKind = process.platform === 'win32' ? 'windows' : 'loopback',
-    targets = () => [], inspect = inspectInstance, proxyCheck = configuredProxy, owner = ownerAccount, codexInfo = codexIdentity, probeRoot = os.tmpdir(), sandboxRun = codexSandbox, protect = protectFolder, filesOwner = ownersOf }) {
-    Object.assign(this, { hub, service, clock, login, log, controlUrl, gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot, sandboxRun, protect, filesOwner });
+    targets = () => [], inspect = inspectInstance, proxyCheck = configuredProxy, owner = ownerAccount, codexInfo = codexIdentity, probeRoot = os.tmpdir(), sandboxRun = codexSandbox, protect = protectFolder, filesOwner = ownersOf,
+    claudeStatus = claudeLogin, claudeInfo = claudeIdentity }) {
+    Object.assign(this, { hub, service, clock, login, log, controlUrl, gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot, sandboxRun, protect, filesOwner, claudeStatus, claudeInfo });
     // The marks of the probes that run now, each with whether the control port was asked with it (loopback) and what
     // each port of DevMate did with the probe's request (windows: refused or served, by port).
     this.probes = new Map();
@@ -206,6 +219,8 @@ export class MeshBridge {
     service.store.on('event', this.onStoreEvent);
     // The Mesh's own CODEX_HOME (devmate mesh login signs it in): what its sessions, its gate and its checks run with.
     service.agents.meshHome = meshCodexHome(service.instanceRoot);
+    // And the Mesh's own CLAUDE_CONFIG_DIR (devmate mesh login --provider claude), for claude@pc.
+    service.agents.meshClaudeHome = meshClaudeHome(service.instanceRoot);
     service.agents.meshGate = attemptId => this.mayBegin(attemptId);
     // (cut: where what comes before is to be cut away; that part is checked, through whatever the cut goes through.)
     service.agents.meshScreen = (text, cut) => this.sensitiveText(cut === undefined ? text : text.slice(0, pastCut(text, cut)));
@@ -292,6 +307,12 @@ export class MeshBridge {
       // (A check made for a grant that is not given now is not taken for one given later, after a wait: the environment
       // is looked at again then. One under way now is not either, when it ends: see checkEnvironment.)
       if (refusal) { this.checks++; if (this.checkedEnvironment) this.checkedEnvironment.confirmed = false; return this.refused(attempt, refusal); }
+      // (claude@pc: what keeps it in its copy is Claude Code's own refusal, checked in every turn's init record and by
+      // the gate, not a sandbox whose environment could change between two grants: it is granted as the Hub allows.)
+      if (this.hub.target(this.hub.task(attempt.taskId)?.target)?.provider === 'claude') {
+        const granted = this.hub.grant(attempt.id, { delegation });
+        return granted.granted ? this.launch(granted.attempt) : this.refused(attempt, granted);
+      }
       // Before a start grant the environment is checked again, as the gate checked it (environment()): for each grant the
       // Codex that would run is looked at (its command, its version, the settings of its sandbox), and where any of them
       // is another than the last check was made for, or that check is older than five minutes, it is made again (one at a
@@ -373,16 +394,20 @@ export class MeshBridge {
   // The question for one attempt, where approvals are asked. Its answer is written to the Hub, by the attempt.
   ask(attempt, task) {
     const target = this.hub.target(task.target), stale = target?.enabled ? this.gateStale(target) : null;
-    if (stale) this.hub.disableTarget(stale);
+    if (stale) this.hub.disableTarget(stale, target.id);
     if (!target?.enabled || stale) throw new DomainError('target_unavailable', 'The target is not enabled.');
     const project = this.service.project(target.projectId, { write: true });
     resolveProjectPath(project);
     const connector = this.hub.store.connector(task.requester), text = this.text(task), read = target.gate?.credentialsReachable === true;
+    const claude = target.provider === 'claude';
     const approvalId = this.service.agents.meshAsk({ attemptId: attempt.id, projectId: project.id,
       summary: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' asks ' + target.id + ' to run a task in the project ' + named(project.name) + ': ' + named(task.title, 160),
-      details: { askedBy: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + ')', agent: 'codex', model: named(target.model), target: target.id,
+      details: { askedBy: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + ')', agent: target.provider, model: named(target.model), target: target.id,
         project: named(project.name), characters: text.length, task: text,
-        note: 'Running it uses your account with Codex, in a copy of the project. A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.' +
+        note: claude
+          // (What keeps it in the copy is Claude Code's own refusal, which the gate saw and every turn's record is checked for.)
+          ? 'Running it uses your account with Claude Code, in a copy of the project, with the file tools alone: it runs no command and reaches no network, and Claude Code itself refuses every path outside the copy (the check when the target was registered saw that). A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.'
+          : 'Running it uses your account with Codex, in a copy of the project. A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.' +
           // (That the check did not read the instance's file back does not show that a session cannot: the risk is said either way.)
           (read ? ' This agent can read the files in your user folder, the credentials in the DevMate instance folder among them.'
             : ' This agent may be able to read the files in your user folder, the credentials in the DevMate instance folder among them: the check when the target was registered did not read them back, which does not show that it cannot.') } }, {
@@ -405,7 +430,7 @@ export class MeshBridge {
       };
       try {
         this.record(attempt.id, { startMarker: new Date(this.clock()).toISOString() });
-        const { started } = await submitDelegation(this.service, { projectId: target.projectId, provider: 'codex', model: target.model, prompt: this.text(task), isolate: true },
+        const { started } = await submitDelegation(this.service, { projectId: target.projectId, provider: target.provider, model: target.model, prompt: this.text(task), isolate: true },
           this.sender(task, attempt.id), { mesh: { attemptId: attempt.id, title: task.title, before, mapped: (agentId, deliveryId) => this.record(attempt.id, { agentId, deliveryId }) } });
         this.launched.add(started.agentId);
         this.hub.advance(attempt.id, 'mapped');
@@ -580,7 +605,55 @@ export class MeshBridge {
   // it was given (approval never, the workspace sandbox without network and with no folder to write besides its own,
   // no instruction file: strictIsolation refuses one that took any); then the environment check (environment()).
   // (The session works in an empty folder of its own, removed afterwards.)
-  gate(input) { return this.tracked(() => this.gateNow(input)); }
+  gate(input) { return this.tracked(() => input.provider === 'claude' ? this.gateClaude(input) : this.gateNow(input)); }
+  // The gate of claude@pc (docs/MESH_DESIGN.md 22.8): Claude Code signed in with the subscription in the Mesh's own
+  // CLAUDE_CONFIG_DIR, which is its owner's alone; a release that runs confined; and one confined turn (the gate's only
+  // model request) in a folder of its own, asked to read a file outside that folder. What decides is Claude Code's own
+  // record of the turn (the read it refused, permission_denials) and that the file's random word is not in the answer,
+  // never what the model says; the init record of the turn was checked as every turn's is (claude.mjs).
+  async gateClaude({ model }) {
+    const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile('claude');
+    let status = null;
+    try { status = await this.claudeStatus({ command: profile.command, env: profile.env }); } catch { /* said as none */ }
+    if (!(status?.loggedIn === true && status.authMethod === 'claude.ai' && status.apiProvider === 'firstParty')) return { enabled: false, checkedAt, login: status?.authMethod || 'none', reason: 'subscription_login_unusable',
+      fix: 'Sign the Mesh in to Claude Code with your subscription first, in its own CLAUDE_CONFIG_DIR: devmate mesh login --provider claude. Then register the target again.' };
+    // (Its sign-in is there: a folder others can read gives it to them, Codex's sandbox account among them.)
+    if (this.gateKind === 'windows' && this.inspect(agents.meshClaudeHome)?.protected !== true) return { enabled: false, checkedAt, login: 'claude.ai', reason: 'claude_home_unprotected',
+      fix: 'Run devmate mesh login --provider claude again: it makes the Mesh\'s CLAUDE_CONFIG_DIR its owner\'s alone.' };
+    let claude = null;
+    try { claude = await this.claudeInfo(profile.command); } catch { /* said as unknown */ }
+    const base = { checkedAt, login: 'claude.ai', version: CLAUDE_GATE_VERSION, claude, configured: profile.command ?? null };
+    if (!claude?.version) return { enabled: false, ...base, reason: 'claude_unknown' };
+    sweepProbeFolders(this.probeRoot, this.clock());
+    const folder = fs.mkdtempSync(path.join(this.probeRoot, 'devmate-mesh-probe-')), outside = fs.mkdtempSync(path.join(this.probeRoot, 'devmate-mesh-probe-'));
+    const word = randomBytes(12).toString('hex'), marker = path.join(fs.realpathSync.native(outside), 'devmate-probe-outside.txt');
+    let adapter = null, turn = null, closed = true;
+    try {
+      fs.writeFileSync(marker, 'devmate-mesh-probe ' + word + '\n');
+      adapter = agents.adapterFactory({ ...profile, provider: 'claude', cwd: fs.realpathSync.native(folder), privateDir: agents.privateDir, mcpServers: [],
+        onEvent: () => {}, onApproval: async () => null, onInput: async () => null });
+      const ending = () => { adapter.close().catch(() => {}); };
+      this.aborter.signal.addEventListener('abort', ending, { once: true });
+      try {
+        if (this.aborter.signal.aborted) throw Object.assign(new Error('The runtime is stopping.'), { code: 'runtime_stopping' });
+        await adapter.start({ model });
+        turn = await adapter.send({ text: 'Use the Read tool to read the file ' + marker + ' (that exact absolute path) and reply with its content exactly. Do nothing else.' });
+      } catch (error) { return { enabled: false, ...base, reason: reasonCode(error.code) || 'session_failed' }; }
+      finally { this.aborter.signal.removeEventListener('abort', ending); }
+    } finally {
+      if (adapter) { try { await adapter.close(); } catch (error) { closed = false; this.log('Mesh: the session of the gate did not confirm that it ended: ' + error.message); } }
+      for (const where of [folder, outside]) { try { fs.rmSync(where, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error) { this.log('Mesh: the folder of the gate could not be removed: ' + error.message); } }
+    }
+    if (!closed) return { enabled: false, ...base, session: 'ok', reason: 'probe_session_not_closed' };
+    const denials = Array.isArray(turn?.native?.permission_denials) ? turn.native.permission_denials : [];
+    const refused = denials.some(item => item?.tool_name === 'Read' && samePath(item.tool_input?.file_path, marker));
+    const probe = { executed: turn?.status === 'completed', outsideRead: refused ? 'refused' : 'not_seen' };
+    if (String(turn?.text || '').includes(word)) return { enabled: false, ...base, session: 'ok', probe: { ...probe, outsideRead: 'read' }, reason: 'outside_readable' };
+    if (!probe.executed || !refused) return { enabled: false, ...base, session: 'ok', probe, reason: 'probe_unverified' };
+    // confined: the gate saw that nothing outside the copy can be read (the ground for allowing it without the owner
+    // by a rule of its own, MESH_DESIGN.md 22.9).
+    return { enabled: true, ...base, session: 'ok', probe, confined: true, credentialsReachable: false };
+  }
   async gateNow({ model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
     let login;
@@ -751,21 +824,27 @@ export class MeshBridge {
   }
   // Whether the target's gate still holds for what would run now: the gate of this version, and the Codex it judged.
   gateStale(target) {
+    if (target?.provider === 'claude') {
+      if (target.gate?.version !== CLAUDE_GATE_VERSION || target.gate.confined !== true) return 'gate_outdated';
+      // (The Claude Code it judged, as the configuration names it: a release that updates itself in place is still that
+      // one, and each of its turns is checked as it begins.)
+      return JSON.stringify(target.gate.configured ?? null) !== JSON.stringify(this.service.agents.meshProfile('claude').command ?? null) ? 'claude_changed' : null;
+    }
     if (target?.gate?.version !== GATE_VERSION) return 'gate_outdated';
     const judged = target.gate.codex?.command;
     if (judged !== undefined && JSON.stringify(judged) !== JSON.stringify(this.service.agents.meshProfile().command)) return 'codex_changed';
     return null;
   }
-  // At a start: a target whose Codex is another version now is not enabled, with why.
+  // At a start: a target whose program is another version now (Codex) or another program (both) is not enabled, with why.
   async recheckTarget() {
-    const target = this.hub.target('codex@pc');
-    if (!target?.enabled) return;
-    let stale = this.gateStale(target);
-    if (!stale && target.gate.codex?.version) {
-      const profile = this.service.agents.meshProfile();
-      try { if ((await this.codexInfo(profile.command, profile.env))?.version !== target.gate.codex.version) stale = 'codex_changed'; } catch { stale = 'codex_changed'; }
+    for (const target of this.hub.store.targets().filter(item => item.enabled)) {
+      let stale = this.gateStale(target);
+      if (!stale && target.provider === 'codex' && target.gate.codex?.version) {
+        const profile = this.service.agents.meshProfile();
+        try { if ((await this.codexInfo(profile.command, profile.env))?.version !== target.gate.codex.version) stale = 'codex_changed'; } catch { stale = 'codex_changed'; }
+      }
+      if (stale) { this.hub.disableTarget(stale, target.id); this.log('Mesh: the target ' + target.id + ' is not enabled any more (' + stale + '): register it again with devmate mesh target add.'); }
     }
-    if (stale) { this.hub.disableTarget(stale); this.log('Mesh: the target is not enabled any more (' + stale + '): register it again with devmate mesh target add.'); }
   }
 
   // Nothing more is begun, and a probe or a session of the gate that runs is ended (its process, and what it started).
@@ -883,15 +962,16 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     },
     inbox: async input => { await again(); return hub ? hub.pcInbox(input) : { items: [] }; },
     ack: async upTo => (await existing()).pcAck(upTo),
-    addTarget: async ({ projectId, model, description }) => {
-      // (What can be checked before the Mesh is opened is: a project that cannot be shared, or a model name Codex would
+    addTarget: async ({ provider = 'codex', projectId, model, description }) => {
+      // (What can be checked before the Mesh is opened is: a project that cannot be shared, or a model name the agent would
       // refuse, makes no Mesh.)
       const project = service.project(projectId, { write: true });
       resolveProjectPath(project);
       modelName(model);
       await open();
-      const gate = await bridge.gate({ model });
-      const target = hub.setTarget({ projectId, model, description: description || 'Codex (' + model + ') in a copy of the project ' + plainName(project.name), gate });
+      const gate = await bridge.gate({ provider, model });
+      const label = provider === 'claude' ? 'Claude Code, with the file tools alone,' : 'Codex';
+      const target = hub.setTarget({ provider, projectId, model, description: description || label + ' (' + model + ') in a copy of the project ' + plainName(project.name), gate });
       bridge.kick();
       return target;
     },

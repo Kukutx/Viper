@@ -310,7 +310,12 @@ export class AgentCoordinator {
   // this computer's loopback all the same: what keeps it from DevMate is that every port asks for a credential it cannot
   // read (the gate checks that, ./mesh/bridge.mjs). It asks for no permission beyond the sandbox (approvalPolicy never),
   // so that those bounds hold for the whole task.
-  meshProfile() {
+  // Claude Code (docs/MESH_DESIGN.md 22.8): confined (claude.mjs: the five file tools, no MCP server, nobody to answer a
+  // prompt, the init record checked), with its own CLAUDE_CONFIG_DIR (meshClaudeHome) and the same few variables.
+  meshProfile(provider = 'codex') {
+    if (provider === 'claude') return { command: this.meshCommand('claude'), env: meshAgentEnvironment(process.env, null, { claudeHome: this.meshClaudeHome }), exactEnvironment: true,
+      inheritApiKeys: false, inheritMcpServers: false, confined: true, strictIsolation: true, ownContext: false };
+    if (provider !== 'codex') throw new DomainError('target_unavailable', 'A Mesh target runs Codex or Claude Code.');
     return { command: this.meshCommand(), env: meshAgentEnvironment(process.env, this.meshHome), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true,
       sandboxNetwork: false, approvalPolicy: 'never', writableRoots: [], ownContext: false, ...(process.platform === 'win32' ? { windowsSandbox: 'elevated' } : {}) };
   }
@@ -326,7 +331,7 @@ export class AgentCoordinator {
       if (!released) throw new DomainError('shutdown_unconfirmed', 'The previous agent process has not confirmed its exit. Stop the agent before resuming it.');
       if (session.stopped || this.stopping) return;
       const cwd = this.place(agent), mesh = session.mesh = !!agent.meshAttemptId;
-      const settings = mesh ? this.meshProfile() : resolveProviderSettings(this.providerSettings[agent.provider]);
+      const settings = mesh ? this.meshProfile(agent.provider) : resolveProviderSettings(this.providerSettings[agent.provider]);
       session.record = !mesh && settings.recordNativeEvents === true;
       if (!mesh) this.issue(agent, session);
       session.adapter = this.adapterFactory({

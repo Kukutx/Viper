@@ -85,14 +85,18 @@ const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFIL
   ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME'])]);
 const MESH_EMPTY = [...(WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : []), 'NODE_V8_COVERAGE'];
 // codexHome: the Mesh's own CODEX_HOME (meshCodexHome): nothing of the owner's Codex (his global AGENTS.md, skills, sessions,
-// login) is in it; the Mesh signs in there on its own (devmate mesh login).
-export function meshAgentEnvironment(source = process.env, codexHome) {
+// login) is in it; the Mesh signs in there on its own (devmate mesh login). claudeHome: the same for Claude Code, as its
+// CLAUDE_CONFIG_DIR (meshClaudeHome): nothing of the owner's Claude Code (his CLAUDE.md, settings, plugins, sessions).
+export function meshAgentEnvironment(source = process.env, codexHome, { claudeHome } = {}) {
   const inherited = {};
   for (const [name, value] of Object.entries(source)) if (typeof value === 'string' && MESH_INHERITED.has(name.toUpperCase())) inherited[name] = value;
-  return { ...inherited, ...(codexHome ? { CODEX_HOME: codexHome } : {}), ...Object.fromEntries(MESH_EMPTY.map(name => [name, ''])), [CLIENT_COMMAND_ENV]: '1' };
+  return { ...inherited, ...(codexHome ? { CODEX_HOME: codexHome } : {}), ...(claudeHome ? { CLAUDE_CONFIG_DIR: claudeHome } : {}),
+    ...Object.fromEntries(MESH_EMPTY.map(name => [name, ''])), [CLIENT_COMMAND_ENV]: '1' };
 }
 /** The Mesh's own CODEX_HOME: beside the instance directory, as its copies are (<instance>-mesh/codex-home). */
 export const meshCodexHome = instanceRoot => path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'codex-home');
+/** The Mesh's own CLAUDE_CONFIG_DIR, beside it (<instance>-mesh/claude-home). */
+export const meshClaudeHome = instanceRoot => path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'claude-home');
 // A helper DevMate starts with its own Node binary. Under an Electron host that
 // binary is the editor, which runs scripts only when told to behave as Node.
 export const nodeHelperEnvironment = () => process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};

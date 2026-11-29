@@ -482,22 +482,26 @@ export class MeshHub {
     return { items: items.slice(0, limit), ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
   }
   pcAck(upTo) { return this.change('owner', 'message_ack', null, at => ({ acknowledged: this.store.acknowledgeMessages(upTo, at), upTo })); }
-  setTarget({ projectId, model, description, gate }) {
-    return this.change('owner', 'target_add', FIXED_TARGET, at => {
-      const before = this.store.target(FIXED_TARGET);
-      this.store.upsertTarget({ id: FIXED_TARGET, provider: 'codex', model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,
+  // A target is its provider on this computer (codex@pc, claude@pc): registered, or registered anew, by the owner, with
+  // what its gate found.
+  setTarget({ provider = 'codex', projectId, model, description, gate }) {
+    const id = provider + '@pc';
+    if (!TARGET_ID.test(id)) throw fault('invalid_input', 'A Mesh target runs codex, claude or agy.');
+    return this.change('owner', 'target_add', id, at => {
+      const before = this.store.target(id);
+      this.store.upsertTarget({ id, provider, model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,
         createdAt: before?.createdAt || at, updatedAt: at });
-      return this.store.target(FIXED_TARGET);
+      return this.store.target(id);
     });
   }
-  // A target whose gate no longer holds (its version is an earlier one, Codex is another program now): not enabled from
-  // now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
-  disableTarget(reason) {
-    return this.change('runtime', 'target_disable', FIXED_TARGET, at => {
-      const before = this.store.target(FIXED_TARGET);
+  // A target whose gate no longer holds (its version is an earlier one, its program is another one now): not enabled
+  // from now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
+  disableTarget(reason, id = FIXED_TARGET) {
+    return this.change('runtime', 'target_disable', id, at => {
+      const before = this.store.target(id);
       if (!before?.enabled) return before;
       this.store.upsertTarget({ ...before, enabled: false, gate: { ...before.gate, enabled: false, reason }, updatedAt: at });
-      return this.store.target(FIXED_TARGET);
+      return this.store.target(id);
     });
   }
   target(id) { return this.store.target(id); }

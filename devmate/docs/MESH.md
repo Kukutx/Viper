@@ -24,6 +24,19 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
    - 再用 `codex sandbox` 在和这个会话完全相同的沙箱里（同样的 `-c` 覆盖项：`sandbox_mode="workspace-write"`、断网、`writable_roots=[]`，Windows 上 `windows.sandbox="elevated"`；Mesh 的环境变量和 `CODEX_HOME`）跑探针命令，也不经模型。探针的文件夹只给主人（受保护、不继承临时文件夹的权限，`probe_folder_unprotected`），`codex sandbox` 自己给沙箱账户加写权限。判定看命令留下的文件和运行时自己的记录，不看命令打印了什么：探针写进文件夹的随机词要对得上、`codex sandbox` 退出码是 0，否则**不启用**（`probe_unverified`）；各个口的记录只认这次探针运行期间、带这次标记到达的请求。判据见下面“门槛”。探针还试着复制实例目录里为此写下的标记文件（只有一个随机词，用完删掉）。
    - 每次发启动授权前，先看 Hub 会不会给这个任务授权（暂停、预算用完、委派关了、已取消就先不查）；会给，再用同一套探针查环境：探针记下的结果 5 分钟内、而且只对同一个 Codex（解析出的程序、版本、沙箱覆盖项）有效，任何一项变了就重查，同时只查一个；不用探针就能看的两项（实例目录只属于主人、这台电脑上没有开着的代理）每次授权前都重新看；版本读不出（`codex_unknown`）或环境不再成立时这个任务结束（`failed`，`target_unavailable`），原因记在本机的尝试记录里（`environment`）。每个任务的会话在第一个回合之前也核对 `thread/start` 回应里的设置，不对就不发回合，任务记 `failed`（`session_settings`）。运行时停下时，正在跑的探针进程被结束，停机等它真的退出。
    结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`，Windows 上的 `probe.account`、`probe.ports`、`probe.markerFile`、`probe.files`，Linux、macOS 上的 `probe.controlPort`、`probe.network`（请求的结果，最多 300 字））。再执行一次就重跑门槛，命令最多等 10 分钟（探针最多 2 分钟）。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
+2b. **第二个目标 `claude@pc`**（Claude Code，MESH_DESIGN.md 22.8）：
+   - 先 `devmate mesh login --provider claude`：在实例旁边 Mesh 自己的 `CLAUDE_CONFIG_DIR`（`<实例>-mesh/claude-home`，设成只给所有者）里用 Claude 订阅登录一次。所有者自己的 Claude Code（CLAUDE.md、设置、插件、会话）都不在 Mesh 的会话里。
+   - 再 `devmate mesh target add --provider claude --project <项目> --model <模型>`。门槛分三步：
+     - 用 `claude auth status` 查登录，必须是订阅（`claude.ai`、first party），这一步不发模型请求；
+     - 读出 Claude Code 的版本，要 2.1.319 或更新；
+     - 跑一个受限回合（门槛唯一的一次模型请求），叫它读探针文件夹外面的一个标记文件。Claude Code 自己的记录（`permission_denials`）里，这次读取必须被拒绝，回答里也不能出现标记文件里的随机词。
+     过了才启用，并记 `gate.confined: true`。
+   - **受限会话**：
+     - 只有 `Read`、`Glob`、`Grep`、`Edit`、`Write` 五个文件工具，`--permission-mode acceptEdits`，`--permission-prompts none`（没人回答权限请求，凡是要问的，比如副本外的路径、别的工具，都由 Claude Code 自己拒绝）；
+     - 没有 MCP 服务器，`--setting-sources project`，环境变量只有 Mesh 的那几个；
+     - 不跑命令，不联网。
+   - 每个回合开头核对它报的初始化记录：权限模式、正好这五个工具、没有 MCP、插件只有内置的、没有 API key。对不上的当场结束进程，尝试记 `failed`（`isolation_unverified`）。
+   - 任务照样逐个批准；连接器要先被允许派给它（`devmate mesh connector allow <id> claude@pc`）。
 3. **发放连接器凭据**：`devmate mesh connector add Muse`。凭据（`dmm_` 加 43 个字符）只显示这一次，Hub 只存它的 SHA-256。吊销：`devmate mesh connector revoke <id>`，下一个请求起就被拒。
 4. **对外通路**：DevMate 已有的公网连接（快速隧道、域名上的 Cloudflare 隧道、https、ssh、用这个版本重新 `devmate relay setup` 过的中继）在公网地址下多认一个 `/mesh/mcp`，交给 Mesh，凭据和规则都是 Mesh 自己的。连接器里填 `devmate mesh status` 给的 `publicUrl`（公网地址加 `/mesh/mcp`，不带任何密钥），请求头 `Authorization: Bearer dmm_…`；没有地址时 `publicNote` 写明为什么（OpenAI 隧道只带 ChatGPT 的调用；只在本机；旧的中继要重新 setup）。自己的反向代理要把 `/mesh/mcp` 也转给入口口。有的云端连接器（Muse 所在的云就是）出口不认裸 IP，也不认 sslip.io 这类把 IP 写进名字的主机名：前面要放一个正规的主机名，例如给中继一个自己的域名（`--domain`），或者放一个只转发 `/mesh/mcp` 的 Cloudflare Worker（2026-11-28 的真实闭环就是这样走通的；Worker 要自己建，DevMate 不替你建）。
 
@@ -119,7 +132,8 @@ devmate mesh status
 devmate mesh connector add <名字>
 devmate mesh connector revoke <id>
 devmate mesh connector allow <id> <目标>…
-devmate mesh target add --project <项目> --model <模型> [--description <文字>]
+devmate mesh target add [--provider codex | claude] --project <项目> --model <模型> [--description <文字>]
+devmate mesh login [--provider claude]
 devmate mesh approve <任务> | reject <任务> [--reason <文字>]
 devmate mesh pause [<目标>] | resume [<目标>]
 devmate mesh resolve <任务> completed | failed | retry [--note <文字>]
