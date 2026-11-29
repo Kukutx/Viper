@@ -268,8 +268,9 @@ test('what another account makes in the instance while the instance is taken bac
 // A file made where nothing is inherited gets the account's default permissions as entries of its own (the owner, the
 // system, the logon session), in the order the account lists them; a DACL that .NET writes has its own order.
 test('permissions of its own are given to the file written in its place, also where .NET writes them in another order', { skip: !WINDOWS }, t => {
+  // (A folder made by Node carries copies of its parent's entries of its own, which it would hand down: they go first.)
   const folder = temp(t);
-  icacls(folder, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':F', '*S-1-5-18:F');
+  icacls(folder, '/reset'); icacls(folder, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':F', '*S-1-5-18:F');
   const from = path.join(folder, 'settings.json'), to = path.join(folder, 'settings.json.next');
   fs.writeFileSync(from, '{}'); fs.writeFileSync(to, '{}');
   const own = dacl(from);
