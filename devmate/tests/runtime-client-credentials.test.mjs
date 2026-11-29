@@ -164,10 +164,13 @@ function writer(t, instanceRoot, mode) {
   t.after(async () => { if (running) child.kill(); await ended; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   return {
     ended,
-    // What it says first; null where it ended without saying anything, or said nothing within a minute.
+    // What it says first; null where it ended without saying anything, or said nothing within a minute. (Its word is
+    // written with writeFileSync, which makes the file before it writes into it: a file that is there and still empty
+    // has not said anything yet.)
     async said() {
       for (const until = Date.now() + 60000; Date.now() < until;) {
-        if (fs.existsSync(signal)) return fs.readFileSync(signal, 'utf8');
+        const word = fs.existsSync(signal) ? fs.readFileSync(signal, 'utf8') : '';
+        if (word) return word;
         if (await Promise.race([ended, new Promise(resolve => setTimeout(() => resolve(null), 20))])) return null;
       }
       return null;
