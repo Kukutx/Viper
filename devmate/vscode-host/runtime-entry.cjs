@@ -626,10 +626,10 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       if (answer === undefined || (!answer.trim() && !question.optional)) return;
       answers[question.name] = answer;
     }
-    // Sign-in belongs to the public address. The current choice comes first, so Enter keeps it.
+    // Sign-in belongs to the public address. The current choice comes first, so Enter keeps it (also for another way in).
     let auth;
     if (signInPossible(choice.kind)) {
-      const signedIn = current.kind === CONNECTION_CHOICES.find(item => item.kind === choice.kind).saved && (await client.call('settings.read', {})).saved?.auth?.mode === 'oauth';
+      const signedIn = (await client.call('settings.read', {})).saved?.auth?.mode === 'oauth';
       const options = [{ label: 'Only me, no sign-in', description: 'Whoever has the address acts as you: keep it private', auth: 'none' },
         { label: 'Require sign-in', description: 'Each client authorizes once with a one-time code from DevMate (OAuth)', auth: 'oauth' }];
       const protection = await vscode.window.showQuickPick(signedIn ? options.reverse() : options, { placeHolder: 'Who may use this address?' + (signedIn ? ' Sign-in is currently required.' : ''), ignoreFocusOut: true });

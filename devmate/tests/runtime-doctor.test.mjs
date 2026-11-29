@@ -606,6 +606,11 @@ test('the VS Code connection wizard asks what devmate setup asks, saves it with 
   assert.equal(await commands.get('devMate.runtime.copyMcpUrl')(), 'https://devmate.example.com/mcp');
   await commands.get('devMate.runtime.loginCode')();
   assert.deepEqual(copied, ['https://devmate.example.com/mcp', 'dml_one-time']);
+  // Sign-in is required now: it comes first (Enter keeps it), also for another way in.
+  asked.length = 0; saving.length = 0; answers.picks = ['Existing HTTPS reverse proxy', 'Require sign-in']; answers.inputs = ['https://proxy.example.com/mcp'];
+  await commands.get('devMate.runtime.configureConnection')();
+  assert.deepEqual(asked.find(items => Array.isArray(items) && items.includes('Require sign-in')), ['Require sign-in', 'Only me, no sign-in']);
+  assert.deepEqual(saving[0], [['connect', 'https', '--url', 'https://proxy.example.com/mcp', '--auth', 'oauth'], {}]);
   // An answer a question does not take is said, and nothing is saved or stored; nor where the command line refuses.
   calls.length = 0; saving.length = 0;
   answers.picks = ['OpenAI Secure MCP Tunnel']; answers.inputs = ['tunnel_abc', 'relative\\tunnel-client.exe', 'runtime-key'];

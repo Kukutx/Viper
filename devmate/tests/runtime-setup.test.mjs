@@ -234,4 +234,8 @@ test('sign-in that is required now stays so unless setup is told otherwise, and 
     text: async (question, { shown }) => shown || '', secret: async () => '', confirm: async () => false };
   await runSetup({ options: { connection: 'https' }, ask, say: () => {}, deps, version: '9.9.9' });
   assert.deepEqual([did(), offered], [['connect https --url https://devmate.example.com/mcp --auth oauth'], [['Who may use this address? Sign-in is required now.', 'oauth']]]);
+  // Also for another way in: a Cloudflare tunnel with sign-in, set up again as a proxy of one's own.
+  state.did.length = 0; offered.length = 0; state.connection = { kind: 'cloudflare', publicUrl: 'https://devmate.example.com/mcp', executable: '/usr/bin/cloudflared' };
+  await runSetup({ options: { connection: 'https', url: 'https://proxy.example.com/mcp' }, ask, say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual([did(), offered], [['connect https --url https://proxy.example.com/mcp --auth oauth'], [['Who may use this address? Sign-in is required now.', 'oauth']]]);
 });
