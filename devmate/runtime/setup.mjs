@@ -29,7 +29,7 @@ export const TOOLS = Object.freeze({
 });
 
 /** How this system installs a tool: { file, args, text } to run, or { manual } to say. */
-export function installCommand(name, { platform = process.platform, find = findOnPath, root = typeof process.getuid === 'function' && process.getuid() === 0 } = {}) {
+export function installCommand(name, { platform = process.platform, find = findOnPath, exists = startable, root = typeof process.getuid === 'function' && process.getuid() === 0 } = {}) {
   const tool = TOOLS[name];
   if (platform === 'win32') {
     const winget = find('winget');
@@ -38,7 +38,7 @@ export function installCommand(name, { platform = process.platform, find = findO
     return { file: winget, args, text: 'winget ' + args.join(' ') };
   }
   if (platform === 'darwin') {
-    const brew = find('brew') || ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'].find(startable);
+    const brew = find('brew') || ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'].find(exists);
     if (!brew || !tool.brew) return { manual: tool.brew ? 'Homebrew, which installs it, is not on this computer: https://brew.sh. Then: brew install ' + tool.brew : 'Install ' + tool.label + ': ' + tool.manual };
     return { file: brew, args: ['install', tool.brew], text: 'brew install ' + tool.brew };
   }
@@ -145,7 +145,7 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
   const { platform = process.platform, home = os.homedir(), cwd = process.cwd(), instanceRoot } = deps;
   const steps = [], note = (step, outcome, detail, mark = { done: 'done', skipped: 'skip', failed: 'FAIL', left: 'info' }[outcome]) => { steps.push({ step, outcome, detail }); say(mark, detail); };
   const willInstall = async (name, why) => {
-    const command = installCommand(name, { platform, find: deps.find || findOnPath });
+    const command = installCommand(name, { platform, find: deps.find || findOnPath, ...(deps.root !== undefined ? { root: deps.root } : {}), ...(deps.exists ? { exists: deps.exists } : {}) });
     if (command.manual) { say('info', TOOLS[name].label + ' is needed for ' + why + '. ' + command.manual); return false; }
     // (Without questions only with --install: a program is installed on the owner's word.)
     const yes = options.install === true || (ask.interactive && await ask.confirm(TOOLS[name].label + ' is not on this computer; DevMate uses it for ' + why + '. Install it now with: ' + command.text + '?', true));

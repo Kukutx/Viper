@@ -10,7 +10,8 @@ import { main } from '../runtime/cli.mjs';
 
 const output = () => { let text = ''; return { write(value) { text += value; }, get text() { return text; } }; };
 function place(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-setup-'));
+  // (Its real path: a folder is shared under that, and the temporary folder of macOS lies behind a link.)
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-setup-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const home = path.join(root, 'home'), instance = path.join(root, 'instance'), project = path.join(root, 'project');
   for (const folder of [home, instance, project]) fs.mkdirSync(folder, { recursive: true });
@@ -21,7 +22,8 @@ function place(t) {
 function computer({ home, instance, project }, { tools = { git: '/usr/bin/git', rg: '/usr/bin/rg', pwsh: null, cloudflared: '/usr/bin/cloudflared', claude: '/usr/bin/claude' } } = {}) {
   const state = { running: false, version: '9.9.9', projects: [], connection: { kind: 'local' }, chosen: false, active: { kind: 'local' }, verified: 0, chrome: false, clients: {}, copied: [], did: [] };
   const deps = {
-    platform: 'linux', home, cwd: project, instanceRoot: instance, pollMs: 1,
+    // (Not root, and no installer anywhere but where find says: whoever runs the tests.)
+    platform: 'linux', home, cwd: project, instanceRoot: instance, pollMs: 1, root: false, exists: () => false,
     find: name => tools[name] || null, resolve: name => { if (!tools[name]) throw new Error('missing'); return tools[name]; }, findCloudflared: () => tools.cloudflared,
     status: async () => state.running ? { running: true, record: { version: state.version, port: 9100 } } : { running: false },
     start: async () => { state.did.push('start'); state.running = true; return { started: true, record: { port: 9100 } }; },
@@ -104,7 +106,9 @@ test('what is missing is installed only on the owner\'s word, with the system\'s
   assert.equal(installCommand('pwsh', { platform: 'win32', find }).text, 'winget install --id Microsoft.PowerShell --exact --source winget --accept-source-agreements --accept-package-agreements');
   assert.equal(installCommand('cloudflared', { platform: 'darwin', find }).text, 'brew install cloudflared');
   assert.match(installCommand('cloudflared', { platform: 'linux', find: name => name === 'apt-get' ? '/usr/bin/apt-get' : null }).manual, /pkg\.cloudflare\.com/);
-  assert.match(installCommand('git', { platform: 'darwin', find: () => null }).manual, /Homebrew.*https:\/\/brew\.sh.*brew install git/);
+  // (Homebrew where its installer puts it is looked for too: none here, whatever the computer that runs this has.)
+  assert.match(installCommand('git', { platform: 'darwin', find: () => null, exists: () => false }).manual, /Homebrew.*https:\/\/brew\.sh.*brew install git/);
+  assert.equal(installCommand('git', { platform: 'darwin', find: () => null, exists: file => file === '/opt/homebrew/bin/brew' }).text, 'brew install git');
   assert.match(installCommand('git', { platform: 'win32', find: () => null }).manual, /winget, which installs it, is not on this computer/);
   assert.deepEqual(Object.keys(TOOLS), ['git', 'rg', 'pwsh', 'cloudflared']);
 });

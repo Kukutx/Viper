@@ -13,7 +13,8 @@ import { VERSION } from '../runtime/version.mjs';
 
 const output = () => { let text = ''; return { write(value) { text += value; }, get text() { return text; } }; };
 function place(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-entries-'));
+  // (Its real path: where npm installed a copy is said by its real path, and the temporary folder of macOS lies behind a link.)
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-entries-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   return root;
 }
