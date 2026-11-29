@@ -620,7 +620,7 @@ test('the VS Code connection wizard asks what devmate setup asks, saves it with 
   // by the command line with the time that takes; local only.
   answers.picks = ['OpenAI Secure MCP Tunnel']; answers.inputs = ['tunnel_abc', '', ''];
   await commands.get('devMate.runtime.configureConnection')();
-  answers.picks = ['Your own relay']; answers.inputs = ['root@203.0.113.7', 'relay.example.com', '', ''];
+  answers.picks = ['Your own relay']; answers.inputs = ['root@203.0.113.7', 'relay.example.com', '', '', ''];
   await commands.get('devMate.runtime.configureConnection')();
   answers.picks = ['Local only'];
   await commands.get('devMate.runtime.configureConnection')();

@@ -34,7 +34,9 @@ export function connectionQuestions(kind, { at = {}, found = {}, exists = () => 
     { name: 'target', prompt: 'The server and its login, as user@host (key login over SSH, as root or with sudo without a password)', shown: at.kind === 'ssh' && at.relay ? at.user + '@' + at.host : '', check: server },
     { name: 'domain', prompt: 'The name the relay answers under (its DNS record points at the server). Leave empty for a server you named by its IP address', optional: true, shown: at.kind === 'ssh' && at.relay && at.publicUrl && !/^https:\/\/\d+\.\d+\.\d+\.\d+\//.test(at.publicUrl) ? new URL(at.publicUrl).hostname : '', check: value => !String(value).trim() ? null : hostName(value) },
     { name: 'ssh-port', prompt: 'SSH port of the server (empty: 22)', optional: true, shown: at.kind === 'ssh' && at.relay && at.sshPort && at.sshPort !== 22 ? String(at.sshPort) : '', check: port },
-    { name: 'identity', prompt: 'Key file for the login (empty: the SSH agent, or your default key)', optional: true, shown: at.kind === 'ssh' && at.relay ? String(at.identityFile || '') : '', check: value => !String(value).trim() ? null : absolute(value) }];
+    { name: 'identity', prompt: 'Key file for the login (empty: the SSH agent, or your default key)', optional: true, shown: at.kind === 'ssh' && at.relay ? String(at.identityFile || '') : '', check: value => !String(value).trim() ? null : absolute(value) },
+    // (OpenSSH where it is not on the PATH: the relay is set up, and later reached, with that program.)
+    { name: 'executable', prompt: 'Absolute path of the ssh program (empty: the one on the PATH)', optional: true, shown: at.kind === 'ssh' && at.relay ? there('ssh', 'executable') : '', check: value => !String(value).trim() ? null : absolute(value) }];
   if (kind === 'openai-tunnel') return [
     { name: 'tunnel-id', prompt: 'Tunnel ID from platform.openai.com → Settings → Tunnels', placeholder: 'tunnel_…', shown: was('openai-tunnel', 'tunnelId'), check: tunnel },
     { name: 'executable', prompt: 'Leave empty: DevMate connects to the tunnel itself. Only to use OpenAI\'s tunnel-client program instead, enter its absolute path', optional: true, shown: was('openai-tunnel', 'executable'), check: value => !String(value).trim() ? null : absolute(value) },
@@ -74,7 +76,7 @@ export function connectionCommand(kind, answers = {}, { auth } = {}) {
   const optional = (name, flag = name) => value(name) ? ['--' + flag, value(name)] : [];
   const signIn = signInPossible(kind) && auth ? ['--auth', auth] : [];
   const secretOf = kind => { const asked = connectionQuestions(kind).find(question => question.secret); return asked && String(answers[asked.name] ?? '').trim() ? [asked.secret, String(answers[asked.name])] : null; };
-  if (kind === 'relay') return { args: ['relay', 'setup', value('target'), ...optional('domain'), ...optional('ssh-port'), ...optional('identity')], secret: null };
+  if (kind === 'relay') return { args: ['relay', 'setup', value('target'), ...optional('domain'), ...optional('ssh-port'), ...optional('identity'), ...optional('executable')], secret: null };
   if (kind === 'local') return { args: ['connect', 'local'], secret: null };
   if (kind === 'quick') return { args: ['connect', 'quick', ...optional('executable')], secret: null };
   if (kind === 'openai-tunnel') return { args: ['connect', 'openai-tunnel', '--tunnel-id', value('tunnel-id'), ...optional('executable')], secret: secretOf(kind) };

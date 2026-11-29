@@ -138,6 +138,8 @@ test('the ways in, what each asks and the command that saves them are one list, 
   assert.deepEqual(CONNECTION_CHOICES.map(choice => choice.kind), ['quick', 'relay', 'openai-tunnel', 'cloudflare', 'https', 'ssh', 'local']);
   assert.deepEqual(connectionCommand('relay', { target: 'root@203.0.113.7', domain: 'relay.example.com', 'ssh-port': '2222', identity: '/home/me/.ssh/relay' }).args,
     ['relay', 'setup', 'root@203.0.113.7', '--domain', 'relay.example.com', '--ssh-port', '2222', '--identity', '/home/me/.ssh/relay']);
+  assert.deepEqual(connectionCommand('relay', { target: 'root@203.0.113.7', executable: '/opt/openssh/bin/ssh' }).args, ['relay', 'setup', 'root@203.0.113.7', '--executable', '/opt/openssh/bin/ssh']);
+  assert.throws(() => connectionCommand('relay', { target: 'root@203.0.113.7', executable: 'ssh.exe' }), /Enter the absolute path of the program/);
   assert.deepEqual(connectionCommand('cloudflare', { host: 'https://devmate.example.com/x', executable: '/usr/bin/cloudflared', token: 'cf' }, { auth: 'oauth' }),
     { args: ['connect', 'cloudflare', '--url', 'https://devmate.example.com/mcp', '--executable', '/usr/bin/cloudflared', '--auth', 'oauth'], secret: ['CLOUDFLARE_TUNNEL_TOKEN', 'cf'] });
   assert.deepEqual(connectionCommand('openai-tunnel', { 'tunnel-id': 'tunnel_abc', executable: '', key: '' }), { args: ['connect', 'openai-tunnel', '--tunnel-id', 'tunnel_abc'], secret: null });
@@ -150,7 +152,7 @@ test('the ways in, what each asks and the command that saves them are one list, 
   assert.throws(() => connectionCommand('quick', { executable: 'cloudflared.exe' }), /Enter the absolute path of the program/);
   // What was saved is what is filled in: the relay's own name, not the server's address.
   const questions = connectionQuestions('relay', { at: { kind: 'ssh', relay: true, user: 'root', host: '203.0.113.7', publicUrl: 'https://relay.example.com/mcp/' + 'k'.repeat(32), sshPort: 2222 } });
-  assert.deepEqual(questions.map(question => [question.name, question.shown]), [['target', 'root@203.0.113.7'], ['domain', 'relay.example.com'], ['ssh-port', '2222'], ['identity', '']]);
+  assert.deepEqual(questions.map(question => [question.name, question.shown]), [['target', 'root@203.0.113.7'], ['domain', 'relay.example.com'], ['ssh-port', '2222'], ['identity', ''], ['executable', '']]);
   assert.match(whereItGoes({ tunnel: true })[0], /connection type "Tunnel", paste the tunnel ID/); assert.match(whereItGoes({ tunnel: true })[1], /Claude\.ai cannot use OpenAI's tunnel/);
 });
 
@@ -199,4 +201,37 @@ test('a cloudflared the saved connection names and that is gone is not offered a
     text: async (question, { shown, check }) => { const key = Object.keys(answers).find(start => question.startsWith(start)); const answer = key && answers[key] !== null ? answers[key] : shown; assert.equal(check?.(answer) ?? null, null, question + ': ' + answer); return answer; } };
   await runSetup({ options: { connection: 'cloudflare' }, ask, say: () => {}, deps, version: '9.9.9' });
   assert.ok(state.did.some(step => step.startsWith('connect cloudflare --url https://devmate.example.com/mcp --executable /opt/new/cloudflared')), state.did.join(', '));
+});
+test('a relay is set up with the ssh program given where OpenSSH is not on the PATH, and set up again with the one it was set up with', async t => {
+  const where = place(t), { state, deps } = computer(where, { tools: { git: '/usr/bin/git', rg: '/usr/bin/rg' } });
+  const relay = { yes: true, connection: 'relay', relay: 'root@203.0.113.7' }, did = () => state.did.filter(step => step.startsWith('relay '));
+  await runSetup({ options: { ...relay, executable: '/opt/openssh/bin/ssh' }, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual(did(), ['relay setup root@203.0.113.7 --executable /opt/openssh/bin/ssh']);
+  // Again without it: the program the relay was set up with, where it is still there; the one on the PATH where it is not.
+  const saved = { kind: 'ssh', relay: true, user: 'root', host: '203.0.113.7', publicUrl: 'https://203.0.113.7/mcp/' + 'k'.repeat(32), executable: '/opt/openssh/bin/ssh' };
+  state.connection = saved; state.did.length = 0; deps.exists = file => file === '/opt/openssh/bin/ssh';
+  await runSetup({ options: relay, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual(did(), ['relay setup root@203.0.113.7 --executable /opt/openssh/bin/ssh']);
+  state.connection = saved; state.did.length = 0; deps.exists = () => false;
+  await runSetup({ options: relay, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual(did(), ['relay setup root@203.0.113.7']);
+});
+test('sign-in that is required now stays so unless setup is told otherwise, and is what Enter keeps where it asks', async t => {
+  const where = place(t), { state, deps } = computer(where, { tools: { git: '/usr/bin/git', rg: '/usr/bin/rg' } });
+  state.running = true; state.chosen = true; state.connection = state.active = { kind: 'external-https', url: 'https://devmate.example.com/mcp' };
+  deps.readConfig = () => ({ connection: state.connection, auth: { mode: 'oauth', issuer: 'https://devmate.example.com' } });
+  deps.connect = async args => { state.did.push(args.join(' ')); };
+  const https = { connection: 'https', url: 'https://devmate.example.com/mcp' }, did = () => state.did.filter(step => step.startsWith('connect '));
+  // Without questions and without --auth: none is passed, and devmate connect keeps the sign-in of an address that stays.
+  await runSetup({ options: { yes: true, ...https }, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual(did(), ['connect https --url https://devmate.example.com/mcp']);
+  state.did.length = 0;
+  await runSetup({ options: { yes: true, ...https, auth: 'none' }, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual(did(), ['connect https --url https://devmate.example.com/mcp --auth none'], 'as given');
+  // With questions: sign-in, as it is now, comes first.
+  state.did.length = 0;
+  const offered = [], ask = { interactive: true, choose: async (question, choices, preferred = 0) => { offered.push([question, choices[preferred].auth]); return choices[preferred]; },
+    text: async (question, { shown }) => shown || '', secret: async () => '', confirm: async () => false };
+  await runSetup({ options: { connection: 'https' }, ask, say: () => {}, deps, version: '9.9.9' });
+  assert.deepEqual([did(), offered], [['connect https --url https://devmate.example.com/mcp --auth oauth'], [['Who may use this address? Sign-in is required now.', 'oauth']]]);
 });

@@ -219,7 +219,11 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
         try { answers[question.name] = await ask.text(question.prompt, { shown: question.shown, check: question.check, optional: question.optional }); }
         catch (error) { if (error.code === 'setup_needs_answer' && ANSWERED_BY[question.name]) error.message += ' (give it with --' + ANSWERED_BY[question.name] + ')'; throw error; }
       }
-      const auth = signInPossible(kind) ? options.auth || ((await ask.choose('Who may use this address?', [{ label: 'Only me, no sign-in', description: 'Whoever has the address acts as you: keep it private', auth: 'none' }, { label: 'Require sign-in', description: 'Each client authorizes once with a one-time code from DevMate (OAuth)', auth: 'oauth' }], 0)).auth) : undefined;
+      // Sign-in: as given; asked, with what is set now first (Enter keeps it, as in VS Code); without questions and not
+      // given, left as it is (devmate connect keeps it where the address stays, and drops it where the address changes).
+      const signedIn = saved.kind === choice.saved && deps.readConfig().auth?.mode === 'oauth';
+      const auth = !signInPossible(kind) ? undefined : options.auth || (ask.interactive ? (await ask.choose('Who may use this address?' + (signedIn ? ' Sign-in is required now.' : ''),
+        [{ label: 'Only me, no sign-in', description: 'Whoever has the address acts as you: keep it private', auth: 'none' }, { label: 'Require sign-in', description: 'Each client authorizes once with a one-time code from DevMate (OAuth)', auth: 'oauth' }], signedIn ? 1 : 0)).auth : undefined);
       const { args, secret } = connectionCommand(kind, answers, { auth });
       try {
         const answer = await deps.connect(args);
