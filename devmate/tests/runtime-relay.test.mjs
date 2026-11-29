@@ -351,12 +351,13 @@ esac`);
 
     // Caddy's repository configured by the owner already, Caddy not installed: setup installs Caddy from it, and
     // taking the relay off takes Caddy away again but leaves the owner's repository as it was.
-    const configured = server('configured'); fs.mkdirSync(path.dirname(configured.source), { recursive: true }); fs.writeFileSync(configured.source, 'deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main\n');
+    const ownSource = 'deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg arch=arm64] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main\n';
+    const configured = server('configured'); fs.mkdirSync(path.dirname(configured.source), { recursive: true }); fs.writeFileSync(configured.source, ownSource);
     const ownKeyring = path.join(configured.root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'); fs.mkdirSync(path.dirname(ownKeyring), { recursive: true }); fs.writeFileSync(ownKeyring, 'the owner\'s key');
     const onTheirs = configured.run(named);
     assert.equal(onTheirs.status, 0, onTheirs.stdout + onTheirs.stderr); assert.match(onTheirs.stdout, /\(v2\.10\.2 stand-in\)/); assert.ok(!configured.has('etc', 'caddy', '.repository-by-devmate'));
     assert.match(configured.run(relayRemovalScript()).stdout, /removed: the relay, and Caddy, which this had installed/);
-    assert.ok(fs.existsSync(configured.source) && fs.readFileSync(ownKeyring, 'utf8') === 'the owner\'s key', 'the owner\'s repository stays');
+    assert.deepEqual([fs.readFileSync(configured.source, 'utf8'), fs.readFileSync(ownKeyring, 'utf8')], [ownSource, 'the owner\'s key'], 'the owner\'s repository stays as it was: neither written over nor taken away');
     // An empty mark, as earlier releases wrote it when they had added the repository: all of it is taken away.
     const older = server('older'); fs.mkdirSync(path.dirname(older.source), { recursive: true }); fs.writeFileSync(older.source, 'deb x\n');
     fs.mkdirSync(path.join(older.root, 'usr', 'share', 'keyrings'), { recursive: true }); fs.writeFileSync(path.join(older.root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'), 'k');
