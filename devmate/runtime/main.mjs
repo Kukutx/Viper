@@ -643,8 +643,13 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
     catch (error) { process.stderr.write(new Date().toISOString() + ' client registration: ' + error.message + '\n'); }
     health.status = 'ready';
     if (ingressPort) health.ingressPort = ingressPort;
+    // entry and node: what starts this copy of the runtime, so that an entry older than it that restarts it starts this
+    // copy again and not its own older one (./launcher.mjs, restartPlan). That is main.mjs beside the program: the
+    // program itself where the runtime runs as main.mjs, the runtime's own file beside a command line that runs it in
+    // its own process (devmate serve; in a package that command line has the runtime bundled into it).
+    const entry = path.join(path.dirname(programFile), 'main.mjs');
     publish(recordFile, JSON.stringify({ pid: process.pid, port, ...(ingressPort ? { ingressPort } : {}), instanceId, generation,
-      buildId: BUILD_ID, version: VERSION, startedAt: new Date().toISOString() }, null, 2) + '\n', generation);
+      buildId: BUILD_ID, version: VERSION, startedAt: new Date().toISOString(), ...(fs.existsSync(entry) ? { entry, node: process.execPath } : {}) }, null, 2) + '\n', generation);
     // A public route counts as working only after a real MCP round trip through it.
     // A tunnel needs a moment to register, so look often at first, then keep watching:
     // a route that breaks later must not keep its earlier "verified".

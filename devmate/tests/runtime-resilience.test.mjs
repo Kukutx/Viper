@@ -100,13 +100,16 @@ test('a runtime whose own folder was taken away under it says so to whoever asks
   // An update of an editor's extension removes the folder of the version before, while the runtime that was started
   // from it runs on. It answers from memory; what it starts from that folder later (an agent's channel, Claude
   // Code's permission requests, the program a browser starts) fails, and nothing said why.
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-files-')), instance = path.join(temp, 'instance'), program = path.join(temp, 'extension-4.0.5', 'runtime', 'main.mjs');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-files-')), instance = path.join(temp, 'instance'), program = path.resolve(temp, 'extension-4.0.5', 'runtime', 'main.mjs');
   fs.mkdirSync(path.dirname(program), { recursive: true }); fs.writeFileSync(program, '');
   const runtime = await startRuntime({ instanceRoot: instance, port: 0, connectionFactory: localConnection, programFile: program });
   t.after(async () => { await runtime.stop().catch(() => {}); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const health = async () => (await fetch('http://127.0.0.1:' + runtime.port + '/health')).json();
   const doctor = async () => (await runtime.service.call('runtime.doctor', {}, { id: 'owner', surface: 'local' })).checks.find(item => item.id === 'runtime.files');
   assert.equal((await health()).filesGone, undefined); assert.equal(await doctor(), undefined);
+  // Its record names what starts this copy again (an older entry's restart starts that, not its own copy).
+  const record = JSON.parse(fs.readFileSync(path.join(instance, 'runtime.json'), 'utf8'));
+  assert.deepEqual([record.entry, record.node], [program, process.execPath]);
   fs.rmSync(path.join(temp, 'extension-4.0.5'), { recursive: true });
   // At once, with no timer in between: it is looked at when somebody asks.
   const gone = await health();

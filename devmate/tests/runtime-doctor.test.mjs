@@ -13,6 +13,7 @@ import { createSecretStore } from '../runtime/secrets.mjs';
 import { normalizeConfig } from '../runtime/config.mjs';
 import { main as cli } from '../runtime/cli.mjs';
 import { protectInstance } from '../runtime/platform/instance-acl.mjs';
+import { CONNECTION_CHOICES, connectionQuestions } from '../runtime/connection-choices.mjs';
 
 const require = createRequire(import.meta.url);
 const { createVscodeRuntimeEntry } = require('../vscode-host/runtime-entry.cjs');
@@ -551,18 +552,18 @@ test('what a report cuts short it has cleaned first: half of an address, a path 
   assert.equal((await report()).split('\n').find(line => line.includes('qqqq')).split(' ms): ')[1].length, 300);
 });
 
-test('the VS Code connection wizard stores the token privately, saves a signed-in Cloudflare route and offers the URL and sign-in code', async () => {
-  const calls = [], copied = [], messages = [], confirmations = [];
-  let running = true, rejectSettings = false, saved = { auth: { mode: 'none' }, connection: { kind: 'local' }, retentionDays: 30 };
+test('the VS Code connection wizard asks what devmate setup asks, saves it with the command line\'s own command, stores a token only after that, and offers the URL and sign-in code', async () => {
+  const calls = [], copied = [], messages = [], confirmations = [], saving = [];
+  let running = true, refuse = null, saved = { auth: { mode: 'none' }, connection: { kind: 'local' }, retentionDays: 30 };
   const answers = { picks: ['Cloudflare Tunnel', 'Require sign-in'], inputs: ['https://devmate.example.com/anything', 'C:\\cf\\cloudflared.exe', 'cf-token'] };
-  const client = { start: async () => { running = true; }, stop: async () => { running = false; }, status: async () => ({ running, state: 'ready', record: { generation: 'g' } }),
+  const client = { start: async () => { running = true; }, stop: async () => { running = false; }, async restart() { await this.stop({ again: true }); await this.start(); }, status: async () => ({ running, state: 'ready', record: { generation: 'g' } }),
     snapshot: async () => ({}), operations: async () => ({ items: [] }), workbenchUrl: async () => 'http://127.0.0.1:8788', dispose() {}, subscribe: () => ({ dispose() {} }),
+    // What the command line does with the answers (devmate connect …, devmate relay setup …); here it says what it was given.
+    command: async (args, options) => { calls.push(['command', args]); saving.push([args, options]); if (refuse) throw new Error(refuse); if (args[1] === 'cloudflare') saved = { ...saved, connection: { kind: 'cloudflare', publicUrl: args[3], executable: args[5], tokenEnv: 'CLOUDFLARE_TUNNEL_TOKEN' }, auth: { mode: 'oauth', issuer: 'https://devmate.example.com' } }; return {}; },
     call: async (name, input) => {
       calls.push([name, input]);
       if (name === 'window.attach') return { windowId: input.windowId, roots: [], selectedProjectId: null };
       if (name === 'settings.read') return { saved };
-      if (name === 'settings.replace' && rejectSettings) throw Object.assign(new Error('invalid_executable'), { code: 'invalid_executable' });
-      if (name === 'settings.replace') saved = input.config;
       if (name === 'connection.status') return { kind: 'cloudflare', publicUrl: 'https://devmate.example.com/mcp' };
       if (name === 'auth.code.create') return { code: 'dml_one-time' };
       if (name === 'runtime.doctor') return { version: '4.0.0', status: 'ok', checks: [{ id: 'node', status: 'ok', detail: 'Node.js' }] };
@@ -571,7 +572,7 @@ test('the VS Code connection wizard stores the token privately, saves a signed-i
       return {};
     } };
   let profile = 'guarded';
-  const commands = new Map();
+  const commands = new Map(), asked = [];
   const vscode = {
     TreeItem: class { constructor(label) { this.label = label; } }, TreeItemCollapsibleState: { None: 0 },
     EventEmitter: class { constructor() { this.event = () => {}; } fire() {} dispose() {} },
@@ -580,8 +581,8 @@ test('the VS Code connection wizard stores the token privately, saves a signed-i
       showErrorMessage: async message => { messages.push('error: ' + message); },
       showWarningMessage: async (message, options, ...actions) => { confirmations.push({ message, ...options }); return actions[0]; },
       showInformationMessage: async (message, ...actions) => { messages.push(message); return actions[0]; },
-      showQuickPick: async items => { const wanted = answers.picks.shift(); return items.find(item => item.label === wanted); },
-      showInputBox: async () => answers.inputs.shift() },
+      showQuickPick: async items => { asked.push(items.map(item => item.label)); const wanted = answers.picks.shift(); return items.find(item => item.label === wanted); },
+      showInputBox: async options => { asked.push(options.prompt); return answers.inputs.shift(); } },
     commands: { registerCommand: (id, handler) => { commands.set(id, handler); return { dispose() {} }; } },
     env: { openExternal: async () => true, clipboard: { writeText: async value => { copied.push(value); } } }, Uri: { parse: value => value }
   };
@@ -591,34 +592,45 @@ test('the VS Code connection wizard stores the token privately, saves a signed-i
   await commands.get('devMate.runtime.loginCode')();
   assert.match(messages.at(-1), /Sign-in is off/); assert.deepEqual(copied, []);
   const config = await commands.get('devMate.runtime.configureConnection')();
-  assert.deepEqual(config.connection, { kind: 'cloudflare', publicUrl: 'https://devmate.example.com/mcp', executable: 'C:\\cf\\cloudflared.exe', tokenEnv: 'CLOUDFLARE_TUNNEL_TOKEN' });
-  assert.deepEqual(config.auth, { mode: 'oauth', issuer: 'https://devmate.example.com' }); assert.equal(config.retentionDays, 30, 'unrelated settings are preserved');
+  // The ways in are those of devmate setup, in its order, and what it asks is its questions.
+  assert.deepEqual(asked[0], CONNECTION_CHOICES.map(choice => choice.label)); assert.deepEqual(asked.slice(1, 4), connectionQuestions('cloudflare').map(question => question.prompt));
   const named = name => calls.filter(([operation]) => operation === name).map(([, input]) => input);
-  assert.deepEqual(named('secret.set'), [{ name: 'CLOUDFLARE_TUNNEL_TOKEN', value: 'cf-token' }]);
-  assert.deepEqual(named('settings.replace'), [{ config }]); assert.equal(JSON.stringify(config).includes('cf-token'), false);
-  const order = calls.map(([operation]) => operation).filter(operation => ['settings.replace', 'secret.set'].includes(operation));
-  assert.deepEqual(order, ['settings.replace', 'secret.set'], 'settings are validated before a credential is stored');
+  assert.deepEqual(saving[0], [['connect', 'cloudflare', '--url', 'https://devmate.example.com/mcp', '--executable', 'C:\\cf\\cloudflared.exe', '--auth', 'oauth'], {}]);
+  assert.deepEqual(named('secret.set'), [{ name: 'CLOUDFLARE_TUNNEL_TOKEN', value: 'cf-token' }]); assert.equal(JSON.stringify(saving).includes('cf-token'), false, 'the token is in no command line');
+  const order = calls.map(([operation]) => operation).filter(operation => ['command', 'secret.set'].includes(operation));
+  assert.deepEqual(order, ['command', 'secret.set'], 'the connection is accepted before a credential is stored');
+  assert.deepEqual(config.connection, saved.connection); assert.equal(config.retentionDays, 30);
   // Restarting the runtime every window shares is a decision, asked in a modal dialog that names the route to configure.
   assert.equal(confirmations[0].modal, true); assert.match(confirmations[0].message, /Restart the shared DevMate runtime/);
   assert.match(confirmations[0].detail, /route the hostname to http:\/\/127\.0\.0\.1:8789/); assert.equal(named('runtime.doctor').length, 1, 'a restart is followed by a check');
   assert.equal(await commands.get('devMate.runtime.copyMcpUrl')(), 'https://devmate.example.com/mcp');
   await commands.get('devMate.runtime.loginCode')();
   assert.deepEqual(copied, ['https://devmate.example.com/mcp', 'dml_one-time']);
-  // A configuration the runtime rejects leaves no credential behind.
-  rejectSettings = true; calls.length = 0;
+  // Sign-in is required now: it comes first (Enter keeps it), also for another way in.
+  asked.length = 0; saving.length = 0; answers.picks = ['Existing HTTPS reverse proxy', 'Require sign-in']; answers.inputs = ['https://proxy.example.com/mcp'];
+  await commands.get('devMate.runtime.configureConnection')();
+  assert.deepEqual(asked.find(items => Array.isArray(items) && items.includes('Require sign-in')), ['Require sign-in', 'Only me, no sign-in']);
+  assert.deepEqual(saving[0], [['connect', 'https', '--url', 'https://proxy.example.com/mcp', '--auth', 'oauth'], {}]);
+  // An answer a question does not take is said, and nothing is saved or stored; nor where the command line refuses.
+  calls.length = 0; saving.length = 0;
   answers.picks = ['OpenAI Secure MCP Tunnel']; answers.inputs = ['tunnel_abc', 'relative\\tunnel-client.exe', 'runtime-key'];
   assert.equal(await commands.get('devMate.runtime.configureConnection')(), undefined);
-  assert.deepEqual(named('secret.set'), []); assert.match(messages.at(-1), /^error: invalid_executable/);
-  rejectSettings = false;
-  // The organization named for a tunnel on the command line stays with that tunnel, and goes with no other.
-  saved = { ...saved, connection: { kind: 'openai-tunnel', tunnelId: 'tunnel_abc', runtimeKeyEnv: 'CONTROL_PLANE_API_KEY', organizationId: 'org-abc' } };
+  assert.deepEqual([saving, named('secret.set')], [[], []]); assert.match(messages.at(-1), /^error: .*Enter the absolute path of the program/);
+  refuse = 'OpenAI\'s tunnel-client was not found at that path';
+  answers.picks = ['OpenAI Secure MCP Tunnel']; answers.inputs = ['tunnel_abc', 'C:\\tools\\tunnel-client.exe', 'runtime-key'];
+  assert.equal(await commands.get('devMate.runtime.configureConnection')(), undefined);
+  assert.deepEqual(named('secret.set'), []); assert.match(messages.at(-1), /^error: OpenAI's tunnel-client was not found/);
+  refuse = null; saving.length = 0;
+  // The tunnel with its id alone (the command line keeps what was set for that tunnel); a relay, set up on the server
+  // by the command line with the time that takes; local only.
   answers.picks = ['OpenAI Secure MCP Tunnel']; answers.inputs = ['tunnel_abc', '', ''];
-  assert.deepEqual((await commands.get('devMate.runtime.configureConnection')()).connection, { kind: 'openai-tunnel', tunnelId: 'tunnel_abc', runtimeKeyEnv: 'CONTROL_PLANE_API_KEY', organizationId: 'org-abc' });
-  answers.picks = ['OpenAI Secure MCP Tunnel']; answers.inputs = ['tunnel_other', '', ''];
-  assert.deepEqual((await commands.get('devMate.runtime.configureConnection')()).connection, { kind: 'openai-tunnel', tunnelId: 'tunnel_other', runtimeKeyEnv: 'CONTROL_PLANE_API_KEY' });
+  await commands.get('devMate.runtime.configureConnection')();
+  answers.picks = ['Your own relay']; answers.inputs = ['root@203.0.113.7', 'relay.example.com', '', '', ''];
+  await commands.get('devMate.runtime.configureConnection')();
   answers.picks = ['Local only'];
-  const local = await commands.get('devMate.runtime.configureConnection')();
-  assert.deepEqual(local.connection, { kind: 'local' }); assert.deepEqual(local.auth, { mode: 'none' });
+  await commands.get('devMate.runtime.configureConnection')();
+  assert.deepEqual(saving, [[['connect', 'openai-tunnel', '--tunnel-id', 'tunnel_abc'], {}], [['relay', 'setup', 'root@203.0.113.7', '--domain', 'relay.example.com'], { timeoutMs: 600000 }], [['connect', 'local'], {}]]);
+  assert.deepEqual(named('secret.set'), [], 'a key left empty keeps the one stored');
   // The permission profile: full access is confirmed in a modal dialog that says what it hands over; going back is not asked twice.
   answers.picks = ['Full access']; confirmations.length = 0;
   assert.equal(await commands.get('devMate.runtime.accessProfile')(), 'full');

@@ -344,7 +344,9 @@ test('devmate chrome install tells Chrome and Edge which program the DevMate ext
   assert.equal((await apart.status({ ask: false })).unseen, undefined, 'a quick look does not go asking');
   // The file names the program and the one extension that may start it; the program is this Node with this DevMate.
   assert.deepEqual(JSON.parse(fs.readFileSync(windows.files.manifest, 'utf8')), { name: NATIVE_HOST, description: 'DevMate: the runtime on this computer, for the DevMate browser extension.', path: windows.files.shim, type: 'stdio', allowed_origins: [EXTENSION_ORIGIN] });
-  assert.equal(fs.readFileSync(windows.files.shim, 'utf8'), '@echo off\r\nchcp 65001 >nul 2>&1\r\n"' + process.execPath + '" "' + program + '" chrome-host --instance "' + path.resolve(root).replace(/%/g, '%%') + '" %*\r\n');
+  // (It starts the launcher beside it, which runs the copy of DevMate the instance's list names: ./launch-list.mjs.)
+  assert.equal(fs.readFileSync(windows.files.shim, 'utf8'), '@echo off\r\nchcp 65001 >nul 2>&1\r\n"' + process.execPath + '" "' + windows.files.launcher.replace(/%/g, '%%') + '" %*\r\n');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'launch.json'), 'utf8')).entries.map(entry => entry.cli), [program]);
   // The copy of DevMate it names is gone: said, with nothing else changed.
   fs.rmSync(program); assert.equal((await windows.status()).stale, true); fs.writeFileSync(program, '');
   assert.deepEqual([(await windows.uninstall()).registered, [...keys.values()], fs.existsSync(path.dirname(windows.files.manifest))], [false, ['C:\\elsewhere\\' + NATIVE_HOST + '.json'], false], 'a key that names another instance\'s file is left where it is');
@@ -357,7 +359,7 @@ test('devmate chrome install tells Chrome and Edge which program the DevMate ext
   const there = await linux.install();
   assert.deepEqual(there.browsers, ['Chrome', 'Edge']);
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.config', 'google-chrome', 'NativeMessagingHosts', NATIVE_HOST + '.json'), 'utf8')).path, linux.files.shim);
-  assert.equal(fs.readFileSync(linux.files.shim, 'utf8'), '#!/bin/sh\nexec \'/opt/node 24/bin/node\' \'' + program + '\' \'chrome-host\' \'--instance\' \'' + path.resolve(root) + '\' "$@"\n');
+  assert.equal(fs.readFileSync(linux.files.shim, 'utf8'), '#!/bin/sh\nexec \'/opt/node 24/bin/node\' \'' + linux.files.launcher + '\' "$@"\n');
   assert.equal(fs.existsSync(path.join(home, '.config', 'chromium')), false, 'a browser that is not installed gets no folder');
   // Another instance registered itself with Edge after this one: its file is in the same place under the same name,
   // names its own program, and is not this instance's to take away.
@@ -388,7 +390,7 @@ test('what the browser starts on Windows starts where the home directory is not 
   fs.mkdirSync(root, { recursive: true }); fs.mkdirSync(tools, { recursive: true });
   // (A stand-in for the command line: it writes down what it was started with.)
   const program = path.join(tools, 'cli.mjs'), seen = path.join(temp, 'seen.json');
-  fs.writeFileSync(program, 'import fs from "node:fs"; fs.writeFileSync(' + JSON.stringify(seen) + ', JSON.stringify(process.argv.slice(2)));\n');
+  fs.writeFileSync(program, 'import fs from "node:fs"; export async function main(argv) { fs.writeFileSync(' + JSON.stringify(seen) + ', JSON.stringify(argv)); return 0; }\n');
   const registry = { read: async names => names.map(() => null), write: async names => names.map(() => 0), remove: async names => names.map(() => 0) };
   const registration = createChromeRegistration({ instanceRoot: root, cli: program, node: process.execPath, registry, home });
   await registration.install();
@@ -398,7 +400,7 @@ test('what the browser starts on Windows starts where the home directory is not 
   assert.equal(ended.code, 0, ended.said);
   // Nothing but the host itself writes to the browser: what it reads there is the protocol.
   assert.equal(ended.said, '');
-  assert.deepEqual(JSON.parse(fs.readFileSync(seen, 'utf8')), ['chrome-host', '--instance', root, EXTENSION_ORIGIN, '--parent-window=0']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(seen, 'utf8')), ['chrome-host', EXTENSION_ORIGIN, '--parent-window=0', '--instance', root]);
 });
 
 test('a registered browser is given the extension in a folder that stays, and a start of the runtime makes that folder and the host the DevMate that runs', { timeout: 60000 }, async t => {
@@ -425,12 +427,15 @@ test('a registered browser is given the extension in a folder that stays, and a 
   assert.deepEqual(['manifest.json', 'background.js', 'old.js', 'icons/16.png'].map(held), ['{"version":"1"}', 'one', 'not in the next version', 'a picture']);
   assert.deepEqual(registration(first).refresh(), { refreshed: true, host: false, extension: false }, 'the same copy starting again changes nothing');
   // DevMate is updated into another folder and its runtime starts, run by an editor's own program: the browser's
-  // folder holds the new extension and nothing of the old, and the host is the new copy, started with the Node it
-  // was registered with (the editor's program is no Node to start).
-  assert.deepEqual(registration(second, editor).refresh(), { refreshed: true, host: true, extension: true });
-  assert.deepEqual(['manifest.json', 'background.js', 'old.js', 'icons/16.png'].map(held), ['{"version":"2"}', 'two', null, 'a picture']);
+  // folder holds the new extension and nothing of the old, and the host is the new copy (first in the list the
+  // launcher reads), started with the Node it was registered with (the editor's program is no Node to start). What
+  // the browser starts is not written again for it.
+  const runs = () => JSON.parse(fs.readFileSync(path.join(root, 'launch.json'), 'utf8')).entries.map(entry => entry.cli);
   const shim = fs.readFileSync(registration(second).files.shim, 'utf8');
-  assert.ok(shim.includes(node) && shim.includes(second) && !shim.includes(first) && !shim.includes(editor), shim);
+  assert.deepEqual(registration(second, editor).refresh(), { refreshed: true, host: false, extension: true });
+  assert.deepEqual(['manifest.json', 'background.js', 'old.js', 'icons/16.png'].map(held), ['{"version":"2"}', 'two', null, 'a picture']);
+  assert.equal(fs.readFileSync(registration(second).files.shim, 'utf8'), shim); assert.ok(shim.includes(node) && !shim.includes(editor), shim);
+  assert.deepEqual(runs(), [second, first], 'the copy that runs first, the one before it next'); assert.equal(fs.readFileSync(registration(second).files.launcher, 'utf8').includes('launch.json'), true);
   // A runtime that has no command line beside it (built into another program) leaves what the browser starts as it is.
   assert.deepEqual(registration(path.join(temp, 'built-in', 'cli.mjs')).refresh(), { refreshed: true, host: false, extension: false }); assert.equal(fs.readFileSync(registration(second).files.shim, 'utf8'), shim);
   fs.rmSync(path.join(temp, 'devmate-1'), { recursive: true, force: true });
@@ -449,7 +454,8 @@ test('a registered browser is given the extension in a folder that stays, and a 
   runtime = await startRuntime({ instanceRoot: root, port: 0, connectionFactory: () => ({ async start() {}, async stop() {}, status() { return { kind: 'local', status: 'ready' }; } }) });
   assert.equal(JSON.parse(held('manifest.json')).name, 'DevMate'); assert.equal(held('background.js'), fs.readFileSync(new URL('../chrome-extension/background.js', import.meta.url), 'utf8'));
   const started = fs.readFileSync(path.join(root, 'chrome', process.platform === 'win32' ? 'devmate-chrome-host.cmd' : 'devmate-chrome-host'), 'utf8');
-  assert.ok(started.includes(fileURLToPath(new URL('../runtime/cli.mjs', import.meta.url))) && started.includes(node), started);
+  assert.ok(started.includes(registration(third).files.launcher) && started.includes(node), started);
+  assert.equal(runs()[0], fileURLToPath(new URL('../runtime/cli.mjs', import.meta.url)), 'the runtime that started runs first');
   await runtime.stop(); runtime = null;
   // Taking the registration away takes the folder with it.
   await registration(third).uninstall(); assert.equal(fs.existsSync(folder), false);

@@ -12,6 +12,7 @@ import { probeInstanceLock } from './instance-lock.mjs';
 import { ownedProcess } from './platform/owned-process.mjs';
 import userPath from './platform/user-path.cjs';
 import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
+import { VERSION, newerVersion } from './version.mjs';
 
 const { childExited, terminateProcessTree } = processTree;
 const { completePath } = userPath;
@@ -209,14 +210,62 @@ function rememberPort(files, ran) {
   try { fs.writeFileSync(file, ran + '\n', { mode: 0o600 }); } catch { /* the next start writes it */ }
 }
 
+/**
+ * Which copy of DevMate a restart from this entry starts. Entries of several versions share one instance (the command
+ * line, an editor's extension, Obsidian's plugin), and one that is older than the runtime would stop it and start its
+ * own older copy in its place: where the newer one stored its state in a format the older does not read, that start
+ * fails, and no runtime runs at all. So a runtime newer than this entry is started again from its own files, as its
+ * record says (entry, node); where those are gone, nothing is stopped, and the entry says how to update itself.
+ * Answers what to pass to startRuntime: nothing for this entry's own copy.
+ */
+export function restartPlan(current, { version = VERSION, nodePath } = {}) {
+  // (A runtime that holds the instance and is stopping, or whose stop failed, is the one a stop would end as well.)
+  const running = current?.running || current?.processAlive ? current.record : null;
+  if (!running || !newerVersion(running.version, version)) return {};
+  const there = file => typeof file === 'string' && path.isAbsolute(file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+  if (!there(running.entry)) throw Object.assign(new Error('DevMate ' + running.version + ' runs here, newer than this DevMate (' + version + '), and the folder it was started from is not there any more: started from here, the older ' + version +
+    ' would take its place. Nothing was stopped. Update this DevMate first (the command line: devmate update; an editor: update its DevMate extension), or restart DevMate from the entry that has ' + running.version + '.'), { code: 'RUNTIME_NEWER' });
+  return { entryPath: running.entry, ...(there(running.node) ? { nodePath: running.node } : nodePath ? { nodePath } : {}), newer: running.version };
+}
+
+/**
+ * What runs in the instance, once a runtime that is starting there has said which it is (its record): a restart is
+ * planned for that one, and its stop ends that one only (stopRuntime, generation). Planned while it starts, a restart
+ * would know no record and no generation, and the stop that follows could end a newer runtime and start this entry's
+ * older copy in its place. One that does not say it within the time is not stopped: the restart is refused.
+ */
+export async function settledStatus(read, { timeoutMs } = {}) {
+  const deadline = Date.now() + timeout(timeoutMs);
+  let current = await read();
+  while (current?.state === 'starting' && Date.now() < deadline) { await pause(100); current = await read(); }
+  if (current?.state === 'starting') throw Object.assign(new Error('A DevMate runtime is starting in this instance and has not said yet which one it is; nothing was stopped. Restart it again in a moment.'), { code: 'RUNTIME_STARTING' });
+  return current;
+}
+
+/** Stop the runtime and start it again at once: from this entry, or from the files of a newer one that runs (restartPlan). */
+export async function restartRuntime({ instanceRoot, port, version = VERSION, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime,
+  status = () => runtimeStatus({ instanceRoot, clientFactory, probe }), ...rest } = {}) {
+  const current = await settledStatus(status, { timeoutMs: rest.timeoutMs });
+  const plan = restartPlan(current, { version, nodePath: rest.nodePath });
+  // The runtime the plan was made for is the one stopped, and no other that took its place meanwhile.
+  await stop({ instanceRoot, timeoutMs: rest.timeoutMs, clientFactory, probe, again: true, ...(current.record?.generation ? { generation: current.record.generation } : {}) });
+  // A port the owner chose for the runtime stays its port: one that is not named again is the one that ran.
+  const started = await start({ ...rest, instanceRoot, clientFactory, probe, ...(port !== undefined ? { port } : current.running && Number.isInteger(current.record?.port) ? { port: current.record.port } : {}),
+    ...(plan.entryPath ? { entryPath: plan.entryPath } : {}), ...(plan.nodePath ? { nodePath: plan.nodePath } : {}) });
+  return plan.newer ? { ...started, startedFrom: plan.entryPath, note: 'DevMate ' + plan.newer + ' was started again from its own files: this entry (' + version + ') is older. Update it: ' + (rest.updateHint || 'devmate update') + '.' } : started;
+}
+
 // again: the runtime is stopped in order to be started again at once (a restart, an update). It is told so, and what
 // lives on between two runtimes stays (a quick tunnel and its address, ./cloudflare-connection.mjs).
+// generation: the runtime that is to be stopped, as one look at it found it (a restart planned what starts after it by
+// that look); another that runs in its place now is not stopped.
 export async function stopRuntime({
-  instanceRoot, timeoutMs, clientFactory = createRuntimeClient, probe = probeInstanceLock, again = false
+  instanceRoot, timeoutMs, clientFactory = createRuntimeClient, probe = probeInstanceLock, again = false, generation
 } = {}) {
   const files = instanceFiles(instanceRoot);
   const duration = timeout(timeoutMs);
   const current = await runtimeStatus({ instanceRoot: files.directory, clientFactory, probe });
+  if (generation && current.processAlive && current.record?.generation !== generation) throw Object.assign(new Error('Another DevMate runtime took this instance over while this one was being restarted; nothing was stopped. Look again: devmate status'), { code: 'RUNTIME_CHANGED' });
   if (!current.processAlive) {
     // An explicit stop also settles a crash: nothing is left that asks a host to start the runtime again. Where the
     // runtime ran is kept all the same, for the next start.

@@ -601,8 +601,12 @@ export class DevMateService {
     if (this.config.auth.mode === 'oauth') {
       try { accessToken = this.auth.issueVerificationToken({ ttlSeconds: 60 }).accessToken; } catch {}
     }
-    const result = await this.verifier({ url, authMode: this.config.auth.mode, expectedGeneration: this.identity?.generation, ...(accessToken ? { accessToken } : {}),
+    const check = () => this.verifier({ url, authMode: this.config.auth.mode, expectedGeneration: this.identity?.generation, ...(accessToken ? { accessToken } : {}),
       ...(kind === 'cloudflare-quick' ? { newAddress: true } : {}) });
+    let result = await check();
+    // A relay that does not list this computer's address any more (it changed while the forward ran) is told the
+    // current one at once, and the route checked again.
+    if (result.pending === 'not-listed' && typeof this.connection?.tellAddress === 'function' && await this.connection.tellAddress().catch(() => false)) result = await check();
     const changed = this.verification?.verified !== result.verified || this.verification?.reachable !== result.reachable;
     this.verification = { kind, url, checkedAt, ...result };
     // The route is checked again and again; only a change is news.

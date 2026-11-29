@@ -338,7 +338,8 @@ test('a restart keeps the port the runtime ran on unless another one is named', 
   assert.deepEqual(kept.order,['look','stop','start'],'the port is read before the runtime that has it is stopped');
   assert.deepEqual(kept.launched,{instanceRoot:instance,port:9000});
   const named=await restarted(['--port','9100'],running);
-  assert.deepEqual(named.order,['stop','start']);assert.equal(named.launched.port,9100);
+  // (Looked at all the same: which copy is started again depends on what runs.)
+  assert.deepEqual(named.order,['look','stop','start']);assert.equal(named.launched.port,9100);
   // Nothing ran, or what ran does not answer as this instance: the usual port, which the launcher fills in.
   for(const current of [{state:'stopped',running:false},{state:'unavailable',running:false,processAlive:true,record:{port:9000}}])
     assert.deepEqual((await restarted([],current)).launched,{instanceRoot:instance});

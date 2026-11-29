@@ -73,23 +73,24 @@ test('candidate is self contained and its Obsidian main materializes a verified 
   const later=new Date(Date.now()+60000);fs.utimesSync(program,later,later);
   assert.equal(await within(rewritten.ended,20000,'the host did not end after its program was written anew: '+rewritten.said()),0);
   assert.match(rewritten.said(),/this program was replaced by an update/);
-  // 2. What the browser starts is another file now (an editor installs every version into a folder of its own, and
-  // a start of the runtime writes down which program the browser starts from then on).
+  // 2. What the browser starts runs another file now (an editor installs every version into a folder of its own, and
+  // a start of the runtime puts its copy first in the list the launcher reads: ../runtime/platform/launch-list.mjs).
   const moved=path.join(temporary,'instance-moved'),newer=path.join(temporary,'newer-cli.mjs');
-  fs.mkdirSync(path.join(moved,'chrome'),{recursive:true});fs.writeFileSync(newer,'');
-  fs.writeFileSync(path.join(moved,'chrome','registration.json'),JSON.stringify({node:process.execPath,cli:program}));
+  const runs=(where,...clis)=>{fs.mkdirSync(where,{recursive:true});fs.writeFileSync(path.join(where,'launch.json'),JSON.stringify({instance:where,entries:clis.map(cli=>({cli,version:VERSION}))}));};
+  fs.writeFileSync(newer,'');
+  runs(moved,program);
   const elsewhere=host(moved);
   t.after(()=>{try{elsewhere.child.kill();}catch{}});
   await until(()=>elsewhere.heard.some(message=>message.type==='ready'),'the second host to be ready');
   await new Promise(resolve=>setTimeout(resolve,2500));
   assert.equal(elsewhere.child.exitCode,null,'registered as the program it is, it stays');
-  fs.writeFileSync(path.join(moved,'chrome','registration.json'),JSON.stringify({node:process.execPath,cli:newer}));
+  runs(moved,newer,program);
   assert.equal(await within(elsewhere.ended,20000,'the host did not end after another program was registered: '+elsewhere.said()),0);
   // A program that is registered and is not there replaces nothing: the browser could start no other. Nor does one
   // that was registered already when this host started (a registration written by hand, or left half done): only a
   // change after the start is an update, and every host would end at its first looks otherwise.
   const kept=path.join(temporary,'instance-kept'),before=path.join(temporary,'instance-before');
-  for(const [where,cli] of [[kept,path.join(temporary,'no-such-cli.mjs')],[before,newer]]){fs.mkdirSync(path.join(where,'chrome'),{recursive:true});fs.writeFileSync(path.join(where,'chrome','registration.json'),JSON.stringify({node:process.execPath,cli}));}
+  runs(kept,path.join(temporary,'no-such-cli.mjs'));runs(before,newer);
   const staying=host(kept),registered=host(before);
   t.after(()=>{for(const one of [staying,registered])try{one.child.kill();}catch{}});
   await until(()=>staying.heard.some(message=>message.type==='ready')&&registered.heard.some(message=>message.type==='ready'),'the last two hosts to be ready');

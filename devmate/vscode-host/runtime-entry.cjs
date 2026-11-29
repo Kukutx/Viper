@@ -4,6 +4,10 @@ const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHostClient } = require('../runtime/host-client.cjs');
+// The ways in and what each asks are the command line's own (devmate setup asks the same), and what is answered is
+// saved by its command: devmate connect, devmate relay setup.
+const { CONNECTION_CHOICES, connectionCommand, connectionQuestions, signInPossible } = require('../runtime/connection-choices.mjs');
+const { findCloudflared, findOnPath, startable } = require('../runtime/platform/tools.mjs');
 
 const POLL_MS = 15_000;
 const MAX_DIAGNOSTICS = 1000;
@@ -593,9 +597,10 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       : settings.enabled ? 'Your client can now read the windows of this computer.' : 'Your client no longer reads the windows of this computer.');
   }
   async function restart() {
-    // (again: stopped to be started at once; a quick tunnel and its address stay.)
-    await client.stop({ again: true });
-    await client.start();
+    // (Stopped to be started at once: a quick tunnel and its address stay. A runtime newer than this extension is started
+    // again from its own files, not replaced with this older one.)
+    const restarted = await client.restart();
+    if (restarted?.note) void Promise.resolve(notify.showInformationMessage(restarted.note)).catch(() => {});
     return refresh();
   }
   // Guided setup for the one decision that otherwise needs hand-edited JSON:
@@ -607,93 +612,42 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     return saved;
   }
   async function connectionWizard() {
-    const ask = (prompt, options = {}) => notify.showInputBox({ title: 'DevMate: Configure Connection', prompt, ignoreFocusOut: true, ...options });
-    const hostName = value => /^(https?:\/\/)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d+)?(\/.*)?$/i.test(value.trim()) ? null : 'Enter a host name such as devmate.example.com';
-    const httpsAddress = value => { try { return new URL(value.trim()).protocol === 'https:' ? null : 'The address starts with https://'; } catch { return 'Enter the full address, for example https://devmate.example.com/mcp'; } };
-    const choice = await vscode.window.showQuickPick([
-      { label: 'Cloudflare quick tunnel', description: 'No account, no domain, nothing to set up. Any MCP client. The address stays across restarts of DevMate, not across a restart of the computer', kind: 'cloudflare-quick' },
-      { label: 'Cloudflare Tunnel', description: 'Your own domain. Works with ChatGPT, Claude and any MCP client', kind: 'cloudflare' },
-      { label: 'OpenAI Secure MCP Tunnel', description: 'ChatGPT and Codex. Outbound only: no domain, no public address, nothing to install, and an id that stays', kind: 'openai-tunnel' },
-      { label: 'Existing HTTPS reverse proxy', description: 'A proxy you already run', kind: 'external-https' },
-      { label: 'SSH reverse tunnel', description: 'A server of yours forwards its HTTPS address to this computer', kind: 'ssh' },
-      { label: 'Local only', description: 'Remove the public connection', kind: 'local' }
-    ], { placeHolder: 'How should cloud clients such as ChatGPT reach DevMate?', ignoreFocusOut: true });
+    const choice = await vscode.window.showQuickPick(CONNECTION_CHOICES.map(item => ({ label: item.label, description: item.description, kind: item.kind })),
+      { placeHolder: 'How should cloud clients such as ChatGPT reach DevMate?', ignoreFocusOut: true });
     if (!choice) return;
-    const saved = (await client.call('settings.read', {})).saved, current = saved.connection || {};
-    const config = { ...saved };
-    const was = (kind, field) => current.kind === kind ? current[field] || '' : '';
-    let secret = null, publicUrl = null;
-    const cloudflaredDefault = () => (process.platform === 'win32' ? ['C:\\Program Files (x86)\\cloudflared\\cloudflared.exe', 'C:\\Program Files\\cloudflared\\cloudflared.exe']
-      : ['/opt/homebrew/bin/cloudflared', '/usr/local/bin/cloudflared', '/usr/bin/cloudflared']).find(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
-    if (choice.kind === 'local') config.connection = { kind: 'local' };
-    else if (choice.kind === 'cloudflare-quick') {
-      const executable = await ask('Absolute path of cloudflared. If it is not installed yet: winget install Cloudflare.cloudflared (Windows), brew install cloudflared (macOS)', { value: was('cloudflare-quick', 'executable') || was('cloudflare', 'executable') || cloudflaredDefault() || '' });
-      if (!executable) return;
-      config.connection = { kind: 'cloudflare-quick', executable: executable.trim() };
+    const current = (await client.call('settings.read', {})).saved?.connection || {};
+    // What is filled in already: the saved connection, and the programs found on this computer.
+    const found = { cloudflared: findCloudflared() || '', ssh: findOnPath('ssh') || (process.platform === 'win32' ? 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' : '/usr/bin/ssh') };
+    const answers = {};
+    for (const question of connectionQuestions(choice.kind, { at: current, found, exists: startable })) {
+      const answer = await notify.showInputBox({ title: 'DevMate: Configure Connection', prompt: question.prompt, ignoreFocusOut: true, value: question.shown || '',
+        ...(question.placeholder ? { placeHolder: question.placeholder } : {}), ...(question.secret ? { password: true } : {}),
+        ...(question.check && !question.secret ? { validateInput: value => question.optional && !value.trim() ? null : question.check(value) } : {}) });
+      if (answer === undefined || (!answer.trim() && !question.optional)) return;
+      answers[question.name] = answer;
     }
-    else if (choice.kind === 'openai-tunnel') {
-      const tunnelId = await ask('Tunnel ID from platform.openai.com → Settings → Tunnels', { value: was('openai-tunnel', 'tunnelId'), placeHolder: 'tunnel_…' });
-      if (!tunnelId) return;
-      // DevMate speaks the tunnel itself. OpenAI's own tunnel-client program is used only where its path is given.
-      const executable = await ask('Leave empty: DevMate connects to the tunnel itself. Only to use OpenAI\'s tunnel-client program instead, enter its absolute path', { value: was('openai-tunnel', 'executable') });
-      if (executable === undefined) return;
-      const key = await ask('Runtime API key of the tunnel. Stored privately; leave empty to keep the stored one', { password: true });
-      if (key === undefined) return;
-      // The organization named for this tunnel on the command line stays with it.
-      config.connection = { kind: 'openai-tunnel', tunnelId: tunnelId.trim(), ...(executable.trim() ? { executable: executable.trim() } : {}), runtimeKeyEnv: 'CONTROL_PLANE_API_KEY',
-        ...(was('openai-tunnel', 'organizationId') && current.tunnelId === tunnelId.trim() ? { organizationId: current.organizationId } : {}) };
-      if (key.trim()) secret = ['CONTROL_PLANE_API_KEY', key];
-    } else if (choice.kind === 'cloudflare') {
-      const host = await ask('Public hostname of your Cloudflare tunnel', { value: current.kind === 'cloudflare' ? new URL(current.publicUrl).host : '', placeHolder: 'devmate.example.com', validateInput: hostName });
-      if (!host) return;
-      const executable = await ask('Absolute path of cloudflared', { value: was('cloudflare', 'executable') ||
-        (process.platform === 'win32' ? 'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe'
-          : ['/opt/homebrew/bin/cloudflared', '/usr/local/bin/cloudflared', '/usr/bin/cloudflared'].find(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile()) || '/usr/local/bin/cloudflared') });
-      if (!executable) return;
-      const token = await ask('Tunnel token from the Cloudflare dashboard. Stored privately; leave empty to keep the stored one', { password: true });
-      if (token === undefined) return;
-      publicUrl = 'https://' + host.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') + '/mcp';
-      config.connection = { kind: 'cloudflare', publicUrl, executable: executable.trim(), tokenEnv: 'CLOUDFLARE_TUNNEL_TOKEN' };
-      if (token.trim()) secret = ['CLOUDFLARE_TUNNEL_TOKEN', token];
-    } else if (choice.kind === 'ssh') {
-      const entered = await ask('Public HTTPS URL that your server forwards to this computer', { value: was('ssh', 'publicUrl'), placeHolder: 'https://devmate.example.com/mcp', validateInput: httpsAddress });
-      if (!entered) return;
-      const host = await ask('SSH host name of that server', { value: was('ssh', 'host') });
-      if (!host) return;
-      const user = await ask('SSH user name', { value: was('ssh', 'user') });
-      if (!user) return;
-      const executable = await ask('Absolute path of the ssh executable', { value: was('ssh', 'executable') ||
-        (process.platform === 'win32' ? 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' : '/usr/bin/ssh') });
-      if (!executable) return;
-      publicUrl = entered.trim();
-      config.connection = { ...(current.kind === 'ssh' ? current : {}), kind: 'ssh', publicUrl, host: host.trim(), user: user.trim(), executable: executable.trim() };
-    } else {
-      const entered = await ask('Public HTTPS URL of the MCP endpoint', { value: was('external-https', 'url'), placeHolder: 'https://devmate.example.com/mcp', validateInput: httpsAddress });
-      if (!entered) return;
-      publicUrl = entered.trim();
-      config.connection = { kind: 'external-https', url: publicUrl };
-    }
-    if (!publicUrl) config.auth = { mode: 'none' };
-    else {
-      // Sign-in belongs to the public address. The current choice comes first, so Enter keeps it.
-      const origin = new URL(publicUrl).origin, signedIn = saved.auth?.mode === 'oauth';
-      const options = [
-        { label: 'Only me, no sign-in', description: 'Whoever has the address acts as you: keep it private', oauth: false },
-        { label: 'Require sign-in', description: 'Each client authorizes once with a one-time code from DevMate (OAuth)', oauth: true }
-      ];
-      const protection = await vscode.window.showQuickPick(signedIn ? options.reverse() : options,
-        { placeHolder: 'Who may use ' + origin + '?' + (signedIn ? ' Sign-in is currently required.' : ''), ignoreFocusOut: true });
+    // Sign-in belongs to the public address. The current choice comes first, so Enter keeps it (also for another way in).
+    let auth;
+    if (signInPossible(choice.kind)) {
+      const signedIn = (await client.call('settings.read', {})).saved?.auth?.mode === 'oauth';
+      const options = [{ label: 'Only me, no sign-in', description: 'Whoever has the address acts as you: keep it private', auth: 'none' },
+        { label: 'Require sign-in', description: 'Each client authorizes once with a one-time code from DevMate (OAuth)', auth: 'oauth' }];
+      const protection = await vscode.window.showQuickPick(signedIn ? options.reverse() : options, { placeHolder: 'Who may use this address?' + (signedIn ? ' Sign-in is currently required.' : ''), ignoreFocusOut: true });
       if (!protection) return;
-      config.auth = protection.oauth ? { mode: 'oauth', issuer: origin, ...(signedIn && saved.auth.clients ? { clients: saved.auth.clients } : {}) } : { mode: 'none' };
+      auth = protection.auth;
     }
-    // Settings are validated and saved first: a rejected configuration must not leave a stored credential behind.
-    await client.call('settings.replace', { config });
+    // Saved by the command line's own command, which says what is wrong with an answer; a credential is stored only once
+    // that was accepted: a rejected connection leaves none behind. (A relay is set up on the server first: that takes
+    // minutes, not seconds.)
+    const { args, secret } = connectionCommand(choice.kind, answers, { auth });
+    await client.command(args, choice.kind === 'relay' ? { timeoutMs: 600000 } : {});
     if (secret) await client.call('secret.set', { name: secret[0], value: secret[1] });
+    const config = (await client.call('settings.read', {})).saved;
     const ingress = state.record?.ingressPort || config.ingressPort || (state.record?.port || Number(settings().get('runtimePort') ?? 8788)) + 1;
     const answer = await notify.showWarningMessage('Connection saved. Restart the shared DevMate runtime to apply it?',
       { modal: true, detail: 'Other windows and connected clients reconnect after the restart.' +
         (choice.kind === 'cloudflare' ? ' In the Cloudflare dashboard, route the hostname to http://127.0.0.1:' + ingress + '.'
-          : choice.kind === 'external-https' ? ' Point your proxy at http://127.0.0.1:' + ingress + '.' : '') }, 'Restart now');
+          : choice.kind === 'https' ? ' Point your proxy at http://127.0.0.1:' + ingress + '.' : '') }, 'Restart now');
     if (answer === 'Restart now') { await restart(); await doctor(); }
     // Saved is not active until the restart: the status says so for as long as this runtime keeps running.
     else { pendingConnection = state.record?.generation || ''; render(); }

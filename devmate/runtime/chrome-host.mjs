@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { instanceDirectory } from './client.mjs';
 import { EXTENSION_ORIGIN } from './chrome.mjs';
+import { currentEntry } from './platform/launch-list.mjs';
 import { VERSION } from './version.mjs';
 
 // DevMate's native messaging host: the program a browser starts for the DevMate extension, and for that extension
@@ -230,17 +231,18 @@ export async function chromeHostMain(argv, { stdin = process.stdin, stdout = pro
   const at = argv.indexOf('--instance'), instanceRoot = at >= 0 ? argv[at + 1] : undefined;
   const { createHostClient } = createRequire(import.meta.url)('./host-client.cjs');
   // Whether the program a browser would start now is another than this one. Two ways an update goes: the file this
-  // one was started from is written anew (a global install, a checkout), or what the browser starts is made another
-  // file (an editor's extension is installed into a folder of its own for every version, and a start of the runtime
-  // writes down which program the browser starts from then on). Either has to be so at two looks in a row: an update
-  // writes for a while. A file that is merely gone, with nothing in its place, says nothing: the browser could start
-  // no other.
+  // one was started from is written anew (a global install, a checkout), or the launcher the browser starts would run
+  // another copy (an editor's extension is installed into a folder of its own for every version, and a start of the
+  // runtime puts its own copy first in the list the launcher reads, ./platform/launch-list.mjs). Either has to be so at
+  // two looks in a row: an update writes for a while. A file that is merely gone, with nothing in its place, says
+  // nothing: the browser could start no other.
   const same = (one, other) => { const [a, b] = [one, other].map(file => path.resolve(file)); return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
-  const registered = path.join(instanceDirectory(instanceRoot), 'chrome', 'registration.json');
+  const instance = instanceDirectory(instanceRoot);
   const mark = () => {
     let started = null, elsewhere = '';
     try { const stat = fs.statSync(program); started = stat.mtimeMs + ':' + stat.size; } catch { /* gone */ }
-    try { const now = JSON.parse(fs.readFileSync(registered, 'utf8')).cli; if (typeof now === 'string' && !same(now, program) && fs.statSync(now).isFile()) elsewhere = now; } catch { /* none registered, or not there */ }
+    const now = currentEntry(instance);
+    if (now && !same(now, program)) elsewhere = now;
     return { started, elsewhere };
   };
   const first = mark();

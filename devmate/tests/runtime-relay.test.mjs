@@ -549,3 +549,70 @@ test('the real OpenSSH for Windows starts with what DevMate gives it', { skip: (
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stderr, /OpenSSH_for_Windows/);
 });
+test('the relay\'s SSH server ends a session of the relay\'s login soon after its computer is gone; run again it changes nothing, removal takes it away, and a server that cannot take it says so',
+  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-sshd-'));
+    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+    const server = standInServer(work, ORACLE), sshd = path.join(server.root, 'etc', 'ssh');
+    const script = relayScript(relaySettings({ target: 'deploy@203.0.113.7', domain: 'devmate.example.com', key }));
+    // Ubuntu's sshd_config, as it reads its folder of drop-ins first.
+    fs.mkdirSync(path.join(sshd, 'sshd_config.d'), { recursive: true });
+    fs.writeFileSync(path.join(sshd, 'sshd_config'), 'Include /etc/ssh/sshd_config.d/*.conf\n#ClientAliveInterval 0\n');
+    server.run(script);
+    const own = path.join(sshd, 'sshd_config.d', '60-devmate-relay.conf');
+    assert.equal(fs.readFileSync(own, 'utf8'), '# Written by devmate relay setup (devmate-relay): the session that holds the relay\'s port ends soon after its computer is gone.\nMatch User deploy\n\tClientAliveInterval 15\n\tClientAliveCountMax 3\n');
+    assert.equal(fs.readFileSync(path.join(sshd, 'sshd_config'), 'utf8'), 'Include /etc/ssh/sshd_config.d/*.conf\n#ClientAliveInterval 0\n', 'the owner\'s sshd_config as it was');
+    const written = fs.statSync(own).mtimeMs;
+    server.run(script); assert.equal(fs.statSync(own).mtimeMs, written, 'run again it writes nothing');
+    // (Tried out under DEVMATE_RELAY_ROOT no SSH server is asked or reloaded.)
+    assert.doesNotMatch(server.called(), /^(sshd|systemctl reload ssh)/m);
+    server.run(relayRemovalScript()); assert.equal(fs.existsSync(own), false);
+    // An sshd_config that does not read the folder: nothing is written into it, and what to add is said.
+    fs.writeFileSync(path.join(sshd, 'sshd_config'), 'PasswordAuthentication no\n');
+    assert.match(server.run(script), /devmate-relay: warning: the SSH server here does not read \/etc\/ssh\/sshd_config\.d, so it was not told to end a session whose computer is gone\. Add to the end of \/etc\/ssh\/sshd_config: Match User deploy, ClientAliveInterval 15, ClientAliveCountMax 3/);
+    assert.equal(fs.existsSync(own), false); assert.equal(fs.readFileSync(path.join(sshd, 'sshd_config'), 'utf8'), 'PasswordAuthentication no\n');
+  });
+
+test('the forward to the relay writes down every end nobody asked for, why, when it is started again, and that it was; and tells the relay this computer\'s address again while it runs', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-log-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const config = { kind: 'ssh', publicUrl: 'https://devmate.example.com/mcp/' + key, executable: process.execPath, host: '203.0.113.7', user: 'deploy', relay: true };
+  const spawned = [], forwards = [];
+  const spawnImpl = (file, args) => {
+    const child = new EventEmitter(); child.pid = 7200 + spawned.length; child.exitCode = null; child.signalCode = null; child.stderr = new EventEmitter();
+    spawned.push(args.at(-1));
+    queueMicrotask(() => { child.emit('spawn'); if (args.at(-1) === '/usr/local/lib/devmate/allow-owner') { child.exitCode = 0; child.emit('exit', 0, null); } else forwards.push(child); });
+    return child;
+  };
+  const terminateImpl = async child => { child.exitCode = 0; child.emit('exit', 0, null); return { exitConfirmed: true }; };
+  const said = [];
+  const connection = createSshConnection({ config, localMcpUrl: 'http://127.0.0.1:8789/mcp/' + key, instanceRoot: temp, env: { PATH: 'x' }, spawnImpl, terminateImpl, tellWaitMs: 1000, retellMs: 60, note: line => said.push(line) });
+  await connection.start();
+  // The server ended the session: what OpenSSH said last is why.
+  forwards[0].stderr.emit('data', 'Warning: remote port forwarding failed for listen port 18443\n');
+  forwards[0].exitCode = 255; forwards[0].emit('exit', 255, null);
+  assert.deepEqual(said, ['the forward to the relay at 203.0.113.7 ended by itself (code 255): Warning: remote port forwarding failed for listen port 18443.', 'the forward to the relay at 203.0.113.7 is started again in 1 s (attempt 1).']);
+  for (const end = Date.now() + 5000; Date.now() < end && said.length < 3;) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(said[2], 'the forward to the relay at 203.0.113.7 was started again.');
+  // While it runs the relay is told the address again now and then, and at once where the check of the route asks.
+  const told = () => spawned.filter(command => command === '/usr/local/lib/devmate/allow-owner').length, before = told();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.ok(told() > before, 'told again while it ran');
+  assert.equal(await connection.tellAddress(), true);
+  await connection.stop();
+  const stopped = told(); await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(told(), stopped, 'nothing is told once it was stopped'); assert.equal(await connection.tellAddress(), false);
+  assert.ok(!said.join('\n').includes(key), 'the key is in no line');
+});
+
+test('a check of the route that finds this computer\'s address missing on the relay\'s list tells the relay at once and checks again', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-told-')), { DevMateService } = await import('../runtime/service.mjs'), { Store } = await import('../runtime/store.mjs');
+  const store = new Store(temp);
+  t.after(() => { store.close(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  const answers = [{ verified: false, reachable: true, pending: 'not-listed', reason: 'not on the list' }, { verified: true, reachable: true, tools: 37 }];
+  let told = 0;
+  const service = new DevMateService({ instanceRoot: temp, store, endpoint: '', config: { connection: { kind: 'ssh', publicUrl: 'https://devmate.example.com/mcp/' + key, executable: process.execPath, host: '203.0.113.7', user: 'deploy', relay: true } },
+    connection: { status: () => ({ kind: 'ssh' }), tellAddress: async () => { told++; return true; }, publicUrl: () => 'https://devmate.example.com/mcp/' + key }, verifier: async () => answers.shift() });
+  const result = await service.verifyConnection();
+  assert.deepEqual([told, result.verified], [1, true]);
+});

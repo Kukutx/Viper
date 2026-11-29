@@ -43,17 +43,45 @@ export const ownerAddressArguments = config => [...sshLogin(config), config.host
  */
 const SSH_PASSED = new Set(['path', 'pathext', 'systemroot', 'windir', 'programdata', 'temp', 'tmp', 'home', 'userprofile', 'ssh_auth_sock']);
 export const sshEnvironment = env => Object.fromEntries(Object.entries(env).filter(([name]) => SSH_PASSED.has(name.toLowerCase())));
+/**
+ * retellMs: how often a relay is told this computer's address again while the forward runs. The address can change
+ * without the forward ending (another network behind the same NAT, a provider that hands every connection its own
+ * address), and then the relay turns this computer away until it is told: the check of the route from here fails.
+ */
 export function createSshConnection({ config, localMcpUrl, instanceRoot, env = process.env,
-  spawnImpl = spawn, terminateImpl = processTree.terminateProcessTree, tellWaitMs = 5000,
+  spawnImpl = spawn, terminateImpl = processTree.terminateProcessTree, tellWaitMs = 5000, retellMs = 10 * 60_000,
   note = line => process.stderr.write(new Date().toISOString() + ' connection: ' + line + '\n'),
   owned = spawnImpl === spawn && instanceRoot ? ownedProcess(path.join(instanceRoot, 'connector.json')) : null } = {}) {
   const settings = normalizeSshConfig(config);
   const args = sshArguments(settings, localMcpUrl);
-  // telling: the login that tells a relay this computer's address, while it runs.
-  let child = null, telling = null, phase = 'stopped', diagnostic = '', lastError = null, queue = Promise.resolve();
+  // telling: the login that tells a relay this computer's address, while it runs. retell: the timer that does it again.
+  let child = null, telling = null, retell = null, phase = 'stopped', diagnostic = '', lastError = null, queue = Promise.resolve();
   const serial = action => { const work = queue.then(action); queue = work.catch(() => {}); return work; };
+  const where = settings.relay ? 'the relay at ' + settings.host : settings.user + '@' + settings.host;
+  // Every end of the forward that nobody asked for, and every new start of it, is written down with why and when: what
+  // happened to the way in at a given hour is read in the runtime's own log, not only on the server.
   const recovery = createConnectionRecovery({ restart: () => start(),
-    onError: error => { phase = 'failed'; lastError = {code:'ssh_restart_failed',message:error.message}; } });
+    onError: error => { phase = 'failed'; lastError = {code:'ssh_restart_failed',message:error.message}; note('the forward to ' + where + ' could not be started again: ' + error.message); },
+    onRetry: ({ delayMs, attempt }) => note('the forward to ' + where + ' is started again in ' + (delayMs >= 1000 ? Math.round(delayMs / 1000) + ' s' : delayMs + ' ms') + ' (attempt ' + attempt + ').'),
+    onRecovered: ({ attempt }) => note('the forward to ' + where + ' was started again' + (attempt > 1 ? ' (attempt ' + attempt + ')' : '') + '.') });
+  // Tells a relay this computer's address: a short login that runs the relay's allow-owner. Resolves when it ended (or
+  // after waitMs, while it goes on to its own limit), with whether it said yes.
+  const tell = ({ waitMs = Infinity, environment = sshEnvironment(env) } = {}) => new Promise(resolve => {
+    let told, late = false;
+    try { told = spawnImpl(settings.executable, ownerAddressArguments(settings), { cwd: instanceRoot, env: environment, shell: false, windowsHide: true, stdio: 'ignore' }); }
+    catch { return resolve(false); }
+    telling = told;
+    const limit = setTimeout(() => { try { told.kill?.(); } catch {} }, 20000);
+    const waited = Number.isFinite(waitMs) ? setTimeout(() => { late = true; note('the relay at ' + settings.host + ' has not answered for ' + Math.round(waitMs / 1000) + ' seconds; the start goes on without it. Where this computer\'s address has changed since the relay was last told, the check of the route from here fails until it is.'); told.unref?.(); resolve(false); }, waitMs) : null;
+    limit.unref?.();
+    const done = (code, signal) => {
+      clearTimeout(limit); if (waited) clearTimeout(waited);
+      if (telling === told) telling = null;
+      if (late) note('the relay at ' + settings.host + (code === 0 ? ' has been told this computer\'s address after all.' : ' was not told this computer\'s address (' + (code instanceof Error ? code.message : signal ? 'the login was ended' : 'the login ended with code ' + code) + ').'));
+      resolve(code === 0);
+    };
+    told.once('error', done); told.once('exit', done);
+  });
   const status = () => ({ kind: 'ssh', phase, publicUrl: settings.publicUrl,
     host: settings.host, remotePort: settings.remotePort, ...(child?.pid ? { pid: child.pid } : {}),
     ...(diagnostic ? { diagnostic } : {}), ...(lastError ? { error: lastError } : {}),
@@ -71,22 +99,7 @@ export function createSshConnection({ config, localMcpUrl, instanceRoot, env = p
       // and no longer: a server that does not answer held the start of the whole runtime up for as long as a start is
       // given at all, local use included. The login goes on by itself until its own limit, and stays this
       // connection's own: a stop ends it (see stop), and how it ended is written down where its being late was.
-      if (settings.relay) await new Promise(resolve => {
-        let told, late = false;
-        try { told = spawnImpl(settings.executable, ownerAddressArguments(settings), { cwd: instanceRoot, env: environment, shell: false, windowsHide: true, stdio: 'ignore' }); }
-        catch { return resolve(); }
-        telling = told;
-        const limit = setTimeout(() => { try { told.kill?.(); } catch {} }, 20000);
-        const waited = setTimeout(() => { late = true; note('the relay at ' + settings.host + ' has not answered for ' + Math.round(tellWaitMs / 1000) + ' seconds; the start goes on without it. Where this computer\'s address has changed since the relay was last told, the check of the route from here fails until it is.'); told.unref?.(); resolve(); }, tellWaitMs);
-        limit.unref?.();
-        const done = (code, signal) => {
-          clearTimeout(limit); clearTimeout(waited);
-          if (telling === told) telling = null;
-          if (late) note('the relay at ' + settings.host + (code === 0 ? ' has been told this computer\'s address after all.' : ' was not told this computer\'s address (' + (code instanceof Error ? code.message : signal ? 'the login was ended' : 'the login ended with code ' + code) + ').'));
-          resolve();
-        };
-        told.once('error', done); told.once('exit', done);
-      });
+      if (settings.relay) await tell({ waitMs: tellWaitMs, environment });
       const proc = spawnImpl(settings.executable, args, { cwd: instanceRoot, env: environment,
         shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
       child = proc;
@@ -98,6 +111,9 @@ export function createSshConnection({ config, localMcpUrl, instanceRoot, env = p
           phase = 'failed';
           owned?.forget();
           lastError = { code: 'ssh_exited', message: 'OpenSSH exited before an explicit stop.', exitCode: code, signal };
+          // (What OpenSSH said last is why, where it said anything: a refused port, a reset connection, a key.)
+          const said = diagnostic.trim().split(/\r?\n/).filter(Boolean).at(-1);
+          note('the forward to ' + where + ' ended by itself (' + (signal ? 'signal ' + signal : 'code ' + code) + ')' + (said ? ': ' + said.slice(0, 300) : '') + '.');
           recovery.unexpectedExit();
         }
       };
@@ -111,11 +127,15 @@ export function createSshConnection({ config, localMcpUrl, instanceRoot, env = p
       phase = 'process-running';
       void owned?.remember(proc.pid).catch(() => {});
       recovery.enable();
+      if (settings.relay && !retell) { retell = setInterval(() => { if (phase === 'process-running' && !telling) void tell(); }, retellMs); retell.unref?.(); }
       return status();
     });
   }
+  /** Tell the relay this computer's address now (the check of the route found it is not on its list). */
+  const tellAddress = () => settings.relay && phase === 'process-running' && !telling ? tell() : Promise.resolve(false);
   function stop() {
     recovery.disable();
+    if (retell) { clearInterval(retell); retell = null; }
     // A login to the relay that is still on its way is not left behind by a stop or a restart.
     if (telling) { try { telling.kill?.(); } catch {} }
     return serial(async () => {
@@ -128,5 +148,5 @@ export function createSshConnection({ config, localMcpUrl, instanceRoot, env = p
       return status();
     });
   }
-  return { start, stop, status, refresh(next) { env = next; } };
+  return { start, stop, status, tellAddress, refresh(next) { env = next; } };
 }

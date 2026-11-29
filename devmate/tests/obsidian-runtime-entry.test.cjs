@@ -23,6 +23,8 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
       : { running: false, state: 'stopped', ...(state.crashed ? { crashed: true } : {}) },
     start: async () => { state.running = true; },
     stop: async (options = {}) => { state.stops = [...(state.stops || []), options]; state.running = false; state.hosts = []; state.windows.clear(); },
+    // (A restart is a stop to start again, as the host client does it.)
+    async restart() { await this.stop({ again: true }); await this.start(); },
     operations: async () => ({ items: [] }),
     // A single-use sign-in link for opening the workbench; never the base of another address.
     workbenchUrl: async () => { state.workbenchLinks++; return 'http://127.0.0.1:8788/?code=single-use'; },
