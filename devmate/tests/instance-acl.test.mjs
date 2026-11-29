@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { acl, ensureInstanceDirectory, inspectInstance, ownerAccount, parseDacl, protectInstance, rightsMask, writableByOthers } from '../runtime/platform/instance-acl.mjs';
+import { acl, copyPermissions, ensureInstanceDirectory, inspectInstance, ownerAccount, parseDacl, protectInstance, rightsMask, writableByOthers } from '../runtime/platform/instance-acl.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 
 // The instance directory is its owner's alone on Windows: a protected DACL of the owner and the system, and nothing
@@ -263,6 +263,20 @@ test('what another account makes in the instance while the instance is taken bac
   });
   const fixed = protectInstance(root);
   assert.deepEqual([fixed.protected, setowner], [true, [root, late]], JSON.stringify(fixed));
+});
+
+// A file made where nothing is inherited gets the account's default permissions as entries of its own (the owner, the
+// system, the logon session), in the order the account lists them; a DACL that .NET writes has its own order.
+test('permissions of its own are given to the file written in its place, also where .NET writes them in another order', { skip: !WINDOWS }, t => {
+  const folder = temp(t);
+  icacls(folder, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':F', '*S-1-5-18:F');
+  const from = path.join(folder, 'settings.json'), to = path.join(folder, 'settings.json.next');
+  fs.writeFileSync(from, '{}'); fs.writeFileSync(to, '{}');
+  const own = dacl(from);
+  assert.ok(own.entries.length >= 2 && own.entries.every(entry => !/ID/.test(entry.flags)), 'its permissions are its own: ' + JSON.stringify(own));
+  assert.equal(copyPermissions(from, to), true);
+  const copy = dacl(to), key = entries => entries.map(entry => JSON.stringify(entry)).sort();
+  assert.deepEqual([copy.protected, key(copy.entries)], [own.protected, key(own.entries)]);
 });
 
 test('a failure while the permissions are looked at, the removal of icacls\' own file among them, is said and never thrown', { skip: !WINDOWS }, t => {

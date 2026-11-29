@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHmac } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { ownerAccount } from '../runtime/platform/instance-acl.mjs';
+import { ownerAccount, parseDacl } from '../runtime/platform/instance-acl.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
 import { createRuntimeClient } from '../runtime/client.mjs';
@@ -238,13 +238,15 @@ test('a client\'s settings keep the permissions they had, a change the client ma
   fs.writeFileSync(file, JSON.stringify({ theme: 'dark' }));
   // Permissions of its own: 0600 elsewhere, on Windows a protected DACL of the owner alone.
   const icacls = (...args) => spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true });
-  const sddl = target => { const out = path.join(temp, 'acl.txt'); icacls(target, '/save', out); try { return fs.readFileSync(out).toString('utf16le').split(/\r?\n/)[1]; } finally { fs.rmSync(out, { force: true }); } };
+  // (The same entries, in whatever order: .NET writes a DACL in an order of its own, and a file made where nothing is
+  // inherited has the account's default permissions as entries of its own.)
+  const permissions = target => { const out = path.join(temp, 'acl.txt'); icacls(target, '/save', out); try { const dacl = parseDacl(fs.readFileSync(out).toString('utf16le').split(/\r?\n/)[1]); return { protected: dacl.protected, entries: dacl.entries.map(entry => JSON.stringify(entry)).sort() }; } finally { fs.rmSync(out, { force: true }); } };
   if (process.platform === 'win32') icacls(file, '/inheritance:r', '/grant:r', '*' + ownerAccount().sid + ':F'); else fs.chmodSync(file, 0o640);
-  const before = process.platform === 'win32' ? sddl(file) : fs.statSync(file).mode & 0o777;
+  const before = process.platform === 'win32' ? permissions(file) : fs.statSync(file).mode & 0o777;
   const registration = createClientRegistration({ instanceRoot, cli: process.argv[1], home, env: {} });
   registration.add('claude-code');
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).theme, 'dark');
-  assert.deepEqual(process.platform === 'win32' ? sddl(file) : fs.statSync(file).mode & 0o777, before, 'its permissions are what they were');
+  assert.deepEqual(process.platform === 'win32' ? permissions(file) : fs.statSync(file).mode & 0o777, before, 'its permissions are what they were');
   // The client writes its settings while DevMate writes them: what it wrote stays, and DevMate's change is made on it.
   const readFileSync = fs.readFileSync;
   let wrote = false;

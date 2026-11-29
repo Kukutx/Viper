@@ -327,9 +327,12 @@ export function copyPermissions(from, to) {
     "[IO.File]::SetAccessControl($l[1], $s); [Console]::Out.WriteLine('copied')";
   const result = acl.run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], [from, to].map(item => Buffer.from(item, 'utf8').toString('base64')).join('\n') + '\n');
   if (!result.ok || !/copied/.test(result.said)) return false;
-  // (Read back: what was said to be done is what is there.)
+  // (Read back: what was said to be done is what is there. The same entries, in whatever order: .NET writes a DACL in
+  // its own order, which need not be the one the source was written in, entries of the account's default permissions
+  // among them.)
   const now = saved(to, path.dirname(to)), given = now.ok ? now.found[0]?.dacl : null;
-  return !!given && given.protected === dacl.protected && JSON.stringify(given.entries) === JSON.stringify(dacl.entries);
+  const entries = dacl => dacl.entries.map(entry => JSON.stringify(entry)).sort().join('\n');
+  return !!given && given.protected === dacl.protected && entries(given) === entries(dacl);
 }
 /**
  * The instance directory, made where it is not there yet, and made the owner's alone when it is made: every entry that
