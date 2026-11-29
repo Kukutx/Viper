@@ -186,3 +186,17 @@ test('with sign-in required the clients are told to sign in with a code, and a c
   await runSetup({ options: { yes: true, connection: 'quick' }, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
   assert.ok(state.did.includes('connect quick --executable /opt/tools/cloudflared'), state.did.join(', '));
 });
+test('a cloudflared the saved connection names and that is gone is not offered again: the one given in its place is what is saved', async t => {
+  // What is filled in: a saved path only where it is still there.
+  const at = { kind: 'cloudflare', publicUrl: 'https://devmate.example.com/mcp', executable: '/gone/cloudflared' };
+  assert.equal(connectionQuestions('cloudflare', { at, found: { cloudflared: '/opt/new/cloudflared' }, exists: () => false })[1].shown, '/opt/new/cloudflared');
+  assert.equal(connectionQuestions('cloudflare', { at, found: { cloudflared: '/opt/new/cloudflared' }, exists: () => true })[1].shown, '/gone/cloudflared');
+  // devmate setup with questions: the saved one is gone, none is found, its new place is given and saved.
+  const where = place(t), { state, deps } = computer(where, { tools: { git: '/usr/bin/git', rg: '/usr/bin/rg' } });
+  state.chosen = true; state.connection = at; deps.exists = file => file === '/opt/new/cloudflared';
+  const answers = { 'Where is cloudflared': '/opt/new/cloudflared', 'Public hostname': 'devmate.example.com', 'Absolute path of cloudflared': null };
+  const ask = { interactive: true, choose: async (question, choices, preferred = 0) => choices[preferred], secret: async () => '', confirm: async () => false,
+    text: async (question, { shown, check }) => { const key = Object.keys(answers).find(start => question.startsWith(start)); const answer = key && answers[key] !== null ? answers[key] : shown; assert.equal(check?.(answer) ?? null, null, question + ': ' + answer); return answer; } };
+  await runSetup({ options: { connection: 'cloudflare' }, ask, say: () => {}, deps, version: '9.9.9' });
+  assert.ok(state.did.some(step => step.startsWith('connect cloudflare --url https://devmate.example.com/mcp --executable /opt/new/cloudflared')), state.did.join(', '));
+});

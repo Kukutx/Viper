@@ -230,3 +230,34 @@ test('a newer runtime that is stopping is the one a restart plans for, and a sto
   const clientFactory = () => ({ health: async () => ({ status: 'ready', name: 'DevMate', instanceId: 'i', generation: 'the-other-one', pid: 1, buildId: 'b' }), call: async () => { throw new Error('nothing is stopped'); } });
   await assert.rejects(stopRuntime({ instanceRoot: root, probe, clientFactory, again: true, generation: 'the-one-looked-at' }), { code: 'RUNTIME_CHANGED', message: /took this instance over while this one was being restarted; nothing was stopped/ });
 });
+test('a restart while a runtime is starting waits until it says which it is, plans for that one, and stops nothing where it does not say', async t => {
+  const root = place(t), entry = path.join(root, 'newer', 'runtime', 'main.mjs');
+  fs.mkdirSync(path.dirname(entry), { recursive: true }); fs.writeFileSync(entry, '');
+  const ready = { state: 'ready', running: true, processAlive: true, record: { version: '99.0.0', port: 9300, generation: 'the-newer-one', entry } };
+  const looks = () => { const seen = [{ state: 'starting', running: false, processAlive: true }, { state: 'starting', running: false, processAlive: true }, ready]; return async () => seen.length > 1 ? seen.shift() : seen[0]; };
+  // The launcher's restart, as the hosts use it.
+  const asked = [];
+  await restartRuntime({ instanceRoot: root, version: '4.2.0', status: looks(), stop: async options => { asked.push(['stop', options.generation]); }, start: async options => { asked.push(['start', options.entryPath, options.port]); return { started: true }; } });
+  assert.deepEqual(asked, [['stop', 'the-newer-one'], ['start', entry, 9300]], 'planned for the runtime that became ready, its stop bound to that one');
+  // One that stays starting is not stopped.
+  asked.length = 0;
+  await assert.rejects(restartRuntime({ instanceRoot: root, version: '4.2.0', timeoutMs: 300, status: async () => ({ state: 'starting', running: false, processAlive: true }), stop: async () => { asked.push('stop'); }, start: async () => { asked.push('start'); } }),
+    { code: 'RUNTIME_STARTING', message: /is starting in this instance and has not said yet which one it is; nothing was stopped/ });
+  assert.deepEqual(asked, []);
+  // The command line: the same.
+  const order = [], next = looks();
+  let launched, stopped;
+  assert.equal(await main(['restart', '--instance', root], { stdout: output(), stderr: output(), status: async () => { order.push('look'); return next(); }, stop: async options => { order.push('stop'); stopped = options; }, launch: async options => { order.push('start'); launched = options; return { started: true }; } }), 0);
+  assert.deepEqual([order, stopped.generation, launched.entryPath], [['look', 'look', 'look', 'stop', 'start'], 'the-newer-one', entry]);
+});
+
+test('a file of an entry that is not JSON counts as not there, and takes nothing else found with it', async t => {
+  const home = place(t);
+  fs.mkdirSync(path.join(home, '.vscode', 'extensions'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.vscode', 'extensions', 'extensions.json'), '[{"identifier":{"id":"kukutx.devmate-agent"},"vers');
+  const vault = path.join(home, 'Notes'); fs.mkdirSync(path.join(vault, '.obsidian', 'plugins', 'devmate'), { recursive: true });
+  fs.writeFileSync(path.join(vault, '.obsidian', 'plugins', 'devmate', 'manifest.json'), JSON.stringify({ id: 'devmate', version: '4.2.0' }));
+  fs.mkdirSync(path.join(home, '.config', 'obsidian'), { recursive: true }); fs.writeFileSync(path.join(home, '.config', 'obsidian', 'obsidian.json'), JSON.stringify({ vaults: { a: { path: vault } } }));
+  const found = await findEntries({ home, platform: 'linux', env: {}, node: path.join(home, 'no-node'), run: async () => null });
+  assert.deepEqual(found.map(entry => [entry.kind, entry.version]), [['obsidian', '4.2.0']]);
+});

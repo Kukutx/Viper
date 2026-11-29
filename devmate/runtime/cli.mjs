@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { CLIENT_COMMAND_ENV, createRuntimeClient, instanceDirectory } from './client.mjs';
-import { restartPlan, runtimeLogTail, runtimeStatus, startRuntime, stopRuntime } from './launcher.mjs';
+import { restartPlan, runtimeLogTail, runtimeStatus, settledStatus, startRuntime, stopRuntime } from './launcher.mjs';
 import { inspectTunnelClient, TUNNEL_CLIENT_SETUP } from './connection.mjs';
 import { findCloudflared, findOnPath, installHint, recallTools, resolveTool, startable } from './platform/tools.mjs';
 import { isProgram } from './platform/entry.mjs';
@@ -548,7 +548,8 @@ export async function main(argv = process.argv.slice(2), {
     // newer than this command line is started again from its own files, and where those are gone nothing is stopped
     // (restartPlan).
     const restart = async () => {
-      const before = await status(runtimeOptions).catch(() => null);
+      // (A runtime that is starting is waited for until it says which it is: launcher.settledStatus.)
+      const before = await settledStatus(() => status(runtimeOptions).catch(() => null), { timeoutMs: runtimeOptions.timeoutMs });
       const plan = restartPlan(before, { version: VERSION });
       // (The runtime the plan was made for is the one stopped: launcher.stopRuntime, generation.)
       await stop({ ...runtimeOptions, again: true, ...(before?.record?.generation ? { generation: before.record.generation } : {}) });

@@ -228,9 +228,24 @@ export function restartPlan(current, { version = VERSION, nodePath } = {}) {
   return { entryPath: running.entry, ...(there(running.node) ? { nodePath: running.node } : nodePath ? { nodePath } : {}), newer: running.version };
 }
 
+/**
+ * What runs in the instance, once a runtime that is starting there has said which it is (its record): a restart is
+ * planned for that one, and its stop ends that one only (stopRuntime, generation). Planned while it starts, a restart
+ * would know no record and no generation, and the stop that follows could end a newer runtime and start this entry's
+ * older copy in its place. One that does not say it within the time is not stopped: the restart is refused.
+ */
+export async function settledStatus(read, { timeoutMs } = {}) {
+  const deadline = Date.now() + timeout(timeoutMs);
+  let current = await read();
+  while (current?.state === 'starting' && Date.now() < deadline) { await pause(100); current = await read(); }
+  if (current?.state === 'starting') throw Object.assign(new Error('A DevMate runtime is starting in this instance and has not said yet which one it is; nothing was stopped. Restart it again in a moment.'), { code: 'RUNTIME_STARTING' });
+  return current;
+}
+
 /** Stop the runtime and start it again at once: from this entry, or from the files of a newer one that runs (restartPlan). */
-export async function restartRuntime({ instanceRoot, port, version = VERSION, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime, ...rest } = {}) {
-  const current = await runtimeStatus({ instanceRoot, clientFactory, probe });
+export async function restartRuntime({ instanceRoot, port, version = VERSION, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime,
+  status = () => runtimeStatus({ instanceRoot, clientFactory, probe }), ...rest } = {}) {
+  const current = await settledStatus(status, { timeoutMs: rest.timeoutMs });
   const plan = restartPlan(current, { version, nodePath: rest.nodePath });
   // The runtime the plan was made for is the one stopped, and no other that took its place meanwhile.
   await stop({ instanceRoot, timeoutMs: rest.timeoutMs, clientFactory, probe, again: true, ...(current.record?.generation ? { generation: current.record.generation } : {}) });

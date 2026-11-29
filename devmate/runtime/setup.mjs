@@ -211,7 +211,7 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
     if (['quick', 'cloudflare'].includes(kind) && !cloudflared) { note('connection', 'failed', choice.label + ' needs cloudflared, which is not on this computer. Install it, then run devmate setup again.'); connected = false; }
     else {
       const answers = {};
-      for (const question of connectionQuestions(kind, { at: saved, found: { cloudflared, ssh: (deps.find || findOnPath)('ssh') } })) {
+      for (const question of connectionQuestions(kind, { at: saved, found: { cloudflared, ssh: (deps.find || findOnPath)('ssh') }, exists })) {
         const given = ANSWERED_BY[question.name] && options[ANSWERED_BY[question.name]];
         if (question.secret) { answers[question.name] = ask.interactive ? await ask.secret(question.prompt) : ''; continue; }
         if (given) { const wrong = question.check?.(given); if (wrong) throw Object.assign(new Error('--' + ANSWERED_BY[question.name] + ': ' + wrong), { code: 'invalid_input' }); answers[question.name] = String(given); continue; }

@@ -7,7 +7,7 @@ const { createHostClient } = require('../runtime/host-client.cjs');
 // The ways in and what each asks are the command line's own (devmate setup asks the same), and what is answered is
 // saved by its command: devmate connect, devmate relay setup.
 const { CONNECTION_CHOICES, connectionCommand, connectionQuestions, signInPossible } = require('../runtime/connection-choices.mjs');
-const { findCloudflared, findOnPath } = require('../runtime/platform/tools.mjs');
+const { findCloudflared, findOnPath, startable } = require('../runtime/platform/tools.mjs');
 
 const POLL_MS = 15_000;
 const MAX_DIAGNOSTICS = 1000;
@@ -619,7 +619,7 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     // What is filled in already: the saved connection, and the programs found on this computer.
     const found = { cloudflared: findCloudflared() || '', ssh: findOnPath('ssh') || (process.platform === 'win32' ? 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' : '/usr/bin/ssh') };
     const answers = {};
-    for (const question of connectionQuestions(choice.kind, { at: current, found })) {
+    for (const question of connectionQuestions(choice.kind, { at: current, found, exists: startable })) {
       const answer = await notify.showInputBox({ title: 'DevMate: Configure Connection', prompt: question.prompt, ignoreFocusOut: true, value: question.shown || '',
         ...(question.placeholder ? { placeHolder: question.placeholder } : {}), ...(question.secret ? { password: true } : {}),
         ...(question.check && !question.secret ? { validateInput: value => question.optional && !value.trim() ? null : question.check(value) } : {}) });

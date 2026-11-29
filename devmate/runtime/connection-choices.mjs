@@ -22,11 +22,14 @@ const port = value => !String(value).trim() || (/^\d+$/.test(String(value).trim(
 /**
  * What each way asks, in order. name: the answer's name; secret: typed hidden and stored as that credential, never
  * saved in the settings; optional: may be left empty; shown: what is filled in already (from the saved connection and
- * what was found on this computer), at: the saved connection, found: { cloudflared, ssh } as this computer has them.
+ * what was found on this computer), at: the saved connection, found: { cloudflared, ssh } as this computer has them,
+ * exists: whether a program is at a path (a cloudflared the saved connection names and that is gone is not filled in:
+ * accepted, it would be saved again and the connection could not start).
  */
-export function connectionQuestions(kind, { at = {}, found = {} } = {}) {
+export function connectionQuestions(kind, { at = {}, found = {}, exists = () => true } = {}) {
   const was = (savedKind, field) => at.kind === savedKind ? String(at[field] ?? '') : '';
-  if (kind === 'quick') return [{ name: 'executable', prompt: 'Absolute path of cloudflared. If it is not installed yet: winget install Cloudflare.cloudflared (Windows), brew install cloudflared (macOS)', shown: was('cloudflare-quick', 'executable') || was('cloudflare', 'executable') || found.cloudflared || '', check: absolute }];
+  const there = (savedKind, field) => { const value = was(savedKind, field); return value && exists(value) ? value : ''; };
+  if (kind === 'quick') return [{ name: 'executable', prompt: 'Absolute path of cloudflared. If it is not installed yet: winget install Cloudflare.cloudflared (Windows), brew install cloudflared (macOS)', shown: there('cloudflare-quick', 'executable') || there('cloudflare', 'executable') || found.cloudflared || '', check: absolute }];
   if (kind === 'relay') return [
     { name: 'target', prompt: 'The server and its login, as user@host (key login over SSH, as root or with sudo without a password)', shown: at.kind === 'ssh' && at.relay ? at.user + '@' + at.host : '', check: server },
     { name: 'domain', prompt: 'The name the relay answers under (its DNS record points at the server). Leave empty for a server you named by its IP address', optional: true, shown: at.kind === 'ssh' && at.relay && at.publicUrl && !/^https:\/\/\d+\.\d+\.\d+\.\d+\//.test(at.publicUrl) ? new URL(at.publicUrl).hostname : '', check: value => !String(value).trim() ? null : hostName(value) },
@@ -38,7 +41,7 @@ export function connectionQuestions(kind, { at = {}, found = {} } = {}) {
     { name: 'key', prompt: 'Runtime API key of the tunnel. Stored privately; leave empty to keep the stored one', secret: 'CONTROL_PLANE_API_KEY', optional: true }];
   if (kind === 'cloudflare') return [
     { name: 'host', prompt: 'Public hostname of your Cloudflare tunnel', placeholder: 'devmate.example.com', shown: at.kind === 'cloudflare' && at.publicUrl ? new URL(at.publicUrl).host : '', check: hostName },
-    { name: 'executable', prompt: 'Absolute path of cloudflared', shown: was('cloudflare', 'executable') || was('cloudflare-quick', 'executable') || found.cloudflared || '', check: absolute },
+    { name: 'executable', prompt: 'Absolute path of cloudflared', shown: there('cloudflare', 'executable') || there('cloudflare-quick', 'executable') || found.cloudflared || '', check: absolute },
     { name: 'token', prompt: 'Tunnel token from the Cloudflare dashboard. Stored privately; leave empty to keep the stored one', secret: 'CLOUDFLARE_TUNNEL_TOKEN', optional: true }];
   if (kind === 'https') return [{ name: 'url', prompt: 'Public HTTPS URL of the MCP endpoint', placeholder: 'https://devmate.example.com/mcp', shown: was('external-https', 'url'), check: httpsAddress }];
   if (kind === 'ssh') return [

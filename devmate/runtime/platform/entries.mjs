@@ -11,7 +11,8 @@ import { newerVersion } from '../version.mjs';
 
 // Read without holding up the process that asks (the runtime, for its doctor): a vault Obsidian remembers on a network
 // share that does not answer would otherwise stop it. What does not answer within a few seconds counts as not there.
-const readJson = file => Promise.race([fs.promises.readFile(file, 'utf8').then(text => JSON.parse(text), () => null), new Promise(resolve => setTimeout(resolve, 3000, null).unref?.())]);
+// (A file that is not JSON, one half written say, counts as not there too, and takes nothing else found with it.)
+const readJson = file => Promise.race([fs.promises.readFile(file, 'utf8').then(text => JSON.parse(text)).catch(() => null), new Promise(resolve => setTimeout(resolve, 3000, null).unref?.())]);
 const PACKAGE = 'devmate-agent', MARKETPLACE_ID = 'kukutx.devmate-agent', PLUGIN_ID = 'devmate';
 const execute = (file, args) => new Promise(resolve => execFile(file, args, { windowsHide: true, timeout: 15000, encoding: 'utf8' }, (error, stdout) => resolve(error ? null : String(stdout).trim())));
 
