@@ -9,7 +9,9 @@ import { newerVersion } from '../version.mjs';
 // older than the others is what makes a restart or a start fail or an update seem not to have happened. Looked up
 // where each keeps itself; nothing is started but npm, asked where its global packages are.
 
-const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+// Read without holding up the process that asks (the runtime, for its doctor): a vault Obsidian remembers on a network
+// share that does not answer would otherwise stop it. What does not answer within a few seconds counts as not there.
+const readJson = file => Promise.race([fs.promises.readFile(file, 'utf8').then(text => JSON.parse(text), () => null), new Promise(resolve => setTimeout(resolve, 3000, null).unref?.())]);
 const PACKAGE = 'devmate-agent', MARKETPLACE_ID = 'kukutx.devmate-agent', PLUGIN_ID = 'devmate';
 const execute = (file, args) => new Promise(resolve => execFile(file, args, { windowsHide: true, timeout: 15000, encoding: 'utf8' }, (error, stdout) => resolve(error ? null : String(stdout).trim())));
 
@@ -24,27 +26,29 @@ async function commandLine({ run, node, platform }) {
   const npm = npmCommand(node, platform);
   const root = npm ? await run(npm[0], [npm[1], 'root', '-g']) : null;
   if (!root) return [];
-  const manifest = readJson(path.join(root, PACKAGE, 'package.json'));
+  const manifest = await readJson(path.join(root, PACKAGE, 'package.json'));
   return manifest?.name === PACKAGE ? [{ kind: 'cli', label: 'the command line (npm)', version: String(manifest.version || ''), where: path.join(root, PACKAGE) }] : [];
 }
 // VS Code and VS Code Insiders: extensions.json in their extensions folder lists what is installed now (the folder of
 // the version before stays until the editor restarts, and is not it).
-function editors(home) {
-  return [['VS Code', '.vscode'], ['VS Code Insiders', '.vscode-insiders']].flatMap(([label, folder]) => {
-    const base = path.join(home, folder, 'extensions'), listed = readJson(path.join(base, 'extensions.json'));
+async function editors(home) {
+  const found = await Promise.all([['VS Code', '.vscode'], ['VS Code Insiders', '.vscode-insiders']].map(async ([label, folder]) => {
+    const base = path.join(home, folder, 'extensions'), listed = await readJson(path.join(base, 'extensions.json'));
     return (Array.isArray(listed) ? listed : []).filter(item => String(item?.identifier?.id || '').toLowerCase() === MARKETPLACE_ID)
       .map(item => ({ kind: 'vscode', label, version: String(item.version || ''), where: path.join(base, String(item.relativeLocation || '')) }));
-  });
+  }));
+  return found.flat();
 }
 // Obsidian: the vaults it knows (obsidian.json in its own folder), and the plugin in each.
-function vaults({ home, platform, env }) {
+async function vaults({ home, platform, env }) {
   const folder = platform === 'win32' ? path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'obsidian')
     : platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'obsidian') : path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'obsidian');
-  const known = Object.values(readJson(path.join(folder, 'obsidian.json'))?.vaults || {}).map(vault => vault?.path).filter(where => typeof where === 'string' && path.isAbsolute(where));
-  return known.flatMap(vault => {
-    const manifest = readJson(path.join(vault, '.obsidian', 'plugins', PLUGIN_ID, 'manifest.json'));
+  const known = Object.values((await readJson(path.join(folder, 'obsidian.json')))?.vaults || {}).map(vault => vault?.path).filter(where => typeof where === 'string' && path.isAbsolute(where));
+  const found = await Promise.all(known.map(async vault => {
+    const manifest = await readJson(path.join(vault, '.obsidian', 'plugins', PLUGIN_ID, 'manifest.json'));
     return manifest?.id === PLUGIN_ID ? [{ kind: 'obsidian', label: 'Obsidian (vault ' + path.basename(vault) + ')', version: String(manifest.version || ''), where: vault }] : [];
-  });
+  }));
+  return found.flat();
 }
 
 /**
@@ -52,10 +56,11 @@ function vaults({ home, platform, env }) {
  * one is connected. instanceRoot: where the extension a browser is given to load is kept.
  */
 export async function findEntries({ home = os.homedir(), platform = process.platform, env = process.env, node = process.execPath, run = execute, browser = null, instanceRoot } = {}) {
-  const found = [...await commandLine({ run, node, platform }), ...editors(home), ...vaults({ home, platform, env })];
+  const [cli, vscode, obsidian] = await Promise.all([commandLine({ run, node, platform }), editors(home), vaults({ home, platform, env })]);
+  const found = [...cli, ...vscode, ...obsidian];
   if (browser?.connected && browser.extension) found.push({ kind: 'chrome', label: 'the browser extension in ' + (browser.browser || 'the browser'), version: String(browser.extension) });
   else if (instanceRoot) {
-    const kept = readJson(path.join(instanceRoot, 'chrome', 'extension', 'manifest.json'));
+    const kept = await readJson(path.join(instanceRoot, 'chrome', 'extension', 'manifest.json'));
     if (kept?.version) found.push({ kind: 'chrome', label: 'the browser extension (as DevMate keeps it for the browser)', version: String(kept.version) });
   }
   return found;

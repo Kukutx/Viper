@@ -176,3 +176,13 @@ test('devmate setup asks in a terminal, and in a script only with --yes; a conne
   assert.equal(await main(['setup', '--yes', '--instance', instance], { stdout: output(), stderr: refused, env: { DEVMATE_CLIENT_COMMAND: '1' } }), 1);
   assert.match(refused.text, /devmate setup is run by the owner in their own terminal/);
 });
+
+test('with sign-in required the clients are told to sign in with a code, and a cloudflared the saved connection names is used where it is', async t => {
+  assert.match(whereItGoes({ signIn: true })[0], /choose OAuth for authentication.*one-time code, which devmate login-code gives you/);
+  assert.match(whereItGoes({ signIn: true })[1], /code from devmate login-code/);
+  const where = place(t), { state, deps } = computer(where, { tools: { git: '/usr/bin/git', rg: '/usr/bin/rg' } });
+  // cloudflared is on no PATH here, and is where the quick tunnel was saved with it before.
+  state.connection = { kind: 'cloudflare-quick', executable: '/opt/tools/cloudflared' }; deps.exists = file => file === '/opt/tools/cloudflared';
+  await runSetup({ options: { yes: true, connection: 'quick' }, ask: scriptedPrompter(), say: () => {}, deps, version: '9.9.9' });
+  assert.ok(state.did.includes('connect quick --executable /opt/tools/cloudflared'), state.did.join(', '));
+});

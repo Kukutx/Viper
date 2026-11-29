@@ -202,8 +202,12 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
     if (!kind) kind = (await ask.choose('How should clients in the cloud, such as ChatGPT and Claude.ai, reach DevMate?', CONNECTION_CHOICES, 0)).kind;
     const choice = CONNECTION_CHOICES.find(item => item.kind === kind);
     if (!choice) throw Object.assign(new Error('--connection is one of: ' + CONNECTION_CHOICES.map(item => item.kind).join(', ')), { code: 'invalid_input' });
-    let cloudflared = options.executable || (deps.findCloudflared || findCloudflared)();
+    // cloudflared: as given, as the saved connection names it (where it is still there), or where its installers put it.
+    const exists = deps.exists || startable;
+    let cloudflared = options.executable || (['cloudflare-quick', 'cloudflare'].includes(saved.kind) && saved.executable && exists(saved.executable) ? saved.executable : null) || (deps.findCloudflared || findCloudflared)();
     if (['quick', 'cloudflare'].includes(kind) && !cloudflared && await willInstall('cloudflared', TOOLS.cloudflared.why)) cloudflared = (deps.findCloudflared || findCloudflared)();
+    // (One that is somewhere else: its place can be said.)
+    if (['quick', 'cloudflare'].includes(kind) && !cloudflared && ask.interactive) cloudflared = await ask.text('Where is cloudflared, if it is on this computer? Its absolute path (empty: it is not)', { optional: true, check: value => exists(value) ? null : 'There is no program at that path' }) || null;
     if (['quick', 'cloudflare'].includes(kind) && !cloudflared) { note('connection', 'failed', choice.label + ' needs cloudflared, which is not on this computer. Install it, then run devmate setup again.'); connected = false; }
     else {
       const answers = {};
@@ -265,7 +269,7 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
         const copied = await deps.copy(address);
         say(copied ? 'done' : 'info', copied ? 'The ' + (route.tunnelId ? 'tunnel ID' : 'address') + ' is in your clipboard (it is not shown here: whoever has it works on this computer as you). Paste it only into your own client.'
           : 'This computer has no clipboard DevMate can use: devmate mcp-url prints the ' + (route.tunnelId ? 'tunnel ID' : 'address') + '. Paste it only into your own client.');
-        for (const line of whereItGoes({ tunnel: !!route.tunnelId })) say('next', line);
+        for (const line of whereItGoes({ tunnel: !!route.tunnelId, signIn: deps.readConfig().auth?.mode === 'oauth' })) say('next', line);
       }
     }
   }

@@ -125,13 +125,21 @@ elif [ "$(cat "$SSHD_OWN" 2>/dev/null)" != "$SSHD_WANT" ]; then
   $AS_ROOT mkdir -p "$(dirname "$SSHD_OWN")"
   printf '%s\n' "$SSHD_WANT" | $AS_ROOT tee "$SSHD_OWN.devmate-next" >/dev/null && $AS_ROOT mv "$SSHD_OWN.devmate-next" "$SSHD_OWN"
   if [ -z "$ROOT" ]; then
-    APPLIED="$($AS_ROOT sshd -T -C "user=$LOGIN,host=devmate-relay,addr=192.0.2.1" 2>/dev/null | awk '$1 == "clientaliveinterval" { print $2 }')"
-    if $AS_ROOT sshd -t 2>/dev/null && [ "$APPLIED" = 15 ]; then
-      { $AS_ROOT systemctl reload ssh || $AS_ROOT systemctl reload sshd; } >/dev/null 2>&1 || say 'warning: the SSH server could not be reloaded: its next start reads the keepalive of the relay'"'"'s login'
-      say "the SSH server ends a session of $LOGIN within about 45 seconds of its computer being gone, so that the relay's port is free again"
+    # (Both values as sshd applies them to that login: one an earlier file of the folder sets is the one it takes, and
+    # a count of 0 would end no session at all.)
+    APPLIED="$($AS_ROOT sshd -T -C "user=$LOGIN,host=devmate-relay,addr=192.0.2.1" 2>/dev/null | awk '$1 == "clientaliveinterval" { i = $2 } $1 == "clientalivecountmax" { c = $2 } END { print i "/" c }')"
+    if $AS_ROOT sshd -t 2>/dev/null && [ "$APPLIED" = 15/3 ]; then
+      if { $AS_ROOT systemctl reload ssh || $AS_ROOT systemctl reload sshd; } >/dev/null 2>&1; then
+        say "the SSH server ends a session of $LOGIN within about 45 seconds of its computer being gone, so that the relay's port is free again"
+      else
+        # (Taken out again, so that the next setup writes it and reloads once more: a file that stays unapplied would be
+        # taken for one that was.)
+        $AS_ROOT rm -f "$SSHD_OWN"
+        say "warning: the SSH server could not be reloaded (systemctl reload ssh), so the keepalive of the relay's login was not applied and was taken out again: run devmate relay setup again once it can be reloaded"
+      fi
     else
       $AS_ROOT rm -f "$SSHD_OWN"
-      say "warning: the SSH server did not take the keepalive of the relay's login (sshd -t, or what it applies to $LOGIN), so it was taken out again: until it notices by itself, a forward that broke keeps the relay's port"
+      say "warning: the SSH server did not take the keepalive of the relay's login (sshd -t, or what it applies to $LOGIN: $APPLIED, not 15/3), so it was taken out again: until it notices by itself, a forward that broke keeps the relay's port"
     fi
   fi
 fi`;

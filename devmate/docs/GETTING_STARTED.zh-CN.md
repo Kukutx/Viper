@@ -135,7 +135,7 @@ ChatGPT 可以把一整件任务交给你电脑上装的 Codex 或 Claude Code�
 | --- | --- | --- |
 | 给 ChatGPT 和 Claude.ai 的通路 | `devmate setup`（快速隧道，或你选的那种） | 把新地址给你的客户端：第 3 步。快速隧道的地址一定是新的 |
 | 自己的中继 | 先在旧电脑上停掉 DevMate（`devmate stop`）：中继的端口同一时间只能被一台电脑占着。然后在新电脑上运行 `devmate relay setup user@host`（或 `devmate setup --connection relay`）。新电脑要能用 SSH 密钥登录那台服务器：先把新电脑的公钥加进服务器的 `~/.ssh/authorized_keys` | 中继的地址是新的：给你的客户端。不需要 `devmate relay remove`：从新电脑配置会在服务器上替换掉旧的 |
-| OpenAI 隧道 | `devmate connect openai-tunnel --tunnel-id <同一个 ID>`，再 `devmate secret set CONTROL_PLANE_API_KEY`（platform.openai.com 上的 runtime key） | ChatGPT 里什么都不用改：隧道 ID 不变。把旧电脑上的 DevMate 停掉，让同一时间只有一台电脑在接这条隧道 |
+| OpenAI 隧道 | `devmate connect openai-tunnel --tunnel-id <同一个 ID>`，再 `devmate secret set CONTROL_PLANE_API_KEY`（platform.openai.com 上的 runtime key），然后 `devmate restart`；或者 `devmate setup --connection openai-tunnel --tunnel-id <同一个 ID>`，它会问密钥并重启 | ChatGPT 里什么都不用改：隧道 ID 不变。把旧电脑上的 DevMate 停掉，让同一时间只有一台电脑在接这条隧道 |
 | 那台电脑上的 Claude Code、Codex、Claude Desktop | `devmate setup` 会加上（或 `devmate client add <客户端>`） | 各自新开一个会话。旧电脑上发给它们的凭据可以在旧电脑上作废：`devmate client revoke <客户端>` |
 | 浏览器扩展 | `devmate chrome install`，再从它给出的文件夹加载扩展（chrome://extensions，开发者模式，加载已解压的扩展程序） | |
 | DevMate Mesh | `devmate mesh login`（Mesh 自己的 Codex 登录），`devmate mesh target add --project <文件夹> --model <模型>`，每个连接器 `devmate mesh connector add <名字>` | 把新凭据（`dmm_…`）交给每个连接器（比如 Muse）；在旧电脑上作废旧的（`devmate mesh connector revoke <id>`） |

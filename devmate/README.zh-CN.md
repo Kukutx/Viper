@@ -96,7 +96,7 @@ devmate ui --open                      # 在浏览器里打开工作台
 | 命令 | 作用 |
 | --- | --- |
 | `devmate setup` | 一次走完首次使用，边做边问；再运行只补做没做的。写进脚本时用 `--yes`，答案用选项给出 |
-| `devmate update [--check]` | 从 GitHub 发布取最新的命令行，用发布的 `SHA256SUMS` 校验（装了 `gh` 时再验 GitHub 的构建证明），装到 npm 装这一份的地方；运行时用它重新启动 |
+| `devmate update [--check]` | 从 GitHub 发布取最新的命令行，用发布的 `SHA256SUMS` 校验（装了 `gh` 并已登录时再验 GitHub 的构建证明；没登录时会说明只校验了哈希），装到 npm 装这一份的地方；运行时用它重新启动 |
 | `devmate start` / `stop` / `restart` / `status` | 后台运行时 |
 | `devmate serve` | 在前台运行，Ctrl+C 结束 |
 | `devmate doctor` | 体检。运行时没启动也能用，会告诉你下一步 |

@@ -96,7 +96,7 @@ One instance directory (default `~/.devmate/runtime`) has exactly one runtime pr
 | Command | Purpose |
 | --- | --- |
 | `devmate setup` | The first use in one go, asking as it goes; run again it does only what is missing. `--yes` with the answers as options for a script |
-| `devmate update [--check]` | The newest command line from the GitHub release, checked against its `SHA256SUMS` (and GitHub's build attestation where `gh` is installed), installed where npm installed this one; the runtime is started again with it |
+| `devmate update [--check]` | The newest command line from the GitHub release, checked against its `SHA256SUMS` (and GitHub's build attestation where `gh` is installed and signed in; otherwise it says only the hash was checked), installed where npm installed this one; the runtime is started again with it |
 | `devmate start` / `stop` / `restart` / `status` | The background runtime |
 | `devmate serve` | Run in the foreground until Ctrl+C |
 | `devmate doctor` | Check the installation. Works when nothing is running and says what to do next |

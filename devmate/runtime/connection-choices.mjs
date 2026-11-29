@@ -86,9 +86,12 @@ export function connectionCommand(kind, answers = {}, { auth } = {}) {
  * tunnel id (OpenAI's tunnel), not an address. (The pages as they were in November 2026: the words on the buttons
  * change with the language and over time, the places and the order stay.)
  */
-export function whereItGoes({ tunnel = false } = {}) {
+export function whereItGoes({ tunnel = false, signIn = false } = {}) {
   if (tunnel) return ['ChatGPT: open chatgpt.com/plugins, add one, choose "Add a custom MCP server", name it DevMate, choose the connection type "Tunnel", paste the tunnel ID, create it, then connect it.',
     'Claude.ai cannot use OpenAI\'s tunnel: for Claude set up an address (devmate setup --connection quick, or a relay) beside it.'];
+  // With sign-in required on the address, each client is sent to DevMate's own sign-in page once, which asks for a code.
+  if (signIn) return ['ChatGPT: open chatgpt.com/plugins, add one, choose "Add a custom MCP server", name it DevMate, paste the address as its URL, choose OAuth for authentication, tick that you understand the risk, create it, then connect it: DevMate\'s sign-in page opens and asks for a one-time code, which devmate login-code gives you.',
+    'Claude.ai: Settings, Connectors, "Add custom connector", name it DevMate, paste the address, add it, then connect it: DevMate\'s sign-in page opens and asks for a one-time code from devmate login-code.'];
   return ['ChatGPT: open chatgpt.com/plugins, add one, choose "Add a custom MCP server", name it DevMate, paste the address as its URL, choose "No authentication", tick that you understand the risk, create it, then connect it.',
     'Claude.ai: Settings, Connectors, "Add custom connector", name it DevMate, paste the address, add it.'];
 }

@@ -150,11 +150,14 @@ test('devmate update takes the command line from the latest release only where i
   const release = await latestRelease({ fetchImpl });
   assert.deepEqual(release, { version: '99.1.0', page: releaseJson.html_url, name: 'devmate-cli-99.1.0.tgz', package: 'https://example.invalid/cli.tgz', sums: 'https://example.invalid/SHA256SUMS' });
   // Proven by the hash; gh says GitHub built it.
-  const attested = await downloadRelease(release, { directory: path.join(root, 'a'), fetchImpl, gh: '/usr/bin/gh', run: async (file, args) => { assert.deepEqual(args, ['attestation', 'verify', path.join(root, 'a', 'devmate-cli-99.1.0.tgz'), '--repo', 'Kukutx/DevMate']); return { code: 0, stdout: '', stderr: '' }; } });
+  const attested = await downloadRelease(release, { directory: path.join(root, 'a'), fetchImpl, gh: '/usr/bin/gh', run: async (file, args) => { assert.deepEqual(args, ['attestation', 'verify', path.join(root, 'a', 'devmate-cli-99.1.0.tgz'), '--repo', 'Kukutx/DevMate', '--signer-workflow', 'Kukutx/DevMate/.github/workflows/release.yml', '--source-ref', 'refs/tags/99.1.0']); return { code: 0, stdout: '', stderr: '' }; } });
   assert.deepEqual([attested.sha256, attested.attested, fs.readFileSync(attested.file, 'utf8')], [sha, true, 'a release package']);
   // gh that is not signed in cannot ask: said, the hash is the proof.
   const unsigned = await downloadRelease(release, { directory: path.join(root, 'b'), fetchImpl, gh: '/usr/bin/gh', run: async () => ({ code: 1, stdout: '', stderr: 'To get started with GitHub CLI, please run:  gh auth login' }) });
   assert.equal(unsigned.attested, false); assert.match(unsigned.attestation, /gh is not signed in/);
+  // A gh too old to ask which workflow built it: said, the hash is the proof.
+  const older = await downloadRelease(release, { directory: path.join(root, 'b2'), fetchImpl, gh: '/usr/bin/gh', run: async () => ({ code: 1, stdout: '', stderr: 'unknown flag: --signer-workflow' }) });
+  assert.equal(older.attested, false); assert.match(older.attestation, /too old to check which workflow built a file/);
   // An attestation that does not hold, or a hash that is another: nothing is left to install.
   await assert.rejects(downloadRelease(release, { directory: path.join(root, 'c'), fetchImpl, gh: '/usr/bin/gh', run: async () => ({ code: 1, stdout: '', stderr: 'verification failed: no matching attestation' }) }), { code: 'update_unverified', message: /attestation .* does not hold/ });
   assert.equal(fs.existsSync(path.join(root, 'c', 'devmate-cli-99.1.0.tgz')), false);
@@ -164,6 +167,11 @@ test('devmate update takes the command line from the latest release only where i
   // Where npm installed this command line, on each system.
   const windows = path.join(root, 'prefix', 'node_modules', 'devmate-agent', 'runtime', 'cli.mjs'), posix = path.join(root, 'usr', 'lib', 'node_modules', 'devmate-agent', 'runtime', 'cli.mjs');
   for (const file of [windows, posix]) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); }
+  // (A global package has its command beside the prefix; a project's own has none there.)
+  const local = path.join(root, 'project', 'node_modules', 'devmate-agent', 'runtime', 'cli.mjs'); fs.mkdirSync(path.dirname(local), { recursive: true }); fs.writeFileSync(local, '');
+  assert.equal(npmInstallation(windows, 'win32'), null, 'no command of a global package beside it yet');
+  fs.writeFileSync(path.join(root, 'prefix', 'devmate.cmd'), ''); fs.mkdirSync(path.join(root, 'usr', 'bin'), { recursive: true }); fs.writeFileSync(path.join(root, 'usr', 'bin', 'devmate'), '');
+  assert.equal(npmInstallation(local, 'win32'), null, 'a project\'s own node_modules is no global installation');
   assert.deepEqual(npmInstallation(windows, 'win32'), { prefix: path.join(root, 'prefix'), folder: path.join(root, 'prefix', 'node_modules', 'devmate-agent') });
   assert.deepEqual(npmInstallation(posix, 'linux'), { prefix: path.join(root, 'usr'), folder: path.join(root, 'usr', 'lib', 'node_modules', 'devmate-agent') });
   assert.equal(npmInstallation(copy(root, 'checkout'), 'linux'), null);
@@ -208,4 +216,17 @@ test('the doctor in a terminal says when a newer DevMate is out, with the comman
   const same = output();
   await main(['doctor', '--instance', root], { stdout: same, stderr: output(), updateCheck: true, updater: latest(VERSION), clientFactory: () => ({ call: async () => report }) });
   assert.doesNotMatch(same.text, /update:/);
+});
+
+test('a newer runtime that is stopping is the one a restart plans for, and a stop ends only the runtime that was looked at', async t => {
+  const root = place(t), entry = path.join(root, 'newer', 'runtime', 'main.mjs');
+  fs.mkdirSync(path.dirname(entry), { recursive: true }); fs.writeFileSync(entry, '');
+  // (Holding the instance, not ready: a stop under way, or one that failed.)
+  assert.equal(restartPlan({ running: false, processAlive: true, state: 'stopping', record: { version: '99.0.0', entry } }, { version: '4.2.0' }).entryPath, entry);
+  const { stopRuntime } = await import('../runtime/launcher.mjs');
+  const record = { pid: 1, port: 9300, instanceId: 'i', generation: 'the-other-one', buildId: 'b', version: '4.2.0' };
+  fs.writeFileSync(path.join(root, 'runtime.json'), JSON.stringify(record));
+  const probe = async () => ({ alive: true, responsive: true, pid: 1, generation: 'the-other-one' });
+  const clientFactory = () => ({ health: async () => ({ status: 'ready', name: 'DevMate', instanceId: 'i', generation: 'the-other-one', pid: 1, buildId: 'b' }), call: async () => { throw new Error('nothing is stopped'); } });
+  await assert.rejects(stopRuntime({ instanceRoot: root, probe, clientFactory, again: true, generation: 'the-one-looked-at' }), { code: 'RUNTIME_CHANGED', message: /took this instance over while this one was being restarted; nothing was stopped/ });
 });

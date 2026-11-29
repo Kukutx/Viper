@@ -219,7 +219,8 @@ function rememberPort(files, ran) {
  * Answers what to pass to startRuntime: nothing for this entry's own copy.
  */
 export function restartPlan(current, { version = VERSION, nodePath } = {}) {
-  const running = current?.running ? current.record : null;
+  // (A runtime that holds the instance and is stopping, or whose stop failed, is the one a stop would end as well.)
+  const running = current?.running || current?.processAlive ? current.record : null;
   if (!running || !newerVersion(running.version, version)) return {};
   const there = file => typeof file === 'string' && path.isAbsolute(file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
   if (!there(running.entry)) throw Object.assign(new Error('DevMate ' + running.version + ' runs here, newer than this DevMate (' + version + '), and the folder it was started from is not there any more: started from here, the older ' + version +
@@ -231,7 +232,8 @@ export function restartPlan(current, { version = VERSION, nodePath } = {}) {
 export async function restartRuntime({ instanceRoot, port, version = VERSION, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime, ...rest } = {}) {
   const current = await runtimeStatus({ instanceRoot, clientFactory, probe });
   const plan = restartPlan(current, { version, nodePath: rest.nodePath });
-  await stop({ instanceRoot, timeoutMs: rest.timeoutMs, clientFactory, probe, again: true });
+  // The runtime the plan was made for is the one stopped, and no other that took its place meanwhile.
+  await stop({ instanceRoot, timeoutMs: rest.timeoutMs, clientFactory, probe, again: true, ...(current.record?.generation ? { generation: current.record.generation } : {}) });
   // A port the owner chose for the runtime stays its port: one that is not named again is the one that ran.
   const started = await start({ ...rest, instanceRoot, clientFactory, probe, ...(port !== undefined ? { port } : current.running && Number.isInteger(current.record?.port) ? { port: current.record.port } : {}),
     ...(plan.entryPath ? { entryPath: plan.entryPath } : {}), ...(plan.nodePath ? { nodePath: plan.nodePath } : {}) });
@@ -240,12 +242,15 @@ export async function restartRuntime({ instanceRoot, port, version = VERSION, cl
 
 // again: the runtime is stopped in order to be started again at once (a restart, an update). It is told so, and what
 // lives on between two runtimes stays (a quick tunnel and its address, ./cloudflare-connection.mjs).
+// generation: the runtime that is to be stopped, as one look at it found it (a restart planned what starts after it by
+// that look); another that runs in its place now is not stopped.
 export async function stopRuntime({
-  instanceRoot, timeoutMs, clientFactory = createRuntimeClient, probe = probeInstanceLock, again = false
+  instanceRoot, timeoutMs, clientFactory = createRuntimeClient, probe = probeInstanceLock, again = false, generation
 } = {}) {
   const files = instanceFiles(instanceRoot);
   const duration = timeout(timeoutMs);
   const current = await runtimeStatus({ instanceRoot: files.directory, clientFactory, probe });
+  if (generation && current.processAlive && current.record?.generation !== generation) throw Object.assign(new Error('Another DevMate runtime took this instance over while this one was being restarted; nothing was stopped. Look again: devmate status'), { code: 'RUNTIME_CHANGED' });
   if (!current.processAlive) {
     // An explicit stop also settles a crash: nothing is left that asks a host to start the runtime again. Where the
     // runtime ran is kept all the same, for the next start.

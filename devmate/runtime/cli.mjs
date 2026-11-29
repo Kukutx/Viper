@@ -32,7 +32,7 @@ First use
                                     nothing is installed without --install, and no browser or client is registered
                                     unless named
   devmate update [--check]          the newest command line from GitHub's releases, its hash checked against the
-                                    release's SHA256SUMS (and GitHub's build attestation, where gh is installed),
+                                    release's SHA256SUMS (and GitHub's build attestation, where gh is signed in),
                                     installed where npm installed this one; the runtime is started again with it
 
 Runtime
@@ -550,7 +550,8 @@ export async function main(argv = process.argv.slice(2), {
     const restart = async () => {
       const before = await status(runtimeOptions).catch(() => null);
       const plan = restartPlan(before, { version: VERSION });
-      await stop({ ...runtimeOptions, again: true });
+      // (The runtime the plan was made for is the one stopped: launcher.stopRuntime, generation.)
+      await stop({ ...runtimeOptions, again: true, ...(before?.record?.generation ? { generation: before.record.generation } : {}) });
       const started = await launch({ ...runtimeOptions, ...(!options.port && before?.running && Number.isInteger(before.record?.port) ? { port: before.record.port } : {}),
         ...(plan.entryPath ? { entryPath: plan.entryPath, ...(plan.nodePath ? { nodePath: plan.nodePath } : {}) } : {}) });
       return plan.newer ? { ...started, note: 'DevMate ' + plan.newer + ' was started again from its own files (' + plan.entryPath + '): this command line (' + VERSION + ') is older. Update it: devmate update' } : started;

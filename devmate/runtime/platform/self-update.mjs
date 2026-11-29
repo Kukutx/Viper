@@ -40,9 +40,11 @@ export function npmInstallation(cli, platform = process.platform) {
   try { real = fs.realpathSync(cli); } catch { return null; }
   const folder = path.dirname(path.dirname(real)), modules = path.dirname(folder);
   if (path.basename(path.dirname(real)) !== 'runtime' || path.basename(folder) !== 'devmate-agent' || path.basename(modules) !== 'node_modules') return null;
-  // Global packages are in <prefix>\node_modules on Windows and in <prefix>/lib/node_modules elsewhere.
-  if (platform === 'win32') return { prefix: path.dirname(modules), folder };
-  return path.basename(path.dirname(modules)) === 'lib' ? { prefix: path.dirname(path.dirname(modules)), folder } : null;
+  // Global packages are in <prefix>\node_modules on Windows and in <prefix>/lib/node_modules elsewhere, and their command
+  // is in <prefix> (Windows) or <prefix>/bin: a project's own node_modules has its command in node_modules/.bin instead.
+  const prefix = platform === 'win32' ? path.dirname(modules) : path.basename(path.dirname(modules)) === 'lib' ? path.dirname(path.dirname(modules)) : null;
+  const command = prefix && (platform === 'win32' ? ['devmate.cmd', 'devmate.ps1', 'devmate'].map(name => path.join(prefix, name)) : [path.join(prefix, 'bin', 'devmate')]);
+  return command && command.some(file => fs.existsSync(file)) ? { prefix, folder } : null;
 }
 
 async function bytesOf(fetchImpl, url, what, limit) {
@@ -72,11 +74,15 @@ export async function downloadRelease(release, { directory, fetchImpl = globalTh
   const file = path.join(directory, release.name);
   fs.writeFileSync(file, data, { mode: 0o600 });
   if (!gh) return { file, sha256, attested: false, attestation: 'GitHub\'s command line (gh) is not on this computer: the build provenance was not checked, the hash in SHA256SUMS was.' };
-  const proof = await run(gh, ['attestation', 'verify', file, '--repo', REPOSITORY], { timeout: 120000 });
-  if (proof.code === 0) return { file, sha256, attested: true, attestation: 'GitHub confirms that the release workflow of ' + REPOSITORY + ' built it.' };
+  // Built by the release workflow, from the tag of this version: an attestation of another workflow of the repository,
+  // or of the same workflow run on a branch, is no proof of the release.
+  const proof = await run(gh, ['attestation', 'verify', file, '--repo', REPOSITORY, '--signer-workflow', REPOSITORY + '/.github/workflows/release.yml', '--source-ref', 'refs/tags/' + release.version], { timeout: 120000 });
+  if (proof.code === 0) return { file, sha256, attested: true, attestation: 'GitHub confirms that the release workflow of ' + REPOSITORY + ' built it from the tag ' + release.version + '.' };
   const said = (proof.stderr || proof.stdout).trim().split(/\r?\n/).slice(-2).join(' ').slice(0, 300);
-  // gh that is not signed in cannot ask; that is no failed proof. Anything else is one, and nothing is installed.
+  // gh that is not signed in, or too old to know what is asked, cannot ask; that is no failed proof. Anything else is
+  // one, and nothing is installed.
   if (/gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401/i.test(said)) return { file, sha256, attested: false, attestation: 'gh is not signed in, so GitHub\'s build provenance was not checked (gh auth login, then devmate update again, checks it); the hash in SHA256SUMS was.' };
+  if (/unknown (flag|command)/i.test(said)) return { file, sha256, attested: false, attestation: 'This gh is too old to check which workflow built a file (' + said.slice(0, 120) + '): the build provenance was not checked, the hash in SHA256SUMS was. Update gh, then devmate update again checks it.' };
   fs.rmSync(file, { force: true });
   throw fault('update_unverified', 'GitHub\'s attestation for ' + release.name + ' does not hold (' + said + '): nothing was installed.');
 }
