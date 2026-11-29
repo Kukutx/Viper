@@ -169,8 +169,10 @@ if [ -n "$AS_ROOT" ] && ! $AS_ROOT true 2>/dev/null; then
   say "error: this needs root. Log in as root, or give $LOGIN sudo without a password."; exit 3
 fi
 
-# 1. Caddy: from the system's own packages, and from Caddy's own package repository where the system has none or,
-#    for a relay that is reached by its address, one too old for that. These are the steps of caddyserver.com/docs/install.
+# 1. Caddy: on a system with apt or dnf from the package repository of Caddy itself, the steps of
+#    caddyserver.com/docs/install. The system's own packages carry one that is years old (Ubuntu 24.04 and 26.04, Debian
+#    12 and 13: 2.6.2, of 2022), which Caddy no longer supports and the system mends by rebuilds only; the relay is a
+#    server on the internet. From the system's packages where that repository cannot be reached, and on a system with apk.
 APT='env DEBIAN_FRONTEND=noninteractive apt-get'
 KEYRING="$ROOT/usr/share/keyrings/caddy-stable-archive-keyring.gpg"
 SOURCE="$ROOT/etc/apt/sources.list.d/caddy-stable.list"
@@ -186,47 +188,70 @@ from_system() {
   else return 1
   fi
 }
+# (The package lists are read first: a fresh server may have none, and then not even the repository's prerequisites are
+# found. What this adds, it takes away again where Caddy did not come of it, so that the system's own package is what
+# the fallback gets: with the repository still listed, its newer package that failed would be chosen again.)
 from_caddy() {
   [ -n "$STEPS" ] || return 1
   if command -v apt-get >/dev/null 2>&1; then
-    $AS_ROOT $APT install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg &&
+    ADDED_SOURCE=''; ADDED_KEYRING=''; ADDED=''
+    [ -e "$SOURCE" ] || { ADDED_SOURCE="$SOURCE"; ADDED='source'; }; [ -e "$KEYRING" ] || { ADDED_KEYRING="$KEYRING"; ADDED="$ADDED keyring"; }
+    key() { curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $AS_ROOT gpg --batch --yes --dearmor -o "$KEYRING" && [ -s "$KEYRING" ] && $AS_ROOT chmod o+r "$KEYRING"; }
+    # (A missing key comes first where curl and gpg are here already: a source of Caddy's that is listed without its key
+    # makes every update fail. A key or a source that is there already is the owner's, or an earlier setup's, and is not
+    # written over.)
+    if [ -n "$ADDED_KEYRING" ] && command -v curl >/dev/null 2>&1 && command -v gpg >/dev/null 2>&1; then
+      { $AS_ROOT mkdir -p "$(dirname "$KEYRING")" && key; } || $AS_ROOT rm -f "$KEYRING"
+    fi
+    $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg &&
       $AS_ROOT mkdir -p "$(dirname "$KEYRING")" "$(dirname "$SOURCE")" &&
-      curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $AS_ROOT gpg --batch --yes --dearmor -o "$KEYRING" &&
-      curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | $AS_ROOT tee "$SOURCE" >/dev/null && [ -s "$SOURCE" ] &&
-      $AS_ROOT chmod o+r "$KEYRING" "$SOURCE" && $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq caddy || return 1
+      { [ -z "$ADDED_KEYRING" ] || [ -s "$KEYRING" ] || key; } &&
+      { [ -z "$ADDED_SOURCE" ] || { curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | $AS_ROOT tee "$SOURCE" >/dev/null && [ -s "$SOURCE" ] && $AS_ROOT chmod o+r "$SOURCE"; }; } &&
+      $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq caddy ||
+      { [ -z "$ADDED_SOURCE" ] || $AS_ROOT rm -f "$ADDED_SOURCE"; [ -z "$ADDED_KEYRING" ] || $AS_ROOT rm -f "$ADDED_KEYRING"; return 1; }
   else
-    { $AS_ROOT dnf install -y -q dnf5-plugins 2>/dev/null || $AS_ROOT dnf install -y -q dnf-plugins-core; } && $AS_ROOT dnf copr enable -y @caddy/caddy && $AS_ROOT dnf install -y -q caddy || return 1
+    # (Enabled, not only there: dnf5's copr disable keeps the file and switches it off.)
+    ENABLED=''; ADDED='copr'; grep -qs '^enabled=1' "$ROOT"/etc/yum.repos.d/*caddy* && { ENABLED=yes; ADDED=''; }
+    { $AS_ROOT dnf install -y -q dnf5-plugins 2>/dev/null || $AS_ROOT dnf install -y -q dnf-plugins-core; } && $AS_ROOT dnf copr enable -y @caddy/caddy && $AS_ROOT dnf install -y -q caddy ||
+      { [ -n "$ENABLED" ] || $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1; return 1; }
   fi
-  $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.repository-by-devmate"
+  # What this added, and only that, relay remove takes away again: one word a line (source, keyring, copr). A
+  # repository that was configured before is the owner's. (An empty mark is an earlier release's, which had added
+  # all of it; it is left as it is.)
+  MARK="$ROOT/etc/caddy/.repository-by-devmate"
+  if [ -n "$ADDED" ] && { [ ! -e "$MARK" ] || [ -s "$MARK" ]; }; then
+    $AS_ROOT mkdir -p "$ROOT/etc/caddy" && printf '%s\n' $ADDED | $AS_ROOT tee -a "$MARK" >/dev/null
+  fi
 }
+version() { caddy version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -n 1; }
+recent() { case "$(version)" in 2.1[0-9]|2.[2-9][0-9]|[3-9].*) return 0;; *) return 1;; esac; }
+INSTALLED_NOW=''
 if ! command -v caddy >/dev/null 2>&1; then
   if ! command -v apt-get >/dev/null 2>&1 && ! command -v dnf >/dev/null 2>&1 && ! command -v apk >/dev/null 2>&1; then
     say 'error: no caddy and no apt-get, dnf or apk to install it with. Install Caddy 2, then run this again.'; exit 4
   fi
-  if ! from_system || ! command -v caddy >/dev/null 2>&1; then
-    say 'this system packages no Caddy: taking it from the package repository of Caddy itself'
-    from_caddy && command -v caddy >/dev/null 2>&1 || { say 'error: Caddy could not be installed, neither from the packages of this system nor from the repository of Caddy itself. Install Caddy 2 (https://caddyserver.com/docs/install), then run this again.'; exit 4; }
+  if ! { from_caddy && command -v caddy >/dev/null 2>&1; }; then
+    [ -z "$STEPS" ] || say 'Caddy could not be installed from the package repository of Caddy itself: taking it from the packages of this system'
+    from_system && command -v caddy >/dev/null 2>&1 || { say 'error: Caddy could not be installed, neither from the repository of Caddy itself nor from the packages of this system. Install Caddy 2 (https://caddyserver.com/docs/install), then run this again.'; exit 4; }
   fi
   $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.installed-by-devmate"
+  INSTALLED_NOW=yes
+fi
+# A Caddy this script installed before from the system's packages (as earlier releases did for a relay with a name) is
+# brought up to date the same way. One that was here before is the owner's and stays.
+if [ -z "$INSTALLED_NOW" ] && ! recent && [ -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
+  say "this server has Caddy $(version), which an earlier setup took from the packages of this system: taking the current one from the package repository of Caddy itself"
+  from_caddy || true
 fi
 $AS_ROOT mkdir -p "$DIR" "$LIB"
-${byAddress ? String.raw`# A certificate for an address instead of a name is something only a recent Caddy can ask for. A Caddy this script
-# installed is brought up to date from the repository of Caddy itself; one that was here before is the owner's and stays.
-version() { caddy version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -n 1; }
-recent() { case "$(version)" in 2.1[0-9]|2.[2-9][0-9]|[3-9].*) return 0;; *) return 1;; esac; }
+${byAddress ? String.raw`# A certificate for an address instead of a name is something only a recent Caddy can ask for.
 if ! recent; then
-  if [ -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
-    say "this system packages Caddy $(version), which cannot get a certificate for an IP address: taking the current one from the package repository of Caddy itself"
-    from_caddy || true
+  if [ ! -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
+    say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can). It was here before, so it is left as it is. To replace it with the current one, run on the server as root: $STEPS . Or give the relay a name with --domain."
+  else
+    say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can), and a newer one could not be installed here. Give the relay a name with --domain, or install a current Caddy (https://caddyserver.com/docs/install)."
   fi
-  if ! recent; then
-    if [ ! -f "$ROOT/etc/caddy/.installed-by-devmate" ] && [ -n "$STEPS" ]; then
-      say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can). It was here before, so it is left as it is. To replace it with the current one, run on the server as root: $STEPS . Or give the relay a name with --domain."
-    else
-      say "error: this server has Caddy $(version), which cannot get a certificate for an IP address (2.10 or newer can), and a newer one could not be installed here. Give the relay a name with --domain, or install a current Caddy (https://caddyserver.com/docs/install)."
-    fi
-    exit 6
-  fi
+  exit 6
 fi
 ` : ''}
 # 2. Who may reach the relay: ChatGPT's and Claude's own addresses, and the computer behind it.
@@ -409,10 +434,19 @@ if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
   $AS_ROOT rm -f /etc/systemd/system/devmate-relay-allow.service /etc/systemd/system/devmate-relay-allow.timer
   $AS_ROOT systemctl daemon-reload || true
 fi
-# The package repository of Caddy itself, where setup had to add it.
-if [ -f "$ROOT/etc/caddy/.repository-by-devmate" ]; then
-  $AS_ROOT rm -f "$ROOT/etc/caddy/.repository-by-devmate" "$ROOT/etc/apt/sources.list.d/caddy-stable.list" "$ROOT/usr/share/keyrings/caddy-stable-archive-keyring.gpg"
-  if [ -z "$ROOT" ] && command -v dnf >/dev/null 2>&1; then $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1 || true; fi
+# The package repository of Caddy itself, as far as setup added it: what its mark names (an empty mark, of an earlier
+# release, stands for all of it). What was configured before setup is the owner's and stays.
+MARK="$ROOT/etc/caddy/.repository-by-devmate"
+if [ -f "$MARK" ]; then
+  if [ -s "$MARK" ]; then ADDED="$(cat "$MARK")"; else ADDED='source keyring copr'; fi
+  for item in $ADDED; do
+    case "$item" in
+      source) $AS_ROOT rm -f "$ROOT/etc/apt/sources.list.d/caddy-stable.list";;
+      keyring) $AS_ROOT rm -f "$ROOT/usr/share/keyrings/caddy-stable-archive-keyring.gpg";;
+      copr) if [ -z "$ROOT" ] && command -v dnf >/dev/null 2>&1; then $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1 || true; fi;;
+    esac
+  done
+  $AS_ROOT rm -f "$MARK"
 fi
 if [ -f "$ROOT/etc/caddy/.installed-by-devmate" ]; then
   $AS_ROOT rm -f "$ROOT/etc/caddy/.installed-by-devmate"
