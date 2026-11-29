@@ -20,7 +20,10 @@ test('credentials written inline in a command are not shown; everything else is 
     ["$env:OPENAI_API_KEY = 'sk-abcdefghijklmnopqrstuvwxyz'; node run.js", 'sk-abcdefghijklmnopqrstuvwxyz'],
     ['git clone https://alice:s3cretPass@github.com/acme/repo.git', 's3cretPass'],
     ['echo AKIAIOSFODNN7EXAMPLE', 'AKIAIOSFODNN7EXAMPLE'],
-    ['use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U now', 'eyJhbGciOiJIUzI1NiJ9']
+    ['use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U now', 'eyJhbGciOiJIUzI1NiJ9'],
+    // DevMate's own: a client's credential (devmate client add) and a Mesh connector's, written bare.
+    ['echo dmk_' + 'Ab3-_'.repeat(8) + 'xyz', 'dmk_' + 'Ab3-_'.repeat(8) + 'xyz'],
+    ['set DEVMATE=dmm_' + 'Q'.repeat(43) + ' && run', 'dmm_' + 'Q'.repeat(43)]
   ];
   for (const [command, secret] of hidden) {
     const shown = redactSecrets(command);

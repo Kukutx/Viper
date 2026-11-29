@@ -32,15 +32,15 @@ test('connection configuration accepts secret references, not secret values or u
   assert.throws(()=>normalizeConnectionConfig({kind:'openai-tunnel',tunnelId:'tunnel_test',executable:path.resolve('client.cmd')}), /shell script/);
 });
 
-test('official tunnel child uses native argv and its key stays out of arguments and status', async t => {
+test('official tunnel child uses native argv, and its key and the key of its local address stay out of arguments and status', async t => {
   const instanceRoot = fs.mkdtempSync(path.join(os.tmpdir(),'devmate-tunnel-unit-'));
   t.after(()=>fs.rmSync(instanceRoot,{recursive:true,force:true}));
-  const child = fakeChild();
+  const child = fakeChild(); child.stderr = new EventEmitter();
   let invocation;
   let terminated;
   const key = 'test-runtime-key-not-a-real-credential';
   const connection = createConnection({
-    instanceRoot, localMcpUrl:'http://127.0.0.1:32123/mcp',
+    instanceRoot, localMcpUrl:'http://127.0.0.1:32123/mcp/'+'K'.repeat(32),
     config:{kind:'openai-tunnel',tunnelId:'tunnel_isolated',executable:process.execPath,runtimeKeyEnv:'TEST_RUNTIME_KEY',organizationId:'org-isolated'},
     env:{TEST_RUNTIME_KEY:key,DEVMATE_UNRELATED_SECRET:'not-for-tunnel',HTTPS_PROXY:'http://127.0.0.1:7890'},
     spawnImpl:(file,args,options)=>{invocation={file,args,options};return child;},
@@ -58,7 +58,11 @@ test('official tunnel child uses native argv and its key stays out of arguments 
   assert.equal(invocation.options.env.HTTPS_PROXY,'http://127.0.0.1:7890');
   assert.equal(JSON.stringify(invocation.args).includes(key),false);
   assert.equal(invocation.args[0],'run');
-  assert.equal(invocation.args.includes('--mcp.server-url'),true);
+  // The local address it forwards to ends in the key that makes what it hands over the tunnel's: it is given in the
+  // environment, which another account cannot see where it may see a command line.
+  assert.equal(invocation.args.includes('--mcp.server-url'),false);
+  assert.equal(invocation.options.env.MCP_SERVER_URL,'http://127.0.0.1:32123/mcp/'+'K'.repeat(32));
+  assert.equal(JSON.stringify(invocation.args).includes('K'.repeat(32)),false);
   // The organization named for the tunnel is passed on by the option OpenAI's program has for it.
   assert.equal(invocation.args[invocation.args.indexOf('--control-plane.organization-id')+1],'org-isolated');
   fs.writeFileSync(path.join(instanceRoot,'tunnel-health.url'),'http://127.0.0.1:32124');
@@ -66,6 +70,10 @@ test('official tunnel child uses native argv and its key stays out of arguments 
   assert.equal(state.phase,'relay-ready');
   assert.equal(state.remoteMcpVerified,false);
   assert.equal(JSON.stringify(state).includes(key),false);
+  assert.equal(JSON.stringify(state).includes('K'.repeat(32)),false);assert.equal(state.localMcpUrl,'http://127.0.0.1:32123/mcp/<key>');
+  // Nor in what the program says.
+  child.stderr.emit('data','forwarding to http://127.0.0.1:32123/mcp/'+'K'.repeat(32)+' failed\n');
+  assert.match((await connection.status()).diagnostic,/forwarding to http:\/\/127\.0\.0\.1:32123\/mcp\/<key> failed/);
   await connection.stop();
   assert.equal(terminated,child);
   assert.equal((await connection.status()).phase,'stopped');

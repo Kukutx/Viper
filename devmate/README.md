@@ -205,13 +205,13 @@ http://127.0.0.1:8788/mcp
 | Codex CLI | `devmate client add codex` (or by hand: `codex mcp add devmate --url http://127.0.0.1:8788/mcp`) |
 | Claude Desktop | `devmate client add claude-desktop`, then quit Claude Desktop and open it again |
 | VS Code's own MCP support | Found automatically once the extension is installed |
-| A client that only starts programs | Command `devmate`, argument `mcp`, for example `{ "command": "devmate", "args": ["mcp"] }` |
+| A client that only starts programs | `devmate client add <name>` prints the command to enter: DevMate's bridge with the id of the credential it gives that client (`devmate mcp --client <id>`); nothing secret is in it |
 
 `devmate client add` writes DevMate into the client's own settings file, for your user: `~/.claude.json` (Claude Code), `config.toml` of `CODEX_HOME` or `~/.codex` (Codex, with 60 seconds for DevMate to start and 330 for a call), `claude_desktop_config.json` (Claude Desktop). What the client starts is DevMate's stdio bridge, which starts the runtime when it does not run, through a small program in the instance directory that every start of the runtime keeps pointing at the DevMate that runs: an update needs nothing done in the client, and nothing has to be on `PATH`. `devmate client` says where it is added, `devmate client remove <client>` takes it out. Adding and taking out are done by you, in your own terminal or with **DevMate: Add to Claude Code, Codex or Claude Desktop** in VS Code, never by a connected client (one may ask `devmate client` where it is). The added server of Claude Code is the user's, so it is there in every project.
 
 Claude Code and Codex are known by the name they give themselves, and are shown what DevMate adds to their own tools: your browser as four tools of its own (`browser_tabs`, `browser_snapshot`, `browser_screenshot`, `browser_run`; every other method through `capability_list`), on Windows the windows of your computer as four more (`desktop_windows`, `desktop_snapshot`, `desktop_screenshot`, `desktop_act`; read where you switched that on, or with full access unless you switched it off, and acted in only in the programs you named), the other projects you shared, your editor's errors, the history of every file DevMate changed and how to take it back, commands that keep running, and handing a task to another agent. DevMate's tools to read a file, write, edit, patch and run commands are not listed for them, since theirs do that (they still answer if called), and neither is the workbench, which they cannot show (nor is it there to call); finding and searching files, Git's reads and your editor's errors stay listed, since they reach any shared project. `?tools=agent` at the end of the address does the same for another client.
 
-Any other client: add an HTTP (Streamable HTTP) MCP server with this address. A browser-based client on another origin is refused until you add its origin to `allowedOrigins` in the DevMate configuration; add only clients you run yourself.
+Every client on this computer proves who it is, like every caller: other accounts of the same computer reach its ports too. `devmate client add` gives each client a credential of its own and writes only its id into the client's settings; `devmate client list` shows them, `devmate client revoke <name | id>` ends one at once. A client that can only reach an address: `devmate client add <name> --http` prints this address and the header with its credential (the client then keeps the credential in its settings, where other accounts of the computer may read it). A browser-based client on another origin is refused until you add its origin to `allowedOrigins` in the DevMate configuration, and it presents its credential all the same; add only clients you run yourself.
 
 ### ChatGPT on the web and Claude.ai
 
@@ -239,8 +239,9 @@ devmate mcp-url
 `relay setup` installs [Caddy](https://caddyserver.com) on the server from the system's own packages, lets it get the certificate for that name, and forwards one path nobody can guess to a loopback port there. This computer holds that port open from the inside with OpenSSH, so nothing has to be opened on your router. Answers stream as they do locally, and there is no request count, size limit or changing address: the only limits are the server's own.
 
 - By default the relay answers only to the addresses ChatGPT and Claude connect from (their published ranges, fetched again every six hours) and to this computer. `--any-address` leaves the protection to the key in the path.
-- A relay asks for no sign-in and cannot: it forwards that one path and nothing else, so the pages of a sign-in would not be reachable. What keeps strangers out is the key and the list of addresses; `--auth oauth` together with a relay is refused when you set it.
-- Without `--domain` the relay is reached by the server's IP address and asks for a certificate for that address, which needs Caddy 2.10 or newer on the server. Where the system's own package is older or missing (Debian, Ubuntu, Fedora, RHEL), `relay setup` takes Caddy from Caddy's own package repository. A Caddy that was on the server before is never replaced: the setup stops and prints the commands that would do it.
+- A relay asks for no sign-in and cannot: it forwards that one path, and the Mesh's `/mesh/mcp`, which asks for a Mesh connector's credential of its own, and nothing else, so the pages of a sign-in would not be reachable. What keeps strangers out of DevMate is the key and the list of addresses; `--auth oauth` together with a relay is refused when you set it.
+- Without `--domain` the relay is reached by the server's IP address and asks for a certificate for that address, which needs Caddy 2.10 or newer on the server. Where the system's own package is older or missing (Debian, Ubuntu, Fedora, RHEL), `relay setup` takes Caddy from Caddy's own package repository. A Caddy that was on the server before is never replaced: the setup stops and prints the commands that would do it. A client that connects by an address names no host, so `relay setup` also sets `default_sni` to that address in Caddy's global options (a cloud server behind 1:1 NAT has another address of its own, for which Caddy has no certificate); where the Caddyfile already sets it to another value, that is left as it is and the setup stops and says so.
+- Ports 80 and 443 have to reach the server. Where its own firewall turns them away (Oracle's Ubuntu images let only SSH through, then reject the rest), `relay setup` lets them through before that rule and saves it; `relay remove` takes those two rules away again. The firewall of the cloud itself (Oracle's security list, an AWS security group) is not on the server: let 80 and 443 through there yourself.
 - It needs root on the server, or a login that may use `sudo` without a password. No password is ever asked for or stored: authentication is your SSH key.
 - Running it again changes nothing and keeps the address. `devmate relay remove root@203.0.113.7` takes the relay off the server, and Caddy and its package repository too if this had installed them.
 
@@ -461,17 +462,19 @@ Pushing a tag `X.Y.Z` that matches the package version (no `v`) verifies that co
 | `runtime/` | The runtime: the one entry and authorisation of every call (`service.mjs`), all operations (`operations/`), SQLite state (`store.mjs`), the MCP layer (`mcp.mjs`), HTTP (`main.mjs`), the instance lock, commands and processes, files and Git, connections, agent adapters (`agents/`) |
 | `runtime/engines/` | Browser, Godot, reverse engineering and other domain capabilities |
 | `runtime/platform/` | Process trees, paths, tools and other low-level helpers |
+| `runtime/mesh/` | The DevMate Mesh: its Hub, the connector port and the bridge to the coding agents here |
 | `workbench/` | The workbench, shared by the MCP App and the local page |
 | `vscode-host/` `obsidian-plugin/` | The two editor hosts |
 | `chrome-extension/` | The extension for Chrome and Edge that connects the owner's own browser |
 | `tests/` `scripts/` | Tests; build, check, smoke and packaging scripts |
 
-Every operation is defined once in `runtime/operations/` and authorised by the registry in `runtime/service.mjs`. MCP, the command line and the workbench all get it from there.
+Every operation is defined once in `runtime/operations/` and authorised by the registry in `runtime/service.mjs`. MCP, the command line and the workbench all get it from there. The one other dispatch is the connector tools of the Mesh port, which call the Mesh Hub and nothing of DevMate's.
 
 ## Documentation
 
 - [Getting started](docs/GETTING_STARTED.md): from nothing to ChatGPT working on your computer, step by step
 - [Capabilities](docs/CAPABILITIES.md): browser, Godot, reverse engineering, Obsidian
+- [DevMate Mesh](docs/MESH.md) (in Chinese): other agents send tasks to Codex here, each allowed by you at this computer
 - [Security policy](SECURITY.md) and its known limits
 - [Changelog](CHANGELOG.md)
 - [Contributing and releasing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md)

@@ -8,7 +8,10 @@ import { EventEmitter } from 'node:events';
 export const KINDS = Object.freeze([
   'project', 'workflow', 'agent', 'task', 'message', 'delivery', 'job',
   'approval', 'input', 'reference', 'artifact', 'capability', 'host',
-  'auth-code', 'auth-grant'
+  'auth-code', 'auth-grant',
+  // What this computer keeps of an attempt of a DevMate Mesh task (runtime/mesh/bridge.mjs), and the native sessions
+  // its agents had (runtime/coordination.mjs): of no project, so that they outlast the project's removal.
+  'mesh-attempt', 'mesh-session'
 ]);
 
 // Ids sort in creation order (time, then a per-process counter), so listing by
@@ -59,11 +62,22 @@ const STATE_MAJOR = 4;
 // setting delegation.mode). A release before that would neither ask nor ever run or end such a task: started by an
 // entry that was not updated, it would run a client's tasks unasked where the owner had chosen to be asked. It refuses
 // this state instead, with the release that wrote it, and still joins a runtime of that release that is running.
-export const STATE_MINOR = 1;
+// 2: the instance has used the DevMate Mesh (its agents and deliveries are the Mesh's alone, and its Hub is opened by
+// the runtime). Written by development builds of this release only.
+// 3: every caller proves who it is (a credential at the control port, a key or sign-in on every public way in). A
+// release before it trusts a request from this computer that brings none, and would serve an address without sign-in
+// on its old path: started by an entry that was not updated (the CLI, VS Code or Obsidian), it would open again what
+// this release closed. Every instance this release opens is written as 3, used with the Mesh or not, so that every
+// earlier release refuses it (4.0.0 to 4.0.5 read 0, 4.0.6 and 4.0.7 read 1, the builds of the Mesh read 2).
+export const STATE_MINOR = 3;
+// Who wrote the state, as an earlier release says it when it refuses the instance ("This instance was last used by
+// DevMate <this>, which stores …"): the one place where this release can tell such an entry which entries to update.
+export const STATE_WRITER = VERSION + ' (update the DevMate CLI, the VS Code extension and the Obsidian plugin on this computer to it)';
 
 export class Store extends EventEmitter {
   constructor(instanceRoot) {
     super();
+    // (The store is opened by a runtime, which has made the directory its owner's before: see ../main.mjs.)
     fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
     this.filePath = path.join(instanceRoot, 'state.sqlite');
     this.db = new DatabaseSync(this.filePath);
@@ -116,9 +130,11 @@ export class Store extends EventEmitter {
       'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL CHECK(json_valid(value)));',
       'PRAGMA user_version=' + STATE_MAJOR + ';'
     ].join('\n'));
-    if (!format || format.minor !== STATE_MINOR || format.writtenBy !== VERSION) {
+    // (Every instance is written as this release's format, the first time this release opens it.)
+    const minor = STATE_MINOR;
+    if (!format || format.minor !== minor || format.writtenBy !== STATE_WRITER) {
       this.db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-        .run('state.format', JSON.stringify({ minor: STATE_MINOR, writtenBy: VERSION }));
+        .run('state.format', JSON.stringify({ minor, writtenBy: STATE_WRITER }));
     }
   }
 
@@ -197,6 +213,13 @@ export class Store extends EventEmitter {
     if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
     return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "') IS 1").all(kind).map(row => JSON.parse(row.data));
   }
+
+  // The records of a kind whose field has this value (the agents that had one native session), oldest first; one: the first, or null.
+  every(kind, field, value) {
+    if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
+    return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "')=? ORDER BY id").all(kind, value).map(row => JSON.parse(row.data));
+  }
+  one(kind, field, value) { return this.every(kind, field, value)[0] || null; }
 
   *scan(kind, options = {}) {
     let afterId = options.afterId;

@@ -1,5 +1,6 @@
 import { DomainError } from './store.mjs';
 import { VERSION } from './version.mjs';
+import { OWNER_ROUTE_REFUSALS, ownerRouteRefusal } from './mesh/core.mjs';
 
 // OpenAI's Secure MCP Tunnel, from the inside: this computer reaches out to api.openai.com and asks for work, and
 // nothing reaches in. It needs no public address, no router setting and no server, and its address in ChatGPT (the
@@ -169,6 +170,17 @@ export function createOpenAiTunnel({ tunnelId, runtimeKeyEnv = 'CONTROL_PLANE_AP
       await pause(Math.max(wait, jitter(delay)), signal);
     }
   }
+  // One of DevMate's refusals of the Authorization headers, in the protocol's words: its status, its code and its message,
+  // as the answer to each request of the command that has an id. A notification has no answer: its command is ended
+  // with the acknowledgment the protocol gives a notification (notify_ack), with the refusal's status. A batch is
+  // answered as JSON-RPC answers one, an error for each request in it and nothing for its notifications.
+  const isRequest = item => !!item && typeof item === 'object' && item.id !== undefined && item.id !== null && typeof item.method === 'string';
+  const refused = (message, { code, status, message: words }) => {
+    const error = id => ({ jsonrpc: '2.0', id, error: { code: -32001, message: words, data: { code } } });
+    const answers = (Array.isArray(message) ? message : [message]).filter(isRequest).map(item => error(item.id));
+    if (!answers.length) return { resp_type: 'notify_ack', resp_code: status };
+    return { resp_type: 'jsonrpc_response', resp_code: status, resp_headers: { 'Content-Type': ['application/json'] }, resp_json: Array.isArray(message) ? answers : answers[0] };
+  };
   const failure = (message, source, received, upstream) => ({ resp_type: 'jsonrpc_response', resp_code: 502, resp_headers: { 'Content-Type': ['application/json'] },
     resp_json: { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32603, message: 'Bad Gateway',
       data: { tunnel_failure: { version: 1, source, upstream_response_received: received, ...(upstream ? { upstream_status: upstream } : {}) } } } } });
@@ -180,6 +192,10 @@ export function createOpenAiTunnel({ tunnelId, runtimeKeyEnv = 'CONTROL_PLANE_AP
     // A kind of command this client does not know is never mistaken for a call.
     if (type !== 'jsonrpc' || !command.jsonrpc || typeof command.jsonrpc !== 'object') { problem = { code: 'unknown_command', message: 'OpenAI sent a command of a kind this version does not know (' + String(type).slice(0, 60) + '). It was skipped.', at: stamp() }; return false; }
     const message = command.jsonrpc, asked = !Array.isArray(message) && message.id !== undefined && message.id !== null && typeof message.method === 'string';
+    // Every Authorization value the command carries, before Headers merges them into one: what the endpoint refuses
+    // of them (a Mesh credential among them, several of them) is refused here, as the endpoint would, and not sent on.
+    const refusal = ownerRouteRefusal(Object.entries(command.headers || {}).filter(([name]) => /^authorization$/i.test(name)).flatMap(([, values]) => [].concat(values)).filter(value => typeof value === 'string'));
+    if (refusal) return post(command, refused(message, refusal), { ...scope, terminal: true });
     const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' });
     for (const [name, values] of Object.entries(command.headers || {})) {
       if (WITHHELD.test(name)) continue;
@@ -217,6 +233,10 @@ export function createOpenAiTunnel({ tunnelId, runtimeKeyEnv = 'CONTROL_PLANE_AP
       if (!asked && (!text.trim() || response.status === 202)) return answered({ resp_type: 'notify_ack' });
       let answer = null; try { answer = JSON.parse(text); } catch { /* not JSON: decided below */ }
       if (answer && typeof answer === 'object' && (answer.jsonrpc === '2.0' || Array.isArray(answer))) return answered({ resp_json: answer, resp_type: 'jsonrpc_response' });
+      // The two refusals of DevMate's MCP that are about the Authorization headers (OWNER_ROUTE_REFUSALS) are passed on as
+      // themselves, with their status, code and words. Every other answer that is no MCP answer goes the way it always went.
+      const own = answer?.ok === false ? OWNER_ROUTE_REFUSALS[answer.error?.code] : null;
+      if (own && response.status === own.status) return post(command, refused(message, { code: answer.error.code, ...own }), { ...scope, terminal: true });
       return post(command, failure(message, 'target_http', true, response.status >= 400 && response.status <= 599 ? response.status : undefined), { ...scope, terminal: true });
     } catch {
       if (signal.aborted || (deadline !== null && now() >= deadline)) return false;

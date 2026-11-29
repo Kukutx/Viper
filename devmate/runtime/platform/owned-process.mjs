@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import processTree from './process-tree.js';
 import { writeAtomic } from './atomic-write.mjs';
 
@@ -41,6 +41,42 @@ export function processIdentity(pid) {
     else reject(unknown(id, error.killed ? 'it took too long' : error.code));
   }));
 }
+
+/**
+ * When a process began, asked of the system at once (where it has to be known without waiting: the holder of a lock,
+ * ./client-credentials.mjs). On Linux the clock ticks from the computer's start to it, which stay what they were
+ * whatever the clock is set to since; elsewhere the moment, in milliseconds since 1970, as the system wrote it then.
+ * null where there is no such process; undefined where the system could not say (a process of an administrator, a
+ * program that could not be run). Compared with sameStart.
+ */
+export function processStartedAt(pid) {
+  const id = Number(pid);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  if (process.platform === 'linux') {
+    try {
+      // (Field 22 of /proc/<pid>/stat, after a command name that may contain spaces and parentheses.)
+      const stat = fs.readFileSync('/proc/' + id + '/stat', 'utf8'), ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+      return Number.isSafeInteger(ticks) ? ticks : undefined;
+    } catch (error) { return ['ENOENT', 'ESRCH'].includes(error.code) ? null : undefined; }
+  }
+  const windows = process.platform === 'win32';
+  const [file, args] = windows
+    ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '$p = Get-Process -Id ' + id + ' -ErrorAction SilentlyContinue; if ($p) { try { $p.StartTime.ToFileTimeUtc() } catch { "unknown" } }; exit 0']]
+    : ['/bin/ps', ['-p', String(id), '-o', 'lstart=']];
+  // (ps says the start in the language and time zone of whoever asks: asked in C and UTC, as processIdentity does.)
+  const result = spawnSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 10000, env: windows ? process.env : { ...process.env, LC_ALL: 'C', TZ: 'UTC' } });
+  const said = String(result.stdout || '').trim();
+  if (result.error || result.signal || (result.status !== 0 && !(result.status === 1 && !said && !windows))) return undefined;
+  if (!said) return null;
+  if (windows) return /^\d+$/.test(said) ? Number((BigInt(said) - 116444736000000000n) / 10000n) : undefined;
+  const at = Date.parse(said + ' UTC');
+  return Number.isFinite(at) ? at : undefined;
+}
+/** When this process began, as processStartedAt says it: elsewhere than on Linux without asking anything (Node's own start, a moment after the process's). */
+export const ownStart = () => process.platform === 'linux' ? processStartedAt(process.pid) : Math.round(performance.timeOrigin);
+/** Whether two starts as processStartedAt says them are one process's: the same tick on Linux; elsewhere within seconds (ps tells the second only, and Node starts a moment after its process). */
+export const sameStart = (a, b) => process.platform === 'linux' ? a === b : Math.abs(a - b) <= 10000;
 
 /**
  * A connector the runtime started (cloudflared, tunnel-client, ssh) is written

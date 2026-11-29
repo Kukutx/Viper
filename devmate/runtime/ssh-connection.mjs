@@ -9,12 +9,13 @@ import { startable } from './platform/tools.mjs';
 
 const fault = (code, message) => new DomainError(code, message);
 export function normalizeSshConfig(input) {
-  const allowed = new Set(['kind', 'publicUrl', 'executable', 'host', 'user', 'sshPort', 'remotePort', 'identityFile', 'relay']);
+  const allowed = new Set(['kind', 'publicUrl', 'executable', 'host', 'user', 'sshPort', 'remotePort', 'identityFile', 'relay', 'mesh']);
   if (!input || Object.keys(input).some(key => !allowed.has(key))) throw fault('invalid_connection', 'Unsupported SSH connection setting.');
   const url = new URL(input.publicUrl);
   // The path is /mcp, or /mcp/<key> where the server forwards only a path nobody can guess (devmate relay setup).
-  if (url.protocol !== 'https:' || !/^\/mcp(?:\/[A-Za-z0-9_-]{32,64})?$/.test(url.pathname) || url.username || url.password || url.search || url.hash) throw fault('invalid_connection', 'SSH publicUrl must be an HTTPS /mcp URL without credentials.');
+  if (url.protocol !== 'https:' || !/^\/mcp(?:\/[A-Za-z0-9_-]{32,64})?$/.test(url.pathname) || url.username || url.password || /[?#]/.test(url.href)) throw fault('invalid_connection', 'SSH publicUrl must be an HTTPS /mcp URL without credentials, query or fragment.');
   if (input.relay !== undefined && typeof input.relay !== 'boolean') throw fault('invalid_connection', 'relay is true for a server set up with devmate relay setup.');
+  if (input.mesh !== undefined && (typeof input.mesh !== 'boolean' || !input.relay)) throw fault('invalid_connection', 'mesh is true for a relay set up to forward the Mesh as well.');
   if (!path.isAbsolute(input.executable || '') || /\.(cmd|bat|ps1)$/i.test(input.executable)) throw fault('invalid_executable', 'Select an absolute native OpenSSH executable.');
   if (typeof input.host !== 'string' || !(isIP(input.host) || /^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9.])?$/.test(input.host))) throw fault('invalid_connection', 'SSH host must be a hostname or IP address.');
   if (typeof input.user !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(input.user)) throw fault('invalid_connection', 'Choose an explicit SSH login user.');
@@ -22,7 +23,7 @@ export function normalizeSshConfig(input) {
   if (!Number.isInteger(sshPort) || sshPort < 1 || sshPort > 65535 || !Number.isInteger(remotePort) || remotePort < 1024 || remotePort > 65535) throw fault('invalid_connection', 'SSH ports are outside their allowed range.');
   if (input.identityFile !== undefined && !path.isAbsolute(input.identityFile)) throw fault('invalid_connection', 'identityFile must be an absolute path selected by the owner.');
   return { kind: 'ssh', publicUrl: url.href, executable: input.executable, host: input.host, user: input.user, sshPort, remotePort,
-    ...(input.identityFile ? { identityFile: input.identityFile } : {}), ...(input.relay ? { relay: true } : {}) };
+    ...(input.identityFile ? { identityFile: input.identityFile } : {}), ...(input.relay ? { relay: true } : {}), ...(input.mesh ? { mesh: true } : {}) };
 }
 export function sshArguments(config, localMcpUrl) {
   const target = new URL(localMcpUrl);
@@ -35,6 +36,13 @@ const sshLogin = config => ['-T', '-a', '-F', 'none', '-S', 'none', '-o', 'Batch
 // A relay answers only to the addresses on its list, and this computer's own address is one of them so that the
 // route can be checked from here. That address changes; the relay is told the current one at every connection.
 export const ownerAddressArguments = config => [...sshLogin(config), config.host, '/usr/local/lib/devmate/allow-owner'];
+/**
+ * What the system's OpenSSH is started with: the few variables it needs, and nothing else of the environment (no
+ * credential of another service, no proxy). ProgramData among them: OpenSSH for Windows keeps its own settings there, and
+ * without it ends with 255 at once and says nothing (ssh -V included).
+ */
+const SSH_PASSED = new Set(['path', 'pathext', 'systemroot', 'windir', 'programdata', 'temp', 'tmp', 'home', 'userprofile', 'ssh_auth_sock']);
+export const sshEnvironment = env => Object.fromEntries(Object.entries(env).filter(([name]) => SSH_PASSED.has(name.toLowerCase())));
 export function createSshConnection({ config, localMcpUrl, instanceRoot, env = process.env,
   spawnImpl = spawn, terminateImpl = processTree.terminateProcessTree, tellWaitMs = 5000,
   note = line => process.stderr.write(new Date().toISOString() + ' connection: ' + line + '\n'),
@@ -57,8 +65,7 @@ export function createSshConnection({ config, localMcpUrl, instanceRoot, env = p
       await owned?.reap();
       diagnostic = ''; lastError = null; phase = 'starting';
       // Authentication stays in the native SSH agent/identity files. DevMate stores no SSH password or key.
-      const inherited = new Set(['path', 'pathext', 'systemroot', 'windir', 'temp', 'tmp', 'home', 'userprofile', 'ssh_auth_sock']);
-      const environment = Object.fromEntries(Object.entries(env).filter(([name]) => inherited.has(name.toLowerCase())));
+      const environment = sshEnvironment(env);
       // Best effort and bounded: a relay that cannot be told still forwards, and the check then says what is the matter.
       // The start waits a few seconds for it, so that the check that follows finds this computer on the relay's list,
       // and no longer: a server that does not answer held the start of the whole runtime up for as long as a start is

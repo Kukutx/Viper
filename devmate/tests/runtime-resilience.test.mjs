@@ -7,7 +7,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
-import { Store, STATE_MINOR } from '../runtime/store.mjs';
+import { Store, STATE_MINOR, STATE_WRITER } from '../runtime/store.mjs';
 import { createSecretStore } from '../runtime/secrets.mjs';
 import { createJobRunner } from '../runtime/jobs.mjs';
 import { createProcessManager } from '../runtime/processes.mjs';
@@ -33,20 +33,26 @@ async function until(check, label, ms = 10000) {
 test('stored state says which DevMate wrote it, and a DevMate that would misread it leaves it alone and says why', t => {
   const directory = scratch(t, 'format');
   const first = new Store(directory);
-  assert.deepEqual(first.setting('state.format'), { minor: STATE_MINOR, writtenBy: VERSION });
-  // State of the release before the owner was asked about a client's tasks (it wrote 0) is opened and from then on
-  // carries this release's number, which that release refuses: an entry that was not updated cannot start a runtime
-  // that would run those tasks unasked. The number is therefore not to go back below 1.
-  assert.ok(STATE_MINOR >= 1);
+  // Every instance this release opens carries its format, which every earlier release refuses: 4.0.0 to 4.0.5 read 0,
+  // 4.0.6 and 4.0.7 read 1, the development builds of the Mesh 2. An entry that was not updated cannot start a runtime
+  // of the authentication before this one here.
+  assert.deepEqual(first.setting('state.format'), { minor: STATE_MINOR, writtenBy: STATE_WRITER });
+  assert.ok(STATE_MINOR > 2);
+  assert.match(STATE_WRITER, /^\d+\.\d+\.\d+\S* \(update the DevMate CLI, the VS Code extension and the Obsidian plugin on this computer to it\)$/);
   const kept = first.create('project', { name: 'kept', root: directory });
   first.setting('delegation.mode', 'allow');
-  first.setting('state.format', { minor: 0, writtenBy: '4.0.5' });
+  // State of an earlier release (4.0.5 wrote 0, 4.0.7 wrote 1) is opened and from then on carries this release's number.
   first.close();
-  const opened = new Store(directory);
-  assert.deepEqual(opened.setting('state.format'), { minor: STATE_MINOR, writtenBy: VERSION });
-  assert.deepEqual([opened.get('project', kept.id).name, opened.setting('delegation.mode')], ['kept', 'allow'], 'what was stored is all there');
-  opened.setting('state.format', { minor: STATE_MINOR + 1, writtenBy: '4.99.0' });
-  opened.close();
+  for (const earlier of [{ minor: 0, writtenBy: '4.0.5' }, { minor: 1, writtenBy: '4.0.7' }, { minor: 2, writtenBy: '4.1.0-dev' }]) {
+    const raw = new DatabaseSync(path.join(directory, 'state.sqlite'));
+    raw.prepare("UPDATE settings SET value=? WHERE key='state.format'").run(JSON.stringify(earlier)); raw.close();
+    const opened = new Store(directory);
+    assert.deepEqual(opened.setting('state.format'), { minor: STATE_MINOR, writtenBy: STATE_WRITER }, earlier.writtenBy);
+    opened.close();
+  }  const reopened = new Store(directory);
+  assert.deepEqual([reopened.get('project', kept.id).name, reopened.setting('delegation.mode')], ['kept', 'allow'], 'what was stored is all there');
+  reopened.setting('state.format', { minor: STATE_MINOR + 1, writtenBy: '4.99.0' });
+  reopened.close();
   assert.throws(() => new Store(directory), error => error.code === 'state_version' && /last used by DevMate 4\.99\.0/.test(error.message) && /Update this DevMate/.test(error.message));
   // Nothing was touched by the refusal, and the file is not held: the newer DevMate still finds its state.
   const raw = new DatabaseSync(path.join(directory, 'state.sqlite'));
@@ -216,7 +222,7 @@ test('devmate mcp never sends a call twice that may have started, and does look 
   // 1. The runtime dies while the call is in progress: the request arrived, so it is not replayed.
   let arrived = 0;
   const dying = await standIn(t, (req, res) => { req.resume(); req.on('end', () => { arrived++; res.socket.destroy(); }); });
-  const first = await bridged(t, async () => dying.url);
+  const first = await bridged(t, async () => ({ url: dying.url }));
   const lost = await first.ask(1);
   assert.equal(arrived, 1, 'the call reached the runtime exactly once');
   assert.match(lost.error.message, /may or may not have taken effect/);
@@ -226,19 +232,23 @@ test('devmate mcp never sends a call twice that may have started, and does look 
   const deadUrl = 'http://127.0.0.1:' + closed.address().port + '/mcp';
   await new Promise(resolve => closed.close(resolve));
   let served = 0;
+  const presented = [];
   const alive = await standIn(t, (req, res) => {
+    presented.push(req.headers.authorization);
     let body = ''; req.on('data', chunk => { body += chunk; });
     req.on('end', () => { served++; res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(body).id, result: { content: [{ type: 'text', text: 'ran once' }] } })); });
   });
   const addresses = [deadUrl, alive.url];
-  const second = await bridged(t, async () => addresses.shift() || alive.url);
+  // (With the credential of the client that started it, on every request.)
+  const second = await bridged(t, async () => ({ url: addresses.shift() || alive.url, headers: { Authorization: 'Bearer dmk_of-the-client' } }));
   const answered = await second.ask(2);
   assert.equal(answered.result.content[0].text, 'ran once'); assert.equal(served, 1);
+  assert.deepEqual(presented, ['Bearer dmk_of-the-client']);
   // 3. A runtime that turns the call away while stopping has not started it either.
   let refusals = 0;
   const stopping = await standIn(t, (req, res) => { req.resume(); req.on('end', () => { refusals++; res.writeHead(503, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error":{"code":"runtime_stopping"}}'); }); });
   const routes = [stopping.url, alive.url];
-  const third = await bridged(t, async () => routes.shift() || alive.url);
+  const third = await bridged(t, async () => ({ url: routes.shift() || alive.url }));
   assert.equal((await third.ask(3)).result.content[0].text, 'ran once');
   assert.equal(refusals, 1); assert.equal(served, 2);
 });

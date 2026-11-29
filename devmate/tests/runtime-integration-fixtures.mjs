@@ -57,8 +57,10 @@ export async function fixture(t, { config = {}, ...extra } = {}) {
     return response.body.result;
   };
   let sequence = 0;
+  // (On this computer's port a client proves who it is as well: here with the owner key, unless the test says otherwise.)
   const rpc = (method, params = {}, headers = {}) => request('/mcp', { method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      ...(headers.host || 'authorization' in headers ? {} : { authorization: 'Bearer ' + token }),
       'mcp-protocol-version': protocol, 'mcp-method': method, ...((params.name || params.uri) ? { 'mcp-name': params.name || params.uri } : {}), ...headers },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++sequence, method, params: { ...params, _meta: {
       'io.modelcontextprotocol/protocolVersion': protocol,

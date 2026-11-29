@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { instanceDirectory } from '../client.mjs';
 import { EXTENSION_ORIGIN, NATIVE_HOST } from '../chrome.mjs';
 import { DomainError } from '../store.mjs';
+import { ensureInstanceDirectory } from './instance-acl.mjs';
 
 // Telling the browsers on this computer which program the DevMate extension may talk to. That is what a browser
 // calls a native messaging host: a small file that names the program and the one extension allowed to start it,
@@ -145,6 +146,7 @@ export function createChromeRegistration({ instanceRoot, cli, node = process.exe
   }
   async function install() {
     if (!supported) throw unsupported();
+    ensureInstanceDirectory(root);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     fs.writeFileSync(shim, starts(node, cli), { mode: 0o755 });
     fs.writeFileSync(manifest, description, { mode: 0o644 });

@@ -29,7 +29,7 @@ const TEXT = {
     start: 'Start DevMate', again: 'Try again now', workbench: 'Open the workbench', answer: 'Answer in the workbench ({count})', copy: 'Copy the MCP address', starting: 'Starting…',
     copied: 'Copied. Whoever has this address can reach DevMate: keep it to yourself.',
     copiedTemporary: 'Copied. A temporary public address: it changes when DevMate restarts. Whoever has it can use DevMate, so keep it to yourself.',
-    copiedTunnel: 'Copied the tunnel id.', copiedLocal: 'Copied. This address works on this computer only.', copiedWaiting: 'Copied the address for this computer. The public route has no address yet.',
+    copiedTunnel: 'Copied the tunnel id.', copiedLocal: 'Copied. This address works on this computer only, for a client with a credential of its own: devmate client add <client>.', copiedWaiting: 'Copied the address for this computer (for a client with a credential of its own: devmate client add <client>). The public route has no address yet.',
     accessTitle: 'Let DevMate use this browser', accessText: 'Off: every request is refused. Use it when you want the browser to yourself.',
     autostartTitle: 'Start DevMate with the browser', autostartText: 'Off: the browser only joins a DevMate that is already running.',
     activityTitle: 'What DevMate did in this browser', none: 'Nothing yet.', refused: 'refused', failed: 'failed', language: '中文'
@@ -58,7 +58,7 @@ const TEXT = {
     start: '启动 DevMate', again: '立即重试', workbench: '打开工作台', answer: '去工作台处理（{count}）', copy: '复制 MCP 地址', starting: '正在启动…',
     copied: '已复制。拿到这个地址的人就能连上 DevMate，不要外传。',
     copiedTemporary: '已复制。这是临时的公网地址，DevMate 重启后会变；拿到它的人就能使用 DevMate，不要外传。',
-    copiedTunnel: '已复制隧道 ID。', copiedLocal: '已复制。这个地址只能在这台电脑上用。', copiedWaiting: '已复制本机地址。公网通路还没有拿到地址。',
+    copiedTunnel: '已复制隧道 ID。', copiedLocal: '已复制。这个地址只能在这台电脑上、给有自己凭据的客户端用：devmate client add <客户端>。', copiedWaiting: '已复制本机地址（给有自己凭据的客户端用：devmate client add <客户端>）。公网通路还没有拿到地址。',
     accessTitle: '允许 DevMate 使用这个浏览器', accessText: '关闭后所有请求都会被拒绝。想自己用浏览器时可以关掉。',
     autostartTitle: '随浏览器启动 DevMate', autostartText: '关闭时，浏览器只会加入已经在运行的 DevMate。',
     activityTitle: 'DevMate 在这个浏览器里做过的事', none: '还没有。', refused: '已拒绝', failed: '失败', language: 'English'

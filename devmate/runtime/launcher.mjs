@@ -11,6 +11,7 @@ import { probeInstanceLock } from './instance-lock.mjs';
 // the store and node:sqlite with it, has no place.)
 import { ownedProcess } from './platform/owned-process.mjs';
 import userPath from './platform/user-path.cjs';
+import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
 
 const { childExited, terminateProcessTree } = processTree;
 const { completePath } = userPath;
@@ -139,7 +140,7 @@ export async function startRuntime({
     if (!(Number.isInteger(kept) && kept >= 1 && kept <= 65535) && current.crashed) { try { kept = readRuntimeRecord(files.directory)?.port; } catch { /* no record that can be read */ } }
   }
   const selectedPort = runtimePort(Number.isInteger(kept) && kept >= 1 && kept <= 65535 ? kept : port);
-  fs.mkdirSync(files.directory, { recursive: true, mode: 0o700 });
+  ensureInstanceDirectory(files.directory);
   if ((fs.statSync(files.log, { throwIfNoEntry: false })?.size || 0) > LOG_ROTATE_BYTES) fs.renameSync(files.log, files.log + '.1');
   const logStart = fs.statSync(files.log, { throwIfNoEntry: false })?.size || 0;
   const fd = fs.openSync(files.log, 'a', 0o600);

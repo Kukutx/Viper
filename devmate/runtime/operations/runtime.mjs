@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { report } from '../report.mjs';
 import { DomainError } from '../store.mjs';
 import { readConfig, saveConfig } from '../config.mjs';
+import { keyless, shownText } from '../public-address.mjs';
 import { hasWords, id, keywords, mutation, now } from './shared.mjs';
 import { doctor } from './doctor.mjs';
 import { snapshot } from './snapshot.mjs';
@@ -29,15 +30,19 @@ export function defineRuntimeOperations(service, add) {
       return { kind: status.kind, phase: status.phase || status.status, ...(service.identity ? { instance: { generation: service.identity.generation } } : {}), remoteMcpVerified: verified,
         ...(tunnel ? { openaiTunnel: { phase: tunnel.phase } } : {}), ...via };
     }
-    const answer = { ...status, ...(service.identity ? { instance: service.identity } : {}), remoteMcpVerified: verified, ...(service.verification ? { verification: service.verification } : {}), ...via,
+    // The address as this runtime serves it, with its key: what the connector knows is the configured one.
+    // (A relay's address carries a key of its own, renewed by setting the relay up again: said, so that it is told apart.)
+    const address = { ...(service.address ? { publicUrl: service.address, ...(service.config.connection.kind === 'external-https' ? { url: service.address } : {}) } : {}), ...(service.config.connection.relay ? { relay: true } : {}) };
+    // (Why a check of the public route failed is what a client library said of it: shown without what is secret in it.)
+    const answer = { ...status, ...address, ...(service.identity ? { instance: service.identity } : {}), remoteMcpVerified: verified, ...(service.verification ? { verification: { ...service.verification, ...(typeof service.verification.reason === 'string' ? { reason: shownText(service.verification.reason) } : {}) } } : {}), ...via,
       ...(service.connectionFault ? { startError: service.connectionFault } : {}),
       // OpenAI's tunnel where it runs beside this connection: a second way in, with a state of its own.
       ...(tunnel ? { openaiTunnel: { ...tunnel, ...(service.tunnelFault ? { startError: service.tunnelFault } : {}) } } : {}) };
     if (context.surface === 'local') return answer;
-    // What a connected client is told ends up in a conversation, and conversations get shared. The address of a quick
-    // tunnel ends in its key; the client already has the address it came through and is not told the key again.
-    const keyless = value => typeof value === 'string' ? value.replace(/\/mcp\/[A-Za-z0-9_-]{20,}$/, '/mcp/<key>') : value;
-    return { ...answer, ...(answer.publicUrl ? { publicUrl: keyless(answer.publicUrl) } : {}), ...(answer.verification?.url ? { verification: { ...answer.verification, url: keyless(answer.verification.url) } } : {}) };
+    // What a connected client is told ends up in a conversation, and conversations get shared. An address without sign-in
+    // ends in its key; the client already has the address it came through and is not told the key again.
+    const keyed = Object.fromEntries(['publicUrl', 'url', 'localMcpUrl'].filter(name => typeof answer[name] === 'string').map(name => [name, keyless(answer[name])]));
+    return { ...answer, ...keyed, ...(answer.verification?.url ? { verification: { ...answer.verification, url: keyless(answer.verification.url) } } : {}) };
   });
   add('operations.list', { name: z.string().max(100).optional(), names: z.array(z.string().min(1).max(100)).min(1).max(20).optional(), query: keywords, summary: z.boolean().optional() }, true,
     'Discover every available operation: names and descriptions. query keeps those that have its words; name returns one operation with its exact input schema, names several of them in one call; summary:false returns every schema at once (large).', (args, context) => {
@@ -143,6 +148,8 @@ export function defineRuntimeOperations(service, add) {
     }, local);
   }
 
+  // When each client's credential was last used, by its id, while this runtime runs (devmate client list).
+  add('client.used', {}, true, 'When each MCP client\'s credential was last used, by its id, since this runtime started (devmate client list).', () => Object.fromEntries(service.credentialUse || []), local);
   add('runtime.doctor', {}, true, 'Check everything this installation needs and say exactly what to fix: tools, shell, projects, editor windows, installed agents, the connection and its public route, the permission profile, storage.', () => doctor(service), diagnostic);
   add('runtime.report', {}, true, 'One text for a bug report: the doctor\'s findings, how every operation went since the start, the newest failures and the last lines of the runtime log, with credentials, private paths, account names and addresses taken out.',
     () => report(service), { ...diagnostic, present: result => result.text });

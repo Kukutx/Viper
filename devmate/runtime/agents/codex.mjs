@@ -27,7 +27,8 @@ export class CodexAdapter extends AdapterBase {
     try {
       const command = await resolveAgentCommand('codex', this.options.command);
       this.assertOpen();
-      const env = agentEnvironment('codex', this.options);
+      // exactEnvironment: the environment is the one given, as it is (an agent of a Mesh task, meshAgentEnvironment).
+      const env = this.options.exactEnvironment === true ? { ...this.options.env } : agentEnvironment('codex', this.options);
       const inherit = this.options.inheritMcpServers === true;
       const own = new Set((this.options.mcpServers || []).map(server => server.name));
       const args = ['app-server'];
@@ -45,6 +46,24 @@ export class CodexAdapter extends AdapterBase {
         for (const [feature, value] of Object.entries(withheld.features)) args.push('-c', 'features.' + feature + '=' + value);
         this.assertOpen();
       }
+      // sandboxNetwork false (an agent of a Mesh task): the workspace sandbox is asked for no network. On Windows that does
+      // not keep it from this computer's loopback (the Mesh gate checks what it reaches there). writableRoots: the only
+      // folders it may write besides its working folder (none for a Mesh agent). windowsSandbox: the sandbox of Windows
+      // (elevated: an account of its own). Each is said to the process, and to the thread, whose configuration takes the
+      // place of the process's.
+      const offline = this.options.sandboxNetwork === false, roots = this.options.writableRoots, windows = this.options.windowsSandbox;
+      for (const value of sandboxOverrides(this.options)) args.push('-c', value);
+      // ownContext false (an agent of a Mesh task): what the owner keeps for his own sessions stays out of this one: the
+      // project's AGENTS.md (project_doc_max_bytes 0), the catalog of skills and the skills bundled with Codex, and the
+      // tools and instructions of several agents. What the owner approved is all the agent is given. (Codex's global
+      // AGENTS.md in CODEX_HOME has no switch: the thread says which instruction files it took, and a strict session
+      // with any refuses to begin, below.)
+      const withheldContext = this.options.ownContext === false ? { project_doc_max_bytes: 0, skills: { include_instructions: false, bundled: { enabled: false } }, agents: { enabled: false } } : null;
+      if (withheldContext) args.push('-c', 'project_doc_max_bytes=0', '-c', 'skills.include_instructions=false', '-c', 'skills.bundled.enabled=false', '-c', 'agents.enabled=false', '-c', 'features.multi_agent=false');
+      // approvalPolicy (an agent of a Mesh task: never): what the session may ask permission for. Never, it can ask for
+      // nothing beyond its sandbox, so the sandbox's bounds hold for the whole task.
+      const approvals = this.options.approvalPolicy || 'on-request';
+      if (this.options.approvalPolicy) args.push('-c', 'approval_policy="' + approvals + '"');
       this.transport = new JsonProcess({ command, args, cwd: this.cwd, env, jsonrpc: false,
         onMessage: message => this.handle(message),
         onDiagnostic: text => this.emit('diagnostic', { nativeMethod: 'stderr', text, delta: true }),
@@ -60,21 +79,31 @@ export class CodexAdapter extends AdapterBase {
       // The thread is told the same again. What a thread is given as configuration takes the place of what the
       // process was started with, table by table: with DevMate's own server named here and nothing else, Codex
       // 0.161.0 had every server that was switched off on the command line back and connected.
-      const config = inherit ? {} : { features: withheld.features };
+      const workspace = { ...(offline ? { network_access: false } : {}), ...(Array.isArray(roots) ? { writable_roots: roots } : {}) };
+      const features = { ...(inherit ? {} : withheld.features), ...(withheldContext ? { multi_agent: false } : {}) };
+      const config = { ...(Object.keys(features).length ? { features } : {}), ...(Object.keys(workspace).length ? { sandbox_workspace_write: workspace } : {}), ...(windows ? { windows: { sandbox: windows } } : {}), ...(withheldContext || {}) };
       const servers = { ...(inherit ? {} : withheld.mcp_servers), ...Object.fromEntries((this.options.mcpServers || []).map(server => [server.name, {
         command: server.command, args: server.args || [], enabled: true, ...(server.env ? { env: server.env } : {})
       }])) };
       if (Object.keys(servers).length) config.mcp_servers = servers;
-      const params = { cwd: this.cwd, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'workspace-write',
+      const params = { cwd: this.cwd, approvalPolicy: approvals, approvalsReviewer: 'user', sandbox: 'workspace-write',
         ...(model ? { model } : {}), ...(Object.keys(config).length ? { config } : {}) };
       // excludeTurns: a resumed thread returns its metadata, not its whole history on one line.
       const result = await this.request(sessionId ? 'thread/resume' : 'thread/start', sessionId ? { ...params, threadId: sessionId, excludeTurns: true } : params);
       this.sessionId = textInput(result?.thread?.id, 'thread.id');
       this.model = result.model || model || null;
+      // What the thread says it took (Codex 0.171: instructionSources, approvalPolicy, sandbox): kept for whoever started it.
+      this.settings = { instructionSources: result.instructionSources, approvalPolicy: result.approvalPolicy, sandbox: result.sandbox, multiAgentMode: result.multiAgentMode };
+      if (withheldContext && this.options.strictIsolation === true && (!Array.isArray(result.instructionSources) || result.instructionSources.length))
+        throw fail('instructions_loaded', Array.isArray(result.instructionSources) ? 'Codex gives this session instructions of its own (' + result.instructionSources.map(file => String(file).split(/[\\/]/).slice(-2).join('/')).join(', ') + '), which the owner did not approve, so it does not begin. A global AGENTS.md in CODEX_HOME has no switch to leave it out.' : 'Codex did not say which instruction files this session takes, so it does not begin.');
+      // strictIsolation (an agent of a Mesh task, the gate's session): what the thread says it took is what it was given,
+      // or it does not begin, before its first turn: approval, the sandbox, its network, the folders it may write.
+      const loose = this.options.strictIsolation === true ? settingsProblem(this.settings, this.options) : null;
+      if (loose) throw fail('session_settings', 'Codex did not take the settings this session was given (' + loose + '), so it does not begin.');
       if (!inherit) await this.assertMcpIsolation(own);
       this.assertOpen();
       this.setState('ready');
-      return { sessionId: this.sessionId, model: this.model, capabilities: this.capabilities };
+      return { sessionId: this.sessionId, model: this.model, capabilities: this.capabilities, settings: this.settings };
     } catch (error) { await this.close(); throw error; }
   }
   async configuredMcpServers(command, env) {
@@ -89,13 +118,20 @@ export class CodexAdapter extends AdapterBase {
     if (unusable !== undefined) throw fail('mcp_isolation_failed', 'Codex MCP server ' + JSON.stringify(unusable) + ' cannot be switched off by name. ' + INHERIT_HINT);
     return names;
   }
-  // What the started thread can actually reach, as the app-server itself reports it.
+  // What the started thread can actually reach, as the app-server itself reports it. strictIsolation (an agent of a
+  // Mesh task): a session that cannot be checked completely does not begin, whether a page was refused or there were
+  // more pages than are read.
   async assertMcpIsolation(own) {
-    const reachable = [];
+    const reachable = [], strict = this.options.strictIsolation === true;
+    const unverified = why => fail('isolation_unverified', 'It could not be confirmed which MCP servers this Codex session reaches (' + why + '), so it does not begin.');
     try {
       let cursor = null;
       for (let page = 0; page < 20; page++) {
         const result = await this.request('mcpServerStatus/list', { threadId: this.sessionId, detail: 'toolsAndAuthOnly', limit: 100, ...(cursor ? { cursor } : {}) });
+        // A page that is not a list of servers (no data, an entry that names no server, a cursor that is neither null
+        // nor text, an empty one, which ends nothing clearly) says nothing of what the session reaches.
+        if (strict && (!Array.isArray(result?.data) || !(result.nextCursor == null || (typeof result.nextCursor === 'string' && result.nextCursor)))) throw unverified('Codex answered with a page that is not a list of servers');
+        if (strict && result.data.some(server => !server || typeof server !== 'object' || typeof server.name !== 'string' || !server.name)) throw unverified('a server on the list has no name');
         for (const server of result?.data || []) {
           const usable = ['connected', 'starting'].includes(server.runtimeStatus) || Object.keys(server.tools || {}).length > 0;
           if (usable && !own.has(server.name)) reachable.push(server.name);
@@ -103,7 +139,9 @@ export class CodexAdapter extends AdapterBase {
         cursor = result?.nextCursor || null;
         if (!cursor) break;
       }
+      if (cursor && strict) throw unverified('more than 20 pages');
     } catch (error) {
+      if (strict && error.code !== 'isolation_unverified') throw unverified(error.code === 'request_timeout' ? 'Codex did not answer in time' : error.code === 'rpc_error' ? 'Codex refused the question: ' + String(error.message).slice(0, 200) : error.message);
       // Codex answers once every server of the session has started or failed. One that has not answered in time
       // leaves it unknown what the session reaches: said as that, not as a request that timed out.
       if (error.code === 'request_timeout') throw fail('mcp_isolation_failed', 'Codex did not say in time which MCP servers this session reaches (it answers once all of them have started), so it is not known that the owner\'s own servers are kept out of it. ' + INHERIT_HINT);
@@ -319,4 +357,35 @@ export class CodexAdapter extends AdapterBase {
     }
     this.transport.respondError(id, -32601, 'Unsupported Codex server request: ' + method);
   }
+}
+
+// How Codex is signed in with the environment it is given, as `codex login status` says: chatgpt (the subscription),
+// api-key, or none. Nothing is sent to a model. What it printed is not kept: it can name part of a key.
+/**
+ * How what a thread says it took (thread/start: approvalPolicy, sandbox) differs from what it was given, or null where
+ * it does not: its approval policy, the workspace sandbox, no network where none was given, and no folder to write
+ * besides those it was given.
+ */
+export function settingsProblem(settings, options) {
+  const sandbox = settings?.sandbox || {}, wanted = options.approvalPolicy || 'on-request';
+  if (settings?.approvalPolicy !== wanted) return 'its approval policy is ' + JSON.stringify(settings?.approvalPolicy ?? null) + ', not ' + wanted;
+  if (sandbox.type !== 'workspaceWrite') return 'its sandbox is ' + JSON.stringify(sandbox.type ?? null) + ', not the workspace sandbox';
+  if (options.sandboxNetwork === false && sandbox.networkAccess !== false) return 'its sandbox may reach the network';
+  if (Array.isArray(options.writableRoots)) {
+    const given = new Set(options.writableRoots.map(String));
+    if (!Array.isArray(sandbox.writableRoots) || sandbox.writableRoots.length !== given.size || sandbox.writableRoots.some(root => !given.has(String(root)))) return 'it may write in folders besides those it was given';
+  }
+  return null;
+}// What a session's sandbox is given as configuration (-c): no network, no folder to write besides its own, the sandbox of
+// Windows. The same for a Mesh session and for codex sandbox, which runs the Mesh gate's probe in that very sandbox.
+export function sandboxOverrides(options) {
+  return [...(options.sandboxNetwork === false ? ['sandbox_workspace_write.network_access=false'] : []),
+    ...(Array.isArray(options.writableRoots) ? ['sandbox_workspace_write.writable_roots=' + JSON.stringify(options.writableRoots)] : []),
+    ...(options.windowsSandbox ? ['windows.sandbox=' + JSON.stringify(options.windowsSandbox)] : [])];
+}
+export async function codexLogin({ command: override, env }) {
+  const command = await resolveAgentCommand('codex', override);
+  const result = await runCommand(command, ['login', 'status'], { env, timeoutMs: 30000 });
+  const said = result.stdout + '\n' + result.stderr;
+  return { method: result.code === 0 && /chatgpt/i.test(said) ? 'chatgpt' : result.code === 0 && /api key/i.test(said) ? 'api-key' : 'none' };
 }

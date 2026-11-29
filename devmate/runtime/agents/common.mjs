@@ -72,6 +72,27 @@ export function agentEnvironment(provider, { env = {}, inheritApiKeys = false } 
   // An agent's own shell is a connected client's shell: the devmate command line run there says so.
   return { ...inherited, ...env, [CLIENT_COMMAND_ENV]: '1' };
 }
+// What an agent of a DevMate Mesh task is given of the runtime's environment, and nothing more: where programs are,
+// the system folder, temporary folders, the profile folders (where Codex keeps its own login) and CODEX_HOME. No API
+// key, no proxy and none of the provider's configured variables; on a system other than Windows HOME stands for the
+// profile folder. The mark that makes a devmate command it starts a connected client's is there as for every agent.
+// On Windows Node gives every program it starts what it requires of an environment, from its own where it is not
+// given (libuv: also SYSTEMDRIVE, WINDIR, USERNAME, USERDOMAIN, LOGONSERVER). The two system locations are named here,
+// as what they are; the account and its domain are given empty, so that they are not filled in. Node also passes on
+// its own NODE_V8_COVERAGE, on every system, where the environment it is given has none: given empty too.
+const WINDOWS = process.platform === 'win32';
+const MESH_INHERITED = new Set(['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA',
+  ...(WINDOWS ? ['SYSTEMDRIVE', 'WINDIR'] : ['HOME'])]);
+const MESH_EMPTY = [...(WINDOWS ? ['USERNAME', 'USERDOMAIN', 'LOGONSERVER'] : []), 'NODE_V8_COVERAGE'];
+// codexHome: the Mesh's own CODEX_HOME (meshCodexHome): nothing of the owner's Codex (his global AGENTS.md, skills, sessions,
+// login) is in it; the Mesh signs in there on its own (devmate mesh login).
+export function meshAgentEnvironment(source = process.env, codexHome) {
+  const inherited = {};
+  for (const [name, value] of Object.entries(source)) if (typeof value === 'string' && MESH_INHERITED.has(name.toUpperCase())) inherited[name] = value;
+  return { ...inherited, ...(codexHome ? { CODEX_HOME: codexHome } : {}), ...Object.fromEntries(MESH_EMPTY.map(name => [name, ''])), [CLIENT_COMMAND_ENV]: '1' };
+}
+/** The Mesh's own CODEX_HOME: beside the instance directory, as its copies are (<instance>-mesh/codex-home). */
+export const meshCodexHome = instanceRoot => path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'codex-home');
 // A helper DevMate starts with its own Node binary. Under an Electron host that
 // binary is the editor, which runs scripts only when told to behave as Node.
 export const nodeHelperEnvironment = () => process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};
@@ -113,21 +134,31 @@ export async function resolveAgentCommand(provider, override) {
 }
 
 // Run a vendor CLI subcommand that only reports (version, configuration); never a prompt.
-export function runCommand(command, args, { cwd, env, timeoutMs = 10000, maxBytes = 1024 * 1024 } = {}) {
+// A program run to its end. Where it does not end in time, or signal says it is no longer wanted, its process tree is
+// ended, and the promise settles once the process is seen to have ended (exitConfirmed), or ten seconds after that was
+// asked without a sign of it (exitConfirmed: false): a caller is not told it stopped before it did.
+export function runCommand(command, args, { cwd, env, timeoutMs = 10000, maxBytes = 1024 * 1024, signal } = {}) {
   return new Promise((resolve, reject) => {
-    let proc, stdout = '', stderr = '', settled = false;
-    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); if (error) reject(error); else resolve(value); };
-    const timer = setTimeout(() => {
+    let proc, stdout = '', stderr = '', settled = false, ending = null, grace = null;
+    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(grace); signal?.removeEventListener('abort', aborted); if (error) reject(error); else resolve(value); };
+    const end = error => {
+      if (ending || settled) return;
+      ending = error;
+      if (!proc) return finish(error);
       void processTree.terminateProcessTree(proc).catch(() => {});
-      finish(fail('request_timeout', path.basename(command.file) + ' ' + args.join(' ') + ' did not finish in time'));
-    }, timeoutMs);
+      grace = setTimeout(() => finish(Object.assign(error, { details: { ...(error.details || {}), exitConfirmed: false } })), 10000);
+    };
+    const timer = setTimeout(() => end(fail('request_timeout', path.basename(command.file) + ' ' + args.join(' ') + ' did not finish in time')), timeoutMs);
+    const aborted = () => end(fail('aborted', path.basename(command.file) + ' ' + args.join(' ') + ' was ended: it is no longer wanted'));
+    if (signal?.aborted) return aborted();
+    signal?.addEventListener('abort', aborted, { once: true });
     try {
       proc = spawn(command.file, [...command.args, ...args], { cwd, env: launchEnvironment(command, env), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) { return finish(fail('process_error', error.message)); }
     proc.stdout.on('data', chunk => { if (stdout.length < maxBytes) stdout += chunk; });
     proc.stderr.on('data', chunk => { if (stderr.length < maxBytes) stderr += chunk; });
-    proc.once('error', error => finish(fail('process_error', error.message)));
-    proc.once('close', code => finish(null, { code, stdout: stdout.slice(0, maxBytes), stderr: stderr.slice(0, maxBytes) }));
+    proc.once('error', error => finish(ending || fail('process_error', error.message)));
+    proc.once('close', code => finish(ending ? Object.assign(ending, { details: { ...(ending.details || {}), exitConfirmed: true } }) : null, { code, stdout: stdout.slice(0, maxBytes), stderr: stderr.slice(0, maxBytes) }));
   });
 }
 

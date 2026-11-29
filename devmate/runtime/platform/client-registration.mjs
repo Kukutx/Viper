@@ -4,11 +4,15 @@ import path from 'node:path';
 import { instanceDirectory } from '../client.mjs';
 import { DomainError } from '../store.mjs';
 import { INHERITED, PROVIDER_ENV } from '../agents/common.mjs';
+import { copyPermissions, ensureInstanceDirectory } from './instance-acl.mjs';
+import { credentialSecret, issueCredential, locked, revokeCredential } from './client-credentials.mjs';
 
 // DevMate as an MCP server of the coding agents and chat apps on this computer, in one command each:
 // devmate client add claude-code | codex | claude-desktop (and remove). What they are given to start is the same for
 // all: the Node that runs DevMate, and a small program in the instance directory that starts DevMate's own stdio
-// bridge (devmate mcp, which starts the runtime where it does not run). That program reads which copy of DevMate to
+// bridge (devmate mcp, which starts the runtime where it does not run), with the id of the credential of that client
+// (./client-credentials.mjs: its secret stays in the instance directory, never in the client's settings, which other
+// accounts of this computer can read). That program reads which copy of DevMate to
 // run from a file beside it, which every start of the runtime keeps current: an update, an editor's extension in a
 // folder of its own for every version, nothing on PATH, and the clients' settings stay as they were written.
 // It is written in each client's own settings file, at the place its documentation names, and only there:
@@ -22,14 +26,15 @@ const fault = (code, message) => new DomainError(code, message);
 // The program each client starts: DevMate's stdio bridge, for the instance written beside it.
 const LAUNCHER = [
   '// Written by DevMate (devmate client add). It starts DevMate\'s stdio bridge with the copy of DevMate that ran last,',
-  '// as launch.json beside it says; every start of the runtime keeps that file current.',
+  '// as launch.json beside it says; every start of the runtime keeps that file current. What it is given (--client and',
+  '// the id of the client\'s credential) it passes on.',
   'import fs from \'node:fs\';',
   'import path from \'node:path\';',
   'import { fileURLToPath, pathToFileURL } from \'node:url\';',
   'const here = path.dirname(fileURLToPath(import.meta.url));',
   'const { cli, instance } = JSON.parse(fs.readFileSync(path.join(here, \'launch.json\'), \'utf8\'));',
   'const { main } = await import(pathToFileURL(cli).href);',
-  'process.exitCode = await main([\'mcp\', \'--instance\', instance]);',
+  'process.exitCode = await main([\'mcp\', \'--instance\', instance, ...process.argv.slice(2)]);',
   ''].join('\n');
 
 /** The settings file of a client on this computer. */
@@ -53,22 +58,33 @@ export function clientFile(client, { platform = process.platform, env = process.
 
 // Written so that a reader never sees half a file: beside it, then renamed over it (and nothing left beside it where
 // that fails). A settings file that is a link (into a folder of dotfiles, say) stays a link: the file it points to is
-// the one written. A link to nothing is not made a file of its own.
-function writeWhole(file, text, mode = 0o600) {
+// the one written. A link to nothing is not made a file of its own. The file keeps the permissions it had (its DACL on
+// Windows where it has one of its own, its mode elsewhere); a new one is made with mode. expected: what the file held
+// when it was read; where it holds something else now (the client wrote it meanwhile), nothing is written: false.
+function writeWhole(file, text, mode = 0o600, expected = undefined) {
   let real = file;
   try { real = fs.realpathSync(file); } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw fault('invalid_settings', file + ' is a link to ' + fs.readlinkSync(file) + ', which is not there. It was left as it is: correct the link, then run the command again.');
   }
   fs.mkdirSync(path.dirname(real), { recursive: true });
-  const temporary = real + '.devmate-' + process.pid;
-  try { fs.writeFileSync(temporary, text, { mode }); fs.renameSync(temporary, real); }
-  catch (error) { fs.rmSync(temporary, { force: true }); throw error; }
+  const temporary = real + '.devmate-' + process.pid, there = fs.existsSync(real);
+  try {
+    fs.writeFileSync(temporary, text, { mode });
+    const why = [];
+    if (there && !copyPermissions(real, temporary, why)) throw fault('settings_permissions', real + ' has permissions of its own that DevMate could not give the file it writes in its place (' + (why.join('; ') || 'not said why') + '). It was left as it is: run the command again, or change devmate there by hand.');
+    if (expected !== undefined && readText(real) !== expected) { fs.rmSync(temporary, { force: true }); return false; }
+    fs.renameSync(temporary, real);
+    return true;
+  } catch (error) { fs.rmSync(temporary, { force: true }); throw error; }
 }
 // A settings file that is there and cannot be read is not written over: it is the owner's, and may hold much more.
 function readJson(file) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+  return parseJson(text, file);
+}
+function parseJson(text, file) {
   if (!text.trim()) return {};
   try { const value = JSON.parse(text); if (value && typeof value === 'object' && !Array.isArray(value)) return value; } catch { /* said below */ }
   throw fault('invalid_settings', file + ' is not JSON DevMate can read. It was left as it is: correct it, then run the command again.');
@@ -203,9 +219,20 @@ const CODEX_PASSED = [...new Set([...INHERITED, 'http_proxy', 'https_proxy', 'no
 export function createClientRegistration({ instanceRoot, cli, node = process.execPath, platform = process.platform, env = process.env, home = os.homedir() } = {}) {
   const instance = instanceDirectory(instanceRoot), directory = path.join(instance, 'clients');
   const launcher = path.join(directory, 'devmate-mcp.mjs'), target = path.join(directory, 'launch.json');
-  const entry = () => ({ command: node, args: [launcher] });
+  const entry = id => ({ command: node, args: [launcher, '--client', id] });
   const fileOf = client => clientFile(client, { platform, env, home });
+  // A client's settings file, changed by DevMate: read, changed and written while no other DevMate writer changes one
+  // (the clients' lock), and written only where the client did not change it since it was read; the change is then made
+  // again on what is there now (three times at most).
+  const update = (file, change) => locked(instance, () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = readText(file);
+      if (writeWhole(file, change(before), 0o600, before)) return;
+    }
+    throw fault('settings_busy', file + ' kept changing while DevMate wrote it. It was left as it is: run the command again.');
+  }, '.settings.lock');
   function writeLauncher() {
+    ensureInstanceDirectory(instance);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (readText(launcher) !== LAUNCHER) writeWhole(launcher, LAUNCHER, 0o644);
     const launch = JSON.stringify({ cli, instance }, null, 2) + '\n';
@@ -226,57 +253,75 @@ export function createClientRegistration({ instanceRoot, cli, node = process.exe
   // This instance's bridge: what DevMate wrote for this instance. Another instance's, or one the owner wrote by hand
   // (an http one), is not DevMate's to take out. (Windows names a file in any case.)
   const same = (one, other) => { const [a, b] = [one, other].map(file => path.resolve(String(file))); return platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
-  const ours = found => !!found && Array.isArray(found.args) && found.args.length === 1 && typeof found.args[0] === 'string' && same(found.args[0], launcher);
+  const ours = found => !!found && Array.isArray(found.args) && typeof found.args[0] === 'string' && same(found.args[0], launcher) && (found.args.length === 1 || (found.args.length === 3 && found.args[1] === '--client'));
+  // The credential it starts the bridge with, where it names one that is there: null for one written before clients had
+  // credentials of their own, or whose credential was revoked (it is added again: refresh, devmate client add).
+  const credentialOf = found => ours(found) && found.args.length === 3 && credentialSecret(instance, found.args[2]) ? found.args[2] : null;
   function status() {
     const clients = CLIENTS.map(client => {
       let found = null, problem = null;
       try { found = registered(client); } catch (error) { problem = error.message; }
       // stale: it cannot start DevMate as it is (its Node is gone, or the bridge in the instance directory is: the next
       // start of the runtime writes that again). elsewhere: the name devmate stands for something else there.
-      const broken = ours(found) && !(typeof found.command === 'string' && fs.existsSync(found.command) && fs.existsSync(launcher) && fs.existsSync(target));
-      return { client, file: fileOf(client), registered: ours(found), ...(broken ? { stale: true } : {}), ...(found && !ours(found) ? { elsewhere: true } : {}), ...(problem ? { problem } : {}) };
+      const broken = ours(found) && (!(typeof found.command === 'string' && fs.existsSync(found.command) && fs.existsSync(launcher) && fs.existsSync(target)) || !credentialOf(found));
+      return { client, file: fileOf(client), registered: ours(found), ...(ours(found) && found.args.length === 3 ? { credential: found.args[2] } : {}), ...(broken ? { stale: true } : {}), ...(found && !ours(found) ? { elsewhere: true } : {}), ...(problem ? { problem } : {}) };
     });
     return { clients, launcher, node };
   }
-  function add(client) {
+  // owner: the owner asked for it (devmate client add), which gives a client whose credential was revoked a new one.
+  function add(client, { owner = true } = {}) {
     if (!CLIENTS.includes(client)) throw fault('invalid_input', 'Choose one of: ' + CLIENTS.join(', '));
     const file = fileOf(client), before = registered(client);
     writeLauncher();
-    if (client === 'codex') {
-      const text = readText(file), { lines, start, end } = codexTable(text, file), eol = /\r\n/.test(text) ? '\r\n' : '\n';
+    const { id } = issueCredential(instance, client, { owner });
+    if (client === 'codex') update(file, text => {
+      const { lines, start, end } = codexTable(text, file), eol = /\r\n/.test(text) ? '\r\n' : '\n';
       // A runtime that is not running is started by the bridge first: the client is given time for that, and for the
       // longest call DevMate itself bounds (DevMate's own tools answer within 50 seconds and say how to ask again; steps
       // in the browser, chrome.page.run, take up to 5 minutes). Codex hands an MCP server only a few variables of its
       // own; the owner's that a runtime needs are named to it.
-      const table = ['[mcp_servers.devmate]', 'command = ' + tomlString(node), 'args = [' + tomlString(launcher) + ']', 'startup_timeout_sec = 60', 'tool_timeout_sec = 330',
+      const table = ['[mcp_servers.devmate]', 'command = ' + tomlString(node), 'args = [' + entry(id).args.map(tomlString).join(', ') + ']', 'startup_timeout_sec = 60', 'tool_timeout_sec = 330',
         'env_vars = [' + CODEX_PASSED.map(tomlString).join(', ') + ']'];
       const kept = start < 0 ? lines : [...lines.slice(0, start), ...table, ...lines.slice(end)];
       if (start < 0) { while (kept.length && kept.at(-1) === '') kept.pop(); if (kept.length) kept.push(''); kept.push(...table, ''); }
-      writeWhole(file, kept.join(eol));
-    } else {
-      const settings = readJson(file);
+      return kept.join(eol);
+    });
+    else update(file, text => {
+      const settings = parseJson(text, file);
       settings.mcpServers = { ...(settings.mcpServers && typeof settings.mcpServers === 'object' ? settings.mcpServers : {}),
-        [NAME]: client === 'claude-code' ? { type: 'stdio', ...entry(), env: {} } : entry() };
-      writeWhole(file, JSON.stringify(settings, null, 2) + '\n');
-    }
+        [NAME]: client === 'claude-code' ? { type: 'stdio', ...entry(id), env: {} } : entry(id) };
+      return JSON.stringify(settings, null, 2) + '\n';
+    });
     // (An entry named devmate that was something else is replaced: the owner asked for this one. Said so.)
-    return { client, file, added: true, ...(before && !ours(before) ? { replaced: 'an entry named devmate that was not this DevMate' } : {}) };
+    return { client, file, added: true, credential: id, ...(before && !ours(before) ? { replaced: 'an entry named devmate that was not this DevMate' } : {}) };
+  }
+  // A client DevMate does not write the settings of: its credential, and the command it is to start (nothing secret in
+  // it). http: where it can only reach an address (any client, one whose settings DevMate writes as well: they are then
+  // left as they are), that address and its credential, to put into the client by hand.
+  function issue(name, { http = false, origin = 'http://127.0.0.1:8788' } = {}) {
+    if (CLIENTS.includes(name) && !http) return add(name);
+    writeLauncher();
+    const { id, secret } = issueCredential(instance, name, { owner: true });
+    return http ? { client: name, credential: id, url: origin + '/mcp', headers: { Authorization: 'Bearer ' + secret } } : { client: name, credential: id, ...entry(id) };
   }
   function remove(client) {
     if (!CLIENTS.includes(client)) throw fault('invalid_input', 'Choose one of: ' + CLIENTS.join(', '));
     const file = fileOf(client), found = registered(client);
-    if (!ours(found)) return { client, file, removed: false, ...(found ? { elsewhere: true } : {}) };
-    if (client === 'codex') {
-      const text = readText(file), { lines, start, end } = codexTable(text, file), eol = /\r\n/.test(text) ? '\r\n' : '\n';
+    if (!ours(found)) { revokeCredential(instance, client); return { client, file, removed: false, ...(found ? { elsewhere: true } : {}) }; }
+    revokeCredential(instance, client);
+    if (client === 'codex') update(file, text => {
+      const { lines, start, end } = codexTable(text, file), eol = /\r\n/.test(text) ? '\r\n' : '\n';
+      if (start < 0) return text;
       const kept = [...lines.slice(0, start), ...lines.slice(end)];
       // (The blank line that stood between it and what came before goes with it.)
       if (start > 0 && kept[start - 1] === '' && (kept[start] === '' || kept[start] === undefined)) kept.splice(start - 1, 1);
-      writeWhole(file, kept.join(eol));
-    } else {
-      const settings = readJson(file);
-      delete settings.mcpServers[NAME];
-      writeWhole(file, JSON.stringify(settings, null, 2) + '\n');
-    }
+      return kept.join(eol);
+    });
+    else update(file, text => {
+      const settings = parseJson(text, file);
+      if (settings.mcpServers && typeof settings.mcpServers === 'object') delete settings.mcpServers[NAME];
+      return JSON.stringify(settings, null, 2) + '\n';
+    });
     return { client, file, removed: true };
   }
   /**
@@ -289,7 +334,19 @@ export function createClientRegistration({ instanceRoot, cli, node = process.exe
     const named = text => { const needle = JSON.stringify(launcher).slice(1, -1); return platform === 'win32' ? text.toLowerCase().includes(needle.toLowerCase()) : text.includes(needle); };
     if (!fs.existsSync(target) && !CLIENTS.some(client => { try { return named(readText(fileOf(client))) && ours(registered(client)); } catch { return false; } })) return { refreshed: false };
     writeLauncher();
-    return { refreshed: true };
+    // What DevMate wrote for a client before clients had credentials of their own (the launcher and nothing after it) is
+    // written again, with a credential: an update keeps the clients working. One whose credential was revoked stays as it
+    // is: revoked is revoked, until its owner adds the client again (devmate client add).
+    const renewed = [];
+    for (const client of CLIENTS) {
+      let found = null;
+      try { found = registered(client); } catch { continue; }
+      // (Not as the owner: a client whose credential the owner revoked meanwhile is given none.)
+      if (ours(found) && found.args.length === 1) {
+        try { add(client, { owner: false }); renewed.push(client); } catch (error) { if (error.code !== 'credential_revoked') throw error; }
+      }
+    }
+    return { refreshed: true, ...(renewed.length ? { renewed } : {}) };
   }
-  return { add, remove, status, refresh, launcher };
+  return { add, issue, remove, status, refresh, launcher };
 }

@@ -8,6 +8,7 @@ import { defineChromeOperations } from './chrome.mjs';
 import { defineCollaborationOperations } from './collaboration.mjs';
 import { defineRuntimeOperations } from './runtime.mjs';
 import { defineNowOperations } from './now.mjs';
+import { defineMeshOperations } from './mesh.mjs';
 
 /**
  * Every DevMate operation, defined once and registered with the service's
@@ -26,4 +27,5 @@ export function defineOperations(service, add) {
   defineCollaborationOperations(service, add);
   defineRuntimeOperations(service, add);
   defineNowOperations(service, add);
+  defineMeshOperations(service, add);
 }

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import tokens from './platform/oauth-tokens.cjs';
 import { DomainError } from './store.mjs';
 import { clientMetadataUrl, configuredClientId, createClientMetadataResolver, matchRedirectUri, usableRedirect, validateClientMetadata } from './auth-client.mjs';
+import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
 
 // Lifetimes in seconds. An access token is short. A grant with a refresh token lives
 // while its client keeps using it: every refresh moves the idle deadline, up to an
@@ -56,7 +57,7 @@ function redirectSource(redirectUri) {
 }
 function signingKey(instanceRoot) {
   if (!path.isAbsolute(instanceRoot || '')) throw fault('invalid_instance', 'An absolute instance directory is required.');
-  fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+  ensureInstanceDirectory(instanceRoot);
   const filename = path.join(instanceRoot, 'oauth-signing-key');
   if (!fs.existsSync(filename)) {
     let fd;

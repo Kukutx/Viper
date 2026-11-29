@@ -112,7 +112,7 @@ export function normalizeCloudflareConfig(input) {
   if (!input || Object.keys(input).some(key => !allowed.has(key))) throw fault('invalid_connection', 'Unsupported Cloudflare connection setting.');
   let url;
   try { url = new URL(input.publicUrl); } catch { throw fault('invalid_connection', 'Cloudflare publicUrl must be the HTTPS /mcp URL of your tunnel hostname.'); }
-  if (url.protocol !== 'https:' || url.pathname !== '/mcp' || url.username || url.password || url.search || url.hash) throw fault('invalid_connection', 'Cloudflare publicUrl must be an HTTPS /mcp URL without credentials.');
+  if (url.protocol !== 'https:' || url.pathname !== '/mcp' || url.username || url.password || /[?#]/.test(url.href)) throw fault('invalid_connection', 'Cloudflare publicUrl must be an HTTPS /mcp URL without credentials, query or fragment.');
   if (!path.isAbsolute(input.executable || '') || /\.(cmd|bat|ps1)$/i.test(input.executable)) throw fault('invalid_executable', 'Select the absolute cloudflared executable.');
   const tokenEnv = input.tokenEnv ?? 'CLOUDFLARE_TUNNEL_TOKEN';
   if (typeof tokenEnv !== 'string' || !ENV_NAME.test(tokenEnv)) throw fault('invalid_connection', 'tokenEnv must name an environment variable.');
@@ -164,7 +164,7 @@ export function createCloudflareConnection({ config, localMcpUrl, instanceRoot, 
   const snapshot = () => ({ kind: settings.kind, phase, ...(publicUrl() ? { publicUrl: publicUrl() } : {}),
     // The dashboard route for the public hostname must point at this local service.
     ...(quick ? { temporaryAddress: true, ...(assigned && since ? { addressSince: since } : {}), ...(child?.adopted ? { adopted: true } : {}) } : { routeService: 'http://127.0.0.1:' + target.port }), edgeConnections: connections,
-    ...(child?.pid ? { pid: child.pid } : {}), ...(diagnostic ? { diagnostic } : {}), ...(lastError ? { error: lastError } : {}),
+    ...(child?.pid ? { pid: child.pid } : {}), ...(diagnostic ? { diagnostic: withoutKey(diagnostic) } : {}), ...(lastError ? { error: lastError } : {}),
     remoteMcpVerified: false, ...recovery.status() });
   const ask = async (address, what, ms = 2000) => { const response = await fetchImpl(address + what, { redirect: 'error', signal: AbortSignal.timeout(ms) }); return { ok: response.ok, body: await response.json() }; };
   // The address cloudflared was given, from cloudflared itself.

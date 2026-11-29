@@ -18,6 +18,8 @@ const RULES = [
   [/([a-z][a-z0-9+.-]*:\/\/)[^\s/:@"']+:[^\s/@"']+@/gi, '$1' + MARK + '@'],
   // Tokens recognisable by their own format.
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|npm_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,})\b/g, MARK],
+  // DevMate's own: the credential of a client (dmk_) and of a Mesh connector (dmm_).
+  [/(?<![A-Za-z0-9_])dm[km]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, MARK]
 ];
 

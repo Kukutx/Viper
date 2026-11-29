@@ -9,6 +9,7 @@ import { DevMateService } from '../runtime/service.mjs';
 import { createMcpServer, serverInstructions } from '../runtime/mcp.mjs';
 import { clientSurfaceBy, surfaceFor } from '../runtime/surfaces.mjs';
 import { startRuntime } from '../runtime/main.mjs';
+import { issueCredential } from '../runtime/platform/client-credentials.mjs';
 
 // The runtimes started here look at the clients' settings (whether DevMate was added to them): those of whoever runs
 // the tests are not read. Where Claude Code, Codex and Claude Desktop keep them is a folder of these tests.
@@ -314,9 +315,11 @@ test('over HTTP a client is shown the surface of its name or its address, and ma
   const runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: () => ({ async start() {}, async stop() {}, status() { return { kind: 'local', status: 'ready' }; } }) });
   t.after(async () => { await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   await runtime.service.call('project.create', { root }, owner);
+  const { secret: credential } = issueCredential(instanceRoot, 'surfaces-test');
   const connect = async (name, { negotiation = { versionNegotiation: { mode: 'auto' } }, query = '', headers } = {}) => {
     const client = new Client({ name, version: '1' }, negotiation);
-    await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + runtime.port + '/mcp' + query), headers ? { requestInit: { headers } } : {}));
+    // (With a credential of its own, as every client on this computer's port.)
+    await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + runtime.port + '/mcp' + query), { requestInit: { headers: { Authorization: 'Bearer ' + credential, ...headers } } }));
     t.after(() => client.close().catch(() => {}));
     return client;
   };

@@ -5,13 +5,19 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
  * DevMate for a client that starts its MCP servers as programs and talks to
  * them over standard input and output (`devmate mcp`). This process keeps no
  * state of its own: it relays every message to the one runtime of the
- * instance, on its local port, where a caller without credentials is the owner.
+ * instance, on its local port, with the credential of the client that started
+ * it (devmate client add): there, as everywhere, a caller proves who it is.
  * Both ends are the official SDK transports, so framing, streaming answers and
  * protocol headers are theirs.
  *
- * `connect` resolves the runtime's MCP address, starting the runtime when it is
- * not running. It is asked again when the runtime cannot be reached, so the
- * bridge survives a restart of the runtime. A message is sent again only when
+ * `connect` resolves the runtime's MCP address and the headers that go with it
+ * ({ url, headers }), starting the runtime when it is not running, and gives the
+ * credential only to a runtime that proves it is this DevMate. It is asked for
+ * every message: the credential stays valid, and the DevMate it was given to may
+ * have stopped since, and another program taken its port. A connection to the
+ * same address is used again; one to another address (a restart on another
+ * port) is opened anew, so the bridge survives a restart of the runtime. A
+ * message is sent again only when
  * it certainly did not arrive: a call that may have started is never run twice.
  * What happens to one request never decides another: a refusal or a broken
  * connection is the answer to that request alone.
@@ -53,8 +59,13 @@ export async function serveStdioBridge({ connect, stdin = process.stdin, stdout 
   // start; the runtime, which keeps nothing between requests, is told with every request, so that the client is shown
   // the tools of the model it is.
   let clientName = '';
-  const open = () => opening ||= (async () => {
-    const transport = new StreamableHTTPClientTransport(new URL(await connect()), { requestInit: { redirect: 'error', ...(clientName ? { headers: { 'user-agent': 'devmate-mcp (' + clientName + ')' } } : {}) } });
+  // Where the connection in use goes, and with what: it is used again for a message only where connect says the same.
+  const reached = new WeakMap();
+  const sameAs = (transport, { url, headers = {} }) => reached.get(transport) === JSON.stringify([url, headers]);
+  const open = target => opening ||= (async () => {
+    const { url, headers = {} } = target;
+    const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { redirect: 'error', headers: { ...headers, ...(clientName ? { 'user-agent': 'devmate-mcp (' + clientName + ')' } : {}) } } });
+    reached.set(transport, JSON.stringify([url, headers]));
     transport.onmessage = message => {
       // A client of an earlier protocol revision names its revision once; every later request must carry it.
       if (typeof message?.result?.protocolVersion === 'string') { protocolVersion = message.result.protocolVersion; transport.setProtocolVersion?.(protocolVersion); }
@@ -71,9 +82,16 @@ export async function serveStdioBridge({ connect, stdin = process.stdin, stdout 
     const request = message?.id !== undefined && !!message.method;
     for (let attempt = 0; ; attempt++) {
       let transport;
-      // Nothing has been sent yet, so looking for the runtime once more is always safe: it may have been restarted on another port.
-      try { transport = upstream || await open(); }
-      catch (error) { if (attempt === 0 && !finished) continue; throw error; }
+      // (A request is owed its answer from now on, also where no connection is reached at all: see client.onmessage.)
+      if (request && !waiting.has(message.id)) waiting.set(message.id, null);
+      // Nothing has been sent yet, so looking for the runtime once more is always safe: it may have been restarted on another
+      // port. It is looked for (and proven) for every message, also where a connection is open already.
+      try {
+        const target = await connect();
+        if (upstream && !sameAs(upstream, target)) retire(upstream);
+        transport = upstream || await open(target);
+        if (!sameAs(transport, target)) { retire(transport); transport = await open(target); }
+      } catch (error) { if (attempt === 0 && !finished) continue; throw error; }
       if (request) waiting.set(message.id, transport);
       try {
         // An answer that is streamed can break off; the request is then answered here instead of never.

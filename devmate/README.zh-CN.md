@@ -207,13 +207,13 @@ http://127.0.0.1:8788/mcp
 | Codex CLI | `devmate client add codex`（或手动：`codex mcp add devmate --url http://127.0.0.1:8788/mcp`） |
 | Claude Desktop | `devmate client add claude-desktop`，然后退出 Claude Desktop 再打开 |
 | VS Code 自带的 MCP 支持 | 装了扩展就自动发现 |
-| 只会启动程序的客户端 | 命令填 `devmate`，参数填 `mcp`，例如 `{ "command": "devmate", "args": ["mcp"] }` |
+| 只会启动程序的客户端 | `devmate client add <名字>` 打印要填的命令：DevMate 的桥，带着发给这个客户端的凭据 id（`devmate mcp --client <id>`），命令里没有秘密 |
 
 `devmate client add` 把 DevMate 写进那个客户端自己的设置文件，作用于你这个用户：`~/.claude.json`（Claude Code）、`CODEX_HOME` 或 `~/.codex` 下的 `config.toml`（Codex，给 DevMate 启动留 60 秒、每次调用留 330 秒）、`claude_desktop_config.json`（Claude Desktop）。客户端启动的是 DevMate 的标准输入输出桥（运行时没在跑时它会先启动运行时），经由实例目录里的一个小程序；运行时每次启动都会让它指向正在运行的这份 DevMate，所以更新后客户端那边什么都不用做，`PATH` 上也不需要有 `devmate`。`devmate client` 显示加到了哪些客户端，`devmate client remove <客户端>` 移除。添加和移除只能由你来做：在你自己的终端里，或在 VS Code 里用 **DevMate: 添加到 Claude Code、Codex 或 Claude Desktop**；连进来的客户端不能做（它可以用 `devmate client` 查看加在了哪里）。加给 Claude Code 的是用户级的服务器，所以在每个项目里都有。
 
 Claude Code 和 Codex 按它们自报的名字认出来，看到的是 DevMate 给它们自己的工具补上的那些：你的浏览器作为四个独立工具（`browser_tabs`、`browser_snapshot`、`browser_screenshot`、`browser_run`；其余方法经 `capability_list`），Windows 上本机窗口另作四个工具（`desktop_windows`、`desktop_snapshot`、`desktop_screenshot`、`desktop_act`；你开启了读取、或在完全访问下你没关掉读取时能读，只在你点名的程序里能操作），你共享的其他项目，编辑器报的错误，DevMate 改过的每个文件的历史和撤回，持续运行的命令，以及把任务交给别的 Agent。DevMate 读单个文件、写、编辑、打补丁、跑命令的工具不给它们列出（它们自己的工具就做这些；真调用时照样能用），工作台也不列（它们显示不了，也调用不到）；找文件、搜索、Git 的只读工具和编辑器报错仍然列出，因为它们能用于任何共享的项目。在地址末尾加 `?tools=agent`，别的客户端也会这样。
 
-其他客户端：添加一个 HTTP（Streamable HTTP）MCP 服务器并填这个地址。来自其他来源的浏览器端客户端会被拒绝，除非你把它的来源加进 DevMate 配置的 `allowedOrigins`；只添加你自己运行的客户端。
+本机的每个客户端和所有调用方一样要证明自己：同一台电脑上别的账户也连得到这些端口。`devmate client add` 给每个客户端发它自己的凭据，客户端配置里只写凭据 id；`devmate client list` 列出来，`devmate client revoke <名字或 id>` 立刻作废。只能填地址的客户端：`devmate client add <名字> --http` 打印这个地址和带凭据的请求头（凭据会存进那个客户端的配置，本机别的账户可能读得到）。来自其他来源的浏览器端客户端会被拒绝，除非你把它的来源加进 DevMate 配置的 `allowedOrigins`，放行后照样要带凭据；只添加你自己运行的客户端。
 
 ### ChatGPT 网页版和 Claude.ai
 
@@ -241,8 +241,9 @@ devmate mcp-url
 `relay setup` 用系统自己的软件包在服务器上装好 [Caddy](https://caddyserver.com)，由它为这个域名申请证书，只把一条猜不到的路径转发到服务器的回环端口。本机用 OpenSSH 从内向外把这个端口接通，路由器上不用开任何端口。响应像在本机一样可以流式返回，没有请求数、大小上限，地址也不会变：唯一的限制是服务器本身。
 
 - 默认只答复 ChatGPT 和 Claude 连接时用的地址（它们公布的地址段，每六小时重新获取一次）和本机。加 `--any-address` 就只靠路径里的密钥保护。
-- 中继不要求登录，也做不到：它只转发那一条路径，登录用的页面经它到不了本机。挡住陌生人的是路径里的密钥和地址名单；中继和 `--auth oauth` 同时设置会在设置时被拒绝。
-- 不给 `--domain` 时用服务器的 IP 地址访问，并为这个地址申请证书，这需要服务器上的 Caddy 是 2.10 或更新的版本。系统自带的软件包太旧或者没有 Caddy 时（Debian、Ubuntu、Fedora、RHEL），`relay setup` 会从 Caddy 自己的软件仓库安装。服务器上原本就有的 Caddy 不会被替换：安装会停下，并给出替换它要执行的命令。
+- 中继不要求登录，也做不到：它只转发那一条路径，以及 Mesh 的 `/mesh/mcp`（要 Mesh 连接器自己的凭据），别的都不转发，登录用的页面经它到不了本机。挡住陌生人、不让他们进 DevMate 的是路径里的密钥和地址名单；中继和 `--auth oauth` 同时设置会在设置时被拒绝。
+- 不给 `--domain` 时用服务器的 IP 地址访问，并为这个地址申请证书，这需要服务器上的 Caddy 是 2.10 或更新的版本。系统自带的软件包太旧或者没有 Caddy 时（Debian、Ubuntu、Fedora、RHEL），`relay setup` 会从 Caddy 自己的软件仓库安装。服务器上原本就有的 Caddy 不会被替换：安装会停下，并给出替换它要执行的命令。用地址连接的客户端不带主机名，所以 `relay setup` 还会在 Caddy 的全局选项里把 `default_sni` 设成这个地址（1:1 NAT 后面的云主机自己的地址是另一个，Caddy 没有它的证书）；Caddyfile 里已经把它设成别的值时，原样不动，安装停下并说明原因。
+- 80 和 443 端口要能连到服务器。服务器自己的防火墙挡着它们时（Oracle 的 Ubuntu 镜像只放行 SSH，其余一律拒绝），`relay setup` 会在那条拒绝规则之前放行这两个端口并保存；`relay remove` 再把这两条删掉。云厂商自己的网络防火墙（Oracle 的安全列表、AWS 的安全组）不在服务器上，80 和 443 要你自己在那里放行。
 - 服务器上需要 root，或者一个可以免密码 `sudo` 的账户。全程不询问也不保存任何密码，认证用的是你的 SSH 密钥。
 - 重复执行不会改变任何东西，地址保持不变。`devmate relay remove root@203.0.113.7` 把中继从服务器上拿掉；Caddy 和它的软件仓库如果是这条命令装的，也一并卸载。
 

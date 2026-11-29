@@ -10,6 +10,7 @@ import { inspectTunnelClient, TUNNEL_CLIENT_SETUP } from './connection.mjs';
 import { findCloudflared, findOnPath, installHint, recallTools, resolveTool, startable } from './platform/tools.mjs';
 import { isProgram } from './platform/entry.mjs';
 import { VERSION, newerVersion } from './version.mjs';
+import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
 
 export const CLI_HELP = `DevMate ${VERSION} — gives AI clients real access to the projects on this computer.
 Works on its own: no editor is required.
@@ -49,12 +50,18 @@ Projects
 
 Connecting an AI client
   devmate mcp-url                   the address to enter in ChatGPT, Claude or another MCP client
-  devmate mcp                       serve MCP on standard input and output, for clients that start
-                                    their servers as a program; starts the runtime when needed
+  devmate mcp --client <id>         serve MCP on standard input and output, for clients that start their servers
+                                    as a program, with the credential DevMate gave the client (devmate client add
+                                    writes the command); starts the runtime when needed
   devmate client add claude-code | codex | claude-desktop
                                     make DevMate one of that client's MCP servers on this computer, in its own
-                                    settings; it keeps working after DevMate is updated
-  devmate client remove <client>    take it out again
+                                    settings, with a credential of its own; it keeps working after DevMate is updated
+  devmate client add <name> [--http]
+                                    a credential for another client and the command to enter in it (--http: the
+                                    local address and the header, which that client then keeps in its settings)
+  devmate client remove <client>    take it out again, its credential with it
+  devmate client list               the clients' credentials: where each is registered, when it was last used
+  devmate client revoke <name | id> end a client's credential at once
   devmate client                    which clients DevMate is added to
   devmate connect local
   devmate connect quick [--new-address]
@@ -62,15 +69,18 @@ Connecting an AI client
                                     the address stays across restarts of DevMate and changes after
                                     devmate stop, a restart of the computer, or --new-address and
                                     then devmate restart
-  devmate connect cloudflare --url https://<host>/mcp --executable <cloudflared> [--auth oauth]
+  devmate connect cloudflare --url https://<host>/mcp --executable <cloudflared> [--auth oauth] [--new-address]
   devmate connect openai-tunnel --tunnel-id <tunnel_…> [--organization <org-…>]
                                     OpenAI's own tunnel, for ChatGPT: outbound only, no public address, an id
                                     that stays. DevMate speaks it itself; --executable <tunnel-client> uses
                                     OpenAI's program instead. --organization names the tunnel's organization,
                                     for a key OpenAI wants it named with (the doctor says when)
-  devmate connect https --url https://<host>/mcp [--auth oauth]
+  devmate connect https --url https://<host>/mcp [--auth oauth] [--new-address]
   devmate connect ssh --url https://<host>/mcp --host <server> --user <name> --executable <ssh>
-                                    [--ssh-port <n>] [--identity <key file>]
+                                    [--ssh-port <n>] [--identity <key file>] [--new-address]
+                                    without --auth oauth the address is <url>/<key>, with a key kept by this
+                                    DevMate (devmate mcp-url shows it); devmate connect <kind> --new-address
+                                    alone makes a new key, applied by devmate restart
   devmate connect quick | cloudflare | https | ssh … --openai-tunnel <tunnel_…> [--organization <org-…>]
                                     OpenAI's tunnel beside that connection, both at once: ChatGPT of the account
                                     the tunnel belongs to comes through the tunnel, every other client through
@@ -90,6 +100,23 @@ Connecting an AI client
   devmate login-code                one-time sign-in code for a client (OAuth mode)
   devmate ui [--open]               one-time link to the workbench in your browser
 
+DevMate Mesh (docs/MESH.md): other agents send tasks here through a port of its own, and each runs only once
+you allow it at this computer
+  devmate mesh status               whether it is set up, its port, connectors, target, budget, what may still run
+  devmate mesh login                sign the Mesh's Codex in with your subscription, in a CODEX_HOME of its own
+                                    (beside the instance; nothing of your own Codex is in a Mesh session)
+  devmate mesh connector add <name> issue a connector's credential (dmm_…), shown this once
+  devmate mesh connector revoke <id>
+  devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
+                                    Codex in copies of a project set aside for it; checks Codex's subscription
+                                    login and its sandbox (one model request: may it reach DevMate's port?)
+  devmate mesh approve <task> | reject <task> [--reason <text>]
+  devmate mesh pause [<target>] | resume [<target>]
+  devmate mesh resolve <task> completed | failed | retry [--note <text>]
+                                    settle a task whose outcome is unknown
+  devmate mesh stopped <task>       you checked that its agent no longer runs: frees the place it holds
+  devmate mesh tasks [--state <state>] | log [--lines <n>]
+
 Everything the runtime can do
   devmate operations                list every operation
   devmate help <operation>          one operation with its exact input schema
@@ -102,8 +129,8 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 `;
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
-  'host', 'user', 'domain', 'ssh-port', 'identity']);
-const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address']);
+  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client']);
+const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http']);
 
 export function parseCli(argv) {
   const positional = [];
@@ -229,10 +256,11 @@ async function offlineDoctor(instanceRoot) {
     else check(tool, found ? 'ok' : 'fail', found ? found + (findOnPath(tool) ? '' : ' (the copy that ships with your editor)') : tool + ' is not on PATH; it is required for ' + purpose, found ? null : installHint(tool));
   }
   try {
-    const { readConfig, publicMcpUrl } = await import('./config.mjs');
-    const config = readConfig(instanceRoot), url = publicMcpUrl(config);
-    // What the doctor prints gets pasted into bug reports. The last part of a relay's address is its key.
-    check('settings', 'ok', 'connection: ' + config.connection.kind + (config.openaiTunnel ? ' with OpenAI\'s tunnel beside it' : '') + ', auth: ' + config.auth.mode + (url ? ', public URL: ' + url.replace(/\/mcp\/[A-Za-z0-9_-]{20,}$/, '/mcp/<key>') : ''));
+    const { readConfig } = await import('./config.mjs');
+    const { keyless, publicMcpAddress } = await import('./public-address.mjs');
+    const config = readConfig(instanceRoot), url = publicMcpAddress(config, instanceRoot, { makeKey: false });
+    // What the doctor prints gets pasted into bug reports. An address without sign-in ends in its key.
+    check('settings', 'ok', 'connection: ' + config.connection.kind + (config.openaiTunnel ? ' with OpenAI\'s tunnel beside it' : '') + ', auth: ' + config.auth.mode + (url ? ', public URL: ' + keyless(url) : ''));
     if (config.connection.executable) check('connection.executable', startable(config.connection.executable) ? 'ok' : 'fail',
       config.connection.executable, 'Install the connector and set its absolute path with devmate connect.');
   } catch (error) { check('settings', 'fail', 'config.json is not valid: ' + error.message, 'Fix or delete ' + path.join(instanceRoot, 'config.json') + '.'); }
@@ -242,6 +270,19 @@ async function offlineDoctor(instanceRoot) {
 
 async function configureConnection(kind, options, instanceRoot) {
   const { readConfig, saveConfig, publicMcpUrl } = await import('./config.mjs');
+  const { forgetRouteKey, keyedRoute, usesRouteKey } = await import('./public-address.mjs');
+  // A new key for the address there is, and nothing else: an address without sign-in (https, a Cloudflare tunnel on a
+  // domain, ssh to /mcp) or the local address OpenAI's tunnel-client is given ends in the key of route.key.
+  const KINDS = { https: 'external-https', cloudflare: 'cloudflare', ssh: 'ssh', 'openai-tunnel': 'openai-tunnel' };
+  const OTHERS = ['executable', 'openai-tunnel', 'organization', 'auth', 'url', 'host', 'user', 'tunnel-id', 'ssh-port', 'identity', 'domain', 'any-address'];
+  if (options['new-address'] && KINDS[kind] && OTHERS.every(name => options[name] === undefined)) {
+    const current = readConfig(instanceRoot);
+    if (current.connection.kind !== KINDS[kind]) throw new Error('There is no ' + kind + ' address to renew: this DevMate connects by ' + current.connection.kind + ', and that stays as it is. To set up ' + kind + ': devmate connect ' + kind + ' with its options.');
+    if (!usesRouteKey(current)) throw new Error(current.connection.relay ? 'The relay\'s address carries a key of its own: for a new one, devmate relay remove and then devmate relay setup (the client is then given the new address: devmate mcp-url).'
+      : 'This address has no key to renew: it is protected by sign-in (auth oauth), and a client that signed in keeps working. A sign-in is ended on its own: devmate call auth.grant.list, then devmate call auth.grant.revoke.');
+    forgetRouteKey(instanceRoot);
+    return { renewed: true, next: ['Apply it: devmate restart (the address ends in another key; the old one leads nowhere)', kind === 'openai-tunnel' ? 'Nothing to give any client: the key was the tunnel-client\'s local address' : 'Then give your client the new address: devmate mcp-url'] };
+  }
   // A new address for the quick tunnel there is, and nothing else: the connection stays as it is saved (the cloudflared
   // it names, OpenAI's tunnel beside it). Only its key goes, and with it the tunnel kept for that key.
   if (kind === 'quick' && options['new-address'] && readConfig(instanceRoot).connection.kind === 'cloudflare-quick' &&
@@ -267,7 +308,7 @@ async function configureConnection(kind, options, instanceRoot) {
   // What names a connection and says nothing for this kind is not passed over in silence: a command that was accepted
   // would be taken to have done what it said. (Said first: before cloudflared is looked for, say.)
   const NAMING = ['url', 'host', 'user', 'executable', 'tunnel-id', 'ssh-port', 'identity', 'domain', 'any-address', 'new-address'];
-  const TAKES = { local: [], quick: ['executable', 'new-address'], cloudflare: ['url', 'executable'], 'openai-tunnel': ['tunnel-id', 'executable'], https: ['url'], ssh: ['url', 'executable', 'host', 'user', 'ssh-port', 'identity'], beside: [] };
+  const TAKES = { local: [], quick: ['executable', 'new-address'], cloudflare: ['url', 'executable', 'new-address'], 'openai-tunnel': ['tunnel-id', 'executable', 'new-address'], https: ['url', 'new-address'], ssh: ['url', 'executable', 'host', 'user', 'ssh-port', 'identity', 'new-address'], beside: [] };
   const takes = TAKES[kind] || [], stray = NAMING.filter(name => options[name] !== undefined && !takes.includes(name));
   if (stray.length && !staying && kind in TAKES) throw new Error('connect ' + kind + ' does not take ' + stray.map(name => '--' + name).join(', ') + (takes.length ? ': of the options that name a connection it takes ' + takes.map(name => '--' + name).join(', ') : ': it takes no option that names a connection') +
     (stray.some(name => ['domain', 'any-address'].includes(name)) ? '. --domain and --any-address belong to a relay: devmate relay setup <user@host>' : '') + '.');
@@ -300,7 +341,7 @@ async function configureConnection(kind, options, instanceRoot) {
     if (connection.kind === 'local') throw new Error(beside ? 'There is no connection with a public address to put the tunnel beside. On its own the tunnel is: devmate connect openai-tunnel --tunnel-id ' + beside : 'The connection is local: no tunnel runs beside it.');
     if (!beside && !stays.openaiTunnel) throw new Error('No OpenAI tunnel runs beside this connection.');
   } else if (beside && ['local', 'openai-tunnel'].includes(connection.kind)) throw new Error('--openai-tunnel puts OpenAI\'s tunnel beside a connection that has a public address (quick, cloudflare, https or ssh). On its own the tunnel is: devmate connect openai-tunnel --tunnel-id ' + beside);
-  fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+  ensureInstanceDirectory(instanceRoot);
   const { openaiTunnel: besideBefore, ...current } = readConfig(instanceRoot);
   // The tunnel this instance spoke until now, beside a connection or as the connection.
   const before = besideBefore || (current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null);
@@ -316,7 +357,10 @@ async function configureConnection(kind, options, instanceRoot) {
     if (!url) throw new Error('--auth oauth needs a connection with a public URL that stays the same (cloudflare, https or ssh)');
     next.auth = { mode: 'oauth', issuer: new URL(url).origin, ...(current.auth.mode === 'oauth' && current.auth.clients ? { clients: current.auth.clients } : {}) };
   } else if (options.auth === 'none' || !url || (current.auth.mode === 'oauth' && current.auth.issuer !== new URL(url).origin)) next.auth = { mode: 'none' };
+  // A new key is asked for with the connection: only where it has one.
+  if (options['new-address'] && kind !== 'quick' && !usesRouteKey(next)) throw new Error('--new-address makes a new key for an address without sign-in, and this one has none to make: ' + (next.auth.mode === 'oauth' ? 'it is protected by sign-in.' : 'its address carries a key of its own.'));
   const saved = saveConfig(instanceRoot, next);
+  if (options['new-address'] && kind !== 'quick') forgetRouteKey(instanceRoot);
   // A new address for a quick tunnel: its key goes, and the tunnel kept for it is not taken back at the next start
   // (another host name, another key: an address that got out leads nowhere any more).
   if (kind === 'quick' && options['new-address']) (await import('./cloudflare-connection.mjs')).forgetQuickTunnelKey(instanceRoot);
@@ -349,6 +393,8 @@ async function configureConnection(kind, options, instanceRoot) {
     saved: { connection: staying ? { kind: saved.connection.kind, ...(saved.connection.relay ? { relay: true } : {}) } : saved.connection, auth: saved.auth, ...(saved.openaiTunnel ? { openaiTunnel: saved.openaiTunnel } : {}) }, credential,
     next: [store(credential, 'the credential', 'the credential of another tunnel'), store(tunnelKey, 'the runtime key of the tunnel', 'the runtime key of another tunnel'), 'Apply it: devmate restart', 'Then check: devmate doctor',
       saved.connection.kind === 'cloudflare-quick' ? 'The address for your client: devmate mcp-url (it stays across restarts and updates of DevMate; it changes after devmate stop, a restart of the computer, or devmate connect quick --new-address and then devmate restart)' : null,
+      // An address without sign-in ends in the key of route.key; the proxy or the server in front forwards what is below /mcp/.
+      keyedRoute(saved) ? 'The address for your client ends in a key this DevMate keeps: devmate mcp-url shows it once DevMate runs. Whoever has the whole address works here as you: give it to your own client only (a new key: devmate connect ' + kind + ' --new-address, then devmate restart).' + (saved.connection.kind === 'cloudflare' ? '' : ' What is in front of DevMate forwards the whole path, /mcp/ and the key after it.') : null,
       // Sign-in is asked where a sign-in page can be reached: at the address. Nothing asks for it on the tunnel's way.
       saved.openaiTunnel && saved.auth.mode === 'oauth' ? 'Sign-in is asked at the address only. What comes through OpenAI\'s tunnel is taken as yours without it: who may use the tunnel is decided in the OpenAI account it belongs to.' : null,
       lost && saved.connection.kind !== 'local' ? lost + 'To run it beside this connection: devmate connect beside --openai-tunnel ' + before.tunnelId + (before.organizationId ? ' --organization ' + before.organizationId : '')
@@ -378,7 +424,9 @@ export async function main(argv = process.argv.slice(2), {
   launch = startRuntime, stop = stopRuntime, status = runtimeStatus,
   inspect = inspectTunnelClient, open = openInBrowser, env = process.env,
   setup = options => import('./relay.mjs').then(relay => relay.setupRelay(options)), remove = options => import('./relay.mjs').then(relay => relay.removeRelay(options)),
-  browserHost = options => import('./platform/chrome-registration.mjs').then(module => module.createChromeRegistration(options))
+  browserHost = options => import('./platform/chrome-registration.mjs').then(module => module.createChromeRegistration(options)),
+  // How codex login is run for devmate mesh login: with this terminal, so that the owner sees and answers it.
+  loginRunner = (command, args, { env: given }) => new Promise(resolve => { const child = spawn(command.file, args, { env: given, stdio: 'inherit', windowsHide: false }); child.on('error', () => resolve(127)); child.on('close', code => resolve(code ?? 1)); })
 } = {}) {
   const print = value => stdout.write(`${JSON.stringify(publicOutput(value), null, 2)}\n`);
   // Started by a browser for the DevMate extension: its standard output carries the browser's own framing and nothing
@@ -406,7 +454,7 @@ export async function main(argv = process.argv.slice(2), {
     // Started by a connected client (its shell tool, or an agent it delegated to): the runtime then answers as it
     // would answer that client, and what only the owner at this computer does is not done from here.
     const viaClient = env[CLIENT_COMMAND_ENV] === '1';
-    if (viaClient && ['stop', 'restart', 'connect', 'relay', 'secret', 'serve'].includes(command))
+    if (viaClient && ['stop', 'restart', 'connect', 'relay', 'secret', 'serve', 'mesh'].includes(command))
       throw new Error('devmate ' + command + ' is run by the owner in their own terminal, not through a connected client');
     const runtimeOptions = {
       ...(options.instance ? { instanceRoot: path.resolve(options.instance) } : {}),
@@ -448,11 +496,17 @@ export async function main(argv = process.argv.slice(2), {
       // Standard output belongs to the protocol from here on: nothing else may be written to it.
       const { serveStdioBridge } = await import('./stdio-bridge.mjs');
       const note = line => stderr.write('devmate mcp: ' + line + '\n');
+      // The client that started this bridge, by the credential it was given (devmate client add writes the command
+      // with it): its secret is read here, from the instance directory, and is in no settings file of the client.
+      const { credentialSecret } = await import('./platform/client-credentials.mjs');
+      if (!options.client) throw new Error('devmate mcp is started by an MCP client with the credential DevMate gave it: add the client with devmate client add <client>, which writes the command that starts it (devmate client add <name> prints it for a client DevMate does not know).');
+      const credential = credentialSecret(instanceRoot, options.client);
+      if (!credential) throw new Error('This client\'s credential (' + options.client + ') was revoked or is not one of this DevMate. Add the client again at this computer: devmate client add <client>.');
       const connect = async () => {
         const current = await status(runtimeOptions), stale = olderRuntime(current);
         if (!current.running) { note('starting the runtime'); await launch(runtimeOptions); }
         if (stale) note(stale.detail + ' ' + stale.fix);
-        return clientFactory(runtimeOptions).origin() + '/mcp';
+        return clientFactory(runtimeOptions).mcp({ credential });
       };
       await connect();
       const bridge = await serveStdioBridge({ connect, stdin, stdout: wire, log: note });
@@ -466,14 +520,41 @@ export async function main(argv = process.argv.slice(2), {
     }
     if (command === 'client') {
       const action = positional[0] || 'status', which = positional[1];
-      if (!['add', 'remove', 'status'].includes(action)) throw new Error('Use client add <claude-code|codex|claude-desktop>, client remove <…>, or client alone to see where DevMate is added');
+      if (!['add', 'remove', 'status', 'list', 'revoke'].includes(action)) throw new Error('Use client add <claude-code|codex|claude-desktop|another name> [--http], client remove <…>, client list, client revoke <name or id>, or client alone to see where DevMate is added');
       // What a client on this computer starts is set at this computer, by its owner.
       if (viaClient && action !== 'status') throw new Error('devmate client ' + action + ' is run by the owner in their own terminal, not through a connected client');
       const { createClientRegistration } = await import('./platform/client-registration.mjs');
       // (The home of the environment it was given, as the clients themselves take it.)
       const registration = createClientRegistration({ instanceRoot, cli: fileURLToPath(import.meta.url), env, home: (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || undefined });
       if (action === 'status') { print(registration.status()); return 0; }
-      if (!which) throw new Error('Name the client: devmate client ' + action + ' claude-code | codex | claude-desktop');
+      const credentials = await import('./platform/client-credentials.mjs');
+      if (action === 'list') {
+        // When each was last used is known to a runtime that runs (it counts nothing in a file).
+        let used = {};
+        try { if ((await status(runtimeOptions)).running) used = await client.call('client.used', {}, callOptions); } catch { /* not known now */ }
+        // And which client's settings start DevMate with it (of the clients whose settings DevMate writes).
+        const where = Object.fromEntries(registration.status().clients.filter(item => item.credential).map(item => [item.credential, item.client]));
+        print({ clients: credentials.listCredentials(instanceRoot).map(item => ({ ...item, ...(where[item.id] ? { registeredIn: where[item.id] } : {}), ...(used[item.id] ? { lastUsedAt: used[item.id] } : {}) })) });
+        return 0;
+      }
+      if (!which) throw new Error('Name the client: devmate client ' + action + (action === 'revoke' ? ' <name or id> (devmate client list shows them)' : ' claude-code | codex | claude-desktop | another name'));
+      if (action === 'revoke') {
+        const gone = credentials.revokeCredential(instanceRoot, which);
+        print({ revoked: gone, next: gone.length ? ['A request with it is refused from now on; what it has open ends within seconds. Give the client a new one with: devmate client add <client>'] : ['No client has that name or id: devmate client list'] });
+        return 0;
+      }
+      if (action === 'add' && (options.http === true || !['claude-code', 'codex', 'claude-desktop'].includes(which))) {
+        // A client whose settings DevMate does not write, or any client with --http (its settings are then left as they
+        // are): what to put into them, and nothing secret but with --http.
+        const issued = registration.issue(which, { http: options.http === true, origin: (() => { try { return client.origin(); } catch { return 'http://127.0.0.1:8788'; } })() });
+        const shown = { ...issued, next: options.http === true
+          ? ['Enter this address and this header in the client. The credential is then kept in that client\'s settings, where other accounts of this computer may be able to read it: where the client can start a command instead, use that (devmate client add ' + which + ' without --http). Revoke it with: devmate client revoke ' + which]
+          : ['In the client, add an MCP server that starts this command with these arguments (stdio). Nothing in it is secret: the credential stays in DevMate\'s instance directory. Revoke it with: devmate client revoke ' + which] };
+        // With --http the header is what the owner enters in the client: printed whole, where print would take it out as
+        // it takes out every Authorization it prints.
+        if (options.http === true) stdout.write(JSON.stringify(shown, null, 2) + '\n'); else print(shown);
+        return 0;
+      }
       const done = action === 'add' ? registration.add(which) : registration.remove(which);
       const app = { 'claude-code': 'Claude Code', codex: 'Codex', 'claude-desktop': 'Claude Desktop' }[which];
       print({ ...done, next: [action === 'add' ? 'Start a new ' + app + ' session (Claude Desktop: quit it and open it again): it reads its settings when it starts, and DevMate is then one of its MCP servers, named devmate.'
@@ -522,7 +603,7 @@ export async function main(argv = process.argv.slice(2), {
       const sshPort = options['ssh-port'] ? Number(options['ssh-port']) : 22;
       const login = { target, sshPort, executable: ssh, ...(options.identity ? { identityFile: path.resolve(options.identity) } : {}) };
       const { readConfig, saveConfig } = await import('./config.mjs');
-      fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+      ensureInstanceDirectory(instanceRoot);
       const current = readConfig(instanceRoot), mine = current.connection.kind === 'ssh' && current.connection.relay === true && current.connection.host === relayTarget(target).host;
       if (action === 'remove') {
         const removed = await remove(login);
@@ -534,7 +615,8 @@ export async function main(argv = process.argv.slice(2), {
       // Setting the same server up again keeps its address: the same key under the same name.
       const relay = await setup({ ...login, domain: options.domain, allowList: !options['any-address'],
         ...(mine && (!options.domain || new URL(current.connection.publicUrl).hostname === options.domain) ? { key: new URL(current.connection.publicUrl).pathname.split('/')[2] } : {}) });
-      saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true }, auth: { mode: 'none' } });
+      // (mesh: this relay forwards the Mesh's /mesh/mcp as well, docs/MESH_DESIGN.md part twenty.)
+      saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true, mesh: true }, auth: { mode: 'none' } });
       // The relay takes the place of the connection. A tunnel that ran beside the connection runs beside the relay; one
       // that was the connection is no longer used, which is said with the way to have it beside the relay.
       const alone = current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null;
@@ -554,7 +636,7 @@ export async function main(argv = process.argv.slice(2), {
     if (command === 'secret') {
       // Credentials live in the instance directory, so they can be stored before the runtime ever starts.
       const { createSecretStore } = await import('./secrets.mjs');
-      fs.mkdirSync(instanceRoot, { recursive: true, mode: 0o700 });
+      ensureInstanceDirectory(instanceRoot);
       const secrets = createSecretStore(instanceRoot), [action, name] = positional;
       if (action === 'list') { print({ names: secrets.names() }); return 0; }
       if (action === 'remove' && name) { print(secrets.remove(name)); return 0; }
@@ -644,17 +726,18 @@ export async function main(argv = process.argv.slice(2), {
       const remote = connection.tunnelId || connection.publicUrl || connection.url;
       // A quick tunnel without an address has nothing a client in the cloud could use, and the local address is not it.
       if (connection.kind === 'cloudflare-quick' && !remote) {
-        stderr.write('The quick tunnel has not been given its address yet. Try again in a few seconds; devmate doctor shows what the tunnel says. Clients on this computer use ' + local + '\n');
+        stderr.write('The quick tunnel has not been given its address yet. Try again in a few seconds; devmate doctor shows what the tunnel says. Clients on this computer are added with: devmate client add <client>\n');
         return 1;
       }
       stdout.write((remote || local) + '\n');
-      stderr.write(connection.tunnelId ? 'In ChatGPT choose the Tunnel connection type and enter this tunnel ID. Clients on this computer use ' + local + '\n'
-        : remote ? (connection.temporaryAddress ? 'This address ends in a key that stays until you ask for a new address (devmate connect quick --new-address): give it to your own client only. ' : '') +
+      stderr.write(connection.tunnelId ? 'In ChatGPT choose the Tunnel connection type and enter this tunnel ID. Clients on this computer are added with: devmate client add <client>\n'
+        : remote ? (connection.temporaryAddress ? 'This address ends in a key that stays until you ask for a new address (devmate connect quick --new-address): give it to your own client only. '
+          : /\/mcp\/[A-Za-z0-9_-]{20,}$/.test(remote) && !connection.relay ? 'This address ends in a key that stays until you ask for a new one (devmate connect ' + ({ 'external-https': 'https' }[connection.kind] || connection.kind) + ' --new-address, then devmate restart): whoever has it works here as you, so give it to your own client only. ' : '') +
             (connection.remoteMcpVerified === false ? 'It has not been checked end to end yet (devmate doctor). ' : '') +
             // The address serves every client; the tunnel beside it serves ChatGPT of the account it belongs to.
             (connection.openaiTunnel?.tunnelId ? 'ChatGPT of the account the tunnel belongs to can use the Tunnel connection type instead, with the tunnel ID ' + connection.openaiTunnel.tunnelId + '. ' : '') +
-            'Clients on this computer can also use ' + local + '\n'
-        : 'This address works only on this computer. Cloud clients such as ChatGPT need: devmate connect\n');
+            'Clients on this computer are added with: devmate client add <client>\n'
+        : 'This address works only on this computer, and only for a client with a credential of its own: devmate client add <client> writes it into Claude Code, Codex or Claude Desktop, and devmate client add <name> prints the command for another client (--http: the address and the header). Cloud clients such as ChatGPT need: devmate connect\n');
       return 0;
     }
     if (command === 'login-code') {
@@ -662,6 +745,57 @@ export async function main(argv = process.argv.slice(2), {
       stdout.write(issued.code + '\n');
       stderr.write('Enter this code on the DevMate authorization page. It works once and expires at ' + issued.expiresAt + '.\n');
       return 0;
+    }
+    if (command === 'mesh') {
+      const [area, action, ...rest] = positional, call = (operation, input = {}, given = callOptions) => client.call(operation, input, given);
+      const one = (what, value = rest[0]) => { if (!value) throw new Error('Name the ' + what + ': devmate mesh ' + [area, action].filter(Boolean).join(' ') + ' <' + what + '>'); return value; };
+      if (!area || area === 'status') { print(await call('mesh.status')); return 0; }
+      // The Mesh's Codex signs in in a CODEX_HOME of its own (beside the instance directory), so that nothing of the
+      // owner's Codex (his global AGENTS.md, skills, sessions) is in a Mesh session. Codex's own login: the owner signs in
+      // himself, in the browser it opens. Nothing of the owner's ~/.codex is copied.
+      if (area === 'login') {
+        if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
+        const { meshCodexHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
+        const home = meshCodexHome(instanceRoot), { readConfig } = await import('./config.mjs');
+        // Its folder is its owner's alone before Codex writes the sign-in into it: one made now is made so, one that is
+        // there already is made so as well, and either is looked at again before anything is signed in. (Making one so
+        // can fail like anything icacls does.)
+        const made = ensureInstanceDirectory(home);
+        const { protectInstance } = await import('./platform/instance-acl.mjs'), checked = protectInstance(home);
+        if (!checked.protected) throw new Error('The Mesh\'s CODEX_HOME ' + home + ' is not its owner\'s alone and could not be made so (' + checked.reason + '). Nothing was signed in: move it away (DevMate makes a new one), then run devmate mesh login again.');
+        if (!made && checked.previously?.length) stderr.write('The Mesh\'s CODEX_HOME ' + home + ' was readable by ' + (checked.previouslyNames || checked.previously).join(', ') + ' until now; it is its owner\'s alone from now on. A sign-in it held may have been read: this login replaces it.\n');
+        const codex = await resolveAgentCommand('codex', readConfig(instanceRoot).providers.codex?.command);
+        stderr.write('Signing the DevMate Mesh in to Codex (CODEX_HOME ' + home + '). Sign in with your ChatGPT subscription in the browser that opens.\n');
+        const given = meshAgentEnvironment(env, home);
+        delete given.DEVMATE_CLIENT_COMMAND;
+        const code = await loginRunner(codex, [...(codex.args || []), 'login'], { env: given });
+        stderr.write(code === 0 ? 'Signed in. Register the target (again): devmate mesh target add <project> <model>\n' : 'codex login ended with ' + code + '.\n');
+        return code === 0 ? 0 : 1;
+      }
+      if (area === 'connector' && action === 'add') {
+        const issued = await call('mesh.connector.add', { name: one('name', rest.join(' ')) });
+        print(issued);
+        stderr.write('This credential is shown this once: give it to the connector as the header Authorization: Bearer <credential>. Only its hash is kept; revoke it with: devmate mesh connector revoke ' + issued.id + '\n');
+        return 0;
+      }
+      if (area === 'connector' && action === 'revoke') { print(await call('mesh.connector.revoke', { connectorId: one('connector id') })); return 0; }
+      if (area === 'target' && action === 'add') {
+        if (!options.project || !options.model) throw new Error('Use mesh target add --project <id | directory | name> --model <model> [--description <text>]');
+        print(await call('mesh.target.add', { projectId: path.isAbsolute(options.project) ? path.resolve(options.project) : options.project, model: options.model,
+          ...(options.description ? { description: options.description } : {}) }, { timeoutMs: Math.max(callOptions.timeoutMs || 0, 600000) }));
+        return 0;
+      }
+      if (area === 'approve' || area === 'reject') { print(await call('mesh.' + area, { taskId: one('task', action), ...(area === 'reject' && options.reason ? { reason: options.reason } : {}) })); return 0; }
+      if (area === 'pause' || area === 'resume') { print(await call('mesh.' + area, action ? { target: action } : {})); return 0; }
+      if (area === 'resolve') {
+        if (!action || !['completed', 'failed', 'retry'].includes(rest[0])) throw new Error('Use mesh resolve <task> completed | failed | retry [--note <text>]');
+        print(await call('mesh.resolve', { taskId: action, outcome: rest[0], ...(options.note ? { note: options.note } : {}) }));
+        return 0;
+      }
+      if (area === 'stopped') { print(await call('mesh.stopped', { taskId: one('task', action) })); return 0; }
+      if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
+      if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
+      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

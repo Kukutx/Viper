@@ -5,6 +5,34 @@ import { DomainError } from '../store.mjs';
 import { resolveProjectPath } from '../workspace.mjs';
 import { actor, id, listOptions, mutation, ownerCommand, projectPath, projectScope, text, waitMs, workflowScope } from './shared.mjs';
 
+// Handing a task to a coding agent, up to the point where it is handed over (waiting for it is the caller's): the
+// project and its folder, the checks that refuse it before anything is made, the copy of the project it asked for,
+// and the task. agents.delegate comes this way for the owner and for a connected client (sender), and so does the
+// Mesh bridge for an attempt that holds its start grant (mesh: the attempt; mesh.before(step) looks once more whether
+// its task was canceled, before the copy is made and before the agent is). A copy that was made for a task that could
+// not be handed over is removed again. Returns what was started and the copy.
+export async function submitDelegation(service, args, sender, { mesh } = {}) {
+  const project = service.project(args.projectId, { write: true });
+  // Before a workflow, an agent or a question to the owner is made for it: a folder that is not there.
+  resolveProjectPath(project);
+  const { waitMs: _wait, operationId: _operation, isolate, ...task } = args;
+  if (args.agentId && service.store.get('agent', args.agentId).isolated?.settled) throw new DomainError('agent_finished', 'The work of this agent was ' + service.store.get('agent', args.agentId).isolated.settled + ' and its copy is gone. Start a new agent for the next task.');
+  if (isolate && args.agentId) throw new DomainError('invalid_input', 'isolate is chosen when an agent is started. An agent that continues keeps working where it started.');
+  // Refused before a copy is made for it: where delegation is off, and where the owner already has as many tasks
+  // to answer as may wait. (A copy that was made for a task the owner then does not allow is removed with it.)
+  service.agents.offered(sender);
+  if (isolate && service.agents.asks(null, sender)) service.agents.backlog(1);
+  mesh?.before('copy');
+  const isolated = isolate ? await service.workspace.isolate(project, 'copy-' + randomBytes(6).toString('hex')) : null;
+  // The task is handed over first; waiting for it is separate, so giving up on the wait never withdraws the task.
+  let started;
+  try {
+    mesh?.before('start');
+    started = await service.agents.delegate({ ...task, waitMs: 0, ...(isolated ? { isolated: { root: isolated.root, branch: isolated.branch, base: isolated.base } } : {}) }, sender, { mesh });
+  } catch (error) { if (isolated) await service.workspace.discardProposal(project, isolated).catch(() => {}); throw error; }
+  return { started, isolated };
+}
+
 // Coding agents installed on this computer: one-call delegation for a connected
 // model, and the finer session operations the workbench uses.
 export function defineAgentOperations(service, add) {
@@ -68,35 +96,29 @@ export function defineAgentOperations(service, add) {
     'It runs on the owner\'s account with that agent\'s provider: unless they chose otherwise, the owner allows each task at their computer before it runs, and the answer says when one waits for that. With isolate:true the agent works in a copy whose changes are reviewed (agents.proposal) and then applied or discarded. ' +
     'Without agentId a new session starts; with agentId the task continues that session. Returns the result when it finishes within waitMs (default 30s, at most 50s), otherwise follow with agents_result.',
     async (args, context) => {
-      const project = service.project(args.projectId, { write: true });
-      // Before a workflow, an agent or a question to the owner is made for it: a folder that is not there.
-      resolveProjectPath(project);
-      const { waitMs: wait = 30000, operationId, isolate, ...task } = args;
-      if (args.agentId && service.store.get('agent', args.agentId).isolated?.settled) throw new DomainError('agent_finished', 'The work of this agent was ' + service.store.get('agent', args.agentId).isolated.settled + ' and its copy is gone. Start a new agent for the next task.');
-      if (isolate && args.agentId) throw new DomainError('invalid_input', 'isolate is chosen when an agent is started. An agent that continues keeps working where it started.');
-      // Refused before a copy is made for it: where delegation is off, and where the owner already has as many tasks
-      // to answer as may wait. (A copy that was made for a task the owner then does not allow is removed with it.)
-      service.agents.offered(actor(context));
-      if (isolate && service.agents.asks(null, actor(context))) service.agents.backlog(1);
-      const isolated = isolate ? await service.workspace.isolate(project, 'copy-' + randomBytes(6).toString('hex')) : null;
-      // The task is handed over first; waiting for it is separate, so giving up on the wait never withdraws the task.
-      let started;
-      try { started = await service.agents.delegate({ ...task, waitMs: 0, ...(isolated ? { isolated: { root: isolated.root, branch: isolated.branch, base: isolated.base } } : {}) }, actor(context)); }
-      catch (error) { if (isolated) await service.workspace.discardProposal(project, isolated).catch(() => {}); throw error; }
-      const outcome = await withChanges(await service.agents.outcome(started.agentId, { deliveryId: started.deliveryId, waitMs: wait, signal: service.waitSignal(context), announce: true }));
+      const { started, isolated } = await submitDelegation(service, args, actor(context));
+      const outcome = await withChanges(await service.agents.outcome(started.agentId, { deliveryId: started.deliveryId, waitMs: args.waitMs ?? 30000, signal: service.waitSignal(context), announce: true }));
       // What a copy lacks decides whether the agent can check its own work there: said every time one is made.
       return isolated ? { ...outcome, copyNote: 'The agent\'s copy holds what is committed' + (isolated.uncommitted ? ': ' + isolated.uncommitted + ' uncommitted change(s) of the project are not in it, and neither are' : ', not') +
         ' ignored files such as installed dependencies and build output. To run tests there the agent has to install what it needs first; say so in the task.' } : outcome;
     }, { present: turnText, meta: turnMeta, destructive: true, openWorld: true, delegates: true });
   const named = args => { const agent = args.agentId || args.id; if (!agent) throw new DomainError('invalid_input', 'agentId is required: the one agents_delegate returned.'); return agent; };
+  // What an agent of a Mesh task answered goes to the connector that sent the task, checked before it leaves (and kept
+  // back where it names a credential or a path of this computer), and its copy is the owner's at this computer: neither
+  // is a connected client's to read.
+  const meshOwnedRead = (args, context) => {
+    if (context?.surface !== 'local' && service.store.get('agent', named(args)).meshAttemptId) throw new DomainError('mesh_owned', 'This agent belongs to a DevMate Mesh task: what it answered goes to the connector that sent the task, and the owner reads it and its copy at this computer.');
+  };
   add('agents.result', { agentId: id.optional(), id: id.optional().describe('Same as agentId.'), jobId: id.optional(), deliveryId: id.optional(), waitMs }, true,
     'Read the result of a task given to an agent (agentId, as returned by agents_delegate): the task named by jobId or deliveryId, otherwise its most recent one. Waits up to waitMs for it to finish or to need a decision from the user.',
-    async (args, context) => withChanges(await service.agents.outcome(named(args), { jobId: args.jobId, deliveryId: args.deliveryId, waitMs: args.waitMs ?? 0, signal: service.waitSignal(context) })),
+    async (args, context) => { meshOwnedRead(args, context); return withChanges(await service.agents.outcome(named(args), { jobId: args.jobId, deliveryId: args.deliveryId, waitMs: args.waitMs ?? 0, signal: service.waitSignal(context) })); },
     { present: turnText, meta: turnMeta, projectOf: args => service.store.get('agent', named(args)).projectId });
 
-  // The work of an agent that has a copy of its own: read it, bring it into the project, or drop it.
-  const copyOf = args => {
+  // The work of an agent that has a copy of its own: read it, bring it into the project, or drop it. The copy of an
+  // agent of a Mesh task is the owner's to do that with, at this computer: no connected client's.
+  const copyOf = (args, context) => {
     const agent = service.store.get('agent', named(args));
+    if (agent.meshAttemptId && context?.surface !== 'local') throw new DomainError('mesh_owned', 'This agent belongs to a DevMate Mesh task: what it did in its copy is read, applied or discarded by the owner at this computer.');
     if (!agent.isolated) throw new DomainError('not_isolated', 'This agent works in the project itself, not in a copy of its own: there is nothing to review, apply or discard.');
     if (agent.isolated.settled) throw new DomainError('agent_finished', 'The work of this agent was already ' + agent.isolated.settled + '.');
     return agent;
@@ -118,14 +140,14 @@ export function defineAgentOperations(service, add) {
   const projectOfAgent = args => service.store.get('agent', named(args)).projectId;
   add('agents.proposal', { agentId: id, paths: z.array(projectPath).max(100).optional() }, true,
     'Read what an agent that works in a copy of its own (agents_delegate with isolate:true) proposes: the files it changed and the diff against the commit it started from. paths narrows the diff to some of them.',
-    args => { const agent = copyOf(args); return service.workspace.proposal(service.project(agent.projectId), agent.isolated, { paths: args.paths }); },
+    (args, context) => { const agent = copyOf(args, context); return service.workspace.proposal(service.project(agent.projectId), agent.isolated, { paths: args.paths }); },
     { present: result => (result.files.map(file => file.status + ' ' + file.path).join('\n') || 'The agent changed nothing.') + (result.stdout ? '\n\n' + result.stdout : ''), meta: ['branch', 'base', 'truncated'], projectOf: projectOfAgent });
   add('agents.apply', { agentId: id, ...mutation }, false,
     'Bring the work of an agent that has a copy of its own into the project, as changes in the working tree (not a commit): all of it, or none of it when the project changed in the same places meanwhile. The agent is stopped and its copy removed. The changes are in workspace_history like any other, so workspace_restore with since takes them back.',
-    args => { const agent = copyOf(args); return settle(agent, 'applied', () => service.workspace.applyProposal(service.project(agent.projectId, { write: true }), agent.isolated)); },
+    (args, context) => { const agent = copyOf(args, context); return settle(agent, 'applied', () => service.workspace.applyProposal(service.project(agent.projectId, { write: true }), agent.isolated)); },
     { destructive: true, projectOf: projectOfAgent });
   add('agents.discard', { agentId: id, ...mutation }, false, 'Throw away the copy of an agent and everything it did there. The project is not touched.',
-    args => { const agent = copyOf(args); return settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated)); },
+    (args, context) => { const agent = copyOf(args, context); return settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated)); },
     { destructive: true, idempotent: false, projectOf: projectOfAgent });
 
   add('agents.list', listOptions, true, 'List native agent sessions.', (args, context) => service.list('agent', args, context));

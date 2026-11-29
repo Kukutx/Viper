@@ -72,7 +72,7 @@ export const configSchema = z.object({
     z.object({ kind: z.literal('local') }).strict(),
     z.object({ kind: z.literal('external-https'), url: z.string().url() }).strict(),
     z.object({ kind: z.literal('ssh'), publicUrl: z.string().url(), executable: z.string(), host: z.string(), user: z.string(),
-      sshPort: z.number().int().optional(), remotePort: z.number().int().optional(), identityFile: z.string().optional(), relay: z.boolean().optional() }).strict(),
+      sshPort: z.number().int().optional(), remotePort: z.number().int().optional(), identityFile: z.string().optional(), relay: z.boolean().optional(), mesh: z.boolean().optional() }).strict(),
     z.object({ kind: z.literal('openai-tunnel'), tunnelId: z.string(), executable: z.string().optional(), runtimeKeyEnv: envName.optional(),
       maxConcurrentRequests: z.number().int().optional(), organizationId: z.string().optional() }).strict(),
     z.object({ kind: z.literal('cloudflare'), publicUrl: z.string().url(), executable: z.string(), tokenEnv: envName.optional() }).strict(),
@@ -83,6 +83,10 @@ export const configSchema = z.object({
   openaiTunnel: z.object({ tunnelId: z.string(), runtimeKeyEnv: envName.optional(), maxConcurrentRequests: z.number().int().optional(), organizationId: z.string().optional() }).strict().optional(),
   // Loopback port that tunnels and reverse proxies target. It serves only MCP and OAuth.
   ingressPort: z.number().int().min(1024).max(65535).optional(),
+  // The DevMate Mesh (docs/MESH.md): its own loopback port (8790 when not named), which serves /mesh/mcp alone, and
+  // the budget of the one pool its tasks share (1 at a time, 10 starts a day, 5 waiting when not named).
+  mesh: z.object({ port: z.number().int().min(1024).max(65535).optional(), concurrency: z.number().int().min(1).max(8).optional(),
+    dailyStarts: z.number().int().min(1).max(1000).optional(), backlog: z.number().int().min(1).max(100).optional() }).strict().optional(),
   // Days of event journal, idempotency receipts and restorable file versions to keep.
   retentionDays: z.number().int().min(1).max(3650).default(30),
   // The DevMate that last saved this file, so that an older one can say why it does not understand it.

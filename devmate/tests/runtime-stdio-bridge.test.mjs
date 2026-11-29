@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { startRuntime } from '../runtime/main.mjs';
 import { runtimeStatus, stopRuntime } from '../runtime/launcher.mjs';
+import { issueCredential } from '../runtime/platform/client-credentials.mjs';
 
 const localConnection = () => ({ async start() {}, async stop() {}, status() { return { kind: 'local', status: 'ready' }; } });
 async function freePort() {
@@ -17,10 +18,11 @@ async function freePort() {
   await new Promise(resolve => server.close(resolve));
   return port;
 }
-// A client that starts its MCP server as a program, the way desktop clients do.
-async function stdioClient(args, options) {
-  const noise = [];
-  const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('runtime/cli.mjs'), 'mcp', ...args], stderr: 'pipe' });
+// A client that starts its MCP server as a program, the way desktop clients do: with the id of the credential DevMate
+// gave it (devmate client add writes the command so).
+async function stdioClient(instanceRoot, args, options) {
+  const noise = [], { id } = issueCredential(instanceRoot, 'stdio-test');
+  const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('runtime/cli.mjs'), 'mcp', '--instance', instanceRoot, '--client', id, ...args], stderr: 'pipe' });
   transport.stderr?.on('data', chunk => noise.push(String(chunk)));
   const client = new Client({ name: 'devmate-stdio-test', version: '1' }, options);
   await client.connect(transport);
@@ -42,7 +44,7 @@ test('a client that speaks MCP over standard input and output works through devm
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   for (const [generation, options] of [['handshake', {}], ['per-request', { versionNegotiation: { mode: 'auto' } }]]) {
-    const { client } = await stdioClient(['--instance', instanceRoot], options);
+    const { client } = await stdioClient(instanceRoot, [], options);
     clients.push(client);
     assert.match(client.getInstructions(), /^DevMate works directly in software projects/, generation + ': the working instructions arrive');
     const tools = (await client.listTools()).tools;
@@ -67,7 +69,7 @@ test('what happens to one request never decides another: a refused request is an
   fs.mkdirSync(root);
   const runtime = await startRuntime({ instanceRoot, port: 0, connectionFactory: localConnection });
   await runtime.service.call('project.create', { root }, { id: 'owner', surface: 'local' });
-  const { client } = await stdioClient(['--instance', instanceRoot], { versionNegotiation: { mode: 'auto' } });
+  const { client } = await stdioClient(instanceRoot, [], { versionNegotiation: { mode: 'auto' } });
   t.after(async () => { await client.close().catch(() => {}); await runtime.stop(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const slow = client.callTool({ name: 'shell_run', arguments: { file: process.execPath, args: ['-e', 'setTimeout(() => console.log("slow command done"), 1500)'], waitMs: 20000 } });
   await new Promise(resolve => setTimeout(resolve, 300));
@@ -89,7 +91,7 @@ test('devmate mcp starts the runtime when none is running and keeps working when
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   assert.equal((await runtimeStatus({ instanceRoot })).running, false);
-  const started = await stdioClient(['--instance', instanceRoot, '--port', String(port)]);
+  const started = await stdioClient(instanceRoot, ['--port', String(port)]);
   client = started.client;
   const first = await runtimeStatus({ instanceRoot });
   assert.deepEqual([first.running, first.record.port], [true, port], 'the stdio entry brought the runtime up');

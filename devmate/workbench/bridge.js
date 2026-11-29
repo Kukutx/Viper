@@ -8,10 +8,10 @@ export function unwrap(value) {
   }
   return value?.structuredContent ?? (value?.ok === true ? value.result : value);
 }
-// The local page is signed in per tab. What the tab was given stays in the tab (sessionStorage belongs to one origin,
-// port included, and one tab) and travels in a request header: no other page and no other local service receives it.
-const SESSION_KEY='devmate.session';
-const stored=()=>{try{return sessionStorage.getItem(SESSION_KEY)||'';}catch{return '';}};
+// The local page is signed in per tab. What the tab was given stays in this page's memory and travels in a request
+// header: no other page and no other local service receives it, and it is written nowhere. (Not sessionStorage: the
+// browser keeps that in a file of the profile, which other accounts of the same computer may be able to read. A tab
+// that is reloaded is opened again from the editor or with devmate ui.)
 const refused=status=>Object.assign(new Error(status===401?'This page is not signed in to DevMate.':'DevMate returned HTTP '+status),{code:status===401?'session_expired':'refused'});
 /** Only transport adaptation lives here. The official MCP Apps SDK owns its handshake and RPC lifecycle. */
 export class Bridge {
@@ -19,7 +19,7 @@ export class Bridge {
     this.embedded=window.parent !== window;
     this.onContext=onContext;this.onTeardown=onTeardown;this.initial=null;this.mode=null;this.stopResize=null;
     this.initialReady=new Promise(resolve=>{this.resolveInitial=resolve;});
-    this.session=this.embedded?'':stored();this.lastEvent='';
+    this.session='';this.lastEvent='';
     if(this.embedded) {
       this.app=new App({name:'DevMate Workbench',version:'1.0.0'},{availableDisplayModes:['inline','fullscreen']},{autoResize:false});
       this.app.ontoolresult=result=>{try{this.initial=unwrap(result);this.resolveInitial(this.initial);}catch(error){this.resolveInitial(null);}};
@@ -40,7 +40,7 @@ export class Bridge {
     const response=await fetch('/api/session/exchange',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),signal:AbortSignal.timeout(15000)}).catch(()=>null);
     const session=response?.ok?(await response.json().catch(()=>null))?.result?.session:null;
     if(!session)return;
-    this.session=session;try{sessionStorage.setItem(SESSION_KEY,session);}catch{}
+    this.session=session;
   }
   get authorization() { return this.session?{Authorization:'Bearer '+this.session}:{}; }
   contextChanged(context) {

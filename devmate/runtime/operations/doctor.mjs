@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { createChromeRegistration } from '../platform/chrome-registration.mjs';
 import { createClientRegistration } from '../platform/client-registration.mjs';
 import { SWITCH_OFF } from '../desktop.mjs';
@@ -6,7 +8,10 @@ import { findOnPath, installHint, resolveTool, startable } from '../platform/too
 import { VERSION } from '../version.mjs';
 import { TUNNEL_HELP } from '../openai-tunnel.mjs';
 import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
-import { named, within } from './shared.mjs';
+import { named } from './shared.mjs';
+import { inspectInstance, RENEW, writableByOthers } from '../platform/instance-acl.mjs';
+import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
+import { shownText } from '../public-address.mjs';
 
 /**
  * One list of everything that decides whether this installation works, each
@@ -48,9 +53,37 @@ export async function doctor(service) {
     if (problem) check(tool, 'fail', problem, 'The ' + purpose + ' do not work until it is updated.');
     else check(tool, found ? 'ok' : 'fail', found ? found + (findOnPath(tool) ? '' : ' (the copy that ships with your editor)') : tool + ' is not on PATH; it is required for ' + purpose, found ? null : installHint(tool));
   }
-  // File modes mean nothing on Windows: there, privacy of the instance comes from living in the owner's own profile.
-  if (process.platform === 'win32' && !within(os.homedir(), service.instanceRoot)) check('instance', 'warn', 'The instance directory ' + service.instanceRoot + ' is outside your user profile.',
-    'Other accounts on this computer may be able to read its owner token and credentials. Keep the instance under ' + os.homedir() + ', or restrict the folder\'s permissions.');
+  // The instance directory is its owner's alone (../platform/instance-acl.mjs): as the runtime found it at its start and
+  // since. Other accounts of this computer reach the loopback ports; what keeps them from acting as the owner is that
+  // they cannot read what is in it.
+  if (process.platform === 'win32') {
+    const root = service.instanceRoot, protection = service.instanceProtection || inspectInstance(root);
+    if (!protection.protected) check('instance', 'fail', protection.unknown ? 'Whether the instance directory ' + root + ' is its owner\'s alone could not be checked: ' + protection.reason + '. It is not taken to be.' : 'The instance directory ' + root + ' is not its owner\'s alone: ' + protection.reason + '.',
+      'Other accounts of this computer (the sandbox users of a coding agent among them) may read the owner key and the credentials in it, and act as you. DevMate sets its permissions at every start; on a drive that keeps no permissions (FAT, exFAT, many network drives) it cannot: move the instance to an NTFS drive.');
+    else check('instance', 'ok', 'The instance directory is readable by you and the system only.', protection.previously?.length || protection.notSeen
+      ? (protection.previously?.length ? 'Until this start it was readable by ' + (protection.previouslyNames || protection.previously).join(', ') + '. ' : '') +
+        (protection.notSeen ? 'Who could read what was in it until this start could not all be seen (' + protection.notSeen + '). ' : '') + RENEW
+      : null);
+    // Codex gives its sandbox group read access to every folder directly in the profile, at the start of each session.
+    if (path.dirname(path.resolve(root)).toLowerCase() === path.resolve(os.homedir()).toLowerCase()) check('instance location', 'warn', 'The instance directory lies directly in your user profile.',
+      'A coding agent\'s sandbox may be given read access to it at the start of every session (DevMate takes it away again within ten minutes). Keep it one level deeper, as the default ' + path.join(os.homedir(), '.devmate', 'runtime') + ' is.');
+    let open = { known: false, names: [] };
+    try { open = writableByOthers(path.dirname(path.resolve(root)), root); } catch { /* not known */ }
+    if (!open.known) check('instance location', 'warn', 'Whether other accounts can create files in the folder the instance directory lies in could not be read.', 'Keep the instance in a folder of your own, not in a temporary or shared one.');
+    else if (open.names.length) check('instance location', 'warn', 'Other accounts can create files in the folder the instance directory lies in (' + open.names.join(', ') + ').',
+      'Such an account could make a folder of the instance before DevMate does and keep access to it. Keep the instance in a folder of your own, not in a temporary or shared one.');
+    // A proxy that is set forwards what a sandbox sends as your account: where the Mesh is set up, its target is not
+    // enabled while one is (../mesh/proxy-check.mjs).
+    if (fs.existsSync(path.join(root, 'mesh.sqlite'))) {
+      let proxy = null;
+      try { proxy = await configuredProxy({ env: process.env }); } catch { /* not known */ }
+      if (proxy?.kind === 'unknown') check('mesh.proxy', 'warn', 'Whether a proxy on this computer is set to be used could not be read: ' + proxy.detail + '. A proxy forwards what a sandbox sends it as your account, so the Mesh target is not enabled while this is not known.',
+        'Run devmate doctor again; where it stays so, check the proxy settings of Windows (Settings, Network and internet, Proxy; netsh winhttp show proxy), then register the target again: devmate mesh target add.');
+      else if (proxy) check('mesh.proxy', 'warn', 'A proxy on this computer is set to be used: ' + proxy.detail + '. It forwards what a sandbox sends it as your account, so the Mesh target is not enabled while it is.',
+        'Switch it off (Windows Settings, Network and internet, Proxy: the manual proxy and the setup script; netsh winhttp reset proxy for WinHTTP; or take HTTPS_PROXY out of DevMate\'s environment), then register the target again: devmate mesh target add.');
+      else if (await proxyAutoDetect().catch(() => false)) check('mesh.proxy', 'info', 'Automatic proxy detection (WPAD) is on. It does not keep the Mesh target off: a proxy it finds is not on this computer, and the sandbox reaches nothing beyond this computer.');
+    }
+  }
   const projects = service.store.count('project');
   check('projects', projects ? 'ok' : 'warn', projects + ' project(s) registered', projects ? null : 'Register one with devmate project add, or share a folder from an editor that runs DevMate.');
   // A folder that was moved, renamed or deleted after it was shared stays on the list, and every call for it fails.
@@ -126,13 +159,18 @@ export async function doctor(service) {
       // The check is made from this computer, through the public address. Where it gets no answer at all, that is
       // what is known: a client in the cloud comes another way and may still get through.
       const passOn = 'pass the public host name on (nginx: proxy_set_header Host $host; Apache: ProxyPreserveHost On)';
+      // (An address without sign-in ends in its key: what is forwarded is everything below /mcp/.)
+      const forwardsPath = new URL(url).pathname !== '/mcp' && !connection.relay ? ', the whole path (/mcp/ and the key after it),' : '';
       check('connection.public', verification.verified ? 'ok' : verification.reachable || verification.pending ? 'warn' : 'fail',
-        shown + (verification.verified ? ' reaches this runtime' : ' — ' + verification.reason + (verification.reachable || verification.pending ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
-        verification.verified ? null : connection.kind === 'cloudflare' ? 'In the Cloudflare dashboard, route the hostname to ' + (status.routeService || 'the ingress port') + '.'
+        shown + (verification.verified ? ' reaches this runtime' : ' — ' + shownText(verification.reason) + (verification.reachable || verification.pending || verification.tls ? '' : ' (asked from this computer; a client in the cloud may still get through: try it there)')),
+        verification.verified ? null
+          // (The server ended the TLS handshake: it gives no certificate for this address, to anyone.)
+          : verification.tls === 'alert' ? 'A client in the cloud meets the same: what answers at this address gives no certificate for it. A relay reached by its address needs default_sni in its Caddy (a client that connects by an address names no host): run devmate relay setup again, which sets it. A proxy or tunnel of your own: look at its TLS settings, its certificate for this address.'
+          : connection.kind === 'cloudflare' ?'In the Cloudflare dashboard, route the hostname to ' + (status.routeService || 'the ingress port') + '.'
           : connection.kind === 'cloudflare-quick' ? 'A quick tunnel comes and goes. For a new one, and with it a new address (devmate mcp-url): devmate connect quick --new-address, then devmate restart.'
           : connection.relay ? 'devmate restart opens the forward to the relay again.' + lastSaid
-          : connection.kind === 'ssh' ? 'The web server on ' + connection.host + ' has to send this address on to 127.0.0.1:' + (connection.remotePort ?? 18443) + ' there and ' + passOn + '.' + lastSaid
-          : 'Your proxy has to send this address on to the ingress port of this computer (ingressPort in devmate status) and ' + passOn + '.');
+          : connection.kind === 'ssh' ? 'The web server on ' + connection.host + ' has to send this address on to 127.0.0.1:' + (connection.remotePort ?? 18443) + ' there' + forwardsPath + ' and ' + passOn + '.' + lastSaid
+          : 'Your proxy has to send this address on to the ingress port of this computer (ingressPort in devmate status)' + forwardsPath + ' and ' + passOn + '.');
     } else if (connection.kind === 'cloudflare-quick') check('connection.public', 'warn', 'The quick tunnel has not been given an address yet.', 'Give it a few seconds and run the doctor again: what cloudflared said last is in the connection.process line above.');
     else tunnelProof('connection.public', status, connection.tunnelId);
     if (connection.kind === 'cloudflare-quick') check('connection.address', 'info', 'This is a quick tunnel, which Cloudflare offers for trying things out: no uptime guarantee, at most 200 requests at once, no event streams (DevMate answers through it in plain JSON, without progress messages). ' +
@@ -151,17 +189,20 @@ export async function doctor(service) {
       fault ? 'Fix the cause, then restart DevMate (devmate restart, or "Restart" in the editor).' : null);
     tunnelProof('tunnel.public', tunnel, beside.tunnelId);
   }
-  // What the runtime's own tunnel client hands over is served as the owner without sign-in, in either auth mode.
-  const tunnelled = [status, tunnel].find(state => state?.kind === 'openai-tunnel' && state.client === 'built-in');
+  // What OpenAI's tunnel hands over is served as the owner without sign-in, in either auth mode: by the runtime's own
+  // client of it, and by OpenAI's tunnel-client program on the path only it was given.
+  const tunnelled = [status, tunnel].find(state => state?.kind === 'openai-tunnel');
   // A quick tunnel cannot ask for sign-in. Its address ends in a key, and that key is what keeps strangers out: the
   // host name alone, which anyone watching DNS can see, opens nothing. The key stays until the owner makes a new one.
   if (url && connection.kind === 'cloudflare-quick') check('security', 'warn', 'The quick tunnel has no sign-in: its address ends in a random key that stays until you make a new one, and whoever has the whole address can read and change your projects and run commands.',
     'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else. If it got out: devmate connect quick --new-address, then devmate restart. For sign-in use a tunnel whose address stays: an OpenAI tunnel, or a Cloudflare tunnel on a domain of yours.');
   // A relay forwards one path and no sign-in pages. It is kept private by the key and by the addresses it answers.
-  else if (url && new URL(url).pathname !== '/mcp') check('security', 'warn', 'The relay has no sign-in and cannot have one: it forwards only the path its address ends in. That path ends in a key, and unless the relay was set up with --any-address it answers only the addresses ChatGPT and Claude connect from and this computer. Whoever has the whole address and comes from such an address can read and change your projects and run commands.',
+  else if (url && connection.relay) check('security', 'warn', 'The relay has no sign-in and cannot have one: it forwards only the path its address ends in (and, set up by this release, the Mesh\'s /mesh/mcp, which asks for a Mesh credential of its own). That path ends in a key, and unless the relay was set up with --any-address it answers only the addresses ChatGPT and Claude connect from and this computer. Whoever has the whole address and comes from such an address can read and change your projects and run commands.',
     'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else.');
-  else if (url && service.config.auth.mode === 'none') check('security', 'warn', 'The public URL has no sign-in: anyone who learns it can read and change your projects and run commands.',
-    'Require sign-in (auth mode oauth, issuer ' + new URL(url).origin + '): add --auth oauth to devmate connect, or use "Configure Connection" in the editor. Each client then signs in once with a code from devmate login-code.');
+  // Any other address without sign-in ends in the key of route.key: whoever has the whole address is you here.
+  else if (url && service.config.auth.mode === 'none') check('security', 'warn', 'The public address has no sign-in: it ends in a random key that stays until you make a new one, and whoever has the whole address can read and change your projects and run commands.',
+    'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else. If it got out: devmate connect ' + ({ 'external-https': 'https' }[connection.kind] || connection.kind) + ' --new-address, then devmate restart. ' +
+    'Or require sign-in (auth mode oauth, issuer ' + new URL(url).origin + '): add --auth oauth to devmate connect, or use "Configure Connection" in the editor. Each client then signs in once with a code from devmate login-code.');
   else check('security', 'ok', service.config.auth.mode === 'oauth' && (url || !tunnelled) ? 'OAuth sign-in is required on the public route.' : 'No public URL is exposed.');
   // Said on its own, so that "sign-in is required" is not read as holding for the tunnel's way too.
   if (tunnelled) check('security.tunnel', 'info', 'What comes through OpenAI\'s tunnel ' + tunnelled.tunnelId + ' is taken as yours without sign-in' + (url && service.config.auth.mode === 'oauth' ? ': the sign-in is asked at the address only' : '') +
@@ -193,7 +234,7 @@ export async function doctor(service) {
   try {
     const { clients } = createClientRegistration({ instanceRoot: service.instanceRoot, cli: cliOf(service) }).status();
     const added = clients.filter(item => item.registered), stale = added.filter(item => item.stale), list = items => items.map(item => item.client).join(', ');
-    if (stale.length) check('clients', 'warn', 'DevMate was added to ' + list(stale) + ', but what starts it there is gone (the Node it was added with, or DevMate\'s bridge in the instance directory): it cannot start DevMate.','Add it again: ' + stale.map(item => 'devmate client add ' + item.client).join('; '));
+    if (stale.length) check('clients', 'warn', 'DevMate was added to ' + list(stale) + ', but what starts it there is gone (the Node it was added with, DevMate\'s bridge in the instance directory, or the credential it was given, which was revoked): it cannot start DevMate.','Add it again: ' + stale.map(item => 'devmate client add ' + item.client).join('; '));
     else if (added.length) check('clients', 'ok', 'DevMate is one of the MCP servers of ' + list(added) + ' on this computer.');
   } catch { /* a settings file that cannot be read is said by devmate client */ }
   // Full access is a choice, not a fault. Without sign-in on a public route it is everyone's who learns the address.
