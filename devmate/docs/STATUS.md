@@ -102,29 +102,43 @@
 
 ### Mesh（第二期第一批，2026-11-29，本地分支 feat/mesh-phase2，没发布）
 
-设计在 MESH_DESIGN.md 第二十二节：盲审和实测之后的改动在 22.8，负责人定的事在 22.9，先做的六项在 22.10。
+设计在 MESH_DESIGN.md 第二十二节：盲审和实测之后的改动在 22.8，负责人定的事在 22.9，先做的六项在 22.10，自动批准和手机批准页在 22.11，它们盲审之后的改动在 22.12。
 
 **做了，用替身测过**：
-- 双向消息：这台电脑经 `devmate mesh send` 给连接器留言、留任务，消息进连接器的信箱，出机前检查，命中就不发；连接器用 `mesh_message_send` 回，由所有者在终端里用 `devmate mesh inbox` 读，输出不是终端时拒绝。
+- 双向消息：这台电脑经 `devmate mesh send` 给连接器留言、留任务，消息进连接器的信箱，出机前检查，命中就不发；连接器用 `mesh_message_send` 回，由所有者在终端里用 `devmate mesh inbox` 读，输出不是终端时拒绝（这一条原来在终端里也拒绝，11-29 晚修好）。
 - 吊销连接器时，它发来的、没结束的任务一起结束。
 - `devmate mesh connector allow`。
 - `mesh.sqlite` 升到格式 3。
-- 目标按提供方区分，加了第二个目标 `claude@pc`：Claude Code 受限会话，门槛，每个回合核对初始化记录，任务仍然逐个批准。
+- 目标按提供方区分，加了第二个目标 `claude@pc`。
+  - 它的受限会话只读 Mesh 自己的 `CLAUDE_CONFIG_DIR` 里的设置，所有钩子、`CLAUDE.md`、自动记忆、自动更新都关掉（22.11 A、22.12）；
+  - 门槛在真实的 `git worktree` 副本里测，副本里事先放了设置、`CLAUDE.md` 引入和指向外面的链接，只看留下的东西和 Claude Code 自己的记录；
+  - 每个回合核对初始化记录。
+- Mesh 的 Claude 配置目录可以由另一个实例沿用（`mesh.claudeHome`），登录一次就够。
+- DevMate 在任何代理的副本里跑 Git，都用主仓库登记的 worktree 目录，不读副本里的 `.git`（22.12 D1）。
+- 按规则自动批准 `claude@pc` 的任务：`devmate mesh policy set|show`（22.11 B、22.12）。
+- 配对手机的批准页 `/mesh/phone`：`devmate mesh phone pair|confirm|list|revoke`（22.11 C、22.12）。中继要用这个版本重新设置一次才转发它。
 - Claude 和 ACP 的适配器原样使用给定的环境变量。
 
-**实测过的（真实 Claude Code 2.1.319，两次最小请求，用的是所有者自己的配置，只为看命令行参数的行为，不是 Mesh 闭环）**：
-- 只给五个文件工具、`acceptEdits`、`--permission-prompts none` 时，副本外的路径一律被拒，绝对路径和 `..` 相对路径都一样，目录内能写；
-- `--permission-mode manual` 下，读目录内文件不问；
-- 初始化记录在第一条，带 `permissionMode`、`tools`、`mcp_servers`、`plugins`、`apiKeySource`；
-- `claude auth status --json` 在另放的 `CLAUDE_CONFIG_DIR` 里报未登录，订阅登录时报 `claude.ai`、`firstParty`。
+**实测过的**：
+- 真实 Claude Code 2.1.319，两次最小请求，用的是所有者自己的配置，只为看命令行参数的行为，不是 Mesh 闭环：
+  - 只给五个文件工具、`acceptEdits`、`--permission-prompts none` 时，副本外的路径一律被拒，绝对路径和 `..` 相对路径都一样，目录内能写；
+  - `--permission-mode manual` 下，读目录内文件不问；
+  - 初始化记录在第一条，带 `permissionMode`、`tools`、`mcp_servers`、`plugins`、`apiKeySource`；
+  - `claude auth status --json` 在另放的 `CLAUDE_CONFIG_DIR` 里报未登录，订阅登录时报 `claude.ai`、`firstParty`。
+- 同一个 Claude Code，在没登录的空 `CLAUDE_CONFIG_DIR` 里，没有账号、没有模型请求（11-29 晚）：
+  - `--setting-sources project` 时，文件夹里 `.claude/settings.json` 的 `SessionStart` 钩子在初始化记录之前就跑了命令；
+  - 换成 `--setting-sources user`，或者加 `--settings '{"disableAllHooks":true}'`，钩子都不跑；
+  - 程序里的字符串显示：设了 `CLAUDE_CODE_DISABLE_CLAUDE_MDS`，加载 `CLAUDE.md` 的函数直接返回空表；设了 `CLAUDE_CODE_DISABLE_AUTO_MEMORY`，自动记忆就关了。
 
 **没做 / 没验证**：
-- `claude@pc` 的真实闭环：等所有者在 Mesh 的 `CLAUDE_CONFIG_DIR` 里登录（负责人 11-29 定：在那之前不用他的配置跑）；
-- 用 DevMate 的适配器驱动真实 Claude Code 跑受限回合；
-- 副本里的符号链接、写 `.git`；
-- agy：免费额度用完，约 12-03 恢复；它在 ACP 下的权限行为没测到；
-- 自动批准（只给 `claude@pc`）、手机批准页：负责人定了要做，还没做；
-- PC 给 Muse 留任务、Muse 取到并回复的真实闭环：要 Muse 配合。
+- `claude@pc` 的真实闭环：等所有者在 Mesh 的 `CLAUDE_CONFIG_DIR` 里登录（负责人 11-29 定：在那之前不用他的配置跑）。下面三件要等那次门槛实测：
+  - Windows 上 Claude Code 拒不拒经目录联接的读写；
+  - 会话记录是不是在 `projects/*/<会话 id>.jsonl`（找不到时门槛不过，`probe_unverified`）；
+  - 门槛里的三步模型是否照做。
+- 手机批准页在所有者真手机上经公网通路批一次：要他本人做，中继要先重新设置。
+- 每次批准用 WebAuthn（指纹或锁屏密码）验证：没做，能挡住所有者手机浏览器里的代理，待负责人定。
+- agy：免费额度用完，约 12-03 恢复；它在 ACP 下的权限行为没测到。
+- PC 给 Muse 留任务、Muse 取到并回复的真实闭环：要 Muse 配合，跑它的运行时也要是这个分支。
 
 ### 界面
 
