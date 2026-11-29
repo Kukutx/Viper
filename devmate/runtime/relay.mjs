@@ -194,8 +194,8 @@ from_system() {
 from_caddy() {
   [ -n "$STEPS" ] || return 1
   if command -v apt-get >/dev/null 2>&1; then
-    ADDED_SOURCE=''; ADDED_KEYRING=''
-    [ -e "$SOURCE" ] || ADDED_SOURCE="$SOURCE"; [ -e "$KEYRING" ] || ADDED_KEYRING="$KEYRING"
+    ADDED_SOURCE=''; ADDED_KEYRING=''; ADDED=''
+    [ -e "$SOURCE" ] || { ADDED_SOURCE="$SOURCE"; ADDED='source'; }; [ -e "$KEYRING" ] || { ADDED_KEYRING="$KEYRING"; ADDED="$ADDED keyring"; }
     $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg &&
       $AS_ROOT mkdir -p "$(dirname "$KEYRING")" "$(dirname "$SOURCE")" &&
       curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $AS_ROOT gpg --batch --yes --dearmor -o "$KEYRING" &&
@@ -203,11 +203,17 @@ from_caddy() {
       $AS_ROOT chmod o+r "$KEYRING" "$SOURCE" && $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq caddy ||
       { [ -z "$ADDED_SOURCE" ] || $AS_ROOT rm -f "$ADDED_SOURCE"; [ -z "$ADDED_KEYRING" ] || $AS_ROOT rm -f "$ADDED_KEYRING"; return 1; }
   else
-    ENABLED=''; ls "$ROOT/etc/yum.repos.d" 2>/dev/null | grep -q 'caddy' && ENABLED=yes
+    ENABLED=''; ADDED='copr'; ls "$ROOT/etc/yum.repos.d" 2>/dev/null | grep -q 'caddy' && { ENABLED=yes; ADDED=''; }
     { $AS_ROOT dnf install -y -q dnf5-plugins 2>/dev/null || $AS_ROOT dnf install -y -q dnf-plugins-core; } && $AS_ROOT dnf copr enable -y @caddy/caddy && $AS_ROOT dnf install -y -q caddy ||
       { [ -n "$ENABLED" ] || $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1; return 1; }
   fi
-  $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.repository-by-devmate"
+  # What this added, and only that, relay remove takes away again: one word a line (source, keyring, copr). A
+  # repository that was configured before is the owner's. (An empty mark is an earlier release's, which had added
+  # all of it; it is left as it is.)
+  MARK="$ROOT/etc/caddy/.repository-by-devmate"
+  if [ -n "$ADDED" ] && { [ ! -e "$MARK" ] || [ -s "$MARK" ]; }; then
+    $AS_ROOT mkdir -p "$ROOT/etc/caddy" && printf '%s\n' $ADDED | $AS_ROOT tee -a "$MARK" >/dev/null
+  fi
 }
 version() { caddy version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -n 1; }
 recent() { case "$(version)" in 2.1[0-9]|2.[2-9][0-9]|[3-9].*) return 0;; *) return 1;; esac; }
@@ -420,10 +426,19 @@ if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
   $AS_ROOT rm -f /etc/systemd/system/devmate-relay-allow.service /etc/systemd/system/devmate-relay-allow.timer
   $AS_ROOT systemctl daemon-reload || true
 fi
-# The package repository of Caddy itself, where setup had to add it.
-if [ -f "$ROOT/etc/caddy/.repository-by-devmate" ]; then
-  $AS_ROOT rm -f "$ROOT/etc/caddy/.repository-by-devmate" "$ROOT/etc/apt/sources.list.d/caddy-stable.list" "$ROOT/usr/share/keyrings/caddy-stable-archive-keyring.gpg"
-  if [ -z "$ROOT" ] && command -v dnf >/dev/null 2>&1; then $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1 || true; fi
+# The package repository of Caddy itself, as far as setup added it: what its mark names (an empty mark, of an earlier
+# release, stands for all of it). What was configured before setup is the owner's and stays.
+MARK="$ROOT/etc/caddy/.repository-by-devmate"
+if [ -f "$MARK" ]; then
+  if [ -s "$MARK" ]; then ADDED="$(cat "$MARK")"; else ADDED='source keyring copr'; fi
+  for item in $ADDED; do
+    case "$item" in
+      source) $AS_ROOT rm -f "$ROOT/etc/apt/sources.list.d/caddy-stable.list";;
+      keyring) $AS_ROOT rm -f "$ROOT/usr/share/keyrings/caddy-stable-archive-keyring.gpg";;
+      copr) if [ -z "$ROOT" ] && command -v dnf >/dev/null 2>&1; then $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1 || true; fi;;
+    esac
+  done
+  $AS_ROOT rm -f "$MARK"
 fi
 if [ -f "$ROOT/etc/caddy/.installed-by-devmate" ]; then
   $AS_ROOT rm -f "$ROOT/etc/caddy/.installed-by-devmate"

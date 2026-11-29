@@ -344,6 +344,22 @@ esac`);
     // Set up again after that with a name: the current Caddy again, not the system's (the 2.11.9 that became 2.6.2).
     const again = fresh.run(named);
     assert.equal(again.status, 0, again.stdout + again.stderr); assert.match(again.stdout, /ready: https:\/\/devmate\.example\.com\/mcp\/<key> forwards to 127\.0\.0\.1:18443 \(v2\.10\.2 stand-in\)/);
+    assert.equal(fs.readFileSync(path.join(fresh.root, 'etc', 'caddy', '.repository-by-devmate'), 'utf8'), 'source\nkeyring\n', 'the mark names what setup added');
+
+    // Caddy's repository configured by the owner already, Caddy not installed: setup installs Caddy from it, and
+    // taking the relay off takes Caddy away again but leaves the owner's repository as it was.
+    const configured = server('configured'); fs.mkdirSync(path.dirname(configured.source), { recursive: true }); fs.writeFileSync(configured.source, 'deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main\n');
+    const ownKeyring = path.join(configured.root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'); fs.mkdirSync(path.dirname(ownKeyring), { recursive: true }); fs.writeFileSync(ownKeyring, 'the owner\'s key');
+    const onTheirs = configured.run(named);
+    assert.equal(onTheirs.status, 0, onTheirs.stdout + onTheirs.stderr); assert.match(onTheirs.stdout, /\(v2\.10\.2 stand-in\)/); assert.ok(!configured.has('etc', 'caddy', '.repository-by-devmate'));
+    assert.match(configured.run(relayRemovalScript()).stdout, /removed: the relay, and Caddy, which this had installed/);
+    assert.ok(fs.existsSync(configured.source) && fs.readFileSync(ownKeyring, 'utf8') === 'the owner\'s key', 'the owner\'s repository stays');
+    // An empty mark, as earlier releases wrote it when they had added the repository: all of it is taken away.
+    const older = server('older'); fs.mkdirSync(path.dirname(older.source), { recursive: true }); fs.writeFileSync(older.source, 'deb x\n');
+    fs.mkdirSync(path.join(older.root, 'usr', 'share', 'keyrings'), { recursive: true }); fs.writeFileSync(path.join(older.root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'), 'k');
+    fs.writeFileSync(path.join(older.root, 'etc', 'caddy', '.repository-by-devmate'), '');
+    older.run(relayRemovalScript());
+    assert.ok(!fs.existsSync(older.source) && !older.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg') && !older.has('etc', 'caddy', '.repository-by-devmate'));
 
     // A Caddy an earlier setup took from the system's packages, for a relay with a name: brought up to date.
     const earlier = server('earlier', { caddy: 'v2.6.2' }); fs.writeFileSync(path.join(earlier.root, 'etc', 'caddy', '.installed-by-devmate'), '');
