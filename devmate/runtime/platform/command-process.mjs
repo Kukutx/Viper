@@ -85,14 +85,14 @@ function ipcCleanupSupervisor(child) {
   return !!child && typeof child.send === 'function' && child.channel != null;
 }
 
-export async function terminateProcessTree(child, { graceMs = 1500, forceMs = 2500 } = {}) {
+export async function terminateProcessTree(child, { graceMs = 1500, forceMs = 2500, platform = process.platform, killImpl = process.kill } = {}) {
   if (!child || !child.pid) return { terminated: false, forced: false, exitConfirmed: true };
   if (child.exitCode != null || child.signalCode != null) {
     if (ipcCleanupSupervisor(child)) return { terminated: false, forced: false, exitConfirmed: true };
     // A departed Windows parent no longer proves descendants are gone; do not
     // target its potentially recycled PID. POSIX retains a distinct process group.
-    if (process.platform === 'win32') return { terminated: false, forced: false, exitConfirmed: false, reason: 'parent-exited-before-tree-confirmation' };
-    if (!processGroupAlive(child.pid)) return { terminated: false, forced: false, exitConfirmed: true };
+    if (platform === 'win32') return { terminated: false, forced: false, exitConfirmed: false, reason: 'parent-exited-before-tree-confirmation' };
+    if (!processGroupAlive(child.pid, killImpl)) return { terminated: false, forced: false, exitConfirmed: true };
   }
 
   // IPC children are cleanup supervisors (currently the Codex supervisor).
@@ -105,7 +105,7 @@ export async function terminateProcessTree(child, { graceMs = 1500, forceMs = 25
     return { terminated: true, forced: false, exitConfirmed: !!exit, supervisorCleanupPending: !exit };
   }
 
-  if (process.platform === 'win32') {
+  if (platform === 'win32') {
     const tree = await runBoundedTaskkill(child.pid, true, spawn, Math.max(1000, forceMs));
     const exit = await waitWithTimeout(waitForExit(child), forceMs);
     return { terminated: true, forced: true, exitConfirmed: tree.ok === true && !!exit, tree };
@@ -114,27 +114,36 @@ export async function terminateProcessTree(child, { graceMs = 1500, forceMs = 25
   const pid = Number(child.pid || 0);
   const exitPromise = waitForExit(child);
   const graceDeadline = Date.now() + Math.max(0, Number(graceMs) || 0);
-  try { process.kill(-pid, 'SIGTERM'); }
+  // EPERM: the group takes no signal from here, which is not a failure to end it. On macOS (and the BSDs) a group
+  // whose processes have all ended and wait to be reaped answers so: a command that ended by itself the moment before
+  // Node reaped it. On any system what is left of the group may not be ours to signal (a setuid program in it). Either
+  // way whether it ended is what is seen, as with every end here: the child's exit and its group being gone. Nothing
+  // more is claimed (./process-tree.js does the same).
+  let signalled = true;
+  try { killImpl(-pid, 'SIGTERM'); }
   catch (error) {
     if (error.code === 'ESRCH') {
       const exit = await waitWithTimeout(exitPromise, 100);
       return { terminated: false, forced: false, exitConfirmed: !!exit };
     }
-    throw error;
+    if (error.code !== 'EPERM') throw error;
+    signalled = false;
   }
   let exit = await waitWithTimeout(exitPromise, graceMs);
-  let groupExited = await waitForProcessGroupExit(pid, Math.max(0, graceDeadline - Date.now()));
-  if (exit && groupExited) return { terminated: true, forced: false, exitConfirmed: true };
+  let groupExited = await waitForProcessGroupExit(pid, Math.max(0, graceDeadline - Date.now()), killImpl);
+  if (exit && groupExited) return { terminated: signalled, forced: false, exitConfirmed: true };
 
   const forceDeadline = Date.now() + Math.max(0, Number(forceMs) || 0);
-  try { process.kill(-pid, 'SIGKILL'); }
+  let forced = true;
+  try { killImpl(-pid, 'SIGKILL'); }
   catch (error) {
-    if (error.code !== 'ESRCH') throw error;
+    if (error.code === 'EPERM') forced = false;
+    else if (error.code !== 'ESRCH') throw error;
   }
   exit ||= await waitWithTimeout(exitPromise, forceMs);
-  groupExited = await waitForProcessGroupExit(pid, Math.max(0, forceDeadline - Date.now()));
+  groupExited = await waitForProcessGroupExit(pid, Math.max(0, forceDeadline - Date.now()), killImpl);
   if (!exit && groupExited) exit = await waitWithTimeout(exitPromise, 100);
-  return { terminated: true, forced: true, exitConfirmed: !!exit && groupExited };
+  return { terminated: signalled || forced, forced, exitConfirmed: !!exit && groupExited };
 }
 
 export async function executeCommand(command, args = [], {
