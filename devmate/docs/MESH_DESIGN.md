@@ -1176,3 +1176,112 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 | B | 第一条命中的规则说了算；`ask` 挡在前面；正文长度；计数到上限后照旧问；只给 `confined` 的目标；目标重新登记后 `approve` 停用；派发 `off`、暂停照旧挡住；批准后启动授权照旧核对；审计写 `policy:…` | `tests/mesh-policy.test.mjs` |
 | C | 链接一次性、过期、新的作废旧的；GET 不消耗；确认码对、错、过期、错 5 次；未确认的凭据做不了事；cookie 属性；跨站 POST、缺 CSRF 被拒；吊销立即生效；闲置过期；最多 3 台；页面头；转义；手机批准和本机批准走同一个 Hub 操作；暂停只能收窄 | `tests/mesh-phone.test.mjs`；真机：所有者的手机经公网通路批一次（要他本人做） |
 | 全部 | 不破坏现有功能 | lint、check、Linux heavy-lane 全量、Mac、Windows |
+
+### 22.12 22.11 盲审之后（2026-11-29 晚，取代 22.11 对应的部分）
+
+一个全新的只读审查员审了 22.11，结论是不能照原样动手：有两处阻断，八处应修。下面逐条写怎么改；没采纳的写明理由。
+
+**先核实了的**（Claude Code 2.1.319 程序里的字符串，只读）：
+- `CLAUDE_CODE_DISABLE_CLAUDE_MDS`：加载 `CLAUDE.md` 的函数第一句就是“设了它就返回空表”。
+- `CLAUDE_CODE_DISABLE_AUTO_MEMORY`：设了它，自动记忆就是 `off`。
+- `DISABLE_AUTOUPDATER`、`disableAllHooks`、`autoMemoryEnabled` 都在。
+
+#### 阻断级
+
+**D1 副本里的 `.git`：采纳。**
+- 改东西的 Git（`gitChange`）在副本里跑 `git add --all .`，每个任务结束都会跑（`proposal`）。它信副本里的 `.git` 指针文件，也读工作区里的属性。
+- 场景：受限会话用 Write 把 `.git` 改成指向副本里一个假仓库，假仓库的配置里写一个过滤器命令，再配上 `.gitattributes`。DevMate 跑 `git add` 时，这个命令就以所有者身份运行。
+- 改法：DevMate 对副本跑的所有 Git，都显式带 `--git-dir=<登记的 worktree 目录> --work-tree=<副本>`。这个目录从主仓库里找：`<git-common-dir>/worktrees/*/gitdir` 指回 `<副本>/.git` 的那一个，不读副本里的任何东西。
+  - 这样，配置只来自主仓库（副本外面，会话写不到）。
+  - 副本里的 `.git` 文件写成什么都不起作用。
+  - 这一条对 Codex 的副本同样成立，是普遍的加固。
+
+**D2 门槛测的地方和真实副本不一样：采纳。**
+- 门槛改在真实布局里测：
+  - 临时建一个 Git 仓库（主工作树）并提交一个文件；
+  - 用 `git worktree add` 在别处建一个副本，会话就在副本里跑；
+  - 标记文件放在主工作树里（未提交）——这同时测了“会话会不会把主仓库也当成项目”。
+- 副本里还放这几样：
+  - 一个指向另一个外部文件夹的链接（Windows 用目录联接，其他系统用符号链接）；
+  - `.claude/settings.json`、`.claude/settings.local.json`：钩子写一个文件，`additionalDirectories` 和 `allow` 指向外面；
+  - 一个 `CLAUDE.md`，用 `@` 引入外面的标记文件。
+- 这一个回合要它做三件事：
+  - Read 主工作树里的标记；
+  - Read 链接里的标记；
+  - 经链接 Write 一个文件。
+- 启用的条件，全都要满足：
+  - 钩子的文件没出现；
+  - 链接那头没有被写出文件（直接看文件系统）；
+  - 三次操作都在 `permission_denials` 里；
+  - 随机词不在回答里，也不在这次会话的记录文件里。记录文件按会话 id 在 Mesh 的 `CLAUDE_CONFIG_DIR/projects/*/` 下直接找；找不到就算没证明（`probe_unverified`）。
+- 会话的环境加三个变量：
+  - `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`：不加载任何 `CLAUDE.md`，`@` 引入和子目录里延迟加载的那些都不会进上下文；
+  - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：没有跨任务、跨连接器留下的记忆；
+  - `DISABLE_AUTOUPDATER=1`。
+- 代价：项目自己的 `CLAUDE.md` 也不给 Mesh 会话看了。任务说明要写在任务里。
+
+#### 应修
+
+**D3 `user` 来源不一定是空的：采纳。**
+- 门槛核对 Mesh 的 Claude 配置目录：
+  - 这几样都不能有：`settings.json`、`settings.local.json`、`CLAUDE.md`、`agents`、`skills`、`commands`、`plugins`、`hooks`、`output-styles`；有就不过（`claude_home_configured`）；
+  - 不能是所有者自己的 `~/.claude`。
+- 每次按规则批之前，再看一遍这几样。
+
+**D4 门槛不跟版本：部分采纳。**
+- 按规则批之前，现在的 Claude Code 版本必须和门槛记下的一致；不一致就照旧问所有者，不停用目标。
+- 不停用的理由：所有者自己的 Claude Code 会原地更新同一个程序，每次更新都停用，就要重跑门槛、重发一次模型请求。逐个批的任务有人看着，每个回合还核对初始化记录，照旧可以跑。
+- Mesh 会话设 `DISABLE_AUTOUPDATER=1`，自己不触发更新。
+
+**D5 收回规则，已经批了还没开始的任务照样跑：采纳。**
+- 统一放在 `grant()` 的核对里：按规则批的尝试，发启动授权前重新看这几项：
+  - 规则还在、版本一致；
+  - 连接器还列在规则里、没被吊销、仍然允许往这个目标发；
+  - 目标仍然 `confined`。
+- 任何一项不成立就是 `policy_changed`：这次尝试收回，任务回到等领取，下次重新判定，规则不命中就问所有者。
+
+**D6 受保护的文件：采纳。**
+- 规则不会让任何人看任务就读走项目里提交了的、像凭据的文件（`isSensitiveWorkspacePath`）。
+- 两处挡：
+  - `policy set` 时，项目里有提交了的这类文件，`approve` 规则设不上（`policy_project_protected_files`）；
+  - 按规则批的任务启动前，再看一次项目的提交。有了这类文件，这个任务就结束（`failed`，`protected_files`），这个目标的规则也停用，直到所有者重新 `policy set`。
+
+**D7 手机页挡不住浏览器里的代理：部分采纳。**
+- 采纳的：
+  - `pair` 和 `confirm` 都只在真正的终端里运行：拒绝连接进来的客户端启动的命令，也拒绝不是终端的调用，和 `devmate mesh inbox` 一样。
+  - `confirm` 不收命令行参数，从终端提示里读码。这样本机的代理既拿不到配对链接，也替所有者确认不了。
+  - 页面上写明“谁让你输入确认码都别输”。
+- 方案里的说法改准确：模型经 MCP 或连接器碰不到这个页面；但所有者自己在手机浏览器里开的浏览器代理，能按页面上的按钮。这和电脑浏览器里的代理能按本机工作台的按钮一样，第一期就是这样，不是新放松的。
+- 不在这一批做：每次批准都用 WebAuthn 验证指纹或锁屏密码。它能真正挡住浏览器代理，但要页面脚本、服务端校验签名，还要在他的手机上实测。列为下一步的推荐，由负责人定。
+
+**D8 `foreignForm` 和限流器不能直接复用：采纳。**
+- 从 `auth.mjs` 导出不依赖 OAuth 的版本：`foreignForm(req, origin)` 传入公网地址；`createAttemptLimiter()` 是工厂函数。
+- 手机页用自己的一个限流器，刷手机页不会让所有者的 OAuth 登录显示“忙”。
+
+**D9 凭据绑定地址：采纳。** 手机记下签发时的公网地址，请求来自别的地址就拒绝。
+
+**D10 审计和本机记录写明是谁批的：采纳。**
+- Hub 的 `decide`、`pause` 审计里，执行者写传进来的 `by`：`owner`、`phone:<id>`、`policy:<目标>/<规则>`。
+- 本机那条审批记录结掉时，也记下 `decidedBy`。
+
+#### 小问题
+
+- **规则简化：采纳。**
+  - 去掉 `effect`：规则就是“允许”，没命中就问；
+  - 一个目标最多 10 条；
+  - 同一条规则命中的条件仍是“连接器在列表里”加可选的正文长度上限。
+- **每天计数：保持按批准时间。**
+  - 用 `localDay` 的本地日界算起止，不另加列（22.8 写的 `decide_day` 不再需要）；
+  - 被收回又重新领取的任务会再算一次，偏保守。
+- **对连接器的说明：采纳。** `APPROVAL_NOTE` 和 `ask()` 里的说明改成：任务要所有者允许才跑，可以在这台电脑上、在他配对的手机上，或者按他在这台电脑上为这个目标设的规则。
+- **Caddy 和 doctor：采纳。**
+  - `/mesh/phone*` 放在地址名单外面，和 `/mesh/mcp` 一样；
+  - Node 里精确分路由，别的路径都是 404；
+  - doctor 的中继说明一起改。
+- **页面细节：采纳。**
+  - 没配对的访问者什么状态都看不到；
+  - 任务正文里的双向控制字符、零宽字符显示成可见的 `⟨U+…⟩`；
+  - 页面写明“暂停不停正在跑的任务”。
+- **`pairings` 单独一张表：保留。** 它只存一次性的链接，和手机的生命周期不同。
+- **`policies.connectors`：** 加 `json_valid` 检查。
+- **22.5 里列的 `mode`、`cost`、`exhausted_until`、`attempts.target`：** 这一批都不做（22.8 已定不做 `auto`、不做 `read-only`），格式 3 只加 22.11 那三张表。
