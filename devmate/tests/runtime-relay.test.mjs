@@ -299,19 +299,26 @@ test('a relay gets a current Caddy from Caddy\'s own repository, by its address 
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-caddy-'));
     t.after(() => fs.rmSync(work, { recursive: true, force: true }));
     // A server, as stand-ins: its package manager installs Caddy 2.6 from the system's packages (or none at all), and
-    // 2.10 once Caddy's own repository is on the list, which cannot be reached where reachable is false. Nothing here
-    // reaches a network or needs root.
-    const server = (name, { caddy, packaged = true, reachable = true } = {}) => {
-      const root = path.join(work, name, 'root'), bin = path.join(work, name, 'bin'), calls = path.join(work, name, 'calls.log');
+    // 2.10 once Caddy's own repository is on the list, which cannot be reached where reachable is false and whose
+    // package does not download where downloadable is false. A server that is not listed has read no package lists
+    // yet: it finds nothing to install before apt-get update. Nothing here reaches a network or needs root.
+    const server = (name, { caddy, packaged = true, reachable = true, downloadable = true, listed = true } = {}) => {
+      const root = path.join(work, name, 'root'), bin = path.join(work, name, 'bin'), calls = path.join(work, name, 'calls.log'), lists = path.join(work, name, 'lists');
       fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin); fs.writeFileSync(calls, '');
+      if (listed) fs.writeFileSync(lists, '');
       const stand = (tool, body) => fs.writeFileSync(path.join(bin, tool), '#!/bin/sh\necho "' + tool + ' $*" >> "' + calls + '"\n' + body + '\n', { mode: 0o755 });
       const installed = version => '#!/bin/sh\nif [ "${1:-}" = version ]; then echo "' + version + ' stand-in"; fi\n';
       if (caddy) fs.writeFileSync(path.join(bin, 'caddy'), installed(caddy), { mode: 0o755 });
       const source = path.join(root, 'etc', 'apt', 'sources.list.d', 'caddy-stable.list');
       stand('apt-get', String.raw`case "$*" in
+*update*) : > "${lists}"; exit 0;;
+esac
+[ -e "${lists}" ] || { echo "E: Unable to locate package" >&2; exit 100; }
+case "$*" in
 *remove*" caddy") rm -f "${path.join(bin, 'caddy')}";;
 *" caddy")
-  if [ -s "${source}" ]; then VERSION=v2.10.2; elif [ "${packaged}" = true ]; then VERSION=v2.6.2; else echo "E: Unable to locate package caddy" >&2; exit 100; fi
+  if [ -s "${source}" ]; then [ "${downloadable}" = true ] || { echo "E: Failed to fetch caddy_2.10.2_arm64.deb" >&2; exit 100; }; VERSION=v2.10.2
+  elif [ "${packaged}" = true ]; then VERSION=v2.6.2; else echo "E: Unable to locate package caddy" >&2; exit 100; fi
   printf '#!/bin/sh\nif [ "$1" = version ]; then echo "%s stand-in"; fi\n' "$VERSION" > "${path.join(bin, 'caddy')}"; chmod 755 "${path.join(bin, 'caddy')}";;
 esac`);
       stand('curl', reachable ? 'echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main"' : 'echo "curl: (6) Could not resolve host: dl.cloudsmith.io" >&2; exit 6');
@@ -321,7 +328,7 @@ esac`);
       return { root, run, source, called: () => fs.readFileSync(calls, 'utf8'), has: (...parts) => fs.existsSync(path.join(root, ...parts)) };
     };
     const byAddress = relayScript(relaySettings({ target: 'root@203.0.113.7', key })), named = relayScript(relaySettings({ target: 'root@203.0.113.7', domain: 'devmate.example.com', key }));
-    const fromCaddy = /^apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg\n(.*\n)*gpg --batch --yes --dearmor -o .*caddy-stable-archive-keyring\.gpg\n(.*\n)*apt-get update -qq\napt-get install -y -qq caddy\n/;
+    const fromCaddy = /^apt-get update -qq\napt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg\n(.*\n)*gpg --batch --yes --dearmor -o .*caddy-stable-archive-keyring\.gpg\n(.*\n)*apt-get update -qq\napt-get install -y -qq caddy\n/;
 
     // Nothing installed: Caddy comes from its own repository at once; the system's old one is not installed first.
     const fresh = server('fresh'), first = fresh.run(byAddress);
@@ -345,11 +352,20 @@ esac`);
     assert.match(updated.stdout, /devmate-relay: this server has Caddy 2\.6, which an earlier setup took from the packages of this system: taking the current one from the package repository of Caddy itself/);
     assert.match(updated.stdout, /\(v2\.10\.2 stand-in\)/); assert.match(earlier.called(), fromCaddy); assert.ok(earlier.has('etc', 'caddy', '.repository-by-devmate'));
 
+    // A fresh server that has read no package lists yet: they are read first, and Caddy comes from its repository.
+    const unlisted = server('unlisted', { listed: false }), read = unlisted.run(named);
+    assert.equal(read.status, 0, read.stdout + read.stderr); assert.match(read.stdout, /\(v2\.10\.2 stand-in\)/); assert.match(unlisted.called(), fromCaddy);
+
     // Caddy's repository cannot be reached: the system's Caddy, said as that. Enough for a name, not for an address.
     const offline = server('offline', { reachable: false }), fallback = offline.run(named);
     assert.equal(fallback.status, 0, fallback.stdout + fallback.stderr);
-    assert.match(fallback.stdout, /devmate-relay: the package repository of Caddy itself could not be reached: taking Caddy from the packages of this system/); assert.match(fallback.stdout, /\(v2\.6\.2 stand-in\)/);
+    assert.match(fallback.stdout, /devmate-relay: Caddy could not be installed from the package repository of Caddy itself: taking it from the packages of this system/); assert.match(fallback.stdout, /\(v2\.6\.2 stand-in\)/);
     assert.ok(offline.has('etc', 'caddy', '.installed-by-devmate') && !offline.has('etc', 'caddy', '.repository-by-devmate'));
+    assert.ok(!fs.existsSync(offline.source) && !offline.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'), 'what the attempt added is taken away again');
+    // Its lists come down but its package does not: the repository is taken off again, so that the system's is chosen.
+    const broken = server('broken', { downloadable: false }), instead = broken.run(named);
+    assert.equal(instead.status, 0, instead.stdout + instead.stderr); assert.match(instead.stdout, /\(v2\.6\.2 stand-in\)/);
+    assert.ok(!fs.existsSync(broken.source) && !broken.has('etc', 'caddy', '.repository-by-devmate'));
     const offlineAddress = server('offline-address', { reachable: false }), stopped = offlineAddress.run(byAddress);
     assert.equal(stopped.status, 6, stopped.stdout + stopped.stderr);
     assert.match(stopped.stdout, /error: this server has Caddy 2\.6, which cannot get a certificate for an IP address \(2\.10 or newer can\), and a newer one could not be installed here/);

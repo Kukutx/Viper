@@ -188,16 +188,24 @@ from_system() {
   else return 1
   fi
 }
+# (The package lists are read first: a fresh server may have none, and then not even the repository's prerequisites are
+# found. What this adds, it takes away again where Caddy did not come of it, so that the system's own package is what
+# the fallback gets: with the repository still listed, its newer package that failed would be chosen again.)
 from_caddy() {
   [ -n "$STEPS" ] || return 1
   if command -v apt-get >/dev/null 2>&1; then
-    $AS_ROOT $APT install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg &&
+    ADDED_SOURCE=''; ADDED_KEYRING=''
+    [ -e "$SOURCE" ] || ADDED_SOURCE="$SOURCE"; [ -e "$KEYRING" ] || ADDED_KEYRING="$KEYRING"
+    $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg &&
       $AS_ROOT mkdir -p "$(dirname "$KEYRING")" "$(dirname "$SOURCE")" &&
       curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $AS_ROOT gpg --batch --yes --dearmor -o "$KEYRING" &&
       curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | $AS_ROOT tee "$SOURCE" >/dev/null && [ -s "$SOURCE" ] &&
-      $AS_ROOT chmod o+r "$KEYRING" "$SOURCE" && $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq caddy || return 1
+      $AS_ROOT chmod o+r "$KEYRING" "$SOURCE" && $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq caddy ||
+      { [ -z "$ADDED_SOURCE" ] || $AS_ROOT rm -f "$ADDED_SOURCE"; [ -z "$ADDED_KEYRING" ] || $AS_ROOT rm -f "$ADDED_KEYRING"; return 1; }
   else
-    { $AS_ROOT dnf install -y -q dnf5-plugins 2>/dev/null || $AS_ROOT dnf install -y -q dnf-plugins-core; } && $AS_ROOT dnf copr enable -y @caddy/caddy && $AS_ROOT dnf install -y -q caddy || return 1
+    ENABLED=''; ls "$ROOT/etc/yum.repos.d" 2>/dev/null | grep -q 'caddy' && ENABLED=yes
+    { $AS_ROOT dnf install -y -q dnf5-plugins 2>/dev/null || $AS_ROOT dnf install -y -q dnf-plugins-core; } && $AS_ROOT dnf copr enable -y @caddy/caddy && $AS_ROOT dnf install -y -q caddy ||
+      { [ -n "$ENABLED" ] || $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1; return 1; }
   fi
   $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.repository-by-devmate"
 }
@@ -209,7 +217,7 @@ if ! command -v caddy >/dev/null 2>&1; then
     say 'error: no caddy and no apt-get, dnf or apk to install it with. Install Caddy 2, then run this again.'; exit 4
   fi
   if ! { from_caddy && command -v caddy >/dev/null 2>&1; }; then
-    [ -z "$STEPS" ] || say 'the package repository of Caddy itself could not be reached: taking Caddy from the packages of this system'
+    [ -z "$STEPS" ] || say 'Caddy could not be installed from the package repository of Caddy itself: taking it from the packages of this system'
     from_system && command -v caddy >/dev/null 2>&1 || { say 'error: Caddy could not be installed, neither from the repository of Caddy itself nor from the packages of this system. Install Caddy 2 (https://caddyserver.com/docs/install), then run this again.'; exit 4; }
   fi
   $AS_ROOT mkdir -p "$ROOT/etc/caddy" && $AS_ROOT touch "$ROOT/etc/caddy/.installed-by-devmate"
