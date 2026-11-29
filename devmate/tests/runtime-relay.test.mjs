@@ -301,41 +301,61 @@ test('a relay gets a current Caddy from Caddy\'s own repository, by its address 
     // A server, as stand-ins: its package manager installs Caddy 2.6 from the system's packages (or none at all), and
     // 2.10 once Caddy's own repository is on the list, which cannot be reached where reachable is false and whose
     // package does not download where downloadable is false. A server that is not listed has read no package lists
-    // yet: it finds nothing to install before apt-get update. Nothing here reaches a network or needs root.
-    const server = (name, { caddy, packaged = true, reachable = true, downloadable = true, listed = true } = {}) => {
+    // yet: it finds nothing to install before apt-get update; a source of Caddy's without its key makes the update fail,
+    // as an unsigned repository does. With manager dnf it has dnf and no apt (the programs of this machine but those),
+    // and Caddy's COPR in the file dnf keeps for it. Nothing here reaches a network or needs root.
+    const sys = path.join(work, 'sys');
+    const server = (name, { caddy, packaged = true, reachable = true, downloadable = true, listed = true, manager = 'apt' } = {}) => {
       const root = path.join(work, name, 'root'), bin = path.join(work, name, 'bin'), calls = path.join(work, name, 'calls.log'), lists = path.join(work, name, 'lists');
       fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin); fs.writeFileSync(calls, '');
       if (listed) fs.writeFileSync(lists, '');
       const stand = (tool, body) => fs.writeFileSync(path.join(bin, tool), '#!/bin/sh\necho "' + tool + ' $*" >> "' + calls + '"\n' + body + '\n', { mode: 0o755 });
       const installed = version => '#!/bin/sh\nif [ "${1:-}" = version ]; then echo "' + version + ' stand-in"; fi\n';
       if (caddy) fs.writeFileSync(path.join(bin, 'caddy'), installed(caddy), { mode: 0o755 });
-      const source = path.join(root, 'etc', 'apt', 'sources.list.d', 'caddy-stable.list');
-      stand('apt-get', String.raw`case "$*" in
-*update*) : > "${lists}"; exit 0;;
+      const source = path.join(root, 'etc', 'apt', 'sources.list.d', 'caddy-stable.list'), keyring = path.join(root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg');
+      const copr = path.join(root, 'etc', 'yum.repos.d', '_copr:copr.fedorainfracloud.org:group_caddy:caddy.repo');
+      const give = String.raw`printf '#!/bin/sh\nif [ "$1" = version ]; then echo "%s stand-in"; fi\n' "$VERSION" > "${path.join(bin, 'caddy')}"; chmod 755 "${path.join(bin, 'caddy')}"`;
+      if (manager === 'dnf') stand('dnf', String.raw`case "$*" in
+*"copr enable"*) mkdir -p "${path.dirname(copr)}"; printf '[copr:copr.fedorainfracloud.org:group_caddy:caddy]\nenabled=1\n' > "${copr}";;
+*" caddy") if grep -qs '^enabled=1' "${copr}"; then VERSION=v2.10.2; else VERSION=v2.6.2; fi; ${give};;
+esac`);
+      else stand('apt-get', String.raw`case "$*" in
+*update*) if [ -s "${source}" ] && [ ! -s "${keyring}" ]; then echo "E: The repository of Caddy is not signed." >&2; exit 100; fi; : > "${lists}"; exit 0;;
 esac
 [ -e "${lists}" ] || { echo "E: Unable to locate package" >&2; exit 100; }
 case "$*" in
 *" caddy")
   if [ -s "${source}" ]; then [ "${downloadable}" = true ] || { echo "E: Failed to fetch caddy_2.10.2_arm64.deb" >&2; exit 100; }; VERSION=v2.10.2
   elif [ "${packaged}" = true ]; then VERSION=v2.6.2; else echo "E: Unable to locate package caddy" >&2; exit 100; fi
-  printf '#!/bin/sh\nif [ "$1" = version ]; then echo "%s stand-in"; fi\n' "$VERSION" > "${path.join(bin, 'caddy')}"; chmod 755 "${path.join(bin, 'caddy')}";;
+  ${give};;
 esac`);
+      // (Without apt: this machine's programs, but not its package managers, after the stand-ins.)
+      if (manager === 'dnf' && !fs.existsSync(sys)) {
+        fs.mkdirSync(sys);
+        for (const dir of ['/usr/bin', '/bin']) for (const entry of fs.readdirSync(dir)) {
+          if (['apt', 'apt-get', 'apt-cache', 'dpkg', 'dnf', 'yum', 'apk', 'caddy'].includes(entry) || fs.existsSync(path.join(sys, entry))) continue;
+          try { fs.symlinkSync(path.join(dir, entry), path.join(sys, entry)); } catch { /* one that cannot be linked is not needed here */ }
+        }
+      }
       stand('curl', reachable ? 'echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main"' : 'echo "curl: (6) Could not resolve host: dl.cloudsmith.io" >&2; exit 6');
       stand('gpg', 'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then cat > "$2"; fi; shift; done');
       const run = script => { const file = path.join(work, name, 'script.sh'); fs.writeFileSync(file, script);
-        return spawnSync('sh', [file], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', DEVMATE_RELAY_ROOT: root, SSH_CLIENT: '198.51.100.7 51234 22' } }); };
+        return spawnSync('sh', [file], { encoding: 'utf8', env: { PATH: bin + ':' + (manager === 'dnf' ? sys : '/usr/bin:/bin'), DEVMATE_RELAY_ROOT: root, SSH_CLIENT: '198.51.100.7 51234 22' } }); };
       // (Tried out under DEVMATE_RELAY_ROOT, removal uninstalls no package: uninstalled is what apt-get remove leaves.)
       const uninstalled = () => fs.rmSync(path.join(bin, 'caddy'), { force: true });
-      return { root, run, source, uninstalled, called: () => fs.readFileSync(calls, 'utf8'), has: (...parts) => fs.existsSync(path.join(root, ...parts)) };
+      return { root, run, source, keyring, copr, uninstalled, called: () => fs.readFileSync(calls, 'utf8'), has: (...parts) => fs.existsSync(path.join(root, ...parts)),
+        mark: () => { const file = path.join(root, 'etc', 'caddy', '.repository-by-devmate'); return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null; } };
     };
     const byAddress = relayScript(relaySettings({ target: 'root@203.0.113.7', key })), named = relayScript(relaySettings({ target: 'root@203.0.113.7', domain: 'devmate.example.com', key }));
-    const fromCaddy = /^apt-get update -qq\napt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg\n(.*\n)*gpg --batch --yes --dearmor -o .*caddy-stable-archive-keyring\.gpg\n(.*\n)*apt-get update -qq\napt-get install -y -qq caddy\n/;
+    // (The package lists are read before the repository's prerequisites are installed, and again once its source is there.)
+    const fromCaddy = /(^|\n)apt-get update -qq\napt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg\n(.*\n)*apt-get update -qq\napt-get install -y -qq caddy\n/;
 
     // Nothing installed: Caddy comes from its own repository at once; the system's old one is not installed first.
     const fresh = server('fresh'), first = fresh.run(byAddress);
     assert.equal(first.status, 0, first.stdout + first.stderr);
     assert.match(first.stdout, /devmate-relay: ready: https:\/\/203\.0\.113\.7\/mcp\/<key> forwards to 127\.0\.0\.1:18443 \(v2\.10\.2 stand-in\)/);
     assert.match(fresh.called(), fromCaddy); assert.doesNotMatch(first.stdout, /packages of this system/);
+    assert.match(fresh.called(), /gpg --batch --yes --dearmor -o .*caddy-stable-archive-keyring\.gpg/);
     assert.match(fs.readFileSync(fresh.source, 'utf8'), /^deb \[signed-by=/); assert.ok(fresh.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'));
     assert.ok(fresh.has('etc', 'caddy', '.installed-by-devmate') && fresh.has('etc', 'caddy', '.repository-by-devmate'));
     assert.match(fs.readFileSync(path.join(fresh.root, 'etc', 'caddy', 'devmate', 'site.caddy'), 'utf8'), /profile shortlived/);
@@ -364,6 +384,23 @@ esac`);
     fs.writeFileSync(path.join(older.root, 'etc', 'caddy', '.repository-by-devmate'), '');
     older.run(relayRemovalScript());
     assert.ok(!fs.existsSync(older.source) && !older.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg') && !older.has('etc', 'caddy', '.repository-by-devmate'));
+    // The owner's source of Caddy's repository, its key gone: every update fails on it until the key is there. The key
+    // comes first, the source stays as it was, and only the key is setup's.
+    const keyless = server('keyless'); fs.mkdirSync(path.dirname(keyless.source), { recursive: true }); fs.writeFileSync(keyless.source, ownSource);
+    const signed = keyless.run(named);
+    assert.equal(signed.status, 0, signed.stdout + signed.stderr); assert.match(signed.stdout, /\(v2\.10\.2 stand-in\)/);
+    assert.deepEqual([fs.readFileSync(keyless.source, 'utf8'), fs.existsSync(keyless.keyring), keyless.mark()], [ownSource, true, 'keyring\n']);
+
+    // dnf: Caddy's COPR is setup's where setup switched it on, also from a file that dnf5 keeps for a COPR switched off
+    // (enabled=0); one that was on already is the owner's.
+    const switchedOff = server('dnf-off', { manager: 'dnf' }); fs.mkdirSync(path.dirname(switchedOff.copr), { recursive: true });
+    fs.writeFileSync(switchedOff.copr, '[copr:copr.fedorainfracloud.org:group_caddy:caddy]\nenabled=0\n');
+    const onAgain = switchedOff.run(named);
+    assert.equal(onAgain.status, 0, onAgain.stdout + onAgain.stderr); assert.match(onAgain.stdout, /\(v2\.10\.2 stand-in\)/); assert.equal(switchedOff.mark(), 'copr\n');
+    const switchedOn = server('dnf-on', { manager: 'dnf' }); fs.mkdirSync(path.dirname(switchedOn.copr), { recursive: true });
+    fs.writeFileSync(switchedOn.copr, '[copr:copr.fedorainfracloud.org:group_caddy:caddy]\nenabled=1\n');
+    const onTheirsDnf = switchedOn.run(named);
+    assert.equal(onTheirsDnf.status, 0, onTheirsDnf.stdout + onTheirsDnf.stderr); assert.equal(switchedOn.mark(), null);
 
     // A Caddy an earlier setup took from the system's packages, for a relay with a name: brought up to date.
     const earlier = server('earlier', { caddy: 'v2.6.2' }); fs.writeFileSync(path.join(earlier.root, 'etc', 'caddy', '.installed-by-devmate'), '');

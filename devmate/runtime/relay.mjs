@@ -196,15 +196,22 @@ from_caddy() {
   if command -v apt-get >/dev/null 2>&1; then
     ADDED_SOURCE=''; ADDED_KEYRING=''; ADDED=''
     [ -e "$SOURCE" ] || { ADDED_SOURCE="$SOURCE"; ADDED='source'; }; [ -e "$KEYRING" ] || { ADDED_KEYRING="$KEYRING"; ADDED="$ADDED keyring"; }
-    # (A key or a source that is there already is the owner's, or an earlier setup's, and is not written over.)
+    key() { curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $AS_ROOT gpg --batch --yes --dearmor -o "$KEYRING" && [ -s "$KEYRING" ] && $AS_ROOT chmod o+r "$KEYRING"; }
+    # (A missing key comes first where curl and gpg are here already: a source of Caddy's that is listed without its key
+    # makes every update fail. A key or a source that is there already is the owner's, or an earlier setup's, and is not
+    # written over.)
+    if [ -n "$ADDED_KEYRING" ] && command -v curl >/dev/null 2>&1 && command -v gpg >/dev/null 2>&1; then
+      { $AS_ROOT mkdir -p "$(dirname "$KEYRING")" && key; } || $AS_ROOT rm -f "$KEYRING"
+    fi
     $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg &&
       $AS_ROOT mkdir -p "$(dirname "$KEYRING")" "$(dirname "$SOURCE")" &&
-      { [ -z "$ADDED_KEYRING" ] || { curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $AS_ROOT gpg --batch --yes --dearmor -o "$KEYRING" && $AS_ROOT chmod o+r "$KEYRING"; }; } &&
+      { [ -z "$ADDED_KEYRING" ] || [ -s "$KEYRING" ] || key; } &&
       { [ -z "$ADDED_SOURCE" ] || { curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | $AS_ROOT tee "$SOURCE" >/dev/null && [ -s "$SOURCE" ] && $AS_ROOT chmod o+r "$SOURCE"; }; } &&
       $AS_ROOT $APT update -qq && $AS_ROOT $APT install -y -qq caddy ||
       { [ -z "$ADDED_SOURCE" ] || $AS_ROOT rm -f "$ADDED_SOURCE"; [ -z "$ADDED_KEYRING" ] || $AS_ROOT rm -f "$ADDED_KEYRING"; return 1; }
   else
-    ENABLED=''; ADDED='copr'; ls "$ROOT/etc/yum.repos.d" 2>/dev/null | grep -q 'caddy' && { ENABLED=yes; ADDED=''; }
+    # (Enabled, not only there: dnf5's copr disable keeps the file and switches it off.)
+    ENABLED=''; ADDED='copr'; grep -qs '^enabled=1' "$ROOT"/etc/yum.repos.d/*caddy* && { ENABLED=yes; ADDED=''; }
     { $AS_ROOT dnf install -y -q dnf5-plugins 2>/dev/null || $AS_ROOT dnf install -y -q dnf-plugins-core; } && $AS_ROOT dnf copr enable -y @caddy/caddy && $AS_ROOT dnf install -y -q caddy ||
       { [ -n "$ENABLED" ] || $AS_ROOT dnf copr disable -y @caddy/caddy >/dev/null 2>&1; return 1; }
   fi
