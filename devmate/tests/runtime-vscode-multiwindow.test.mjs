@@ -227,6 +227,8 @@ function scripted(overrides={}) {
   const client={calls,state,dispose(){},subscribe:()=>({dispose(){}}),snapshot:async()=>({}),operations:async()=>({items:[]}),
     workbenchUrl:async()=>'http://127.0.0.1:1/?code=x',mcpUrl:async()=>'http://127.0.0.1:1/mcp',
     start:async()=>{state.starts++;state.running=true;state.crashed=false;},stop:async()=>{state.stops++;state.running=false;},
+    // (A restart is a stop to start again, as the host client does it.)
+    async restart(){await this.stop({again:true});await this.start();},
     status:async()=>state.running?{state:'ready',running:true,outdated:state.outdated,record:{generation:'g'+state.starts,port:1,version:'4.0.0'},host:{version:'4.1.0'},health:{}}
       :{state:'stopped',running:false,...(state.crashed?{crashed:true}:{})},
     call:async(name,input)=>{calls.push([name,input]);

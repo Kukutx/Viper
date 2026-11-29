@@ -40,6 +40,31 @@ test('the list a launcher reads puts the copy that runs first and the others by 
   assert.equal(noteEntry(instance, { cli: path.join(root, 'nothing', 'cli.mjs'), version: '9.0.0' }), false, 'a copy that is not there is not noted');
 });
 
+test('what was registered before there were launchers is moved to them at the next start of the runtime, and the clients\' settings are not touched for it', async t => {
+  const root = place(t), instance = path.join(root, 'instance'), home = path.join(root, 'home'); fs.mkdirSync(instance); fs.mkdirSync(home);
+  const before = copy(root, 'editor-4.1.0'), now = copy(root, 'npm'), node = process.execPath;
+  const { createChromeRegistration } = await import('../runtime/platform/chrome-registration.mjs'), { createClientRegistration, clientFile } = await import('../runtime/platform/client-registration.mjs');
+  // The browser's registration as an earlier release wrote it: a host that names its copy of DevMate itself.
+  const chrome = path.join(instance, 'chrome'); fs.mkdirSync(chrome, { recursive: true });
+  fs.writeFileSync(path.join(chrome, 'devmate-chrome-host'), '#!/bin/sh\nexec \'' + node + '\' \'' + before + '\' \'chrome-host\' \'--instance\' \'' + instance + '\' "$@"\n');
+  fs.writeFileSync(path.join(chrome, 'io.github.kukutx.devmate.json'), '{}'); fs.writeFileSync(path.join(chrome, 'registration.json'), JSON.stringify({ node, cli: before }));
+  // A client's bridge as an earlier release wrote it: its own launch.json beside it.
+  const clients = path.join(instance, 'clients'); fs.mkdirSync(clients);
+  fs.writeFileSync(path.join(clients, 'devmate-mcp.mjs'), '// the launcher of an earlier release\n'); fs.writeFileSync(path.join(clients, 'launch.json'), JSON.stringify({ cli: before, instance }));
+  const env = { CODEX_HOME: path.join(home, '.codex') }, codex = clientFile('codex', { home, env }); fs.mkdirSync(path.dirname(codex), { recursive: true });
+  const table = '[mcp_servers.devmate]\ncommand = ' + JSON.stringify(node) + '\nargs = [' + JSON.stringify(path.join(clients, 'devmate-mcp.mjs')) + ', "--client", "abc"]\n';
+  fs.writeFileSync(codex, table);
+  // The runtime of the copy installed now starts.
+  const browser = createChromeRegistration({ instanceRoot: instance, cli: now, node, platform: 'linux', home, run: async () => { throw new Error('nothing is started'); } });
+  assert.equal(browser.refresh().host, true, 'what the browser starts was written anew');
+  assert.equal(fs.readFileSync(path.join(chrome, 'devmate-chrome-host'), 'utf8'), '#!/bin/sh\nexec \'' + node + '\' \'' + browser.files.launcher + '\' "$@"\n');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(chrome, 'registration.json'), 'utf8')), { node, launcher: browser.files.launcher });
+  createClientRegistration({ instanceRoot: instance, cli: now, node, platform: 'linux', env, home }).refresh();
+  assert.match(fs.readFileSync(path.join(clients, 'devmate-mcp.mjs'), 'utf8'), /launch\.json in the instance directory names/); assert.equal(fs.existsSync(path.join(clients, 'launch.json')), false);
+  assert.equal(currentEntry(instance), now, 'the copy that runs now is the one both launchers run');
+  assert.equal(fs.readFileSync(codex, 'utf8'), table, 'the client\'s settings stay as they were written');
+});
+
 test('a restart from an entry older than the runtime starts the runtime\'s own copy again, and stops nothing where that copy is gone', async t => {
   const root = place(t), entry = path.join(root, 'newer', 'runtime', 'main.mjs'), node = process.execPath;
   fs.mkdirSync(path.dirname(entry), { recursive: true }); fs.writeFileSync(entry, '');

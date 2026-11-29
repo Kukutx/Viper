@@ -213,7 +213,9 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
       const auth = signInPossible(kind) ? options.auth || ((await ask.choose('Who may use this address?', [{ label: 'Only me, no sign-in', description: 'Whoever has the address acts as you: keep it private', auth: 'none' }, { label: 'Require sign-in', description: 'Each client authorizes once with a one-time code from DevMate (OAuth)', auth: 'oauth' }], 0)).auth) : undefined;
       const { args, secret } = connectionCommand(kind, answers, { auth });
       try {
-        await deps.connect(args);
+        const answer = await deps.connect(args);
+        // (What the relay's server said while it was set up: a warning there is the owner's to read.)
+        for (const line of answer?.said || []) if (!/^ready: /.test(line)) say('info', 'The server: ' + line);
         if (secret) await deps.storeSecret(secret[0], secret[1]);
         note('connection', 'done', 'Clients in the cloud reach DevMate by ' + choice.label + (kind === 'relay' ? ' on ' + answers.target : '') + '.');
         const needs = connectionQuestions(kind).find(question => question.secret);
