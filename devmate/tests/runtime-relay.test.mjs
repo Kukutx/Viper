@@ -195,6 +195,27 @@ test('where the server\'s own firewall turns 80 and 443 away, they are let throu
     untouched.run(script, { DEVMATE_RELAY_FIREWALL: '' });
     assert.deepEqual([untouched.rules(), untouched.called().includes('iptables')], [ORACLE, false]);
   });
+test('a rule before the one that turns them away lets a port through only by the ports it names and only where it accepts: not by what its comment says, nor without -j ACCEPT',
+  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-rules-'));
+    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+    const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
+    const ours = port => '-A INPUT -p tcp --dport ' + port + ' -m comment --comment devmate-relay -j ACCEPT';
+    // A rule with no target does nothing to what it matches; a comment is only words; a range is not looked into.
+    const others = ['-A INPUT -p tcp -m tcp --dport 443', '-A INPUT -p tcp -m multiport --dports 80,443', '-A INPUT -p tcp -m tcp --dport 22 -m comment --comment "was --dport 443 once" -j ACCEPT',
+      '-A INPUT -p tcp -m comment --comment "--dports 80,443 " -m tcp --dport 22 -j ACCEPT', '-A INPUT -p tcp -m multiport --dports 400:500 -j ACCEPT'];
+    // (Each is looked at, whatever the one before it did.)
+    const found = others.map((other, index) => {
+      const rules = [...ORACLE.slice(0, 6), other, ORACLE[6]], server = standInServer(path.join(work, 'other-' + index), rules), said = server.run(script);
+      return [other, /opened TCP 80 443 in/.test(said) ? 'both opened' : said.match(/opened TCP [0-9 ]+ in/)?.[0] || 'none opened', JSON.stringify(server.rules()) === JSON.stringify([...rules.slice(0, 7), ours(80), ours(443), ORACLE[6]])];
+    });
+    assert.deepEqual(found, others.map(other => [other, 'both opened', true]));
+    // One that accepts them, with a comment of its own: nothing is added.
+    const named = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m multiport --dports 80,443 -m comment --comment "web, by hand" -j ACCEPT', ORACLE[6]];
+    const owners = standInServer(path.join(work, 'named'), named);
+    assert.doesNotMatch(owners.run(script), /opened TCP/);
+    assert.deepEqual(owners.rules(), named);
+  });
 // Ubuntu's own Caddyfile, as its package ships it: no global options.
 const UBUNTU = '# The Caddyfile is an easy way to configure your Caddy web server.\n#\n# Unless the file starts with a global options block, the first\n# uncommented line is always the address of your site.\n:80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n';
 test('a relay reached by its address gives Caddy default_sni of that address: a global block of its own, or one line in the owner\'s, never over another; run again it changes nothing, and removal takes only its own away',

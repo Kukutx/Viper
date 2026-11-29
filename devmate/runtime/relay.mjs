@@ -228,24 +228,26 @@ if firewall && command -v iptables >/dev/null 2>&1 && RULES="$($AS_ROOT iptables
   if [ -n "$AT" ]; then
     # (An ACCEPT before it for that TCP port that asks nothing else of a connection: one of its own, or the owner's. A
     # rule is taken for that only where all it says is known here: TCP, its ports, new connections among the states, a
-    # comment. One for UDP, for what is established only, for a source, a destination, an interface, a source port, a
-    # range, a rate, or with a negation, lets no one in for certain.)
+    # comment, and -j ACCEPT. One for UDP, for what is established only, for a source, a destination, an interface, a
+    # source port, a range, a rate, with a negation, or without a target, lets no one in for certain. What is printed of
+    # such a rule is the ports it names, as ,443, or ,80,443, : a port is looked for among those, never in the text of
+    # the rule, where a comment may say anything.)
     BEFORE="$(printf '%s\n' "$RULES" | grep -E '^-A INPUT ' | head -n "$AT" | awk '{
-      ok = 1; tcp = 0; n = split($0, w, " ")
+      ok = 1; tcp = 0; accept = 0; ports = ""; n = split($0, w, " ")
       for (i = 3; i <= n; i++) {
         t = w[i]
         if (t == "-p") { if (w[++i] == "tcp") tcp = 1; else ok = 0 }
         else if (t == "-m") { if (w[++i] !~ /^(tcp|multiport|state|conntrack|comment)$/) ok = 0 }
-        else if (t == "--dport" || t == "--dports") i++
+        else if (t == "--dport" || t == "--dports") { i++; ports = ports "," w[i] }
         else if (t == "--state" || t == "--ctstate") { if (w[++i] !~ /(^|,)NEW(,|$)/) ok = 0 }
         else if (t == "--comment") { i++; if (w[i] ~ /^"/) while (w[i] !~ /"$/ && i < n) i++ }
-        else if (t == "-j") { if (w[++i] != "ACCEPT") ok = 0 }
+        else if (t == "-j") { if (w[++i] == "ACCEPT") accept = 1; else ok = 0 }
         else ok = 0
       }
-      if (ok && tcp) print
+      if (ok && tcp && accept && ports != "") print ports ","
     }' || true)"
     for P in 443 80; do
-      printf '%s\n' "$BEFORE" | grep -qE -- "--dports? ([0-9,:]*,)?$P(,| |$)" && continue
+      printf '%s\n' "$BEFORE" | grep -qF -- ",$P," && continue
       $AS_ROOT iptables -I INPUT "$AT" -p tcp --dport "$P" -m comment --comment devmate-relay -j ACCEPT ||
         { say "error: TCP $P could not be let through this server's own firewall (iptables), whose INPUT chain turns it away. Let 80 and 443 through it, then run this again."; exit 7; }
       OPENED="$P $OPENED"
