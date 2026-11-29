@@ -8,7 +8,8 @@ import { DomainError } from '../store.mjs';
 // 2: targets carry versions, attempts the version they were asked about, tasks a withheld note, notifications whether
 // they were handed out. A database of 1 (the first build of the Mesh, before any release) is not taken over: it is refused.
 // 3: messages that connectors send to this computer (what this computer sends a connector is a notification of its
-// inbox). A database of 2 is taken over as it is: the table is added to it, in one transaction with the new number.
+// inbox), and the owner's rules that allow a target's tasks without asking. A database of 2 is taken over as it is:
+// the tables are added to it, in one transaction with the new number.
 export const MESH_FORMAT = 3;
 const UPGRADABLE = new Set([2]);
 
@@ -39,7 +40,13 @@ const SCHEMA = [
   // it came on, for the daily limit of its sender.
   'CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, sender TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL,',
   '  body TEXT NOT NULL, reply_to TEXT, created_at INTEGER NOT NULL, day TEXT NOT NULL, acked_at INTEGER);',
-  'CREATE INDEX IF NOT EXISTS messages_by_sender ON messages(sender, day);'
+  'CREATE INDEX IF NOT EXISTS messages_by_sender ON messages(sender, day);',
+  // The owner's rules that allow a task of a target without asking (MESH_DESIGN.md 22.11, 22.12), in their order, with
+  // the version of the target they were set for. How many tasks a rule allowed on a day is counted from the attempts it
+  // decided (decided_by), not kept here.
+  'CREATE TABLE IF NOT EXISTS policies (target TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, connectors TEXT NOT NULL CHECK(json_valid(connectors)),',
+  '  daily_limit INTEGER NOT NULL, max_instruction_bytes INTEGER, target_version INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (target, id));',
+  'CREATE INDEX IF NOT EXISTS attempts_by_decider ON attempts(decided_by, decided_at);'
 ].join('\n');
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
@@ -228,6 +235,21 @@ export class MeshStore {
   acknowledge(recipient, upTo, at) {
     return Number(this.db.prepare('UPDATE notifications SET acked_at=? WHERE recipient=? AND seq<=? AND acked_at IS NULL AND delivered_at IS NOT NULL').run(at, recipient, upTo).changes);
   }
+
+  // The rules of a target, in their order, and the number of tasks one of them (by: policy:<target>/<rule>) allowed
+  // between two times.
+  policies(target) {
+    return this.db.prepare('SELECT * FROM policies WHERE target=? ORDER BY position').all(target).map(row => ({ id: row.id, connectors: JSON.parse(row.connectors), limit: row.daily_limit,
+      maxInstructionBytes: row.max_instruction_bytes, targetVersion: row.target_version, createdAt: row.created_at }));
+  }
+  replacePolicies(target, rules, targetVersion, createdAt) {
+    this.db.prepare('DELETE FROM policies WHERE target=?').run(target);
+    rules.forEach((rule, position) => this.db.prepare('INSERT INTO policies(target,position,id,connectors,daily_limit,max_instruction_bytes,target_version,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(target, position, rule.id, JSON.stringify(rule.connectors), rule.limit, rule.maxInstructionBytes ?? null, targetVersion, createdAt));
+  }
+  policyUses(by, from, to) { return this.db.prepare("SELECT COUNT(*) AS total FROM attempts WHERE decided_by=? AND decision='approved' AND decided_at>=? AND decided_at<?").get(by, from, to).total; }
+  // What a rule allowed between two times, newest first.
+  allowedByRules(from, to) { return this.db.prepare("SELECT * FROM attempts WHERE decided_by LIKE 'policy:%' AND decision='approved' AND decided_at>=? AND decided_at<? ORDER BY decided_at DESC").all(from, to).map(row => shaped(ATTEMPT, row)); }
 
   // Receipts of calls that may be repeated.
   receipt(connector, operation, key) {

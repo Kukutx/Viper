@@ -22,7 +22,10 @@ export const LIMITS = Object.freeze({
   receiptMs: 7 * 24 * 3600000, acknowledgedMs: 30 * 24 * 3600000,
   // Messages, both ways (MESH_DESIGN.md 22.4): what one may hold, how many a connector sends this computer a day, and
   // how many may wait unacknowledged on either side.
-  subjectChars: 200, messageBytes: 16384, messagesPerDay: 50, unreadMessages: 200
+  subjectChars: 200, messageBytes: 16384, messagesPerDay: 50, unreadMessages: 200,
+  // Rules that allow tasks without asking (MESH_DESIGN.md 22.12): at most this many for a target, each allowing at most
+  // this many tasks a day (and never more than the starts of a day).
+  policyRules: 10, policyDailyLimit: 10
 });
 // note: something to know; task: something to do, answered by a message that names it as replyTo.
 export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
@@ -32,7 +35,15 @@ export const PC = 'pc';
 export const TARGET_ID = /^(codex|claude|agy)@pc$/;
 export const DEFAULT_BUDGET = Object.freeze({ concurrency: 1, dailyStarts: 10, backlog: 5 });
 // What every tool says, in one sentence: nothing runs without the owner, at their computer.
-export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only after the owner approves it there, task by task.';
+export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only once the owner allows it: at that computer, or by a rule they set there for that target.';
+// What a rule of the owner's is called (lowercase letters, digits and dashes), and who decided what it allowed.
+export const POLICY_RULE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const policyBy = (targetId, ruleId) => 'policy:' + targetId + '/' + ruleId;
+// The local day a time falls on, as the times it begins and the next one begins.
+export function dayBounds(ms) {
+  const day = new Date(ms);
+  return { from: new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(), to: new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() };
+}
 
 const TOKEN = /^dmm_[A-Za-z0-9_-]{43}$/;
 export const newToken = () => 'dmm_' + randomBytes(32).toString('base64url');
@@ -128,7 +139,7 @@ export function taskView(task) {
 }
 // The same for the owner, with what is theirs to see.
 const ownerView = (task, attempts) => ({ ...taskView(task), requester: task.requester, instruction: task.instruction, ...(task.note ? { ownerNote: task.note } : {}),
-  attempts: attempts.map(attempt => ({ id: attempt.id, phase: attempt.phase, decision: attempt.decision, outcome: attempt.outcome, reason: attempt.reason,
+  attempts: attempts.map(attempt => ({ id: attempt.id, phase: attempt.phase, decision: attempt.decision, ...(attempt.decidedBy ? { decidedBy: attempt.decidedBy } : {}), outcome: attempt.outcome, reason: attempt.reason,
     claimedAt: iso(attempt.claimedAt), grantedAt: iso(attempt.grantedAt), endedAt: iso(attempt.endedAt), stopConfirmed: attempt.stopConfirmed, slotHeld: attempt.slotHeld && !attempt.slotReleased })) });
 
 export class MeshHub {
@@ -299,23 +310,124 @@ export class MeshHub {
     });
   }
   // The owner's decision about one attempt, from wherever they gave it (the approval in the workbench or devmate mesh
-  // approve|reject): one transaction, and the only thing that decides. A refusal writes the end of the attempt and of
-  // the task, and the notification; an approval starts nothing. The same decision a second time is no change.
+  // approve|reject: by owner; their paired phone: phone:<id>; a rule of theirs, decideByPolicy): one transaction, and the
+  // only thing that decides. by is who the audit says decided. A refusal writes the end of the attempt and of the task,
+  // and the notification; an approval starts nothing. The same decision a second time is no change.
   decide(attemptId, decision, by, reason) {
-    return this.change('owner', decision === 'approved' ? 'approve' : 'reject', attemptId, at => {
-      const attempt = this.store.attempt(attemptId);
-      const task = attempt ? this.store.task(attempt.taskId) : null;
-      if (attempt?.decision === decision && (decision === 'rejected' || attempt.phase !== 'claimed')) { UNCHANGED.add(attempt); return attempt; }
-      if (!attempt || !task || task.currentAttempt !== attemptId || attempt.phase !== 'claimed') throw fault('not_awaiting_approval', 'This attempt does not wait for a decision any more' + (task && ENDED.has(task.state) ? ': its task is ' + task.state + '.' : '.'));
-      if (task.cancelAt) throw fault('canceled', 'The task was canceled before this decision.');
-      if (task.deadline <= at) throw fault('deadline', 'The deadline of this task has passed.');
-      if (decision === 'approved') { this.store.updateAttempt(attemptId, { phase: 'approved', decision, decidedBy: by, decidedAt: at }); return this.store.attempt(attemptId); }
-      // (What the owner wrote as their reason stays with the attempt, for them: the connector is told that the owner refused.)
-      this.store.updateAttempt(attemptId, { phase: 'ended', decision, decidedBy: by, decidedAt: at, outcome: 'rejected', reason: reason || 'owner', endedAt: at });
-      this.store.updateTask(task.id, { state: 'rejected', reason: 'owner', currentAttempt: null, updatedAt: at });
-      this.notify(task, 'rejected', at);
-      return this.store.attempt(attemptId);
+    return this.change(by, decision === 'approved' ? 'approve' : 'reject', attemptId, at => this.decideNow(at, attemptId, decision, by, reason));
+  }
+  decideNow(at, attemptId, decision, by, reason) {
+    const attempt = this.store.attempt(attemptId);
+    const task = attempt ? this.store.task(attempt.taskId) : null;
+    if (attempt?.decision === decision && (decision === 'rejected' || attempt.phase !== 'claimed')) { UNCHANGED.add(attempt); return attempt; }
+    if (!attempt || !task || task.currentAttempt !== attemptId || attempt.phase !== 'claimed') throw fault('not_awaiting_approval', 'This attempt does not wait for a decision any more' + (task && ENDED.has(task.state) ? ': its task is ' + task.state + '.' : '.'));
+    if (task.cancelAt) throw fault('canceled', 'The task was canceled before this decision.');
+    if (task.deadline <= at) throw fault('deadline', 'The deadline of this task has passed.');
+    if (decision === 'approved') { this.store.updateAttempt(attemptId, { phase: 'approved', decision, decidedBy: by, decidedAt: at }); return this.store.attempt(attemptId); }
+    // (What the owner wrote as their reason stays with the attempt, for them: the connector is told that the owner refused.)
+    this.store.updateAttempt(attemptId, { phase: 'ended', decision, decidedBy: by, decidedAt: at, outcome: 'rejected', reason: reason || 'owner', endedAt: at });
+    this.store.updateTask(task.id, { state: 'rejected', reason: 'owner', currentAttempt: null, updatedAt: at });
+    this.notify(task, 'rejected', at);
+    return this.store.attempt(attemptId);
+  }
+
+  // ----- the owner's rules that allow tasks without asking (MESH_DESIGN.md 22.11, 22.12) -----
+
+  // Why the rules of a target allow nothing now, or null: a target that is not enabled, or whose gate did not show that
+  // nothing outside its copy can be read or written (confined); rules the runtime switched off (policyOff: the program
+  // the gate checked is another one now, the project holds committed credentials, the Mesh's CLAUDE_CONFIG_DIR holds
+  // settings), until the owner sets them again; rules set for the target as it was before it was registered anew.
+  policyInactive(target) {
+    if (!target?.enabled) return 'target_unavailable';
+    if (target.gate?.confined !== true) return 'not_confined';
+    const off = this.store.setting('policy-off:' + target.id);
+    if (off) return off;
+    const rules = this.store.policies(target.id);
+    if (rules.length && rules[0].targetVersion !== target.version) return 'target_changed';
+    return null;
+  }
+  // The rule that allows an attempt without asking now, or null. The first rule that names the task's connector and
+  // whose bound on the instruction it keeps decides; one that allowed its number of tasks today allows no more (the
+  // owner is asked). The connector is one that may still send to the target.
+  policyRule(attempt, task, at = this.clock()) {
+    const target = task ? this.store.target(task.target) : null;
+    if (!attempt || !task || task.currentAttempt !== attempt.id || attempt.phase !== 'claimed' || this.policyInactive(target)) return null;
+    const connector = this.store.connector(task.requester);
+    if (!connector || connector.revokedAt || !connector.allowedTargets.includes(target.id)) return null;
+    const bytes = Buffer.byteLength(task.instruction), rule = this.store.policies(target.id).find(item => item.connectors.includes(connector.id) && (item.maxInstructionBytes === null || bytes <= item.maxInstructionBytes));
+    if (!rule) return null;
+    const { from, to } = dayBounds(at);
+    return this.store.policyUses(policyBy(target.id, rule.id), from, to) < rule.limit ? rule : null;
+  }
+  // An attempt allowed by a rule: the same decision as the owner's, with the rule as who decided, looked at again in the
+  // commit that writes it. Returns the attempt, or null where no rule allows it.
+  decideByPolicy(attemptId) {
+    const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null, rule = this.policyRule(attempt, task);
+    if (!rule) return null;
+    const by = policyBy(task.target, rule.id);
+    return this.change(by, 'approve', attemptId, at => {
+      if (this.policyRule(this.store.attempt(attemptId), this.store.task(task.id), at)?.id !== rule.id) throw fault('policy_changed', 'The rule no longer allows this task.');
+      return this.decideNow(at, attemptId, 'approved', by);
     });
+  }
+  // Whether the rule that allowed an attempt would allow it still, as its start grant is about to be given: the rule is
+  // there, for the target as it is, names the connector, which may still send to the target, and the rules are not
+  // switched off. (Its count was taken when it allowed it.)
+  policyHolds(attempt, task) {
+    const target = this.store.target(task.target), prefix = policyBy(task.target, '');
+    if (this.policyInactive(target) || !attempt.decidedBy.startsWith(prefix)) return false;
+    const rule = this.store.policies(target.id).find(item => item.id === attempt.decidedBy.slice(prefix.length)), connector = this.store.connector(task.requester);
+    return !!rule && rule.connectors.includes(task.requester) && !!connector && !connector.revokedAt && connector.allowedTargets.includes(target.id);
+  }
+  // The rules of a target, said anew by the owner: all of them at once (none: there are none). Rules that allow anything
+  // are only for a target whose gate showed that nothing outside its copy can be read or written, and not for a project
+  // that has committed files that look like credentials (credentials: those, found by the caller).
+  setPolicy(targetId, rules, { credentials = [] } = {}) {
+    return this.change('owner', 'policy_set', targetId, at => {
+      const target = this.store.target(targetId);
+      if (!target) throw fault('not_found', 'No target has the id ' + targetId + '.');
+      if (rules.length && (!target.enabled || target.gate?.confined !== true)) throw fault('policy_needs_confined_target', targetId + ' is not a target whose gate showed that nothing outside its copy can be read or written (claude@pc, once its gate passed): its tasks are allowed one at a time.');
+      if (rules.length && credentials.length) throw fault('policy_project_protected_files', 'The project of ' + targetId + ' has committed files that look like credentials (' + credentials.slice(0, 5).join(', ') + (credentials.length > 5 ? ', …' : '') +
+        '): a task a rule allows could read them with nobody looking. Take them out of the repository, then set the rules again.');
+      if (rules.length > LIMITS.policyRules) throw fault('invalid_input', 'At most ' + LIMITS.policyRules + ' rules for a target.');
+      const most = Math.min(LIMITS.policyDailyLimit, this.budget.dailyStarts), ids = new Set();
+      for (const rule of rules) {
+        if (!POLICY_RULE_ID.test(String(rule.id)) || ids.has(rule.id)) throw fault('invalid_input', 'Each rule has an id of its own, of lowercase letters, digits and dashes (at most 40): ' + String(rule.id).slice(0, 60));
+        ids.add(rule.id);
+        if (!Array.isArray(rule.connectors) || !rule.connectors.length) throw fault('invalid_input', 'The rule ' + rule.id + ' names no connector: it names each connector it allows (devmate mesh status shows their ids).');
+        for (const id of rule.connectors) {
+          const connector = this.store.connector(id);
+          if (!connector || connector.revokedAt) throw fault('not_found', 'The rule ' + rule.id + ' names ' + String(id).slice(0, 100) + ', which is no connector with a credential that holds.');
+          if (!connector.allowedTargets.includes(targetId)) throw fault('invalid_input', 'The rule ' + rule.id + ' names the connector ' + id + ', which may not send tasks to ' + targetId + ' (devmate mesh connector allow).');
+        }
+        if (!Number.isInteger(rule.limit) || rule.limit < 1 || rule.limit > most) throw fault('invalid_input', 'The rule ' + rule.id + ': limit is how many tasks it allows a day, 1 to ' + most + ' (and no more than the starts of a day).');
+        if (rule.maxInstructionBytes !== undefined && (!Number.isInteger(rule.maxInstructionBytes) || rule.maxInstructionBytes < 1 || rule.maxInstructionBytes > LIMITS.instructionBytes))
+          throw fault('invalid_input', 'The rule ' + rule.id + ': maxInstructionBytes is 1 to ' + LIMITS.instructionBytes + '.');
+      }
+      this.store.replacePolicies(targetId, rules, target.version, at);
+      this.store.setting('policy-off:' + targetId, null);
+      return this.policies(targetId).items[0];
+    });
+  }
+  // The rules of a target switched off by the runtime, with why, until the owner sets them again.
+  policyOff(targetId, reason) {
+    return this.change('runtime', 'policy_off', targetId, () => {
+      if (this.store.setting('policy-off:' + targetId) === reason) { const same = { target: targetId, inactive: reason }; UNCHANGED.add(same); return same; }
+      this.store.setting('policy-off:' + targetId, reason);
+      return { target: targetId, inactive: reason };
+    });
+  }
+  // The rules of every target (or of one): whether they allow anything now, and how many tasks each allowed today.
+  policies(targetId) {
+    const { from, to } = dayBounds(this.clock());
+    const targets = this.store.targets().filter(target => !targetId || target.id === targetId);
+    if (targetId && !targets.length) throw fault('not_found', 'No target has the id ' + targetId + '.');
+    return { items: targets.map(target => {
+      const rules = this.store.policies(target.id), inactive = rules.length ? this.policyInactive(target) : null;
+      return { target: target.id, active: rules.length > 0 && !inactive, ...(inactive ? { inactive } : {}),
+        rules: rules.map(rule => ({ id: rule.id, connectors: rule.connectors, limit: rule.limit, ...(rule.maxInstructionBytes !== null ? { maxInstructionBytes: rule.maxInstructionBytes } : {}),
+          allowedToday: this.store.policyUses(policyBy(target.id, rule.id), from, to) })) };
+    }) };
   }
   // The one write that lets something start: checked and taken in one transaction, with a place in the budget and
   // a start of the day. delegation: the owner's delegation setting of DevMate as the bridge sees it now.
@@ -340,9 +452,13 @@ export class MeshHub {
     const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
     return this.refusal(attempt, task, this.clock(), delegation);
   }
+  // (A task a rule allowed is started only while that rule would still allow it: otherwise it is asked about anew,
+  // policy_changed.)
   refusal(attempt, task, at, delegation) {
-    return grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
+    const refused = grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
       inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
+    if (refused || !attempt.decidedBy?.startsWith('policy:')) return refused;
+    return this.policyHolds(attempt, task) ? null : { code: 'policy_changed', wait: false };
   }  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
   advance(attemptId, phase) {
     return this.change('bridge', phase, attemptId, at => {
@@ -506,8 +622,9 @@ export class MeshHub {
   }
   target(id) { return this.store.target(id); }
   // Of everything, or of one target. Nothing is taken up or granted meanwhile; what has its grant runs on.
-  pause(targetId, paused) {
-    return this.change('owner', paused ? 'pause' : 'resume', targetId || '*', () => {
+  // by: who paused it (owner, or phone:<id>: the paired phone pauses, and never resumes).
+  pause(targetId, paused, by = 'owner') {
+    return this.change(by, paused ? 'pause' : 'resume', targetId || '*', () => {
       if (!targetId) this.store.setting('paused', paused);
       else if (!this.store.target(targetId)) throw fault('not_found', 'No target has the id ' + targetId + '.');
       else this.store.updateTarget(targetId, { paused });

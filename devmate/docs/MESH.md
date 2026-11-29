@@ -78,12 +78,54 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 任务状态：`submitted`（等领取）→ `awaiting-approval`（等所有者批准）→ `working`（已发启动授权）→ `completed` / `failed` / `rejected` / `canceled` / `unknown`。
 
 1. 执行桥领取任务，在本机发问：工作台的审批列表（`devmate ui`），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录（补写之前运行时就重启了的，重启后按 Hub 的决定显示）。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
-2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
+2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。`claude@pc` 的任务可以由你事先设的规则不问就批（见下面“按规则自动批准”）。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
 3. 批准后执行桥申请启动授权，Hub 在一个事务里核对：还是当前这次尝试、没有取消请求、没过期、没暂停、派发设置不是 `off`、目标还启用、目标还是你批准时的那一版（重新登记过就收回、按新配置重新问你）、预算有并发位和当天的启动次数。授权之后才建隔离副本、启动 Codex、送出任务；第一个回合开始的那一刻，协调层再向执行桥确认一次没有取消请求、没过期限、派发设置没有在这期间改成 `off`，否则撤回任务、不开回合（改成 `off` 的记 `rejected`，`delegation_off`）。
 4. Codex 在副本里干活。它的审批策略是 `never`：不要额外权限，沙箱外的命令直接失败，断网在整个任务里都成立；万一仍有权限请求，DevMate 当场拒绝、记在审批记录里，不来问你。它的提问出现在工作台，只能由你在本机回答，完全访问档也不自动回答；你的回答写不进去时不交给代理，你会看到错误，可以再答一次。
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
 
 项目被移出共享、改成只读，或目标不再启用时，等批准或等授权的任务记 `failed`（`target_unavailable`），连接器立即收到通知。
+
+## 按规则自动批准（只给 `claude@pc`）
+
+所有者可以事先在本机给一个目标设几条规则，让符合规则的任务不问他就批准（MESH_DESIGN.md 22.11、22.12）。
+
+**只给门槛证明过“读写不到副本以外”的目标**（`gate.confined: true`，现在只有 `claude@pc`）。`codex@pc` 的沙箱读得到用户目录第一层，照旧一个一个批，设规则会被拒（`policy_needs_confined_target`）。项目里提交了像凭据的文件（`.env`、密钥之类），规则也设不上（`policy_project_protected_files`）：不然没人看着，任务就能读走它们。
+
+```json
+{ "rules": [
+  { "id": "muse-small", "connectors": ["mconn-…"], "limit": 5, "maxInstructionBytes": 4000 }
+] }
+```
+
+```text
+devmate mesh policy set claude@pc --file rules.json
+devmate mesh policy show [claude@pc]
+```
+
+**规则的写法**：
+- 每条规则写明它允许哪些连接器（`connectors`，必须列 id，不能留空）；
+- 每天最多允许几次（`limit`，1 到 10，并且不超过每天的启动上限）；
+- 可以再限制正文最长多少字节（`maxInstructionBytes`）。
+- 一个目标最多 10 条。整表替换；设一张空表（`{"rules": []}`）就是不再自动批。
+
+**怎么判定**：
+- 第一条列了这个任务的连接器、正文长度也符合的规则说了算。
+- 它今天已经批满了，就照旧问你，不往下找别的规则。
+- 没有规则命中，照旧问你。
+- 命中时，Hub 写的是和你批准完全一样的决定，只是“谁批的”写成 `policy:claude@pc/<规则 id>`：
+  - 工作台里留一条已处理的记录，开头写明“由你的规则 … 允许”；
+  - `devmate mesh tasks` 的尝试上有 `decidedBy`；
+  - `devmate mesh log` 的执行者也是这个。
+- 之后照常申请启动授权，取消、期限、暂停、派发设置、并发和每天启动上限一项不少。派发设置是 `off` 时，任务一领取就被拒，走不到规则。
+
+**规则停用**：下面这些情况，规则不再批任何任务，`policy show` 写明原因；需要你核对后重新 `policy set` 一次：
+- 目标重新登记过（`target_changed`）；
+- 现在的 Claude Code 不是门槛检查过的那个版本（`claude_changed`）。它会原地更新，更新后要重新登记目标、重新设规则；
+- 项目里提交了像凭据的文件（`protected_files`）；
+- Mesh 的 `CLAUDE_CONFIG_DIR` 里出现了设置（`claude_home_configured`）。
+后三项在每个按规则批的任务启动之前都看一遍。
+
+**撤回已批的**：按规则批了、还没开始的任务，到启动的时候规则已经不允许了（规则被删、连接器被移出规则或不再允许派给这个目标、规则停用），这次尝试会被收回（`policy_changed`），改成问你。
 
 ## 取消、期限、暂停、unknown
 
@@ -144,6 +186,8 @@ devmate mesh connector revoke <id>
 devmate mesh connector allow <id> <目标>…
 devmate mesh target add [--provider codex | claude] --project <项目> --model <模型> [--description <文字>]
 devmate mesh login [--provider claude]
+devmate mesh policy set <目标> --file <rules.json>
+devmate mesh policy show [<目标>]
 devmate mesh approve <任务> | reject <任务> [--reason <文字>]
 devmate mesh pause [<目标>] | resume [<目标>]
 devmate mesh resolve <任务> completed | failed | retry [--note <文字>]
@@ -157,8 +201,8 @@ devmate mesh ack <seq>
 
 吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`、`agy@pc`），之前发的任务不变。
 
-对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`，都只在本机控制通道上（`localOnly`）。
+对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`、`mesh.policy.set`、`mesh.policy.show`，都只在本机控制通道上（`localOnly`）。
 
 ## 数据
 
-`mesh.sqlite` 有自己的格式编号（现在是 3：加了连接器发给这台电脑的消息），遇到别的编号就拒绝打开。格式 2 的库（4.1.0、4.2.0 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后 4.2.0 及更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。
+`mesh.sqlite` 有自己的格式编号（现在是 3：加了连接器发给这台电脑的消息和自动批准的规则），遇到别的编号就拒绝打开。格式 2 的库（4.1.0、4.2.0 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后 4.2.0 及更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。

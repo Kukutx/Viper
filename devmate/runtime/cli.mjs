@@ -139,6 +139,10 @@ you allow it at this computer
   devmate mesh target add --provider claude --project <…> --model <model>
                                     Claude Code with the file tools alone, confined to the copy by its own
                                     refusal; checks its subscription login and that (one model request)
+  devmate mesh policy set <target> --file <rules.json>
+                                    rules that allow a target's tasks without asking you: which connectors,
+                                    how many a day (claude@pc only: its gate shows it cannot reach outside its copy)
+  devmate mesh policy show [<target>]
   devmate mesh approve <task> | reject <task> [--reason <text>]
   devmate mesh pause [<target>] | resume [<target>]
   devmate mesh resolve <task> completed | failed | retry [--note <text>]
@@ -962,6 +966,13 @@ export async function main(argv = process.argv.slice(2), {
           ...(options.description ? { description: options.description } : {}) }, { timeoutMs: Math.max(callOptions.timeoutMs || 0, 600000) }));
         return 0;
       }
+      if (area === 'policy' && action === 'set') {
+        if (!rest[0] || !options.file) throw new Error('Use mesh policy set <target> --file <rules.json>: {"rules": [{"id": "…", "connectors": ["mconn-…"], "limit": 5, "maxInstructionBytes": 4000}]}');
+        const given = await readCliInput({ file: path.resolve(options.file) });
+        print(await call('mesh.policy.set', { target: rest[0], rules: given.rules }));
+        return 0;
+      }
+      if (area === 'policy' && (!action || action === 'show')) { print(await call('mesh.policy.show', rest[0] ? { target: rest[0] } : {})); return 0; }
       if (area === 'approve' || area === 'reject') { print(await call('mesh.' + area, { taskId: one('task', action), ...(area === 'reject' && options.reason ? { reason: options.reason } : {}) })); return 0; }
       if (area === 'pause' || area === 'resume') { print(await call('mesh.' + area, action ? { target: action } : {})); return 0; }
       if (area === 'resolve') {
@@ -972,7 +983,7 @@ export async function main(argv = process.argv.slice(2), {
       if (area === 'stopped') { print(await call('mesh.stopped', { taskId: one('task', action) })); return 0; }
       if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
       if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
-      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
+      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | policy set <target> --file <rules.json> | policy show [<target>] | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

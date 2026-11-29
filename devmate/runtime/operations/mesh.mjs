@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from '../store.mjs';
-import { LIMITS, MESSAGE_KINDS, TASK_STATES } from '../mesh/core.mjs';
+import { LIMITS, MESSAGE_KINDS, POLICY_RULE_ID, TASK_STATES } from '../mesh/core.mjs';
 import { id, projectScope } from './shared.mjs';
 
 // The owner's side of the DevMate Mesh (runtime/mesh): the credentials of connectors, the target, the decision about
@@ -37,6 +37,16 @@ export function defineMeshOperations(service, add) {
   add('mesh.target.add', { ...projectScope, provider: z.enum(['codex', 'claude']).optional(), model: z.string().min(1).max(200), description: z.string().max(500).optional() }, false,
     'Register a Mesh target: codex@pc (provider codex, the default) or claude@pc (provider claude: Claude Code with the file tools alone, confined to the copy by its own refusal, which its gate checks with one model request). codex@pc: Codex with this model, in copies of this shared, writable project (a folder set aside for it, not a project of your own work). Runs its gate once: Codex has to be signed in with its subscription in the fixed configuration, or the target is not enabled; whether such a session can read the instance\'s credential files is recorded and said in every question.',
     args => mesh().addTarget(args), local);
+  // Rules that allow a target's tasks without asking (MESH_DESIGN.md 22.11, 22.12): only for a target whose gate showed
+  // that nothing outside its copy can be read or written.
+  const rule = z.object({ id: z.string().regex(POLICY_RULE_ID), connectors: z.array(id).min(1).max(20), limit: z.number().int().min(1).max(LIMITS.policyDailyLimit),
+    maxInstructionBytes: z.number().int().min(1).max(LIMITS.instructionBytes).optional() }).strict();
+  add('mesh.policy.set', { target: z.string().min(1).max(100), rules: z.array(rule).max(LIMITS.policyRules) }, false,
+    'Say anew the rules that allow tasks for a target without asking you: each names the connectors it allows, how many of their tasks a day (limit) and, where it says, how long an instruction may be. The first rule that names the connector of a task decides. Only for a target whose gate showed that nothing outside its copy can be read or written (claude@pc), and not where its project commits files that look like credentials. No rules: every task is asked about.',
+    args => mesh().setPolicy(args.target, args.rules), local);
+  add('mesh.policy.show', { target: z.string().min(1).max(100).optional() }, true,
+    'Show the rules that allow tasks without asking: for each target, whether they allow anything now (and why not), and how many tasks each allowed today.',
+    args => mesh().policies(args.target), local);
   add('mesh.approve', { taskId }, false, 'Allow the task that waits for your decision to run once. The same decision as approving it in the workbench.',
     args => mesh().decide({ taskId: args.taskId }, 'approved', 'owner'), local);
   add('mesh.reject', { taskId, reason: z.string().max(200).optional() }, false, 'Refuse the task that waits for your decision. The same decision as refusing it in the workbench.',

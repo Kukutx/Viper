@@ -596,6 +596,8 @@
     "mesh.log",
     "mesh.message.send",
     "mesh.pause",
+    "mesh.policy.set",
+    "mesh.policy.show",
     "mesh.reject",
     "mesh.resolve",
     "mesh.resume",

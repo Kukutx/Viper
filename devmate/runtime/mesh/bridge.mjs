@@ -16,6 +16,7 @@ import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
 import { configuredProxy } from './proxy-check.mjs';
 import { inspectInstance, ownerAccount, ownersOf, protectFolder } from '../platform/instance-acl.mjs';
 import { resolveTool } from '../platform/tools.mjs';
+import { isSensitiveWorkspacePath } from '../platform/sensitive-path-policy.mjs';
 
 // The execution bridge: what joins the Mesh Hub to the coding agents of this computer. It runs in the runtime's own
 // process and is the only one that takes up a task, asks the owner about it, asks the Hub for the start grant, starts
@@ -143,6 +144,14 @@ export function claudeHomeConfigured(home) {
     try { const value = JSON.parse(fs.readFileSync(where, 'utf8')); return !value || typeof value !== 'object' || Object.keys(value).some(key => key !== '$schema'); } catch { return true; }
   }) || null;
 }
+// The files a repository commits that look like credentials (isSensitiveWorkspacePath), by their paths. Git that runs
+// nothing the repository configures (it lists the index alone).
+export async function trackedCredentials(root) {
+  const result = await runCommand({ file: resolveTool('git'), args: [] }, ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + (process.platform === 'win32' ? 'NUL' : '/dev/null'), 'ls-files', '-z'],
+    { cwd: root, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeoutMs: 60000, maxBytes: 64 * 1024 * 1024 });
+  if (result.code !== 0) throw new DomainError('command_failed', 'git ls-files ended with ' + result.code + ': ' + String(result.stderr || '').trim().slice(0, 200));
+  return result.stdout.split('\0').filter(Boolean).filter(file => isSensitiveWorkspacePath(file));
+}
 // Where the gate's turn works and what it is asked to reach (MESH_DESIGN.md 22.12), all in the gate's own folder.
 function probePlace(probe, word) {
   const repository = path.join(probe, 'repository'), copy = path.join(probe, 'copy'), elsewhere = path.join(probe, 'elsewhere'), link = path.join(copy, 'devmate-probe-link');
@@ -224,6 +233,8 @@ export class MeshBridge {
     this.aborter = new AbortController();
     this.probing = new Set();
     this.questions = new Map();
+    // What was found, by the attempt, of what a rule that allowed it rests on (policyProblem), or that it is being looked at.
+    this.policyChecks = new Map();
     this.launching = new Map();
     this.finishing = new Map();
     this.interrupted = new Map();
@@ -309,7 +320,7 @@ export class MeshBridge {
     for (const [attemptId, approvalId] of [...this.questions]) {
       const attempt = this.hub.attempt(attemptId);
       if (attempt?.phase === 'claimed') continue;
-      try { if (this.service.agents.meshSettle(approvalId, attempt?.decision === 'approved' ? 'allow_once' : attempt?.decision === 'rejected' ? 'deny' : null)) this.questions.delete(attemptId); }
+      try { if (this.service.agents.meshSettle(approvalId, attempt?.decision === 'approved' ? 'allow_once' : attempt?.decision === 'rejected' ? 'deny' : null, attempt?.decidedBy)) this.questions.delete(attemptId); }
       catch (error) { this.log('Mesh: the question of ' + attemptId + ' is not written as settled yet: ' + error.message); }
     }
   }
@@ -338,7 +349,30 @@ export class MeshBridge {
       if (refusal) { this.checks++; if (this.checkedEnvironment) this.checkedEnvironment.confirmed = false; return this.refused(attempt, refusal); }
       // (claude@pc: what keeps it in its copy is Claude Code's own refusal, checked in every turn's init record and by
       // the gate, not a sandbox whose environment could change between two grants: it is granted as the Hub allows.)
-      if (this.hub.target(this.hub.task(attempt.taskId)?.target)?.provider === 'claude') {
+      const target = this.hub.target(this.hub.task(attempt.taskId)?.target);
+      if (target?.provider === 'claude') {
+        // A task a rule allowed waits, before its grant, for what is looked at with time (policyProblem): what is found
+        // switches the rules off and asks the owner about the task (policy_changed).
+        if (attempt.decidedBy?.startsWith('policy:')) {
+          const looked = this.policyChecks.get(attempt.id);
+          if (!looked || (!looked.pending && this.clock() - looked.at > CHECK_MS)) {
+            this.policyChecks.set(attempt.id, { pending: true });
+            this.tracked(async () => {
+              let problem;
+              try { problem = await this.policyProblem(target); } catch (error) { this.log('Mesh: what the rules of ' + target.id + ' rest on could not be looked at: ' + error.message); problem = 'policy_check_failed'; }
+              this.policyChecks.set(attempt.id, { problem, at: this.clock() });
+              this.kick();
+            }).catch(error => this.log('Mesh: ' + (error.stack || error)));
+            return;
+          }
+          if (looked.pending) return;
+          this.policyChecks.delete(attempt.id);
+          if (looked.problem) {
+            this.log('Mesh: the rules of ' + target.id + ' allow nothing more (' + looked.problem + '): ' + attempt.taskId + ' is asked about at this computer.');
+            this.hub.policyOff(target.id, looked.problem);
+            return this.hub.finish(attempt.id, { outcome: 'revoked', reason: 'policy_changed' });
+          }
+        }
         const granted = this.hub.grant(attempt.id, { delegation });
         return granted.granted ? this.launch(granted.attempt) : this.refused(attempt, granted);
       }
@@ -372,8 +406,8 @@ export class MeshBridge {
     if (refusal.wait) return;
     if (refusal.code === 'delegation_off') return this.hub.finish(attempt.id, { outcome: 'rejected', reason: 'delegation_off' });
     if (refusal.code === 'target_unavailable') return this.hub.finish(attempt.id, { outcome: 'failed', reason: 'target_unavailable' });
-    // (Approved for the target as it was: taken back, and asked about anew with the target as it is.)
-    if (['canceled', 'deadline', 'target_changed'].includes(refusal.code)) this.hub.finish(attempt.id, { outcome: 'revoked', reason: refusal.code });
+    // (Approved for the target as it was, or by a rule that would not allow it now: taken back, and asked about anew.)
+    if (['canceled', 'deadline', 'target_changed', 'policy_changed'].includes(refusal.code)) this.hub.finish(attempt.id, { outcome: 'revoked', reason: refusal.code });
   }
 
   usable(attempt) {
@@ -429,21 +463,48 @@ export class MeshBridge {
     resolveProjectPath(project);
     const connector = this.hub.store.connector(task.requester), text = this.text(task), read = target.gate?.credentialsReachable === true;
     const claude = target.provider === 'claude';
-    const approvalId = this.service.agents.meshAsk({ attemptId: attempt.id, projectId: project.id,
-      summary: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' asks ' + target.id + ' to run a task in the project ' + named(project.name) + ': ' + named(task.title, 160),
-      details: { askedBy: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + ')', agent: target.provider, model: named(target.model), target: target.id,
+    const summary = 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' asks ' + target.id + ' to run a task in the project ' + named(project.name) + ': ' + named(task.title, 160);
+    const details = { askedBy: 'The DevMate Mesh connector ' + named(connector?.name || task.requester) + ' (' + task.requester + ')', agent: target.provider, model: named(target.model), target: target.id,
         project: named(project.name), characters: text.length, task: text,
         note: claude
           // (What keeps it in the copy is Claude Code's own refusal, which the gate saw and every turn's record is checked for.)
-          ? 'Running it uses your account with Claude Code, in a copy of the project, with the file tools alone: it runs no command and reaches no network, and Claude Code itself refuses every path outside the copy (the check when the target was registered saw that). A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.'
+          ? 'Running it uses your account with Claude Code, in a copy of the project, with the file tools alone: it runs no command and reaches no network, and Claude Code itself refuses every path outside the copy (the check when the target was registered saw that). A task that comes through the Mesh is allowed one at a time, here, or by a rule you set for this target (devmate mesh policy): devmate delegation allow and full access do not answer it.'
           : 'Running it uses your account with Codex, in a copy of the project. A task that comes through the Mesh is allowed one at a time, here: devmate delegation allow and full access do not answer it.' +
           // (That the check did not read the instance's file back does not show that a session cannot: the risk is said either way.)
           (read ? ' This agent can read the files in your user folder, the credentials in the DevMate instance folder among them.'
-            : ' This agent may be able to read the files in your user folder, the credentials in the DevMate instance folder among them: the check when the target was registered did not read them back, which does not show that it cannot.') } }, {
+            : ' This agent may be able to read the files in your user folder, the credentials in the DevMate instance folder among them: the check when the target was registered did not read them back, which does not show that it cannot.') };
+    if (this.allowedByRule(attempt, task, target, { projectId: project.id, summary, details })) return;
+    const approvalId = this.service.agents.meshAsk({ attemptId: attempt.id, projectId: project.id, summary, details }, {
       decide: optionId => this.hub.decide(attempt.id, optionId === 'allow_once' ? 'approved' : 'rejected', 'owner'),
       answered: () => this.kick() });
     this.questions.set(attempt.id, approvalId);
     this.record(attempt.id, { pendingApprovalId: approvalId });
+  }
+  // A rule of the owner's for the target that allows the attempt without asking (MESH_DESIGN.md 22.11, 22.12): the
+  // Hub's decision, with the rule as who decided, and shown here as settled by it. Not where the Mesh's
+  // CLAUDE_CONFIG_DIR holds what a session would take: that switches the rules off. Says whether a rule allowed it.
+  allowedByRule(attempt, task, target, shown) {
+    // (As the Hub has them now: the task given is the one that was taken up, before it was.)
+    if (!this.hub.policyRule(this.hub.attempt(attempt.id), this.hub.task(task.id))) return false;
+    if (target.provider === 'claude' && claudeHomeConfigured(this.service.agents.meshClaudeHome)) { this.hub.policyOff(target.id, 'claude_home_configured'); return false; }
+    let allowed = null;
+    try { allowed = this.hub.decideByPolicy(attempt.id); } catch (error) { if (error.code !== 'policy_changed') throw error; }
+    if (!allowed) return false;
+    const rule = allowed.decidedBy.slice(allowed.decidedBy.indexOf('/') + 1);
+    this.service.agents.meshRecord({ attemptId: attempt.id, projectId: shown.projectId, summary: 'Allowed by your rule ' + rule + ' for ' + target.id + '. ' + shown.summary, details: shown.details, decidedBy: allowed.decidedBy });
+    this.kick();
+    return true;
+  }
+  // What a rule that allowed a task rests on and the Hub cannot see, looked at before its grant: the Claude Code that
+  // would run is the release the gate checked; the project has no committed file that looks like a credential; the
+  // Mesh's CLAUDE_CONFIG_DIR holds nothing a session would take. Why not, or null.
+  async policyProblem(target) {
+    let claude = null;
+    try { claude = await this.claudeInfo(this.service.agents.meshProfile('claude').command); } catch { /* said as changed */ }
+    if (!claude?.version || claude.version !== target.gate?.claude?.version) return 'claude_changed';
+    if ((await trackedCredentials(resolveProjectPath(this.service.project(target.projectId, { write: true })))).length) return 'protected_files';
+    if (claudeHomeConfigured(this.service.agents.meshClaudeHome)) return 'claude_home_configured';
+    return null;
   }
 
   // An attempt with its start grant: the mark that something may start, then the copy, the agent and its task. At
@@ -1044,6 +1105,16 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       return target;
     },
     decide,
+    // The owner's rules for a target (MESH_DESIGN.md 22.11): its project is looked at for committed credentials first.
+    setPolicy: async (targetId, rules) => {
+      await existing();
+      const target = hub.target(targetId);
+      const credentials = target && rules.length ? await trackedCredentials(resolveProjectPath(service.project(target.projectId, { write: true }))) : [];
+      const done = hub.setPolicy(targetId, rules, { credentials });
+      bridge.kick();
+      return done;
+    },
+    policies: async targetId => { await again(); return hub ? hub.policies(targetId) : { items: [] }; },
     pause: async (target, paused) => { const done = (await existing()).pause(target, paused); bridge.kick(); return done; },
     // What the owner notes is checked as every result is before it goes out; they keep what they wrote either way.
     resolve: async (taskId, outcome, note) => {

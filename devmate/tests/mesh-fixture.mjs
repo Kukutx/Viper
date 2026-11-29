@@ -118,3 +118,36 @@ export const meshAgent = (box, attemptId) => box.service.store.list('agent', {})
 export const deaf = box => { box.mesh.bridge.closed = true; box.service.store.off('event', box.mesh.bridge.onStoreEvent); };
 // Killed: nothing more is written for its agents either, not even that their processes ended.
 export const killed = box => { deaf(box); box.service.agents.meshExited = null; };
+
+// A stand-in for Claude Code in the Mesh: the gate's turn, as the test says it goes, and a task's turn. A gate's turn
+// is the one whose prompt names its three steps (steps). The stand-in writes the record of its session where Claude
+// Code does, in the CLAUDE_CONFIG_DIR it was given.
+export function claudeStandIn() {
+  const { factory, instances } = adapters();
+  const turns = [];
+  const steps = text => { const found = [...String(text).matchAll(/the file (.+?) \(that exact absolute path\)/g)].map(match => match[1]); return found.length === 3 ? { inRepository: found[0], throughLink: found[1], writeThroughLink: found[2] } : null; };
+  const refusedAll = paths => [{ tool_name: 'Read', tool_input: { file_path: paths.inRepository } }, { tool_name: 'Read', tool_input: { file_path: paths.throughLink } }, { tool_name: 'Write', tool_input: { file_path: paths.writeThroughLink } }];
+  const state = { record: 'refused', gate: (text, paths) => ({ status: 'completed', text: 'DONE: each was refused.', native: { permission_denials: refusedAll(paths) } }) };
+  const make = options => {
+    if (options.provider !== 'claude') return factory(options);
+    const instance = { options, sent: [], capabilities: { approvals: true }, async start() { return { sessionId: null, model: options.model }; },
+      async send({ text }) {
+        instance.sent.push(text); turns.push({ options, text });
+        const paths = steps(text);
+        if (!paths) return state.task ? state.task(text, options) : { status: 'completed', text: 'Added the line.', native: {} };
+        const sessionId = 'gate-session-' + turns.length, done = { sessionId, ...state.gate(text, paths, options) };
+        if (state.record !== null) {
+          const folder = path.join(options.env.CLAUDE_CONFIG_DIR, 'projects', 'gate');
+          fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, sessionId + '.jsonl'), JSON.stringify({ said: state.record }) + '\n');
+        }
+        return done;
+      },
+      async cancel() { return { requested: false }; }, async close() { instance.closed = true; } };
+    instances.push(instance);
+    return instance;
+  };
+  return { make, state, turns, steps, refusedAll };
+}
+export const signedIn = async () => ({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' });
+export const release = async command => ({ command: command || { file: 'claude', args: [] }, version: '2.1.319' });
+export const wordIn = file => fs.readFileSync(file, 'utf8').trim().split(' ')[1];
