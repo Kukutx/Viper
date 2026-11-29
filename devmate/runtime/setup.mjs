@@ -5,6 +5,7 @@ import readline from 'node:readline';
 import { execFile, spawn } from 'node:child_process';
 import { CONNECTION_CHOICES, connectionCommand, connectionQuestions, signInPossible, whereItGoes } from './connection-choices.mjs';
 import { keyless } from './public-address.mjs';
+import { newerVersion } from './version.mjs';
 import { findCloudflared, findOnPath, resolveTool, startable } from './platform/tools.mjs';
 import userPath from './platform/user-path.cjs';
 
@@ -171,7 +172,9 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
 
   // 2. The runtime.
   let current = await deps.status();
-  if (current.running && version && current.record?.version && current.record.version !== version && !current.health?.filesGone) note('runtime', 'skipped', 'The runtime runs already (DevMate ' + current.record.version + '); it is started again below with this DevMate ' + version + '.');
+  const olderThanThis = record => !!(version && record?.version && newerVersion(version, record.version));
+  if (current.running && olderThanThis(current.record)) note('runtime', 'skipped', 'The runtime runs already (DevMate ' + current.record.version + '); it is started again below with this DevMate ' + version + '.');
+  else if (current.running && version && current.record?.version && newerVersion(current.record.version, version)) note('runtime', 'skipped', 'The runtime runs already, DevMate ' + current.record.version + ', newer than this command line (' + version + '). Update this one: devmate update');
   else if (current.running) note('runtime', 'skipped', 'The runtime runs already (port ' + current.record?.port + ').');
   else { const started = await deps.start(); note('runtime', 'done', 'Started the runtime (port ' + started.record?.port + ').'); current = await deps.status(); }
 
@@ -229,8 +232,7 @@ export async function runSetup({ options = {}, ask, say, deps, version }) {
   if (connected) {
     current = await deps.status();
     const settings = await deps.call('settings.read', {});
-    const older = version && current.record?.version && current.record.version !== version;
-    if (settings.restartRequired || older || current.health?.filesGone) {
+    if (settings.restartRequired || olderThanThis(current.record) || current.health?.filesGone) {
       const restarted = await deps.restart();
       note('restart', 'done', 'Started the runtime again with what was set up' + (restarted?.note ? '. ' + restarted.note : '.'));
     }

@@ -6,7 +6,8 @@ import { DomainError } from '../store.mjs';
 import { INHERITED, PROVIDER_ENV } from '../agents/common.mjs';
 import { copyPermissions, ensureInstanceDirectory } from './instance-acl.mjs';
 import { credentialSecret, issueCredential, locked, revokeCredential } from './client-credentials.mjs';
-import { currentEntry, launcherScript, noteEntry } from './launch-list.mjs';
+import { currentEntry, noteEntry } from './launch-list.mjs';
+import { launcherScript } from './launch-script.mjs';
 import { VERSION } from '../version.mjs';
 
 // DevMate as an MCP server of the coding agents and chat apps on this computer, in one command each:

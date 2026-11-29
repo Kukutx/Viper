@@ -7,7 +7,8 @@ import { EXTENSION_ORIGIN, NATIVE_HOST } from '../chrome.mjs';
 import { DomainError } from '../store.mjs';
 import { VERSION } from '../version.mjs';
 import { ensureInstanceDirectory } from './instance-acl.mjs';
-import { currentEntry, launcherScript, noteEntry } from './launch-list.mjs';
+import { currentEntry, noteEntry } from './launch-list.mjs';
+import { launcherScript } from './launch-script.mjs';
 
 // Telling the browsers on this computer which program the DevMate extension may talk to. That is what a browser
 // calls a native messaging host: a small file that names the program and the one extension allowed to start it,
