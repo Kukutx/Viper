@@ -193,6 +193,9 @@ export class MeshBridge {
     // opens the bridge then).
     this.opened = false;
     this.closed = false;
+    // How many times a grant was refused, for a wait or for good (step): a check of the environment begun before one
+    // is not taken for a grant (checkEnvironment).
+    this.checks = 0;
     // What an agent of an attempt did is followed by its exact delivery, as it is written.
     this.onStoreEvent = event => {
       // (A project taken out of sharing or made read only ends what waits for it: looked at now.)
@@ -287,8 +290,8 @@ export class MeshBridge {
       // attempt that would be granted waits for the environment to be checked again.
       const delegation = this.service.delegation, refusal = this.hub.grantable(attempt.id, { delegation });
       // (A check made for a grant that is not given now is not taken for one given later, after a wait: the environment
-      // is looked at again then.)
-      if (refusal) { if (this.checkedEnvironment) this.checkedEnvironment.confirmed = false; return this.refused(attempt, refusal); }
+      // is looked at again then. One under way now is not either, when it ends: see checkEnvironment.)
+      if (refusal) { this.checks++; if (this.checkedEnvironment) this.checkedEnvironment.confirmed = false; return this.refused(attempt, refusal); }
       // Before a start grant the environment is checked again, as the gate checked it (environment()): for each grant the
       // Codex that would run is looked at (its command, its version, the settings of its sandbox), and where any of them
       // is another than the last check was made for, or that check is older than five minutes, it is made again (one at a
@@ -627,6 +630,9 @@ export class MeshBridge {
   // directory, a proxy) is looked at for every grant. confirmed: it may be taken for one grant.
   checkEnvironment() {
     if (this.checking || this.closed) return;
+    // (Which check this is: one a grant was refused meanwhile, and so waited, is kept as what was found, but is not
+    // taken for a grant.)
+    const which = this.checks;
     this.checking = this.tracked(async () => {
       const key = await this.environmentKey(), held = this.checkedEnvironment;
       if (!key.version) return { key, outcome: { enabled: false, reason: 'codex_unknown' } };
@@ -635,7 +641,10 @@ export class MeshBridge {
       if (held && sameKey(held.key, key) && this.clock() - held.at <= CHECK_MS) return { ...held, kept: true, now: held.outcome?.enabled ? await this.conditions() : null };
       return { key, outcome: await this.environment() };
     }).catch(error => ({ key: null, outcome: { enabled: false, reason: 'probe_failed', error: String(error.message).slice(0, 120) } }))
-      .then(found => { this.checkedEnvironment = found.kept ? { ...this.checkedEnvironment, confirmed: true, now: found.now } : { at: this.clock(), key: found.key, outcome: found.outcome, confirmed: true, now: null }; })
+      .then(found => {
+        const confirmed = which === this.checks;
+        this.checkedEnvironment = found.kept ? { ...this.checkedEnvironment, confirmed, now: confirmed ? found.now : null } : { at: this.clock(), key: found.key, outcome: found.outcome, confirmed, now: null };
+      })
       .finally(() => { this.checking = null; if (!this.closed) this.kick(); });
   }
   // Work that runs a probe or a session of the gate: stopped with the bridge (stopIntake), and waited for (drain).

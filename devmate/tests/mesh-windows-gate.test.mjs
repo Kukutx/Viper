@@ -272,6 +272,28 @@ test('a check of the environment made before a task had to wait (a pause, the bu
   assert.deepEqual([box.hub.task(second.id).reason, box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), runs.length],
     ['target_unavailable', ['system_proxy'], 1]);
 });
+test('a check of the environment under way while a task had to wait, which ends only once the wait is over, is not taken for its grant either', async t => {
+  // (The check reads what is so at once, then takes its time: what it ends with is what was so before the wait.)
+  const state = { proxy: null, held: null, asked: 0 };
+  const { box, runs, send, question, settled, state: phase } = await gateOf(t, {}, { proxyCheck: async () => { state.asked++; const found = state.proxy; if (state.held) await state.held.promise; return found; } });
+  const first = send(); await answer(box.service, (await question(first.id)).id, 'allow_once');
+  await settled(first.id, 'completed');
+  state.held = deferred();
+  const second = send(), before = state.asked;
+  await answer(box.service, (await question(second.id)).id, 'allow_once');
+  await until(() => state.asked > before, 'the check before the grant');
+  // The Mesh is paused, and a look at the task sees it wait, while the check is still under way.
+  await box.service.call('mesh.pause', {}, local);
+  box.mesh.bridge.tick();
+  // A proxy on this computer is switched on, and the Mesh goes on: only then does the check end.
+  state.proxy = { kind: 'wininet', detail: 'on this computer' };
+  await box.service.call('mesh.resume', {}, local);
+  assert.notEqual(box.mesh.bridge.checking, null, 'the check is still under way');
+  const held = state.held; state.held = null; held.resolve();
+  await settled(second.id, 'failed', 'completed');
+  assert.deepEqual([phase(second.id), box.hub.task(second.id).reason, box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), runs.length],
+    ['failed', 'target_unavailable', ['system_proxy'], 1]);
+});
 test('what the probe left is taken only from a folder that is the owner\'s alone, and only as the sandbox account\'s own files', async t => {
   // Files written by another account than the one the probe says it ran as (the owner's, a stranger's), or owners
   // that could not be read: nothing of them is taken.
