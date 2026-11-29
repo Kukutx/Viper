@@ -71,7 +71,8 @@ function writeWhole(file, text, mode = 0o600, expected = undefined) {
   const temporary = real + '.devmate-' + process.pid, there = fs.existsSync(real);
   try {
     fs.writeFileSync(temporary, text, { mode });
-    if (there && !copyPermissions(real, temporary)) throw fault('settings_permissions', real + ' has permissions of its own that DevMate could not give the file it writes in its place. It was left as it is: run the command again, or change devmate there by hand.');
+    const why = [];
+    if (there && !copyPermissions(real, temporary, why)) throw fault('settings_permissions', real + ' has permissions of its own that DevMate could not give the file it writes in its place (' + (why.join('; ') || 'not said why') + '). It was left as it is: run the command again, or change devmate there by hand.');
     if (expected !== undefined && readText(real) !== expected) { fs.rmSync(temporary, { force: true }); return false; }
     fs.renameSync(temporary, real);
     return true;

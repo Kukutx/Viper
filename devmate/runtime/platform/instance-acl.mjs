@@ -315,24 +315,28 @@ export function writableByOthers(folder, scratch = folder) {
  * Gives a file the permissions of the file it replaces (a client's settings, written anew beside it and renamed over
  * it): on Windows its DACL, where that one has one of its own (protected, or with entries of its own; one that only
  * inherits is what the new file inherits as well), set from its SDDL (.NET writes back only what it sees as changed);
- * elsewhere its mode. Whether that was done.
+ * elsewhere its mode. Whether that was done; where it was not, why is put into `why`, to be said to the owner.
  */
-export function copyPermissions(from, to) {
-  if (!WINDOWS) { try { fs.chmodSync(to, fs.statSync(from).mode & 0o7777); return true; } catch { return false; } }
+export function copyPermissions(from, to, why = []) {
+  if (!WINDOWS) { try { fs.chmodSync(to, fs.statSync(from).mode & 0o7777); return true; } catch (error) { why.push(error.message); return false; } }
   const read = saved(from, path.dirname(from)), dacl = read.ok ? read.found[0]?.dacl : null;
-  if (!dacl) return false;
+  if (!dacl) { why.push('icacls could not read its permissions' + (read.said.trim() ? ' (' + read.said.trim().split(/\r?\n/)[0].slice(0, 200) + ')' : '')); return false; }
   if (!dacl.protected && dacl.entries.every(entry => /ID/.test(entry.flags))) return true;
   const script = "$ErrorActionPreference='Stop'; $l = [Console]::In.ReadToEnd().Split([char]10) | ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_.Trim())) } | Where-Object { $_ }; " +
     "$s = New-Object Security.AccessControl.FileSecurity; $s.SetSecurityDescriptorSddlForm([IO.File]::GetAccessControl($l[0], 'Access').GetSecurityDescriptorSddlForm('Access'), 'Access'); " +
     "[IO.File]::SetAccessControl($l[1], $s); [Console]::Out.WriteLine('copied')";
   const result = acl.run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], [from, to].map(item => Buffer.from(item, 'utf8').toString('base64')).join('\n') + '\n');
-  if (!result.ok || !/copied/.test(result.said)) return false;
+  if (!result.ok || !/copied/.test(result.said)) { why.push('PowerShell did not set them: ' + (result.said.trim().replace(/\s+/g, ' ').slice(0, 300) || 'it said nothing')); return false; }
   // (Read back: what was said to be done is what is there. The same entries, in whatever order: .NET writes a DACL in
   // its own order, which need not be the one the source was written in, entries of the account's default permissions
   // among them.)
   const now = saved(to, path.dirname(to)), given = now.ok ? now.found[0]?.dacl : null;
   const entries = dacl => dacl.entries.map(entry => JSON.stringify(entry)).sort().join('\n');
-  return !!given && given.protected === dacl.protected && entries(given) === entries(dacl);
+  if (given && given.protected === dacl.protected && entries(given) === entries(dacl)) return true;
+  // (What each holds, as SIDs and rights: nothing secret, and what tells why they differ.)
+  const shown = dacl => (dacl.protected ? 'protected ' : '') + dacl.entries.map(entry => [entry.type, entry.flags, entry.rights, entry.sid].join(';')).join(' ');
+  why.push(given ? 'the file written in its place has other permissions: ' + shown(given) + ', where it has ' + shown(dacl) : 'icacls could not read the permissions of the file written in its place');
+  return false;
 }
 /**
  * The instance directory, made where it is not there yet, and made the owner's alone when it is made: every entry that

@@ -278,6 +278,11 @@ test('permissions of its own are given to the file written in its place, also wh
   assert.equal(copyPermissions(from, to), true);
   const copy = dacl(to), key = entries => entries.map(entry => JSON.stringify(entry)).sort();
   assert.deepEqual([copy.protected, key(copy.entries)], [own.protected, key(own.entries)]);
+  // Where they cannot be given, why is said: what PowerShell said, or what each file holds.
+  saying(t, (program, args) => program.endsWith('powershell.exe') && /SetAccessControl/.test(args.join(' ')) ? { ok: false, said: 'Exception calling "SetAccessControl": the process cannot access the file' } : null);
+  const why = [];
+  assert.equal(copyPermissions(from, to, why), false);
+  assert.match(why.join(' '), /^PowerShell did not set them: Exception calling "SetAccessControl"/);
 });
 
 test('a failure while the permissions are looked at, the removal of icacls\' own file among them, is said and never thrown', { skip: !WINDOWS }, t => {
