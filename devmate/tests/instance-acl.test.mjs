@@ -278,6 +278,22 @@ test('permissions of its own are given to the file written in its place, also wh
   assert.equal(copyPermissions(from, to), true);
   const copy = dacl(to), key = entries => entries.map(entry => JSON.stringify(entry)).sort();
   assert.deepEqual([copy.protected, key(copy.entries)], [own.protected, key(own.entries)]);
+  // The same entries as inherited ones, where its folder hands them down (as on GitHub's runner, which then drops the
+  // copies of its own): the same access, given. One more account than it had is not.
+  let readBack = null;
+  saying(t, (program, args, input, real) => {
+    if (program !== 'icacls.exe' || !args.includes('/save') || args[0] !== to || !readBack) return null;
+    const result = real(), saved = args[args.indexOf('/save') + 1], lines = fs.readFileSync(saved).toString('utf16le').split(/\r?\n/);
+    lines[1] = readBack(lines[1]); fs.writeFileSync(saved, Buffer.from(lines.join('\r\n'), 'utf16le'));
+    return result;
+  });
+  readBack = sddl => sddl.replace(/\(A;;/g, '(A;ID;');
+  assert.equal(copyPermissions(from, to), true);
+  readBack = sddl => sddl.replace(/\(A;;/g, '(A;ID;') + '(A;ID;FR;;;S-1-5-32-545)';
+  const more = [];
+  assert.equal(copyPermissions(from, to, more), false);
+  assert.match(more.join(' '), /the file written in its place has other permissions: .*S-1-5-32-545/);
+  readBack = null;
   // Where they cannot be given, why is said: what PowerShell said, or what each file holds.
   saying(t, (program, args) => program.endsWith('powershell.exe') && /SetAccessControl/.test(args.join(' ')) ? { ok: false, said: 'Exception calling "SetAccessControl": the process cannot access the file' } : null);
   const why = [];

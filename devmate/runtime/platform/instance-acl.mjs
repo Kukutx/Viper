@@ -329,9 +329,11 @@ export function copyPermissions(from, to, why = []) {
   if (!result.ok || !/copied/.test(result.said)) { why.push('PowerShell did not set them: ' + (result.said.trim().replace(/\s+/g, ' ').slice(0, 300) || 'it said nothing')); return false; }
   // (Read back: what was said to be done is what is there. The same entries, in whatever order: .NET writes a DACL in
   // its own order, which need not be the one the source was written in, entries of the account's default permissions
-  // among them.)
+  // among them. And whether an entry is the file's own or inherited from its folder is not what it grants: where the
+  // folder hands down the very entries the file had of its own, the file written in its place has them inherited, and
+  // Windows does not keep copies of its own beside them, as on GitHub's Windows runner.)
   const now = saved(to, path.dirname(to)), given = now.ok ? now.found[0]?.dacl : null;
-  const entries = dacl => dacl.entries.map(entry => JSON.stringify(entry)).sort().join('\n');
+  const entries = dacl => dacl.entries.map(entry => JSON.stringify({ ...entry, flags: entry.flags.replace(/ID/g, '') })).sort().join('\n');
   if (given && given.protected === dacl.protected && entries(given) === entries(dacl)) return true;
   // (What each holds, as SIDs and rights: nothing secret, and what tells why they differ.)
   const shown = dacl => (dacl.protected ? 'protected ' : '') + dacl.entries.map(entry => [entry.type, entry.flags, entry.rights, entry.sid].join(';')).join(' ');
