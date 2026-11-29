@@ -39,17 +39,26 @@ export function relaySettings({ target, domain, key = randomBytes(24).toString('
 // The server's own firewall, where setup let 80 and 443 through it (its rules carry the mark devmate-relay): saved so that
 // a restart keeps them, by netfilter-persistent where the server has it. Where it has not, they are written into
 // /etc/iptables/rules.v4 all the same (where netfilter-persistent, once installed, takes them from), but nothing loads
-// that file when the server starts: that is said, with what keeps them. Under DEVMATE_RELAY_ROOT it is looked at only
-// where DEVMATE_RELAY_FIREWALL says so, so that trying the script out never touches the firewall of the machine it is
-// tried on.
+// that file when the server starts: that is said, with what keeps them. That file is replaced whole, by rules that were
+// read whole: where iptables-save fails, or the file cannot be written, the one there before stays as it was, that is
+// said, and the setup goes on. Under DEVMATE_RELAY_ROOT it is looked at only where DEVMATE_RELAY_FIREWALL says so, so
+// that trying the script out never touches the firewall of the machine it is tried on.
 const FIREWALL = String.raw`firewall() { [ -z "$ROOT" ] || [ -n "${'$'}{DEVMATE_RELAY_FIREWALL:-}" ]; }
 save_firewall() {
   if command -v netfilter-persistent >/dev/null 2>&1; then
     $AS_ROOT netfilter-persistent save >/dev/null 2>&1 || say 'warning: the firewall rules could not be saved: a restart of the server may take 80 and 443 away again'
-  elif { $AS_ROOT mkdir -p "$ROOT/etc/iptables" && $AS_ROOT iptables-save | $AS_ROOT tee "$ROOT/etc/iptables/rules.v4" >/dev/null; } 2>/dev/null; then
-    say 'warning: this server has no netfilter-persistent, which loads /etc/iptables/rules.v4 when it starts: what was changed in its firewall holds until it restarts (it is written in that file). To keep it, install netfilter-persistent (Debian, Ubuntu: apt install iptables-persistent), then run this again.'
+    return 0
+  fi
+  KEEP='To keep it, install netfilter-persistent (Debian, Ubuntu: apt install iptables-persistent), then run this again.'
+  NEW="$ROOT/etc/iptables/rules.v4.devmate-new"
+  if ! SAVED="$($AS_ROOT iptables-save 2>/dev/null)" || [ -z "$SAVED" ]; then
+    say "warning: this server has no netfilter-persistent, and its firewall rules could not be read (iptables-save failed): /etc/iptables/rules.v4 is left as it was, and what was changed in its firewall holds until it restarts. $KEEP"
+  # (mv would put the new file into a folder of that name: such a one is not written.)
+  elif { [ ! -d "$ROOT/etc/iptables/rules.v4" ] && $AS_ROOT mkdir -p "$ROOT/etc/iptables" && printf '%s\n' "$SAVED" | $AS_ROOT tee "$NEW" >/dev/null && $AS_ROOT mv -f "$NEW" "$ROOT/etc/iptables/rules.v4"; } 2>/dev/null; then
+    say "warning: this server has no netfilter-persistent, which loads /etc/iptables/rules.v4 when it starts: what was changed in its firewall holds until it restarts (it is written in that file). $KEEP"
   else
-    say 'warning: this server has no netfilter-persistent, and its firewall rules could not be written into /etc/iptables/rules.v4 either: what was changed in its firewall holds until it restarts. To keep it, install netfilter-persistent (Debian, Ubuntu: apt install iptables-persistent), then run this again.'
+    $AS_ROOT rm -f "$NEW" 2>/dev/null
+    say "warning: this server has no netfilter-persistent, and its firewall rules could not be written into /etc/iptables/rules.v4 either (the file there before is left as it was): what was changed in its firewall holds until it restarts. $KEEP"
   fi
 }`;
 

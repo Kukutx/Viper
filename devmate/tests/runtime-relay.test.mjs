@@ -109,7 +109,8 @@ test('the server script really runs: it writes the site, keeps a good list, is t
 const ORACLE = ['-P INPUT ACCEPT', '-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT', '-A INPUT -p icmp -j ACCEPT', '-A INPUT -i lo -j ACCEPT',
   '-A INPUT -p udp -m udp --sport 123 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT', '-A INPUT -j REJECT --reject-with icmp-host-prohibited'];
 // A server for the relay script, as stand-ins: Caddy 2.10, iptables with its INPUT chain in a file, netfilter-persistent.
-function standInServer(work, rules, { persistent = true } = {}) {
+// saveFails: its iptables-save ends with an error, after it began to print the rules.
+function standInServer(work, rules, { persistent = true, saveFails = false } = {}) {
   const root = path.join(work, 'root'), bin = path.join(work, 'bin'), calls = path.join(work, 'calls.log'), file = path.join(work, 'rules');
   fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(calls, '');
   fs.writeFileSync(file, rules.join('\n') + '\n');
@@ -123,7 +124,7 @@ case "$1" in
   -D) shift 2; R="-A INPUT $*"; grep -vxF -- "$R" "$F" > "$F.next" || true; mv "$F.next" "$F";;
   *) exit 2;;
 esac`);
-  stand('iptables-save', 'cat "' + file + '"');
+  stand('iptables-save', saveFails ? 'echo "*filter"; exit 1' : 'cat "' + file + '"');
   if (persistent) stand('netfilter-persistent', '');
   const attempt = (script, env = {}) => {
     const at = path.join(work, 'script.sh'); fs.writeFileSync(at, script);
@@ -215,6 +216,22 @@ test('a rule before the one that turns them away lets a port through only by the
     const owners = standInServer(path.join(work, 'named'), named);
     assert.doesNotMatch(owners.run(script), /opened TCP/);
     assert.deepEqual(owners.rules(), named);
+  });
+test('without netfilter-persistent, where the rules cannot be read (iptables-save fails), /etc/iptables/rules.v4 stays as it was, that is said, and the setup goes on',
+  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-save-'));
+    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+    const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
+    const server = standInServer(path.join(work, 'server'), ORACLE, { persistent: false, saveFails: true }), saved = path.join(server.root, 'etc', 'iptables', 'rules.v4');
+    fs.mkdirSync(path.dirname(saved), { recursive: true }); fs.writeFileSync(saved, '# the owner\'s rules\n*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n');
+    const said = server.run(script);
+    assert.equal(fs.readFileSync(saved, 'utf8'), '# the owner\'s rules\n*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n');
+    assert.deepEqual(fs.readdirSync(path.dirname(saved)), ['rules.v4'], 'nothing else is left there');
+    assert.match(said, /devmate-relay: warning: this server has no netfilter-persistent, and its firewall rules could not be read \(iptables-save failed\): \/etc\/iptables\/rules\.v4 is left as it was/);
+    assert.doesNotMatch(said, /it is written in that file/);
+    // It went on: 80 and 443 are let through, and the site is written.
+    assert.match(said, /opened TCP 80 443 in/);
+    assert.match(fs.readFileSync(path.join(server.root, 'etc', 'caddy', 'devmate', 'site.caddy'), 'utf8'), /^# Written by "devmate relay setup"/);
   });
 // Ubuntu's own Caddyfile, as its package ships it: no global options.
 const UBUNTU = '# The Caddyfile is an easy way to configure your Caddy web server.\n#\n# Unless the file starts with a global options block, the first\n# uncommented line is always the address of your site.\n:80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n';
