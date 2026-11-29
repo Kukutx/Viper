@@ -871,7 +871,18 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       return { enabled: !!hub, url: 'http://' + host + ':' + (where.port ?? port) + MESH_PATH, ...publicInfo(), listening: where.listening, ...(where.fault ? { fault: where.fault } : {}), ...(hub ? hub.status() : {}) };
     },
     addConnector: async input => (await opened()).addConnector(input),
-    revokeConnector: async id => (await existing()).revokeConnector(id),
+    revokeConnector: async id => { const done = (await existing()).revokeConnector(id); bridge.kick(); return done; },
+    allowConnector: async (id, targets) => (await existing()).allowConnector(id, targets),
+    // A message from this computer leaves it: checked as every result is, and not sent where the check finds something
+    // (nothing is cut out of it and sent all the same).
+    sendMessage: async (connectorId, input) => {
+      await existing();
+      if (bridge.sensitiveText(input.subject + '\n' + input.body)) throw new DomainError('message_withheld',
+        'This message was not sent: it holds what looks like a credential or a key, a path of this computer, or its host or account name, which do not leave this computer. Write it without them.');
+      return hub.messageToConnector(connectorId, input);
+    },
+    inbox: async input => { await again(); return hub ? hub.pcInbox(input) : { items: [] }; },
+    ack: async upTo => (await existing()).pcAck(upTo),
     addTarget: async ({ projectId, model, description }) => {
       // (What can be checked before the Mesh is opened is: a project that cannot be shared, or a model name Codex would
       // refuse, makes no Mesh.)

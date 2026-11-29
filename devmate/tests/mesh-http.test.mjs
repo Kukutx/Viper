@@ -119,14 +119,14 @@ test('the Mesh port answers only a live connector credential, and every way to D
   await assert.rejects(tool('mesh_targets'));
 });
 
-test('a connector works through the seven tools and reaches only its own tasks, notifications and targets', async t => {
+test('a connector works through the eight tools and reaches only its own tasks, notifications and targets', async t => {
   const { root, call, connect, instances } = await fixture(t);
   const project = await call('project.create', { root, name: 'mesh-sandbox' });
   await call('mesh.target.add', { projectId: project.id, model: 'gpt-test' });
   const [muse, other, narrow] = [await call('mesh.connector.add', { name: 'Muse' }), await call('mesh.connector.add', { name: 'Other' }), await call('mesh.connector.add', { name: 'Narrow', targets: ['claude@pc'] })];
   const a = await connect(muse.token), b = await connect(other.token), c = await connect(narrow.token);
   const tools = (await a.client.listTools({}, { timeout: 20000 })).tools;
-  assert.deepEqual(tools.map(item => item.name).sort(), ['mesh_ack', 'mesh_inbox', 'mesh_targets', 'mesh_task_cancel', 'mesh_task_create', 'mesh_task_get', 'mesh_tasks']);
+  assert.deepEqual(tools.map(item => item.name).sort(), ['mesh_ack', 'mesh_inbox', 'mesh_message_send', 'mesh_targets', 'mesh_task_cancel', 'mesh_task_create', 'mesh_task_get', 'mesh_tasks']);
   assert.ok(tools.every(item => item.description.includes('only after the owner approves it there')), 'every tool says that the owner approves each task');
   const input = { target: 'codex@pc', title: 'Add a line', instruction: 'Add the line "hello" to README.md.', idempotencyKey: 'first' };
   const created = await a.tool('mesh_task_create', input);

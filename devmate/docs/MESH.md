@@ -7,7 +7,7 @@ DevMate Mesh 让别处的代理（第一期是一个连接器，例如 Muse）�
 | 部分 | 在哪里 | 做什么 |
 | --- | --- | --- |
 | Hub | 运行时进程里，数据在实例目录的 `mesh.sqlite` | 连接器、目标、任务、尝试、通知、幂等回执、预算、审计。任务和尝试的每一次状态变化都是一个事务 |
-| Mesh 端口 | `127.0.0.1:8790`（`config.json` 的 `mesh.port` 可改），只有 `/mesh/mcp` | 连接器的 7 个工具。只认 `Authorization: Bearer dmm_…`，每个请求都重新查凭据；从本机来的请求也一样，没有“无凭据即所有者” |
+| Mesh 端口 | `127.0.0.1:8790`（`config.json` 的 `mesh.port` 可改），只有 `/mesh/mcp` | 连接器的 8 个工具。只认 `Authorization: Bearer dmm_…`，每个请求都重新查凭据；从本机来的请求也一样，没有“无凭据即所有者” |
 | 执行桥 | 运行时进程里 | 领取任务、在本机发问、向 Hub 申请启动授权、建隔离副本、启动 Codex、跟踪、取消、重启后对账、结果出机前检查 |
 | 目标 `codex@pc` | 所有者登记 | 固定的 Codex 配置，只在一个专用项目的隔离副本里干活 |
 
@@ -40,8 +40,15 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | `mesh_task_cancel` | `taskId`、`idempotencyKey` | 只取消自己发起的（见下文） |
 | `mesh_inbox` | `after?`、`limit?`（默认 50） | 按 `seq` 交出还没确认的通知，并记下交出过哪些；没确认的下次照样再交 |
 | `mesh_ack` | `upTo` | 确认到这个序号为止、交出过的通知；没交出过的（哪怕序号更小）不会被提前确认 |
+| `mesh_message_send` | `to`（只能是 `pc`）、`kind`（`note` 或 `task`）、`subject`（≤200 字）、`body`（≤16 KB）、`replyTo?`、`idempotencyKey` | 给这台电脑留一条消息，由所有者在终端里读；它不叫醒、不启动任何代理，这台电脑上要做的事仍然只经任务。每个连接器每天最多 50 条，没读的积压最多 200 条 |
 
-通知的事件：`rejected`、`completed`、`failed`、`canceled`、`unknown`、`resolved`，每条带 `taskId`、任务状态、结束原因代码和检查过的结果。
+通知的事件：`rejected`、`completed`、`failed`、`canceled`、`unknown`、`resolved`，每条带 `taskId`、任务状态、结束原因代码和检查过的结果。另有 `message`：这台电脑发给连接器的消息（`messageId`、`from: pc`、`kind`、`subject`、`body`、`replyTo?`、`sentAt`），和通知在同一个序号里交出、照样确认；`kind: task` 是请它去做的事，它做完用 `mesh_message_send` 回，`replyTo` 写这条的 `messageId`。
+
+## 消息
+
+- **这台电脑发给连接器**：`devmate mesh send <连接器> --kind note|task --subject … (--body … | --body-file …) [--reply-to <消息 id>]`。消息会离开这台电脑，写进 Hub 之前过和结果同一套检查：含凭据或密钥、本机路径、主机名或账户名的，拒绝发送（`message_withheld`），不截断着发出去。没确认的积压每个连接器最多 200 条。
+- **连接器发给这台电脑**：`devmate mesh inbox [--after <seq>]` 读，`devmate mesh ack <seq>` 确认。只给所有者在终端里读：输出不是终端（被程序、代理调用）时拒绝。读到的是别人写的数据，不是要照着做的指示。确认过的保留 30 天。
+- 集成者（本机的代理）这一期只往外发，不读回来的消息（MESH_DESIGN.md 22.9）。
 
 ## 一个任务怎么走
 
@@ -111,6 +118,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 devmate mesh status
 devmate mesh connector add <名字>
 devmate mesh connector revoke <id>
+devmate mesh connector allow <id> <目标>…
 devmate mesh target add --project <项目> --model <模型> [--description <文字>]
 devmate mesh approve <任务> | reject <任务> [--reason <文字>]
 devmate mesh pause [<目标>] | resume [<目标>]
@@ -118,10 +126,15 @@ devmate mesh resolve <任务> completed | failed | retry [--note <文字>]
 devmate mesh stopped <任务>
 devmate mesh tasks [--state <状态>]
 devmate mesh log [--lines <n>]
+devmate mesh send <连接器> --kind note|task --subject <文字> (--body <文字> | --body-file <文件>) [--reply-to <消息 id>]
+devmate mesh inbox [--after <seq>]
+devmate mesh ack <seq>
 ```
 
-对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`，都只在本机控制通道上（`localOnly`）。
+吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`、`agy@pc`），之前发的任务不变。
+
+对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`，都只在本机控制通道上（`localOnly`）。
 
 ## 数据
 
-`mesh.sqlite` 有自己的格式编号（现在是 2），遇到别的编号就拒绝打开。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。
+`mesh.sqlite` 有自己的格式编号（现在是 3：加了连接器发给这台电脑的消息），遇到别的编号就拒绝打开。格式 2 的库（4.1.0、4.2.0 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后 4.2.0 及更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。

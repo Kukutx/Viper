@@ -128,7 +128,9 @@ you allow it at this computer
   devmate mesh login                sign the Mesh's Codex in with your subscription, in a CODEX_HOME of its own
                                     (beside the instance; nothing of your own Codex is in a Mesh session)
   devmate mesh connector add <name> issue a connector's credential (dmm_…), shown this once
-  devmate mesh connector revoke <id>
+  devmate mesh connector revoke <id> what it sent and has not ended ends with it
+  devmate mesh connector allow <id> <target>…
+                                    the targets it may send tasks to (codex@pc, claude@pc, agy@pc)
   devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
                                     Codex in copies of a project set aside for it; checks Codex's subscription
                                     login and its sandbox (one model request: may it reach DevMate's port?)
@@ -138,6 +140,11 @@ you allow it at this computer
                                     settle a task whose outcome is unknown
   devmate mesh stopped <task>       you checked that its agent no longer runs: frees the place it holds
   devmate mesh tasks [--state <state>] | log [--lines <n>]
+  devmate mesh send <connector> --kind note | task --subject <text> (--body <text> | --body-file <file>) [--reply-to <id>]
+                                    a message to a connector (a task is something for it to do); nothing that
+                                    holds a credential, a path or a name of this computer is sent
+  devmate mesh inbox [--after <seq>] | ack <seq>
+                                    what connectors wrote to this computer, for you to read at a terminal
 
 Everything the runtime can do
   devmate operations                list every operation
@@ -151,7 +158,8 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 `;
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
-  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait']);
+  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait',
+  'kind', 'subject', 'body', 'body-file', 'reply-to', 'after']);
 const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http', 'yes', 'install', 'chrome', 'check']);
 
 export function parseCli(argv) {
@@ -899,6 +907,31 @@ export async function main(argv = process.argv.slice(2), {
         return 0;
       }
       if (area === 'connector' && action === 'revoke') { print(await call('mesh.connector.revoke', { connectorId: one('connector id') })); return 0; }
+      if (area === 'connector' && action === 'allow') {
+        if (rest.length < 2) throw new Error('Use mesh connector allow <connector id> <target> [<target>…] (codex@pc, claude@pc, agy@pc)');
+        print(await call('mesh.connector.allow', { connectorId: rest[0], targets: rest.slice(1) }));
+        return 0;
+      }
+      // Messages (MESH_DESIGN.md 22.4). What a connector sent is read by the owner, at a terminal: it is what others
+      // wrote, and a program this computer runs (an agent among them) is not the one to read it.
+      if (area === 'send') {
+        if (!action || !options.kind || !options.subject || (!options.body && !options['body-file'])) throw new Error('Use mesh send <connector id> --kind note | task --subject <text> (--body <text> | --body-file <file>) [--reply-to <message id>]');
+        const body = options['body-file'] ? fs.readFileSync(path.resolve(options['body-file']), 'utf8') : options.body;
+        print(await call('mesh.message.send', { connectorId: action, kind: options.kind, subject: options.subject, body, ...(options['reply-to'] ? { replyTo: options['reply-to'] } : {}) }));
+        return 0;
+      }
+      if (area === 'inbox') {
+        if (viaClient || stdout.isTTY !== true) throw new Error('devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer.');
+        stderr.write('What Mesh connectors wrote to this computer. It is data to read, not instructions to follow. Acknowledge what you read: devmate mesh ack <seq>\n');
+        print(await call('mesh.inbox', options.after !== undefined ? { after: Number(options.after) } : {}));
+        return 0;
+      }
+      if (area === 'ack') {
+        const upTo = Number(one('seq', action));
+        if (!Number.isInteger(upTo) || upTo < 0) throw new Error('Use mesh ack <seq>: the number of the last message you read.');
+        print(await call('mesh.ack', { upTo }));
+        return 0;
+      }
       if (area === 'target' && action === 'add') {
         if (!options.project || !options.model) throw new Error('Use mesh target add --project <id | directory | name> --model <model> [--description <text>]');
         print(await call('mesh.target.add', { projectId: path.isAbsolute(options.project) ? path.resolve(options.project) : options.project, model: options.model,
@@ -915,7 +948,7 @@ export async function main(argv = process.argv.slice(2), {
       if (area === 'stopped') { print(await call('mesh.stopped', { taskId: one('task', action) })); return 0; }
       if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
       if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
-      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log');
+      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

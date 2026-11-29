@@ -19,8 +19,17 @@ export const LIMITS = Object.freeze({
   defaultDeadlineMs: 24 * 3600000, maxDeadlineMs: 7 * 24 * 3600000,
   // How long a turn that was told to stop has to confirm that it did, before its outcome is called unknown.
   cancelConfirmMs: 10 * 60000,
-  receiptMs: 7 * 24 * 3600000, acknowledgedMs: 30 * 24 * 3600000
+  receiptMs: 7 * 24 * 3600000, acknowledgedMs: 30 * 24 * 3600000,
+  // Messages, both ways (MESH_DESIGN.md 22.4): what one may hold, how many a connector sends this computer a day, and
+  // how many may wait unacknowledged on either side.
+  subjectChars: 200, messageBytes: 16384, messagesPerDay: 50, unreadMessages: 200
 });
+// note: something to know; task: something to do, answered by a message that names it as replyTo.
+export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
+// Where a message from a connector goes, and what sends one to a connector: the owner's side of this computer.
+export const PC = 'pc';
+// The targets a connector may be allowed, by provider: what this computer can register (devmate mesh target add).
+export const TARGET_ID = /^(codex|claude|agy)@pc$/;
 export const DEFAULT_BUDGET = Object.freeze({ concurrency: 1, dailyStarts: 10, backlog: 5 });
 // What every tool says, in one sentence: nothing runs without the owner, at their computer.
 export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only after the owner approves it there, task by task.';
@@ -68,6 +77,12 @@ export function checkTask({ title, instruction }) {
   if (typeof title !== 'string' || !title.trim() || title.length > LIMITS.titleChars) throw fault('invalid_input', 'title is required, at most ' + LIMITS.titleChars + ' characters.');
   if (typeof instruction !== 'string' || !instruction.trim()) throw fault('invalid_input', 'instruction is required.');
   if (Buffer.byteLength(instruction, 'utf8') > LIMITS.instructionBytes) throw fault('instruction_too_long', 'instruction may be at most ' + LIMITS.instructionBytes + ' bytes (UTF-8), so that the owner is shown all of it.');
+}
+export function checkMessage({ kind, subject, body }) {
+  if (!MESSAGE_KINDS.includes(kind)) throw fault('invalid_input', 'kind is note or task.');
+  if (typeof subject !== 'string' || !subject.trim() || subject.length > LIMITS.subjectChars) throw fault('invalid_input', 'subject is required, at most ' + LIMITS.subjectChars + ' characters.');
+  if (typeof body !== 'string' || !body.trim()) throw fault('invalid_input', 'body is required.');
+  if (Buffer.byteLength(body, 'utf8') > LIMITS.messageBytes) throw fault('message_too_long', 'body may be at most ' + LIMITS.messageBytes + ' bytes (UTF-8).');
 }
 // A code that goes out with a result: DevMate's own words for why something ended, and nothing else.
 export const reasonCode = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : value ? 'agent_error' : null;
@@ -395,14 +410,78 @@ export class MeshHub {
     // The credential is said this once, and only its hash is kept.
     return { id: connector.id, name: connector.name, allowedTargets: connector.allowedTargets, token };
   }
+  // A credential is revoked mostly because it got out: what it sent and has not ended ends with it, in the same commit
+  // (what waits ends at once, what runs is stopped as any canceled task is, connector_revoked).
   revokeConnector(id) {
     return this.change('owner', 'connector_revoke', id, at => {
       const connector = this.store.connector(id);
       if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
       if (!connector.revokedAt) this.store.updateConnector(id, { revokedAt: at });
-      return { id, revokedAt: iso(this.store.connector(id).revokedAt) };
+      const open = this.store.tasks({ requester: id, states: ['submitted', 'awaiting-approval', 'working'], limit: 10000 });
+      for (const task of open) this.requestCancel(task.id, 'connector_revoked', at);
+      return { id, revokedAt: iso(this.store.connector(id).revokedAt), tasksCanceled: open.filter(task => !task.cancelAt).length };
     });
   }
+  // The targets a connector may send tasks to, said anew by the owner (what it sent before stays as it was).
+  allowConnector(id, allowedTargets) {
+    return this.change('owner', 'connector_allow', id, () => {
+      const connector = this.store.connector(id);
+      if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
+      if (connector.revokedAt) throw fault('connector_revoked', 'This connector\'s credential was revoked: issue a new one (devmate mesh connector add).');
+      const wrong = allowedTargets.find(target => !TARGET_ID.test(target));
+      if (wrong) throw fault('invalid_input', String(wrong).slice(0, 100) + ' is not a target this computer can register (codex@pc, claude@pc, agy@pc).');
+      this.store.updateConnector(id, { allowedTargets: [...new Set(allowedTargets)] });
+      const now = this.store.connector(id);
+      return { id: now.id, name: now.name, allowedTargets: now.allowedTargets };
+    });
+  }
+
+  // ----- messages (MESH_DESIGN.md 22.4) -----
+
+  // From this computer to a connector: a notification of its inbox (event message), which it acknowledges as any.
+  // What it says was checked before (what leaves this computer); nothing on this computer acts on it.
+  messageToConnector(connectorId, { kind, subject, body, replyTo }) {
+    return this.change('owner', 'message_send', connectorId, at => {
+      const connector = this.live(connectorId);
+      checkMessage({ kind, subject, body });
+      if (replyTo && this.store.message(replyTo)?.from !== connector.id) throw fault('not_found', 'replyTo names no message of this connector (devmate mesh inbox).');
+      const pending = this.store.pendingMessagesTo(connector.id);
+      if (pending >= LIMITS.unreadMessages) throw fault('messages_waiting', pending + ' messages to this connector wait to be acknowledged (at most ' + LIMITS.unreadMessages + ').');
+      const id = newId('mmsg');
+      const message = { messageId: id, from: PC, kind, subject, body, ...(replyTo ? { replyTo } : {}), sentAt: iso(at) };
+      const seq = this.store.nextSeq(connector.id);
+      this.store.insertNotification({ recipient: connector.id, seq, taskId: id, event: 'message', body: message, createdAt: at });
+      return { messageId: id, to: connector.id, seq };
+    });
+  }
+  // From a connector to this computer (mesh_message_send): kept for the owner to read at its terminal (devmate mesh
+  // inbox). It wakes nothing and starts nothing; what this computer's agents do comes through tasks alone.
+  messageFromConnector(connectorId, { to, kind, subject, body, replyTo, idempotencyKey }) {
+    const args = { to, kind, subject, body, replyTo: replyTo ?? null };
+    return this.change('connector:' + connectorId, 'mesh_message_send', value => value?.messageId || null, at => {
+      const connector = this.live(connectorId);
+      const again = this.repeated(connectorId, 'mesh_message_send', idempotencyKey, args, at);
+      if (again) return again;
+      if (to !== PC) throw fault('invalid_input', 'to is pc: messages go to the owner\'s computer.');
+      checkMessage({ kind, subject, body });
+      if (replyTo && !this.store.sentMessage(connector.id, replyTo)) throw fault('not_found', 'replyTo names no message sent to this connector.');
+      const day = localDay(at), today = this.store.messagesFrom(connector.id, day);
+      if (today >= LIMITS.messagesPerDay) throw fault('messages_daily', 'This connector sent ' + today + ' messages today (at most ' + LIMITS.messagesPerDay + ').');
+      const unread = this.store.unreadFrom(connector.id);
+      if (unread >= LIMITS.unreadMessages) throw fault('messages_waiting', unread + ' messages of this connector wait to be read (at most ' + LIMITS.unreadMessages + ').');
+      const id = newId('mmsg');
+      this.store.insertMessage({ id, sender: connector.id, kind, subject, body, replyTo, createdAt: at, day });
+      const view = { messageId: id, to: PC, sentAt: iso(at) };
+      this.store.saveReceipt(connectorId, 'mesh_message_send', idempotencyKey, fingerprint(args), view, at);
+      return view;
+    });
+  }
+  // What connectors sent this computer and the owner has not acknowledged, by number.
+  pcInbox({ after = 0, limit = 50 } = {}) {
+    const items = this.store.unreadMessages(after, limit + 1).map(item => ({ ...item, fromName: this.store.connector(item.from)?.name || null }));
+    return { items: items.slice(0, limit), ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
+  }
+  pcAck(upTo) { return this.change('owner', 'message_ack', null, at => ({ acknowledged: this.store.acknowledgeMessages(upTo, at), upTo })); }
   setTarget({ projectId, model, description, gate }) {
     return this.change('owner', 'target_add', FIXED_TARGET, at => {
       const before = this.store.target(FIXED_TARGET);

@@ -7,7 +7,10 @@ import { DomainError } from '../store.mjs';
 // that holds the instance lock opens it. Every write is synchronous and every change of state is one transaction.
 // 2: targets carry versions, attempts the version they were asked about, tasks a withheld note, notifications whether
 // they were handed out. A database of 1 (the first build of the Mesh, before any release) is not taken over: it is refused.
-export const MESH_FORMAT = 2;
+// 3: messages that connectors send to this computer (what this computer sends a connector is a notification of its
+// inbox). A database of 2 is taken over as it is: the table is added to it, in one transaction with the new number.
+export const MESH_FORMAT = 3;
+const UPGRADABLE = new Set([2]);
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS connectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, allowed_targets TEXT NOT NULL CHECK(json_valid(allowed_targets)),',
@@ -31,7 +34,12 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS receipts (connector TEXT NOT NULL, operation TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL CHECK(json_valid(result)),',
   '  created_at INTEGER NOT NULL, PRIMARY KEY (connector, operation, key));',
   'CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, operation TEXT NOT NULL, object TEXT, ok INTEGER NOT NULL, code TEXT);',
-  'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value)));'
+  'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value)));',
+  // What a connector sends this computer (mesh_message_send), for the owner to read at its terminal. day: the local date
+  // it came on, for the daily limit of its sender.
+  'CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, sender TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL,',
+  '  body TEXT NOT NULL, reply_to TEXT, created_at INTEGER NOT NULL, day TEXT NOT NULL, acked_at INTEGER);',
+  'CREATE INDEX IF NOT EXISTS messages_by_sender ON messages(sender, day);'
 ].join('\n');
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
@@ -54,6 +62,10 @@ function shaped(columns, row) {
     value[name] = raw === null || raw === undefined ? null : JSON_COLUMNS.has(column) ? JSON.parse(raw) : FLAGS.has(column) ? raw === 1 : raw;
   }
   return value;
+}
+function messageRow(row) {
+  return row ? { seq: row.seq, id: row.id, from: row.sender, kind: row.kind, subject: row.subject, body: row.body, ...(row.reply_to ? { replyTo: row.reply_to } : {}),
+    createdAt: new Date(row.created_at).toISOString(), acknowledged: row.acked_at !== null } : null;
 }
 function assignments(columns, patch) {
   const sets = [], values = [];
@@ -83,10 +95,13 @@ export class MeshStore {
   open() {
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
-    if (version !== 0 && version !== MESH_FORMAT) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). ' +
+    if (version !== 0 && version !== MESH_FORMAT && !UPGRADABLE.has(version)) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). ' +
       (version < MESH_FORMAT ? 'It was written by a build of the Mesh before any release, and is not carried over: stop DevMate, delete ' + this.file + ' (the Mesh of this instance starts anew, without connectors, targets or tasks), and start DevMate again.'
         : 'Update DevMate, or move the file away.'));
-    this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';');
+    // (A new database, or one of 2: what it lacks and the new number, in one transaction.)
+    this.db.exec('BEGIN IMMEDIATE');
+    try { this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';'); this.db.exec('COMMIT'); }
+    catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
 
   transaction(fn) {
@@ -184,10 +199,25 @@ export class MeshStore {
   insertNotification({ recipient, seq, taskId, event, body, createdAt }) {
     this.db.prepare('INSERT INTO notifications(recipient,seq,task_id,event,body,created_at) VALUES(?,?,?,?,?,?)').run(recipient, seq, taskId, event, JSON.stringify(body), createdAt);
   }
+  // (A message from this computer is a notification too: its task_id is the message's id, and it says so as messageId.)
   unacknowledged(recipient, after, limit) {
     return this.db.prepare('SELECT seq, task_id, event, body FROM notifications WHERE recipient=? AND acked_at IS NULL AND seq>? ORDER BY seq LIMIT ?').all(recipient, after, limit)
-      .map(row => ({ seq: row.seq, taskId: row.task_id, event: row.event, ...JSON.parse(row.body) }));
+      .map(row => row.event === 'message' ? { seq: row.seq, event: row.event, ...JSON.parse(row.body) } : { seq: row.seq, taskId: row.task_id, event: row.event, ...JSON.parse(row.body) });
   }
+  // Messages from this computer that a connector has not acknowledged, and whether one has the id given.
+  pendingMessagesTo(recipient) { return this.db.prepare("SELECT COUNT(*) AS total FROM notifications WHERE recipient=? AND event='message' AND acked_at IS NULL").get(recipient).total; }
+  sentMessage(recipient, id) { return !!this.db.prepare("SELECT 1 FROM notifications WHERE recipient=? AND event='message' AND task_id=?").get(recipient, id); }
+
+  // Messages from connectors, to this computer.
+  insertMessage({ id, sender, kind, subject, body, replyTo, createdAt, day }) {
+    this.db.prepare('INSERT INTO messages(id,sender,kind,subject,body,reply_to,created_at,day) VALUES(?,?,?,?,?,?,?,?)').run(id, sender, kind, subject, body, replyTo ?? null, createdAt, day);
+  }
+  message(id) { return messageRow(this.db.prepare('SELECT * FROM messages WHERE id=?').get(id)); }
+  messagesFrom(sender, day) { return this.db.prepare('SELECT COUNT(*) AS total FROM messages WHERE sender=? AND day=?').get(sender, day).total; }
+  unreadFrom(sender) { return this.db.prepare('SELECT COUNT(*) AS total FROM messages WHERE sender=? AND acked_at IS NULL').get(sender).total; }
+  // What has not been acknowledged, by number, from after on.
+  unreadMessages(after, limit) { return this.db.prepare('SELECT * FROM messages WHERE acked_at IS NULL AND seq>? ORDER BY seq LIMIT ?').all(after, limit).map(messageRow); }
+  acknowledgeMessages(upTo, at) { return Number(this.db.prepare('UPDATE messages SET acked_at=? WHERE seq<=? AND acked_at IS NULL').run(at, upTo).changes); }
   // Handed out to the connector: from then on it may be acknowledged.
   delivered(recipient, seqs, at) {
     for (const seq of seqs) this.db.prepare('UPDATE notifications SET delivered_at=? WHERE recipient=? AND seq=? AND delivered_at IS NULL').run(at, recipient, seq);
@@ -223,7 +253,8 @@ export class MeshStore {
   prune({ now, receiptMs, acknowledgedMs }) {
     const receipts = Number(this.db.prepare('DELETE FROM receipts WHERE created_at<?').run(now - receiptMs).changes);
     const notifications = Number(this.db.prepare('DELETE FROM notifications WHERE acked_at IS NOT NULL AND acked_at<?').run(now - acknowledgedMs).changes);
-    return { receipts, notifications };
+    const messages = Number(this.db.prepare('DELETE FROM messages WHERE acked_at IS NOT NULL AND acked_at<?').run(now - acknowledgedMs).changes);
+    return { receipts, notifications, messages };
   }
 
   close() { this.db.close(); }
