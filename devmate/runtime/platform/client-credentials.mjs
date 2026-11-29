@@ -3,6 +3,8 @@ import path from 'node:path';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { writeAtomic } from './atomic-write.mjs';
 import { ensureInstanceDirectory } from './instance-acl.mjs';
+import { ownStart, processStartedAt, sameStart } from './owned-process.mjs';
+import processTree from './process-tree.js';
 
 // The credentials of the MCP clients on this computer: one for each, with a name, revocable on its own. A client
 // presents its own on the runtime's local /mcp (the owner key is the command line's and the hosts'): what it does is
@@ -35,22 +37,60 @@ function state(instanceRoot) {
   } catch (error) { if (error.code === 'ENOENT') return { clients: [], revoked: [] }; throw error; }
 }
 const read = instanceRoot => state(instanceRoot).clients;
-// One writer at a time (the command line, an editor's host): a file made exclusively, given up where it is older than
-// a writer could take. name: which lock of the clients' folder (the credentials, or the clients' settings files).
+// One writer at a time (the command line, an editor's host), each reading, changing and writing while it holds the lock:
+// a file made with who holds it (the id of its process and when that process began) in one step. A writer that finds
+// it waits, also for one that holds it long: it is taken over only where the process that holds it is gone, or its id
+// is another process's now (one that began at another time). Taken over by one writer only: the one whose move of that
+// very lock aside succeeded (and a lock that was not that one any more is put back). Given up by its holder only.
+// name: which lock of the clients' folder (the credentials, or the clients' settings files).
+// (What this cannot rule out: where a holder is gone, another writer has just taken its lock over, and a third makes
+// one at the very moment the lock it moved aside by mistake is put back, two would hold one.)
+const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const readLock = file => { try { return fs.readFileSync(file, 'utf8'); } catch (error) { if (['ENOENT', 'EPERM', 'EBUSY', 'EACCES'].includes(error.code)) return null; throw error; } };
+// Made with what it says (written beside it, then linked in), or not at all where there is one: never a lock that is
+// there and says nothing, which nobody could tell the holder of.
+function madeWith(file, text) {
+  const next = file + '.' + randomBytes(6).toString('hex');
+  fs.writeFileSync(next, text, { mode: 0o600 });
+  try { fs.linkSync(next, file); return true; }
+  catch (error) { if (error.code === 'EEXIST') return false; throw error; }
+  finally { fs.rmSync(next, { force: true }); }
+}
+const holderOf = text => { try { const it = JSON.parse(text); return Number.isInteger(it?.pid) && Number.isFinite(it?.began) ? it : null; } catch { return null; } };
+// Whether the id of a lock's holder is another process's now: one that began at another time. A process the system could
+// not say anything about is taken to be the holder.
+function another(holder) {
+  const began = processStartedAt(holder.pid);
+  return began === null || (began !== undefined && !sameStart(began, holder.began));
+}
 export function locked(instanceRoot, work, name = '.credentials.lock') {
   const { clients } = files(instanceRoot), lock = path.join(clients, name);
   ensureInstanceDirectory(instanceRoot);
   fs.mkdirSync(clients, { recursive: true, mode: 0o700 });
+  const mine = JSON.stringify({ pid: process.pid, began: ownStart(), token: randomBytes(9).toString('hex') });
+  // (Whether the id is another process's now is asked once for each lock seen: asking can take a moment.)
+  const reused = new Map();
   for (let attempt = 0; ; attempt++) {
-    try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); break; }
-    catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      try { if (Date.now() - fs.statSync(lock).mtimeMs > 30000) { fs.rmSync(lock, { force: true }); continue; } } catch { continue; }
-      if (attempt > 100) throw fault('credentials_busy', 'Another program is changing the clients\' credentials; try again.');
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    if (madeWith(lock, mine)) break;
+    const seen = readLock(lock), holder = seen === null ? null : holderOf(seen);
+    if (holder) {
+      const running = processTree.pidRunning(holder.pid);
+      if (running && !reused.has(seen)) reused.set(seen, another(holder));
+      if (!running || reused.get(seen)) {
+        const aside = lock + '.gone-' + randomBytes(6).toString('hex');
+        let moved = false;
+        try { fs.renameSync(lock, aside); moved = true; } catch (error) { if (!['ENOENT', 'EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error; }
+        if (moved) {
+          if (readLock(aside) !== seen) { try { fs.linkSync(aside, lock); } catch { /* another writer made one meanwhile: see above */ } }
+          fs.rmSync(aside, { force: true });
+          continue;
+        }
+      }
     }
+    if (attempt > 100) throw fault('credentials_busy', 'Another program is changing the clients\' credentials; try again.');
+    sleep(50);
   }
-  try { return work(); } finally { fs.rmSync(lock, { force: true }); }
+  try { return work(); } finally { if (readLock(lock) === mine) fs.rmSync(lock, { force: true }); }
 }
 const write = (instanceRoot, clients, revoked = state(instanceRoot).revoked) => writeAtomic(files(instanceRoot).list, JSON.stringify({ version: 1, clients, ...(revoked.length ? { revoked } : {}) }, null, 2) + '\n');
 

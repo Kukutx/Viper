@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createHmac } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { ownerAccount, parseDacl } from '../runtime/platform/instance-acl.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 import { main } from '../runtime/cli.mjs';
@@ -129,6 +129,101 @@ test('devmate mcp gives the credential only to a DevMate proven for that very me
   assert.match(third.error?.message || '', /could not prove that it is this DevMate/, JSON.stringify(third));
   assert.deepEqual(seen.filter(line => line.includes(secret)), [], 'the credential went nowhere else');
   assert.ok(seen.some(line => line.startsWith('GET /health?proof=')), 'it was asked to prove itself');
+});
+
+// Another program that changes the credentials at the same time (the command line, an editor's host), in a process of
+// its own: it holds the lock until told to let it go (hold), issues y and stops just before it writes what it read
+// (issue), or revokes x and says when it first has to wait for the lock (revoke).
+const WRITER = `
+import fs from 'node:fs';
+import path from 'node:path';
+const [, , module, root, mode, signal, go] = process.argv;
+const { locked, issueCredential, revokeCredential } = await import(module);
+const told = () => { while (!fs.existsSync(go)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); };
+if (mode === 'hold') locked(root, () => { fs.writeFileSync(signal, 'holding'); told(); });
+if (mode === 'issue') {
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => { if (path.basename(String(to)) === 'credentials.json') { fs.renameSync = rename; fs.writeFileSync(signal, 'read'); told(); } return rename(from, to); };
+  issueCredential(root, 'y');
+}
+if (mode === 'revoke') {
+  const wait = Atomics.wait;
+  Atomics.wait = (...args) => { Atomics.wait = wait; fs.writeFileSync(signal, 'waiting'); return wait(...args); };
+  process.stdout.write(JSON.stringify(revokeCredential(root, 'x')));
+}
+`;
+function writer(t, instanceRoot, mode) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-writer-'));
+  const script = path.join(dir, 'writer.mjs'), signal = path.join(dir, 'signal'), go = path.join(dir, 'go');
+  fs.writeFileSync(script, WRITER);
+  const child = spawn(process.execPath, [script, new URL('../runtime/platform/client-credentials.mjs', import.meta.url).href, instanceRoot, mode, signal, go], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let out = '', err = '', running = true;
+  child.stdout.on('data', chunk => { out += chunk; }); child.stderr.on('data', chunk => { err += chunk; });
+  const ended = new Promise(resolve => child.on('exit', code => { running = false; resolve({ code, out, err }); }));
+  // (Whatever the test found, the writer is let go, or ended, before its folder is removed.)
+  t.after(async () => { if (running) child.kill(); await ended; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  return {
+    ended,
+    // What it says first; null where it ended without saying anything, or said nothing within a minute.
+    async said() {
+      for (const until = Date.now() + 60000; Date.now() < until;) {
+        if (fs.existsSync(signal)) return fs.readFileSync(signal, 'utf8');
+        if (await Promise.race([ended, new Promise(resolve => setTimeout(() => resolve(null), 20))])) return null;
+      }
+      return null;
+    },
+    go: () => fs.writeFileSync(go, '')
+  };
+}
+const lockOf = instanceRoot => path.join(instanceRoot, 'clients', '.credentials.lock');
+const tenMinutesAgo = file => { const then = new Date(Date.now() - 600000); fs.utimesSync(file, then, then); };
+
+test('a writer that holds the credentials\' lock long, and still runs, keeps it: nobody takes it over, however old the lock is', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-lock-held-'))), instanceRoot = path.join(temp, 'instance');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  issueCredential(instanceRoot, 'x');
+  const holder = writer(t, instanceRoot, 'hold');
+  assert.equal(await holder.said(), 'holding');
+  // (As a writer on a slow computer, or one waiting for its disk, holds it: for minutes.)
+  tenMinutesAgo(lockOf(instanceRoot));
+  assert.throws(() => revokeCredential(instanceRoot, 'x'), { code: 'credentials_busy' });
+  assert.deepEqual(listCredentials(instanceRoot).map(item => item.name), ['x'], 'nothing was changed meanwhile');
+  holder.go();
+  assert.equal((await holder.ended).code, 0);
+  assert.deepEqual(revokeCredential(instanceRoot, 'x').map(item => item.name), ['x'], 'let go, the lock is taken');
+});
+
+test('a credential issued while another is revoked: each writer reads what is there once it holds the lock, so a revoked credential is never written back', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-lock-both-'))), instanceRoot = path.join(temp, 'instance');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  issueCredential(instanceRoot, 'x');
+  // y is being issued: what is there (x) was read, and it is about to be written with y.
+  const issuing = writer(t, instanceRoot, 'issue');
+  assert.equal(await issuing.said(), 'read');
+  tenMinutesAgo(lockOf(instanceRoot));
+  // x is revoked meanwhile: that waits for the lock, then reads what is there then.
+  const revoking = writer(t, instanceRoot, 'revoke');
+  const first = await revoking.said();
+  issuing.go();
+  const [issued, revoked] = [await issuing.ended, await revoking.ended];
+  assert.deepEqual([issued.code, revoked.code], [0, 0], issued.err + revoked.err);
+  const saved = JSON.parse(fs.readFileSync(path.join(instanceRoot, 'clients', 'credentials.json'), 'utf8'));
+  assert.deepEqual([saved.clients.map(item => item.name), (saved.revoked || []).map(item => item.name)], [['y'], ['x']], 'x stays revoked, y is issued');
+  assert.deepEqual([first, JSON.parse(revoked.out).map(item => item.name)], ['waiting', ['x']], 'the revoke waited for the issue');
+});
+
+test('the credentials\' lock of a writer that is gone, or whose process id another process has now, is taken over at once', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-lock-gone-'))), instanceRoot = path.join(temp, 'instance');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  issueCredential(instanceRoot, 'x');
+  const ended = spawnSync(process.execPath, ['-e', ''], { windowsHide: true });
+  for (const [why, pid, began] of [['its process ended', ended.pid, Date.now()], ['its id is this process\'s, which began at another time', process.pid, 1]]) {
+    fs.writeFileSync(lockOf(instanceRoot), JSON.stringify({ pid, began, token: 'left' }));
+    const at = Date.now();
+    assert.equal(issueCredential(instanceRoot, 'y' + began).issued, true, why);
+    assert.ok(Date.now() - at < 4000, why + ': taken over at once, not after waiting');
+    assert.equal(fs.existsSync(lockOf(instanceRoot)), false, why + ': let go after');
+  }
 });
 
 test('a client is added with a credential of its own: its settings name the credential, never its secret; it is revoked with the client', t => {
