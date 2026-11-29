@@ -146,12 +146,15 @@ jobs:
         with:
           name: devmate4-release-${{ github.run_id }}
           path: candidate
+      # The Marketplace takes a Microsoft Entra token of the publisher's identity; it needs no Azure
+      # subscription. Signing in without one keeps publishing independent of what the tenant's
+      # subscriptions grant that identity (4.1.0 failed to publish here with "No subscriptions found").
       - name: Sign in to Azure without a stored secret
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
       - name: Publish the verified extension file
         env:
           TAG: ${{ github.ref_name }}
