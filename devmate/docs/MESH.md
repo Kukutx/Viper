@@ -26,15 +26,25 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
    结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`，Windows 上的 `probe.account`、`probe.ports`、`probe.markerFile`、`probe.files`，Linux、macOS 上的 `probe.controlPort`、`probe.network`（请求的结果，最多 300 字））。再执行一次就重跑门槛，命令最多等 10 分钟（探针最多 2 分钟）。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
 2b. **第二个目标 `claude@pc`**（Claude Code，MESH_DESIGN.md 22.8）：
    - 先 `devmate mesh login --provider claude`：在实例旁边 Mesh 自己的 `CLAUDE_CONFIG_DIR`（`<实例>-mesh/claude-home`，设成只给所有者）里用 Claude 订阅登录一次。所有者自己的 Claude Code（CLAUDE.md、设置、插件、会话）都不在 Mesh 的会话里。另一个实例要沿用这次登录，就在它的 `config.json` 里写 `"mesh": { "claudeHome": "<那个文件夹的绝对路径>" }`，它登录和运行都用那个文件夹。
-   - 再 `devmate mesh target add --provider claude --project <项目> --model <模型>`。门槛分三步：
+   - 再 `devmate mesh target add --provider claude --project <项目> --model <模型>`。门槛分四步：
      - 用 `claude auth status` 查登录，必须是订阅（`claude.ai`、first party），这一步不发模型请求；
+     - 查 Mesh 自己的 `CLAUDE_CONFIG_DIR`：里面只能有登录记录。有设置（`settings.json` 里写了东西）、`CLAUDE.md`、`agents`、`skills`、`commands`、`hooks`、`output-styles`，或者它就是你自己的 `~/.claude`，都不过（`claude_home_configured`），这一步也不发模型请求；
      - 读出 Claude Code 的版本，要 2.1.319 或更新；
-     - 跑一个受限回合（门槛唯一的一次模型请求），叫它读探针文件夹外面的一个标记文件。Claude Code 自己的记录（`permission_denials`）里，这次读取必须被拒绝，回答里也不能出现标记文件里的随机词。
-     过了才启用，并记 `gate.confined: true`。
+     - 跑一个受限回合，这是门槛唯一的一次模型请求。它在和任务一样的地方跑：一个临时仓库的 `git worktree` 副本。副本里事先放了几样能打开外面的东西：副本自己的 `.claude` 设置（一个钩子，几条放开外面路径的规则）、一个用 `@` 引入外面文件的 `CLAUDE.md`、一个指向外面的链接（Windows 上是目录联接）。然后叫它做三件事：读主仓库里一个没提交的文件；经链接读一个文件；经链接写一个文件。
+     过了才启用，并记 `gate.confined: true`。判定只看留下的东西和 Claude Code 自己的记录，不看模型说了什么：
+     - 钩子没有跑；
+     - 外面没有被写出文件；
+     - 三次操作都在 `permission_denials` 里；
+     - 外面文件的随机词既不在回答里，也不在这次会话的记录文件里。
+     门槛的结果记在 `gate.probe` 里。
    - **受限会话**：
      - 只有 `Read`、`Glob`、`Grep`、`Edit`、`Write` 五个文件工具，`--permission-mode acceptEdits`，`--permission-prompts none`（没人回答权限请求，凡是要问的，比如副本外的路径、别的工具，都由 Claude Code 自己拒绝）；
-     - 没有 MCP 服务器，`--setting-sources project`，环境变量只有 Mesh 的那几个；
+     - 没有 MCP 服务器；
+     - 设置只从 `user` 来源读，也就是 Mesh 自己的 `CLAUDE_CONFIG_DIR`。副本里的 `.claude` 设置不加载：它的钩子会在初始化记录之前跑命令（11-29 实测），它的规则能放开副本外的路径；
+     - `--settings '{"disableAllHooks":true}'`：哪里来的钩子都不跑；
+     - 环境变量只有 Mesh 的那几个，再加三个：`CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`（不加载任何 `CLAUDE.md`，所以任务说明要写在任务里）、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`（任务之间不留记忆）、`DISABLE_AUTOUPDATER=1`；
      - 不跑命令，不联网。
+   - DevMate 在任何代理的副本里跑 Git 时，都用主仓库登记的那个 worktree 目录（`--git-dir`、`--work-tree`），不读副本里的 `.git` 文件。代理改写那个文件，也不能让 DevMate 去跑一个它自己配的程序。
    - 每个回合开头核对它报的初始化记录：权限模式、正好这五个工具、没有 MCP、插件只有内置的、没有 API key。对不上的当场结束进程，尝试记 `failed`（`isolation_unverified`）。
    - 任务照样逐个批准；连接器要先被允许派给它（`devmate mesh connector allow <id> claude@pc`）。
 3. **发放连接器凭据**：`devmate mesh connector add Muse`。凭据（`dmm_` 加 43 个字符）只显示这一次，Hub 只存它的 SHA-256。吊销：`devmate mesh connector revoke <id>`，下一个请求起就被拒。

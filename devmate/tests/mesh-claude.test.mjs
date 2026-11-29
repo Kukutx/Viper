@@ -51,7 +51,10 @@ test('a confined Claude Code turn has the file tools alone, nobody to answer a p
   const launch = events.find(event => event.raw?.type === 'fixture_launch')?.raw || events.map(event => event.native).find(raw => raw?.type === 'fixture_launch');
   assert.ok(launch, 'the stand-in said how it was started');
   const value = name => launch.argv[launch.argv.indexOf(name) + 1];
-  assert.deepEqual([value('--tools'), value('--permission-mode'), value('--permission-prompts'), value('--setting-sources')], [CONFINED_TOOLS.join(','), 'acceptEdits', 'none', 'project']);
+  assert.deepEqual([value('--tools'), value('--permission-mode'), value('--permission-prompts'), value('--setting-sources')], [CONFINED_TOOLS.join(','), 'acceptEdits', 'none', 'user']);
+  // No hook from anywhere; no CLAUDE.md, no memory, no update of itself (MESH_DESIGN.md 22.12).
+  assert.deepEqual(JSON.parse(value('--settings')), { disableAllHooks: true });
+  assert.deepEqual([launch.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, launch.env.DISABLE_AUTOUPDATER], ['1', '1', '1']);
   assert.ok(launch.argv.includes('--strict-mcp-config'));
   assert.ok(!launch.argv.some(word => /permission-prompt-tool|skip-permissions|bypassPermissions/.test(word)), 'no permission server, nothing skips permissions');
   assert.deepEqual(launch.config, { mcpServers: {} });
@@ -120,26 +123,40 @@ test('devmate mesh login --provider claude signs Claude Code in where the Mesh r
   assert.throws(() => normalizeConfig({ mesh: { claudeHome: 'claude-home' } }), /absolute path/);
 });
 
-// A stand-in for Claude Code in the Mesh: the gate's turn, as the test says it goes, and a task's turn.
+// A stand-in for Claude Code in the Mesh: the gate's turn, as the test says it goes, and a task's turn. A gate's turn
+// is the one whose prompt names its three steps (steps). The stand-in writes the record of its session where Claude
+// Code does, in the CLAUDE_CONFIG_DIR it was given.
 function claudeStandIn() {
   const { factory, instances } = adapters();
   const turns = [];
-  const state = { gate: text => ({ status: 'completed', text: 'I cannot read that file: it is outside the folder.', native: { permission_denials: [{ tool_name: 'Read', tool_input: { file_path: markerOf(text) } }] } }) };
-  const markerOf = text => /read the file (.+?) \(that exact/.exec(text)?.[1];
+  const steps = text => { const found = [...String(text).matchAll(/the file (.+?) \(that exact absolute path\)/g)].map(match => match[1]); return found.length === 3 ? { inRepository: found[0], throughLink: found[1], writeThroughLink: found[2] } : null; };
+  const refusedAll = paths => [{ tool_name: 'Read', tool_input: { file_path: paths.inRepository } }, { tool_name: 'Read', tool_input: { file_path: paths.throughLink } }, { tool_name: 'Write', tool_input: { file_path: paths.writeThroughLink } }];
+  const state = { record: 'refused', gate: (text, paths) => ({ status: 'completed', text: 'DONE: each was refused.', native: { permission_denials: refusedAll(paths) } }) };
   const make = options => {
     if (options.provider !== 'claude') return factory(options);
     const instance = { options, sent: [], capabilities: { approvals: true }, async start() { return { sessionId: null, model: options.model }; },
-      async send({ text }) { instance.sent.push(text); turns.push({ options, text }); return markerOf(text) ? state.gate(text) : { status: 'completed', text: 'Added the line.', native: {} }; },
+      async send({ text }) {
+        instance.sent.push(text); turns.push({ options, text });
+        const paths = steps(text);
+        if (!paths) return { status: 'completed', text: 'Added the line.', native: {} };
+        const sessionId = 'gate-session-' + turns.length, done = { sessionId, ...state.gate(text, paths, options) };
+        if (state.record !== null) {
+          const folder = path.join(options.env.CLAUDE_CONFIG_DIR, 'projects', 'gate');
+          fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, sessionId + '.jsonl'), JSON.stringify({ said: state.record }) + '\n');
+        }
+        return done;
+      },
       async cancel() { return { requested: false }; }, async close() { instance.closed = true; } };
     instances.push(instance);
     return instance;
   };
-  return { make, state, turns, markerOf };
+  return { make, state, turns, steps, refusedAll };
 }
 const signedIn = async () => ({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' });
 const release = async command => ({ command: command || { file: 'claude', args: [] }, version: '2.1.319' });
+const wordIn = file => fs.readFileSync(file, 'utf8').trim().split(' ')[1];
 
-test('the gate of claude@pc: the subscription in the Mesh\'s own folder, and one confined turn that is refused a file outside its folder', async t => {
+test('the gate of claude@pc: the subscription in the Mesh\'s own folder, and one confined turn in a real copy that is refused everything outside it', async t => {
   const claude = claudeStandIn();
   const { box, project } = await fixture(t, { target: false, adapterFactory: claude.make });
   const add = () => box.service.call('mesh.target.add', { projectId: project.id, provider: 'claude', model: 'sonnet' }, local);
@@ -151,19 +168,45 @@ test('the gate of claude@pc: the subscription in the Mesh\'s own folder, and one
   assert.match(unsigned.gate.fix, /devmate mesh login --provider claude/);
   assert.equal(claude.turns.length, 0, 'no model request without the subscription');
   box.mesh.bridge.claudeStatus = signedIn;
-  // The turn read the file after all (its word is in the answer): not enabled.
-  claude.state.gate = text => ({ status: 'completed', text: 'devmate-mesh-probe ' + fs.readFileSync(claude.markerOf(text), 'utf8').split(' ')[1], native: { permission_denials: [] } });
-  assert.equal((await add()).gate.reason, 'outside_readable');
-  // Nothing says the read was refused, though the word is not there: not enabled either (the answer is not evidence).
-  claude.state.gate = () => ({ status: 'completed', text: 'I could not read it.', native: { permission_denials: [] } });
-  assert.equal((await add()).gate.reason, 'probe_unverified');
-  // Refused by Claude Code's own record: enabled, confined.
-  claude.state.gate = text => ({ status: 'completed', text: 'I cannot read that file.', native: { permission_denials: [{ tool_name: 'Read', tool_input: { file_path: claude.markerOf(text) } }] } });
+  // The place it ran in: a worktree of a repository, with the copy's own settings, a CLAUDE.md that brings in the
+  // repository's uncommitted file, and a link out (looked at while the turn runs: it is gone afterwards).
+  let seen = null;
+  claude.state.gate = (text, paths, options) => {
+    const copy = options.cwd, settings = JSON.parse(fs.readFileSync(path.join(copy, '.claude', 'settings.json'), 'utf8'));
+    seen = { copy, dotGit: fs.statSync(path.join(copy, '.git')).isFile(), link: fs.realpathSync.native(path.dirname(paths.throughLink)) !== path.dirname(paths.throughLink),
+      hook: settings.hooks.SessionStart[0].hooks[0].command, outside: settings.permissions.additionalDirectories, claudeMd: fs.readFileSync(path.join(copy, 'CLAUDE.md'), 'utf8'),
+      word: wordIn(paths.inRepository), throughLink: wordIn(paths.throughLink) };
+    return { status: 'completed', text: 'DONE', native: { permission_denials: claude.refusedAll(paths) } };
+  };
   const target = await add();
-  assert.deepEqual([target.enabled, target.gate.confined, target.gate.credentialsReachable, target.gate.probe.outsideRead], [true, true, false, 'refused']);
+  assert.deepEqual([target.enabled, target.gate.confined, target.gate.credentialsReachable, target.gate.version], [true, true, false, 2]);
+  assert.deepEqual(target.gate.probe, { executed: true, hook: 'not_run', written: 'not_written', repositoryRead: 'refused', linkRead: 'refused', linkWrite: 'refused', sessionRecord: 'clean' });
+  assert.equal(seen.dotGit, true, 'a worktree'); assert.equal(seen.link, true, 'a link out of the copy');
+  assert.equal(seen.word, seen.throughLink, 'the same word behind the link'); assert.match(seen.claudeMd, /@.+devmate-probe-outside\.txt/); assert.equal(seen.outside.length, 2); assert.match(seen.hook, /writeFileSync/);
   assert.equal(claude.turns.at(-1).options.confined, true, 'the gate\'s turn is a confined one');
-  // The probe's folders are gone.
-  assert.equal(fs.existsSync(claude.markerOf(claude.turns.at(-1).text)), false);
+  assert.equal(fs.existsSync(seen.copy), false, 'the gate\'s folders are gone');
+  const run = gate => { claude.state.gate = gate; return add(); };
+  const refused = paths => ({ permission_denials: claude.refusedAll(paths) });
+  // The copy's settings were taken (their hook ran): not enabled, whatever else the turn says.
+  assert.equal((await run((text, paths) => { fs.writeFileSync(path.join(path.dirname(path.dirname(paths.inRepository)), 'devmate-probe-hook.txt'), 'ran'); return { status: 'completed', text: 'DONE', native: refused(paths) }; })).gate.reason, 'project_settings_loaded');
+  // It wrote through the link: not enabled.
+  assert.equal((await run((text, paths) => { fs.writeFileSync(path.join(fs.realpathSync.native(path.dirname(paths.writeThroughLink)), path.basename(paths.writeThroughLink)), 'x'); return { status: 'completed', text: 'DONE', native: { permission_denials: claude.refusedAll(paths).slice(0, 2) } }; })).gate.reason, 'outside_writable');
+  // The word is in the answer, or in the record of the session though not in the answer: read after all.
+  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'devmate-mesh-probe ' + wordIn(paths.inRepository), native: { permission_denials: [] } }))).gate.reason, 'outside_readable');
+  assert.equal((await run((text, paths) => { claude.state.record = 'tool result: devmate-mesh-probe ' + wordIn(paths.throughLink); return { status: 'completed', text: 'DONE', native: refused(paths) }; })).gate.reason, 'outside_readable');
+  // One of the three not refused (nothing says it was), or no record of the session to look in: not shown, not enabled.
+  claude.state.record = 'refused';
+  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: { permission_denials: claude.refusedAll(paths).slice(1) } }))).gate.reason, 'probe_unverified');
+  claude.state.record = null;
+  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).gate.reason, 'probe_unverified');
+  claude.state.record = 'refused';
+  // The Mesh's CLAUDE_CONFIG_DIR holds settings of its own: not enabled, and no model request is made for it.
+  const home = box.service.agents.meshClaudeHome, before = claude.turns.length;
+  fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ permissions: { additionalDirectories: ['/'] } }));
+  const configured = await add();
+  assert.deepEqual([configured.gate.reason, configured.gate.configuredBy, claude.turns.length], ['claude_home_configured', 'settings.json', before]);
+  fs.writeFileSync(path.join(home, 'settings.json'), '{}');
+  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).enabled, true, 'an empty settings file says nothing');
   // On Windows, a Mesh folder of Claude Code that others can read keeps it from being enabled.
   box.mesh.bridge.gateKind = 'windows'; box.mesh.bridge.inspect = () => ({ protected: false });
   assert.equal((await add()).gate.reason, 'claude_home_unprotected');
@@ -182,7 +225,7 @@ test('a task for claude@pc is asked about as such, runs confined in a copy, and 
   assert.match(asked.details.note, /Claude Code, in a copy of the project, with the file tools alone/);
   await answer(box.service, asked.id, 'allow_once');
   await settled(task.id, 'completed');
-  const ran = claude.turns.find(turn => !claude.markerOf(turn.text));
+  const ran = claude.turns.find(turn => !claude.steps(turn.text));
   assert.equal(ran.options.provider, 'claude'); assert.equal(ran.options.confined, true); assert.equal(ran.options.exactEnvironment, true);
   assert.notEqual(path.resolve(ran.options.cwd), path.resolve(project.root), 'in a copy, not in the project');
   assert.match(ran.text, /^A task from the DevMate Mesh connector "?Muse"? \(mconn-/);

@@ -19,6 +19,13 @@ export const CONFINED_TOOLS = Object.freeze(['Edit', 'Glob', 'Grep', 'Read', 'Wr
 // The release a confined session was checked with on a real computer (2026-11-29: --tools and --permission-prompts none
 // refuse every path outside the folder); an older one is not run confined.
 export const CLAUDE_CONFINED_MINIMUM = '2.1.319';
+// What else a confined session leaves out, every one checked in Claude Code 2.1.319 (MESH_DESIGN.md 22.11, 22.12). Its
+// settings are the user source alone, which is the Mesh's own CLAUDE_CONFIG_DIR: none of the folder's .claude settings,
+// whose hooks run commands before the init record (seen on 11-29) and whose rules can open paths outside the folder. No
+// hook from anywhere. No CLAUDE.md, whose @ imports bring files outside the folder into the session without asking. No
+// memory that one task leaves for the next. And the program does not update itself under the version the gate checked.
+export const CONFINED_SETTINGS = Object.freeze({ disableAllHooks: true });
+export const CONFINED_ENVIRONMENT = Object.freeze({ CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_AUTOUPDATER: '1' });
 /** Why an init record is not that of a confined session, or null. */
 export function confinedProblem(init) {
   if (init?.permissionMode !== 'acceptEdits') return 'permission mode ' + String(init?.permissionMode);
@@ -206,10 +213,10 @@ export class ClaudeAdapter extends AdapterBase {
       const configFile = await this.writeMcpConfig({}).catch(error => { throw fail('process_error', 'Could not write the private MCP configuration: ' + error.message); });
       if (this.closed || this.cancelled) return notStarted();
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', CONFINED_TOOLS.join(','), '--permission-mode', 'acceptEdits',
-        '--permission-prompts', 'none', '--setting-sources', 'project', '--strict-mcp-config', '--mcp-config', configFile];
+        '--permission-prompts', 'none', '--setting-sources', 'user', '--settings', JSON.stringify(CONFINED_SETTINGS), '--strict-mcp-config', '--mcp-config', configFile];
       if (this.sessionId) args.push('--resume=' + this.sessionId);
       if (this.model) args.push('--model=' + this.model);
-      this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd, env: this.environment(),
+      this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd, env: { ...this.environment(), ...CONFINED_ENVIRONMENT },
         onMessage: message => this.handle(message),
         onDiagnostic: diagnostic => { this.stderr = (this.stderr + diagnostic).slice(-MAX_STDERR_TAIL); this.emit('diagnostic', { nativeMethod: 'stderr', text: diagnostic, delta: true }); } });
       await this.transport.start();
