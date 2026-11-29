@@ -38,13 +38,13 @@ The main use is connecting the chat window you already use (ChatGPT on the web, 
 | --- | --- |
 | VS Code extension | Search for **DevMate** in the Extensions view, or run `ext install kukutx.devmate-agent`. Offline: download `devmate-<version>.vsix` from [Releases](https://github.com/Kukutx/DevMate/releases) and run `code --install-extension devmate-<version>.vsix` |
 | Obsidian plugin | **Settings → Community plugins → Browse → DevMate**. Manually: unpack `devmate-obsidian-<version>.zip` from Releases into `<vault>/.obsidian/plugins/devmate/` and enable it. Desktop only |
-| Command line | Download `devmate-cli-<version>.tgz` from Releases and run `npm install -g ./devmate-cli-<version>.tgz`. It has no dependencies and installs offline. Remove it with `npm uninstall -g devmate-agent` |
+| Command line | Download `devmate-cli-<version>.tgz` from Releases and run `npm install -g ./devmate-cli-<version>.tgz`. It has no dependencies and installs offline. Then `devmate setup`. Later releases: `devmate update`. Remove it with `npm uninstall -g devmate-agent` |
 
-`devmate doctor` (or **DevMate: Doctor** in an editor) checks everything this installation needs and prints the exact command to fix each item for your system.
+`devmate doctor` (or **DevMate: Doctor** in an editor) checks everything this installation needs and prints the exact command to fix each item for your system, the version of every entry installed on this computer among it.
 
 ## The first five minutes
 
-New to DevMate and want ChatGPT on the web or Claude.ai working on your computer? [Getting started](docs/GETTING_STARTED.md) walks through it step by step, with what you should see after each one. The short form:
+New to DevMate and want ChatGPT on the web or Claude.ai working on your computer? [Getting started](docs/GETTING_STARTED.md) walks through it step by step, with what you should see after each one, and says what to do again on a new computer. The short form:
 
 With VS Code:
 
@@ -53,11 +53,21 @@ With VS Code:
 3. For ChatGPT on the web or Claude.ai, run **DevMate: Configure Connection** once (see [Connecting a client](#connecting-a-client)), then add the copied address as a custom MCP connector.
 4. Ask the model for "an overview of my project". It calls `project_overview` and you are working.
 
-With the command line only:
+With the command line only, from the folder of your project:
+
+```powershell
+devmate setup
+```
+
+It checks Git and ripgrep (and PowerShell 7 on Windows) and installs what is missing where you say yes, starts the runtime, shares the folder you are in, sets up a quick tunnel (or the way in you choose), checks it end to end, puts the address into your clipboard without showing it and says where it goes in ChatGPT and Claude.ai. On your word it also registers Chrome and Edge and adds DevMate to Claude Code, Codex and Claude Desktop where they are installed. Run again, it does only what is missing. In a script: `devmate setup --yes` with the answers as options (`devmate help`).
+
+The same by hand:
 
 ```powershell
 devmate start                          # start the background runtime, or join the one that runs
 devmate project add C:\Projects\Example
+devmate connect quick                  # a way in for ChatGPT and Claude.ai, then:
+devmate restart
 devmate doctor
 devmate mcp-url                        # the address to give a client
 devmate ui --open                      # the workbench in your browser
@@ -78,12 +88,15 @@ One instance directory (default `~/.devmate/runtime`) has exactly one runtime pr
 - Each editor window works on its own folders. Closing a window affects neither the runtime nor the other windows.
 - **The runtime keeps running after you close the editor**, with its public connection if you configured one, until you stop it: `devmate stop`, or **Stop DevMate Runtime** in an editor. Stopping affects every entry, so the editors ask first.
 - After a crash the next start simply works. VS Code with `devMate.autoStart` brings a crashed runtime back; one you stopped stays stopped.
-- **Update the entries together.** A runtime is the release of the entry that started it. After an update the command line says when an older runtime is still the one that runs (`devmate restart` starts the new one). And once a newer release has used the instance, an entry that is still older can no longer start the runtime: it says which releases are involved, and it still joins a runtime that is running. So an editor that was left on the old release cannot quietly bring back a runtime that does not know what the new one was told, such as asking you before a client's task runs. For the same reason an instance that a release after 4.0.5 has used cannot go back to 4.0.5.
+- **Update the entries together.** A runtime is the release of the entry that started it. After an update the command line says when an older runtime is still the one that runs (`devmate restart` starts the new one). And once a newer release has used the instance, an entry that is still older can no longer start the runtime: it says which releases are involved, and it still joins a runtime that is running. So an editor that was left on the old release cannot quietly bring back a runtime that does not know what the new one was told, such as asking you before a client's task runs. For the same reason an instance that a release after 4.0.5 has used cannot go back to 4.0.5. An older entry that restarts a newer runtime starts the newer one's own files again instead of its own (and stops nothing where those are gone), and `devmate doctor` lists the version of every entry on the computer with how to update the ones that are behind.
+- **What a browser and your clients start stays put.** The program the browser starts for the extension and the one Claude Code, Codex and Claude Desktop start for DevMate are small launchers in the instance directory. Each runs the first copy of DevMate that is still installed, the one the runtime runs first: an update, or an editor that installs every version of its extension into a folder of its own and removes the old one, changes nothing that was registered.
 
 ## Command line
 
 | Command | Purpose |
 | --- | --- |
+| `devmate setup` | The first use in one go, asking as it goes; run again it does only what is missing. `--yes` with the answers as options for a script |
+| `devmate update [--check]` | The newest command line from the GitHub release, checked against its `SHA256SUMS` (and GitHub's build attestation where `gh` is installed), installed where npm installed this one; the runtime is started again with it |
 | `devmate start` / `stop` / `restart` / `status` | The background runtime |
 | `devmate serve` | Run in the foreground until Ctrl+C |
 | `devmate doctor` | Check the installation. Works when nothing is running and says what to do next |
@@ -243,6 +256,8 @@ devmate mcp-url
 - Without `--domain` the relay is reached by the server's IP address and asks for a certificate for that address, which needs Caddy 2.10 or newer on the server. Where the system's own package is older or missing (Debian, Ubuntu, Fedora, RHEL), `relay setup` takes Caddy from Caddy's own package repository. A Caddy that was on the server before is never replaced: the setup stops and prints the commands that would do it. A client that connects by an address names no host, so `relay setup` also sets `default_sni` to that address in Caddy's global options (a cloud server behind 1:1 NAT has another address of its own, for which Caddy has no certificate); where the Caddyfile already sets it to another value, that is left as it is and the setup stops and says so.
 - Ports 80 and 443 have to reach the server. Where its own firewall turns them away (Oracle's Ubuntu images let only SSH through, then reject the rest), `relay setup` lets them through before that rule and saves it; `relay remove` takes those two rules away again. The firewall of the cloud itself (Oracle's security list, an AWS security group) is not on the server: let 80 and 443 through there yourself.
 - It needs root on the server, or a login that may use `sudo` without a password. No password is ever asked for or stored: authentication is your SSH key.
+- The server's SSH server is told to end a session of the relay's login within about 45 seconds of this computer being gone (`ClientAliveInterval 15`, `ClientAliveCountMax 3`, in a file of its own in `/etc/ssh/sshd_config.d`, for that login only): a forward that broke (another network, a computer that slept) frees the relay's port at once instead of holding it for hours, and the next forward gets it. Where the server's `sshd_config` does not read that folder, the setup says what to add.
+- Every end of the forward that nobody asked for is in the runtime's log (`devmate logs`), with what OpenSSH said, when it is started again and that it was. This computer's address is told to the relay at every connection, every ten minutes while it runs, and at once when the check of the route finds it missing from the list.
 - Running it again changes nothing and keeps the address. `devmate relay remove root@203.0.113.7` takes the relay off the server, and Caddy and its package repository too if this had installed them.
 
 The server script and the forwarding are tested; a relay on a real public server has not been tried yet. [STATUS](docs/STATUS.md) says exactly what is unverified.

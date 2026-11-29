@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { CLIENT_COMMAND_ENV, createRuntimeClient, instanceDirectory } from './client.mjs';
-import { runtimeLogTail, runtimeStatus, startRuntime, stopRuntime } from './launcher.mjs';
+import { restartPlan, runtimeLogTail, runtimeStatus, startRuntime, stopRuntime } from './launcher.mjs';
 import { inspectTunnelClient, TUNNEL_CLIENT_SETUP } from './connection.mjs';
 import { findCloudflared, findOnPath, installHint, recallTools, resolveTool, startable } from './platform/tools.mjs';
 import { isProgram } from './platform/entry.mjs';
@@ -15,13 +16,34 @@ import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
 export const CLI_HELP = `DevMate ${VERSION} — gives AI clients real access to the projects on this computer.
 Works on its own: no editor is required.
 
+First use
+  devmate setup                     everything in one go, asking as it goes: checks Git, ripgrep (and on Windows
+                                    PowerShell 7) and installs what is missing where you say yes; starts the runtime;
+                                    shares the folder you are in; sets up how ChatGPT and Claude.ai reach it (a quick
+                                    tunnel unless you choose another way), checks it end to end and puts the address
+                                    into the clipboard; on your word registers Chrome and Edge, and adds DevMate to
+                                    Claude Code, Codex and Claude Desktop where they are installed. Run again, it does
+                                    only what is missing
+  devmate setup --yes [--project <folder>] [--read-only] [--connection quick | relay | openai-tunnel | cloudflare | https | ssh | local]
+                [--relay <user@host> [--domain <name>] [--ssh-port <n>] [--identity <key file>]] [--tunnel-id <tunnel_…>]
+                [--url <address>] [--host <server>] [--user <name>] [--executable <program>] [--auth none | oauth]
+                [--install] [--chrome] [--clients detected | none | claude-code,codex,claude-desktop] [--wait <seconds>]
+                                    the same without questions, for a script: what is not given is left as it is,
+                                    nothing is installed without --install, and no browser or client is registered
+                                    unless named
+  devmate update [--check]          the newest command line from GitHub's releases, its hash checked against the
+                                    release's SHA256SUMS (and GitHub's build attestation, where gh is installed),
+                                    installed where npm installed this one; the runtime is started again with it
+
 Runtime
   devmate start [--port <port>]     start the background runtime, or join the one already running
   devmate stop                      stop it
   devmate restart                   stop and start, applying saved settings
   devmate status                    whether it runs, its ports and process
   devmate serve [--port <port>]     run in the foreground until Ctrl+C
-  devmate doctor                    check everything DevMate needs and say what to fix
+  devmate doctor                    check everything DevMate needs and say what to fix, the version of every way
+                                    into DevMate on this computer among it (and, in a terminal, whether a newer
+                                    DevMate is out)
   devmate doctor --report           the same with usage and the last log lines, private paths, addresses
                                     and credentials taken out: for a bug report
   devmate logs [--lines <n>]        newest runtime log lines
@@ -129,8 +151,8 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 `;
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
-  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client']);
-const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http']);
+  'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait']);
+const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http', 'yes', 'install', 'chrome', 'check']);
 
 export function parseCli(argv) {
   const positional = [];
@@ -201,9 +223,9 @@ export function publicOutput(value) {
 }
 
 // A credential is typed or piped, never passed as an argument: arguments end up in shell history and process lists.
-async function readSecret(stdin, stderr, name) {
+async function readSecret(stdin, stderr, name, prompt = 'Value for ' + name + ' (input is hidden): ') {
   if (!stdin.isTTY) return (await readAll(stdin, 65536, 'A credential')).replace(/^\ufeff/, '').trim();
-  stderr.write('Value for ' + name + ' (input is hidden): ');
+  stderr.write(prompt);
   return new Promise((resolve, reject) => {
     let value = '';
     const finish = (error, result) => {
@@ -264,6 +286,8 @@ async function offlineDoctor(instanceRoot) {
     if (config.connection.executable) check('connection.executable', startable(config.connection.executable) ? 'ok' : 'fail',
       config.connection.executable, 'Install the connector and set its absolute path with devmate connect.');
   } catch (error) { check('settings', 'fail', 'config.json is not valid: ' + error.message, 'Fix or delete ' + path.join(instanceRoot, 'config.json') + '.'); }
+  // The ways into DevMate installed here, and their versions.
+  try { const { entriesCheck, findEntries } = await import('./platform/entries.mjs'), versions = entriesCheck(await findEntries({ instanceRoot })); check('entries', versions.status, versions.detail, versions.fix); } catch { /* nothing could be looked at */ }
   check('runtime', 'warn', 'The runtime is not running, so projects, the connection and agents were not checked.', 'Start it with: devmate start');
   return { version: VERSION, status: checks.some(item => item.status === 'fail') ? 'fail' : 'warn', checks };
 }
@@ -405,6 +429,41 @@ async function configureConnection(kind, options, instanceRoot) {
         '. To put OpenAI\'s tunnel beside a relay, leave the relay as it is and run: devmate connect beside --openai-tunnel <tunnel id>' : null].filter(Boolean) };
 }
 
+// devmate relay setup | remove, as the command does it, and as devmate setup does it with the answers it was given.
+async function relayCommand(action, target, options, instanceRoot, { setup, remove }) {
+  if (!['setup', 'remove'].includes(action) || !target) throw new Error('Use relay setup <user@host> [--domain <name>], or relay remove <user@host>');
+  // Said before anything is done on the server: an option that is not taken is not passed over in silence.
+  if (options['openai-tunnel']) throw new Error('relay ' + action + ' does not take --openai-tunnel. ' + (action === 'remove' ? 'A tunnel that ran beside the relay is the connection once the relay is gone.'
+    : 'A tunnel that runs beside the connection stays beside the relay; to add one, set the relay up and then: devmate connect beside --openai-tunnel ' + options['openai-tunnel']));
+  const { relayTarget } = await import('./relay.mjs');
+  const ssh = options.executable ? path.resolve(options.executable) : findOnPath('ssh');
+  if (!ssh) throw new Error('OpenSSH is not on this computer. Windows has it as an optional feature (OpenSSH Client); or name the program with --executable');
+  const sshPort = options['ssh-port'] ? Number(options['ssh-port']) : 22;
+  const login = { target, sshPort, executable: ssh, ...(options.identity ? { identityFile: path.resolve(options.identity) } : {}) };
+  const { readConfig, saveConfig } = await import('./config.mjs');
+  ensureInstanceDirectory(instanceRoot);
+  const current = readConfig(instanceRoot), mine = current.connection.kind === 'ssh' && current.connection.relay === true && current.connection.host === relayTarget(target).host;
+  if (action === 'remove') {
+    const removed = await remove(login);
+    // A relay that is gone is no longer how this computer is reached. A tunnel that ran beside it is, from now on alone.
+    if (mine) saveConfig(instanceRoot, { ...current, connection: current.openaiTunnel ? { kind: 'openai-tunnel', ...current.openaiTunnel } : { kind: 'local' }, auth: { mode: 'none' } });
+    return { ...removed, ...(mine ? { next: ['This computer no longer uses it: devmate restart'] } : {}) };
+  }
+  // Setting the same server up again keeps its address: the same key under the same name.
+  const relay = await setup({ ...login, domain: options.domain, allowList: !options['any-address'],
+    ...(mine && (!options.domain || new URL(current.connection.publicUrl).hostname === options.domain) ? { key: new URL(current.connection.publicUrl).pathname.split('/')[2] } : {}) });
+  // (mesh: this relay forwards the Mesh's /mesh/mcp as well, docs/MESH_DESIGN.md part twenty.)
+  saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true, mesh: true }, auth: { mode: 'none' } });
+  // The relay takes the place of the connection. A tunnel that ran beside the connection runs beside the relay; one
+  // that was the connection is no longer used, which is said with the way to have it beside the relay.
+  const alone = current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null;
+  return { relay: 'https://' + relay.site + '/mcp/<key>', server: relay.user + '@' + relay.host,
+    answers: relay.allowList ? 'ChatGPT, Claude and this computer, under the one path' : 'whoever has the whole address',
+    ...(current.openaiTunnel ? { openaiTunnel: current.openaiTunnel.tunnelId + ' stays beside it' } : {}),
+    said: relay.notes, next: ['Apply it: devmate restart', 'Check it: devmate doctor', 'The address for your client, which stays the same from now on: devmate mcp-url',
+      alone ? 'OpenAI\'s tunnel ' + alone.tunnelId + ' is no longer used. To run it beside the relay: devmate connect beside --openai-tunnel ' + alone.tunnelId + (alone.organizationId ? ' --organization ' + alone.organizationId : '') : null].filter(Boolean) };
+}
+
 // What the extension shows in place of "connection lost" where the host turns its browser away (see main).
 const BROWSER_OF_A_CLIENT = 'DevMate does not serve this browser: it was opened by a command that a connected client or a coding agent ran, and carries that command\'s mark, so what it asks is not taken as yours. ' +
   'Close the browser completely (every window, and its icon beside the clock if it keeps one) and open it yourself: the extension then connects again.';
@@ -426,7 +485,15 @@ export async function main(argv = process.argv.slice(2), {
   setup = options => import('./relay.mjs').then(relay => relay.setupRelay(options)), remove = options => import('./relay.mjs').then(relay => relay.removeRelay(options)),
   browserHost = options => import('./platform/chrome-registration.mjs').then(module => module.createChromeRegistration(options)),
   // How codex login is run for devmate mesh login: with this terminal, so that the owner sees and answers it.
-  loginRunner = (command, args, { env: given }) => new Promise(resolve => { const child = spawn(command.file, args, { env: given, stdio: 'inherit', windowsHide: false }); child.on('error', () => resolve(127)); child.on('close', code => resolve(code ?? 1)); })
+  loginRunner = (command, args, { env: given }) => new Promise(resolve => { const child = spawn(command.file, args, { env: given, stdio: 'inherit', windowsHide: false }); child.on('error', () => resolve(127)); child.on('close', code => resolve(code ?? 1)); }),
+  // devmate setup: how an installer it was allowed to run is run (in this terminal, which shows its progress), and how
+  // the address is put into the clipboard. devmate update: GitHub's release and npm (./platform/self-update.mjs), and the
+  // new command line started for a restart. updateCheck: whether doctor asks for a newer release (in a terminal).
+  installer = ({ file, args }) => new Promise(resolve => { const child = spawn(file, args, { stdio: 'inherit', windowsHide: false, shell: false }); child.on('error', error => resolve({ code: 127, said: error.message })); child.on('close', code => resolve({ code: code ?? 1 })); }),
+  clipboard = null,
+  updater = () => import('./platform/self-update.mjs'),
+  rerun = args => new Promise(resolve => { const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false }); let said = ''; child.stdout.on('data', chunk => { said += chunk; }); child.stderr.on('data', chunk => { said += chunk; }); child.on('error', error => resolve({ code: 127, said: error.message })); child.on('close', code => resolve({ code: code ?? 1, said })); }),
+  updateCheck
 } = {}) {
   const print = value => stdout.write(`${JSON.stringify(publicOutput(value), null, 2)}\n`);
   // Started by a browser for the DevMate extension: its standard output carries the browser's own framing and nothing
@@ -442,7 +509,8 @@ export async function main(argv = process.argv.slice(2), {
     stdout.write((await import('./chrome-host.mjs')).frame({ type: 'refused', message: BROWSER_OF_A_CLIENT }));
     return 2;
   }
-  if (argv[0] === 'chrome-host') return (await import('./chrome-host.mjs')).chromeHostMain(argv.slice(1), { stdin, stdout, stderr });
+  // (Its program is this file, also where the launcher a browser starts runs it: ./platform/launch-list.mjs.)
+  if (argv[0] === 'chrome-host') return (await import('./chrome-host.mjs')).chromeHostMain(argv.slice(1), { stdin, stdout, stderr, program: fileURLToPath(import.meta.url) });
   // From here on everything is written for a person to read (legible), also what is printed as JSON, where the
   // characters JSON leaves as they are (DEL, the second set of control characters, those that turn a line) are
   // written by their numbers too. The one exception is the stream a protocol is spoken on (devmate mcp).
@@ -454,7 +522,7 @@ export async function main(argv = process.argv.slice(2), {
     // Started by a connected client (its shell tool, or an agent it delegated to): the runtime then answers as it
     // would answer that client, and what only the owner at this computer does is not done from here.
     const viaClient = env[CLIENT_COMMAND_ENV] === '1';
-    if (viaClient && ['stop', 'restart', 'connect', 'relay', 'secret', 'serve', 'mesh'].includes(command))
+    if (viaClient && ['stop', 'restart', 'connect', 'relay', 'secret', 'serve', 'mesh', 'setup', 'update'].includes(command))
       throw new Error('devmate ' + command + ' is run by the owner in their own terminal, not through a connected client');
     const runtimeOptions = {
       ...(options.instance ? { instanceRoot: path.resolve(options.instance) } : {}),
@@ -469,14 +537,90 @@ export async function main(argv = process.argv.slice(2), {
     if (command === 'help' && !positional.length) { stdout.write(CLI_HELP); return 0; }
     if (command === 'version') { stdout.write(VERSION + '\n'); return 0; }
     if (command === 'start') { const started = await launch(runtimeOptions); print(started); older(started); return 0; }
-    if (command === 'stop') { print(await stop(runtimeOptions)); return 0; }
-    if (command === 'restart') {
-      // A port the owner chose for the runtime stays its port: one that is not named again is the one that ran.
-      const before = options.port ? null : await status(runtimeOptions).catch(() => null);
-      await stop({ ...runtimeOptions, again: true });
-      print(await launch({ ...runtimeOptions, ...(before?.running && Number.isInteger(before.record?.port) ? { port: before.record.port } : {}) }));
+    if (command === 'stop') {
+      const before = await status(runtimeOptions).catch(() => null);
+      print(await stop(runtimeOptions));
+      // Stopped by an entry older than it, it is not started again from here: this one would start its older copy.
+      if (before?.running && newerVersion(before.record?.version, VERSION)) stderr.write('DevMate ' + before.record.version + ' was stopped by this older command line (' + VERSION + '). Start it again from the entry that has ' + before.record.version + ' (an editor that has it, for one), or update this one first: devmate update\n');
       return 0;
     }
+    // A port the owner chose for the runtime stays its port: one that is not named again is the one that ran. A runtime
+    // newer than this command line is started again from its own files, and where those are gone nothing is stopped
+    // (restartPlan).
+    const restart = async () => {
+      const before = await status(runtimeOptions).catch(() => null);
+      const plan = restartPlan(before, { version: VERSION });
+      await stop({ ...runtimeOptions, again: true });
+      const started = await launch({ ...runtimeOptions, ...(!options.port && before?.running && Number.isInteger(before.record?.port) ? { port: before.record.port } : {}),
+        ...(plan.entryPath ? { entryPath: plan.entryPath, ...(plan.nodePath ? { nodePath: plan.nodePath } : {}) } : {}) });
+      return plan.newer ? { ...started, note: 'DevMate ' + plan.newer + ' was started again from its own files (' + plan.entryPath + '): this command line (' + VERSION + ') is older. Update it: devmate update' } : started;
+    };
+    // devmate setup (./setup.mjs): the steps are the commands' own code, run with what was answered.
+    const setupCommand = async () => {
+      const steps = await import('./setup.mjs');
+      const interactive = !options.yes;
+      if (interactive && !stdin.isTTY) throw new Error('devmate setup asks its questions in a terminal. In a script it is given the answers: devmate setup --yes [--project <folder>] [--connection <kind>] …, as devmate help shows');
+      const MARK = { ok: '[ ok ]', done: '[done]', skip: '[skip]', FAIL: '[FAIL]', info: '[info]', warn: '[warn]', next: '    ->' };
+      const say = (mark, text) => stdout.write(MARK[mark] + ' ' + oneLine(text) + '\n');
+      const ask = interactive ? steps.terminalPrompter({ stdin, stdout: wire, hidden: question => readSecret(stdin, stdout, '', question + ' (input is hidden): ') }) : steps.scriptedPrompter();
+      const [{ readConfig }, { createSecretStore }, { createClientRegistration }] = await Promise.all([import('./config.mjs'), import('./secrets.mjs'), import('./platform/client-registration.mjs')]);
+      const client = clientFactory(runtimeOptions), cli = fileURLToPath(import.meta.url), home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
+      ensureInstanceDirectory(instanceRoot);
+      const result = await steps.runSetup({ options, ask, say, version: VERSION, deps: {
+        platform: process.platform, home, cwd: process.cwd(), instanceRoot,
+        status: () => status(runtimeOptions), start: () => launch(runtimeOptions), restart,
+        call: (operation, input) => client.call(operation, input, callOptions),
+        // What the connection is saved with is a command line, as "devmate connect …" or "devmate relay setup …" typed.
+        connect: async args => { const parsed = parseCli(args); return parsed.command === 'relay' ? relayCommand(parsed.positional[0], parsed.positional[1], parsed.options, instanceRoot, { setup, remove }) : configureConnection(parsed.positional[0], parsed.options, instanceRoot); },
+        storeSecret: (name, value) => createSecretStore(instanceRoot).set(name, value),
+        hasSecret: name => { try { return createSecretStore(instanceRoot).has(name); } catch { return false; } },
+        readConfig: () => readConfig(instanceRoot),
+        connectionChosen: () => { try { return Object.hasOwn(JSON.parse(fs.readFileSync(path.join(instanceRoot, 'config.json'), 'utf8')), 'connection'); } catch { return false; } },
+        env,
+        chrome: () => browserHost({ instanceRoot, cli, env }),
+        clients: () => createClientRegistration({ instanceRoot, cli, env, home }),
+        copy: text => (clipboard || steps.copyToClipboard)(text, { env }),
+        install: installer, freshPath: () => steps.freshPath({ env }),
+        find: name => findOnPath(name, env), resolve: name => resolveTool(name, env), findCloudflared: () => findCloudflared(env)
+      } });
+      return result.ok ? 0 : 1;
+    };
+    // devmate update (./platform/self-update.mjs).
+    const updateCommand = async () => {
+      const update = await updater();
+      const release = await update.latestRelease();
+      const cli = fileURLToPath(import.meta.url), installed = update.npmInstallation(cli);
+      if (!newerVersion(release.version, VERSION)) { print({ version: VERSION, latest: release.version, upToDate: true }); return 0; }
+      if (options.check || !installed) {
+        print({ version: VERSION, latest: release.version, release: release.page, next: [installed ? 'Install it: devmate update'
+          : 'This command line (' + cli + ') is not a global npm package, so devmate update does not replace it: an editor updates its own copy, and a checkout is updated with Git (then npm ci).'] });
+        return options.check ? 0 : 1;
+      }
+      const directory = update.downloadsDirectory();
+      let downloaded;
+      try {
+        downloaded = await update.downloadRelease(release, { directory });
+        stderr.write(downloaded.attestation + '\n');
+        await update.installPackage(downloaded.file, { prefix: installed.prefix });
+      } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+      // The runtime is started again where it runs older code, or code of this installation, which npm just replaced. The
+      // new command line does it (this process is the old one).
+      const current = await status(runtimeOptions).catch(() => null), from = current?.running ? current.record : null;
+      const real = file => { try { return fs.realpathSync.native(file); } catch { return path.resolve(file); } };
+      const inside = typeof from?.entry === 'string' && real(from.entry).toLowerCase().startsWith((real(installed.folder) + path.sep).toLowerCase());
+      const restarted = from && (inside || newerVersion(release.version, from.version)) ? await rerun(['restart', '--instance', instanceRoot]) : null;
+      print({ updated: true, from: VERSION, to: release.version, sha256: downloaded.sha256, attested: downloaded.attested, ...(restarted ? { restarted: restarted.code === 0 } : {}),
+        next: [restarted && restarted.code !== 0 ? 'The runtime was not started again (' + oneLine(restarted.said).slice(-300) + '): devmate restart' : null, from ? null : 'Start it with: devmate start', 'Check everything: devmate doctor'].filter(Boolean) });
+      return restarted && restarted.code !== 0 ? 1 : 0;
+    };
+    if (command === 'restart') {
+      const { note, ...started } = await restart();
+      print(started);
+      if (note) stderr.write(note + '\n');
+      return 0;
+    }
+    if (command === 'setup') return await setupCommand();
+    if (command === 'update') return await updateCommand();
     if (command === 'status') { const current = await status(runtimeOptions); print(current); older(current); return 0; }
     if (command === 'serve') {
       // The runtime runs in this process and writes lines of its own straight to the process's output: a fault with
@@ -591,42 +735,7 @@ export async function main(argv = process.argv.slice(2), {
       if (commands) stderr.write(commands.join('\n') + '\n');
       return 0;
     }
-    if (command === 'relay') {
-      const [action, target] = positional;
-      if (!['setup', 'remove'].includes(action) || !target) throw new Error('Use relay setup <user@host> [--domain <name>], or relay remove <user@host>');
-      // Said before anything is done on the server: an option that is not taken is not passed over in silence.
-      if (options['openai-tunnel']) throw new Error('relay ' + action + ' does not take --openai-tunnel. ' + (action === 'remove' ? 'A tunnel that ran beside the relay is the connection once the relay is gone.'
-        : 'A tunnel that runs beside the connection stays beside the relay; to add one, set the relay up and then: devmate connect beside --openai-tunnel ' + options['openai-tunnel']));
-      const { relayTarget } = await import('./relay.mjs');
-      const ssh = options.executable ? path.resolve(options.executable) : findOnPath('ssh');
-      if (!ssh) throw new Error('OpenSSH is not on this computer. Windows has it as an optional feature (OpenSSH Client); or name the program with --executable');
-      const sshPort = options['ssh-port'] ? Number(options['ssh-port']) : 22;
-      const login = { target, sshPort, executable: ssh, ...(options.identity ? { identityFile: path.resolve(options.identity) } : {}) };
-      const { readConfig, saveConfig } = await import('./config.mjs');
-      ensureInstanceDirectory(instanceRoot);
-      const current = readConfig(instanceRoot), mine = current.connection.kind === 'ssh' && current.connection.relay === true && current.connection.host === relayTarget(target).host;
-      if (action === 'remove') {
-        const removed = await remove(login);
-        // A relay that is gone is no longer how this computer is reached. A tunnel that ran beside it is, from now on alone.
-        if (mine) saveConfig(instanceRoot, { ...current, connection: current.openaiTunnel ? { kind: 'openai-tunnel', ...current.openaiTunnel } : { kind: 'local' }, auth: { mode: 'none' } });
-        print({ ...removed, ...(mine ? { next: ['This computer no longer uses it: devmate restart'] } : {}) });
-        return 0;
-      }
-      // Setting the same server up again keeps its address: the same key under the same name.
-      const relay = await setup({ ...login, domain: options.domain, allowList: !options['any-address'],
-        ...(mine && (!options.domain || new URL(current.connection.publicUrl).hostname === options.domain) ? { key: new URL(current.connection.publicUrl).pathname.split('/')[2] } : {}) });
-      // (mesh: this relay forwards the Mesh's /mesh/mcp as well, docs/MESH_DESIGN.md part twenty.)
-      saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true, mesh: true }, auth: { mode: 'none' } });
-      // The relay takes the place of the connection. A tunnel that ran beside the connection runs beside the relay; one
-      // that was the connection is no longer used, which is said with the way to have it beside the relay.
-      const alone = current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null;
-      print({ relay: 'https://' + relay.site + '/mcp/<key>', server: relay.user + '@' + relay.host,
-        answers: relay.allowList ? 'ChatGPT, Claude and this computer, under the one path' : 'whoever has the whole address',
-        ...(current.openaiTunnel ? { openaiTunnel: current.openaiTunnel.tunnelId + ' stays beside it' } : {}),
-        said: relay.notes, next: ['Apply it: devmate restart', 'Check it: devmate doctor', 'The address for your client, which stays the same from now on: devmate mcp-url',
-          alone ? 'OpenAI\'s tunnel ' + alone.tunnelId + ' is no longer used. To run it beside the relay: devmate connect beside --openai-tunnel ' + alone.tunnelId + (alone.organizationId ? ' --organization ' + alone.organizationId : '') : null].filter(Boolean) });
-      return 0;
-    }
+    if (command === 'relay') { print(await relayCommand(positional[0], positional[1], options, instanceRoot, { setup, remove })); return 0; }
     if (command === 'connection') {
       const action = positional[0] || 'info';
       if (action === 'info') { print(TUNNEL_CLIENT_SETUP); return 0; }
@@ -661,6 +770,15 @@ export async function main(argv = process.argv.slice(2), {
       // The report is the running runtime's, and so is the version in its last line.
       const stale = olderRuntime({ running: true, record: report });
       if (stale) report = { ...report, status: report.status === 'ok' ? 'warn' : report.status, checks: [...report.checks, { id: 'runtime.version', status: 'warn', ...stale }] };
+      // Whether a newer DevMate is out: asked of GitHub where a person reads this in a terminal (a script or a test is
+      // not held up by the network for it), briefly, and said only where there is one.
+      if (updateCheck ?? (wire.isTTY === true && !viaClient)) {
+        try {
+          const update = await updater(), release = await update.latestRelease({ timeoutMs: 4000 });
+          if (newerVersion(release.version, VERSION)) report = { ...report, checks: [...report.checks, { id: 'update', status: 'info', detail: 'DevMate ' + release.version + ' is out; this command line is ' + VERSION + '.',
+            fix: update.npmInstallation(fileURLToPath(import.meta.url)) ? 'devmate update' : 'Update the editor or the copy this command line came with. The release: ' + release.page }] };
+        } catch { /* not known now: nothing to say */ }
+      }
       const mark = { ok: '[ ok ]', info: '[info]', warn: '[warn]', fail: '[FAIL]' };
       for (const item of report.checks) {
         stdout.write(`${mark[item.status]} ${item.id}: ${oneLine(item.detail)}\n`);

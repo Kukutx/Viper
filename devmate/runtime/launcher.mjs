@@ -12,6 +12,7 @@ import { probeInstanceLock } from './instance-lock.mjs';
 import { ownedProcess } from './platform/owned-process.mjs';
 import userPath from './platform/user-path.cjs';
 import { ensureInstanceDirectory } from './platform/instance-acl.mjs';
+import { VERSION, newerVersion } from './version.mjs';
 
 const { childExited, terminateProcessTree } = processTree;
 const { completePath } = userPath;
@@ -207,6 +208,34 @@ function rememberPort(files, ran) {
   const file = portFileOf(files);
   try { if (fs.readFileSync(file, 'utf8').trim() === String(ran)) return; } catch { /* not written yet */ }
   try { fs.writeFileSync(file, ran + '\n', { mode: 0o600 }); } catch { /* the next start writes it */ }
+}
+
+/**
+ * Which copy of DevMate a restart from this entry starts. Entries of several versions share one instance (the command
+ * line, an editor's extension, Obsidian's plugin), and one that is older than the runtime would stop it and start its
+ * own older copy in its place: where the newer one stored its state in a format the older does not read, that start
+ * fails, and no runtime runs at all. So a runtime newer than this entry is started again from its own files, as its
+ * record says (entry, node); where those are gone, nothing is stopped, and the entry says how to update itself.
+ * Answers what to pass to startRuntime: nothing for this entry's own copy.
+ */
+export function restartPlan(current, { version = VERSION, nodePath } = {}) {
+  const running = current?.running ? current.record : null;
+  if (!running || !newerVersion(running.version, version)) return {};
+  const there = file => typeof file === 'string' && path.isAbsolute(file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+  if (!there(running.entry)) throw Object.assign(new Error('DevMate ' + running.version + ' runs here, newer than this DevMate (' + version + '), and the folder it was started from is not there any more: started from here, the older ' + version +
+    ' would take its place. Nothing was stopped. Update this DevMate first (the command line: devmate update; an editor: update its DevMate extension), or restart DevMate from the entry that has ' + running.version + '.'), { code: 'RUNTIME_NEWER' });
+  return { entryPath: running.entry, ...(there(running.node) ? { nodePath: running.node } : nodePath ? { nodePath } : {}), newer: running.version };
+}
+
+/** Stop the runtime and start it again at once: from this entry, or from the files of a newer one that runs (restartPlan). */
+export async function restartRuntime({ instanceRoot, port, version = VERSION, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime, ...rest } = {}) {
+  const current = await runtimeStatus({ instanceRoot, clientFactory, probe });
+  const plan = restartPlan(current, { version, nodePath: rest.nodePath });
+  await stop({ instanceRoot, timeoutMs: rest.timeoutMs, clientFactory, probe, again: true });
+  // A port the owner chose for the runtime stays its port: one that is not named again is the one that ran.
+  const started = await start({ ...rest, instanceRoot, clientFactory, probe, ...(port !== undefined ? { port } : current.running && Number.isInteger(current.record?.port) ? { port: current.record.port } : {}),
+    ...(plan.entryPath ? { entryPath: plan.entryPath } : {}), ...(plan.nodePath ? { nodePath: plan.nodePath } : {}) });
+  return plan.newer ? { ...started, startedFrom: plan.entryPath, note: 'DevMate ' + plan.newer + ' was started again from its own files: this entry (' + version + ') is older. Update it: ' + (rest.updateHint || 'devmate update') + '.' } : started;
 }
 
 // again: the runtime is stopped in order to be started again at once (a restart, an update). It is told so, and what

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createChromeRegistration } from '../platform/chrome-registration.mjs';
 import { createClientRegistration } from '../platform/client-registration.mjs';
+import { entriesCheck, findEntries } from '../platform/entries.mjs';
 import { SWITCH_OFF } from '../desktop.mjs';
 import { findOnPath, installHint, resolveTool, startable } from '../platform/tools.mjs';
 import { VERSION } from '../version.mjs';
@@ -237,6 +238,11 @@ export async function doctor(service) {
     if (stale.length) check('clients', 'warn', 'DevMate was added to ' + list(stale) + ', but what starts it there is gone (the Node it was added with, DevMate\'s bridge in the instance directory, or the credential it was given, which was revoked): it cannot start DevMate.','Add it again: ' + stale.map(item => 'devmate client add ' + item.client).join('; '));
     else if (added.length) check('clients', 'ok', 'DevMate is one of the MCP servers of ' + list(added) + ' on this computer.');
   } catch { /* a settings file that cannot be read is said by devmate client */ }
+  // The ways into DevMate installed here, and their versions: one older than the others starts its own older copy.
+  try {
+    const versions = entriesCheck(await (service.findEntries || findEntries)({ browser, instanceRoot: service.instanceRoot }), { runtime: VERSION });
+    check('entries', versions.status, versions.detail, versions.fix);
+  } catch { /* nothing to say where nothing could be looked at */ }
   // Full access is a choice, not a fault. Without sign-in on a public route it is everyone's who learns the address.
   if (service.fullAccess()) check('access', url && service.config.auth.mode === 'none' ? 'warn' : 'info',
     'Full access: a client connected as the owner can share folders, read credential files and answer agents' +

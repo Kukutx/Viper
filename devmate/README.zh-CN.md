@@ -38,13 +38,13 @@ DevMate 让聊天里的模型直接在你自己的电脑上干活：读写和搜
 | --- | --- |
 | VS Code 扩展 | 在扩展视图里搜索 **DevMate**，或运行 `ext install kukutx.devmate-agent`。离线安装：从 [Releases](https://github.com/Kukutx/DevMate/releases) 下载 `devmate-<版本>.vsix`，运行 `code --install-extension devmate-<版本>.vsix` |
 | Obsidian 插件 | **设置 → 第三方插件 → 浏览 → DevMate**。手动安装：把 Releases 里的 `devmate-obsidian-<版本>.zip` 解压到 `<库>/.obsidian/plugins/devmate/` 并启用。只支持桌面版 |
-| 命令行 | 从 Releases 下载 `devmate-cli-<版本>.tgz`，运行 `npm install -g ./devmate-cli-<版本>.tgz`。它不带任何依赖，安装时不需要联网。卸载用 `npm uninstall -g devmate-agent` |
+| 命令行 | 从 Releases 下载 `devmate-cli-<版本>.tgz`，运行 `npm install -g ./devmate-cli-<版本>.tgz`。它不带任何依赖，安装时不需要联网。然后运行 `devmate setup`。以后的新版本：`devmate update`。卸载用 `npm uninstall -g devmate-agent` |
 
-`devmate doctor`（或编辑器里的 **DevMate: Doctor**）逐项检查这次安装需要的一切，并按你的系统给出每一项的修复命令。
+`devmate doctor`（或编辑器里的 **DevMate: Doctor**）逐项检查这次安装需要的一切，并按你的系统给出每一项的修复命令，其中也列出这台电脑上每个入口的版本。
 
 ## 最初五分钟
 
-第一次用、想让 ChatGPT 网页版或 Claude.ai 在你的电脑上干活？[上手教程](docs/GETTING_STARTED.zh-CN.md)一步一步带你做，每一步都写了做完应该看到什么。下面是简短版：
+第一次用、想让 ChatGPT 网页版或 Claude.ai 在你的电脑上干活？[上手教程](docs/GETTING_STARTED.zh-CN.md)一步一步带你做，每一步都写了做完应该看到什么，也写了换电脑时要重做什么。下面是简短版：
 
 用 VS Code：
 
@@ -53,11 +53,21 @@ DevMate 让聊天里的模型直接在你自己的电脑上干活：读写和搜
 3. 要接 ChatGPT 网页版或 Claude.ai，先运行一次 **DevMate: Configure Connection**（见[连接客户端](#连接客户端)），再把复制到的地址作为自定义 MCP 连接器填进去。
 4. 让模型“给我一个项目概览”。它会调用 `project_overview`，然后就可以干活了。
 
-只用命令行：
+只用命令行，在项目文件夹里运行：
+
+```powershell
+devmate setup
+```
+
+它检查 Git 和 ripgrep（Windows 上还有 PowerShell 7），缺的在你同意后装上；启动运行时，共享当前文件夹；配好快速隧道（或你选的其他通路），从公网连回来验证；把地址放进剪贴板但不显示出来，并写清在 ChatGPT 和 Claude.ai 里填在哪里。你同意的话，还会注册 Chrome 和 Edge，并把 DevMate 加进本机装了的 Claude Code、Codex 和 Claude Desktop。再运行一次只补做没做的。写进脚本时用 `devmate setup --yes`，答案用选项给出（见 `devmate help`）。
+
+手动做也一样：
 
 ```powershell
 devmate start                          # 启动后台运行时；已在运行则直接接入
 devmate project add C:\Projects\Example
+devmate connect quick                  # 给 ChatGPT 和 Claude.ai 的通路，然后：
+devmate restart
 devmate doctor
 devmate mcp-url                        # 给客户端填的地址
 devmate ui --open                      # 在浏览器里打开工作台
@@ -78,12 +88,15 @@ devmate ui --open                      # 在浏览器里打开工作台
 - 每个编辑器窗口只操作自己的文件夹。关掉一个窗口不影响运行时和其他窗口。
 - **关掉编辑器之后运行时仍在运行**，配置了公网连接的话连接也还在，直到你停止它：`devmate stop`，或编辑器里的 **Stop DevMate Runtime**。停止会影响所有入口，所以编辑器会先确认。
 - 运行时意外退出后，下一次启动直接可用。打开了 `devMate.autoStart` 的 VS Code 会把它拉起来；你主动停止的不会被拉起。
-- **各个入口要一起更新。** 运行时是哪个版本，取决于是哪个入口把它启动的。更新之后，如果仍在运行的是旧的运行时，命令行会说出来（`devmate restart` 启动新的）。实例一旦被新版本用过，仍是旧版本的入口就不能再启动运行时：它会说明涉及哪两个版本，但仍然可以接入一个正在运行的运行时。这样，一个没更新的编辑器不会悄悄拉起一个不知道新规矩的旧运行时，比如“客户端派任务先问你”。出于同样的原因，被 4.0.5 之后的版本用过的实例回不到 4.0.5。
+- **各个入口要一起更新。** 运行时是哪个版本，取决于是哪个入口把它启动的。更新之后，如果仍在运行的是旧的运行时，命令行会说出来（`devmate restart` 启动新的）。实例一旦被新版本用过，仍是旧版本的入口就不能再启动运行时：它会说明涉及哪两个版本，但仍然可以接入一个正在运行的运行时。这样，一个没更新的编辑器不会悄悄拉起一个不知道新规矩的旧运行时，比如“客户端派任务先问你”。出于同样的原因，被 4.0.5 之后的版本用过的实例回不到 4.0.5。旧入口重启一个比它新的运行时，会用新运行时自己的文件重新启动它，而不是换成自己的旧版本（那些文件已经不在时，什么都不停）；`devmate doctor` 会列出这台电脑上每个入口的版本，以及落后的那些怎么更新。
+- **浏览器和客户端启动的程序位置不变。** 浏览器为扩展启动的程序，以及 Claude Code、Codex、Claude Desktop 为 DevMate 启动的程序，都是实例目录里的小启动器。它们运行还装着的第一份 DevMate，也就是运行时排在第一位的那份：更新，或者编辑器把每个版本的扩展装进各自的文件夹、再删掉旧的，都不用重新注册任何东西。
 
 ## 命令行
 
 | 命令 | 作用 |
 | --- | --- |
+| `devmate setup` | 一次走完首次使用，边做边问；再运行只补做没做的。写进脚本时用 `--yes`，答案用选项给出 |
+| `devmate update [--check]` | 从 GitHub 发布取最新的命令行，用发布的 `SHA256SUMS` 校验（装了 `gh` 时再验 GitHub 的构建证明），装到 npm 装这一份的地方；运行时用它重新启动 |
 | `devmate start` / `stop` / `restart` / `status` | 后台运行时 |
 | `devmate serve` | 在前台运行，Ctrl+C 结束 |
 | `devmate doctor` | 体检。运行时没启动也能用，会告诉你下一步 |
@@ -245,6 +258,8 @@ devmate mcp-url
 - 不给 `--domain` 时用服务器的 IP 地址访问，并为这个地址申请证书，这需要服务器上的 Caddy 是 2.10 或更新的版本。系统自带的软件包太旧或者没有 Caddy 时（Debian、Ubuntu、Fedora、RHEL），`relay setup` 会从 Caddy 自己的软件仓库安装。服务器上原本就有的 Caddy 不会被替换：安装会停下，并给出替换它要执行的命令。用地址连接的客户端不带主机名，所以 `relay setup` 还会在 Caddy 的全局选项里把 `default_sni` 设成这个地址（1:1 NAT 后面的云主机自己的地址是另一个，Caddy 没有它的证书）；Caddyfile 里已经把它设成别的值时，原样不动，安装停下并说明原因。
 - 80 和 443 端口要能连到服务器。服务器自己的防火墙挡着它们时（Oracle 的 Ubuntu 镜像只放行 SSH，其余一律拒绝），`relay setup` 会在那条拒绝规则之前放行这两个端口并保存；`relay remove` 再把这两条删掉。云厂商自己的网络防火墙（Oracle 的安全列表、AWS 的安全组）不在服务器上，80 和 443 要你自己在那里放行。
 - 服务器上需要 root，或者一个可以免密码 `sudo` 的账户。全程不询问也不保存任何密码，认证用的是你的 SSH 密钥。
+- 服务器的 SSH 服务会被设置成：本机断开约 45 秒内就结束中继登录的会话（`ClientAliveInterval 15`、`ClientAliveCountMax 3`，写在 `/etc/ssh/sshd_config.d` 里单独的文件中，只对中继的登录生效）。转发断了（换了网络、电脑睡眠）时，中继的端口立刻空出来，下一次转发就能用上，不会被占好几个小时。服务器的 `sshd_config` 不读那个文件夹时，setup 会说明要加什么。
+- 转发每一次意外断开都会写进运行时日志（`devmate logs`），包括 OpenSSH 最后说了什么、多久后重连、重连成功。本机地址在每次连接时、运行中每十分钟、以及检查通路发现它不在名单上时，都会告诉中继。
 - 重复执行不会改变任何东西，地址保持不变。`devmate relay remove root@203.0.113.7` 把中继从服务器上拿掉；Caddy 和它的软件仓库如果是这条命令装的，也一并卸载。
 
 服务器脚本和转发逻辑有测试；在真实的公网服务器上还没有跑过。具体哪些没验证见[现状](docs/STATUS.md)。

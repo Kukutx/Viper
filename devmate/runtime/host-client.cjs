@@ -58,6 +58,16 @@ function createHostClient(options = {}) {
       throw error;
     }
   };
+  // This host's own copy of DevMate is put in the list that the programs a browser or a client starts read (once, when
+  // the host first asks how the runtime is): where the copy the runtime was started from is removed by an update, they
+  // run this one (./platform/launch-list.mjs). Only where something was registered: the list is there then.
+  let noted = false;
+  const note = async () => {
+    if (noted) return;
+    noted = true;
+    try { const [{ noteEntry }, { VERSION }] = await Promise.all([import('./platform/launch-list.mjs'), version()]); noteEntry(options.instanceRoot, { cli: require('node:path').join(__dirname, 'cli.mjs'), version: VERSION }); }
+    catch { /* the next start of the runtime writes the list */ }
+  };
   return {
     async start() {
       const node = nodeRuntime();
@@ -65,13 +75,22 @@ function createHostClient(options = {}) {
       const launcher = options.launcher || await import('./launcher.mjs');
       return launcher.startRuntime({ ...options, port: startPort(), nodePath: node.executable, clientFactory: await factory() });
     },
+    // Stopped to be started at once: from this host's copy, or from the files of a newer runtime that runs, which an
+    // older host does not replace with its own (launcher.restartPlan).
+    async restart() {
+      const node = nodeRuntime();
+      const launcher = options.launcher || await import('./launcher.mjs');
+      const { VERSION } = await version();
+      return launcher.restartRuntime({ ...options, port: startPort(), nodePath: node.executable, version: VERSION, clientFactory: await factory(), updateHint: 'update the DevMate extension of this editor' });
+    },
     // DevMate's own command line, run with that Node: for what is the owner's to do at this computer and is no
     // operation of the runtime (adding DevMate to a client on this computer, a new address for the quick tunnel). What
     // it prints is its answer; what it says when it fails is the error. (run: a test's own.)
-    command(args, { run = require('node:child_process').execFile } = {}) {
+    // (timeoutMs: longer for what logs in to a server and installs there, devmate relay setup.)
+    command(args, { run = require('node:child_process').execFile, timeoutMs = 60000 } = {}) {
       const node = nodeRuntime(), cli = require('node:path').join(__dirname, 'cli.mjs');
       const instance = options.instanceRoot ? ['--instance', options.instanceRoot] : [];
-      return new Promise((resolve, reject) => run(node.executable, [cli, ...args, ...instance], { windowsHide: true, timeout: 60000, encoding: 'utf8' }, (error, stdout, stderr) => {
+      return new Promise((resolve, reject) => run(node.executable, [cli, ...args, ...instance], { windowsHide: true, timeout: timeoutMs, encoding: 'utf8' }, (error, stdout, stderr) => {
         if (error) return reject(new Error(String(stderr || '').trim().replace(/^Error:\s*/, '') || error.message));
         try { resolve(JSON.parse(stdout)); } catch { resolve({ text: String(stdout).trim() }); }
       }));
@@ -83,6 +102,7 @@ function createHostClient(options = {}) {
     },
     async status() {
       const launcher = await import('./launcher.mjs');
+      void note();
       const status = await launcher.runtimeStatus({ ...options, clientFactory: await factory() });
       // The runtime keeps serving the code it was started from. When this host ships a newer
       // version, say so; an older host leaves a newer runtime alone, so two hosts never take turns.

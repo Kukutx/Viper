@@ -104,6 +104,43 @@ if [ -f "$MAIN" ] && grep -q 'devmate-relay' "$MAIN"; then
 fi
 `;
 
+// The SSH server of the relay lets go of the session that holds the relay's port soon after the computer behind it is
+// gone (its network changed, it slept, it was switched off): sshd asks the client every 15 seconds and ends the session
+// after three questions without an answer. Without that (ClientAliveInterval 0, the default of OpenSSH and of Ubuntu's
+// sshd_config) such a session keeps the forwarded port for as long as TCP takes to notice, two hours by default, and
+// every new forward of this computer fails on that port until then: the relay times out. Only for the relay's own
+// login (a Match block of its own in sshd_config.d, marked devmate-relay), only where sshd reads that folder, checked
+// with sshd -t and with what sshd says it applies to that login; otherwise it is taken out again and that is said.
+// Sessions that are open keep what they had; the next one has it.
+const SSHD_FILE = '60-devmate-relay.conf';
+const SSHD_KEEPALIVE = String.raw`# 2b. The SSH server ends a session of the relay's login soon after its computer is gone, so that the port is free again.
+SSHD_MAIN="$ROOT/etc/ssh/sshd_config"
+SSHD_OWN="$ROOT/etc/ssh/sshd_config.d/${SSHD_FILE}"
+SSHD_WANT="$(printf '# Written by devmate relay setup (devmate-relay): the session that holds the relay'"'"'s port ends soon after its computer is gone.\nMatch User %s\n\tClientAliveInterval 15\n\tClientAliveCountMax 3\n' "$LOGIN")"
+if [ ! -f "$SSHD_MAIN" ]; then
+  [ -n "$ROOT" ] || say "warning: no /etc/ssh/sshd_config here, so the SSH server was not told to end a session whose computer is gone (ClientAliveInterval 15, ClientAliveCountMax 3 for $LOGIN): until it notices by itself, a forward that broke keeps the relay's port"
+elif ! grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' "$SSHD_MAIN"; then
+  say "warning: the SSH server here does not read /etc/ssh/sshd_config.d, so it was not told to end a session whose computer is gone. Add to the end of /etc/ssh/sshd_config: Match User $LOGIN, ClientAliveInterval 15, ClientAliveCountMax 3 (one per line), then reload ssh"
+elif [ "$(cat "$SSHD_OWN" 2>/dev/null)" != "$SSHD_WANT" ]; then
+  $AS_ROOT mkdir -p "$(dirname "$SSHD_OWN")"
+  printf '%s\n' "$SSHD_WANT" | $AS_ROOT tee "$SSHD_OWN.devmate-next" >/dev/null && $AS_ROOT mv "$SSHD_OWN.devmate-next" "$SSHD_OWN"
+  if [ -z "$ROOT" ]; then
+    APPLIED="$($AS_ROOT sshd -T -C "user=$LOGIN,host=devmate-relay,addr=192.0.2.1" 2>/dev/null | awk '$1 == "clientaliveinterval" { print $2 }')"
+    if $AS_ROOT sshd -t 2>/dev/null && [ "$APPLIED" = 15 ]; then
+      { $AS_ROOT systemctl reload ssh || $AS_ROOT systemctl reload sshd; } >/dev/null 2>&1 || say 'warning: the SSH server could not be reloaded: its next start reads the keepalive of the relay'"'"'s login'
+      say "the SSH server ends a session of $LOGIN within about 45 seconds of its computer being gone, so that the relay's port is free again"
+    else
+      $AS_ROOT rm -f "$SSHD_OWN"
+      say "warning: the SSH server did not take the keepalive of the relay's login (sshd -t, or what it applies to $LOGIN), so it was taken out again: until it notices by itself, a forward that broke keeps the relay's port"
+    fi
+  fi
+fi`;
+const SSHD_REMOVAL = String.raw`if [ -f "$ROOT/etc/ssh/sshd_config.d/${SSHD_FILE}" ] && grep -q 'devmate-relay' "$ROOT/etc/ssh/sshd_config.d/${SSHD_FILE}"; then
+  $AS_ROOT rm -f "$ROOT/etc/ssh/sshd_config.d/${SSHD_FILE}"
+  if [ -z "$ROOT" ]; then { $AS_ROOT systemctl reload ssh || $AS_ROOT systemctl reload sshd; } >/dev/null 2>&1 || true; fi
+fi
+`;
+
 // The server's side, as one POSIX shell script that can be run again at any time and leaves the same result. It is
 // fed to "sh -s" over SSH. DEVMATE_RELAY_ROOT moves every path it writes under another directory, for trying it
 // out without being root.
@@ -219,6 +256,8 @@ $AS_ROOT chmod 755 "$LIB/refresh-allow" "$LIB/allow-owner"
 printf 'remote_ip ${ANTHROPIC_RANGES.join(' ')}\n' | $AS_ROOT tee "$DIR/anthropic.ranges" >/dev/null
 # The login that holds the tunnel keeps its own address current; it needs to write that one file.
 $AS_ROOT chown "$LOGIN" "$DIR/owner.ranges" 2>/dev/null || true
+
+${SSHD_KEEPALIVE}
 
 # 3. What may stop the setup is done before the site is written: a setup that stops leaves a relay set up before as it
 #    was, with the key its computer still uses (a later refresh of the list reloads Caddy, and would take the new one).
@@ -346,7 +385,7 @@ if [ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ]; then AS_ROOT=''; else AS_ROOT='sudo -
 if [ -n "$AS_ROOT" ] && ! $AS_ROOT true 2>/dev/null; then say 'error: this needs root.'; exit 3; fi
 MAIN="$ROOT/etc/caddy/Caddyfile"
 if [ -f "$MAIN" ]; then grep -vF 'import devmate/site.caddy' "$MAIN" | $AS_ROOT tee "$MAIN.devmate-next" >/dev/null && $AS_ROOT mv "$MAIN.devmate-next" "$MAIN"; fi
-${SNI_REMOVAL}$AS_ROOT rm -rf "$ROOT/etc/caddy/devmate" "$ROOT/usr/local/lib/devmate"
+${SNI_REMOVAL}${SSHD_REMOVAL}$AS_ROOT rm -rf "$ROOT/etc/caddy/devmate" "$ROOT/usr/local/lib/devmate"
 # What setup let through the server's own firewall (its rules carry the mark devmate-relay), and nothing else.
 ${FIREWALL}
 if firewall && command -v iptables >/dev/null 2>&1; then

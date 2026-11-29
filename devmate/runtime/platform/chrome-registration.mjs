@@ -5,7 +5,9 @@ import { execFile } from 'node:child_process';
 import { instanceDirectory } from '../client.mjs';
 import { EXTENSION_ORIGIN, NATIVE_HOST } from '../chrome.mjs';
 import { DomainError } from '../store.mjs';
+import { VERSION } from '../version.mjs';
 import { ensureInstanceDirectory } from './instance-acl.mjs';
+import { currentEntry, launcherScript, noteEntry } from './launch-list.mjs';
 
 // Telling the browsers on this computer which program the DevMate extension may talk to. That is what a browser
 // calls a native messaging host: a small file that names the program and the one extension allowed to start it,
@@ -60,14 +62,17 @@ export function createChromeRegistration({ instanceRoot, cli, node = process.exe
   extension = path.join(path.dirname(cli), '..', 'chrome-extension') } = {}) {
   const root = instanceDirectory(instanceRoot), directory = path.join(root, 'chrome'), windows = platform === 'win32';
   const shim = path.join(directory, windows ? 'devmate-chrome-host.cmd' : 'devmate-chrome-host'), manifest = path.join(directory, NATIVE_HOST + '.json'), note = path.join(directory, 'registration.json');
-  // What the browser starts: a Node with a copy of DevMate, for this instance. The browser adds who is asking.
+  // What the browser starts: a Node with the launcher in this folder, which runs the copy of DevMate that the instance's
+  // launch.json names first and that is still there (./launch-list.mjs): an update of DevMate into another folder
+  // changes nothing the browser was given. The browser adds who is asking.
   // (On Windows it is a command file, which cmd.exe reads in the code page of the system and not as the UTF-8 it is
   // written in: a path with other than ASCII letters in it, a home directory in Chinese, came out as other characters
   // and nothing was started, with no word of it anywhere. Its second line, before the one with the paths, says how
   // the file is to be read.)
-  const starts = (withNode, withCli) => windows
-    ? '@echo off\r\nchcp 65001 >nul 2>&1\r\n"' + withNode.replace(/%/g, '%%') + '" "' + withCli.replace(/%/g, '%%') + '" chrome-host --instance "' + root.replace(/%/g, '%%') + '" %*\r\n'
-    : '#!/bin/sh\nexec \'' + [withNode, withCli, 'chrome-host', '--instance', root].map(word => word.replace(/'/g, '\'\\\'\'')).join('\' \'') + '\' "$@"\n';
+  const launcher = path.join(directory, 'devmate-chrome-host.mjs'), LAUNCHER = launcherScript('chrome-host', 'the program a browser starts for the DevMate extension (devmate chrome install)');
+  const starts = withNode => windows
+    ? '@echo off\r\nchcp 65001 >nul 2>&1\r\n"' + withNode.replace(/%/g, '%%') + '" "' + launcher.replace(/%/g, '%%') + '" %*\r\n'
+    : '#!/bin/sh\nexec \'' + [withNode, launcher].map(word => word.replace(/'/g, '\'\\\'\'')).join('\' \'') + '\' "$@"\n';
   // What the browser loads. A browser remembers the folder it was given, so it is given one that stays where it is:
   // a copy in the instance directory, made the same as the extension this DevMate carries. An update through any
   // entry then reaches the browser, where the extension sees its files change and loads itself again. A newer
@@ -100,8 +105,9 @@ export function createChromeRegistration({ instanceRoot, cli, node = process.exe
   const places = () => Object.entries(FOLDERS[platform] || {}).map(([browser, folder]) => ({ browser, base: path.join(home, folder), file: path.join(home, folder, 'NativeMessagingHosts', NATIVE_HOST + '.json') }));
   const unsupported = () => fault('unsupported', 'DevMate does not register a browser host on this system (' + platform + ').');
   const read = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
-  // Which Node and which copy of DevMate the browser starts, as noted when it was registered.
-  const noted = () => { try { const value = JSON.parse(fs.readFileSync(note, 'utf8')); return typeof value?.node === 'string' && typeof value?.cli === 'string' ? value : null; } catch { return null; } };
+  // Which Node the browser starts, as noted when it was registered.
+  const noted = () => { try { const value = JSON.parse(fs.readFileSync(note, 'utf8')); return typeof value?.node === 'string' ? value : null; } catch { return null; } };
+  const noting = withNode => JSON.stringify({ node: withNode, launcher }, null, 2) + '\n';
 
   async function registered() {
     if (!windows) return places().filter(place => read(place.file) === description).map(place => place.browser);
@@ -123,24 +129,28 @@ export function createChromeRegistration({ instanceRoot, cli, node = process.exe
     const found = written || ask ? await registered() : [];
     // Written, and no browser can see it: said as what it is, because "registered" would be believed.
     if (windows && !found.length && written && ask && (await apart()).length) return { registered: false, supported: true, browsers: [], host: NATIVE_HOST, extension: EXTENSION_ORIGIN, unseen: true };
-    // Registered with a Node or a copy of DevMate that is no longer there: the browser would start nothing.
-    const stale = found.length > 0 && (!written || (programs !== null && (!fs.existsSync(programs.node) || !fs.existsSync(programs.cli))));
+    // Registered with a Node that is no longer there, or with no copy of DevMate left that the launcher could run: the
+    // browser would start nothing.
+    const stale = found.length > 0 && (!written || read(launcher) === null || !currentEntry(root) || (programs !== null && !fs.existsSync(programs.node)));
     return { registered: found.length > 0, supported: true, browsers: found, host: NATIVE_HOST, extension: EXTENSION_ORIGIN, ...(stale ? { stale: true } : {}), ...(fs.existsSync(path.join(folder, 'manifest.json')) ? { folder } : {}) };
   }
   /**
-   * At a start of the runtime: what a registered browser starts and loads is made this copy of DevMate, so that an
-   * update of DevMate needs nothing done in the browser. Only where the owner registered it; the system is asked nothing.
-   * The Node it was registered with is kept (a runtime may itself be run by an editor's program, which is no Node to start).
+   * At a start of the runtime: what a registered browser starts runs this copy of DevMate (it is put first in the list
+   * the launcher reads), and what it loads is this copy's extension, so that an update of DevMate needs nothing done in
+   * the browser. Only where the owner registered it; the system is asked nothing. The Node it was registered with is
+   * kept (a runtime may itself be run by an editor's program, which is no Node to start). host: what the browser starts
+   * was written anew (the launcher, or a host registered before there was one).
    */
   function refresh() {
     if (!supported || read(manifest) === null) return { refreshed: false };
     const programs = noted(), kept = programs && fs.existsSync(programs.node) ? programs.node : null;
     let host = false;
     // A runtime built into another program has no command line of its own beside it: what the browser starts stays.
-    if (kept && fs.existsSync(cli) && read(shim) !== starts(kept, cli)) {
-      fs.writeFileSync(shim, starts(kept, cli), { mode: 0o755 });
-      fs.writeFileSync(note, JSON.stringify({ node: kept, cli }, null, 2) + '\n', { mode: 0o600 });
-      host = true;
+    if (kept && fs.existsSync(cli)) {
+      noteEntry(root, { cli, version: VERSION, running: true, always: true });
+      if (read(launcher) !== LAUNCHER) { fs.writeFileSync(launcher, LAUNCHER, { mode: 0o644 }); host = true; }
+      if (read(shim) !== starts(kept)) { fs.writeFileSync(shim, starts(kept), { mode: 0o755 }); host = true; }
+      if (read(note) !== noting(kept)) fs.writeFileSync(note, noting(kept), { mode: 0o600 });
     }
     return { refreshed: true, host, extension: carry() };
   }
@@ -148,9 +158,11 @@ export function createChromeRegistration({ instanceRoot, cli, node = process.exe
     if (!supported) throw unsupported();
     ensureInstanceDirectory(root);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(shim, starts(node, cli), { mode: 0o755 });
+    noteEntry(root, { cli, version: VERSION, always: true });
+    fs.writeFileSync(launcher, LAUNCHER, { mode: 0o644 });
+    fs.writeFileSync(shim, starts(node), { mode: 0o755 });
     fs.writeFileSync(manifest, description, { mode: 0o644 });
-    fs.writeFileSync(note, JSON.stringify({ node, cli }, null, 2) + '\n', { mode: 0o600 });
+    fs.writeFileSync(note, noting(node), { mode: 0o600 });
     carry();
     if (windows) {
       const outcome = await registry.write(keys, manifest), failed = browsers.filter((browser, index) => outcome[index] !== 0);
@@ -180,5 +192,5 @@ export function createChromeRegistration({ instanceRoot, cli, node = process.exe
     fs.rmSync(directory, { recursive: true, force: true });
     return status();
   }
-  return { status, install, uninstall, refresh, files: { shim, manifest, extension: folder } };
+  return { status, install, uninstall, refresh, files: { shim, manifest, launcher, extension: folder } };
 }

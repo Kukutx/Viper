@@ -14,6 +14,8 @@ function place(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const home = path.join(root, 'home'), instance = path.join(root, 'instance'), env = { CODEX_HOME: path.join(home, 'codex-home'), APPDATA: path.join(home, 'roaming') };
   fs.mkdirSync(home); fs.mkdirSync(instance);
+  // (The copy of DevMate the tests register: there, as a copy that a launcher can run is.)
+  fs.writeFileSync(path.join(instance, 'cli.mjs'), '');
   return { root, home, instance, env };
 }
 const output = () => { let text = ''; return { write(value) { text += value; }, get text() { return text; } }; };
@@ -206,16 +208,26 @@ test('what a client starts runs DevMate\'s stdio bridge for this instance with t
   const { credential } = registration.add('codex');
   // Started as the client starts it: with what its settings say after the launcher.
   const run = () => { const result = spawnSync(process.execPath, [registration.launcher, '--client', credential], { encoding: 'utf8', timeout: 30000 }); assert.equal(result.status, 0, result.stderr); return JSON.parse(fs.readFileSync(said, 'utf8')); };
-  assert.deepEqual(run(), { argv: ['mcp', '--instance', instance, '--client', credential], cli: first });
+  assert.deepEqual(run(), { argv: ['mcp', '--client', credential, '--instance', instance], cli: first });
+  // The list the launcher reads is the instance's own (the one the browser's launcher reads too).
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(instance, 'launch.json'), 'utf8')).entries.map(entry => entry.cli), [first]); assert.equal(fs.existsSync(path.join(instance, 'clients', 'launch.json')), false);
   // An update: the runtime now runs another copy of DevMate, and its start says so to the bridge. The client's
   // settings are not touched for it.
   const before = fs.readFileSync(clientFile('codex', { home, env }), 'utf8');
   assert.equal(createClientRegistration({ instanceRoot: instance, cli: second, platform: 'win32', env, home }).refresh().refreshed, true);
-  assert.deepEqual(run(), { argv: ['mcp', '--instance', instance, '--client', credential], cli: second });
+  assert.deepEqual(run(), { argv: ['mcp', '--client', credential, '--instance', instance], cli: second });
   assert.equal(fs.readFileSync(clientFile('codex', { home, env }), 'utf8'), before);
   // A copy of DevMate that is not there is not written down.
   assert.equal(createClientRegistration({ instanceRoot: instance, cli: path.join(root, 'gone', 'cli.mjs'), platform: 'win32', env, home }).refresh().refreshed, false);
   assert.deepEqual(run().cli, second);
+  // The copy the runtime ran is removed (an editor removes the folder of the version before): the next copy the list
+  // names is run, with nothing registered written again. With none left, the launcher says what to do.
+  fs.rmSync(path.dirname(second), { recursive: true });
+  assert.deepEqual(run().cli, first);
+  fs.rmSync(path.dirname(first), { recursive: true });
+  const none = spawnSync(process.execPath, [registration.launcher, '--client', credential], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(none.status, 1); assert.match(none.stderr, /no copy of DevMate that .*launch\.json names is on this computer\. Start DevMate once/);
+  assert.equal(registration.status().clients.find(item => item.client === 'codex').stale, true, 'said as stale: nothing could start it');
 });
 
 test('devmate client add and remove are the owner\'s at this computer; a connected client may only look', async t => {

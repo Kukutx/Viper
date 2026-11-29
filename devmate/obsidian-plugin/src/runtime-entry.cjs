@@ -148,8 +148,9 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
   }
   async function restartRuntime() {
     if (!(await confirmShared('Restart'))) return null;
-    // (again: stopped to be started at once; a quick tunnel and its address stay.)
-    await detachVault({ explicit: false }); await client.stop({ again: true }); const result = await client.start(); await sync(); return result;
+    // (Stopped to be started at once: a quick tunnel and its address stay. A runtime newer than this plugin is started
+    // again from its own files, not replaced with this older one.)
+    await detachVault({ explicit: false }); const result = await client.restart(); await sync(); return result;
   }
   // The owner's word on this vault: read and write, read only, or not shared at all.
   async function changeSharing() {

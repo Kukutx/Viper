@@ -64,7 +64,7 @@ export async function verifyPublicMcp({ url, authMode = 'none', accessToken, exp
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{}' }))
       .then(async response => response.status === 403 && (await response.text()).startsWith('devmate-relay:'), failure => { asked = failure; return false; });
     if (refused) return { verified: false, reachable: true, pending: 'not-listed',
-      reason: 'The relay answers, but this computer\'s current address is not on its list, so the route cannot be checked from here. ChatGPT and Claude are on the list. Restarting the connection (devmate connection.restart) puts this computer back on it.' };
+      reason: 'The relay answers, but this computer\'s current address is not on its list, so the route cannot be checked from here. ChatGPT and Claude are on the list. DevMate tells the relay this computer\'s address again when it finds this, and every ten minutes; where it stays so, the address this computer reaches the relay by over SSH is not the one its other connections come from (some providers give every connection an address of its own), and only the check from here is affected.' };
     // A handshake the server ended: a client in the cloud meets the same.
     const alert = tlsAlert(error) || tlsAlert(asked);
     if (alert) return alerted(alert);
