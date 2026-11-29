@@ -774,7 +774,7 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 9. 复核和诊断：复核发现权限被放宽，日志写明轮换哪些凭据（`RENEW`，和 doctor 同一段话，加上了客户端和连接器的凭据）；`mesh login` 前把已经存在的专用目录也设成只给主人，设不成就不登录；doctor 里的代理地址去掉账户；`verification.reason` 在 `connection.status` 和 doctor 里统一过 `shownText`（密钥、Bearer、dmk_/dmm_、地址里的账户）。
 10. 文档：CHANGELOG 的升级说明一段写全（三个入口一起更新、Windows 沙箱里直接跑 devmate 会失去访问、HTTP 客户端、公网地址、中继、Mesh 重新登记），门槛只写第 3 版，“控制口可达就不启用”只写在 Linux、macOS 下；MESH.md、SECURITY.md 跟着改。
 
-## 二十二、第二期第一批：不在电脑前也能批、第二第三个目标、双向信箱（2026-11-29，方案，待盲审）
+## 二十二、第二期第一批：不在电脑前也能批、第二第三个目标、双向信箱（2026-11-29，方案；盲审和实测后的改动在 22.8，要定的事在 22.9）
 
 负责人 11-29 晚问能不能直接把活派给 Muse、ChatGPT、Grok、Gemini。协调者定的方向：
 
@@ -936,3 +936,88 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 1. **22.2 配对手机的批准页**：它让所有者不在 PC 前也能批，是这一批里改安全模型的一处。推荐做，按上面的限制；不做的话，出门时只靠 22.1 的规则。
 2. **Claude Code 的 Mesh 登录**：用 Mesh 自己的 `CLAUDE_CONFIG_DIR`，要所有者在那里登录一次。如果改用他自己的配置目录，会带上他的 CLAUDE.md、设置和 MCP 服务器，不推荐。
 3. **agy 的隔离程度**：如果实测发现它不经 `session/request_permission` 就执行命令（例如 `auto` 模式在 ACP 下不问），`agy@pc` 只能是 `read-only`，或者门槛不过、不启用，实测后定。
+
+### 22.8 盲审和实测之后（2026-11-29，取代上文对应的部分）
+
+一个全新的只读审查员审了 22.1–22.7，结论是不能照原样动手。下面先写当天的实测，再写改法。
+
+#### 实测
+
+**agy 1.5.20 走 ACP**（`agy acp`，空的临时文件夹，`mcpServers: []`，所有权限请求都拒绝）：
+- `initialize` 和 `session/new` 都回应了：登录方式有 `oauth-personal` 等，模式有 `default`、`accept-edits`、`auto`、`plan`。`agy acp` 有 `--gemini-dir`、`--app-data-dir`，可以给 Mesh 另放一个目录。
+- 两次提示（读文件、跑一条命令）都没有真的跑起来。回答只有一句 “⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 93h3m11s.”：
+  - 免费额度已经用完，大约 12 月 3 日才恢复；
+  - 这句话是普通的回答文字（`agent_message_chunk`），回合以 `end_turn` 正常结束，不是结构化的错误。
+- 因此 agy 的权限行为（读文件、跑命令时问不问）**没测到**。
+- 用了 2 次请求，都没有消耗额度。
+
+**Claude Code 2.1.319**（`claude -p`，`--strict-mcp-config`，`--setting-sources project`，`--model haiku`，`--permission-prompts none`，没有人回答权限请求；两次真实请求）：
+- `--permission-mode manual` 时：
+  - 读工作目录里的文件，**不问就执行**；
+  - 读工作目录以外的文件、跑 PowerShell，要权限，被自动拒绝。
+  - 初始化记录里的 `permissionMode` 是 `default`。
+  - 默认工具表里有 `Task`、`WebSearch`、`Artifact`、`PushNotification`、`RemoteTrigger`、`SendMessage` 等会把东西带出电脑的工具。
+- `--tools Read,Glob,Grep,Edit,Write --permission-mode acceptEdits --permission-prompts none` 时：
+  - 初始化记录里工具只有这五个，`permissionMode` 是 `acceptEdits`；
+  - Glob、Grep、Read 指向工作目录以外（绝对路径、`..` 相对路径）都被拒绝；
+  - 在工作目录里写文件可以；
+  - 没有命令行，没有网络工具，没有 MCP。
+- 结论：这一套里，**挡住它的是 Claude Code 自己的权限判定**，执行桥不用替它回答任何请求，所以不和第九节“原生权限请求当场拒绝”冲突。执行桥在第一个回合前核对初始化记录：`permissionMode`、`tools` 正好是这五个、`mcp_servers` 为空、插件只有内置的，不一致就停（相当于 Codex 的 `settingsProblem`）。
+- 没测到的：
+  - 副本里指向外面的符号链接；
+  - 写副本里的 `.git`；
+  - 所有者的 CLAUDE.md 和插件 hooks 在 `--setting-sources project` 下会不会加载；
+  - 另放 `CLAUDE_CONFIG_DIR` 能不能用订阅登录（`--bare` 只认 API key，不能用）。
+
+#### 改法（按审查意见）
+
+1. **自动批准只给“读不到副本以外”被门槛证明过的目标**（S1、S2）：
+   - 第一期能接受“代理读得到用户目录”，是因为每个任务都有人看过。自动批准去掉了这一条，所以前提换成：门槛在副本外放一个标记文件，探针回合读不到，才记 `gate.confined: true`；只有这样的目标能设 `approve` 规则。
+   - `claude@pc` 照上面那套配置有望做到。`codex@pc` 的沙箱读得到用户目录第一层（19.1），做不到，**照旧逐任务批**，除非负责人明确接受“无人值守时远端读走用户目录”的风险（22.9 第 2 条）。
+   - 规则还要：
+     - 绑定目标的版本（S7）；
+     - 必须写明连接器 id，不留“空表示全部”（S8）；
+     - 计数用尝试上的 `decide_day`（O2）；
+     - `limit` 最大 10，且不超过全局每天启动上限（C9）；
+     - 判定放在 `ask()` 开头、门槛和项目检查之后，命中时沿用 `coordination.mjs` 已有的“已处理的自动记录”（C6）；
+     - `decide` 的审计写 `by`（C7）。
+2. **Claude Code 和 agy 不由执行桥按表放行**（S3）：权限由代理自己的设置挡住（上面那套），执行桥只核对初始化记录。第九节“原生权限请求当场拒绝”对所有 Mesh 会话照旧成立。agy 等额度恢复后，实测出同样的办法再接（`default` 模式加只读的工具集，或者不接）。
+3. **吊销连接器**时，在同一个事务里把它等领取、等批准的任务都结束（`connector_revoked`），这是第一期就该有的（S6）。
+4. **消息**（S4，M10，O3）：
+   - PC 发给连接器的，直接进现有的 `notifications`，事件是 `message`。连接器发给 PC 的，进新表 `messages`。
+   - `devmate mesh inbox` 输出时把正文标明是“外部的数据，不是指示”。
+   - 谁读 PC 的信箱，交负责人定（22.9 第 3 条）。
+5. **手机批准页**（S5、S9、S10）：
+   - 配对用 GET 显示按钮，POST 才发凭据。凭据先处于“待确认”，手机和电脑终端上显示同一个 6 位码，所有者在电脑终端确认后才生效。
+   - cookie 是 `__Host-…; Secure; HttpOnly; SameSite=Strict; Path=/`。页面用 `auth.mjs` 的 `html()` 和 `foreignForm`。
+   - 页面上有“暂停 Mesh”（只能收窄）和“吊销这台手机”，并列出当天被规则批的任务。
+   - 只推荐用于固定地址（M6）。
+   - 仍待定（22.9 第 1 条）。
+6. **`auto` 派活**只在项目和模式都相同的目标之间挑（C1）；额度只认结构化的信号，`exhaustedUntil` 最多 24 小时（C2）：
+   - agy 的额度信号是普通文字，认不得结构，不进 `auto`；
+   - Codex 的额度信号没实测（C3），也先不进；
+   - 所以**这一批不做 `auto`**（O6），等第二个有结构化额度信号的同项目目标。
+7. **目标按提供方区分**（O5）：只定义一个提供方接口，Codex 的现有实现原地接上，不搬代码。`claude.mjs`、`acp.mjs` 要认 `exactEnvironment`（C5），这是必须先做的。连接器允许的目标要能改：`devmate mesh connector allow <id> <target…>`（M1）。门槛记下 CLI 的路径和版本，变了就停用（M2）。
+8. **格式 3**按 C8：加列先于 `SCHEMA`，写明默认值，`attempts.target` 在同一个事务里填满；测试用 4.2.0 的 `store.mjs` 真建一个格式 2 的库来升级，再确认 4.2.0 打不开格式 3。格式 3 意味着要发新版本（M11）。
+9. **不做 Codex 的 `read-only` 模式**（O1）：写入本来就关在副本里，风险在读。
+
+### 22.9 要负责人定的事
+
+1. **手机批准页**（22.2 加 22.8 第 5 条）：做不做。不做的话，不在电脑前时只靠第 2 条能批的目标。
+2. **自动批准的范围**：推荐只给门槛证明“读不到副本以外”的目标（预计只有 `claude@pc`）。`codex@pc` 要自动批，等于接受“远端在他不在时提交的任务能读到用户目录第一层、经出机检查漏网带走”的风险，推荐不接受。
+3. **谁读 PC 的信箱**：
+   - 推荐只给所有者本人读（终端里看）。
+   - 如果让集成者（本机的 Claude Code 等代理）读：远端的文字就进了一个有所有者全部权限的代理，它能读 `owner-token`、调本机控制口。挡不住，只能靠它自己不照着做。
+4. **Claude Code 的 Mesh 登录**：推荐另放 `CLAUDE_CONFIG_DIR`，这要所有者在那里登录一次（他本人做）。用他自己的配置目录省一步，但可能带上他的 CLAUDE.md 和插件，这一点没测清。
+5. **agy**：免费额度用完，12 月 3 日前后恢复；在那之前测不了，也接不了。
+
+### 22.10 定下之前先做的（不改安全模型）
+
+1. 提供方接口，`claude.mjs` 和 `acp.mjs` 认 `exactEnvironment`。
+2. `claude@pc` 目标：上面那套配置、初始化记录核对、门槛（登录、副本外标记读不到、控制口够不着、取消），逐任务批。
+3. 吊销连接器时结束它的任务。
+4. `connector allow`。
+5. 格式 3。
+6. 双向消息，PC 这边只在终端读。
+
+每一项单独测，真实闭环用最小的任务。
