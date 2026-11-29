@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 
 // The rules of the Mesh Hub, as functions of what is stored and of the time they are given (the clock is injected):
@@ -25,7 +25,10 @@ export const LIMITS = Object.freeze({
   subjectChars: 200, messageBytes: 16384, messagesPerDay: 50, unreadMessages: 200,
   // Rules that allow tasks without asking (MESH_DESIGN.md 22.12): at most this many for a target, each allowing at most
   // this many tasks a day (and never more than the starts of a day).
-  policyRules: 10, policyDailyLimit: 10
+  policyRules: 10, policyDailyLimit: 10,
+  // The paired phones (MESH_DESIGN.md 22.11, 22.12): how many may count at once, how long a link and a code are good for,
+  // how long a phone that is not used keeps counting, and how many wrong codes end every pairing that waits for one.
+  phones: 3, pairingMs: 10 * 60000, phoneIdleMs: 30 * 24 * 3600000, wrongCodes: 5
 });
 // note: something to know; task: something to do, answered by a message that names it as replyTo.
 export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
@@ -35,7 +38,7 @@ export const PC = 'pc';
 export const TARGET_ID = /^(codex|claude|agy)@pc$/;
 export const DEFAULT_BUDGET = Object.freeze({ concurrency: 1, dailyStarts: 10, backlog: 5 });
 // What every tool says, in one sentence: nothing runs without the owner, at their computer.
-export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only once the owner allows it: at that computer, or by a rule they set there for that target.';
+export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only once the owner allows it: at that computer, on a phone they paired with it, or by a rule they set there for that target.';
 // What a rule of the owner's is called (lowercase letters, digits and dashes), and who decided what it allowed.
 export const POLICY_RULE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const policyBy = (targetId, ruleId) => 'policy:' + targetId + '/' + ruleId;
@@ -409,6 +412,94 @@ export class MeshHub {
       return this.policies(targetId).items[0];
     });
   }
+  // ----- the phones the owner paired with the approval page (MESH_DESIGN.md 22.11, 22.12) -----
+
+  // A phone counts while it was confirmed at this computer, is not revoked, and was used in the last 30 days.
+  phoneCounts(phone, at) { return phone?.state === 'active' && !phone.revokedAt && at - (phone.lastUsedAt ?? phone.confirmedAt) < LIMITS.phoneIdleMs; }
+  // A one-time link a phone is paired with, given at the public address it works on (origin). Only the latest one
+  // works; its secret is said this once, and only its hash is kept.
+  pairPhone({ name, origin }) {
+    const secret = randomBytes(32).toString('base64url'), id = newId('mpair');
+    return this.change('owner', 'phone_pair', id, at => {
+      if (this.store.phones().filter(phone => this.phoneCounts(phone, at)).length >= LIMITS.phones) throw fault('phone_limit', 'Already ' + LIMITS.phones + ' phones are paired: revoke one first (devmate mesh phone list, devmate mesh phone revoke <id>).');
+      this.store.dropPairings();
+      this.store.insertPairing({ id, secretHash: tokenHash(secret), name, origin, createdAt: at, expiresAt: at + LIMITS.pairingMs });
+      return { pairingId: id, secret, expiresAt: iso(at + LIMITS.pairingMs) };
+    });
+  }
+  // The link of a secret, where it still pairs a phone at this address.
+  pairing(secret, origin, at = this.clock()) {
+    const pairing = typeof secret === 'string' && secret.length <= 200 ? this.store.pairingByHash(tokenHash(secret)) : null;
+    return pairing && !pairing.usedAt && pairing.expiresAt > at && pairing.origin === origin ? pairing : null;
+  }
+  // The phone that opened a link and asked to be paired: it gets its credential, which counts once the code it shows
+  // is typed at this computer (confirmPhone). The link is used up.
+  claimPairing(secret, origin, userAgent) {
+    return this.change('phone', 'phone_claim', null, at => {
+      const pairing = this.pairing(secret, origin, at);
+      if (!pairing || !this.store.usePairing(pairing.id, at)) throw fault('pairing_unusable', 'This pairing link has expired or was used. Make a new one at your computer: devmate mesh phone pair');
+      this.store.dropPendingPhones(at);
+      const credential = randomBytes(32).toString('base64url'), code = String(randomInt(0, 1000000)).padStart(6, '0'), id = newId('mphone');
+      this.store.insertPhone({ id, name: pairing.name, credentialHash: tokenHash(credential), origin, state: 'pending', code, codeExpiresAt: at + LIMITS.pairingMs,
+        userAgent: String(userAgent || '').replace(/[^\x20-\x7e]/g, '').slice(0, 200), createdAt: at });
+      return { phoneId: id, credential, code, expiresAt: iso(at + LIMITS.pairingMs) };
+    });
+  }
+  // The owner typed the code a phone shows: that phone counts from now on. Wrong codes are counted, and that count is
+  // kept although the confirmation is refused (it is written with the refusal, not taken back with it); past a few,
+  // every phone that waits for its code is dropped (paired again with a new link).
+  confirmPhone(code) {
+    const at = this.clock();
+    const outcome = this.store.transaction(() => {
+      this.store.dropPendingPhones(at);
+      const waiting = this.store.phones().filter(phone => phone.state === 'pending'), phone = waiting.find(item => item.code === code);
+      let refusal = null;
+      if (!waiting.length) refusal = fault('nothing_to_confirm', 'No phone waits for its code: open a pairing link on the phone first (devmate mesh phone pair).');
+      else if (!phone) {
+        const wrong = (this.store.setting('phone-wrong-codes') || 0) + 1, exhausted = wrong >= LIMITS.wrongCodes;
+        if (exhausted) this.store.dropPendingPhones(null);
+        this.store.setting('phone-wrong-codes', exhausted ? 0 : wrong);
+        refusal = fault('wrong_code', exhausted ? 'That is not the code, again: no phone that waited for its code is paired. Pair it anew (devmate mesh phone pair).' : 'That is not the code the phone shows.');
+      } else if (this.store.phones().filter(item => this.phoneCounts(item, at)).length >= LIMITS.phones) refusal = fault('phone_limit', 'Already ' + LIMITS.phones + ' phones are paired: revoke one first.');
+      if (refusal) { this.store.audit({ at, actor: 'owner', operation: 'phone_confirm', object: null, ok: false, code: refusal.code }); return { refusal }; }
+      this.store.updatePhone(phone.id, { state: 'active', code: null, codeExpiresAt: null, confirmedAt: at, lastUsedAt: at });
+      this.store.setting('phone-wrong-codes', 0);
+      this.store.audit({ at, actor: 'owner', operation: 'phone_confirm', object: phone.id, ok: true });
+      return { phone: this.phoneView(this.store.phone(phone.id), at) };
+    });
+    if (outcome.refusal) throw outcome.refusal;
+    return outcome.phone;
+  }
+  // The phone a credential belongs to, where it counts, at the address it was given on; its use is noted.
+  phoneOf(credential, origin) {
+    const at = this.clock(), phone = typeof credential === 'string' && credential.length <= 200 ? this.store.phoneByHash(tokenHash(credential)) : null;
+    if (!this.phoneCounts(phone, at) || phone.origin !== origin) return null;
+    this.store.updatePhone(phone.id, { lastUsedAt: at });
+    return this.store.phone(phone.id);
+  }
+  phoneView(phone, at = this.clock()) {
+    return { id: phone.id, name: phone.name, state: phone.revokedAt ? 'revoked' : phone.state === 'active' && !this.phoneCounts(phone, at) ? 'expired' : phone.state, origin: phone.origin,
+      ...(phone.userAgent ? { userAgent: phone.userAgent } : {}), createdAt: iso(phone.createdAt), confirmedAt: iso(phone.confirmedAt), lastUsedAt: iso(phone.lastUsedAt), revokedAt: iso(phone.revokedAt) };
+  }
+  phones() { const at = this.clock(); return { items: this.store.phones().map(phone => this.phoneView(phone, at)) }; }
+  // by: the owner at this computer, or the phone itself.
+  revokePhone(id, by = 'owner') {
+    return this.change(by, 'phone_revoke', id, at => {
+      const phone = this.store.phone(id);
+      if (!phone) throw fault('not_found', 'No phone has the id ' + id + '.');
+      if (!phone.revokedAt) this.store.updatePhone(id, { revokedAt: at });
+      return this.phoneView(this.store.phone(id), at);
+    });
+  }
+  // What a rule allowed today, for the phone page: newest first.
+  allowedToday() {
+    const { from, to } = dayBounds(this.clock());
+    return this.store.allowedByRules(from, to).map(attempt => {
+      const task = this.store.task(attempt.taskId), connector = task ? this.store.connector(task.requester) : null;
+      return { taskId: attempt.taskId, title: task?.title || '', target: task?.target || '', connector: connector?.name || task?.requester || '', state: task?.state || '', decidedBy: attempt.decidedBy, decidedAt: iso(attempt.decidedAt) };
+    });
+  }
+
   // The rules of a target switched off by the runtime, with why, until the owner sets them again.
   policyOff(targetId, reason) {
     return this.change('runtime', 'policy_off', targetId, () => {

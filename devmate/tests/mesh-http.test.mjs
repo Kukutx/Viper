@@ -127,7 +127,7 @@ test('a connector works through the eight tools and reaches only its own tasks, 
   const a = await connect(muse.token), b = await connect(other.token), c = await connect(narrow.token);
   const tools = (await a.client.listTools({}, { timeout: 20000 })).tools;
   assert.deepEqual(tools.map(item => item.name).sort(), ['mesh_ack', 'mesh_inbox', 'mesh_message_send', 'mesh_targets', 'mesh_task_cancel', 'mesh_task_create', 'mesh_task_get', 'mesh_tasks']);
-  assert.ok(tools.every(item => item.description.includes('only once the owner allows it: at that computer, or by a rule they set there for that target')), 'every tool says how the owner allows a task');
+  assert.ok(tools.every(item => item.description.includes('only once the owner allows it: at that computer, on a phone they paired with it, or by a rule they set there for that target')), 'every tool says how the owner allows a task');
   const input = { target: 'codex@pc', title: 'Add a line', instruction: 'Add the line "hello" to README.md.', idempotencyKey: 'first' };
   const created = await a.tool('mesh_task_create', input);
   assert.deepEqual([created.state, created.target], ['submitted', 'codex@pc']);

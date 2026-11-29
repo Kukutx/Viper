@@ -47,6 +47,17 @@ export function defineMeshOperations(service, add) {
   add('mesh.policy.show', { target: z.string().min(1).max(100).optional() }, true,
     'Show the rules that allow tasks without asking: for each target, whether they allow anything now (and why not), and how many tasks each allowed today.',
     args => mesh().policies(args.target), local);
+  // The phones of the approval page (MESH_DESIGN.md 22.11, 22.12): paired with a one-time link, counting once the code
+  // the phone shows is typed at this computer.
+  add('mesh.phone.pair', { name: z.string().trim().min(1).max(60).optional() }, false,
+    'Make the one-time link (ten minutes) that pairs a phone with the Mesh approval page at the public address. The phone shows a code; it counts once that code is typed at this computer (mesh.phone.confirm). At most ' + LIMITS.phones + ' phones.',
+    args => mesh().pairPhone({ name: args.name }), local);
+  add('mesh.phone.confirm', { code: z.string().regex(/^[0-9]{6}$/) }, false,
+    'Confirm the phone that shows this code: from now on it can allow or refuse the Mesh tasks that wait for you, pause the Mesh and revoke itself.',
+    args => mesh().confirmPhone(args.code), local);
+  add('mesh.phone.list', {}, true, 'List the phones paired with the Mesh approval page: whether each counts, waits for its code, expired (unused for 30 days) or was revoked.',
+    () => mesh().phones(), local);
+  add('mesh.phone.revoke', { phoneId: id }, false, 'Revoke a paired phone, at once.', args => mesh().revokePhone(args.phoneId), { ...local, destructive: true });
   add('mesh.approve', { taskId }, false, 'Allow the task that waits for your decision to run once. The same decision as approving it in the workbench.',
     args => mesh().decide({ taskId: args.taskId }, 'approved', 'owner'), local);
   add('mesh.reject', { taskId, reason: z.string().max(200).optional() }, false, 'Refuse the task that waits for your decision. The same decision as refusing it in the workbench.',

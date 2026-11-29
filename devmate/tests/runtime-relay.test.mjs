@@ -81,6 +81,8 @@ test('the server script really runs: it writes the site, keeps a good list, is t
     assert.match(run(script), /devmate-relay: ready: https:\/\/devmate\.example\.com\/mcp\/<key> forwards to 127\.0\.0\.1:18443/);
     assert.match(read('site.caddy'), /^# Written by "devmate relay setup"[^\n]*\ndevmate\.example\.com \{\n\thandle \/mcp\/k{32} \{\n\t\t@stranger \{/);
     assert.match(read('site.caddy'), new RegExp('import ' + devmate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/owner\\.ranges'));
+    // The Mesh's two paths are forwarded from any address, outside the list: their own credentials are the door.
+    assert.match(read('site.caddy'), /\n\t\}\n\thandle \/mesh\/mcp \{\n\t\treverse_proxy 127\.0\.0\.1:18443 \{\n\t\t\tflush_interval -1\n\t\t\}\n\t\}\n\thandle \/mesh\/phone\* \{\n\t\treverse_proxy 127\.0\.0\.1:18443\n\t\}\n\thandle \{\n\t\trespond 404\n/);
     assert.equal(read('openai.ranges').trim().split(' ').length, 41, 'the forty published ranges after the directive'); assert.equal(read('anthropic.ranges'), 'remote_ip 160.79.104.0/21\n');
     assert.equal(read('owner.ranges'), 'remote_ip 198.51.100.7\n', 'the address this computer connected from');
     const main = () => fs.readFileSync(path.join(root, 'etc', 'caddy', 'Caddyfile'), 'utf8');
@@ -607,7 +609,7 @@ test('the SSH route carries the relay\'s path, tells the relay this computer\'s 
   assert.ok(!JSON.stringify(doctor).includes(key), 'the doctor prints the address without its key');
   // What keeps strangers out of a relay is said as it is; sign-in, which it cannot have, is not what the doctor advises.
   const security = doctor.checks.find(item => item.id === 'security');
-  assert.equal(security.status, 'warn'); assert.match(security.detail, /^The relay has no sign-in and cannot have one: it forwards only the path its address ends in \(and, set up by this release, the Mesh's \/mesh\/mcp, which asks for a Mesh credential of its own\)\./); assert.doesNotMatch(security.fix, /sign-in|oauth/i);
+  assert.equal(security.status, 'warn'); assert.match(security.detail, /^The relay has no sign-in and cannot have one: it forwards only the path its address ends in \(and, set up by this release, the Mesh's \/mesh\/mcp, which asks for a Mesh credential of its own, and its \/mesh\/phone, which only a phone you paired at this computer can use\)\./); assert.doesNotMatch(security.fix, /sign-in|oauth/i);
 });
 
 test('a relay that does not list this computer is told apart from a route that does not work', async () => {

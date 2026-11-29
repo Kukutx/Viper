@@ -46,7 +46,14 @@ const SCHEMA = [
   // decided (decided_by), not kept here.
   'CREATE TABLE IF NOT EXISTS policies (target TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, connectors TEXT NOT NULL CHECK(json_valid(connectors)),',
   '  daily_limit INTEGER NOT NULL, max_instruction_bytes INTEGER, target_version INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (target, id));',
-  'CREATE INDEX IF NOT EXISTS attempts_by_decider ON attempts(decided_by, decided_at);'
+  'CREATE INDEX IF NOT EXISTS attempts_by_decider ON attempts(decided_by, decided_at);',
+  // Phones the owner paired with the approval page (MESH_DESIGN.md 22.11, 22.12): the hash of each one's credential, the
+  // public address it was given on, and the code that has to be typed at this computer before it counts (pending until
+  // then). And the one-time links a phone is paired with, by the hash of their secret.
+  'CREATE TABLE IF NOT EXISTS phones (id TEXT PRIMARY KEY, name TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, origin TEXT NOT NULL, state TEXT NOT NULL,',
+  '  code TEXT, code_expires_at INTEGER, user_agent TEXT, created_at INTEGER NOT NULL, confirmed_at INTEGER, last_used_at INTEGER, revoked_at INTEGER);',
+  'CREATE TABLE IF NOT EXISTS pairings (id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, origin TEXT NOT NULL, created_at INTEGER NOT NULL,',
+  '  expires_at INTEGER NOT NULL, used_at INTEGER);'
 ].join('\n');
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
@@ -57,6 +64,9 @@ const ATTEMPT = { id: 'id', taskId: 'task_id', targetVersion: 'target_version', 
 const TARGET = { id: 'id', provider: 'provider', model: 'model', projectId: 'project_id', isolation: 'isolation', description: 'description', paused: 'paused',
   enabled: 'enabled', gate: 'gate', version: 'version', createdAt: 'created_at', updatedAt: 'updated_at' };
 const CONNECTOR = { id: 'id', name: 'name', tokenHash: 'token_hash', allowedTargets: 'allowed_targets', createdAt: 'created_at', revokedAt: 'revoked_at', lastSeq: 'last_seq' };
+const PHONE = { id: 'id', name: 'name', credentialHash: 'credential_hash', origin: 'origin', state: 'state', code: 'code', codeExpiresAt: 'code_expires_at', userAgent: 'user_agent',
+  createdAt: 'created_at', confirmedAt: 'confirmed_at', lastUsedAt: 'last_used_at', revokedAt: 'revoked_at' };
+const PAIRING = { id: 'id', secretHash: 'secret_hash', name: 'name', origin: 'origin', createdAt: 'created_at', expiresAt: 'expires_at', usedAt: 'used_at' };
 const JSON_COLUMNS = new Set(['result', 'gate', 'allowed_targets']);
 const FLAGS = new Set(['stop_confirmed', 'slot_held', 'slot_released', 'paused', 'enabled', 'note_withheld']);
 
@@ -250,6 +260,25 @@ export class MeshStore {
   policyUses(by, from, to) { return this.db.prepare("SELECT COUNT(*) AS total FROM attempts WHERE decided_by=? AND decision='approved' AND decided_at>=? AND decided_at<?").get(by, from, to).total; }
   // What a rule allowed between two times, newest first.
   allowedByRules(from, to) { return this.db.prepare("SELECT * FROM attempts WHERE decided_by LIKE 'policy:%' AND decision='approved' AND decided_at>=? AND decided_at<? ORDER BY decided_at DESC").all(from, to).map(row => shaped(ATTEMPT, row)); }
+
+  // Phones and the links they are paired with.
+  insertPairing({ id, secretHash, name, origin, createdAt, expiresAt }) {
+    this.db.prepare('INSERT INTO pairings(id,secret_hash,name,origin,created_at,expires_at) VALUES(?,?,?,?,?,?)').run(id, secretHash, name, origin, createdAt, expiresAt);
+  }
+  pairingByHash(hash) { return shaped(PAIRING, this.db.prepare('SELECT * FROM pairings WHERE secret_hash=?').get(hash)); }
+  // (A link that was not used is of no use once a newer one was made, or once it expired.)
+  dropPairings() { this.db.prepare('DELETE FROM pairings WHERE used_at IS NULL').run(); }
+  usePairing(id, at) { return Number(this.db.prepare('UPDATE pairings SET used_at=? WHERE id=? AND used_at IS NULL').run(at, id).changes) === 1; }
+  insertPhone(phone) {
+    this.db.prepare('INSERT INTO phones(id,name,credential_hash,origin,state,code,code_expires_at,user_agent,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(phone.id, phone.name, phone.credentialHash, phone.origin, phone.state, phone.code, phone.codeExpiresAt, phone.userAgent, phone.createdAt);
+  }
+  phone(id) { return shaped(PHONE, this.db.prepare('SELECT * FROM phones WHERE id=?').get(id)); }
+  phoneByHash(hash) { return shaped(PHONE, this.db.prepare('SELECT * FROM phones WHERE credential_hash=?').get(hash)); }
+  phones() { return this.db.prepare('SELECT * FROM phones ORDER BY created_at, id').all().map(row => shaped(PHONE, row)); }
+  updatePhone(id, patch) { const { sets, values } = assignments(PHONE, patch); this.db.prepare('UPDATE phones SET ' + sets + ' WHERE id=?').run(...values, id); }
+  // Pending phones whose code expired, and all pending ones where too many wrong codes were typed.
+  dropPendingPhones(before) { return Number(this.db.prepare("DELETE FROM phones WHERE state='pending' AND (? IS NULL OR code_expires_at<=?)").run(before ?? null, before ?? null).changes); }
 
   // Receipts of calls that may be repeated.
   receipt(connector, operation, key) {

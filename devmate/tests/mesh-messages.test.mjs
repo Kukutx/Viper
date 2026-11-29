@@ -144,6 +144,11 @@ test('devmate mesh inbox is read at a terminal: run by a program, its output goi
   const stderr = { write: text => { said += text; } }, stdout = { write: () => {}, isTTY: false };
   assert.equal(await main(['mesh', 'inbox', '--instance', instance], { stdout, stderr, env: {} }), 1);
   assert.match(said, /devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer/);
+  // At a terminal it shows what came (the output the command line writes through is still the terminal's).
+  const asked = [];
+  const clientFactory = () => ({ call: async (operation, input) => { asked.push([operation, input]); return { items: [] }; } });
+  assert.equal(await main(['mesh', 'inbox', '--instance', instance], { stdout: { write: () => {}, isTTY: true }, stderr, env: {}, clientFactory }), 0, said);
+  assert.deepEqual(asked, [['mesh.inbox', {}]]);
 });
 
 test('the owner\'s message commands: at this computer only, nothing that holds a path or a credential leaves it, and the inbox is the owner\'s', async t => {

@@ -78,7 +78,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 任务状态：`submitted`（等领取）→ `awaiting-approval`（等所有者批准）→ `working`（已发启动授权）→ `completed` / `failed` / `rejected` / `canceled` / `unknown`。
 
 1. 执行桥领取任务，在本机发问：工作台的审批列表（`devmate ui`），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录（补写之前运行时就重启了的，重启后按 Hub 的决定显示）。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
-2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。`claude@pc` 的任务可以由你事先设的规则不问就批（见下面“按规则自动批准”）。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
+2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。`claude@pc` 的任务可以由你事先设的规则不问就批（见下面“按规则自动批准”）；不在电脑前时，可以在配对的手机上批（见“在手机上批”）。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
 3. 批准后执行桥申请启动授权，Hub 在一个事务里核对：还是当前这次尝试、没有取消请求、没过期、没暂停、派发设置不是 `off`、目标还启用、目标还是你批准时的那一版（重新登记过就收回、按新配置重新问你）、预算有并发位和当天的启动次数。授权之后才建隔离副本、启动 Codex、送出任务；第一个回合开始的那一刻，协调层再向执行桥确认一次没有取消请求、没过期限、派发设置没有在这期间改成 `off`，否则撤回任务、不开回合（改成 `off` 的记 `rejected`，`delegation_off`）。
 4. Codex 在副本里干活。它的审批策略是 `never`：不要额外权限，沙箱外的命令直接失败，断网在整个任务里都成立；万一仍有权限请求，DevMate 当场拒绝、记在审批记录里，不来问你。它的提问出现在工作台，只能由你在本机回答，完全访问档也不自动回答；你的回答写不进去时不交给代理，你会看到错误，可以再答一次。
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
@@ -126,6 +126,46 @@ devmate mesh policy show [claude@pc]
 后三项在每个按规则批的任务启动之前都看一遍。
 
 **撤回已批的**：按规则批了、还没开始的任务，到启动的时候规则已经不允许了（规则被删、连接器被移出规则或不再允许派给这个目标、规则停用），这次尝试会被收回（`policy_changed`），改成问你。
+
+## 在手机上批（配对的手机批准页）
+
+所有者不在电脑前时，可以在自己配对过的手机上批准或拒绝等他决定的 Mesh 任务（MESH_DESIGN.md 22.11、22.12）。这个页面在公网地址的 `/mesh/phone` 下，只给人用：它不在 MCP 里，没有工具能调它，也不能被嵌进别的页面。
+
+**配对**（都在电脑的终端里做）：
+1. `devmate mesh phone pair [--name <名字>]`：打出一个一次性的配对链接。
+   - 10 分钟内有效，只能用一次；新的链接让旧的失效。
+   - 只在真正的终端里运行；连接进来的客户端、代理启动的命令都拿不到它。
+2. 在手机上打开链接，点“Pair this phone”。手机上显示一个 6 位码。
+3. 回到电脑终端，运行 `devmate mesh phone confirm`，在提示里输入手机上的码。
+   - 码不收命令行参数，也只在终端里输入。
+   - 输对了，这台手机才生效；输出写明它是哪个浏览器、什么时候请求的配对，方便核对是不是自己的手机。
+   - 码错了会报错；连续错 5 次，所有等确认的手机都作废，要重新配对。
+   - 谁让你输入确认码都别输，在聊天里也一样。拿到链接的人抢先配对，他看到的码你看不到，也就确认不了。
+
+**手机能做的**（只有这些）：
+- 看等你决定的任务：内容和电脑上的审批界面一样，任务全文、谁发的、目标、项目、风险说明都有。改变文字方向的字符、零宽字符显示成 `⟨U+…⟩`。
+- 对其中一个点“Run this task once”或“Do not run it”。这和你在电脑上批是同一个 Hub 操作；审计和本机记录写明是 `phone:<id>` 批的。
+- 看今天被规则批的任务。
+- “暂停 Mesh”：之后不再领取、不再启动任务，已经在跑的照常跑完。恢复只能在电脑上做（`devmate mesh resume`）。
+- “吊销这台手机”。
+
+手机做不了别的：读不了项目，发不了凭据，改不了规则，答不了代理的提问。
+
+**凭据**：
+- 手机的凭据在 cookie 里（`__Host-devmate-phone`，`Secure`、`HttpOnly`、`SameSite=Strict`），服务端只存哈希。
+- 只在签发时的那个公网地址上有效。快速隧道每次启动地址都不同，手机要重新配对，所以推荐固定地址：中继、域名上的 Cloudflare 隧道、https。
+- 30 天不用就失效，每次使用都顺延。
+- 最多 3 台手机。
+- 在电脑上用 `devmate mesh phone list` 查看，`devmate mesh phone revoke <id>` 吊销。
+
+**表单的保护**：每个表单都要同时满足三条：同源（`Sec-Fetch-Site: same-origin`；有 `Origin` 时必须是公网地址）、`SameSite=Strict` 的 cookie、由凭据派生的令牌。错的凭据和配对链接会被计数，超过限度就暂停一会儿；对的凭据不受影响。没配对的浏览器打开页面，看不到任何 Mesh 的状态。
+
+**不能挡的**：你自己在手机浏览器里开的浏览器代理，能按这个页面上的按钮。这和电脑浏览器里的代理能按本机工作台的按钮一样，不是新放松的地方。别让浏览器代理操作这个页面。每次批准都用指纹或锁屏密码验证（WebAuthn）能真正挡住它，这一版还没做。
+
+**转发**：
+- 中继：要用这个版本重新 `devmate relay setup` 一次，它才转发 `/mesh/phone`；旧的中继上，`devmate mesh phone pair` 会提示先重新设置。
+- 自己的 Cloudflare 隧道、https 反向代理：要把 `/mesh/phone` 和 `/mesh/phone/…` 也转给入口口。
+- 快速隧道：整个地址都转发，不用改。
 
 ## 取消、期限、暂停、unknown
 
@@ -188,6 +228,9 @@ devmate mesh target add [--provider codex | claude] --project <项目> --model <
 devmate mesh login [--provider claude]
 devmate mesh policy set <目标> --file <rules.json>
 devmate mesh policy show [<目标>]
+devmate mesh phone pair [--name <名字>]
+devmate mesh phone confirm
+devmate mesh phone list | revoke <id>
 devmate mesh approve <任务> | reject <任务> [--reason <文字>]
 devmate mesh pause [<目标>] | resume [<目标>]
 devmate mesh resolve <任务> completed | failed | retry [--note <文字>]
@@ -201,8 +244,8 @@ devmate mesh ack <seq>
 
 吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`、`agy@pc`），之前发的任务不变。
 
-对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`、`mesh.policy.set`、`mesh.policy.show`，都只在本机控制通道上（`localOnly`）。
+对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`、`mesh.policy.set`、`mesh.policy.show`、`mesh.phone.pair`、`mesh.phone.confirm`、`mesh.phone.list`、`mesh.phone.revoke`，都只在本机控制通道上（`localOnly`）。
 
 ## 数据
 
-`mesh.sqlite` 有自己的格式编号（现在是 3：加了连接器发给这台电脑的消息和自动批准的规则），遇到别的编号就拒绝打开。格式 2 的库（4.1.0、4.2.0 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后 4.2.0 及更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。
+`mesh.sqlite` 有自己的格式编号（现在是 3：加了连接器发给这台电脑的消息、自动批准的规则和配对的手机），遇到别的编号就拒绝打开。格式 2 的库（4.1.0、4.2.0 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后 4.2.0 及更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。

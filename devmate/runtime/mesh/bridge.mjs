@@ -13,6 +13,7 @@ import { resolveProjectPath } from '../workspace.mjs';
 import { LIMITS, MeshHub, reasonCode } from './core.mjs';
 import { MeshStore } from './store.mjs';
 import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
+import { createPhonePage, PHONE_PATH } from './phone.mjs';
 import { configuredProxy } from './proxy-check.mjs';
 import { inspectInstance, ownerAccount, ownersOf, protectFolder } from '../platform/instance-acl.mjs';
 import { resolveTool } from '../platform/tools.mjs';
@@ -1059,7 +1060,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
     bridge.kick();
     return hub.ownerTask(attempt.taskId);
   };
-  return {
+  const api = {
     file,
     get hub() { return hub; },
     get bridge() { return bridge; },
@@ -1115,7 +1116,22 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       return done;
     },
     policies: async targetId => { await again(); return hub ? hub.policies(targetId) : { items: [] }; },
-    pause: async (target, paused) => { const done = (await existing()).pause(target, paused); bridge.kick(); return done; },
+    // by: the owner here, or their paired phone (which pauses and never resumes).
+    pause: async (target, paused, by = 'owner') => { const done = (await existing()).pause(target, paused, by); bridge.kick(); return done; },
+    // The phones of the approval page (MESH_DESIGN.md 22.11, 22.12). A link is made for the public address there is now,
+    // and only where the way in front of DevMate carries the page.
+    pairPhone: async ({ name }) => {
+      await existing();
+      const { publicUrl, publicNote } = publicInfo(), connection = service.config.connection || {};
+      if (!publicUrl) throw new DomainError('no_public_address', 'A phone opens its page at the public address of this DevMate, and there is none now' + (publicNote ? ': ' + publicNote : '.'));
+      if (connection.kind === 'ssh' && connection.relay && !connection.phone) throw new DomainError('relay_outdated', 'This relay was set up before it carried the phone page: set it up again (devmate relay setup <user@host>), then pair the phone.');
+      const origin = new URL(publicUrl).origin, made = hub.pairPhone({ name: name || 'Phone', origin });
+      return { url: origin + PHONE_PATH + '/pair?p=' + made.secret, expiresAt: made.expiresAt,
+        ...(connection.kind === 'cloudflare-quick' ? { note: 'A quick tunnel has another address each time DevMate starts: the phone is paired with this one and has to be paired again with the next. A fixed address (a relay, a named Cloudflare tunnel, https) keeps it.' } : {}) };
+    },
+    confirmPhone: async code => (await existing()).confirmPhone(code),
+    phones: async () => { await again(); return hub ? hub.phones() : { items: [] }; },
+    revokePhone: async id => (await existing()).revokePhone(id, 'owner'),
     // What the owner notes is checked as every result is before it goes out; they keep what they wrote either way.
     resolve: async (taskId, outcome, note) => {
       await existing();
@@ -1143,4 +1159,7 @@ export function createMesh({ instanceRoot, service, port = DEFAULT_MESH_PORT, ho
       store = hub = null;
     }
   };
+  // One request under /mesh/phone at the public address (origin), from the runtime's public ingress.
+  api.phonePage = createPhonePage({ mesh: api, service });
+  return api;
 }

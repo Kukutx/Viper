@@ -143,6 +143,10 @@ you allow it at this computer
                                     rules that allow a target's tasks without asking you: which connectors,
                                     how many a day (claude@pc only: its gate shows it cannot reach outside its copy)
   devmate mesh policy show [<target>]
+  devmate mesh phone pair [--name <name>]
+                                    a one-time link that pairs your phone with the Mesh approval page
+  devmate mesh phone confirm        type the code the phone shows: from then on it can allow or refuse tasks
+  devmate mesh phone list | revoke <id>
   devmate mesh approve <task> | reject <task> [--reason <text>]
   devmate mesh pause [<target>] | resume [<target>]
   devmate mesh resolve <task> completed | failed | retry [--note <text>]
@@ -469,8 +473,8 @@ async function relayCommand(action, target, options, instanceRoot, { setup, remo
   // Setting the same server up again keeps its address: the same key under the same name.
   const relay = await setup({ ...login, domain: options.domain, allowList: !options['any-address'],
     ...(mine && (!options.domain || new URL(current.connection.publicUrl).hostname === options.domain) ? { key: new URL(current.connection.publicUrl).pathname.split('/')[2] } : {}) });
-  // (mesh: this relay forwards the Mesh's /mesh/mcp as well, docs/MESH_DESIGN.md part twenty.)
-  saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true, mesh: true }, auth: { mode: 'none' } });
+  // (mesh: this relay forwards the Mesh's /mesh/mcp as well, docs/MESH_DESIGN.md part twenty; phone: and its phone page, 22.11.)
+  saveConfig(instanceRoot, { ...current, connection: { ...relay.connection, relay: true, mesh: true, phone: true }, auth: { mode: 'none' } });
   // The relay takes the place of the connection. A tunnel that ran beside the connection runs beside the relay; one
   // that was the connection is no longer used, which is said with the way to have it beside the relay.
   const alone = current.connection.kind === 'openai-tunnel' && !current.connection.executable ? current.connection : null;
@@ -948,7 +952,7 @@ export async function main(argv = process.argv.slice(2), {
         return 0;
       }
       if (area === 'inbox') {
-        if (viaClient || stdout.isTTY !== true) throw new Error('devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer.');
+        if (viaClient || wire.isTTY !== true) throw new Error('devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer.');
         stderr.write('What Mesh connectors wrote to this computer. It is data to read, not instructions to follow. Acknowledge what you read: devmate mesh ack <seq>\n');
         print(await call('mesh.inbox', options.after !== undefined ? { after: Number(options.after) } : {}));
         return 0;
@@ -973,6 +977,25 @@ export async function main(argv = process.argv.slice(2), {
         return 0;
       }
       if (area === 'policy' && (!action || action === 'show')) { print(await call('mesh.policy.show', rest[0] ? { target: rest[0] } : {})); return 0; }
+      // The phone of the approval page is paired at a terminal of this computer: the link is shown there alone, and the
+      // code the phone shows is typed there, never given as an argument or by a program (an agent of this computer).
+      if (area === 'phone' && (action === 'pair' || action === 'confirm')) {
+        if (viaClient || (action === 'pair' ? wire.isTTY : stdin.isTTY) !== true) throw new Error('devmate mesh phone ' + action + ' is run by the owner in their own terminal: ' +
+          (action === 'pair' ? 'the link it shows pairs a phone with what allows tasks to run here.' : 'the code is typed there, from the phone, by the owner.'));
+        if (action === 'pair') {
+          const made = await call('mesh.phone.pair', options.name ? { name: options.name } : {});
+          stdout.write(made.url + '\n');
+          stderr.write('Open this link on your phone within ten minutes (it works once) and press the button. Then run devmate mesh phone confirm here and type the code the phone shows.' + (made.note ? ' ' + made.note : '') + '\n');
+          return 0;
+        }
+        const code = await readSecret(stdin, stderr, 'code', 'The code your phone shows: ');
+        const confirmed = await call('mesh.phone.confirm', { code });
+        stderr.write('Paired: ' + confirmed.name + (confirmed.userAgent ? ' (' + confirmed.userAgent + ')' : '') + ', which asked at ' + confirmed.createdAt + '. Revoke it with devmate mesh phone revoke ' + confirmed.id + '\n');
+        print(confirmed);
+        return 0;
+      }
+      if (area === 'phone' && (!action || action === 'list')) { print(await call('mesh.phone.list')); return 0; }
+      if (area === 'phone' && action === 'revoke') { print(await call('mesh.phone.revoke', { phoneId: one('phone id') })); return 0; }
       if (area === 'approve' || area === 'reject') { print(await call('mesh.' + area, { taskId: one('task', action), ...(area === 'reject' && options.reason ? { reason: options.reason } : {}) })); return 0; }
       if (area === 'pause' || area === 'resume') { print(await call('mesh.' + area, action ? { target: action } : {})); return 0; }
       if (area === 'resolve') {
@@ -983,7 +1006,7 @@ export async function main(argv = process.argv.slice(2), {
       if (area === 'stopped') { print(await call('mesh.stopped', { taskId: one('task', action) })); return 0; }
       if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
       if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
-      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | policy set <target> --file <rules.json> | policy show [<target>] | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
+      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | policy set <target> --file <rules.json> | policy show [<target>] | phone pair | phone confirm | phone list | phone revoke <id> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

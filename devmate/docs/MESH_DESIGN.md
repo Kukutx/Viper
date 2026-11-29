@@ -1244,7 +1244,7 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 - 规则不会让任何人看任务就读走项目里提交了的、像凭据的文件（`isSensitiveWorkspacePath`）。
 - 两处挡：
   - `policy set` 时，项目里有提交了的这类文件，`approve` 规则设不上（`policy_project_protected_files`）；
-  - 按规则批的任务启动前，再看一次项目的提交。有了这类文件，这个任务就结束（`failed`，`protected_files`），这个目标的规则也停用，直到所有者重新 `policy set`。
+  - 按规则批的任务启动前，再看一次项目的提交。有了这类文件，这个目标的规则停用（`protected_files`），直到所有者重新 `policy set`；这个任务收回、改成问所有者（`policy_changed`）。实现时定的：收回比直接 `failed` 好，所有者还能自己看了再批。
 
 **D7 手机页挡不住浏览器里的代理：部分采纳。**
 - 采纳的：
