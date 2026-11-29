@@ -95,8 +95,8 @@ export function meshAgentEnvironment(source = process.env, codexHome, { claudeHo
 }
 /** The Mesh's own CODEX_HOME: beside the instance directory, as its copies are (<instance>-mesh/codex-home). */
 export const meshCodexHome = instanceRoot => path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'codex-home');
-/** The Mesh's own CLAUDE_CONFIG_DIR, beside it (<instance>-mesh/claude-home). */
-export const meshClaudeHome = instanceRoot => path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'claude-home');
+/** The Mesh's own CLAUDE_CONFIG_DIR, beside it (<instance>-mesh/claude-home), or the one its config names (mesh.claudeHome). */
+export const meshClaudeHome = (instanceRoot, configured) => configured || path.join(path.dirname(instanceRoot), path.basename(instanceRoot) + '-mesh', 'claude-home');
 // A helper DevMate starts with its own Node binary. Under an Electron host that
 // binary is the editor, which runs scripts only when told to behave as Node.
 export const nodeHelperEnvironment = () => process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};

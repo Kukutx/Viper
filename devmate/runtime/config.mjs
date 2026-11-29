@@ -84,9 +84,12 @@ export const configSchema = z.object({
   // Loopback port that tunnels and reverse proxies target. It serves only MCP and OAuth.
   ingressPort: z.number().int().min(1024).max(65535).optional(),
   // The DevMate Mesh (docs/MESH.md): its own loopback port (8790 when not named), which serves /mesh/mcp alone, and
-  // the budget of the one pool its tasks share (1 at a time, 10 starts a day, 5 waiting when not named).
+  // the budget of the one pool its tasks share (1 at a time, 10 starts a day, 5 waiting when not named). claudeHome: the
+  // CLAUDE_CONFIG_DIR its Claude Code signs in to and runs with, when it is not the one beside this instance
+  // (<instance>-mesh/claude-home): another instance's, so that one sign-in serves both.
   mesh: z.object({ port: z.number().int().min(1024).max(65535).optional(), concurrency: z.number().int().min(1).max(8).optional(),
-    dailyStarts: z.number().int().min(1).max(1000).optional(), backlog: z.number().int().min(1).max(100).optional() }).strict().optional(),
+    dailyStarts: z.number().int().min(1).max(1000).optional(), backlog: z.number().int().min(1).max(100).optional(),
+    claudeHome: z.string().refine(value => path.isAbsolute(value), 'an absolute path').optional() }).strict().optional(),
   // Days of event journal, idempotency receipts and restorable file versions to keep.
   retentionDays: z.number().int().min(1).max(3650).default(30),
   // The DevMate that last saved this file, so that an older one can say why it does not understand it.

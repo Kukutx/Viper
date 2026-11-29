@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createAgentAdapter } from '../runtime/agents/index.mjs';
 import { CONFINED_TOOLS, confinedProblem } from '../runtime/agents/claude.mjs';
 import { meshClaudeHome } from '../runtime/agents/common.mjs';
+import { normalizeConfig } from '../runtime/config.mjs';
 import { adapters, answer, fixture, local } from './mesh-fixture.mjs';
 
 // claude@pc (docs/MESH_DESIGN.md 22.8, 22.10): Claude Code confined to the copy by its own refusal. The adapter's
@@ -89,6 +90,34 @@ test('the Mesh starts Claude Code in its own CLAUDE_CONFIG_DIR with the few vari
   assert.equal(profile.env.CODEX_HOME, undefined);
   assert.equal(Object.keys(profile.env).some(name => /API_KEY|TOKEN/i.test(name)), false);
   assert.throws(() => box.service.agents.meshProfile('gemini'), error => error.code === 'target_unavailable');
+});
+
+// One sign-in for every instance that names the same CLAUDE_CONFIG_DIR: a test instance signs in to the one beside the
+// owner's own instance (mesh.claudeHome), and that one runs with it later without signing in again.
+test('devmate mesh login --provider claude signs Claude Code in where the Mesh runs it: beside the instance, or the folder its config names', async t => {
+  const temp = fs.realpathSync.native(await mkdtemp(path.join(os.tmpdir(), 'devmate-mesh-claude-login-')));
+  t.after(() => rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const { main } = await import('../runtime/cli.mjs'), claude = { file: process.execPath, args: ['claude-stand-in.mjs'] };
+  const login = async (instanceRoot, mesh) => {
+    fs.mkdirSync(instanceRoot, { recursive: true });
+    fs.writeFileSync(path.join(instanceRoot, 'config.json'), JSON.stringify({ providers: { claude: { command: claude } }, ...(mesh ? { mesh } : {}) }));
+    const ran = [], said = { err: '' };
+    const code = await main(['mesh', 'login', '--provider', 'claude', '--instance', instanceRoot], { stdout: { write: () => {} }, stderr: { write: text => { said.err += text; } },
+      env: { PATH: process.env.PATH, CLAUDE_CONFIG_DIR: path.join(temp, 'the-owners-claude'), ANTHROPIC_API_KEY: 'sk-not-given' }, loginRunner: async (command, args, { env }) => { ran.push({ command, args, env }); return 0; } });
+    assert.equal(code, 0, said.err); assert.equal(ran.length, 1);
+    assert.deepEqual([ran[0].command.file, ran[0].args], [process.execPath, ['claude-stand-in.mjs', 'auth', 'login', '--claudeai']]);
+    assert.deepEqual([ran[0].env.ANTHROPIC_API_KEY, ran[0].env.DEVMATE_CLIENT_COMMAND], [undefined, undefined]);
+    return ran[0].env.CLAUDE_CONFIG_DIR;
+  };
+  const beside = await login(path.join(temp, 'own', 'runtime'));
+  assert.equal(beside, path.join(temp, 'own', 'runtime-mesh', 'claude-home')); assert.deepEqual(fs.readdirSync(beside), [], 'nothing of the owner\'s Claude Code is copied');
+  assert.equal(await login(path.join(temp, 'test', 'instance'), { claudeHome: beside }), beside);
+  assert.equal(fs.existsSync(path.join(temp, 'test', 'instance-mesh', 'claude-home')), false);
+  // Where it runs: the folder named, not one beside the instance. Only an absolute path is one.
+  const { box, instanceRoot } = await fixture(t, { config: { mesh: { claudeHome: beside } } });
+  assert.equal(box.service.agents.meshProfile('claude').env.CLAUDE_CONFIG_DIR, beside);
+  assert.notEqual(meshClaudeHome(instanceRoot), beside);
+  assert.throws(() => normalizeConfig({ mesh: { claudeHome: 'claude-home' } }), /absolute path/);
 });
 
 // A stand-in for Claude Code in the Mesh: the gate's turn, as the test says it goes, and a task's turn.

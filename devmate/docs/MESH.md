@@ -25,7 +25,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
    - 每次发启动授权前，先看 Hub 会不会给这个任务授权（暂停、预算用完、委派关了、已取消就先不查）；会给，再用同一套探针查环境：探针记下的结果 5 分钟内、而且只对同一个 Codex（解析出的程序、版本、沙箱覆盖项）有效，任何一项变了就重查，同时只查一个；不用探针就能看的两项（实例目录只属于主人、这台电脑上没有开着的代理）每次授权前都重新看；版本读不出（`codex_unknown`）或环境不再成立时这个任务结束（`failed`，`target_unavailable`），原因记在本机的尝试记录里（`environment`）。每个任务的会话在第一个回合之前也核对 `thread/start` 回应里的设置，不对就不发回合，任务记 `failed`（`session_settings`）。运行时停下时，正在跑的探针进程被结束，停机等它真的退出。
    结果记在目标上（`devmate mesh status` 的 `targets[].gate`，含 `probe.executed`、`probe.exitCode`，Windows 上的 `probe.account`、`probe.ports`、`probe.markerFile`、`probe.files`，Linux、macOS 上的 `probe.controlPort`、`probe.network`（请求的结果，最多 300 字））。再执行一次就重跑门槛，命令最多等 10 分钟（探针最多 2 分钟）。重新登记后，之前按旧配置批准、还没启动的任务会按新配置重新问你；目标没通过门槛的，这些任务结束（`target_unavailable`）。
 2b. **第二个目标 `claude@pc`**（Claude Code，MESH_DESIGN.md 22.8）：
-   - 先 `devmate mesh login --provider claude`：在实例旁边 Mesh 自己的 `CLAUDE_CONFIG_DIR`（`<实例>-mesh/claude-home`，设成只给所有者）里用 Claude 订阅登录一次。所有者自己的 Claude Code（CLAUDE.md、设置、插件、会话）都不在 Mesh 的会话里。
+   - 先 `devmate mesh login --provider claude`：在实例旁边 Mesh 自己的 `CLAUDE_CONFIG_DIR`（`<实例>-mesh/claude-home`，设成只给所有者）里用 Claude 订阅登录一次。所有者自己的 Claude Code（CLAUDE.md、设置、插件、会话）都不在 Mesh 的会话里。另一个实例要沿用这次登录，就在它的 `config.json` 里写 `"mesh": { "claudeHome": "<那个文件夹的绝对路径>" }`，它登录和运行都用那个文件夹。
    - 再 `devmate mesh target add --provider claude --project <项目> --model <模型>`。门槛分三步：
      - 用 `claude auth status` 查登录，必须是订阅（`claude.ai`、first party），这一步不发模型请求；
      - 读出 Claude Code 的版本，要 2.1.319 或更新；

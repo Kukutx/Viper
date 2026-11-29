@@ -891,12 +891,12 @@ export async function main(argv = process.argv.slice(2), {
         // settings, plugins, sessions) is in a Mesh session. Claude Code's own login, with the subscription.
         if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
         const { meshClaudeHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
-        const home = meshClaudeHome(instanceRoot), { readConfig } = await import('./config.mjs');
+        const { readConfig } = await import('./config.mjs'), config = readConfig(instanceRoot), home = meshClaudeHome(instanceRoot, config.mesh?.claudeHome);
         const made = ensureInstanceDirectory(home);
         const { protectInstance } = await import('./platform/instance-acl.mjs'), checked = protectInstance(home);
         if (!checked.protected) throw new Error('The Mesh\'s CLAUDE_CONFIG_DIR ' + home + ' is not its owner\'s alone and could not be made so (' + checked.reason + '). Nothing was signed in: move it away (DevMate makes a new one), then run devmate mesh login --provider claude again.');
         if (!made && checked.previously?.length) stderr.write('The Mesh\'s CLAUDE_CONFIG_DIR ' + home + ' was readable by ' + (checked.previouslyNames || checked.previously).join(', ') + ' until now; it is its owner\'s alone from now on. A sign-in it held may have been read: this login replaces it.\n');
-        const claude = await resolveAgentCommand('claude', readConfig(instanceRoot).providers.claude?.command);
+        const claude = await resolveAgentCommand('claude', config.providers.claude?.command);
         stderr.write('Signing the DevMate Mesh in to Claude Code (CLAUDE_CONFIG_DIR ' + home + '). Sign in with your Claude subscription in the browser that opens.\n');
         const given = meshAgentEnvironment(env, null, { claudeHome: home });
         delete given.DEVMATE_CLIENT_COMMAND;

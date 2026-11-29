@@ -220,7 +220,7 @@ export class MeshBridge {
     // The Mesh's own CODEX_HOME (devmate mesh login signs it in): what its sessions, its gate and its checks run with.
     service.agents.meshHome = meshCodexHome(service.instanceRoot);
     // And the Mesh's own CLAUDE_CONFIG_DIR (devmate mesh login --provider claude), for claude@pc.
-    service.agents.meshClaudeHome = meshClaudeHome(service.instanceRoot);
+    service.agents.meshClaudeHome = meshClaudeHome(service.instanceRoot, service.config.mesh?.claudeHome);
     service.agents.meshGate = attemptId => this.mayBegin(attemptId);
     // (cut: where what comes before is to be cut away; that part is checked, through whatever the cut goes through.)
     service.agents.meshScreen = (text, cut) => this.sensitiveText(cut === undefined ? text : text.slice(0, pastCut(text, cut)));
