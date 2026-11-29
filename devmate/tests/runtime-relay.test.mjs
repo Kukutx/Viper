@@ -315,7 +315,6 @@ test('a relay gets a current Caddy from Caddy\'s own repository, by its address 
 esac
 [ -e "${lists}" ] || { echo "E: Unable to locate package" >&2; exit 100; }
 case "$*" in
-*remove*" caddy") rm -f "${path.join(bin, 'caddy')}";;
 *" caddy")
   if [ -s "${source}" ]; then [ "${downloadable}" = true ] || { echo "E: Failed to fetch caddy_2.10.2_arm64.deb" >&2; exit 100; }; VERSION=v2.10.2
   elif [ "${packaged}" = true ]; then VERSION=v2.6.2; else echo "E: Unable to locate package caddy" >&2; exit 100; fi
@@ -325,7 +324,9 @@ esac`);
       stand('gpg', 'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then cat > "$2"; fi; shift; done');
       const run = script => { const file = path.join(work, name, 'script.sh'); fs.writeFileSync(file, script);
         return spawnSync('sh', [file], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', DEVMATE_RELAY_ROOT: root, SSH_CLIENT: '198.51.100.7 51234 22' } }); };
-      return { root, run, source, called: () => fs.readFileSync(calls, 'utf8'), has: (...parts) => fs.existsSync(path.join(root, ...parts)) };
+      // (Tried out under DEVMATE_RELAY_ROOT, removal uninstalls no package: uninstalled is what apt-get remove leaves.)
+      const uninstalled = () => fs.rmSync(path.join(bin, 'caddy'), { force: true });
+      return { root, run, source, uninstalled, called: () => fs.readFileSync(calls, 'utf8'), has: (...parts) => fs.existsSync(path.join(root, ...parts)) };
     };
     const byAddress = relayScript(relaySettings({ target: 'root@203.0.113.7', key })), named = relayScript(relaySettings({ target: 'root@203.0.113.7', domain: 'devmate.example.com', key }));
     const fromCaddy = /^apt-get update -qq\napt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg\n(.*\n)*gpg --batch --yes --dearmor -o .*caddy-stable-archive-keyring\.gpg\n(.*\n)*apt-get update -qq\napt-get install -y -qq caddy\n/;
@@ -342,7 +343,9 @@ esac`);
     assert.match(fresh.run(relayRemovalScript()).stdout, /removed: the relay, and Caddy, which this had installed/);
     assert.ok(!fs.existsSync(fresh.source) && !fresh.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg') && !fresh.has('etc', 'caddy', '.repository-by-devmate') && !fresh.has('etc', 'caddy', '.installed-by-devmate'));
     // Set up again after that with a name: the current Caddy again, not the system's (the 2.11.9 that became 2.6.2).
+    fresh.uninstalled(); fs.writeFileSync(path.join(work, 'fresh', 'calls.log'), '');
     const again = fresh.run(named);
+    assert.match(fresh.called(), fromCaddy, 'Caddy was installed again, from its repository');
     assert.equal(again.status, 0, again.stdout + again.stderr); assert.match(again.stdout, /ready: https:\/\/devmate\.example\.com\/mcp\/<key> forwards to 127\.0\.0\.1:18443 \(v2\.10\.2 stand-in\)/);
     assert.equal(fs.readFileSync(path.join(fresh.root, 'etc', 'caddy', '.repository-by-devmate'), 'utf8'), 'source\nkeyring\n', 'the mark names what setup added');
 
