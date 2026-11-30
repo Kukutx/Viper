@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { McpServer, ResourceNotFoundError, ResourceTemplate } from '@modelcontextprotocol/server';
 import { registerWorkbench } from './workbench.mjs';
 import { FOLLOWED_PROJECT } from './operations/shared.mjs';
-import { NATIVE_TOOLS, respell, surfaceFor } from './surfaces.mjs';
+import { callText, NATIVE_TOOLS, respell, surfaceFor } from './surfaces.mjs';
 import { BROWSER_TEXT } from './chrome.mjs';
 import { VERSION } from './version.mjs';
 
@@ -63,6 +63,9 @@ export const toolSpelling = text => text.replace(TOOL_NAME, name => name.replace
 // The same names as they are written for a model, to be put into the words of one surface.
 const WRITTEN = new RegExp(OUTSIDE_PATH[0] + '(' + Object.keys(MODEL_TOOLS).map(name => name.replace('.', '_')).join('|') + ')' + OUTSIDE_PATH[1], 'g');
 export const surfaceSpelling = (text, shown) => respell(toolSpelling(text), shown, WRITTEN);
+// The words of one surface, as an operation's present is given them: its names for what it says, and written() for a
+// call it hands the model, written with the surface's tool and that tool's arguments (callText).
+export const surfaceWords = shown => Object.assign(text => surfaceSpelling(text, shown), { written: (operation, args, options) => callText(shown, operation, args, options) });
 
 // Clients cut server instructions short: some read only the first 512
 // characters, others stop at 2048. The first paragraph therefore carries the
@@ -226,7 +229,7 @@ export function createMcpServer(service, context, { surface = 'generic', listing
   // runtime answers: no instructions, no workbench, no resources, nothing that names a project.
   const operations = service.visibleOperations(context), owner = context.id === 'owner', shown = surfaceFor(surface, service.processes.shell);
   const server = new McpServer({ name: 'devmate', title: 'DevMate', version: VERSION }, owner ? { instructions: serverInstructions(service, surface) } : {});
-  const spelled = text => surfaceSpelling(text, shown);
+  const spelled = surfaceWords(shown);
   const failed = error => ({ isError: true, content: [{ type: 'text', text: JSON.stringify({
     code: error.code || 'operation_failed', message: spelled(error.message), ...(error.details ? { details: error.details } : {}) }) }] });
   // What an operation says to a model in words is said with the names of the caller's surface; data stays as it is.

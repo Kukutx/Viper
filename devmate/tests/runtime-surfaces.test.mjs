@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Client, InMemoryTransport, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { DevMateService } from '../runtime/service.mjs';
-import { createMcpServer, serverInstructions } from '../runtime/mcp.mjs';
+import { createMcpServer, presentResult, serverInstructions, surfaceWords } from '../runtime/mcp.mjs';
 import { clientSurfaceBy, surfaceFor } from '../runtime/surfaces.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 import { issueCredential } from '../runtime/platform/client-credentials.mjs';
@@ -192,6 +192,87 @@ test('a request that calls finds every tool, whatever list its caller was shown'
   assert.equal((await client.callTool({ name: 'project_list', arguments: {} })).structuredContent.items.length, 1);
 });
 
+/// A call DevMate writes for a model (name {argument:…}) is one the model can make on its surface: the tool is there
+// under that name, and takes those arguments, as the tool list gives them to the client; a generic call
+// (operations_query, operations_call) names an operation whose input takes the arguments it gives. A surface that names
+// an operation with a tool of its own (GPT: process_read is write_stdin) gets that tool's arguments, not the operation's.
+// What is looked at: the instructions, every listed tool's description, and the hints of a command that runs on and
+// whose earlier output is cut off.
+// The fields of a call's braces, at their top level: key and the text of its value. (Quotes and nested braces kept whole.)
+function fieldsOf(body) {
+  const parts = [];
+  let depth = 0, quoted = false, start = 0;
+  for (let at = 0; at <= body.length; at++) {
+    const c = body[at];
+    if (quoted) { if (c === '\\') at++; else if (c === '"') quoted = false; continue; }
+    if (c === '"') quoted = true;
+    else if (c === '{' || c === '[') depth++;
+    else if (c === '}' || c === ']') depth--;
+    else if (at === body.length || (c === ',' && depth === 0)) { parts.push(body.slice(start, at)); start = at + 1; }
+  }
+  return parts.map(part => /^\s*([A-Za-z_]\w*)\s*(?::\s*([\s\S]*?))?\s*$/.exec(part)).filter(Boolean).map(([, key, value]) => ({ key, value }));
+}
+// Every call in a text: a name, a space and balanced braces.
+function callsIn(text) {
+  text = String(text || '');
+  const found = [], start = /(?<![\w.])([a-z][a-z_]*(?:\.[a-z][a-zA-Z]*)?) \{/g;
+  for (let match; (match = start.exec(text));) {
+    let depth = 0, quoted = false, end = -1;
+    for (let at = match.index + match[0].length - 1; at < text.length && end < 0; at++) {
+      const c = text[at];
+      if (quoted) { if (c === '\\') at++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) end = at;
+    }
+    if (end > 0) found.push({ name: match[1], fields: fieldsOf(text.slice(match.index + match[0].length, end)) });
+  }
+  return found;
+}
+test('every call DevMate writes for a model names a tool of its surface with arguments that tool takes', { timeout: 60000 }, async t => {
+  const f = await fixture(t);
+  fs.writeFileSync(path.join(f.root, 'ticks.js'), "setInterval(() => console.log('tick'), 100)");
+  const operationKeys = name => { const operation = f.service.operations.get(name); return operation ? Object.keys(operation.schema.shape) : null; };
+  // The arguments of a call as the model would give them: the values are JSON, an object among them written as fields.
+  const argsOf = fields => Object.fromEntries(fields.map(({ key, value }) => [key, value?.startsWith('{') ? argsOf(fieldsOf(value.slice(1, -1))) : JSON.parse(value)]));
+  const check = (surface, listed, { name, fields }) => {
+    // A tool of this surface by its name, or an operation by its dotted name, which the generic calls take.
+    const takes = name.includes('.') ? operationKeys(name) : listed.get(name);
+    if (!takes) return 0;
+    for (const { key } of fields) assert.ok(takes.includes(key), surface + ': ' + name + ' takes no ' + key + ' (it takes ' + takes.join(', ') + ')');
+    if (['operations_query', 'operations_call'].includes(name)) {
+      const operation = JSON.parse(fields.find(field => field.key === 'operation')?.value || 'null'), input = fields.find(field => field.key === 'input')?.value;
+      if (typeof operation === 'string' && operationKeys(operation) && input?.startsWith('{'))
+        for (const { key } of fieldsOf(input.slice(1, -1))) assert.ok(operationKeys(operation).includes(key), surface + ': ' + operation + ' takes no ' + key);
+    }
+    return 1;
+  };
+  for (const surface of ['generic', 'gpt', 'claude', 'agent']) {
+    // (A request that lists the tools is answered with this surface's; any other finds every tool, as a call does.)
+    const lister = await f.open({ surface, listing: true }), client = await f.open({ surface });
+    const tools = (await lister.listTools()).tools, listed = new Map(tools.map(tool => [tool.name, Object.keys(tool.inputSchema?.properties || {})]));
+    // A command that runs on: the call its answer names to follow it. And an answer whose earlier output is cut off (as
+    // the runtime presents one to this surface: what is cut off depends on how fast the command wrote), with the call
+    // that pages it.
+    const started = f.text(await client.callTool({ name: 'shell_run', arguments: { command: run('ticks.js'), waitMs: 0 } }));
+    assert.match(started, /\[still running; /, surface);
+    const id = /"id":"([^"]+)"/.exec(started)[1];
+    const cut = presentResult(f.service.operations.get('process.read'), { id, status: 'running', exitCode: null, output: 'x', cursor: 0, skippedBytes: 50000, hasMore: false },
+      surfaceWords(surfaceFor(surface, f.service.processes.shell))).content[0].text;
+    assert.match(cut, /\[earlier output omitted/, surface);
+    // The follow-up each answer names is a call that was checked, and made as it is written it is taken and answered
+    // (the command prints every tenth of a second: a read that waits has something soon).
+    for (const answer of [started, cut]) {
+      const named = callsIn(answer).filter(call => check(surface, listed, call));
+      assert.ok(named.length >= 1, surface + ': ' + answer.slice(-300));
+      for (const call of named) {
+        const made = await client.callTool({ name: call.name, arguments: argsOf(call.fields) });
+        assert.equal(made.isError, undefined, surface + ': ' + call.name + ' ' + JSON.stringify(argsOf(call.fields)) + ' → ' + JSON.stringify(made.content));
+        assert.match(made.content[0].text, /tick/, surface + ': ' + call.name);
+      }
+    }
+    await client.callTool({ name: 'process_stop', arguments: { id } });
+    for (const text of [lister.getInstructions(), ...tools.map(tool => tool.description)]) for (const call of callsIn(text)) check(surface, listed, call);
+  }
+});
+
 test('only what DevMate says is put into the names of a surface: a file, command output and instructions read are given as they are', { timeout: 60000 }, async t => {
   const f = await fixture(t), client = await f.open({ surface: 'gpt' });
   const call = async (name, args) => f.text(await client.callTool({ name, arguments: args }));
@@ -204,12 +285,12 @@ test('only what DevMate says is put into the names of a surface: a file, command
   fs.writeFileSync(path.join(f.root, 'says.js'), "console.log(" + JSON.stringify(words) + ")");
   const said = await call('shell_run', { command: run('says.js') });
   assert.ok(said.includes(words), said);
-  // The hint after a command that runs on is DevMate's, and names the tool of this surface. This one runs until it is
-  // stopped, so it still runs when shell_run answers, at once.
+  // The hint after a command that runs on is DevMate's, and names the tool of this surface, with that tool's arguments.
+  // This one runs until it is stopped, so it still runs when shell_run answers, at once.
   fs.writeFileSync(path.join(f.root, 'stays.js'), 'setInterval(() => {}, 1000)');
   const running = await call('shell_run', { command: run('stays.js'), waitMs: 0 });
-  assert.match(running, /\[still running; write_stdin \{id:"/);
-  await call('process_stop', { id: /\{id:"([^"]+)"/.exec(running)[1] });
+  assert.match(running, /\[still running; write_stdin \{session_id:"/);
+  await call('process_stop', { id: /\{session_id:"([^"]+)"/.exec(running)[1] });
   // A path an error says back is the caller's, whatever names of tools it happens to hold.
   for (const missing of ['logs/git.log', 'src/shell.run.ts', 'docs/workspace_read.md']) {
     const refused = await client.callTool({ name: 'workspace_read', arguments: { path: missing } });

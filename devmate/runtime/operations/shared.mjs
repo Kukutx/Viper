@@ -18,6 +18,13 @@ export const line = z.number().int().min(1);
 // Cloudflare route gives an answer 100 seconds to begin. What is still running then keeps running and is asked
 // about again with process_read or agents_result.
 export const waitMs = z.number().int().min(0).max(50000).optional();
+// A call as it is written for a model: the tool, then its arguments ({id:"…", cursor:0}). Values are JSON, an object
+// among them written the same way.
+export function writtenCall(name, args) {
+  const value = item => item && typeof item === 'object' && !Array.isArray(item) ? fields(item) : JSON.stringify(item);
+  const fields = object => '{' + Object.entries(object).filter(([, item]) => item !== undefined).map(([key, item]) => key + ':' + value(item)).join(', ') + '}';
+  return name + ' ' + fields(args);
+}
 // Optional in the schema, always present for the handler: call() fills in the project that is meant.
 /** How a caller names a project: its id, its unique name, or its root directory. */
 export const projectReference = z.string().min(1).max(32768);
