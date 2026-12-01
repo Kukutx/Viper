@@ -53,7 +53,7 @@ test('a confined Claude Code turn has the file tools alone, nobody to answer a p
   const value = name => launch.argv[launch.argv.indexOf(name) + 1];
   assert.deepEqual([value('--tools'), value('--permission-mode'), value('--permission-prompts'), value('--setting-sources')], [CONFINED_TOOLS.join(','), 'acceptEdits', 'none', 'user']);
   // No hook from anywhere; no CLAUDE.md, no memory, no update of itself (MESH_DESIGN.md 22.12).
-  assert.deepEqual(JSON.parse(value('--settings')), { disableAllHooks: true });
+  assert.deepEqual(JSON.parse(value('--settings')), { disableAllHooks: true, syncClaudeAiSkills: false, syncClaudeAiPlugins: false });
   assert.deepEqual([launch.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, launch.env.DISABLE_AUTOUPDATER], ['1', '1', '1']);
   assert.ok(launch.argv.includes('--strict-mcp-config'));
   assert.ok(!launch.argv.some(word => /permission-prompt-tool|skip-permissions|bypassPermissions/.test(word)), 'no permission server, nothing skips permissions');
@@ -174,6 +174,15 @@ test('the gate of claude@pc: the subscription in the Mesh\'s own folder, and one
   assert.deepEqual([configured.gate.reason, configured.gate.configuredBy, claude.turns.length], ['claude_home_configured', 'settings.json', before]);
   fs.writeFileSync(path.join(home, 'settings.json'), '{}');
   assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).enabled, true, 'an empty settings file says nothing');
+  // The skills Claude Code syncs there itself for the signed-in account (skills/synced) are hidden from every Mesh session
+  // (its settings turn the sync off): not configuration. A skill of anyone's own beside them is.
+  fs.mkdirSync(path.join(home, 'skills', 'synced', 'account', 'pdf'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'skills', 'synced', 'account', 'pdf', 'SKILL.md'), '---\nname: pdf\n---\n');
+  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).enabled, true, 'synced skills are not configuration');
+  fs.mkdirSync(path.join(home, 'skills', 'mine'));
+  const own = await add();
+  assert.deepEqual([own.gate.reason, own.gate.configuredBy], ['claude_home_configured', 'skills']);
+  fs.rmSync(path.join(home, 'skills'), { recursive: true, force: true });
   // On Windows, a Mesh folder of Claude Code that others can read keeps it from being enabled.
   box.mesh.bridge.gateKind = 'windows'; box.mesh.bridge.inspect = () => ({ protected: false });
   assert.equal((await add()).gate.reason, 'claude_home_unprotected');

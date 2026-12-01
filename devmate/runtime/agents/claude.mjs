@@ -24,7 +24,11 @@ export const CLAUDE_CONFINED_MINIMUM = '2.1.319';
 // whose hooks run commands before the init record (seen on 11-29) and whose rules can open paths outside the folder. No
 // hook from anywhere. No CLAUDE.md, whose @ imports bring files outside the folder into the session without asking. No
 // memory that one task leaves for the next. And the program does not update itself under the version the gate checked.
-export const CONFINED_SETTINGS = Object.freeze({ disableAllHooks: true });
+// Nor the skills and plugins of the signed-in claude.ai account, which Claude Code syncs into its CLAUDE_CONFIG_DIR
+// (skills/synced, plugins/synced) after a session: with the sync off in --settings it neither downloads nor shows them
+// to this invocation, and moves nothing (seen in Claude Code 2.1.319 on 12-01: without it, the init record of a turn in
+// a signed-in folder named a synced plugin, which confinedProblem stops, and the account's skills).
+export const CONFINED_SETTINGS = Object.freeze({ disableAllHooks: true, syncClaudeAiSkills: false, syncClaudeAiPlugins: false });
 export const CONFINED_ENVIRONMENT = Object.freeze({ CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_AUTOUPDATER: '1' });
 /** Why an init record is not that of a confined session, or null. */
 export function confinedProblem(init) {

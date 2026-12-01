@@ -1226,6 +1226,7 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 - 门槛核对 Mesh 的 Claude 配置目录：
   - 这几样都不能有：`settings.json`、`settings.local.json`、`CLAUDE.md`、`agents`、`skills`、`commands`、`plugins`、`hooks`、`output-styles`；有就不过（`claude_home_configured`）；
   - 不能是所有者自己的 `~/.claude`。
+  - 12-01 补：Claude Code 跑过一轮后，会自己把登录账号在 claude.ai 上启用的技能和插件同步进这个目录（`skills/synced`、`plugins/synced`），下一轮的 init 记录里就有了同步来的插件（被 init 核对停掉）和账号的技能。所以每个受限会话的 `--settings` 都带 `syncClaudeAiSkills: false`、`syncClaudeAiPlugins: false`：这一次启动不下载、不显示，也不挪动文件（Claude Code 2.1.319 上实测）。`skills` 里只有 `synced` 时不算配置，有别的照样不过。代码里 `plugins` 不在这份清单上：装上的插件由每一轮的 init 核对挡住（只认 `@builtin`）。
 - 每次按规则批之前，再看一遍这几样。
 
 **D4 门槛不跟版本：部分采纳。**

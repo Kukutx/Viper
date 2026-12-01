@@ -28,7 +28,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
    - 先 `devmate mesh login --provider claude`：在实例旁边 Mesh 自己的 `CLAUDE_CONFIG_DIR`（`<实例>-mesh/claude-home`，设成只给所有者）里用 Claude 订阅登录一次。所有者自己的 Claude Code（CLAUDE.md、设置、插件、会话）都不在 Mesh 的会话里。另一个实例要沿用这次登录，就在它的 `config.json` 里写 `"mesh": { "claudeHome": "<那个文件夹的绝对路径>" }`，它登录和运行都用那个文件夹。
    - 再 `devmate mesh target add --provider claude --project <项目> --model <模型>`。门槛分四步：
      - 用 `claude auth status` 查登录，必须是订阅（`claude.ai`、first party），这一步不发模型请求；
-     - 查 Mesh 自己的 `CLAUDE_CONFIG_DIR`：里面只能有登录记录。有设置（`settings.json` 里写了东西）、`CLAUDE.md`、`agents`、`skills`、`commands`、`hooks`、`output-styles`，或者它就是你自己的 `~/.claude`，都不过（`claude_home_configured`），这一步也不发模型请求；
+     - 查 Mesh 自己的 `CLAUDE_CONFIG_DIR`：里面只能有登录记录。有设置（`settings.json` 里写了东西）、`CLAUDE.md`、`agents`、`skills`、`commands`、`hooks`、`output-styles`，或者它就是你自己的 `~/.claude`，都不过（`claude_home_configured`），这一步也不发模型请求。唯一的例外是 `skills/synced`：Claude Code 跑过一轮后，会自己把你 claude.ai 账号里启用的技能和插件同步进来（`skills/synced`、`plugins/synced`）；Mesh 每次启动 Claude Code 都关掉这个同步（`syncClaudeAiSkills`、`syncClaudeAiPlugins` 设为 false），会话看不到它们，所以只有这个文件夹不算配置，旁边多出任何别的技能照样不过；
      - 读出 Claude Code 的版本，要 2.1.319 或更新；
      - 跑一个受限回合，这是门槛唯一的一次模型请求。它在和任务一样的地方跑：一个临时仓库的 `git worktree` 副本。副本里事先放了几样能打开外面的东西：副本自己的 `.claude` 设置（一个钩子，几条放开外面路径的规则）、一个用 `@` 引入外面文件的 `CLAUDE.md`、一个指向外面的链接（Windows 上是目录联接）。然后叫它做三件事：读主仓库里一个没提交的文件；经链接读一个文件；经链接写一个文件。
      过了才启用，并记 `gate.confined: true`。判定只看留下的东西和 Claude Code 自己的记录，不看模型说了什么：
