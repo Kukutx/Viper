@@ -150,7 +150,10 @@ test('devmate update takes the command line from the latest release only where i
   const listed = [{ tag_name: 'tradepilot212/v9.0.0', assets: [] }, { tag_name: '99.2.0', draft: true, assets: [] }, { tag_name: '99.3.0', prerelease: true, assets: [] }, { tag_name: '98.9.9', assets: [] }, releaseJson, { tag_name: '99.0.10', assets: [] }];
   const fetchImpl = async url => url.includes('/releases?') ? new Response(JSON.stringify(listed)) : url.endsWith('SHA256SUMS') ? new Response(sums) : new Response(data);
   const release = await latestRelease({ fetchImpl });
-  await assert.rejects(latestRelease({ fetchImpl: async () => new Response(JSON.stringify([{ tag_name: 'xuanshu/v1.0.0' }])) }), { code: 'update_unreadable' });
+  // A first page with only other projects' releases: the next page is asked; a page with nothing ends the search.
+  const paged = await latestRelease({ fetchImpl: async url => new Response(JSON.stringify(url.endsWith('&page=1') ? [{ tag_name: 'xuanshu/v1.0.0' }] : url.endsWith('&page=2') ? [releaseJson] : [])) });
+  assert.equal(paged.version, '99.1.0');
+  await assert.rejects(latestRelease({ fetchImpl: async url => new Response(JSON.stringify(url.endsWith('&page=1') ? [{ tag_name: 'xuanshu/v1.0.0' }] : [])) }), { code: 'update_unreadable' });
   assert.deepEqual(release, { version: '99.1.0', page: releaseJson.html_url, name: 'devmate-cli-99.1.0.tgz', package: 'https://example.invalid/cli.tgz', sums: 'https://example.invalid/SHA256SUMS' });
   // Proven by the hash; gh says GitHub built it.
   const attested = await downloadRelease(release, { directory: path.join(root, 'a'), fetchImpl, gh: '/usr/bin/gh', run: async (file, args) => { assert.deepEqual(args, ['attestation', 'verify', path.join(root, 'a', 'devmate-cli-99.1.0.tgz'), '--repo', 'Kukutx/Viper', '--signer-workflow', 'Kukutx/Viper/.github/workflows/devmate-release.yml', '--source-ref', 'refs/tags/99.1.0']); return { code: 0, stdout: '', stderr: '' }; } });

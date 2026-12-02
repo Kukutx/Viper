@@ -24,15 +24,21 @@ const execute = (file, args, options = {}) => new Promise(resolve => execFile(fi
   (error, stdout, stderr) => resolve({ code: !error ? 0 : typeof error.code === 'number' ? error.code : -1, stdout: String(stdout || ''), stderr: String(stderr || '') || (error && typeof error.code !== 'number' ? String(error.message) : '') })));
 
 /** The latest DevMate release: its version, its page, and where its command line package and SHA256SUMS are. */
-export async function latestRelease({ fetchImpl = globalThis.fetch, url = RELEASES, timeoutMs = 15000 } = {}) {
-  let response;
-  try { response = await fetchImpl(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'DevMate/' + VERSION }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) }); }
-  catch (error) { throw fault('update_unreachable', 'GitHub could not be reached to ask for the latest release (' + (error?.cause?.code || error?.name || error?.message || error) + ').'); }
-  if (!response.ok) throw fault('update_unreachable', 'GitHub did not list the releases (HTTP ' + response.status + ').');
-  const releases = await response.json(), parts = tag => tag.split('.').map(Number);
+export async function latestRelease({ fetchImpl = globalThis.fetch, url = RELEASES, timeoutMs = 15000, pages = 10 } = {}) {
+  const parts = tag => tag.split('.').map(Number);
   const newer = (a, b) => { const [x, y] = [parts(a.tag_name), parts(b.tag_name)]; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-  const release = (Array.isArray(releases) ? releases : []).filter(item => item && !item.draft && !item.prerelease && /^\d+\.\d+\.\d+$/.test(String(item.tag_name || '')))
-    .reduce((best, item) => !best || newer(item, best) ? item : best, null);
+  // GitHub lists the newest first, so the first page that has a DevMate release has the newest one.
+  let release = null;
+  for (let page = 1; page <= pages && !release; page++) {
+    let response;
+    try { response = await fetchImpl(url + '&page=' + page, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'DevMate/' + VERSION }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) }); }
+    catch (error) { throw fault('update_unreachable', 'GitHub could not be reached to ask for the latest release (' + (error?.cause?.code || error?.name || error?.message || error) + ').'); }
+    if (!response.ok) throw fault('update_unreachable', 'GitHub did not list the releases (HTTP ' + response.status + ').');
+    const listed = await response.json();
+    if (!Array.isArray(listed) || !listed.length) break;
+    release = listed.filter(item => item && !item.draft && !item.prerelease && /^\d+\.\d+\.\d+$/.test(String(item.tag_name || '')))
+      .reduce((best, item) => !best || newer(item, best) ? item : best, null);
+  }
   if (!release) throw fault('update_unreadable', 'GitHub lists no DevMate release (one tagged with a bare version such as 4.2.0).');
   const version = String(release.tag_name);
   const name = 'devmate-cli-' + version + '.tgz', asset = wanted => (release.assets || []).find(item => item?.name === wanted)?.browser_download_url || null;
