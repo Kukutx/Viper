@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.7.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Plugin bundle is up to date
+        run: |
+          node scripts/build-plugin.mjs
+          git diff --exit-code -- plugin/ || (echo "Run pnpm build:plugin and commit plugin/" && exit 1)
+      - run: node scripts/smoke-stdio.mjs
+      - run: pnpm audit --prod
+      - run: pnpm release:check
+      - run: pnpm exec wrangler deploy --dry-run
