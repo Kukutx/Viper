@@ -1,6 +1,6 @@
-name: Bug report
+name: TradePilot 212 bug report
 description: Report a reproducible problem in TradePilot 212
-title: "[Bug]: "
+title: "[tradepilot212] "
 body:
   - type: markdown
     attributes:

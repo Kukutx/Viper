@@ -419,8 +419,9 @@ src/
 
 scripts/                 setup, diagnostics, deployment, smoke checks
 docs/                    architecture, ordering, automation, publishing, i18n
-.github/workflows/        CI
 ```
+
+TradePilot 212 is the `tradepilot212/` folder of the [Kukutx/Viper](https://github.com/Kukutx/Viper) monorepo: its CI is `.github/workflows/tradepilot212.yml` and its Claude Code marketplace `.claude-plugin/marketplace.json`, both at the monorepo root.
 
 ## License
 

@@ -1,6 +1,6 @@
-name: Feature request
+name: TradePilot 212 feature request
 description: Suggest an improvement to TradePilot 212
-title: "[Feature]: "
+title: "[tradepilot212] "
 body:
   - type: textarea
     id: problem
