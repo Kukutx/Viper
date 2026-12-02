@@ -440,8 +440,9 @@ src/
 
 scripts/                 安装、检查、部署、smoke test
 docs/                    架构、下单、定时任务、发布、国际化
-.github/workflows/        CI
 ```
+
+TradePilot 212 是 [Kukutx/Viper](https://github.com/Kukutx/Viper) 单仓库里的 `tradepilot212/` 文件夹：CI 是仓库根目录的 `.github/workflows/tradepilot212.yml`，Claude Code 插件市场是根目录的 `.claude-plugin/marketplace.json`。
 
 ## License
 

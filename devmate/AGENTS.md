@@ -28,6 +28,7 @@
 
 ## Working in this repository
 
+- DevMate is the `devmate/` folder of the Kukutx/Viper monorepo. Its workflows are `.github/workflows/devmate*.yml` at the monorepo root; the root `manifest.json` and `versions.json` are the copies Obsidian reads, kept equal to the ones here by `node ../tools/obsidian-manifest.mjs --write`. Release tags stay the bare version.
 - DevMate 4 is the only architecture. Never add fallback, migration or compatibility code for 3.x state, configuration or APIs.
 - Runtime source lives in `runtime/` (engines in `runtime/engines/`, process and policy helpers in `runtime/platform/`); hosts in `vscode-host/` and `obsidian-plugin/`; the MCP App UI in `workbench/`.
 - Every operation is defined once, in `runtime/operations/`, and registered with the registry in `runtime/service.mjs`, which authorizes every call. MCP, the CLI and the workbench reach it from there. Add a tool there, not in a host.

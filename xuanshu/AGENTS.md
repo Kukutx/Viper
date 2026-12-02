@@ -4,6 +4,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 
 ## Development workflow
 
+- XuanShu is the `xuanshu/` folder of the Kukutx/Viper monorepo; its CI is `.github/workflows/xuanshu.yml` at the monorepo root.
 - Use `python -m pytest -q` before committing or delivering changes.
 - Do not replace verified astronomical boundaries with hand-wavy date approximations.
 - New calculations require independent reference fixtures, reproducible rules and tests.
