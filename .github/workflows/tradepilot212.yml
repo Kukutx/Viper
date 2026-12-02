@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     paths: ['tradepilot212/**', '.claude-plugin/**', '.github/workflows/tradepilot212.yml']
-  pull_request:
-    paths: ['tradepilot212/**', '.claude-plugin/**', '.github/workflows/tradepilot212.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
