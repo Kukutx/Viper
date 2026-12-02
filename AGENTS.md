@@ -7,7 +7,7 @@ Viper 是 MCP 项目的单仓库：给 ChatGPT、Claude 等 MCP 客户端增加�
 - 一次只改一个项目。命令在项目文件夹里运行；项目之间不共享依赖、锁文件或配置，也不互相引用代码。
 - 项目自己的规则（测试命令、版本、发布方式）以项目文件夹里的说明为准。项目说明里写的 `.github/workflows/ci.yml`、“仓库根目录”、`Kukutx/DevMate` 这类说法，指的是它以前独立成库时的位置：CI 现在在根目录 `.github/workflows/<文件夹名>*.yml`，Dependabot 在根目录 `.github/dependabot.yml`，仓库是 Kukutx/Viper。
 - 改项目的 CI 就改根目录对应的 workflow。workflow 用 `defaults.run.working-directory` 进项目文件夹；动作里读路径的参数（缓存依赖路径、artifact 路径、Docker 构建目录、步骤级 `working-directory`）要带上项目文件夹前缀。
-- 默认分支 `main`。改动走 PR，对应项目的检查全绿再合并；只有改到的项目的 workflow 会跑。
+- 默认分支 `main`。改动走 PR，`Validation Gate` 绿了再合并。PR 的检查由根目录 `viper.yml` 统一发起：它看 PR 改了哪些项目，只调用这些项目的 workflow，再汇总成一个 `Validation Gate`（分支保护要求的就是它）。项目 workflow 自己只在推到 `main` 时按路径触发，PR 上靠 `workflow_call` 被调用。
 - 仓库是公开的：不提交令牌、密码、服务器地址、邮箱等任何密钥或个人信息。
 
 ## 发布和安装渠道
@@ -21,4 +21,4 @@ Viper 是 MCP 项目的单仓库：给 ChatGPT、Claude 等 MCP 客户端增加�
 
 这些项目原来各是一个仓库（Kukutx/DevMate、Kukutx/TradePilot212、Kukutx/XuanShu），2026-12-02 用 `git filter-repo --to-subdirectory-filter` 连同默认分支的全部历史搬进来，原仓库已归档。原仓库的其他分支只留在原仓库里。
 
-新项目要进来，按 README 的“Adding a project”做，并把它加进项目表。
+新项目要进来，按 README 的“Adding a project”做，把它加进项目表，并在 `viper.yml` 的 `changes` 和 Validation Gate 里加上它。

@@ -3,8 +3,7 @@ on:
   push:
     branches: [main]
     paths: ['xuanshu/**', '.github/workflows/xuanshu.yml']
-  pull_request:
-    paths: ['xuanshu/**', '.github/workflows/xuanshu.yml']
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

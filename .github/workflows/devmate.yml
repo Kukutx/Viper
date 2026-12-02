@@ -4,9 +4,7 @@ on:
   push:
     branches: [main]
     paths: ['devmate/**', 'manifest.json', 'versions.json', 'tools/obsidian-manifest.mjs', '.github/workflows/devmate.yml']
-  pull_request:
-    branches: [main]
-    paths: ['devmate/**', 'manifest.json', 'versions.json', 'tools/obsidian-manifest.mjs', '.github/workflows/devmate.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
