@@ -19,6 +19,11 @@ Viper 是 MCP 项目的单仓库：给 ChatGPT、Claude 等 MCP 客户端增加�
 
 ## 来历
 
-这些项目原来各是一个仓库（Kukutx/DevMate、Kukutx/TradePilot212、Kukutx/XuanShu），2026-12-02 用 `git filter-repo --to-subdirectory-filter` 连同默认分支的全部历史搬进来，原仓库已归档。原仓库的其他分支只留在原仓库里。
+这些项目原来各是一个仓库（Kukutx/DevMate、Kukutx/TradePilot212、Kukutx/XuanShu），2026-12-02 用 `git filter-repo --to-subdirectory-filter` 连同默认分支的全部历史搬进来，原仓库已归档，以后会删除，所以不要再链接到它们。
+
+- 原仓库的其他分支（没合并的工作）也用同样的方法搬了进来，叫 `<文件夹>/<原分支名>`，比如 `xuanshu/claude/xuanshu-feature-parity-biqdal`。
+- 原来的标签和发行版（连同附件）都复制到了 Viper：DevMate 保留裸版本号，TradePilot 212 改成 `tradepilot212/v<版本>`。它们指向 Viper 里内容相同的提交。
+- 原仓库的 issue、PR、评论和讨论没法搬，导出的 JSON 存在负责人的备份里，不在本仓库。
+- 别的项目发版时把发行版标成“不是最新”（`gh release create --latest=false`）。DevMate 的 `devmate update` 只认裸版本号标签，不受影响，但 GitHub 页面上的 Latest 应该一直是 DevMate。
 
 新项目要进来，按 README 的“Adding a project”做，把它加进项目表，并在 `viper.yml` 的 `changes` 和 Validation Gate 里加上它。

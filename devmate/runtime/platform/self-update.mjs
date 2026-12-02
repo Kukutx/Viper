@@ -15,21 +15,26 @@ import { npmCommand } from './entries.mjs';
 // command line was installed. Nothing else is downloaded, and nothing runs that the release did not publish.
 
 export const REPOSITORY = 'Kukutx/Viper';
-export const LATEST_RELEASE = 'https://api.github.com/repos/' + REPOSITORY + '/releases/latest';
+// Viper holds other projects too, and their releases are tagged <folder>/v<version>; GitHub's single "latest release"
+// may be one of theirs. DevMate's releases are the ones tagged with a bare version, so the newest of those is taken.
+export const RELEASES = 'https://api.github.com/repos/' + REPOSITORY + '/releases?per_page=100';
 const MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
 const fault = (code, message) => new DomainError(code, message);
 const execute = (file, args, options = {}) => new Promise(resolve => execFile(file, args, { windowsHide: true, timeout: 300000, maxBuffer: 8 << 20, encoding: 'utf8', ...options },
   (error, stdout, stderr) => resolve({ code: !error ? 0 : typeof error.code === 'number' ? error.code : -1, stdout: String(stdout || ''), stderr: String(stderr || '') || (error && typeof error.code !== 'number' ? String(error.message) : '') })));
 
-/** The latest release: its version, its page, and where its command line package and SHA256SUMS are. */
-export async function latestRelease({ fetchImpl = globalThis.fetch, url = LATEST_RELEASE, timeoutMs = 15000 } = {}) {
+/** The latest DevMate release: its version, its page, and where its command line package and SHA256SUMS are. */
+export async function latestRelease({ fetchImpl = globalThis.fetch, url = RELEASES, timeoutMs = 15000 } = {}) {
   let response;
   try { response = await fetchImpl(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'DevMate/' + VERSION }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) }); }
   catch (error) { throw fault('update_unreachable', 'GitHub could not be reached to ask for the latest release (' + (error?.cause?.code || error?.name || error?.message || error) + ').'); }
-  if (!response.ok) throw fault('update_unreachable', 'GitHub did not say which release is the latest (HTTP ' + response.status + ').');
-  const release = await response.json();
-  const version = String(release?.tag_name || '');
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw fault('update_unreadable', 'The latest release is not named by a version (' + version.slice(0, 40) + ').');
+  if (!response.ok) throw fault('update_unreachable', 'GitHub did not list the releases (HTTP ' + response.status + ').');
+  const releases = await response.json(), parts = tag => tag.split('.').map(Number);
+  const newer = (a, b) => { const [x, y] = [parts(a.tag_name), parts(b.tag_name)]; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  const release = (Array.isArray(releases) ? releases : []).filter(item => item && !item.draft && !item.prerelease && /^\d+\.\d+\.\d+$/.test(String(item.tag_name || '')))
+    .reduce((best, item) => !best || newer(item, best) ? item : best, null);
+  if (!release) throw fault('update_unreadable', 'GitHub lists no DevMate release (one tagged with a bare version such as 4.2.0).');
+  const version = String(release.tag_name);
   const name = 'devmate-cli-' + version + '.tgz', asset = wanted => (release.assets || []).find(item => item?.name === wanted)?.browser_download_url || null;
   return { version, page: String(release.html_url || 'https://github.com/' + REPOSITORY + '/releases/tag/' + version), name, package: asset(name), sums: asset('SHA256SUMS') };
 }
