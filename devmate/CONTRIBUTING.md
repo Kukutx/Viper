@@ -52,7 +52,7 @@ The **DevMate 4 Release** workflow verifies the tagged commit again, builds one 
 - a GitHub release with the VS Code extension, the Obsidian plugin (as an archive and as `main.js`, `manifest.json`, `styles.css`, which is what Obsidian downloads), the command line package, `SHA256SUMS` and build provenance;
 - the VS Code Marketplace, through the `marketplace` environment, signed in to Azure without a stored secret.
 
-A publishing job that failed can be run again; it completes what is missing. `gh attestation verify <file> --repo Kukutx/DevMate` proves that a downloaded file was built by that workflow.
+A publishing job that failed can be run again; it completes what is missing. `gh attestation verify <file> --repo Kukutx/Viper` proves that a downloaded file was built by that workflow.
 
 Two more destinations stay off until the repository owner switches them on:
 

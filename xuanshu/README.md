@@ -385,7 +385,7 @@ python scripts/eval_crosscheck.py       # 可选：先 pip install -r docs/evals
 
 ## 工程文件
 
-`app/` 计算、输入校验与接口（`advanced.py` 含大运与边界图）；`static/` 本地 Web；`skills/` 18 个 Skill；`docs/rules/` 可访问规则资源；`tests/` 测试；`.github/workflows/ci.yml` CI；`Dockerfile`/`compose.yaml` 容器文件；`scripts/build_release.py` 可复现 ZIP 打包与 SHA-256 校验（执行 `make release`）。正式能力状态以 `GET /api/capabilities` 和 `TEST_REPORT.md` 为准。
+`app/` 计算、输入校验与接口（`advanced.py` 含大运与边界图）；`static/` 本地 Web；`skills/` 18 个 Skill；`docs/rules/` 可访问规则资源；`tests/` 测试；`../.github/workflows/xuanshu.yml` CI（Viper 仓库根目录）；`Dockerfile`/`compose.yaml` 容器文件；`scripts/build_release.py` 可复现 ZIP 打包与 SHA-256 校验（执行 `make release`）。正式能力状态以 `GET /api/capabilities` 和 `TEST_REPORT.md` 为准。
 
 **许可**：项目 AGPL-3.0-only。Swiss Ephemeris / pyswisseph 为 AGPL / 商业双许可，**闭源或商业部署前必须自行核对授权义务**。详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 

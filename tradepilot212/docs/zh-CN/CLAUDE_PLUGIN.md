@@ -8,14 +8,8 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 ## 作为 Claude Code 插件安装
 
 ```text
-/plugin install tradepilot212 --marketplace Kukutx/TradePilot212
-```
-
-较旧版本的 Claude Code 需要先添加 marketplace：
-
-```text
-/plugin marketplace add Kukutx/TradePilot212
-/plugin install tradepilot212@tradepilot212
+/plugin marketplace add Kukutx/Viper
+/plugin install tradepilot212@viper
 ```
 
 启用插件时，Claude Code 会询问以下选项：

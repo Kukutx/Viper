@@ -7,14 +7,8 @@ TradePilot can run as a local process instead of a public Worker. This mode suit
 ## Install as a Claude Code plugin
 
 ```text
-/plugin install tradepilot212 --marketplace Kukutx/TradePilot212
-```
-
-On older Claude Code versions, add the marketplace first:
-
-```text
-/plugin marketplace add Kukutx/TradePilot212
-/plugin install tradepilot212@tradepilot212
+/plugin marketplace add Kukutx/Viper
+/plugin install tradepilot212@viper
 ```
 
 When the plugin is enabled, Claude Code asks for its options:

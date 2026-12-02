@@ -47,7 +47,7 @@ def test_demo_birth_warning_and_api_errors():
 
 def test_python315_acceptance_includes_packaging():
     windows=(ROOT/'scripts/windows_acceptance.ps1').read_text(encoding='utf-8')
-    github=(ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8')
+    github=(ROOT.parent/'.github/workflows/xuanshu.yml').read_text(encoding='utf-8')
     assert 'scripts/wheel_smoke.py' in windows
     assert 'pip setuptools wheel' in windows
     assert 'python_latest:' in github

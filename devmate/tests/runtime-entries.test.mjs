@@ -144,13 +144,13 @@ test('the doctor finds every way into DevMate on this computer and its version, 
 
 test('devmate update takes the command line from the latest release only where its hash is the one SHA256SUMS names, and GitHub\'s attestation holds where gh can say', async t => {
   const root = place(t), data = Buffer.from('a release package'), sha = crypto.createHash('sha256').update(data).digest('hex');
-  const releaseJson = { tag_name: '99.1.0', html_url: 'https://github.com/Kukutx/DevMate/releases/tag/99.1.0', assets: [{ name: 'devmate-cli-99.1.0.tgz', browser_download_url: 'https://example.invalid/cli.tgz' }, { name: 'SHA256SUMS', browser_download_url: 'https://example.invalid/SHA256SUMS' }] };
+  const releaseJson = { tag_name: '99.1.0', html_url: 'https://github.com/Kukutx/Viper/releases/tag/99.1.0', assets: [{ name: 'devmate-cli-99.1.0.tgz', browser_download_url: 'https://example.invalid/cli.tgz' }, { name: 'SHA256SUMS', browser_download_url: 'https://example.invalid/SHA256SUMS' }] };
   let sums = sha + '  devmate-cli-99.1.0.tgz\n' + 'f'.repeat(64) + '  devmate-99.1.0.vsix\n';
   const fetchImpl = async url => url.endsWith('/releases/latest') ? new Response(JSON.stringify(releaseJson)) : url.endsWith('SHA256SUMS') ? new Response(sums) : new Response(data);
   const release = await latestRelease({ fetchImpl });
   assert.deepEqual(release, { version: '99.1.0', page: releaseJson.html_url, name: 'devmate-cli-99.1.0.tgz', package: 'https://example.invalid/cli.tgz', sums: 'https://example.invalid/SHA256SUMS' });
   // Proven by the hash; gh says GitHub built it.
-  const attested = await downloadRelease(release, { directory: path.join(root, 'a'), fetchImpl, gh: '/usr/bin/gh', run: async (file, args) => { assert.deepEqual(args, ['attestation', 'verify', path.join(root, 'a', 'devmate-cli-99.1.0.tgz'), '--repo', 'Kukutx/DevMate', '--signer-workflow', 'Kukutx/DevMate/.github/workflows/release.yml', '--source-ref', 'refs/tags/99.1.0']); return { code: 0, stdout: '', stderr: '' }; } });
+  const attested = await downloadRelease(release, { directory: path.join(root, 'a'), fetchImpl, gh: '/usr/bin/gh', run: async (file, args) => { assert.deepEqual(args, ['attestation', 'verify', path.join(root, 'a', 'devmate-cli-99.1.0.tgz'), '--repo', 'Kukutx/Viper', '--signer-workflow', 'Kukutx/Viper/.github/workflows/devmate-release.yml', '--source-ref', 'refs/tags/99.1.0']); return { code: 0, stdout: '', stderr: '' }; } });
   assert.deepEqual([attested.sha256, attested.attested, fs.readFileSync(attested.file, 'utf8')], [sha, true, 'a release package']);
   // gh that is not signed in cannot ask: said, the hash is the proof.
   const unsigned = await downloadRelease(release, { directory: path.join(root, 'b'), fetchImpl, gh: '/usr/bin/gh', run: async () => ({ code: 1, stdout: '', stderr: 'To get started with GitHub CLI, please run:  gh auth login' }) });
@@ -179,7 +179,7 @@ test('devmate update takes the command line from the latest release only where i
 
 test('devmate update: up to date is said; another install is not replaced; an update is installed where npm installed this one, and the runtime started again with it', async t => {
   const root = place(t), folder = path.join(root, 'npm', 'node_modules', 'devmate-agent');
-  const release = { version: '99.1.0', page: 'https://github.com/Kukutx/DevMate/releases/tag/99.1.0', name: 'devmate-cli-99.1.0.tgz', package: 'p', sums: 's' };
+  const release = { version: '99.1.0', page: 'https://github.com/Kukutx/Viper/releases/tag/99.1.0', name: 'devmate-cli-99.1.0.tgz', package: 'p', sums: 's' };
   const did = [];
   const updater = (installed, latest = release) => async () => ({
     latestRelease: async () => latest, npmInstallation: () => installed, downloadsDirectory: () => { const directory = path.join(root, 'download-' + did.length); fs.mkdirSync(directory); return directory; },
@@ -210,7 +210,7 @@ test('devmate update: up to date is said; another install is not replaced; an up
 test('the doctor in a terminal says when a newer DevMate is out, with the command that installs it', async t => {
   const root = place(t), stdout = output();
   const report = { version: VERSION, status: 'ok', checks: [{ id: 'node', status: 'ok', detail: 'Node.js' }] };
-  const latest = version => async () => ({ latestRelease: async () => ({ version, page: 'https://github.com/Kukutx/DevMate/releases/tag/' + version }), npmInstallation: () => ({ prefix: root }) });
+  const latest = version => async () => ({ latestRelease: async () => ({ version, page: 'https://github.com/Kukutx/Viper/releases/tag/' + version }), npmInstallation: () => ({ prefix: root }) });
   assert.equal(await main(['doctor', '--instance', root], { stdout, stderr: output(), updateCheck: true, updater: latest('99.2.0'), clientFactory: () => ({ call: async () => report }) }), 0);
   assert.match(stdout.text, /\[info\] update: DevMate 99\.2\.0 is out; this command line is .*\n {7}-> devmate update\n/);
   const same = output();

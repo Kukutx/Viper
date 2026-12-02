@@ -62,11 +62,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Kukutx/TradePilot212.git"
+    "url": "https://github.com/Kukutx/Viper.git",
+    "directory": "tradepilot212"
   },
-  "homepage": "https://github.com/Kukutx/TradePilot212#readme",
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/tradepilot212#readme",
   "bugs": {
-    "url": "https://github.com/Kukutx/TradePilot212/issues"
+    "url": "https://github.com/Kukutx/Viper/issues"
   },
   "keywords": [
     "trading212",

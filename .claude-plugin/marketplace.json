@@ -1,6 +1,6 @@
 {
-  "name": "tradepilot212",
-  "description": "TradePilot 212: a self-hosted Trading 212 analytics and trading plugin.",
+  "name": "viper",
+  "description": "Claude Code plugins from Kukutx/Viper.",
   "owner": {
     "name": "Kukutx",
     "url": "https://github.com/Kukutx"
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "tradepilot212",
-      "source": "./",
+      "source": "./tradepilot212",
       "description": "Trading 212 portfolio analytics and human-confirmed order review."
     }
   ]

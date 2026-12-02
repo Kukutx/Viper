@@ -16,7 +16,7 @@
 
 选一种就行，以后可以再加别的入口，它们共用同一个运行时。
 
-- **命令行**：从 [Releases](https://github.com/Kukutx/DevMate/releases) 下载 `devmate-cli-<版本>.tgz`，运行 `npm install -g ./devmate-cli-<版本>.tgz`。以后的新版本用 `devmate update` 更新。
+- **命令行**：从 [Releases](https://github.com/Kukutx/Viper/releases) 下载 `devmate-cli-<版本>.tgz`，运行 `npm install -g ./devmate-cli-<版本>.tgz`。以后的新版本用 `devmate update` 更新。
 - **用 VS Code**：在扩展视图里搜索 **DevMate** 并安装。VS Code 带的命令行只给它自己用；想在终端里运行 `devmate setup`，命令行也要装上。
 
 ## 第 2 步：`devmate setup`

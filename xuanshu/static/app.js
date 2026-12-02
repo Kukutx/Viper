@@ -9952,7 +9952,7 @@ const CROSSCHECK_CAUSES = {
   unexplained: '尚未解释。'};
 const CROSSCHECK_FIXES = {beijing_meridian: '1914、1916、1920 年各有一个月，初一原来比三家参考晚一天：民国初年按北京地方平时（东经 116°25′）编历，已改正。',
   ziwei_star_tables: '紫微辅星对照 iztro 时查出两张安星表有误：辛年天魁、天钺互换，封诰逆行。已按所引规则改正（辛年天魁在午、天钺在寅；封诰从寅宫起子时顺行），重跑后全部辅星一致。'};
-const CROSSCHECK_REPORT = 'https://github.com/Kukutx/XuanShu/blob/master/docs/evals/README.md';
+const CROSSCHECK_REPORT = 'https://github.com/Kukutx/Viper/blob/main/xuanshu/docs/evals/README.md';
 let crosscheckData = null;
 function crosscheckTable(parent, columns, rows, cells) {
   const table = append(append(parent, 'div', 'table-wrap'), 'table', 'data-table crosscheck-table');

@@ -14,7 +14,7 @@ import { npmCommand } from './entries.mjs';
 // this computer, only where GitHub's attestation for it holds (gh attestation verify). Then npm installs it where this
 // command line was installed. Nothing else is downloaded, and nothing runs that the release did not publish.
 
-export const REPOSITORY = 'Kukutx/DevMate';
+export const REPOSITORY = 'Kukutx/Viper';
 export const LATEST_RELEASE = 'https://api.github.com/repos/' + REPOSITORY + '/releases/latest';
 const MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
 const fault = (code, message) => new DomainError(code, message);
@@ -76,7 +76,7 @@ export async function downloadRelease(release, { directory, fetchImpl = globalTh
   if (!gh) return { file, sha256, attested: false, attestation: 'GitHub\'s command line (gh) is not on this computer: the build provenance was not checked, the hash in SHA256SUMS was.' };
   // Built by the release workflow, from the tag of this version: an attestation of another workflow of the repository,
   // or of the same workflow run on a branch, is no proof of the release.
-  const proof = await run(gh, ['attestation', 'verify', file, '--repo', REPOSITORY, '--signer-workflow', REPOSITORY + '/.github/workflows/release.yml', '--source-ref', 'refs/tags/' + release.version], { timeout: 120000 });
+  const proof = await run(gh, ['attestation', 'verify', file, '--repo', REPOSITORY, '--signer-workflow', REPOSITORY + '/.github/workflows/devmate-release.yml', '--source-ref', 'refs/tags/' + release.version], { timeout: 120000 });
   if (proof.code === 0) return { file, sha256, attested: true, attestation: 'GitHub confirms that the release workflow of ' + REPOSITORY + ' built it from the tag ' + release.version + '.' };
   const said = (proof.stderr || proof.stdout).trim().split(/\r?\n/).slice(-2).join(' ').slice(0, 300);
   // gh that is not signed in, or too old to know what is asked, cannot ask; that is no failed proof. Anything else is

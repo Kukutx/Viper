@@ -1,4 +1,4 @@
-name: DevMate 4 Dependency Audit
+name: devmate-audit
 
 # Known vulnerabilities in the runtime's dependencies are looked for every week and
 # whenever the lockfile changes. This is separate from the build so that an advisory
@@ -8,12 +8,16 @@ on:
   schedule:
     - cron: '17 5 * * 1'
   push:
-    branches: [main, develop]
-    paths: ['package-lock.json', 'package.json']
+    branches: [main]
+    paths: ['devmate/package-lock.json', 'devmate/package.json']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: devmate
 
 jobs:
   audit:
@@ -27,6 +31,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: devmate/package-lock.json
       - name: Install locked dependencies
         run: npm ci
       - name: Audit runtime dependencies

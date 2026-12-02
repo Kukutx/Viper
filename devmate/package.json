@@ -6,13 +6,14 @@
   "license": "MIT",
   "publisher": "kukutx",
   "icon": "assets/icon.png",
-  "homepage": "https://github.com/Kukutx/DevMate#readme",
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/devmate#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Kukutx/DevMate.git"
+    "url": "https://github.com/Kukutx/Viper.git",
+    "directory": "devmate"
   },
   "bugs": {
-    "url": "https://github.com/Kukutx/DevMate/issues"
+    "url": "https://github.com/Kukutx/Viper/issues"
   },
   "sponsor": {
     "url": "https://github.com/sponsors/Kukutx"

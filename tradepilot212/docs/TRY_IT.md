@@ -18,8 +18,8 @@ TradePilot has a built-in sample account: EUR cash, five holdings (four in USD, 
 In Claude Code:
 
 ```text
-/plugin marketplace add Kukutx/TradePilot212
-/plugin install tradepilot212@tradepilot212
+/plugin marketplace add Kukutx/Viper
+/plugin install tradepilot212@viper
 ```
 
 When the options appear, turn on **Try with sample data**, and turn on **Enable order tools** if you also want to try orders. You can change options later under `/plugin` → Installed → Configure options.

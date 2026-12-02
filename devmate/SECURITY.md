@@ -148,7 +148,7 @@ Protocol, per-request identity, project access, file writes, job outcomes, proce
 
 Only the latest release receives security fixes.
 
-Report suspected security vulnerabilities privately through GitHub's [Report a vulnerability](https://github.com/Kukutx/DevMate/security/advisories/new) flow. Do not open a public issue for an undisclosed vulnerability.
+Report suspected security vulnerabilities privately through GitHub's [Report a vulnerability](https://github.com/Kukutx/Viper/security/advisories/new) flow. Do not open a public issue for an undisclosed vulnerability.
 
 ## Known limits
 

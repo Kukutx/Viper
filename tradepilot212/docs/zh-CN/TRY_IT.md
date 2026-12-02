@@ -19,8 +19,8 @@ TradePilot 内置一个样例账户：欧元现金，五个持仓（四个以 US
 在 Claude Code 中：
 
 ```text
-/plugin marketplace add Kukutx/TradePilot212
-/plugin install tradepilot212@tradepilot212
+/plugin marketplace add Kukutx/Viper
+/plugin install tradepilot212@viper
 ```
 
 出现选项时，打开 **Try with sample data**（样例数据）；如果还想试下单，同时打开 **Enable order tools**（下单工具）。之后可以在 `/plugin` → Installed → Configure options 里修改选项。

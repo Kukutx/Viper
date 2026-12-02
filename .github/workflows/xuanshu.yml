@@ -1,10 +1,16 @@
-name: Test and package source
+name: xuanshu
 on:
   push:
+    branches: [main]
+    paths: ['xuanshu/**', '.github/workflows/xuanshu.yml']
   pull_request:
+    paths: ['xuanshu/**', '.github/workflows/xuanshu.yml']
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: xuanshu
 
 jobs:
   python:
@@ -19,6 +25,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+          cache-dependency-path: xuanshu/requirements-dev.txt
       - run: python -m pip install --upgrade pip setuptools wheel
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m compileall -q app

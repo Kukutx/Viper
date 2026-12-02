@@ -6,8 +6,8 @@
   "author": {
     "name": "Kukutx"
   },
-  "homepage": "https://github.com/Kukutx/DevMate",
-  "repository": "https://github.com/Kukutx/DevMate",
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/devmate",
+  "repository": "https://github.com/Kukutx/Viper/tree/main/devmate",
   "license": "MIT",
   "keywords": [
     "developer-tools",
@@ -26,7 +26,7 @@
           "Read",
           "Write"
         ],
-        "websiteURL": "https://github.com/Kukutx/DevMate",
+        "websiteURL": "https://github.com/Kukutx/Viper/tree/main/devmate",
         "defaultPrompt": [
           "Give me an overview of my project and what its tests say.",
           "Open the DevMate workbench."

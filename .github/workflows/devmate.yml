@@ -1,14 +1,20 @@
-name: DevMate 4 CI
+name: devmate
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
+    paths: ['devmate/**', 'manifest.json', 'versions.json', 'tools/obsidian-manifest.mjs', '.github/workflows/devmate.yml']
   pull_request:
-    branches: [main, develop]
+    branches: [main]
+    paths: ['devmate/**', 'manifest.json', 'versions.json', 'tools/obsidian-manifest.mjs', '.github/workflows/devmate.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: devmate
 
 concurrency:
   group: devmate4-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -35,6 +41,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+          cache-dependency-path: devmate/package-lock.json
       - name: Install locked dependencies
         run: npm ci
       - name: Install ripgrep where the image lacks it
@@ -66,8 +73,8 @@ jobs:
         if: ${{ runner.os == 'Windows' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: .vscode-test
-          key: vscode-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json') }}
+          path: devmate/.vscode-test
+          key: vscode-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devmate/package.json') }}
       - name: Real VS Code extension host
         if: ${{ runner.os == 'Windows' }}
         run: npm run test:vscode-host
@@ -80,9 +87,25 @@ jobs:
           name: devmate4-${{ matrix.os }}-node${{ matrix.node }}
           if-no-files-found: error
           path: |
-            dist/release/*
-            dist/release-notes.md
-            dist/**/build-manifest.json
+            devmate/dist/release/*
+            devmate/dist/release-notes.md
+            devmate/dist/**/build-manifest.json
+  obsidian-manifest:
+    name: Obsidian manifest at the repository root
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: The root manifest.json and versions.json match devmate/
+        run: node tools/obsidian-manifest.mjs
   godot-real:
     name: Linux and Real Godot 4.7.1
     runs-on: ubuntu-latest
@@ -102,6 +125,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: devmate/package-lock.json
 
       - name: Install
         run: npm ci
@@ -114,7 +138,7 @@ jobs:
       - name: Cache Godot editor
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: .godot-ci
+          path: devmate/.godot-ci
           key: godot-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}
 
       - name: Download and verify official Godot editor
@@ -156,16 +180,20 @@ jobs:
   validation-gate:
     name: Validation Gate
     if: ${{ always() }}
-    needs: [verify, godot-real]
+    needs: [verify, obsidian-manifest, godot-real]
     runs-on: windows-latest
     timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
     steps:
       - name: Require every validation job
         shell: pwsh
         env:
           RUNTIME_RESULT: ${{ needs.verify.result }}
           GODOT_RESULT: ${{ needs.godot-real.result }}
+          MANIFEST_RESULT: ${{ needs.obsidian-manifest.result }}
         run: |
-          if ($env:RUNTIME_RESULT -ne 'success' -or $env:GODOT_RESULT -ne 'success') {
+          if ($env:RUNTIME_RESULT -ne 'success' -or $env:GODOT_RESULT -ne 'success' -or $env:MANIFEST_RESULT -ne 'success') {
             throw 'A required DevMate 4 validation job did not succeed.'
           }

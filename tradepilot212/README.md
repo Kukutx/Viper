@@ -96,8 +96,8 @@ npm install -g pnpm@11
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/Kukutx/TradePilot212.git
-cd TradePilot212
+git clone https://github.com/Kukutx/Viper.git
+cd Viper/tradepilot212
 pnpm install
 ```
 
@@ -179,7 +179,8 @@ The OAuth page asks for the `APP_LOGIN_PASSWORD` stored in your own `.env.local`
 To use TradePilot only from Claude Code on your own computer, skip the deployment and install the plugin instead:
 
 ```text
-/plugin install tradepilot212 --marketplace Kukutx/TradePilot212
+/plugin marketplace add Kukutx/Viper
+/plugin install tradepilot212@viper
 ```
 
 See [docs/CLAUDE_PLUGIN.md](./docs/CLAUDE_PLUGIN.md).

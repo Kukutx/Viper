@@ -19,7 +19,7 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 
 ## 快速试用
 
-1. 在 Claude Code 里安装插件：`/plugin marketplace add Kukutx/TradePilot212`，然后 `/plugin install tradepilot212@tradepilot212`。
+1. 在 Claude Code 里安装插件：`/plugin marketplace add Kukutx/Viper`，然后 `/plugin install tradepilot212@viper`。
 2. 在插件选项里打开 **Try with sample data**（样例数据）；想试下单就同时打开 **Enable order tools**。
 3. 直接问：“看一下我的持仓”“今年收益和分红怎么样”“把组合再平衡到苹果 30%、微软 30%、英伟达 20%、VUSA 20%”“英伟达设 110 止损、150 止盈”“每月 5 号定投 200 欧 VUSA”。
 4. 想用自己的账户：在 Trading 212 切到 **Practice（模拟）账户**，在 **Settings → API (Beta)** 生成 Key 和 Secret，填进插件的 Demo 选项，并关闭样例数据。Live 栏留空。
@@ -106,8 +106,8 @@ npm install -g pnpm@11
 ### 1. 下载并安装依赖
 
 ```bash
-git clone https://github.com/Kukutx/TradePilot212.git
-cd TradePilot212
+git clone https://github.com/Kukutx/Viper.git
+cd Viper/tradepilot212
 pnpm install
 ```
 
@@ -189,7 +189,8 @@ OAuth 页面要求输入你自己 `.env.local` 里的 `APP_LOGIN_PASSWORD`。不
 如果只在自己电脑上的 Claude Code 里使用，可以跳过部署，直接安装插件：
 
 ```text
-/plugin install tradepilot212 --marketplace Kukutx/TradePilot212
+/plugin marketplace add Kukutx/Viper
+/plugin install tradepilot212@viper
 ```
 
 安装时会提示填写 Trading 212 API Key（保存在系统凭据库中）。下单工具默认关闭，原因和用法见 [docs/zh-CN/CLAUDE_PLUGIN.md](./docs/zh-CN/CLAUDE_PLUGIN.md)。

@@ -2,7 +2,7 @@ export const APP_META = {
   name: "TradePilot 212",
   brokerName: "Trading 212 Invest",
   version: "2.100.0",
-  websiteUrl: "https://github.com/Kukutx/TradePilot212",
+  websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212",
 } as const;
 
 /** The app's mark, as the widget's header draws it: a rising line on the brand gradient. */
