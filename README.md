@@ -8,7 +8,7 @@ One repository for my MCP projects: servers and apps that give ChatGPT, Claude a
 | [`tradepilot212/`](tradepilot212) | TradePilot 212: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order | TypeScript, Cloudflare Workers | MIT | Kukutx/TradePilot212 |
 | [`xuanshu/`](xuanshu) | 玄枢 XuanShu: an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server | Python, vanilla JS | AGPL-3.0 | Kukutx/XuanShu |
 
-The former repositories are archived and read-only; their issues, pull requests and old branches stay there for reference.
+The former repositories are archived and will be removed. Their unmerged branches are here as `<folder>/<branch>`, and their tags and releases, with every file, were copied here (TradePilot 212's as `tradepilot212/v<version>`).
 
 ## Working on a project
 

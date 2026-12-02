@@ -36,7 +36,7 @@
 - Prefer official SDKs and protocols over hand-written equivalents.
 - Review your diff before finishing substantive code changes.
 - Stay on the current branch. Do not create branches or pull requests unless the user asks.
-- Owner-approved version: 4.2.0. On 2026-11-29 the owner told the integrator "行 你自己按照推荐来 然后把所有能方便 增强 完善 的都做了 包括devmate 让其更好 更能解决痛点和简单容易上手 避免 以后新电脑 或者新用户难用" ("fine, go by your recommendation, and do everything that makes it easier, stronger and more complete, DevMate included: better, solving the pain points, simple and easy to start with, so that a new computer or a new user does not find it hard"), and, told that 4.2.0 would be released, "继续按照你的推荐完成吧加油" ("go on and finish it as you recommend"); the integrator set 4.2.0 by that recommendation. The version number changes only when the owner says so, and this line changes with it, by the owner's word alone. Never raise it, tag, push or publish on your own: finish the work in local commits and release once, with the owner's approval. Every release costs CI runs, store publishes and updates on installed copies.
+- Owner-approved version: 4.2.1. On 2026-12-02 the owner chose "今晚发 4.2.1" ("release 4.2.1 tonight") when asked whether to release DevMate 4.2.1 from Kukutx/Viper, the first release after the move into the monorepo. The version number changes only when the owner says so, and this line changes with it, by the owner's word alone. Never raise it, tag, push or publish on your own: finish the work in local commits and release once, with the owner's approval. Every release costs CI runs, store publishes and updates on installed copies.
 
 ## Safety
 
