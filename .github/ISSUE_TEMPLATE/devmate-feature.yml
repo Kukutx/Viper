@@ -1,6 +1,6 @@
-name: Feature request
+name: DevMate feature request
 description: Suggest an improvement or new DevMate capability
-title: "[Feature]: "
+title: "[devmate] "
 body:
   - type: textarea
     id: problem
