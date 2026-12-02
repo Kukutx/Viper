@@ -1,0 +1,24 @@
+# Viper：给代理的说明
+
+Viper 是 MCP 项目的单仓库：给 ChatGPT、Claude 等 MCP 客户端增加能力的服务器和应用。每个顶层文件夹是一个独立项目，有自己的 README、AGENTS.md 或 CLAUDE.md、工具链、依赖和许可证。先读根目录 [README.md](README.md) 的项目表，再读你要改的那个项目自己的说明。
+
+## 规则
+
+- 一次只改一个项目。命令在项目文件夹里运行；项目之间不共享依赖、锁文件或配置，也不互相引用代码。
+- 项目自己的规则（测试命令、版本、发布方式）以项目文件夹里的说明为准。项目说明里写的 `.github/workflows/ci.yml`、“仓库根目录”、`Kukutx/DevMate` 这类说法，指的是它以前独立成库时的位置：CI 现在在根目录 `.github/workflows/<文件夹名>*.yml`，Dependabot 在根目录 `.github/dependabot.yml`，仓库是 Kukutx/Viper。
+- 改项目的 CI 就改根目录对应的 workflow。workflow 用 `defaults.run.working-directory` 进项目文件夹；动作里读路径的参数（缓存依赖路径、artifact 路径、Docker 构建目录、步骤级 `working-directory`）要带上项目文件夹前缀。
+- 默认分支 `main`。改动走 PR，对应项目的检查全绿再合并；只有改到的项目的 workflow 会跑。
+- 仓库是公开的：不提交令牌、密码、服务器地址、邮箱等任何密钥或个人信息。
+
+## 发布和安装渠道
+
+- DevMate：推送裸版本号标签 `X.Y.Z`（不带前缀，Obsidian 按裸版本号找发行版）触发 `devmate-release.yml`，发 GitHub 发行版、VS Code 市场（`marketplace` 环境，Azure 无密钥登录）以及开启了的 Open VSX、npm。Obsidian 社区插件读仓库根目录的 `manifest.json` 和 `versions.json`：改 DevMate 版本（`npm run version:set`）后在根目录运行 `node tools/obsidian-manifest.mjs --write`，CI 会核对两边一致。
+- TradePilot 212：Claude Code 插件市场是根目录 `.claude-plugin/marketplace.json`（名字 `viper`），插件本体在 `tradepilot212/`。部署由用户自己运行 `pnpm deploy`，仓库里没有自动部署。
+- XuanShu：没有部署和发布渠道。
+- 别的项目以后要打标签，用 `<文件夹>/v<版本>`，不要用裸版本号，以免和 DevMate 冲突。
+
+## 来历
+
+这些项目原来各是一个仓库（Kukutx/DevMate、Kukutx/TradePilot212、Kukutx/XuanShu），2026-12-02 用 `git filter-repo --to-subdirectory-filter` 连同默认分支的全部历史搬进来，原仓库已归档。原仓库的其他分支只留在原仓库里。
+
+新项目要进来，按 README 的“Adding a project”做，并把它加进项目表。
