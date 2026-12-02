@@ -12,7 +12,7 @@ Viper 是 MCP 项目的单仓库：给 ChatGPT、Claude 等 MCP 客户端增加�
 
 ## 发布和安装渠道
 
-- DevMate：推送裸版本号标签 `X.Y.Z`（不带前缀，Obsidian 按裸版本号找发行版）触发 `devmate-release.yml`，发 GitHub 发行版、VS Code 市场（`marketplace` 环境，Azure 无密钥登录）以及开启了的 Open VSX、npm。Obsidian 社区插件读仓库根目录的 `manifest.json` 和 `versions.json`：改 DevMate 版本（`npm run version:set`）后在根目录运行 `node tools/obsidian-manifest.mjs --write`，CI 会核对两边一致。
+- DevMate：推送裸版本号标签 `X.Y.Z`（不带前缀，Obsidian 按裸版本号找发行版）触发 `devmate-release.yml`，发 GitHub 发行版、VS Code 市场（`marketplace` 环境，市场的 trusted publishing：用这次运行的 GitHub OIDC 令牌换市场的临时令牌，不存密钥，也不用 Azure；市场发布者 kukutx 的页面上要有一条信任 Kukutx/Viper、`devmate-release.yml`、`marketplace` 环境的策略）以及开启了的 Open VSX、npm。Obsidian 社区插件读仓库根目录的 `manifest.json` 和 `versions.json`：改 DevMate 版本（`npm run version:set`）后在根目录运行 `node tools/obsidian-manifest.mjs --write`，CI 会核对两边一致。
 - TradePilot 212：Claude Code 插件市场是根目录 `.claude-plugin/marketplace.json`（名字 `viper`），插件本体在 `tradepilot212/`。部署由用户自己运行 `pnpm deploy`，仓库里没有自动部署。
 - XuanShu：没有部署和发布渠道。
 - 别的项目以后要打标签，用 `<文件夹>/v<版本>`，不要用裸版本号，以免和 DevMate 冲突。

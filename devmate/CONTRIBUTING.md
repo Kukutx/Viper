@@ -50,7 +50,7 @@ A release is one tag on `main`; the rest is automatic.
 The **devmate-release** workflow (`.github/workflows/devmate-release.yml` at the monorepo root) verifies the tagged commit again, builds one candidate and publishes that same build:
 
 - a GitHub release with the VS Code extension, the Obsidian plugin (as an archive and as `main.js`, `manifest.json`, `styles.css`, which is what Obsidian downloads), the command line package, `SHA256SUMS` and build provenance;
-- the VS Code Marketplace, through the `marketplace` environment, signed in to Azure without a stored secret.
+- the VS Code Marketplace, through the `marketplace` environment, with the Marketplace's trusted publishing: the run's GitHub OIDC token is exchanged for a short-lived Marketplace token, so no secret is stored. The publisher's trusted publishing policy names Kukutx/Viper, `devmate-release.yml` and the `marketplace` environment.
 
 A publishing job that failed can be run again; it completes what is missing. `gh attestation verify <file> --repo Kukutx/Viper` proves that a downloaded file was built by that workflow.
 
