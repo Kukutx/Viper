@@ -41,8 +41,8 @@
 - 独立 Uvicorn **39 次本机 HTTP 请求**；Chromium 桥接 **25 次**；另有 Chrome 直接访问真实 Uvicorn TCP 的 **7 次 HTTP API 调用**，含桌面/手机操作，0 JS/network 异常。
 - Docker Desktop 29.8.1 Linux Engine：修复 slim 镜像缺少 GCC 的问题，使用多阶段 wheel 构建；实际 Docker Compose 构建、容器启动及 docker_smoke.py 鉴权 REST/MCP、错误令牌、Host/Origin 拦截均通过。宿主机仅监听 127.0.0.1:8000。
 - 运行镜像采用 uid=100(xuanshu)，已验证 pyswisseph 2.10.3.2 已安装且不包含 gcc（镜像 272,563,754 bytes）。验收后通过 Docker Compose down 清理容器与网络。
-- 首次 GitHub Actions 因缺少 setuptools 构建依赖失败；修复后 Python 3.11、3.12、3.13 与 Docker 共 **4/4 任务成功**：https://github.com/Kukutx/XuanShu/actions/runs/38058390888
-- GitHub 公开仓库：https://github.com/Kukutx/XuanShu 。发布前检查确认 .env、虚拟环境和缓存没有进入提交，也未创建 Release。
+- 首次 GitHub Actions 因缺少 setuptools 构建依赖失败；修复后 Python 3.11、3.12、3.13 与 Docker 共 **4/4 任务成功**（原仓库 Kukutx/XuanShu 的 Actions 运行 38058390888）
+- GitHub 公开仓库：当时是 Kukutx/XuanShu，2026-12-02 起在 https://github.com/Kukutx/Viper/tree/main/xuanshu 。发布前检查确认 .env、虚拟环境和缓存没有进入提交，也未创建 Release。
 
 - 浏览器回归截图副作用修复：默认输出到 Git 忽略的 .artifacts/browser-smoke，而不是覆盖已提交的 screenshots；保留显式更新截图选项。
 
