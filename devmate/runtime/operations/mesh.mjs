@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { DomainError } from '../store.mjs';
+import { TASK_STATES } from '../mesh/core.mjs';
+import { id, projectScope } from './shared.mjs';
+
+// The owner's side of the DevMate Mesh (runtime/mesh): the credentials of connectors, the target, the decision about
+// each task, pausing, settling a task whose outcome nobody knows, and what happened. All of it is done at this
+// computer, on the local control interface (devmate mesh …): no connected client and no command a client or an agent
+// started reaches it, in either access profile, and none of it is offered through MCP.
+export function defineMeshOperations(service, add) {
+  const local = { localOnly: true };
+  const mesh = () => { if (!service.mesh) throw new DomainError('mesh_unavailable', 'The DevMate Mesh runs in the runtime that serves this instance (devmate start).'); return service.mesh; };
+  const limit = z.number().int().min(1).max(200).optional();
+  const taskId = id.describe('The id of a Mesh task (devmate mesh tasks).');
+
+  add('mesh.status', {}, true, 'Say how the DevMate Mesh stands: whether it is set up, its port, the connectors (without their credentials), the target and its gate, the budget, how many tasks are in each state, and the attempts that may still run.',
+    () => mesh().status(), local);
+  add('mesh.connector.add', { name: z.string().trim().min(1).max(100), targets: z.array(z.string().min(1).max(100)).min(1).max(8).optional() }, false,
+    'Issue the credential of a new Mesh connector. It is said this once (only its hash is kept): give it to the connector as Authorization: Bearer <credential>.',
+    args => mesh().addConnector({ name: args.name, ...(args.targets ? { allowedTargets: args.targets } : {}) }), local);
+  add('mesh.connector.revoke', { connectorId: id }, false, 'Revoke the credential of a Mesh connector, at once: its next request is refused.',
+    args => mesh().revokeConnector(args.connectorId), { ...local, destructive: true });
+  add('mesh.target.add', { ...projectScope, model: z.string().min(1).max(200), description: z.string().max(500).optional() }, false,
+    'Register the Mesh target codex@pc: Codex with this model, in copies of this shared, writable project (a folder set aside for it, not a project of your own work). Runs its gate once: Codex has to be signed in with its subscription in the fixed configuration, or the target is not enabled; whether such a session can read the instance\'s credential files is recorded and said in every question.',
+    args => mesh().addTarget(args), local);
+  add('mesh.approve', { taskId }, false, 'Allow the task that waits for your decision to run once. The same decision as approving it in the workbench.',
+    args => mesh().decide({ taskId: args.taskId }, 'approved', 'owner'), local);
+  add('mesh.reject', { taskId, reason: z.string().max(200).optional() }, false, 'Refuse the task that waits for your decision. The same decision as refusing it in the workbench.',
+    args => mesh().decide({ taskId: args.taskId }, 'rejected', 'owner', args.reason), local);
+  for (const [name, paused] of [['mesh.pause', true], ['mesh.resume', false]]) add(name, { target: z.string().min(1).max(100).optional() }, false,
+    paused ? 'Pause the Mesh, or one target: nothing more is taken up or started; what has started runs on, and cancel requests and deadlines are still handled.' : 'Take the pause back.',
+    args => mesh().pause(args.target, paused), local);
+  add('mesh.resolve', { taskId, outcome: z.enum(['completed', 'failed', 'retry']), note: z.string().max(2000).optional() }, false,
+    'Settle a task whose outcome is unknown: completed (with a note of what you found, which the connector is given where it passes the check of what leaves this computer), failed, or retry (it is sent again as a new attempt, which you are asked about anew). This does not free the place its attempt holds in the budget: mesh.stopped does, or evidence that the agent stopped.',
+    args => mesh().resolve(args.taskId, args.outcome, args.note), local);
+  add('mesh.stopped', { taskId }, false,
+    'Say that no agent of this task runs any more (you looked at this computer): the places in the budget that its ended attempts still hold are freed.',
+    args => mesh().stopped(args.taskId), local);
+  add('mesh.tasks', { state: z.enum(TASK_STATES).optional(), after: id.optional(), limit }, true, 'List the Mesh tasks of every connector, in the order they were sent, with their attempts.',
+    args => mesh().tasks(args), local);
+  add('mesh.log', { after: z.number().int().min(0).optional(), limit }, true, 'Read the Mesh audit: one line for every call that changed something (who, what, which object, whether it went through). Without after, the newest lines.',
+    args => mesh().log({ after: args.after ?? 0, limit: args.limit ?? 100, latest: args.after === undefined }), local);
+}

@@ -1,0 +1,479 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { DomainError } from '../store.mjs';
+
+// The rules of the Mesh Hub, as functions of what is stored and of the time they are given (the clock is injected):
+// which task states and attempt phases there are, who may do what, when an attempt may start, what a call that comes
+// again is answered, and what is counted against the budget. MeshHub applies them to the store, one transaction for
+// every change.
+
+export const TASK_STATES = Object.freeze(['submitted', 'awaiting-approval', 'working', 'completed', 'failed', 'rejected', 'canceled', 'unknown']);
+// A task in one of these has no attempt that runs, and nothing a connector does changes it.
+export const ENDED = new Set(['completed', 'failed', 'rejected', 'canceled', 'unknown']);
+export const OUTCOMES = Object.freeze(['completed', 'failed', 'canceled', 'rejected', 'revoked', 'unknown']);
+// The one target of the first phase, and the provider it runs.
+export const FIXED_TARGET = 'codex@pc';
+export const LIMITS = Object.freeze({
+  // The owner is shown at most 20,000 characters of a task where they are asked about it: an instruction of at most
+  // this many bytes, with the line that says where it comes from, is always shown whole.
+  instructionBytes: 16384, titleChars: 200, answerBytes: 16384, reasonChars: 64,
+  defaultDeadlineMs: 24 * 3600000, maxDeadlineMs: 7 * 24 * 3600000,
+  // How long a turn that was told to stop has to confirm that it did, before its outcome is called unknown.
+  cancelConfirmMs: 10 * 60000,
+  receiptMs: 7 * 24 * 3600000, acknowledgedMs: 30 * 24 * 3600000
+});
+export const DEFAULT_BUDGET = Object.freeze({ concurrency: 1, dailyStarts: 10, backlog: 5 });
+// What every tool says, in one sentence: nothing runs without the owner, at their computer.
+export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only after the owner approves it there, task by task.';
+
+const TOKEN = /^dmm_[A-Za-z0-9_-]{43}$/;
+export const newToken = () => 'dmm_' + randomBytes(32).toString('base64url');
+export const tokenHash = token => createHash('sha256').update(token).digest('hex');
+// A connector credential, as it stands in an Authorization header. Anything else is no credential.
+export function presentedToken(header) {
+  const match = /^Bearer (\S+)$/i.exec(typeof header === 'string' ? header.trim() : '');
+  return match && TOKEN.test(match[1]) ? match[1] : null;
+}
+// What the Authorization headers of a request (every value, as sent) say on DevMate's own MCP: a Mesh credential among
+// them is refused, whether it is valid, revoked or made up; several are refused as saying two things. null: neither.
+// The two refusals are passed on as themselves wherever DevMate's MCP is reached through (OpenAI's tunnel among them).
+export const OWNER_ROUTE_REFUSALS = Object.freeze({
+  mesh_credential_on_owner_route: Object.freeze({ status: 401, message: 'This is a DevMate Mesh credential, which is accepted on the Mesh port (/mesh/mcp) only.' }),
+  ambiguous_authorization: Object.freeze({ status: 400, message: 'This request has more than one Authorization header. Send one.' })
+});
+export function ownerRouteRefusal(values) {
+  const code = values.some(value => /^\s*bearer\s+dmm_/i.test(String(value))) ? 'mesh_credential_on_owner_route' : values.length > 1 ? 'ambiguous_authorization' : null;
+  return code ? { code, ...OWNER_ROUTE_REFUSALS[code] } : null;
+}
+export const newId = prefix => prefix + '-' + Date.now().toString(36).padStart(9, '0') + randomBytes(6).toString('hex');
+// The date of the owner's computer, where the day of a start is counted.
+export function localDay(ms) {
+  const date = new Date(ms), pad = value => String(value).padStart(2, '0');
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+const stable = value => Array.isArray(value) ? '[' + value.map(stable).join(',') + ']' : value && typeof value === 'object'
+  ? '{' + Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}' : JSON.stringify(value ?? null);
+export const fingerprint = value => createHash('sha256').update(stable(value)).digest('hex');
+export const fault = (code, message) => new DomainError(code, message);
+
+// The deadline of a new task: a day from now, or the time the connector asked for, at most a week from now.
+export function deadlineFor(now, requested) {
+  if (requested === undefined || requested === null) return now + LIMITS.defaultDeadlineMs;
+  const at = Date.parse(requested);
+  if (!Number.isFinite(at)) throw fault('invalid_input', 'deadline must be a date and time (ISO 8601), for example 2026-12-01T18:00:00Z.');
+  if (at <= now) throw fault('invalid_input', 'deadline has passed already.');
+  if (at - now > LIMITS.maxDeadlineMs) throw fault('invalid_input', 'deadline may be at most 7 days from now.');
+  return at;
+}
+export function checkTask({ title, instruction }) {
+  if (typeof title !== 'string' || !title.trim() || title.length > LIMITS.titleChars) throw fault('invalid_input', 'title is required, at most ' + LIMITS.titleChars + ' characters.');
+  if (typeof instruction !== 'string' || !instruction.trim()) throw fault('invalid_input', 'instruction is required.');
+  if (Buffer.byteLength(instruction, 'utf8') > LIMITS.instructionBytes) throw fault('instruction_too_long', 'instruction may be at most ' + LIMITS.instructionBytes + ' bytes (UTF-8), so that the owner is shown all of it.');
+}
+// A code that goes out with a result: DevMate's own words for why something ended, and nothing else.
+export const reasonCode = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : value ? 'agent_error' : null;
+
+// Why an attempt may not be given its start grant now, or null where it may. wait: the reason passes by itself
+// (a pause, a full budget); otherwise the attempt cannot start at all.
+// target: the target as it is now. The owner approved the target as it was when they were asked (its version): one
+// registered anew since is asked about again (target_changed), one that is no longer enabled ends the attempt.
+export function grantRefusal({ task, attempt, target, now, paused, delegation, inUse, startsToday, budget }) {
+  if (!task || !attempt || task.currentAttempt !== attempt.id) return { code: 'not_current', wait: false };
+  if (task.cancelAt) return { code: task.cancelReason === 'deadline' ? 'deadline' : 'canceled', wait: false };
+  if (task.state !== 'awaiting-approval' || attempt.phase !== 'approved') return { code: 'not_approved', wait: false };
+  if (task.deadline <= now) return { code: 'deadline', wait: false };
+  if (delegation === 'off') return { code: 'delegation_off', wait: false };
+  if (!target?.enabled) return { code: 'target_unavailable', wait: false };
+  if (target.version !== attempt.targetVersion) return { code: 'target_changed', wait: false };
+  if (paused) return { code: 'paused', wait: true };
+  if (inUse >= budget.concurrency) return { code: 'budget_concurrency', wait: true };
+  if (startsToday >= budget.dailyStarts) return { code: 'budget_daily', wait: true };
+  return null;
+}
+// The task state an attempt that ended leaves behind. A stop that was asked for ends as canceled, one that the
+// deadline asked for as failed (deadline); a turn that finished first is what it was.
+export function endState(outcome, cancelReason) {
+  if (outcome === 'completed') return { state: 'completed' };
+  if (outcome === 'rejected') return { state: 'rejected' };
+  if (outcome === 'unknown') return { state: 'unknown' };
+  if (outcome === 'canceled') return cancelReason === 'deadline' ? { state: 'failed', reason: 'deadline' } : { state: 'canceled' };
+  return { state: 'failed' };
+}
+const iso = ms => ms === null || ms === undefined ? null : new Date(ms).toISOString();
+// What a change returns where it changed nothing (the same decision given again): no line in the audit.
+const UNCHANGED = new WeakSet();
+
+// What a connector is told of a task: its own words back (title and target), where it stands, and the checked result.
+// The instruction, the attempts and every id of this computer stay here.
+export function taskView(task) {
+  return { id: task.id, target: task.target, title: task.title, state: task.state, createdAt: iso(task.createdAt), updatedAt: iso(task.updatedAt), deadline: iso(task.deadline),
+    ...(task.cancelAt ? { cancel: { requestedAt: iso(task.cancelAt), reason: task.cancelReason } } : {}),
+    ...(task.reason ? { reason: task.reason } : {}), ...(task.result ? { result: task.result } : {}),
+    // The owner's note where they settled the task, where it passed the check of what leaves this computer.
+    ...(task.note && !task.noteWithheld ? { note: task.note } : {}), ...(task.noteWithheld ? { noteWithheld: true } : {}) };
+}
+// The same for the owner, with what is theirs to see.
+const ownerView = (task, attempts) => ({ ...taskView(task), requester: task.requester, instruction: task.instruction, ...(task.note ? { ownerNote: task.note } : {}),
+  attempts: attempts.map(attempt => ({ id: attempt.id, phase: attempt.phase, decision: attempt.decision, outcome: attempt.outcome, reason: attempt.reason,
+    claimedAt: iso(attempt.claimedAt), grantedAt: iso(attempt.grantedAt), endedAt: iso(attempt.endedAt), stopConfirmed: attempt.stopConfirmed, slotHeld: attempt.slotHeld && !attempt.slotReleased })) });
+
+export class MeshHub {
+  // clock: the time it is, in milliseconds. onChange: told after every commit that may give the bridge work.
+  constructor({ store, clock = () => Date.now(), budget = DEFAULT_BUDGET, onChange = () => {} }) {
+    Object.assign(this, { store, clock, budget: { ...DEFAULT_BUDGET, ...budget }, onChange });
+  }
+
+  // One change, its audit line and what it tells the bridge, committed together. A refusal is audited too.
+  change(actor, operation, object, work) {
+    const at = this.clock();
+    let result, unchanged = false;
+    try {
+      result = this.store.transaction(() => {
+        const value = work(at);
+        unchanged = !!value && typeof value === 'object' && UNCHANGED.has(value);
+        if (!unchanged) this.store.audit({ at, actor, operation, object: typeof object === 'function' ? object(value) : object, ok: true });
+        return value;
+      });
+    }
+    catch (error) {
+      if (error instanceof DomainError) { try { this.store.audit({ at, actor, operation, object: typeof object === 'function' ? null : object, ok: false, code: error.code }); } catch { /* the refusal is what matters */ } }
+      throw error;
+    }
+    // (What changed nothing gives the bridge nothing to do.)
+    if (!unchanged) { try { this.onChange(); } catch { /* the bridge looks again on its own */ } }
+    return result;
+  }
+  notify(task, event, at, extra = {}) {
+    const fresh = this.store.task(task.id);
+    const body = { taskId: task.id, event, state: fresh.state, ...(fresh.reason ? { reason: fresh.reason } : {}), ...(fresh.result ? { result: fresh.result } : {}), ...extra };
+    this.store.insertNotification({ recipient: task.requester, seq: this.store.nextSeq(task.requester), taskId: task.id, event, body, createdAt: at });
+  }
+  paused(targetId) { return this.store.setting('paused') === true || this.store.target(targetId)?.paused === true; }
+
+  // ----- connectors -----
+
+  // The connector a request comes from, looked up anew for every request: a revoked one is nobody at once.
+  authenticate(header) {
+    const token = presentedToken(header);
+    if (!token) return null;
+    const connector = this.store.connectorByHash(tokenHash(token));
+    return connector && !connector.revokedAt ? connector : null;
+  }
+  live(connectorId) {
+    const connector = this.store.connector(connectorId);
+    if (!connector || connector.revokedAt) throw fault('unauthorized', 'This connector credential was revoked.');
+    return connector;
+  }
+  targetsFor(connectorId) {
+    const connector = this.live(connectorId);
+    return { items: connector.allowedTargets.map(id => this.store.target(id)).filter(target => target?.enabled)
+      .map(target => ({ id: target.id, description: target.description, paused: this.paused(target.id) })) };
+  }
+  // A call that may come again (its answer may have been lost) is answered the first time's way: by its key, for as
+  // long as the receipt is kept. The same key with other arguments is a mistake of the caller's.
+  repeated(connectorId, operation, key, args, at) {
+    const receipt = this.store.receipt(connectorId, operation, key);
+    if (!receipt || at - receipt.createdAt > LIMITS.receiptMs) return null;
+    if (receipt.fingerprint !== fingerprint(args)) throw fault('idempotency_conflict', 'This idempotencyKey was used before with other arguments. Use a new key for a new request.');
+    return receipt.result;
+  }
+  createTask(connectorId, { target, title, instruction, deadline, idempotencyKey }) {
+    const args = { target, title, instruction, deadline: deadline ?? null };
+    return this.change('connector:' + connectorId, 'mesh_task_create', value => value?.id || null, at => {
+      const connector = this.live(connectorId);
+      const again = this.repeated(connectorId, 'mesh_task_create', idempotencyKey, args, at);
+      if (again) return again;
+      if (!connector.allowedTargets.includes(target)) throw fault('target_not_allowed', 'This connector may not send tasks to ' + target + '. mesh_targets lists the ones it may.');
+      const registered = this.store.target(target);
+      if (!registered?.enabled) throw fault('target_unavailable', 'The target ' + target + ' is not enabled on the owner\'s computer.');
+      checkTask({ title, instruction });
+      const due = deadlineFor(at, deadline);
+      // What waits, counted in the same commit: a pause does not make room.
+      const waiting = this.store.countTasks(['submitted', 'awaiting-approval']);
+      if (waiting >= this.budget.backlog) throw fault('backlog_full', waiting + ' tasks already wait to be taken up or approved (at most ' + this.budget.backlog + '). Send this one again once some have been answered.');
+      const task = { id: newId('mtask'), requester: connector.id, target, title, instruction, state: 'submitted', deadline: due, createdAt: at, updatedAt: at };
+      this.store.insertTask(task);
+      const view = taskView(this.store.task(task.id));
+      this.store.saveReceipt(connectorId, 'mesh_task_create', idempotencyKey, fingerprint(args), view, at);
+      return view;
+    });
+  }
+  own(connectorId, taskId) {
+    const task = this.store.task(taskId);
+    // Another connector's task is not said to exist.
+    if (!task || task.requester !== connectorId) throw fault('not_found', 'No task of this connector has the id ' + String(taskId).slice(0, 80) + '.');
+    return task;
+  }
+  getTask(connectorId, taskId) { this.live(connectorId); return taskView(this.own(connectorId, taskId)); }
+  listTasks(connectorId, { state, after, limit = 50 }) {
+    this.live(connectorId);
+    if (after && this.store.task(after)?.requester !== connectorId) throw fault('invalid_cursor', 'after is not a task of this connector: give the nextAfter of the page before.');
+    const items = this.store.tasks({ requester: connectorId, states: state ? [state] : null, after, limit: limit + 1 });
+    return { items: items.slice(0, limit).map(taskView), ...(items.length > limit ? { nextAfter: items[limit - 1].id } : {}) };
+  }
+  cancelTask(connectorId, { taskId, idempotencyKey }) {
+    const args = { taskId };
+    return this.change('connector:' + connectorId, 'mesh_task_cancel', taskId, at => {
+      this.live(connectorId);
+      const again = this.repeated(connectorId, 'mesh_task_cancel', idempotencyKey, args, at);
+      if (again) return again;
+      this.own(connectorId, taskId);
+      this.requestCancel(taskId, 'requested', at);
+      const view = taskView(this.store.task(taskId));
+      this.store.saveReceipt(connectorId, 'mesh_task_cancel', idempotencyKey, fingerprint(args), view, at);
+      return view;
+    });
+  }
+  // A cancel request, of the connector or of the deadline, is written on the task first. What has not begun ends at
+  // once; an attempt that waits for the owner ends with it (the bridge takes the question back); one that has its
+  // start grant is ended by the bridge, at the step it has come to. A task that ended stays as it is.
+  requestCancel(taskId, reason, at) {
+    const task = this.store.task(taskId);
+    if (!task || ENDED.has(task.state) || task.cancelAt) return task;
+    this.store.updateTask(taskId, { cancelAt: at, cancelReason: reason, updatedAt: at });
+    if (task.state === 'submitted' || task.state === 'awaiting-approval') {
+      if (task.currentAttempt) this.store.updateAttempt(task.currentAttempt, { phase: 'ended', outcome: 'revoked', reason, endedAt: at });
+      const end = endState('canceled', reason);
+      this.store.updateTask(taskId, { state: end.state, reason: end.reason || reason, currentAttempt: null, updatedAt: at });
+      this.notify(task, end.state === 'failed' ? 'failed' : 'canceled', at);
+    }
+    return this.store.task(taskId);
+  }
+  // Unacknowledged notifications by number, from after on: one that is not acknowledged is handed out again. What is
+  // handed out is noted, so that only that can be acknowledged.
+  inbox(connectorId, { after = 0, limit = 50 }) {
+    this.live(connectorId);
+    return this.store.transaction(() => {
+      const items = this.store.unacknowledged(connectorId, after, limit + 1).slice(0, limit + 1), page = items.slice(0, limit);
+      this.store.delivered(connectorId, page.map(item => item.seq), this.clock());
+      return { items: page, ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
+    });
+  }
+  // Up to a number, of what was handed out: one that has not been is not acknowledged in advance.
+  ack(connectorId, { upTo }) {
+    return this.change('connector:' + connectorId, 'mesh_ack', null, at => {
+      this.live(connectorId);
+      const upToSeq = Math.min(upTo, this.store.lastDelivered(connectorId));
+      return { acknowledged: this.store.acknowledge(connectorId, upToSeq, at), upTo: upToSeq };
+    });
+  }
+
+  // ----- the bridge (in this process) -----
+
+  task(id) { return this.store.task(id); }
+  attempt(id) { return this.store.attempt(id); }
+  liveAttempts() { return this.store.liveAttempts(); }
+  unconfirmed() { return this.store.unconfirmed(); }
+  // What the bridge may take up now: the oldest tasks that wait for a target that is enabled and not paused.
+  claimable(limit = 20) {
+    if (this.store.setting('paused') === true) return [];
+    const usable = new Set(this.store.targets().filter(target => target.enabled && !target.paused).map(target => target.id));
+    return this.store.tasks({ states: ['submitted'], limit: 200 }).filter(task => usable.has(task.target) && !task.cancelAt).slice(0, limit);
+  }
+  overdue() { return this.store.overdue(this.clock()); }
+  expire(taskId) { return this.change('bridge', 'deadline', taskId, at => this.requestCancel(taskId, 'deadline', at)); }
+  claim(taskId) {
+    return this.change('bridge', 'claim', taskId, at => {
+      const task = this.store.task(taskId);
+      const target = task ? this.store.target(task.target) : null;
+      if (task?.state !== 'submitted' || task.cancelAt || this.paused(task.target) || !target?.enabled) throw fault('not_claimable', 'This task is not waiting to be taken up.');
+      // What the owner is asked about is the target as it is now: this version of it.
+      const attempt = { id: newId('mattempt'), taskId, targetVersion: target.version, claimedAt: at };
+      this.store.insertAttempt(attempt);
+      this.store.updateTask(taskId, { state: 'awaiting-approval', currentAttempt: attempt.id, updatedAt: at });
+      return this.store.attempt(attempt.id);
+    });
+  }
+  // The owner's decision about one attempt, from wherever they gave it (the approval in the workbench or devmate mesh
+  // approve|reject): one transaction, and the only thing that decides. A refusal writes the end of the attempt and of
+  // the task, and the notification; an approval starts nothing. The same decision a second time is no change.
+  decide(attemptId, decision, by, reason) {
+    return this.change('owner', decision === 'approved' ? 'approve' : 'reject', attemptId, at => {
+      const attempt = this.store.attempt(attemptId);
+      const task = attempt ? this.store.task(attempt.taskId) : null;
+      if (attempt?.decision === decision && (decision === 'rejected' || attempt.phase !== 'claimed')) { UNCHANGED.add(attempt); return attempt; }
+      if (!attempt || !task || task.currentAttempt !== attemptId || attempt.phase !== 'claimed') throw fault('not_awaiting_approval', 'This attempt does not wait for a decision any more' + (task && ENDED.has(task.state) ? ': its task is ' + task.state + '.' : '.'));
+      if (task.cancelAt) throw fault('canceled', 'The task was canceled before this decision.');
+      if (task.deadline <= at) throw fault('deadline', 'The deadline of this task has passed.');
+      if (decision === 'approved') { this.store.updateAttempt(attemptId, { phase: 'approved', decision, decidedBy: by, decidedAt: at }); return this.store.attempt(attemptId); }
+      // (What the owner wrote as their reason stays with the attempt, for them: the connector is told that the owner refused.)
+      this.store.updateAttempt(attemptId, { phase: 'ended', decision, decidedBy: by, decidedAt: at, outcome: 'rejected', reason: reason || 'owner', endedAt: at });
+      this.store.updateTask(task.id, { state: 'rejected', reason: 'owner', currentAttempt: null, updatedAt: at });
+      this.notify(task, 'rejected', at);
+      return this.store.attempt(attemptId);
+    });
+  }
+  // The one write that lets something start: checked and taken in one transaction, with a place in the budget and
+  // a start of the day. delegation: the owner's delegation setting of DevMate as the bridge sees it now.
+  grant(attemptId, { delegation }) {
+    const at = this.clock();
+    return this.store.transaction(() => {
+      const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
+      const refusal = this.refusal(attempt, task, at, delegation);
+      if (refusal) {
+        if (!refusal.wait) this.store.audit({ at, actor: 'bridge', operation: 'grant', object: attemptId, ok: false, code: refusal.code });
+        return { granted: false, ...refusal };
+      }
+      this.store.updateAttempt(attemptId, { phase: 'granted', grantedAt: at, grantDay: localDay(at), slotHeld: true });
+      this.store.updateTask(task.id, { state: 'working', updatedAt: at });
+      this.store.audit({ at, actor: 'bridge', operation: 'grant', object: attemptId, ok: true });
+      return { granted: true, attempt: this.store.attempt(attemptId) };
+    });
+  }
+  // Why grant() would not give an attempt its grant now, or null where it would: nothing is written. Asked first, so
+  // that only an attempt that would be granted waits for the check of the environment before it.
+  grantable(attemptId, { delegation }) {
+    const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
+    return this.refusal(attempt, task, this.clock(), delegation);
+  }
+  refusal(attempt, task, at, delegation) {
+    return grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
+      inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
+  }  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
+  advance(attemptId, phase) {
+    return this.change('bridge', phase, attemptId, at => {
+      const attempt = this.store.attempt(attemptId);
+      if (attempt?.phase === 'ended') return attempt;
+      this.store.updateAttempt(attemptId, phase === 'mapped' ? { phase, mappedAt: at } : { phase, startedAt: at });
+      return this.store.attempt(attemptId);
+    });
+  }
+  releaseSlot(attempt) {
+    if (attempt.slotHeld && !attempt.slotReleased) this.store.updateAttempt(attempt.id, { slotReleased: true });
+  }
+  // The end of an attempt as this computer saw it. Only the current attempt of a task that has not ended changes the
+  // task, and only once: what arrives later is kept in the audit, and of it only that the process was seen to stop.
+  // revoked: nothing ran, and the task goes back to wait to be taken up (resubmit), or ends as the cancel request said.
+  // unstarted: what this computer has shows that nothing was mapped to an agent for an attempt with its grant.
+  finish(attemptId, { outcome, reason = null, result = null, stopConfirmed = false, unstarted = false }) {
+    return this.change('bridge', 'finish', attemptId, at => {
+      const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
+      if (!attempt || !task) throw fault('not_found', 'No such attempt.');
+      if (attempt.phase === 'ended' || task.currentAttempt !== attemptId || (ENDED.has(task.state) && task.state !== 'unknown')) {
+        if (stopConfirmed) this.confirmed(attempt);
+        this.store.audit({ at, actor: 'bridge', operation: 'late_report', object: attemptId, ok: true, code: outcome });
+        return { late: true, attempt: this.store.attempt(attemptId) };
+      }
+      this.store.updateAttempt(attemptId, { phase: 'ended', outcome, reason: reasonCode(reason), endedAt: at, ...(stopConfirmed ? { stopConfirmed: true } : {}) });
+      // A place in the budget is freed by evidence that the attempt's process ended (stopConfirmed, or confirmStopped
+      // later), not by its outcome: a turn that ended may still have its process. One without its grant had none (the
+      // grant is what lets anything start). Of one with its grant, it is what this computer has that shows whether an
+      // agent was mapped to it (unstarted), not the phase the Hub was told: the Hub may not have been told. One whose
+      // outcome nobody knows may have started half.
+      if (stopConfirmed || (outcome !== 'unknown' && (['claimed', 'approved'].includes(attempt.phase) || unstarted))) this.releaseSlot(attempt);
+      if (outcome === 'revoked' && !task.cancelAt) {
+        this.store.updateTask(task.id, { state: 'submitted', currentAttempt: null, updatedAt: at });
+        return { late: false, attempt: this.store.attempt(attemptId) };
+      }
+      const end = endState(outcome === 'revoked' ? 'canceled' : outcome, task.cancelAt ? task.cancelReason : null);
+      this.store.updateTask(task.id, { state: end.state, reason: end.reason || reasonCode(reason), result, currentAttempt: outcome === 'unknown' ? attemptId : null, updatedAt: at });
+      this.notify(task, end.state === 'canceled' ? 'canceled' : end.state, at);
+      return { late: false, attempt: this.store.attempt(attemptId) };
+    });
+  }
+  confirmed(attempt) {
+    this.store.updateAttempt(attempt.id, { stopConfirmed: true });
+    this.releaseSlot(this.store.attempt(attempt.id));
+  }
+  // The process of an attempt was seen to stop: its place in the budget is free, once, whatever its outcome.
+  confirmStopped(attemptId) {
+    return this.change('bridge', 'stop_confirmed', attemptId, () => {
+      const attempt = this.store.attempt(attemptId);
+      if (!attempt) throw fault('not_found', 'No such attempt.');
+      if (!attempt.stopConfirmed || (attempt.slotHeld && !attempt.slotReleased)) this.confirmed(attempt);
+      return this.store.attempt(attemptId);
+    });
+  }
+
+  // ----- the owner (at this computer) -----
+
+  addConnector({ name, allowedTargets = [FIXED_TARGET] }) {
+    const token = newToken(), id = newId('mconn');
+    const connector = this.change('owner', 'connector_add', id, at => {
+      this.store.insertConnector({ id, name, tokenHash: tokenHash(token), allowedTargets, createdAt: at });
+      return this.store.connector(id);
+    });
+    // The credential is said this once, and only its hash is kept.
+    return { id: connector.id, name: connector.name, allowedTargets: connector.allowedTargets, token };
+  }
+  revokeConnector(id) {
+    return this.change('owner', 'connector_revoke', id, at => {
+      const connector = this.store.connector(id);
+      if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
+      if (!connector.revokedAt) this.store.updateConnector(id, { revokedAt: at });
+      return { id, revokedAt: iso(this.store.connector(id).revokedAt) };
+    });
+  }
+  setTarget({ projectId, model, description, gate }) {
+    return this.change('owner', 'target_add', FIXED_TARGET, at => {
+      const before = this.store.target(FIXED_TARGET);
+      this.store.upsertTarget({ id: FIXED_TARGET, provider: 'codex', model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,
+        createdAt: before?.createdAt || at, updatedAt: at });
+      return this.store.target(FIXED_TARGET);
+    });
+  }
+  // A target whose gate no longer holds (its version is an earlier one, Codex is another program now): not enabled from
+  // now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
+  disableTarget(reason) {
+    return this.change('runtime', 'target_disable', FIXED_TARGET, at => {
+      const before = this.store.target(FIXED_TARGET);
+      if (!before?.enabled) return before;
+      this.store.upsertTarget({ ...before, enabled: false, gate: { ...before.gate, enabled: false, reason }, updatedAt: at });
+      return this.store.target(FIXED_TARGET);
+    });
+  }
+  target(id) { return this.store.target(id); }
+  // Of everything, or of one target. Nothing is taken up or granted meanwhile; what has its grant runs on.
+  pause(targetId, paused) {
+    return this.change('owner', paused ? 'pause' : 'resume', targetId || '*', () => {
+      if (!targetId) this.store.setting('paused', paused);
+      else if (!this.store.target(targetId)) throw fault('not_found', 'No target has the id ' + targetId + '.');
+      else this.store.updateTarget(targetId, { paused });
+      return { target: targetId || null, paused };
+    });
+  }
+  // The task whose outcome nobody knows, settled by the owner: done (with what they say of it), failed, or sent
+  // again as a new attempt that is asked about anew. That says what came of the task, not that its agent stopped: the
+  // place an attempt of it holds is freed by evidence that it stopped, or by the owner saying so (stopped).
+  // noteWithheld: the note did not pass the check of what leaves this computer, and is the owner's alone.
+  resolve(taskId, outcome, note, { noteWithheld = false } = {}) {
+    return this.change('owner', 'resolve', taskId, at => {
+      const task = this.store.task(taskId);
+      if (!task) throw fault('not_found', 'No task has the id ' + taskId + '.');
+      if (task.state !== 'unknown') throw fault('not_unknown', 'Only a task whose outcome is unknown is resolved; this one is ' + task.state + '.');
+      const patch = outcome === 'retry' ? { state: 'submitted', reason: null, result: null, cancelAt: null, cancelReason: null }
+        : { state: outcome, reason: outcome === 'failed' ? 'owner' : null, note: note || null, noteWithheld: !!note && noteWithheld };
+      this.store.updateTask(taskId, { ...patch, currentAttempt: null, updatedAt: at, ...(outcome === 'retry' ? { deadline: Math.max(task.deadline, at + LIMITS.defaultDeadlineMs) } : {}) });
+      this.notify(task, 'resolved', at);
+      return this.ownerTask(taskId);
+    });
+  }
+  // The owner says that no agent of this task runs any more (they looked, at their computer): the places its ended
+  // attempts still hold are freed. An attempt that has not ended is stopped by canceling the task instead.
+  ownerStopped(taskId) {
+    return this.change('owner', 'stopped', taskId, () => {
+      if (!this.store.task(taskId)) throw fault('not_found', 'No task has the id ' + taskId + '.');
+      const held = this.store.attemptsOfTask(taskId).filter(attempt => attempt.phase === 'ended' && attempt.slotHeld && !attempt.slotReleased);
+      if (!held.length) throw fault('nothing_held', 'No attempt of this task holds a place in the budget.');
+      for (const attempt of held) this.confirmed(attempt);
+      return this.ownerTask(taskId);
+    });
+  }
+  ownerTask(id) { const task = this.store.task(id); return task ? ownerView(task, this.store.attemptsOfTask(id)) : null; }
+  allTasks({ state, after, limit = 50 } = {}) {
+    const items = this.store.tasks({ states: state ? [state] : null, after, limit: limit + 1 });
+    return { items: items.slice(0, limit).map(task => ownerView(task, this.store.attemptsOfTask(task.id))), ...(items.length > limit ? { nextAfter: items[limit - 1].id } : {}) };
+  }
+  status() {
+    const at = this.clock();
+    return { paused: this.store.setting('paused') === true,
+      connectors: this.store.connectors().map(({ id, name, allowedTargets, createdAt, revokedAt, lastSeq }) => ({ id, name, allowedTargets, createdAt: iso(createdAt), revokedAt: iso(revokedAt), notifications: lastSeq })),
+      targets: this.store.targets().map(target => ({ ...target, createdAt: iso(target.createdAt), updatedAt: iso(target.updatedAt) })),
+      budget: { ...this.budget, inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), waiting: this.store.countTasks(['submitted', 'awaiting-approval']) },
+      tasks: Object.fromEntries(TASK_STATES.map(state => [state, this.store.countTasks([state])])),
+      // What may still run: attempts with their grant that have not ended, and those that ended unknown and were not seen to stop.
+      running: [...this.store.liveAttempts().filter(attempt => ['granted', 'mapped', 'started'].includes(attempt.phase)), ...this.store.unconfirmed()]
+        .map(attempt => ({ attemptId: attempt.id, taskId: attempt.taskId, phase: attempt.phase, outcome: attempt.outcome, grantedAt: iso(attempt.grantedAt), stopConfirmed: attempt.stopConfirmed })) };
+  }
+  audit(options) { return { items: this.store.auditLines(options) }; }
+  prune() { return this.store.prune({ now: this.clock(), receiptMs: LIMITS.receiptMs, acknowledgedMs: LIMITS.acknowledgedMs }); }
+}

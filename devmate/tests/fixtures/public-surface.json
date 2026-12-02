@@ -1,0 +1,663 @@
+{
+  "tools": {
+    "agents_delegate": {
+      "parameters": [
+        "agentId",
+        "isolate",
+        "model",
+        "projectId",
+        "prompt",
+        "provider",
+        "waitMs",
+        "workflowId"
+      ],
+      "required": [
+        "prompt"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "agents_result": {
+      "parameters": [
+        "agentId",
+        "deliveryId",
+        "id",
+        "jobId",
+        "waitMs"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "capability_call": {
+      "parameters": [
+        "capability",
+        "input",
+        "projectId"
+      ],
+      "required": [
+        "capability",
+        "input"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "capability_list": {
+      "parameters": [
+        "cursor",
+        "engine",
+        "name",
+        "projectId",
+        "query",
+        "serverId",
+        "summary"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "capability_query": {
+      "parameters": [
+        "capability",
+        "input",
+        "projectId"
+      ],
+      "required": [
+        "capability",
+        "input"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "connection_status": {
+      "parameters": [],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "editor_context": {
+      "parameters": [
+        "projectId"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "editor_diagnostics": {
+      "parameters": [
+        "limit",
+        "path",
+        "projectId",
+        "severity"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "git_blame": {
+      "parameters": [
+        "endLine",
+        "path",
+        "projectId",
+        "ref",
+        "startLine"
+      ],
+      "required": [
+        "path"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "git_branches": {
+      "parameters": [
+        "projectId"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "git_diff": {
+      "parameters": [
+        "paths",
+        "projectId",
+        "staged"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "git_log": {
+      "parameters": [
+        "limit",
+        "paths",
+        "projectId",
+        "ref"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "git_show": {
+      "parameters": [
+        "projectId",
+        "ref",
+        "stat"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "git_status": {
+      "parameters": [
+        "projectId"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "operations_call": {
+      "parameters": [
+        "input",
+        "operation"
+      ],
+      "required": [
+        "operation"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "operations_list": {
+      "parameters": [
+        "name",
+        "names",
+        "query",
+        "summary"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "operations_query": {
+      "parameters": [
+        "input",
+        "operation"
+      ],
+      "required": [
+        "operation"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "process_list": {
+      "parameters": [
+        "projectId"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "process_read": {
+      "parameters": [
+        "cursor",
+        "id",
+        "maxBytes",
+        "waitMs"
+      ],
+      "required": [
+        "id"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "process_stop": {
+      "parameters": [
+        "id"
+      ],
+      "required": [
+        "id"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "process_write": {
+      "parameters": [
+        "end",
+        "id",
+        "input"
+      ],
+      "required": [
+        "id",
+        "input"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "project_list": {
+      "parameters": [
+        "cursor",
+        "limit",
+        "query"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "project_overview": {
+      "parameters": [
+        "projectId"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "providers_list": {
+      "parameters": [],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "shell_run": {
+      "parameters": [
+        "args",
+        "command",
+        "cwd",
+        "env",
+        "file",
+        "interactive",
+        "projectId",
+        "timeoutMs",
+        "waitMs"
+      ],
+      "required": [],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "workspace_changes": {
+      "parameters": [
+        "markReviewed",
+        "projectId",
+        "since"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_delete": {
+      "parameters": [
+        "force",
+        "path",
+        "projectId",
+        "recursive"
+      ],
+      "required": [
+        "path"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "workspace_edit": {
+      "parameters": [
+        "edits",
+        "expectedSha256",
+        "path",
+        "projectId"
+      ],
+      "required": [
+        "edits",
+        "path"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "workspace_files": {
+      "parameters": [
+        "cursor",
+        "limit",
+        "path",
+        "projectId"
+      ],
+      "required": [
+        "path"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_find": {
+      "parameters": [
+        "includeIgnored",
+        "limit",
+        "path",
+        "pattern",
+        "projectId"
+      ],
+      "required": [
+        "path",
+        "pattern"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_history": {
+      "parameters": [
+        "limit",
+        "path",
+        "projectId"
+      ],
+      "required": [],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_mkdir": {
+      "parameters": [
+        "path",
+        "projectId"
+      ],
+      "required": [
+        "path"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_move": {
+      "parameters": [
+        "from",
+        "overwrite",
+        "projectId",
+        "to"
+      ],
+      "required": [
+        "from",
+        "to"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "workspace_patch": {
+      "parameters": [
+        "dryRun",
+        "patch",
+        "projectId"
+      ],
+      "required": [
+        "patch"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "workspace_read": {
+      "parameters": [
+        "lineCount",
+        "path",
+        "projectId",
+        "startLine"
+      ],
+      "required": [
+        "path"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_restore": {
+      "parameters": [
+        "path",
+        "projectId",
+        "sha256",
+        "since"
+      ],
+      "required": [],
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "workspace_search": {
+      "parameters": [
+        "glob",
+        "ignoreCase",
+        "includeIgnored",
+        "limit",
+        "path",
+        "projectId",
+        "query",
+        "regex"
+      ],
+      "required": [
+        "path",
+        "query"
+      ],
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "workspace_write": {
+      "parameters": [
+        "append",
+        "expectedSha256",
+        "overwrite",
+        "path",
+        "projectId",
+        "text"
+      ],
+      "required": [
+        "path",
+        "text"
+      ],
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  "operations": [
+    "access.read",
+    "access.update",
+    "agents.apply",
+    "agents.cancel",
+    "agents.delegate",
+    "agents.discard",
+    "agents.list",
+    "agents.proposal",
+    "agents.result",
+    "agents.resume",
+    "agents.send",
+    "agents.start",
+    "agents.steer",
+    "agents.stop",
+    "approval.cancel",
+    "approval.list",
+    "approval.resolve",
+    "artifact.create",
+    "artifact.list",
+    "artifact.read",
+    "auth.code.create",
+    "auth.grant.list",
+    "auth.grant.revoke",
+    "auth.status",
+    "capability.call",
+    "capability.configure",
+    "capability.list",
+    "capability.query",
+    "capability.settings",
+    "chrome.attach",
+    "chrome.detach",
+    "chrome.next",
+    "chrome.prefer",
+    "chrome.result",
+    "chrome.state",
+    "chrome.status",
+    "client.used",
+    "connection.restart",
+    "connection.start",
+    "connection.status",
+    "connection.stop",
+    "connection.verify",
+    "delegation.read",
+    "delegation.update",
+    "delivery.list",
+    "editor.context",
+    "editor.diagnostics",
+    "event.list",
+    "git.blame",
+    "git.branches",
+    "git.diff",
+    "git.log",
+    "git.show",
+    "git.status",
+    "host.attach",
+    "host.detach",
+    "host.list",
+    "host.record.get",
+    "host.record.list",
+    "host.record.put",
+    "input.list",
+    "input.respond",
+    "job.cancel",
+    "job.list",
+    "job.read",
+    "job.retry",
+    "job.start",
+    "mesh.approve",
+    "mesh.connector.add",
+    "mesh.connector.revoke",
+    "mesh.log",
+    "mesh.pause",
+    "mesh.reject",
+    "mesh.resolve",
+    "mesh.resume",
+    "mesh.status",
+    "mesh.stopped",
+    "mesh.target.add",
+    "mesh.tasks",
+    "message.list",
+    "message.send",
+    "operations.call",
+    "operations.list",
+    "operations.query",
+    "operations.read",
+    "process.list",
+    "process.read",
+    "process.stop",
+    "process.write",
+    "project.create",
+    "project.list",
+    "project.overview",
+    "project.remove",
+    "project.update",
+    "providers.configure",
+    "providers.list",
+    "providers.settings",
+    "reference.add",
+    "reference.list",
+    "reference.remove",
+    "runtime.doctor",
+    "runtime.metrics",
+    "runtime.now",
+    "runtime.report",
+    "runtime.stop",
+    "secret.list",
+    "secret.remove",
+    "secret.set",
+    "settings.read",
+    "settings.replace",
+    "shell.run",
+    "task.create",
+    "task.list",
+    "task.read",
+    "task.update",
+    "window.attach",
+    "window.context",
+    "window.detach",
+    "window.heartbeat",
+    "window.list",
+    "window.select",
+    "workbench.snapshot",
+    "workflow.create",
+    "workflow.list",
+    "workflow.update",
+    "workspace.changes",
+    "workspace.delete",
+    "workspace.edit",
+    "workspace.files",
+    "workspace.find",
+    "workspace.history",
+    "workspace.mkdir",
+    "workspace.move",
+    "workspace.patch",
+    "workspace.read",
+    "workspace.read_bytes",
+    "workspace.restore",
+    "workspace.search",
+    "workspace.write"
+  ]
+}
