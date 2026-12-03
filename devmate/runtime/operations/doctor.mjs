@@ -12,6 +12,7 @@ import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
 import { inspectInstance, RENEW, writableByOthers } from '../platform/instance-acl.mjs';
 import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
+import { inspectAgentProvider } from '../agents/index.mjs';
 import { shownText } from '../public-address.mjs';
 
 /**
@@ -103,12 +104,26 @@ export async function doctor(service) {
     'That is a share or a drive that hangs. Connect it again, or wait for it: nothing has to be removed. Until it answers, calls for such a project wait for it as long as the system does.');
   const windows = service.windows.list().length;
   check('editor', windows ? 'ok' : 'info', windows + ' editor window(s) attached', windows ? null : 'Editor context needs VS Code or Obsidian with DevMate running; diagnostics come from VS Code.');
+  // Where a configured file is gone and the same file of a later version of its editor's extension is used (an update
+  // of the extension took the version before away), which.
+  const moved = provider => provider.moved ? ' (' + provider.moved.configured + ' is gone: the extension ' + provider.moved.extension + ' was updated to ' + provider.moved.version + ', and ' + provider.moved.file + ' is used)' : '';
+  // Where it is configured: a configured file that is not there is not something to reinstall.
+  const pointAt = id => 'Point providers.' + id + '.command.file at where ' + id + ' is now, or take it out to use the one on PATH: in DevMate\'s config.json (the Mesh takes it from that file alone), and with providers.configure where you set it there; then restart DevMate (devmate restart).';
   for (const provider of (await service.discoverProviders()).items) {
     const installed = provider.status === 'installed', absent = provider.error?.code === 'agent_not_installed';
     // Not installed is a choice; installed but unusable (too old, broken) is something to fix.
     check('agent.' + provider.id, installed ? 'ok' : absent ? 'info' : 'warn',
-      installed ? 'installed' + (provider.version ? ', version ' + provider.version : '') : absent ? 'not installed' : provider.error?.message || provider.status,
-      installed ? null : absent ? 'Only needed to delegate tasks to ' + provider.id + '.' : 'Update or reinstall ' + provider.id + (provider.minimumVersion ? ' (version ' + provider.minimumVersion + ' or newer)' : '') + ' to delegate tasks to it.');
+      installed ? 'installed' + (provider.version ? ', version ' + provider.version : '') + moved(provider) : absent ? 'not installed' : (provider.error?.message || provider.status) + moved(provider),
+      installed ? null : absent ? 'Only needed to delegate tasks to ' + provider.id + '.' : provider.error?.code === 'agent_command_missing' ? pointAt(provider.id)
+        : 'Update or reinstall ' + provider.id + (provider.minimumVersion ? ' (version ' + provider.minimumVersion + ' or newer)' : '') + ' to delegate tasks to it.');
+  }
+  // A Mesh target whose Codex is another one than its gate checked (an update of the extension it comes with, say) is
+  // not enabled once the runtime starts again: what it would run now, and the command that registers it again.
+  for (const target of (service.mesh?.hub?.store.targets() || []).filter(item => item.provider === 'codex' && !item.enabled && item.gate?.reason === 'codex_changed')) {
+    const now = await inspectAgentProvider('codex', { command: service.agents.meshCommand() });
+    check('mesh.target', 'warn', 'The Mesh target ' + target.id + ' is not enabled: its gate checked Codex ' + (target.gate.codex?.version || 'of a version it could not read') + ', and the Codex it would run now ' +
+      (now.version ? 'is ' + now.version + moved(now) : 'cannot be started: ' + (now.error?.message || now.status) + moved(now)) + '.',
+      (now.error?.code === 'agent_command_missing' ? pointAt('codex') + ' Then register' : 'Register') + ' it again: devmate mesh target add --project ' + target.projectId + ' --model ' + target.model + '.');
   }
   const connection = service.config.connection, url = service.publicUrl(), env = service.secrets.environment();
   // Whether a client in the cloud could reach this computer at all without something in between. An address that is

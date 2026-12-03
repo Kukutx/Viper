@@ -625,6 +625,58 @@ test('discovery does not report an uninstalled CLI as installed',async()=>{
   finally { if(previous===undefined)delete process.env.PATH;else process.env.PATH=previous; }
 });
 
+// An editor keeps each version of an extension in a folder of its own (<extensions>/<publisher>.<name>-<version>[-<platform>])
+// and takes the folder of the version before away once it updated the extension.
+async function extensionsFolder(t) {
+  const root = fs.realpathSync.native(await mkdtemp(path.join(tmpdir(), 'devmate-extensions-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const extensions = path.join(root, '.vscode', 'extensions'), relative = path.join('bin', 'windows-x86_64', 'codex.exe');
+  const place = (folder, file = relative) => { const where = path.join(extensions, folder, file); fs.mkdirSync(path.dirname(where), { recursive: true }); fs.writeFileSync(where, ''); return where; };
+  return { root, extensions, relative, place, configured: path.join(extensions, 'openai.chatgpt-26.1120.50957-win32-x64', relative) };
+}
+test('a configured program in an extension\'s folder that an update took away is the same file of the newest version installed now, by version number', async t => {
+  const { place, configured } = await extensionsFolder(t);
+  // An older and a newer version: the newer by its number (26.1201.10 after 26.1201.9), not by when it was written, and
+  // only a version that has the file; another extension's folders, a longer name among them, are not looked at.
+  const older = place('openai.chatgpt-26.1105.1-win32-x64'), newer = place('openai.chatgpt-26.1201.10-win32-x64');
+  place('openai.chatgpt-26.1201.9-win32-x64'); place('openai.chatgpt-26.1301.0-win32-x64', 'README.md');
+  place('openai.chatgpt-helper-99.0.0-win32-x64'); place('other.chatgpt-99.0.0-win32-x64');
+  const later = new Date(Date.now() + 3600000);
+  for (const where of [older, path.dirname(path.dirname(path.dirname(older)))]) fs.utimesSync(where, later, later);
+  assert.deepEqual(await resolveAgentCommand('codex', { file: configured, args: ['--flag'] }), { file: newer, args: ['--flag'] });
+  // The version it names, while it is still there, is the one.
+  place('openai.chatgpt-26.1120.50957-win32-x64');
+  assert.equal((await resolveAgentCommand('codex', { file: configured })).file, configured);
+});
+test('a configured program whose extension has only a newer version now is that version\'s', async t => {
+  const { place, configured } = await extensionsFolder(t);
+  const newer = place('openai.chatgpt-26.1201.1-win32-x64');
+  assert.equal((await resolveAgentCommand('codex', { file: configured })).file, newer);
+});
+test('a configured program that is not there, outside an extension\'s folder or in no version of it, is said as not there', async t => {
+  const { root, place, configured } = await extensionsFolder(t);
+  // Not in an extensions folder: a folder named like an extension's elsewhere is not one.
+  const elsewhere = path.join(root, 'tools', 'codex', 'codex.exe'), downloads = path.join(root, 'downloads', 'openai.chatgpt-26.1120.50957-win32-x64', 'codex.exe');
+  fs.mkdirSync(path.join(root, 'downloads', 'openai.chatgpt-26.1201.1-win32-x64'), { recursive: true }); fs.writeFileSync(path.join(root, 'downloads', 'openai.chatgpt-26.1201.1-win32-x64', 'codex.exe'), '');
+  for (const file of [elsewhere, downloads]) {
+    await assert.rejects(resolveAgentCommand('codex', { file }), error => error.code === 'agent_command_missing' && error.message.includes(file) && /providers\.codex\.command\.file/.test(error.message));
+  }
+  // In an extension's folder, but no version installed has the file.
+  place('openai.chatgpt-26.1201.1-win32-x64', 'README.md');
+  await assert.rejects(resolveAgentCommand('codex', { file: configured }), { code: 'agent_command_missing' });
+  const probe = await inspectAgentProvider('codex', { command: { file: configured, args: [] } });
+  assert.deepEqual([probe.status, probe.error.code, probe.moved], ['unavailable', 'agent_command_missing', undefined]);
+});
+test('a provider probe says which version of the extension its configured program was taken from, and the version that program reports', async t => {
+  const { extensions } = await extensionsFolder(t);
+  // The newer version's bin is a link to this Node's folder: a program that runs, and says the version it is given.
+  const name = path.basename(process.execPath), configured = path.join(extensions, 'openai.chatgpt-26.1120.50957-win32-x64', 'bin', name);
+  const newer = path.join(extensions, 'openai.chatgpt-26.1201.1-win32-x64');
+  fs.mkdirSync(newer, { recursive: true }); fs.symlinkSync(path.dirname(process.execPath), path.join(newer, 'bin'), process.platform === 'win32' ? 'junction' : 'dir');
+  const probe = await inspectAgentProvider('codex', { command: { file: configured, args: ['-e', 'console.log("codex-cli 0.131.0")', '--'] } });
+  assert.deepEqual([probe.status, probe.version, probe.moved], ['installed', '0.131.0', { configured, file: path.join(newer, 'bin', name), extension: 'openai.chatgpt', version: '26.1201.1' }]);
+});
+
 test('Claude structured final account error survives a nonzero process exit', async t => {
   const { adapter } = await setup(t, 'claude', 'quota');
   await adapter.start();

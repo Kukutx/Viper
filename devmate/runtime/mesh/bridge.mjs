@@ -127,11 +127,19 @@ export const CLAUDE_GATE_VERSION = 2;
 // the subscription (claude.ai, first party) counts; nothing else of what it says is kept.
 export async function claudeLogin({ command, env }) {
   const resolved = await resolveAgentCommand('claude', command);
-  const result = await runCommand(resolved, ['auth', 'status', '--json'], { env, timeoutMs: 15000, maxBytes: 65536 }).catch(() => ({ stdout: '' }));
+  const result = await runCommand(resolved, ['auth', 'status', '--json'], { env, timeoutMs: 15000, maxBytes: 65536 }).catch(error => { if (error.code === 'process_error') throw error; return { stdout: '' }; });
   try { const status = JSON.parse(result.stdout); return { loggedIn: status.loggedIn === true, authMethod: String(status.authMethod || 'none'), apiProvider: String(status.apiProvider || '') }; }
   catch { return { loggedIn: false, authMethod: 'none', apiProvider: '' }; }
 }
 async function claudeIdentity(command) { const resolved = await resolveAgentCommand('claude', command); return { command: resolved, version: (await agentVersion(resolved)).version }; }
+// A gate whose program could not be started at all (not where it is configured, not installed, not started by the
+// system) says that, and not that it is not signed in: its sign-in was not looked at.
+const NOT_STARTED = new Set(['agent_command_missing', 'agent_not_installed', 'process_error']);
+function notStarted(provider, error, checkedAt) {
+  const name = provider === 'claude' ? 'Claude Code' : 'Codex';
+  return { enabled: false, checkedAt, login: 'not_checked', reason: provider + '_not_started', error: String(error.message).slice(0, 300),
+    fix: name + ' could not be started: ' + error.message + '. Install it, or point providers.' + provider + '.command.file in DevMate\'s config.json at where it is now (the Mesh takes it from that file alone), restart DevMate (devmate restart), then register the target again: devmate mesh target add' + (provider === 'claude' ? ' --provider claude' : '') + '.' };
+}
 const samePath = (one, other) => { const [a, b] = [one, other].map(value => path.resolve(String(value || ''))); return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
 // What in a CLAUDE_CONFIG_DIR a session takes as its user settings, memory or extensions (Claude Code does not make any of
 // these itself): the Mesh's holds its sign-in alone. Named settings files count where they say anything at all. The one
@@ -714,7 +722,7 @@ export class MeshBridge {
   async gateClaude({ model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile('claude');
     let status = null;
-    try { status = await this.claudeStatus({ command: profile.command, env: profile.env }); } catch { /* said as none */ }
+    try { status = await this.claudeStatus({ command: profile.command, env: profile.env }); } catch (error) { if (NOT_STARTED.has(error.code)) return notStarted('claude', error, checkedAt); /* otherwise said as none */ }
     if (!(status?.loggedIn === true && status.authMethod === 'claude.ai' && status.apiProvider === 'firstParty')) return { enabled: false, checkedAt, login: status?.authMethod || 'none', reason: 'subscription_login_unusable',
       fix: 'Sign the Mesh in to Claude Code with your subscription first, in its own CLAUDE_CONFIG_DIR: devmate mesh login --provider claude. Then register the target again.' };
     // (Its sign-in is there: a folder others can read gives it to them, Codex's sandbox account among them.)
@@ -791,7 +799,7 @@ export class MeshBridge {
   async gateNow({ model }) {
     const checkedAt = new Date(this.clock()).toISOString(), agents = this.service.agents, profile = agents.meshProfile();
     let login;
-    try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { login = 'none'; }
+    try { login = (await this.login({ command: profile.command, env: profile.env })).method; } catch (error) { if (NOT_STARTED.has(error.code)) return notStarted('codex', error, checkedAt); login = 'none'; }
     if (login !== 'chatgpt') return { enabled: false, checkedAt, login, reason: 'subscription_login_unusable', fix: 'Sign the Mesh in to Codex with your subscription first, in its own CODEX_HOME: devmate mesh login. Then register the target again.' };
     // What the gate was run with: its version, and the Codex it judged (another Codex later is not what was judged).
     let codex = null;

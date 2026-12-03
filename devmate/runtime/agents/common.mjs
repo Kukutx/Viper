@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, readdir, readFile, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -102,6 +102,38 @@ export const meshClaudeHome = (instanceRoot, configured) => configured || path.j
 export const nodeHelperEnvironment = () => process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};
 const launchEnvironment = (command, env) => ({ ...(env || agentEnvironment()), ...(command.file === process.execPath ? nodeHelperEnvironment() : {}) });
 
+// An editor keeps each version of an extension in a folder of its own, <extensions>/<publisher>.<name>-<version>, with
+// -<platform> after it for a build of one platform (VS Code, its Insiders, Cursor, Windsurf, VSCodium and their remote
+// servers alike), and takes the folder of the version before away once it updated the extension. extensionFolder: where
+// a file lies in such a folder (the extensions folder, the extension, its version, the file's path within it), or null.
+const EXTENSION_FOLDER = /^([a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*?)-(\d+\.\d+\.\d+)(?:-[a-z0-9]+(?:-[a-z0-9]+)?)?$/i;
+export function extensionFolder(file) {
+  const resolved = path.resolve(file);
+  for (let folder = path.dirname(resolved), parent = path.dirname(folder); parent !== folder; folder = parent, parent = path.dirname(folder)) {
+    if (path.basename(parent).toLowerCase() !== 'extensions') continue;
+    const match = EXTENSION_FOLDER.exec(path.basename(folder));
+    return match ? { extensions: parent, extension: match[1].toLowerCase(), version: match[2], relative: path.relative(folder, resolved) } : null;
+  }
+  return null;
+}
+// A configured program that is not there. In an extension's folder it is the same file of the newest version of that
+// extension installed now, by version number: an update of the extension does not leave the configuration pointing at
+// nothing. What a Mesh gate judged is not carried over by that: its check compares the program and the version that run
+// now with what it checked. Anywhere else, and where no version has the file, it is said as not there.
+async function configuredFile(provider, file) {
+  if (!path.isAbsolute(file)) return file;
+  try { await access(file); return file; } catch { /* not there */ }
+  const place = extensionFolder(file);
+  let names = [];
+  try { if (place) names = await readdir(place.extensions); } catch { /* none */ }
+  const versions = names.map(name => EXTENSION_FOLDER.exec(name)).filter(match => match?.[1].toLowerCase() === place.extension).sort((a, b) => compareVersions(b[2], a[2]));
+  for (const match of versions) {
+    const candidate = path.join(place.extensions, match[0], place.relative);
+    try { if ((await stat(candidate)).isFile()) return candidate; } catch { /* not in this version */ }
+  }
+  throw fail('agent_command_missing', provider + ' is not at ' + file + ', where its command is configured (providers.' + provider + '.command.file)', { file });
+}
+
 const packages = { codex: '@openai/codex', claude: '@anthropic-ai/claude-code', gemini: '@google/gemini-cli', grok: '@xai-org/grok' };
 export async function resolveAgentCommand(provider, override) {
   if (override != null) {
@@ -109,7 +141,7 @@ export async function resolveAgentCommand(provider, override) {
     textInput(value.file, 'command.file');
     if (/\.(cmd|bat)$/i.test(value.file)) throw fail('unsupported_launch', 'Configure the official Node entry or native executable; shell wrappers are not executed');
     if (value.args != null && (!Array.isArray(value.args) || value.args.some(x => typeof x !== 'string' || x.includes('\0')))) throw fail('invalid_input', 'command.args must contain strings');
-    return { file: value.file, args: [...(value.args || [])] };
+    return { file: await configuredFile(provider, value.file), args: [...(value.args || [])] };
   }
   if (process.platform !== 'win32') {
     for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
