@@ -81,7 +81,8 @@ test('the page shows what waits as this computer shows it, and the phone allows 
   const page = await request('GET', '/mesh/phone', { cookie });
   assert.equal(page.status, 200);
   assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/); assert.equal(page.headers['x-frame-options'], 'DENY'); assert.equal(page.headers['cache-control'], 'no-store');
-  assert.match(page.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/); assert.doesNotMatch(page.text, /<script>/);
+  // (The page has no script of its own: none at all, in any letters, is there.)
+  assert.match(page.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/); assert.equal(page.text.toLowerCase().includes('<script'), false);
   assert.match(page.text, /⟨U\+202E⟩evil⟨U\+200B⟩/, 'what changes how text reads is shown as what it is');
   assert.match(page.text, /Run this task once/); assert.match(page.text, /mesh-sandbox/);
   // The cookie goes on (its time is renewed with each use).
