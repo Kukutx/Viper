@@ -1,14 +1,12 @@
 # Viper
 
-One repository for my MCP projects: servers and apps that give ChatGPT, Claude and other MCP clients new abilities. Each project lives in its own folder with its own toolchain, dependencies, license and CI workflow, which runs only when that folder changes. The projects came from separate repositories with their full Git history, so `git log -- <folder>` and `git blame` go back to the first commit.
+One repository for my plugin and MCP projects: MCP servers, apps and editor plugins that give ChatGPT, Claude and other clients new abilities. Each project lives in its own folder with its own toolchain, dependencies, license and CI workflow, which runs only when that folder changes. Every folder keeps its full Git history, so `git log -- <folder>` and `git blame` go back to its first commit.
 
-| Folder | Project | Stack | License | Formerly |
-| --- | --- | --- | --- | --- |
-| [`devmate/`](devmate) | DevMate: a local-first MCP runtime that lets ChatGPT, Claude and any MCP client work on your own computer (files, search, Git, commands, editor diagnostics, local coding agents), as a VS Code extension, an Obsidian plugin and a command line | Node.js | MIT | Kukutx/DevMate |
-| [`tradepilot212/`](tradepilot212) | TradePilot 212: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order | TypeScript, Cloudflare Workers | MIT | Kukutx/TradePilot212 |
-| [`xuanshu/`](xuanshu) | 玄枢 XuanShu: an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server | Python, vanilla JS | AGPL-3.0 | Kukutx/XuanShu |
-
-The former repositories are archived and will be removed. Their unmerged branches are here as `<folder>/<branch>`, and their tags and releases, with every file, were copied here (TradePilot 212's as `tradepilot212/v<version>`).
+| Folder | Project | Stack | License |
+| --- | --- | --- | --- |
+| [`devmate/`](devmate) | DevMate: a local-first MCP runtime that lets ChatGPT, Claude and any MCP client work on your own computer (files, search, Git, commands, editor diagnostics, local coding agents), as a VS Code extension, an Obsidian plugin and a command line | Node.js | MIT |
+| [`tradepilot212/`](tradepilot212) | TradePilot 212: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order | TypeScript, Cloudflare Workers | MIT |
+| [`xuanshu/`](xuanshu) | 玄枢 XuanShu: an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server | Python, vanilla JS | AGPL-3.0 |
 
 ## Working on a project
 
@@ -22,7 +20,7 @@ cd xuanshu       && python -m pytest -q
 
 ## Installing
 
-- **DevMate**: VS Code Marketplace, Obsidian (Settings → Community plugins → DevMate) or the files of a [release](../../releases). Its releases are tagged with the bare version (`4.2.0`), because that is how Obsidian finds them.
+- **DevMate**: VS Code Marketplace, Obsidian (Settings → Community plugins → DevMate) or the files of a [release](../../releases). Its releases are tagged with the bare version (`X.Y.Z`, no prefix), because that is how Obsidian finds them; other projects tag `<folder>/v<version>`.
 - **TradePilot 212** in Claude Code: `/plugin marketplace add Kukutx/Viper`, then `/plugin install tradepilot212@viper`. Other clients use the `/mcp` URL of your own deployment; see [tradepilot212/README.md](tradepilot212/README.md).
 - **XuanShu**: see [xuanshu/README.md](xuanshu/README.md).
 

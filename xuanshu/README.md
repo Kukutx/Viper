@@ -191,7 +191,7 @@ python scripts/build_plugin.py  # 在项目外生成 xuanshu-chatgpt-plugin-v.0.
 需要 **Python 3.11+**、可安装 Python 依赖的系统（Windows / macOS / Linux）。
 
 ```bash
-# 在仓库根目录
+# 在 xuanshu/ 文件夹里
 python3 -m venv .venv
 source .venv/bin/activate    # Windows: .venv\Scripts\activate
 python -m pip install -r requirements-dev.txt
