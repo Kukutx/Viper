@@ -120,9 +120,9 @@ export async function doctor(service) {
   // A Mesh target whose Codex is another one than its gate checked (an update of the extension it comes with, say) is
   // not enabled once the runtime starts again: what it would run now, and the command that registers it again.
   for (const target of (service.mesh?.hub?.store.targets() || []).filter(item => item.provider === 'codex' && !item.enabled && item.gate?.reason === 'codex_changed')) {
-    const now = await inspectAgentProvider('codex', { command: service.agents.meshCommand() });
+    const now = await inspectAgentProvider('codex', { command: service.agents.meshCommand() }), started = !['agent_command_missing', 'agent_not_installed', 'process_error'].includes(now.error?.code);
     check('mesh.target', 'warn', 'The Mesh target ' + target.id + ' is not enabled: its gate checked Codex ' + (target.gate.codex?.version || 'of a version it could not read') + ', and the Codex it would run now ' +
-      (now.version ? 'is ' + now.version + moved(now) : 'cannot be started: ' + (now.error?.message || now.status) + moved(now)) + '.',
+      (now.version ? 'is ' + now.version : started ? 'says no version it could be judged by' : 'cannot be started: ' + now.error.message) + moved(now) + '.',
       (now.error?.code === 'agent_command_missing' ? pointAt('codex') + ' Then register' : 'Register') + ' it again: devmate mesh target add --project ' + target.projectId + ' --model ' + target.model + '.');
   }
   const connection = service.config.connection, url = service.publicUrl(), env = service.secrets.environment();
