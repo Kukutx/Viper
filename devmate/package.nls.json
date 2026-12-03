@@ -29,7 +29,7 @@
   "config.shareFolders.ask": "Ask before sharing a folder.",
   "config.shareFolders.never": "Share nothing unless you do it with DevMate: Change Folder Sharing.",
   "config.shareEditorContext": "Let connected AI clients see the active file, the selection, the open files and the diagnostics of shared folders in this window.",
-  "view.welcome": "DevMate is not running.\n[Start DevMate](command:devMate.runtime.start)\nIt lets ChatGPT, Claude and other MCP clients work in the folders you share, on your own computer. [Configure a connection](command:devMate.runtime.configureConnection) for clients in the cloud, or [read how it works](https://github.com/Kukutx/DevMate#readme).",
+  "view.welcome": "DevMate is not running.\n[Start DevMate](command:devMate.runtime.start)\nIt lets ChatGPT, Claude and other MCP clients work in the folders you share, on your own computer. [Configure a connection](command:devMate.runtime.configureConnection) for clients in the cloud, or [read how it works](https://github.com/Kukutx/Viper/tree/main/devmate#readme).",
   "walkthrough.title": "Get started with DevMate",
   "walkthrough.description": "Let ChatGPT, Claude and other MCP clients work in the folders you share, on your own computer.",
   "walkthrough.start.title": "Start the runtime",

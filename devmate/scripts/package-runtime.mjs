@@ -92,7 +92,10 @@ export async function packageRuntime(kind,{candidate,out,manifestPath,pluginMani
     if(kind==='vscode'){
       const metaPath=require.resolve('@vscode/vsce/package.json'),meta=JSON.parse(fs.readFileSync(metaPath,'utf8'));
       const bin=path.resolve(path.dirname(metaPath),typeof meta.bin==='string'?meta.bin:meta.bin.vsce);
-      const result=spawnSync(process.execPath,[bin,'package','--no-dependencies','--out',out],{cwd:candidate,encoding:'utf8',shell:false,windowsHide:true,timeout:120000,maxBuffer:8*1024*1024});
+      // DevMate is the devmate/ folder of a monorepo, which vsce cannot tell from the repository URL: name the folder so the
+      // relative links and images of the README point into it on the Marketplace.
+      const repository=String(manifest.repository.url).replace(/\.git$/,'')+'/blob/HEAD/'+manifest.repository.directory;
+      const result=spawnSync(process.execPath,[bin,'package','--no-dependencies','--baseContentUrl',repository,'--baseImagesUrl',repository.replace('/blob/','/raw/'),'--out',out],{cwd:candidate,encoding:'utf8',shell:false,windowsHide:true,timeout:120000,maxBuffer:8*1024*1024});
       assert.equal(result.status,0,'VSIX packaging failed: '+String(result.stderr||result.stdout||result.error||''));
       const files=await readArchive(out),packaged=JSON.parse(files.get('extension/package.json'));
       assert.equal(packaged.version,manifest.version);assert.equal(packaged.main,manifest.main);

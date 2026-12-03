@@ -2,17 +2,18 @@
   "name": "devmate-agent",
   "displayName": "DevMate Agent",
   "description": "Give ChatGPT, Claude and any MCP client real hands on your own computer: files, shell, Git, editor diagnostics and local coding agents, without a paid tunnel.",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "license": "MIT",
   "publisher": "kukutx",
   "icon": "assets/icon.png",
-  "homepage": "https://github.com/Kukutx/DevMate#readme",
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/devmate#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Kukutx/DevMate.git"
+    "url": "https://github.com/Kukutx/Viper.git",
+    "directory": "devmate"
   },
   "bugs": {
-    "url": "https://github.com/Kukutx/DevMate/issues"
+    "url": "https://github.com/Kukutx/Viper/issues"
   },
   "sponsor": {
     "url": "https://github.com/sponsors/Kukutx"
@@ -391,6 +392,9 @@
     "playwright-core": "^1.65.1"
   },
   "overrides": {
-    "@hono/node-server": "2.1.8"
+    "@hono/node-server": "2.1.8",
+    "@vscode/vsce": {
+      "minimatch": "11.0.8"
+    }
   }
 }

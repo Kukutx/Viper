@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/Kukutx/DevMate/ci.yml?branch=main&label=CI)](https://github.com/Kukutx/DevMate/actions/workflows/ci.yml) [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/kukutx.devmate-agent?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=kukutx.devmate-agent) [![Release](https://img.shields.io/github/v/release/Kukutx/DevMate?label=release)](https://github.com/Kukutx/DevMate/releases) [![License: MIT](https://img.shields.io/github/license/Kukutx/DevMate)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Kukutx/Viper/devmate.yml?branch=main&label=CI)](https://github.com/Kukutx/Viper/actions/workflows/devmate.yml) [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/kukutx.devmate-agent?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=kukutx.devmate-agent) [![Release](https://img.shields.io/github/v/release/Kukutx/Viper?label=release)](https://github.com/Kukutx/Viper/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 DevMate 让聊天里的模型直接在你自己的电脑上干活：读写和搜索项目文件、运行命令和测试、使用 Git、看到编辑器已经报出的错误，并把整件任务交给本机安装的编码 Agent。它是一个本地运行时，通过 [MCP](https://modelcontextprotocol.io) 对外提供这些能力。
 
@@ -36,7 +36,7 @@ DevMate 让聊天里的模型直接在你自己的电脑上干活：读写和搜
 
 | 入口 | 安装方式 |
 | --- | --- |
-| VS Code 扩展 | 在扩展视图里搜索 **DevMate**，或运行 `ext install kukutx.devmate-agent`。离线安装：从 [Releases](https://github.com/Kukutx/DevMate/releases) 下载 `devmate-<版本>.vsix`，运行 `code --install-extension devmate-<版本>.vsix` |
+| VS Code 扩展 | 在扩展视图里搜索 **DevMate**，或运行 `ext install kukutx.devmate-agent`。离线安装：从 [Releases](https://github.com/Kukutx/Viper/releases) 下载 `devmate-<版本>.vsix`，运行 `code --install-extension devmate-<版本>.vsix` |
 | Obsidian 插件 | **设置 → 第三方插件 → 浏览 → DevMate**。手动安装：把 Releases 里的 `devmate-obsidian-<版本>.zip` 解压到 `<库>/.obsidian/plugins/devmate/` 并启用。只支持桌面版 |
 | 命令行 | 从 Releases 下载 `devmate-cli-<版本>.tgz`，运行 `npm install -g ./devmate-cli-<版本>.tgz`。它不带任何依赖，安装时不需要联网。然后运行 `devmate setup`。以后的新版本：`devmate update`。卸载用 `npm uninstall -g devmate-agent` |
 

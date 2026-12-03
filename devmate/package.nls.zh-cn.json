@@ -29,7 +29,7 @@
   "config.shareFolders.ask": "共享文件夹前先询问。",
   "config.shareFolders.never": "不共享任何文件夹，除非你用“DevMate: 更改文件夹共享”主动共享。",
   "config.shareEditorContext": "允许已连接的 AI 客户端看到此窗口里已共享文件夹的当前文件、选中内容、打开的文件和诊断信息。",
-  "view.welcome": "DevMate 没有运行。\n[启动 DevMate](command:devMate.runtime.start)\n它让 ChatGPT、Claude 和其他 MCP 客户端在你共享的文件夹里工作，就在你自己的电脑上。云端的客户端需要先[配置连接](command:devMate.runtime.configureConnection)；也可以[了解它如何工作](https://github.com/Kukutx/DevMate/blob/main/README.zh-CN.md)。",
+  "view.welcome": "DevMate 没有运行。\n[启动 DevMate](command:devMate.runtime.start)\n它让 ChatGPT、Claude 和其他 MCP 客户端在你共享的文件夹里工作，就在你自己的电脑上。云端的客户端需要先[配置连接](command:devMate.runtime.configureConnection)；也可以[了解它如何工作](https://github.com/Kukutx/Viper/blob/main/devmate/README.zh-CN.md)。",
   "walkthrough.title": "开始使用 DevMate",
   "walkthrough.description": "让 ChatGPT、Claude 和其他 MCP 客户端在你共享的文件夹里工作，就在你自己的电脑上。",
   "walkthrough.start.title": "启动运行时",

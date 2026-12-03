@@ -63,9 +63,10 @@ export function validateVersions(directory){
   assert.equal(VERSION,approved,'The version is '+VERSION+', but the owner approved '+approved+' (AGENTS.md). Only the owner changes it: state the approved version in every file (npm run version:set -- '+approved+', which makes or takes back the changelog section and the entry in versions.json as that needs), do not edit that line.');
 }
 // Every action a workflow runs is named by its commit, so a moved tag cannot change what runs with this repository's permissions.
+// DevMate lives in the devmate/ folder of the Viper monorepo; its workflows are the devmate*.yml files at the monorepo root.
 export function validateWorkflows(directory){
-  const folder=path.join(directory,'.github','workflows');let actions=0;
-  for(const name of fs.readdirSync(folder))for(const [,uses]of fs.readFileSync(path.join(folder,name),'utf8').matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)){
+  const folder=path.join(directory,'..','.github','workflows');let actions=0;
+  for(const name of fs.readdirSync(folder).filter(name=>name.startsWith('devmate')))for(const [,uses]of fs.readFileSync(path.join(folder,name),'utf8').matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)){
     actions++;assert.match(uses,/^(?:\.\/|[\w.-]+\/[\w./-]+@[0-9a-f]{40}$)/,name+' runs an action that is not pinned to a commit: '+uses);
   }
   return actions;
@@ -82,8 +83,9 @@ const RETIRED=new RegExp([String.fromCharCode(110,103,114,111,107),'(?<!is)leg'+
 export const retiredWording=line=>RETIRED.test(line);
 const UNCHECKED=new Set(['AGENTS.md','package-lock.json','workbench/bridge.bundle.js']);
 export function validateWording(directory){
-  // A copy without its repository (an unpacked archive) has no list of tracked files to read.
-  if(!fs.existsSync(path.join(directory,'.git')))return 0;
+  // A copy without its repository (an unpacked archive) has no list of tracked files to read. The repository's
+  // .git is one folder up, at the root of the Viper monorepo, so ask Git rather than look for it here.
+  if(spawnSync('git',['rev-parse','--is-inside-work-tree'],{cwd:directory,encoding:'utf8',shell:false,windowsHide:true}).stdout.trim()!=='true')return 0;
   // Tracked files and new ones that are not ignored: a file is checked before its first commit, not after.
   const listed=spawnSync('git',['ls-files','-z','--cached','--others','--exclude-standard'],{cwd:directory,encoding:'utf8',shell:false,windowsHide:true,maxBuffer:64*1024*1024});
   assert.equal(listed.status,0,'The tracked files could not be listed: '+String(listed.stderr||listed.error||''));

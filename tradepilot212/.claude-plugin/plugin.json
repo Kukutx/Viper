@@ -1,0 +1,120 @@
+{
+  "name": "tradepilot212",
+  "displayName": "TradePilot 212",
+  "version": "2.100.0",
+  "description": "Trading 212 portfolio analytics, pies, rebalancing, protective orders, investment plans, price alerts, and human-confirmed order baskets over a local MCP server.",
+  "author": {
+    "name": "Kukutx",
+    "url": "https://github.com/Kukutx"
+  },
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/tradepilot212#readme",
+  "repository": "https://github.com/Kukutx/Viper/tree/main/tradepilot212",
+  "license": "MIT",
+  "keywords": [
+    "trading212",
+    "portfolio",
+    "investing",
+    "mcp"
+  ],
+  "userConfig": {
+    "sample_data": {
+      "type": "boolean",
+      "title": "Try with sample data",
+      "description": "Use a simulated Demo account instead of Trading 212, so you can try every feature without an API key. Live is off and the keys above are ignored while this is on.",
+      "default": false
+    },
+    "t212_demo_api_key": {
+      "type": "string",
+      "title": "Trading 212 Demo API key",
+      "description": "Practice-account key. Leave empty if unused.",
+      "sensitive": true,
+      "default": ""
+    },
+    "t212_demo_api_secret": {
+      "type": "string",
+      "title": "Trading 212 Demo API secret",
+      "sensitive": true,
+      "default": "",
+      "description": "Shown once when you create the Demo key."
+    },
+    "t212_live_api_key": {
+      "type": "string",
+      "title": "Trading 212 Live API key",
+      "description": "Real-money key. A key without order permissions keeps the plugin read-only at the broker.",
+      "sensitive": true,
+      "default": ""
+    },
+    "t212_live_api_secret": {
+      "type": "string",
+      "title": "Trading 212 Live API secret",
+      "sensitive": true,
+      "default": "",
+      "description": "Shown once when you create the Live key."
+    },
+    "default_environment": {
+      "type": "string",
+      "title": "Default environment",
+      "description": "Used when a request does not say demo or live.",
+      "options": [
+        "demo",
+        "live"
+      ],
+      "default": "demo"
+    },
+    "allow_writes": {
+      "type": "boolean",
+      "title": "Enable order tools",
+      "description": "Off by default. When on, the model can draft orders and the order execution tools become callable; only enable it in a host that asks you before each tool call.",
+      "default": false
+    },
+    "max_order_notional": {
+      "type": "number",
+      "title": "Max order value",
+      "description": "Per-order value cap in your account currency. 0 disables it.",
+      "default": 5000,
+      "min": 0
+    },
+    "demo_automation": {
+      "type": "boolean",
+      "title": "Run Demo plans unattended",
+      "description": "Lets due Demo investment plans marked autoExecute place orders without asking. Needs order tools enabled. Live plans always wait for you.",
+      "default": false
+    },
+    "notify_webhook_url": {
+      "type": "string",
+      "title": "Notification webhook",
+      "description": "Optional HTTPS address, or several separated by spaces (Slack, Discord, Telegram, ntfy, Bark or your own), that receives due plans, fills and price alerts while the plugin is running.",
+      "default": ""
+    },
+    "notify_locale": {
+      "type": "string",
+      "title": "Notification language",
+      "description": "The language notifications are written in.",
+      "options": [
+        "en",
+        "zh-CN"
+      ],
+      "default": "en"
+    },
+    "quote_provider": {
+      "type": "string",
+      "title": "Quote source",
+      "description": "Prices for instruments you do not hold. stooq is free with no key; finnhub, twelvedata and alphavantage need a key; none turns it off.",
+      "options": [
+        "stooq",
+        "finnhub",
+        "twelvedata",
+        "alphavantage",
+        "none"
+      ],
+      "default": "stooq"
+    },
+    "quote_api_key": {
+      "type": "string",
+      "title": "Quote API key",
+      "description": "Only for finnhub, twelvedata or alphavantage.",
+      "sensitive": true,
+      "default": ""
+    }
+  }
+}

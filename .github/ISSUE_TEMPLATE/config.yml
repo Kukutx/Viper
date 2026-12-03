@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/Kukutx/Viper/security/advisories/new
+    about: Report a vulnerability privately. Do not open a public issue for it.
+  - name: DevMate troubleshooting
+    url: https://github.com/Kukutx/Viper/tree/main/devmate#troubleshooting
+    about: The errors people meet most often, and what to do about them.

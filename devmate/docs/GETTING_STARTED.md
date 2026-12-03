@@ -16,7 +16,7 @@ Claude.ai is connected the same way; only the place where the address goes in st
 
 One way in is enough. You can add others later; they share one runtime.
 
-- **Command line:** download `devmate-cli-<version>.tgz` from [Releases](https://github.com/Kukutx/DevMate/releases) and run `npm install -g ./devmate-cli-<version>.tgz`. Later releases come with `devmate update`.
+- **Command line:** download `devmate-cli-<version>.tgz` from [Releases](https://github.com/Kukutx/Viper/releases) and run `npm install -g ./devmate-cli-<version>.tgz`. Later releases come with `devmate update`.
 - **With VS Code:** search for **DevMate** in the Extensions view and install it. VS Code brings the command line with it only for itself: for `devmate setup` in a terminal, install the command line too.
 
 ## Step 2: `devmate setup`

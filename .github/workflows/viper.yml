@@ -1,0 +1,84 @@
+name: viper
+
+# One required check for pull requests into main. Each project's workflow runs only when the pull request touches
+# that project, so a required check from a project workflow would wait forever on pull requests that do not.
+# This workflow always runs, calls the workflows of the projects that changed, and reports one "Validation Gate".
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viper-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      devmate: ${{ steps.match.outputs.devmate }}
+      tradepilot212: ${{ steps.match.outputs.tradepilot212 }}
+      xuanshu: ${{ steps.match.outputs.xuanshu }}
+    steps:
+      - id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          cat files.txt
+          match() { grep -qE "$2" files.txt && echo "$1=true" >> "$GITHUB_OUTPUT" || echo "$1=false" >> "$GITHUB_OUTPUT"; }
+          # A change to this workflow runs every project.
+          match devmate '^(devmate/|manifest\.json$|versions\.json$|tools/obsidian-manifest\.mjs$|\.github/workflows/(devmate|viper)\.yml$)'
+          match tradepilot212 '^(tradepilot212/|\.claude-plugin/|\.github/workflows/(tradepilot212|viper)\.yml$)'
+          match xuanshu '^(xuanshu/|\.github/workflows/(xuanshu|viper)\.yml$)'
+          cat "$GITHUB_OUTPUT"
+
+  devmate:
+    needs: changes
+    if: needs.changes.outputs.devmate == 'true'
+    uses: ./.github/workflows/devmate.yml
+
+  tradepilot212:
+    needs: changes
+    if: needs.changes.outputs.tradepilot212 == 'true'
+    uses: ./.github/workflows/tradepilot212.yml
+
+  xuanshu:
+    needs: changes
+    if: needs.changes.outputs.xuanshu == 'true'
+    uses: ./.github/workflows/xuanshu.yml
+
+  validation-gate:
+    name: Validation Gate
+    if: ${{ always() }}
+    needs: [changes, devmate, tradepilot212, xuanshu]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every changed project to pass
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DEVMATE_CHANGED: ${{ needs.changes.outputs.devmate }}
+          DEVMATE: ${{ needs.devmate.result }}
+          TRADEPILOT212_CHANGED: ${{ needs.changes.outputs.tradepilot212 }}
+          TRADEPILOT212: ${{ needs.tradepilot212.result }}
+          XUANSHU_CHANGED: ${{ needs.changes.outputs.xuanshu }}
+          XUANSHU: ${{ needs.xuanshu.result }}
+        run: |
+          [ "$CHANGES" = success ] || { echo "Could not list the changed files."; exit 1; }
+          failed=0
+          for project in DEVMATE TRADEPILOT212 XUANSHU; do
+            changed="${project}_CHANGED"; result="${!project}"
+            echo "$project: changed=${!changed} result=$result"
+            if [ "${!changed}" = true ] && [ "$result" != success ]; then failed=1; fi
+          done
+          exit $failed

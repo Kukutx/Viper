@@ -70,7 +70,7 @@ export async function findEntries({ home = os.homedir(), platform = process.plat
 const FIX = {
   cli: () => 'devmate update',
   vscode: () => 'in VS Code: Extensions, DevMate, Update (the Marketplace updates it by itself; reload the window when it asks)',
-  obsidian: entry => 'in Obsidian: Settings, Community plugins, Check for updates; or put main.js, manifest.json and styles.css of the release (github.com/Kukutx/DevMate/releases) into ' + path.join(entry.where || '<vault>', '.obsidian', 'plugins', PLUGIN_ID),
+  obsidian: entry => 'in Obsidian: Settings, Community plugins, Check for updates; or put main.js, manifest.json and styles.css of the release (github.com/Kukutx/Viper/releases) into ' + path.join(entry.where || '<vault>', '.obsidian', 'plugins', PLUGIN_ID),
   chrome: () => 'at chrome://extensions switch on Developer mode and reload DevMate (with Developer mode on it reloads itself within two minutes of an update)'
 };
 // How the runtime is started again by the newest entry there is.
