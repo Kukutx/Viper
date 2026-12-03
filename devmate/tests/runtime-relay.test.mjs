@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { relaySettings, relayScript, relayRemovalScript, setupRelay, removeRelay, relayTarget } from '../runtime/relay.mjs';
 import { normalizeSshConfig, sshArguments, ownerAddressArguments, createSshConnection } from '../runtime/ssh-connection.mjs';
+import { ORACLE, standInServer } from './fixtures/relay-stand-in.mjs';
 import { verifyPublicMcp } from '../runtime/connection-verify.mjs';
 import { startRuntime } from '../runtime/main.mjs';
 import { main as cli } from '../runtime/cli.mjs';
@@ -81,6 +82,8 @@ test('the server script really runs: it writes the site, keeps a good list, is t
     assert.match(run(script), /devmate-relay: ready: https:\/\/devmate\.example\.com\/mcp\/<key> forwards to 127\.0\.0\.1:18443/);
     assert.match(read('site.caddy'), /^# Written by "devmate relay setup"[^\n]*\ndevmate\.example\.com \{\n\thandle \/mcp\/k{32} \{\n\t\t@stranger \{/);
     assert.match(read('site.caddy'), new RegExp('import ' + devmate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/owner\\.ranges'));
+    // The Mesh's two paths are forwarded from any address, outside the list: their own credentials are the door.
+    assert.match(read('site.caddy'), /\n\t\}\n\thandle \/mesh\/mcp \{\n\t\treverse_proxy 127\.0\.0\.1:18443 \{\n\t\t\tflush_interval -1\n\t\t\}\n\t\}\n\thandle \/mesh\/phone\* \{\n\t\treverse_proxy 127\.0\.0\.1:18443\n\t\}\n\thandle \{\n\t\trespond 404\n/);
     assert.equal(read('openai.ranges').trim().split(' ').length, 41, 'the forty published ranges after the directive'); assert.equal(read('anthropic.ranges'), 'remote_ip 160.79.104.0/21\n');
     assert.equal(read('owner.ranges'), 'remote_ip 198.51.100.7\n', 'the address this computer connected from');
     const main = () => fs.readFileSync(path.join(root, 'etc', 'caddy', 'Caddyfile'), 'utf8');
@@ -105,134 +108,6 @@ test('the server script really runs: it writes the site, keeps a good list, is t
     assert.equal(main(), '# what the distribution ships\n:80 {\n\tfile_server\n}\n\n');
   });
 
-// Oracle's Ubuntu, as it comes: SSH is let through, and the INPUT chain ends with a REJECT.
-const ORACLE = ['-P INPUT ACCEPT', '-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT', '-A INPUT -p icmp -j ACCEPT', '-A INPUT -i lo -j ACCEPT',
-  '-A INPUT -p udp -m udp --sport 123 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT', '-A INPUT -j REJECT --reject-with icmp-host-prohibited'];
-// A server for the relay script, as stand-ins: Caddy 2.10, iptables with its INPUT chain in a file, netfilter-persistent.
-// saveFails: its iptables-save ends with an error, after it began to print the rules.
-function standInServer(work, rules, { persistent = true, saveFails = false } = {}) {
-  const root = path.join(work, 'root'), bin = path.join(work, 'bin'), calls = path.join(work, 'calls.log'), file = path.join(work, 'rules');
-  fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(calls, '');
-  fs.writeFileSync(file, rules.join('\n') + '\n');
-  const stand = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/sh\necho "' + name + ' $*" >> "' + calls + '"\n' + body + '\n', { mode: 0o755 });
-  stand('caddy', 'if [ "${1:-}" = version ]; then echo "v2.10.2 stand-in"; fi');
-  // A stand-in for iptables that keeps its INPUT chain in a file: -S, -I at a place among the rules, -D by the rule.
-  stand('iptables', String.raw`F="${file}"
-case "$1" in
-  -S) cat "$F";;
-  -I) shift 2; N="$1"; shift; R="-A INPUT $*"; awk -v n="$N" -v r="$R" '/^-A /{c++; if (c == n) print r} {print} END {if (c < n) print r}' "$F" > "$F.next" && mv "$F.next" "$F";;
-  -D) shift 2; R="-A INPUT $*"; grep -vxF -- "$R" "$F" > "$F.next" || true; mv "$F.next" "$F";;
-  *) exit 2;;
-esac`);
-  stand('iptables-save', saveFails ? 'echo "*filter"; exit 1' : 'cat "' + file + '"');
-  if (persistent) stand('netfilter-persistent', '');
-  const attempt = (script, env = {}) => {
-    const at = path.join(work, 'script.sh'); fs.writeFileSync(at, script);
-    return spawnSync('sh', [at], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', DEVMATE_RELAY_ROOT: root, DEVMATE_RELAY_FIREWALL: '1', SSH_CLIENT: '198.51.100.7 51234 22', ...env } });
-  };
-  const run = (script, env = {}) => { const result = attempt(script, env); assert.equal(result.status, 0, result.stdout + result.stderr); return result.stdout; };
-  // The main Caddyfile: written where text is given, and read.
-  const caddyfile = text => { const file = path.join(root, 'etc', 'caddy', 'Caddyfile'); if (text !== undefined) fs.writeFileSync(file, text); return fs.readFileSync(file, 'utf8'); };
-  return { root, run, attempt, caddyfile, rules: () => fs.readFileSync(file, 'utf8').trim().split('\n'), called: () => fs.readFileSync(calls, 'utf8') };
-}
-
-test('where the server\'s own firewall turns 80 and 443 away, they are let through before that rule and saved; run again it changes nothing, and removal takes only its own away',
-  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-firewall-'));
-    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
-    const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
-    const ours = port => '-A INPUT -p tcp --dport ' + port + ' -m comment --comment devmate-relay -j ACCEPT';
-    const saves = said => said.split('\n').filter(line => line.startsWith('netfilter-persistent save')).length;
-    const oracle = standInServer(path.join(work, 'oracle'), ORACLE);
-    assert.match(oracle.run(script), /devmate-relay: opened TCP 80 443 in this server's own firewall \(iptables\), before the rule that turned them away/);
-    assert.deepEqual(oracle.rules(), [...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]]);
-    assert.equal(saves(oracle.called()), 1);
-    // Run again: found, and nothing is added; they are saved again (where an earlier save did not keep them, this one does).
-    assert.doesNotMatch(oracle.run(script), /opened TCP/);
-    assert.deepEqual([oracle.rules(), saves(oracle.called())], [[...ORACLE.slice(0, 6), ours(80), ours(443), ORACLE[6]], 2]);
-    // Removal takes its own two away again, and saves that.
-    assert.match(oracle.run(relayRemovalScript()), /closed again what the relay had opened in this server's own firewall/);
-    assert.deepEqual([oracle.rules(), saves(oracle.called())], [ORACLE, 3]);
-
-    // Let through by hand already (as on the first real relay): nothing is added, and removal leaves the owner's rules.
-    const byHand = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT', '-A INPUT -p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT', ORACLE[6]];
-    const owners = standInServer(path.join(work, 'by-hand'), byHand);
-    assert.doesNotMatch(owners.run(script), /opened TCP/);
-    owners.run(relayRemovalScript());
-    assert.deepEqual([owners.rules(), saves(owners.called())], [byHand, 0]);
-    // One port by hand, as a list (multiport), the other not; and a DROP instead of a REJECT.
-    const half = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m multiport --dports 22,443 -j ACCEPT', '-A INPUT -j DROP'];
-    const partly = standInServer(path.join(work, 'half'), half);
-    assert.match(partly.run(script), /opened TCP 80 in/);
-    assert.deepEqual(partly.rules(), [...half.slice(0, 7), ours(80), half[7]]);
-    // Without netfilter-persistent the rules are written into /etc/iptables/rules.v4, which nothing there loads when the
-    // server starts: that a restart takes 80 and 443 away again is said, with what keeps them.
-    const plain = standInServer(path.join(work, 'plain'), ORACLE, { persistent: false });
-    assert.match(plain.run(script), /devmate-relay: warning: this server has no netfilter-persistent, which loads \/etc\/iptables\/rules\.v4 when it starts: .*restart.*netfilter-persistent/);
-    assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
-    // Run again with its rules in place: saved again, and said again.
-    fs.rmSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'));
-    assert.match(plain.run(script), /devmate-relay: warning: this server has no netfilter-persistent/);
-    assert.equal(fs.readFileSync(path.join(plain.root, 'etc', 'iptables', 'rules.v4'), 'utf8').trim().split('\n').filter(line => line.includes('devmate-relay')).length, 2);
-    // Where that file cannot be written either, that is what is said.
-    const unwritable = standInServer(path.join(work, 'unwritable'), ORACLE, { persistent: false });
-    fs.mkdirSync(path.join(unwritable.root, 'etc', 'iptables', 'rules.v4'), { recursive: true });
-    const notWritten = unwritable.run(script);
-    assert.match(notWritten, /devmate-relay: warning: this server has no netfilter-persistent, and its firewall rules could not be written into \/etc\/iptables\/rules\.v4 either/);
-    assert.doesNotMatch(notWritten, /it is written in that file/);
-    // What lets another protocol through, or only what is established, or only from somewhere, is no way in for TCP:
-    // the relay's own rule is added all the same.
-    for (const other of ['-A INPUT -p udp -m udp --dport 443 -j ACCEPT', '-A INPUT -p tcp -m conntrack --ctstate RELATED,ESTABLISHED -m tcp --dport 443 -j ACCEPT', '-A INPUT -d 10.0.0.5/32 -p tcp -m tcp --dport 443 -j ACCEPT',
-      '-A INPUT -p tcp -m tcp --sport 12345 --dport 443 -j ACCEPT', '-A INPUT -p tcp -m iprange --src-range 10.0.0.1-10.0.0.9 -m tcp --dport 443 -j ACCEPT', '-A INPUT -p tcp -m tcp --dport 443 -m limit --limit 5/min -j ACCEPT']) {
-      const rules = [...ORACLE.slice(0, 6), other, ORACLE[6]], server = standInServer(path.join(work, 'other-' + rules.length + '-' + other.length), rules);
-      assert.match(server.run(script), /opened TCP 80 443 in/, other);
-      assert.deepEqual(server.rules(), [...rules.slice(0, 7), ours(80), ours(443), ORACLE[6]], other);
-    }
-    // Nothing turns anything away (no REJECT, no DROP): nothing is added.
-    const open = standInServer(path.join(work, 'open'), ORACLE.slice(0, 6));
-    assert.doesNotMatch(open.run(script), /opened TCP/); assert.deepEqual(open.rules(), ORACLE.slice(0, 6));
-    // Tried out under DEVMATE_RELAY_ROOT without DEVMATE_RELAY_FIREWALL: the firewall is not looked at at all.
-    const untouched = standInServer(path.join(work, 'untouched'), ORACLE);
-    untouched.run(script, { DEVMATE_RELAY_FIREWALL: '' });
-    assert.deepEqual([untouched.rules(), untouched.called().includes('iptables')], [ORACLE, false]);
-  });
-test('a rule before the one that turns them away lets a port through only by the ports it names and only where it accepts: not by what its comment says, nor without -j ACCEPT',
-  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-rules-'));
-    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
-    const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
-    const ours = port => '-A INPUT -p tcp --dport ' + port + ' -m comment --comment devmate-relay -j ACCEPT';
-    // A rule with no target does nothing to what it matches; a comment is only words; a range is not looked into.
-    const others = ['-A INPUT -p tcp -m tcp --dport 443', '-A INPUT -p tcp -m multiport --dports 80,443', '-A INPUT -p tcp -m tcp --dport 22 -m comment --comment "was --dport 443 once" -j ACCEPT',
-      '-A INPUT -p tcp -m comment --comment "--dports 80,443 " -m tcp --dport 22 -j ACCEPT', '-A INPUT -p tcp -m multiport --dports 400:500 -j ACCEPT'];
-    // (Each is looked at, whatever the one before it did.)
-    const found = others.map((other, index) => {
-      const rules = [...ORACLE.slice(0, 6), other, ORACLE[6]], server = standInServer(path.join(work, 'other-' + index), rules), said = server.run(script);
-      return [other, /opened TCP 80 443 in/.test(said) ? 'both opened' : said.match(/opened TCP [0-9 ]+ in/)?.[0] || 'none opened', JSON.stringify(server.rules()) === JSON.stringify([...rules.slice(0, 7), ours(80), ours(443), ORACLE[6]])];
-    });
-    assert.deepEqual(found, others.map(other => [other, 'both opened', true]));
-    // One that accepts them, with a comment of its own: nothing is added.
-    const named = [...ORACLE.slice(0, 6), '-A INPUT -p tcp -m multiport --dports 80,443 -m comment --comment "web, by hand" -j ACCEPT', ORACLE[6]];
-    const owners = standInServer(path.join(work, 'named'), named);
-    assert.doesNotMatch(owners.run(script), /opened TCP/);
-    assert.deepEqual(owners.rules(), named);
-  });
-test('without netfilter-persistent, where the rules cannot be read (iptables-save fails), /etc/iptables/rules.v4 stays as it was, that is said, and the setup goes on',
-  { skip: process.platform === 'win32' && 'a POSIX shell script; run on Linux and macOS' }, t => {
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-save-'));
-    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
-    const script = relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false }));
-    const server = standInServer(path.join(work, 'server'), ORACLE, { persistent: false, saveFails: true }), saved = path.join(server.root, 'etc', 'iptables', 'rules.v4');
-    fs.mkdirSync(path.dirname(saved), { recursive: true }); fs.writeFileSync(saved, '# the owner\'s rules\n*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n');
-    const said = server.run(script);
-    assert.equal(fs.readFileSync(saved, 'utf8'), '# the owner\'s rules\n*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n');
-    assert.deepEqual(fs.readdirSync(path.dirname(saved)), ['rules.v4'], 'nothing else is left there');
-    assert.match(said, /devmate-relay: warning: this server has no netfilter-persistent, and its firewall rules could not be read \(iptables-save failed\): \/etc\/iptables\/rules\.v4 is left as it was/);
-    assert.doesNotMatch(said, /it is written in that file/);
-    // It went on: 80 and 443 are let through, and the site is written.
-    assert.match(said, /opened TCP 80 443 in/);
-    assert.match(fs.readFileSync(path.join(server.root, 'etc', 'caddy', 'devmate', 'site.caddy'), 'utf8'), /^# Written by "devmate relay setup"/);
-  });
 // Ubuntu's own Caddyfile, as its package ships it: no global options.
 const UBUNTU = '# The Caddyfile is an easy way to configure your Caddy web server.\n#\n# Unless the file starts with a global options block, the first\n# uncommented line is always the address of your site.\n:80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n';
 test('a relay reached by its address gives Caddy default_sni of that address: a global block of its own, or one line in the owner\'s, never over another; run again it changes nothing, and removal takes only its own away',
@@ -294,156 +169,6 @@ test('a relay reached by its address gives Caddy default_sni of that address: a 
     named.run(relayScript(relaySettings({ target: 'ubuntu@203.0.113.7', domain: 'devmate.example.com', key, allowList: false })));
     assert.equal(named.caddyfile(), UBUNTU + imported);
   });
-test('a relay gets a current Caddy from Caddy\'s own repository, by its address or with a name, and one this script took from the system before is brought up to date; the owner\'s is left alone',
-  { skip: process.platform === 'win32' ? 'a POSIX shell script; run on Linux and macOS' : spawnSync('sh', ['-c', 'command -v caddy'], { env: { PATH: '/usr/bin:/bin' } }).status === 0 && 'this machine has a Caddy of its own' }, t => {
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-relay-caddy-'));
-    t.after(() => fs.rmSync(work, { recursive: true, force: true }));
-    // A server, as stand-ins: its package manager installs Caddy 2.6 from the system's packages (or none at all), and
-    // 2.10 once Caddy's own repository is on the list, which cannot be reached where reachable is false and whose
-    // package does not download where downloadable is false. A server that is not listed has read no package lists
-    // yet: it finds nothing to install before apt-get update; a source of Caddy's without its key makes the update fail,
-    // as an unsigned repository does. With manager dnf it has dnf and no apt (the programs of this machine but those),
-    // and Caddy's COPR in the file dnf keeps for it. Nothing here reaches a network or needs root.
-    const sys = path.join(work, 'sys');
-    const server = (name, { caddy, packaged = true, reachable = true, downloadable = true, listed = true, manager = 'apt' } = {}) => {
-      const root = path.join(work, name, 'root'), bin = path.join(work, name, 'bin'), calls = path.join(work, name, 'calls.log'), lists = path.join(work, name, 'lists');
-      fs.mkdirSync(path.join(root, 'etc', 'caddy'), { recursive: true }); fs.mkdirSync(bin); fs.writeFileSync(calls, '');
-      if (listed) fs.writeFileSync(lists, '');
-      const stand = (tool, body) => fs.writeFileSync(path.join(bin, tool), '#!/bin/sh\necho "' + tool + ' $*" >> "' + calls + '"\n' + body + '\n', { mode: 0o755 });
-      const installed = version => '#!/bin/sh\nif [ "${1:-}" = version ]; then echo "' + version + ' stand-in"; fi\n';
-      if (caddy) fs.writeFileSync(path.join(bin, 'caddy'), installed(caddy), { mode: 0o755 });
-      const source = path.join(root, 'etc', 'apt', 'sources.list.d', 'caddy-stable.list'), keyring = path.join(root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg');
-      const copr = path.join(root, 'etc', 'yum.repos.d', '_copr:copr.fedorainfracloud.org:group_caddy:caddy.repo');
-      const give = String.raw`printf '#!/bin/sh\nif [ "$1" = version ]; then echo "%s stand-in"; fi\n' "$VERSION" > "${path.join(bin, 'caddy')}"; chmod 755 "${path.join(bin, 'caddy')}"`;
-      if (manager === 'dnf') stand('dnf', String.raw`case "$*" in
-*"copr enable"*) mkdir -p "${path.dirname(copr)}"; printf '[copr:copr.fedorainfracloud.org:group_caddy:caddy]\nenabled=1\n' > "${copr}";;
-*" caddy") if grep -qs '^enabled=1' "${copr}"; then VERSION=v2.10.2; else VERSION=v2.6.2; fi; ${give};;
-esac`);
-      else stand('apt-get', String.raw`case "$*" in
-*update*) if [ -s "${source}" ] && [ ! -s "${keyring}" ]; then echo "E: The repository of Caddy is not signed." >&2; exit 100; fi; : > "${lists}"; exit 0;;
-esac
-[ -e "${lists}" ] || { echo "E: Unable to locate package" >&2; exit 100; }
-case "$*" in
-*" caddy")
-  if [ -s "${source}" ]; then [ "${downloadable}" = true ] || { echo "E: Failed to fetch caddy_2.10.2_arm64.deb" >&2; exit 100; }; VERSION=v2.10.2
-  elif [ "${packaged}" = true ]; then VERSION=v2.6.2; else echo "E: Unable to locate package caddy" >&2; exit 100; fi
-  ${give};;
-esac`);
-      // (Without apt: this machine's programs, but not its package managers, after the stand-ins.)
-      if (manager === 'dnf' && !fs.existsSync(sys)) {
-        fs.mkdirSync(sys);
-        for (const dir of ['/usr/bin', '/bin']) for (const entry of fs.readdirSync(dir)) {
-          if (['apt', 'apt-get', 'apt-cache', 'dpkg', 'dnf', 'yum', 'apk', 'caddy'].includes(entry) || fs.existsSync(path.join(sys, entry))) continue;
-          try { fs.symlinkSync(path.join(dir, entry), path.join(sys, entry)); } catch { /* one that cannot be linked is not needed here */ }
-        }
-      }
-      stand('curl', reachable ? 'echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main"' : 'echo "curl: (6) Could not resolve host: dl.cloudsmith.io" >&2; exit 6');
-      stand('gpg', 'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then cat > "$2"; fi; shift; done');
-      const run = script => { const file = path.join(work, name, 'script.sh'); fs.writeFileSync(file, script);
-        return spawnSync('sh', [file], { encoding: 'utf8', env: { PATH: bin + ':' + (manager === 'dnf' ? sys : '/usr/bin:/bin'), DEVMATE_RELAY_ROOT: root, SSH_CLIENT: '198.51.100.7 51234 22' } }); };
-      // (Tried out under DEVMATE_RELAY_ROOT, removal uninstalls no package: uninstalled is what apt-get remove leaves.)
-      const uninstalled = () => fs.rmSync(path.join(bin, 'caddy'), { force: true });
-      return { root, run, source, keyring, copr, uninstalled, called: () => fs.readFileSync(calls, 'utf8'), has: (...parts) => fs.existsSync(path.join(root, ...parts)),
-        mark: () => { const file = path.join(root, 'etc', 'caddy', '.repository-by-devmate'); return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null; } };
-    };
-    const byAddress = relayScript(relaySettings({ target: 'root@203.0.113.7', key })), named = relayScript(relaySettings({ target: 'root@203.0.113.7', domain: 'devmate.example.com', key }));
-    // (The package lists are read before the repository's prerequisites are installed, and again once its source is there.)
-    const fromCaddy = /(^|\n)apt-get update -qq\napt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg\n(.*\n)*apt-get update -qq\napt-get install -y -qq caddy\n/;
-
-    // Nothing installed: Caddy comes from its own repository at once; the system's old one is not installed first.
-    const fresh = server('fresh'), first = fresh.run(byAddress);
-    assert.equal(first.status, 0, first.stdout + first.stderr);
-    assert.match(first.stdout, /devmate-relay: ready: https:\/\/203\.0\.113\.7\/mcp\/<key> forwards to 127\.0\.0\.1:18443 \(v2\.10\.2 stand-in\)/);
-    assert.match(fresh.called(), fromCaddy); assert.doesNotMatch(first.stdout, /packages of this system/);
-    assert.match(fresh.called(), /gpg --batch --yes --dearmor -o .*caddy-stable-archive-keyring\.gpg/);
-    assert.match(fs.readFileSync(fresh.source, 'utf8'), /^deb \[signed-by=/); assert.ok(fresh.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'));
-    assert.ok(fresh.has('etc', 'caddy', '.installed-by-devmate') && fresh.has('etc', 'caddy', '.repository-by-devmate'));
-    assert.match(fs.readFileSync(path.join(fresh.root, 'etc', 'caddy', 'devmate', 'site.caddy'), 'utf8'), /profile shortlived/);
-    // Taking the relay off takes the repository off as well: the server is as it was.
-    assert.match(fresh.run(relayRemovalScript()).stdout, /removed: the relay, and Caddy, which this had installed/);
-    assert.ok(!fs.existsSync(fresh.source) && !fresh.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg') && !fresh.has('etc', 'caddy', '.repository-by-devmate') && !fresh.has('etc', 'caddy', '.installed-by-devmate'));
-    // Set up again after that with a name: the current Caddy again, not the system's (the 2.11.9 that became 2.6.2).
-    fresh.uninstalled(); fs.writeFileSync(path.join(work, 'fresh', 'calls.log'), '');
-    const again = fresh.run(named);
-    assert.match(fresh.called(), fromCaddy, 'Caddy was installed again, from its repository');
-    assert.equal(again.status, 0, again.stdout + again.stderr); assert.match(again.stdout, /ready: https:\/\/devmate\.example\.com\/mcp\/<key> forwards to 127\.0\.0\.1:18443 \(v2\.10\.2 stand-in\)/);
-    assert.equal(fs.readFileSync(path.join(fresh.root, 'etc', 'caddy', '.repository-by-devmate'), 'utf8'), 'source\nkeyring\n', 'the mark names what setup added');
-
-    // Caddy's repository configured by the owner already, Caddy not installed: setup installs Caddy from it, and
-    // taking the relay off takes Caddy away again but leaves the owner's repository as it was.
-    const ownSource = 'deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg arch=arm64] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main\n';
-    const configured = server('configured'); fs.mkdirSync(path.dirname(configured.source), { recursive: true }); fs.writeFileSync(configured.source, ownSource);
-    const ownKeyring = path.join(configured.root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'); fs.mkdirSync(path.dirname(ownKeyring), { recursive: true }); fs.writeFileSync(ownKeyring, 'the owner\'s key');
-    const onTheirs = configured.run(named);
-    assert.equal(onTheirs.status, 0, onTheirs.stdout + onTheirs.stderr); assert.match(onTheirs.stdout, /\(v2\.10\.2 stand-in\)/); assert.ok(!configured.has('etc', 'caddy', '.repository-by-devmate'));
-    assert.match(configured.run(relayRemovalScript()).stdout, /removed: the relay, and Caddy, which this had installed/);
-    assert.deepEqual([fs.readFileSync(configured.source, 'utf8'), fs.readFileSync(ownKeyring, 'utf8')], [ownSource, 'the owner\'s key'], 'the owner\'s repository stays as it was: neither written over nor taken away');
-    // An empty mark, as earlier releases wrote it when they had added the repository: all of it is taken away.
-    const older = server('older'); fs.mkdirSync(path.dirname(older.source), { recursive: true }); fs.writeFileSync(older.source, 'deb x\n');
-    fs.mkdirSync(path.join(older.root, 'usr', 'share', 'keyrings'), { recursive: true }); fs.writeFileSync(path.join(older.root, 'usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'), 'k');
-    fs.writeFileSync(path.join(older.root, 'etc', 'caddy', '.repository-by-devmate'), '');
-    older.run(relayRemovalScript());
-    assert.ok(!fs.existsSync(older.source) && !older.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg') && !older.has('etc', 'caddy', '.repository-by-devmate'));
-    // The owner's source of Caddy's repository, its key gone: every update fails on it until the key is there. The key
-    // comes first, the source stays as it was, and only the key is setup's.
-    const keyless = server('keyless'); fs.mkdirSync(path.dirname(keyless.source), { recursive: true }); fs.writeFileSync(keyless.source, ownSource);
-    const signed = keyless.run(named);
-    assert.equal(signed.status, 0, signed.stdout + signed.stderr); assert.match(signed.stdout, /\(v2\.10\.2 stand-in\)/);
-    assert.deepEqual([fs.readFileSync(keyless.source, 'utf8'), fs.existsSync(keyless.keyring), keyless.mark()], [ownSource, true, 'keyring\n']);
-
-    // dnf: Caddy's COPR is setup's where setup switched it on, also from a file that dnf5 keeps for a COPR switched off
-    // (enabled=0); one that was on already is the owner's.
-    const switchedOff = server('dnf-off', { manager: 'dnf' }); fs.mkdirSync(path.dirname(switchedOff.copr), { recursive: true });
-    fs.writeFileSync(switchedOff.copr, '[copr:copr.fedorainfracloud.org:group_caddy:caddy]\nenabled=0\n');
-    const onAgain = switchedOff.run(named);
-    assert.equal(onAgain.status, 0, onAgain.stdout + onAgain.stderr); assert.match(onAgain.stdout, /\(v2\.10\.2 stand-in\)/); assert.equal(switchedOff.mark(), 'copr\n');
-    const switchedOn = server('dnf-on', { manager: 'dnf' }); fs.mkdirSync(path.dirname(switchedOn.copr), { recursive: true });
-    fs.writeFileSync(switchedOn.copr, '[copr:copr.fedorainfracloud.org:group_caddy:caddy]\nenabled=1\n');
-    const onTheirsDnf = switchedOn.run(named);
-    assert.equal(onTheirsDnf.status, 0, onTheirsDnf.stdout + onTheirsDnf.stderr); assert.equal(switchedOn.mark(), null);
-
-    // A Caddy an earlier setup took from the system's packages, for a relay with a name: brought up to date.
-    const earlier = server('earlier', { caddy: 'v2.6.2' }); fs.writeFileSync(path.join(earlier.root, 'etc', 'caddy', '.installed-by-devmate'), '');
-    const updated = earlier.run(named);
-    assert.equal(updated.status, 0, updated.stdout + updated.stderr);
-    assert.match(updated.stdout, /devmate-relay: this server has Caddy 2\.6, which an earlier setup took from the packages of this system: taking the current one from the package repository of Caddy itself/);
-    assert.match(updated.stdout, /\(v2\.10\.2 stand-in\)/); assert.match(earlier.called(), fromCaddy); assert.ok(earlier.has('etc', 'caddy', '.repository-by-devmate'));
-
-    // A fresh server that has read no package lists yet: they are read first, and Caddy comes from its repository.
-    const unlisted = server('unlisted', { listed: false }), read = unlisted.run(named);
-    assert.equal(read.status, 0, read.stdout + read.stderr); assert.match(read.stdout, /\(v2\.10\.2 stand-in\)/); assert.match(unlisted.called(), fromCaddy);
-
-    // Caddy's repository cannot be reached: the system's Caddy, said as that. Enough for a name, not for an address.
-    const offline = server('offline', { reachable: false }), fallback = offline.run(named);
-    assert.equal(fallback.status, 0, fallback.stdout + fallback.stderr);
-    assert.match(fallback.stdout, /devmate-relay: Caddy could not be installed from the package repository of Caddy itself: taking it from the packages of this system/); assert.match(fallback.stdout, /\(v2\.6\.2 stand-in\)/);
-    assert.ok(offline.has('etc', 'caddy', '.installed-by-devmate') && !offline.has('etc', 'caddy', '.repository-by-devmate'));
-    assert.ok(!fs.existsSync(offline.source) && !offline.has('usr', 'share', 'keyrings', 'caddy-stable-archive-keyring.gpg'), 'what the attempt added is taken away again');
-    // Its lists come down but its package does not: the repository is taken off again, so that the system's is chosen.
-    const broken = server('broken', { downloadable: false }), instead = broken.run(named);
-    assert.equal(instead.status, 0, instead.stdout + instead.stderr); assert.match(instead.stdout, /\(v2\.6\.2 stand-in\)/);
-    assert.ok(!fs.existsSync(broken.source) && !broken.has('etc', 'caddy', '.repository-by-devmate'));
-    const offlineAddress = server('offline-address', { reachable: false }), stopped = offlineAddress.run(byAddress);
-    assert.equal(stopped.status, 6, stopped.stdout + stopped.stderr);
-    assert.match(stopped.stdout, /error: this server has Caddy 2\.6, which cannot get a certificate for an IP address \(2\.10 or newer can\), and a newer one could not be installed here/);
-
-    // A Caddy that was on the server before is the owner's: it is not replaced, and the way to do that is spelled out.
-    const theirs = server('theirs', { caddy: 'v2.6.2' }), refused = theirs.run(byAddress);
-    assert.equal(refused.status, 6, refused.stdout + refused.stderr);
-    assert.match(refused.stdout, /devmate-relay: error: this server has Caddy 2\.6, which cannot get a certificate for an IP address \(2\.10 or newer can\)\. It was here before, so it is left as it is\. To replace it with the current one, run on the server as root: apt install -y debian-keyring .* && apt install -y caddy \. Or give the relay a name with --domain\./);
-    assert.equal(theirs.called(), '', 'nothing was installed or fetched'); assert.ok(!fs.existsSync(theirs.source) && !theirs.has('etc', 'caddy', 'devmate', 'site.caddy'));
-    // The same server and a name instead of an address: any Caddy 2 will do, and it stays as it is.
-    assert.equal(theirs.run(relayScript(relaySettings({ target: 'root@203.0.113.7', domain: 'devmate.example.com', key }))).status, 0); assert.ok(!theirs.called().includes('apt-get'));
-
-    // A system that packages no Caddy at all gets it from Caddy's repository as well; with that out of reach too, it stops.
-    const bare = server('bare', { packaged: false }), third = bare.run(named);
-    assert.equal(third.status, 0, third.stdout + third.stderr); assert.match(third.stdout, /ready: https:\/\/devmate\.example\.com\/mcp\/<key>/);
-    assert.ok(bare.has('etc', 'caddy', '.repository-by-devmate') && bare.has('etc', 'caddy', '.installed-by-devmate'));
-    const nowhere = server('nowhere', { packaged: false, reachable: false }).run(named);
-    assert.equal(nowhere.status, 4, nowhere.stdout + nowhere.stderr);
-    assert.match(nowhere.stdout, /error: Caddy could not be installed, neither from the repository of Caddy itself nor from the packages of this system/);
-  });
-
 test('setting a relay up runs that script over the owner\'s own SSH, and says plainly what went wrong', async () => {
   const runs = [];
   const answering = (code, stdout, stderr = '') => async request => { runs.push(request); return { code, stdout, stderr }; };
@@ -607,7 +332,7 @@ test('the SSH route carries the relay\'s path, tells the relay this computer\'s 
   assert.ok(!JSON.stringify(doctor).includes(key), 'the doctor prints the address without its key');
   // What keeps strangers out of a relay is said as it is; sign-in, which it cannot have, is not what the doctor advises.
   const security = doctor.checks.find(item => item.id === 'security');
-  assert.equal(security.status, 'warn'); assert.match(security.detail, /^The relay has no sign-in and cannot have one: it forwards only the path its address ends in \(and, set up by this release, the Mesh's \/mesh\/mcp, which asks for a Mesh credential of its own\)\./); assert.doesNotMatch(security.fix, /sign-in|oauth/i);
+  assert.equal(security.status, 'warn'); assert.match(security.detail, /^The relay has no sign-in and cannot have one: it forwards only the path its address ends in \(and, set up by this release, the Mesh's \/mesh\/mcp, which asks for a Mesh credential of its own, and its \/mesh\/phone, which only a phone you paired at this computer can use\)\./); assert.doesNotMatch(security.fix, /sign-in|oauth/i);
 });
 
 test('a relay that does not list this computer is told apart from a route that does not work', async () => {

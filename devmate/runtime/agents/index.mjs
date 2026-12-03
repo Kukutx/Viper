@@ -1,7 +1,7 @@
 import { CodexAdapter } from './codex.mjs';
 import { ClaudeAdapter, CLAUDE_MINIMUM_VERSION } from './claude.mjs';
 import { AcpAdapter } from './acp.mjs';
-import { agentVersion, compareVersions, fail, resolveAgentCommand, textInput } from './common.mjs';
+import { agentVersion, compareVersions, extensionFolder, fail, resolveAgentCommand, textInput } from './common.mjs';
 export { AgentAdapterError, resolveAgentCommand } from './common.mjs';
 export const AGENT_PROVIDERS = Object.freeze(['codex', 'claude', 'gemini', 'grok']);
 const MINIMUM_VERSIONS = Object.freeze({ claude: CLAUDE_MINIMUM_VERSION });
@@ -25,16 +25,20 @@ export function createAgentAdapter(options) {
   return new AcpAdapter(ownedOptions);
 }
 // Whether a provider's CLI is installed and which version it reports. Runs `--version`
-// at most once every few minutes and never a model request.
+// at most once every few minutes and never a model request. moved: the configured file is gone and the same file of a
+// later version of the editor's extension it was in is used (resolveAgentCommand).
 export async function inspectAgentProvider(provider, { command } = {}) {
   const base = { id: provider, provider, authenticated: 'not_checked' };
   try {
-    const probe = await agentVersion(await resolveAgentCommand(provider, command));
+    const resolved = await resolveAgentCommand(provider, command), configured = typeof command === 'string' ? command : command?.file;
+    const later = configured && resolved.file !== configured ? extensionFolder(resolved.file) : null;
+    const moved = later ? { moved: { configured, file: resolved.file, extension: later.extension, version: later.version } } : {};
+    const probe = await agentVersion(resolved);
     // A configured command that cannot even be started is not an installed provider.
-    if (probe.error?.code === 'process_error') return { ...base, status: 'unavailable', version: null, error: probe.error };
+    if (probe.error?.code === 'process_error') return { ...base, status: 'unavailable', version: null, error: probe.error, ...moved };
     const minimumVersion = MINIMUM_VERSIONS[provider];
     const outdated = !!(minimumVersion && probe.version && compareVersions(probe.version, minimumVersion) < 0);
-    return { ...base, status: outdated ? 'unsupported' : 'installed', version: probe.version, ...(minimumVersion ? { minimumVersion } : {}),
+    return { ...base, status: outdated ? 'unsupported' : 'installed', version: probe.version, ...(minimumVersion ? { minimumVersion } : {}), ...moved,
       ...(outdated ? { error: { code: 'unsupported_version', message: provider + ' ' + probe.version + ' is older than the required ' + minimumVersion + '.' } }
         : probe.error ? { error: probe.error } : {}) };
   } catch (error) {

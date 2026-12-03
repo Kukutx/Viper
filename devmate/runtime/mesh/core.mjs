@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { DomainError } from '../store.mjs';
 
 // The rules of the Mesh Hub, as functions of what is stored and of the time they are given (the clock is injected):
@@ -19,11 +19,34 @@ export const LIMITS = Object.freeze({
   defaultDeadlineMs: 24 * 3600000, maxDeadlineMs: 7 * 24 * 3600000,
   // How long a turn that was told to stop has to confirm that it did, before its outcome is called unknown.
   cancelConfirmMs: 10 * 60000,
-  receiptMs: 7 * 24 * 3600000, acknowledgedMs: 30 * 24 * 3600000
+  receiptMs: 7 * 24 * 3600000, acknowledgedMs: 30 * 24 * 3600000,
+  // Messages, both ways (MESH_DESIGN.md 22.4): what one may hold, how many a connector sends this computer a day, and
+  // how many may wait unacknowledged on either side.
+  subjectChars: 200, messageBytes: 16384, messagesPerDay: 50, unreadMessages: 200,
+  // Rules that allow tasks without asking (MESH_DESIGN.md 22.12): at most this many for a target, each allowing at most
+  // this many tasks a day (and never more than the starts of a day).
+  policyRules: 10, policyDailyLimit: 10,
+  // The paired phones (MESH_DESIGN.md 22.11, 22.12): how many may count at once, how long a link and a code are good for,
+  // how long a phone that is not used keeps counting, and how many wrong codes end every pairing that waits for one.
+  phones: 3, pairingMs: 10 * 60000, phoneIdleMs: 30 * 24 * 3600000, wrongCodes: 5
 });
+// note: something to know; task: something to do, answered by a message that names it as replyTo.
+export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
+// Where a message from a connector goes, and what sends one to a connector: the owner's side of this computer.
+export const PC = 'pc';
+// The targets a connector may be allowed, by provider: what this computer can register (devmate mesh target add).
+export const TARGET_ID = /^(codex|claude|agy)@pc$/;
 export const DEFAULT_BUDGET = Object.freeze({ concurrency: 1, dailyStarts: 10, backlog: 5 });
 // What every tool says, in one sentence: nothing runs without the owner, at their computer.
-export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only after the owner approves it there, task by task.';
+export const APPROVAL_NOTE = 'A task sent here runs on the owner\'s computer only once the owner allows it: at that computer, on a phone they paired with it, or by a rule they set there for that target.';
+// What a rule of the owner's is called (lowercase letters, digits and dashes), and who decided what it allowed.
+export const POLICY_RULE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const policyBy = (targetId, ruleId) => 'policy:' + targetId + '/' + ruleId;
+// The local day a time falls on, as the times it begins and the next one begins.
+export function dayBounds(ms) {
+  const day = new Date(ms);
+  return { from: new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(), to: new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() };
+}
 
 const TOKEN = /^dmm_[A-Za-z0-9_-]{43}$/;
 export const newToken = () => 'dmm_' + randomBytes(32).toString('base64url');
@@ -69,6 +92,12 @@ export function checkTask({ title, instruction }) {
   if (typeof instruction !== 'string' || !instruction.trim()) throw fault('invalid_input', 'instruction is required.');
   if (Buffer.byteLength(instruction, 'utf8') > LIMITS.instructionBytes) throw fault('instruction_too_long', 'instruction may be at most ' + LIMITS.instructionBytes + ' bytes (UTF-8), so that the owner is shown all of it.');
 }
+export function checkMessage({ kind, subject, body }) {
+  if (!MESSAGE_KINDS.includes(kind)) throw fault('invalid_input', 'kind is note or task.');
+  if (typeof subject !== 'string' || !subject.trim() || subject.length > LIMITS.subjectChars) throw fault('invalid_input', 'subject is required, at most ' + LIMITS.subjectChars + ' characters.');
+  if (typeof body !== 'string' || !body.trim()) throw fault('invalid_input', 'body is required.');
+  if (Buffer.byteLength(body, 'utf8') > LIMITS.messageBytes) throw fault('message_too_long', 'body may be at most ' + LIMITS.messageBytes + ' bytes (UTF-8).');
+}
 // A code that goes out with a result: DevMate's own words for why something ended, and nothing else.
 export const reasonCode = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : value ? 'agent_error' : null;
 
@@ -113,7 +142,7 @@ export function taskView(task) {
 }
 // The same for the owner, with what is theirs to see.
 const ownerView = (task, attempts) => ({ ...taskView(task), requester: task.requester, instruction: task.instruction, ...(task.note ? { ownerNote: task.note } : {}),
-  attempts: attempts.map(attempt => ({ id: attempt.id, phase: attempt.phase, decision: attempt.decision, outcome: attempt.outcome, reason: attempt.reason,
+  attempts: attempts.map(attempt => ({ id: attempt.id, phase: attempt.phase, decision: attempt.decision, ...(attempt.decidedBy ? { decidedBy: attempt.decidedBy } : {}), outcome: attempt.outcome, reason: attempt.reason,
     claimedAt: iso(attempt.claimedAt), grantedAt: iso(attempt.grantedAt), endedAt: iso(attempt.endedAt), stopConfirmed: attempt.stopConfirmed, slotHeld: attempt.slotHeld && !attempt.slotReleased })) });
 
 export class MeshHub {
@@ -284,23 +313,212 @@ export class MeshHub {
     });
   }
   // The owner's decision about one attempt, from wherever they gave it (the approval in the workbench or devmate mesh
-  // approve|reject): one transaction, and the only thing that decides. A refusal writes the end of the attempt and of
-  // the task, and the notification; an approval starts nothing. The same decision a second time is no change.
+  // approve|reject: by owner; their paired phone: phone:<id>; a rule of theirs, decideByPolicy): one transaction, and the
+  // only thing that decides. by is who the audit says decided. A refusal writes the end of the attempt and of the task,
+  // and the notification; an approval starts nothing. The same decision a second time is no change.
   decide(attemptId, decision, by, reason) {
-    return this.change('owner', decision === 'approved' ? 'approve' : 'reject', attemptId, at => {
-      const attempt = this.store.attempt(attemptId);
-      const task = attempt ? this.store.task(attempt.taskId) : null;
-      if (attempt?.decision === decision && (decision === 'rejected' || attempt.phase !== 'claimed')) { UNCHANGED.add(attempt); return attempt; }
-      if (!attempt || !task || task.currentAttempt !== attemptId || attempt.phase !== 'claimed') throw fault('not_awaiting_approval', 'This attempt does not wait for a decision any more' + (task && ENDED.has(task.state) ? ': its task is ' + task.state + '.' : '.'));
-      if (task.cancelAt) throw fault('canceled', 'The task was canceled before this decision.');
-      if (task.deadline <= at) throw fault('deadline', 'The deadline of this task has passed.');
-      if (decision === 'approved') { this.store.updateAttempt(attemptId, { phase: 'approved', decision, decidedBy: by, decidedAt: at }); return this.store.attempt(attemptId); }
-      // (What the owner wrote as their reason stays with the attempt, for them: the connector is told that the owner refused.)
-      this.store.updateAttempt(attemptId, { phase: 'ended', decision, decidedBy: by, decidedAt: at, outcome: 'rejected', reason: reason || 'owner', endedAt: at });
-      this.store.updateTask(task.id, { state: 'rejected', reason: 'owner', currentAttempt: null, updatedAt: at });
-      this.notify(task, 'rejected', at);
-      return this.store.attempt(attemptId);
+    return this.change(by, decision === 'approved' ? 'approve' : 'reject', attemptId, at => this.decideNow(at, attemptId, decision, by, reason));
+  }
+  decideNow(at, attemptId, decision, by, reason) {
+    const attempt = this.store.attempt(attemptId);
+    const task = attempt ? this.store.task(attempt.taskId) : null;
+    if (attempt?.decision === decision && (decision === 'rejected' || attempt.phase !== 'claimed')) { UNCHANGED.add(attempt); return attempt; }
+    if (!attempt || !task || task.currentAttempt !== attemptId || attempt.phase !== 'claimed') throw fault('not_awaiting_approval', 'This attempt does not wait for a decision any more' + (task && ENDED.has(task.state) ? ': its task is ' + task.state + '.' : '.'));
+    if (task.cancelAt) throw fault('canceled', 'The task was canceled before this decision.');
+    if (task.deadline <= at) throw fault('deadline', 'The deadline of this task has passed.');
+    if (decision === 'approved') { this.store.updateAttempt(attemptId, { phase: 'approved', decision, decidedBy: by, decidedAt: at }); return this.store.attempt(attemptId); }
+    // (What the owner wrote as their reason stays with the attempt, for them: the connector is told that the owner refused.)
+    this.store.updateAttempt(attemptId, { phase: 'ended', decision, decidedBy: by, decidedAt: at, outcome: 'rejected', reason: reason || 'owner', endedAt: at });
+    this.store.updateTask(task.id, { state: 'rejected', reason: 'owner', currentAttempt: null, updatedAt: at });
+    this.notify(task, 'rejected', at);
+    return this.store.attempt(attemptId);
+  }
+
+  // ----- the owner's rules that allow tasks without asking (MESH_DESIGN.md 22.11, 22.12) -----
+
+  // Why the rules of a target allow nothing now, or null: a target that is not enabled, or whose gate did not show that
+  // nothing outside its copy can be read or written (confined); rules the runtime switched off (policyOff: the program
+  // the gate checked is another one now, the project holds committed credentials, the Mesh's CLAUDE_CONFIG_DIR holds
+  // settings), until the owner sets them again; rules set for the target as it was before it was registered anew.
+  policyInactive(target) {
+    if (!target?.enabled) return 'target_unavailable';
+    if (target.gate?.confined !== true) return 'not_confined';
+    const off = this.store.setting('policy-off:' + target.id);
+    if (off) return off;
+    const rules = this.store.policies(target.id);
+    if (rules.length && rules[0].targetVersion !== target.version) return 'target_changed';
+    return null;
+  }
+  // The rule that allows an attempt without asking now, or null. The first rule that names the task's connector and
+  // whose bound on the instruction it keeps decides; one that allowed its number of tasks today allows no more (the
+  // owner is asked). The connector is one that may still send to the target.
+  policyRule(attempt, task, at = this.clock()) {
+    const target = task ? this.store.target(task.target) : null;
+    if (!attempt || !task || task.currentAttempt !== attempt.id || attempt.phase !== 'claimed' || this.policyInactive(target)) return null;
+    const connector = this.store.connector(task.requester);
+    if (!connector || connector.revokedAt || !connector.allowedTargets.includes(target.id)) return null;
+    const bytes = Buffer.byteLength(task.instruction), rule = this.store.policies(target.id).find(item => item.connectors.includes(connector.id) && (item.maxInstructionBytes === null || bytes <= item.maxInstructionBytes));
+    if (!rule) return null;
+    const { from, to } = dayBounds(at);
+    return this.store.policyUses(policyBy(target.id, rule.id), from, to) < rule.limit ? rule : null;
+  }
+  // An attempt allowed by a rule: the same decision as the owner's, with the rule as who decided, looked at again in the
+  // commit that writes it. Returns the attempt, or null where no rule allows it.
+  decideByPolicy(attemptId) {
+    const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null, rule = this.policyRule(attempt, task);
+    if (!rule) return null;
+    const by = policyBy(task.target, rule.id);
+    return this.change(by, 'approve', attemptId, at => {
+      if (this.policyRule(this.store.attempt(attemptId), this.store.task(task.id), at)?.id !== rule.id) throw fault('policy_changed', 'The rule no longer allows this task.');
+      return this.decideNow(at, attemptId, 'approved', by);
     });
+  }
+  // Whether the rule that allowed an attempt would allow it still, as its start grant is about to be given: the rule is
+  // there, for the target as it is, names the connector, which may still send to the target, and the rules are not
+  // switched off. (Its count was taken when it allowed it.)
+  policyHolds(attempt, task) {
+    const target = this.store.target(task.target), prefix = policyBy(task.target, '');
+    if (this.policyInactive(target) || !attempt.decidedBy.startsWith(prefix)) return false;
+    const rule = this.store.policies(target.id).find(item => item.id === attempt.decidedBy.slice(prefix.length)), connector = this.store.connector(task.requester);
+    return !!rule && rule.connectors.includes(task.requester) && !!connector && !connector.revokedAt && connector.allowedTargets.includes(target.id);
+  }
+  // The rules of a target, said anew by the owner: all of them at once (none: there are none). Rules that allow anything
+  // are only for a target whose gate showed that nothing outside its copy can be read or written, and not for a project
+  // that has committed files that look like credentials (credentials: those, found by the caller).
+  setPolicy(targetId, rules, { credentials = [] } = {}) {
+    return this.change('owner', 'policy_set', targetId, at => {
+      const target = this.store.target(targetId);
+      if (!target) throw fault('not_found', 'No target has the id ' + targetId + '.');
+      if (rules.length && (!target.enabled || target.gate?.confined !== true)) throw fault('policy_needs_confined_target', targetId + ' is not a target whose gate showed that nothing outside its copy can be read or written (claude@pc, once its gate passed): its tasks are allowed one at a time.');
+      if (rules.length && credentials.length) throw fault('policy_project_protected_files', 'The project of ' + targetId + ' has committed files that look like credentials (' + credentials.slice(0, 5).join(', ') + (credentials.length > 5 ? ', …' : '') +
+        '): a task a rule allows could read them with nobody looking. Take them out of the repository, then set the rules again.');
+      if (rules.length > LIMITS.policyRules) throw fault('invalid_input', 'At most ' + LIMITS.policyRules + ' rules for a target.');
+      const most = Math.min(LIMITS.policyDailyLimit, this.budget.dailyStarts), ids = new Set();
+      for (const rule of rules) {
+        if (!POLICY_RULE_ID.test(String(rule.id)) || ids.has(rule.id)) throw fault('invalid_input', 'Each rule has an id of its own, of lowercase letters, digits and dashes (at most 40): ' + String(rule.id).slice(0, 60));
+        ids.add(rule.id);
+        if (!Array.isArray(rule.connectors) || !rule.connectors.length) throw fault('invalid_input', 'The rule ' + rule.id + ' names no connector: it names each connector it allows (devmate mesh status shows their ids).');
+        for (const id of rule.connectors) {
+          const connector = this.store.connector(id);
+          if (!connector || connector.revokedAt) throw fault('not_found', 'The rule ' + rule.id + ' names ' + String(id).slice(0, 100) + ', which is no connector with a credential that holds.');
+          if (!connector.allowedTargets.includes(targetId)) throw fault('invalid_input', 'The rule ' + rule.id + ' names the connector ' + id + ', which may not send tasks to ' + targetId + ' (devmate mesh connector allow).');
+        }
+        if (!Number.isInteger(rule.limit) || rule.limit < 1 || rule.limit > most) throw fault('invalid_input', 'The rule ' + rule.id + ': limit is how many tasks it allows a day, 1 to ' + most + ' (and no more than the starts of a day).');
+        if (rule.maxInstructionBytes !== undefined && (!Number.isInteger(rule.maxInstructionBytes) || rule.maxInstructionBytes < 1 || rule.maxInstructionBytes > LIMITS.instructionBytes))
+          throw fault('invalid_input', 'The rule ' + rule.id + ': maxInstructionBytes is 1 to ' + LIMITS.instructionBytes + '.');
+      }
+      this.store.replacePolicies(targetId, rules, target.version, at);
+      this.store.setting('policy-off:' + targetId, null);
+      return this.policies(targetId).items[0];
+    });
+  }
+  // ----- the phones the owner paired with the approval page (MESH_DESIGN.md 22.11, 22.12) -----
+
+  // A phone counts while it was confirmed at this computer, is not revoked, and was used in the last 30 days.
+  phoneCounts(phone, at) { return phone?.state === 'active' && !phone.revokedAt && at - (phone.lastUsedAt ?? phone.confirmedAt) < LIMITS.phoneIdleMs; }
+  // A one-time link a phone is paired with, given at the public address it works on (origin). Only the latest one
+  // works; its secret is said this once, and only its hash is kept.
+  pairPhone({ name, origin }) {
+    const secret = randomBytes(32).toString('base64url'), id = newId('mpair');
+    return this.change('owner', 'phone_pair', id, at => {
+      if (this.store.phones().filter(phone => this.phoneCounts(phone, at)).length >= LIMITS.phones) throw fault('phone_limit', 'Already ' + LIMITS.phones + ' phones are paired: revoke one first (devmate mesh phone list, devmate mesh phone revoke <id>).');
+      this.store.dropPairings();
+      this.store.insertPairing({ id, secretHash: tokenHash(secret), name, origin, createdAt: at, expiresAt: at + LIMITS.pairingMs });
+      return { pairingId: id, secret, expiresAt: iso(at + LIMITS.pairingMs) };
+    });
+  }
+  // The link of a secret, where it still pairs a phone at this address.
+  pairing(secret, origin, at = this.clock()) {
+    const pairing = typeof secret === 'string' && secret.length <= 200 ? this.store.pairingByHash(tokenHash(secret)) : null;
+    return pairing && !pairing.usedAt && pairing.expiresAt > at && pairing.origin === origin ? pairing : null;
+  }
+  // The phone that opened a link and asked to be paired: it gets its credential, which counts once the code it shows
+  // is typed at this computer (confirmPhone). The link is used up.
+  claimPairing(secret, origin, userAgent) {
+    return this.change('phone', 'phone_claim', null, at => {
+      const pairing = this.pairing(secret, origin, at);
+      if (!pairing || !this.store.usePairing(pairing.id, at)) throw fault('pairing_unusable', 'This pairing link has expired or was used. Make a new one at your computer: devmate mesh phone pair');
+      this.store.dropPendingPhones(at);
+      const credential = randomBytes(32).toString('base64url'), code = String(randomInt(0, 1000000)).padStart(6, '0'), id = newId('mphone');
+      this.store.insertPhone({ id, name: pairing.name, credentialHash: tokenHash(credential), origin, state: 'pending', code, codeExpiresAt: at + LIMITS.pairingMs,
+        userAgent: String(userAgent || '').replace(/[^\x20-\x7e]/g, '').slice(0, 200), createdAt: at });
+      return { phoneId: id, credential, code, expiresAt: iso(at + LIMITS.pairingMs) };
+    });
+  }
+  // The owner typed the code a phone shows: that phone counts from now on. Wrong codes are counted, and that count is
+  // kept although the confirmation is refused (it is written with the refusal, not taken back with it); past a few,
+  // every phone that waits for its code is dropped (paired again with a new link).
+  confirmPhone(code) {
+    const at = this.clock();
+    const outcome = this.store.transaction(() => {
+      this.store.dropPendingPhones(at);
+      const waiting = this.store.phones().filter(phone => phone.state === 'pending'), phone = waiting.find(item => item.code === code);
+      let refusal = null;
+      if (!waiting.length) refusal = fault('nothing_to_confirm', 'No phone waits for its code: open a pairing link on the phone first (devmate mesh phone pair).');
+      else if (!phone) {
+        const wrong = (this.store.setting('phone-wrong-codes') || 0) + 1, exhausted = wrong >= LIMITS.wrongCodes;
+        if (exhausted) this.store.dropPendingPhones(null);
+        this.store.setting('phone-wrong-codes', exhausted ? 0 : wrong);
+        refusal = fault('wrong_code', exhausted ? 'That is not the code, again: no phone that waited for its code is paired. Pair it anew (devmate mesh phone pair).' : 'That is not the code the phone shows.');
+      } else if (this.store.phones().filter(item => this.phoneCounts(item, at)).length >= LIMITS.phones) refusal = fault('phone_limit', 'Already ' + LIMITS.phones + ' phones are paired: revoke one first.');
+      if (refusal) { this.store.audit({ at, actor: 'owner', operation: 'phone_confirm', object: null, ok: false, code: refusal.code }); return { refusal }; }
+      this.store.updatePhone(phone.id, { state: 'active', code: null, codeExpiresAt: null, confirmedAt: at, lastUsedAt: at });
+      this.store.setting('phone-wrong-codes', 0);
+      this.store.audit({ at, actor: 'owner', operation: 'phone_confirm', object: phone.id, ok: true });
+      return { phone: this.phoneView(this.store.phone(phone.id), at) };
+    });
+    if (outcome.refusal) throw outcome.refusal;
+    return outcome.phone;
+  }
+  // The phone a credential belongs to, where it counts, at the address it was given on; its use is noted.
+  phoneOf(credential, origin) {
+    const at = this.clock(), phone = typeof credential === 'string' && credential.length <= 200 ? this.store.phoneByHash(tokenHash(credential)) : null;
+    if (!this.phoneCounts(phone, at) || phone.origin !== origin) return null;
+    this.store.updatePhone(phone.id, { lastUsedAt: at });
+    return this.store.phone(phone.id);
+  }
+  phoneView(phone, at = this.clock()) {
+    return { id: phone.id, name: phone.name, state: phone.revokedAt ? 'revoked' : phone.state === 'active' && !this.phoneCounts(phone, at) ? 'expired' : phone.state, origin: phone.origin,
+      ...(phone.userAgent ? { userAgent: phone.userAgent } : {}), createdAt: iso(phone.createdAt), confirmedAt: iso(phone.confirmedAt), lastUsedAt: iso(phone.lastUsedAt), revokedAt: iso(phone.revokedAt) };
+  }
+  phones() { const at = this.clock(); return { items: this.store.phones().map(phone => this.phoneView(phone, at)) }; }
+  // by: the owner at this computer, or the phone itself.
+  revokePhone(id, by = 'owner') {
+    return this.change(by, 'phone_revoke', id, at => {
+      const phone = this.store.phone(id);
+      if (!phone) throw fault('not_found', 'No phone has the id ' + id + '.');
+      if (!phone.revokedAt) this.store.updatePhone(id, { revokedAt: at });
+      return this.phoneView(this.store.phone(id), at);
+    });
+  }
+  // What a rule allowed today, for the phone page: newest first.
+  allowedToday() {
+    const { from, to } = dayBounds(this.clock());
+    return this.store.allowedByRules(from, to).map(attempt => {
+      const task = this.store.task(attempt.taskId), connector = task ? this.store.connector(task.requester) : null;
+      return { taskId: attempt.taskId, title: task?.title || '', target: task?.target || '', connector: connector?.name || task?.requester || '', state: task?.state || '', decidedBy: attempt.decidedBy, decidedAt: iso(attempt.decidedAt) };
+    });
+  }
+
+  // The rules of a target switched off by the runtime, with why, until the owner sets them again.
+  policyOff(targetId, reason) {
+    return this.change('runtime', 'policy_off', targetId, () => {
+      if (this.store.setting('policy-off:' + targetId) === reason) { const same = { target: targetId, inactive: reason }; UNCHANGED.add(same); return same; }
+      this.store.setting('policy-off:' + targetId, reason);
+      return { target: targetId, inactive: reason };
+    });
+  }
+  // The rules of every target (or of one): whether they allow anything now, and how many tasks each allowed today.
+  policies(targetId) {
+    const { from, to } = dayBounds(this.clock());
+    const targets = this.store.targets().filter(target => !targetId || target.id === targetId);
+    if (targetId && !targets.length) throw fault('not_found', 'No target has the id ' + targetId + '.');
+    return { items: targets.map(target => {
+      const rules = this.store.policies(target.id), inactive = rules.length ? this.policyInactive(target) : null;
+      return { target: target.id, active: rules.length > 0 && !inactive, ...(inactive ? { inactive } : {}),
+        rules: rules.map(rule => ({ id: rule.id, connectors: rule.connectors, limit: rule.limit, ...(rule.maxInstructionBytes !== null ? { maxInstructionBytes: rule.maxInstructionBytes } : {}),
+          allowedToday: this.store.policyUses(policyBy(target.id, rule.id), from, to) })) };
+    }) };
   }
   // The one write that lets something start: checked and taken in one transaction, with a place in the budget and
   // a start of the day. delegation: the owner's delegation setting of DevMate as the bridge sees it now.
@@ -325,9 +543,13 @@ export class MeshHub {
     const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
     return this.refusal(attempt, task, this.clock(), delegation);
   }
+  // (A task a rule allowed is started only while that rule would still allow it: otherwise it is asked about anew,
+  // policy_changed.)
   refusal(attempt, task, at, delegation) {
-    return grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
+    const refused = grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
       inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
+    if (refused || !attempt.decidedBy?.startsWith('policy:')) return refused;
+    return this.policyHolds(attempt, task) ? null : { code: 'policy_changed', wait: false };
   }  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
   advance(attemptId, phase) {
     return this.change('bridge', phase, attemptId, at => {
@@ -395,36 +617,105 @@ export class MeshHub {
     // The credential is said this once, and only its hash is kept.
     return { id: connector.id, name: connector.name, allowedTargets: connector.allowedTargets, token };
   }
+  // A credential is revoked mostly because it got out: what it sent and has not ended ends with it, in the same commit
+  // (what waits ends at once, what runs is stopped as any canceled task is, connector_revoked).
   revokeConnector(id) {
     return this.change('owner', 'connector_revoke', id, at => {
       const connector = this.store.connector(id);
       if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
       if (!connector.revokedAt) this.store.updateConnector(id, { revokedAt: at });
-      return { id, revokedAt: iso(this.store.connector(id).revokedAt) };
+      const open = this.store.tasks({ requester: id, states: ['submitted', 'awaiting-approval', 'working'], limit: 10000 });
+      for (const task of open) this.requestCancel(task.id, 'connector_revoked', at);
+      return { id, revokedAt: iso(this.store.connector(id).revokedAt), tasksCanceled: open.filter(task => !task.cancelAt).length };
     });
   }
-  setTarget({ projectId, model, description, gate }) {
-    return this.change('owner', 'target_add', FIXED_TARGET, at => {
-      const before = this.store.target(FIXED_TARGET);
-      this.store.upsertTarget({ id: FIXED_TARGET, provider: 'codex', model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,
+  // The targets a connector may send tasks to, said anew by the owner (what it sent before stays as it was).
+  allowConnector(id, allowedTargets) {
+    return this.change('owner', 'connector_allow', id, () => {
+      const connector = this.store.connector(id);
+      if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
+      if (connector.revokedAt) throw fault('connector_revoked', 'This connector\'s credential was revoked: issue a new one (devmate mesh connector add).');
+      const wrong = allowedTargets.find(target => !TARGET_ID.test(target));
+      if (wrong) throw fault('invalid_input', String(wrong).slice(0, 100) + ' is not a target this computer can register (codex@pc, claude@pc, agy@pc).');
+      this.store.updateConnector(id, { allowedTargets: [...new Set(allowedTargets)] });
+      const now = this.store.connector(id);
+      return { id: now.id, name: now.name, allowedTargets: now.allowedTargets };
+    });
+  }
+
+  // ----- messages (MESH_DESIGN.md 22.4) -----
+
+  // From this computer to a connector: a notification of its inbox (event message), which it acknowledges as any.
+  // What it says was checked before (what leaves this computer); nothing on this computer acts on it.
+  messageToConnector(connectorId, { kind, subject, body, replyTo }) {
+    return this.change('owner', 'message_send', connectorId, at => {
+      const connector = this.live(connectorId);
+      checkMessage({ kind, subject, body });
+      if (replyTo && this.store.message(replyTo)?.from !== connector.id) throw fault('not_found', 'replyTo names no message of this connector (devmate mesh inbox).');
+      const pending = this.store.pendingMessagesTo(connector.id);
+      if (pending >= LIMITS.unreadMessages) throw fault('messages_waiting', pending + ' messages to this connector wait to be acknowledged (at most ' + LIMITS.unreadMessages + ').');
+      const id = newId('mmsg');
+      const message = { messageId: id, from: PC, kind, subject, body, ...(replyTo ? { replyTo } : {}), sentAt: iso(at) };
+      const seq = this.store.nextSeq(connector.id);
+      this.store.insertNotification({ recipient: connector.id, seq, taskId: id, event: 'message', body: message, createdAt: at });
+      return { messageId: id, to: connector.id, seq };
+    });
+  }
+  // From a connector to this computer (mesh_message_send): kept for the owner to read at its terminal (devmate mesh
+  // inbox). It wakes nothing and starts nothing; what this computer's agents do comes through tasks alone.
+  messageFromConnector(connectorId, { to, kind, subject, body, replyTo, idempotencyKey }) {
+    const args = { to, kind, subject, body, replyTo: replyTo ?? null };
+    return this.change('connector:' + connectorId, 'mesh_message_send', value => value?.messageId || null, at => {
+      const connector = this.live(connectorId);
+      const again = this.repeated(connectorId, 'mesh_message_send', idempotencyKey, args, at);
+      if (again) return again;
+      if (to !== PC) throw fault('invalid_input', 'to is pc: messages go to the owner\'s computer.');
+      checkMessage({ kind, subject, body });
+      if (replyTo && !this.store.sentMessage(connector.id, replyTo)) throw fault('not_found', 'replyTo names no message sent to this connector.');
+      const day = localDay(at), today = this.store.messagesFrom(connector.id, day);
+      if (today >= LIMITS.messagesPerDay) throw fault('messages_daily', 'This connector sent ' + today + ' messages today (at most ' + LIMITS.messagesPerDay + ').');
+      const unread = this.store.unreadFrom(connector.id);
+      if (unread >= LIMITS.unreadMessages) throw fault('messages_waiting', unread + ' messages of this connector wait to be read (at most ' + LIMITS.unreadMessages + ').');
+      const id = newId('mmsg');
+      this.store.insertMessage({ id, sender: connector.id, kind, subject, body, replyTo, createdAt: at, day });
+      const view = { messageId: id, to: PC, sentAt: iso(at) };
+      this.store.saveReceipt(connectorId, 'mesh_message_send', idempotencyKey, fingerprint(args), view, at);
+      return view;
+    });
+  }
+  // What connectors sent this computer and the owner has not acknowledged, by number.
+  pcInbox({ after = 0, limit = 50 } = {}) {
+    const items = this.store.unreadMessages(after, limit + 1).map(item => ({ ...item, fromName: this.store.connector(item.from)?.name || null }));
+    return { items: items.slice(0, limit), ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
+  }
+  pcAck(upTo) { return this.change('owner', 'message_ack', null, at => ({ acknowledged: this.store.acknowledgeMessages(upTo, at), upTo })); }
+  // A target is its provider on this computer (codex@pc, claude@pc): registered, or registered anew, by the owner, with
+  // what its gate found.
+  setTarget({ provider = 'codex', projectId, model, description, gate }) {
+    const id = provider + '@pc';
+    if (!TARGET_ID.test(id)) throw fault('invalid_input', 'A Mesh target runs codex, claude or agy.');
+    return this.change('owner', 'target_add', id, at => {
+      const before = this.store.target(id);
+      this.store.upsertTarget({ id, provider, model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,
         createdAt: before?.createdAt || at, updatedAt: at });
-      return this.store.target(FIXED_TARGET);
+      return this.store.target(id);
     });
   }
-  // A target whose gate no longer holds (its version is an earlier one, Codex is another program now): not enabled from
-  // now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
-  disableTarget(reason) {
-    return this.change('runtime', 'target_disable', FIXED_TARGET, at => {
-      const before = this.store.target(FIXED_TARGET);
+  // A target whose gate no longer holds (its version is an earlier one, its program is another one now): not enabled
+  // from now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
+  disableTarget(reason, id = FIXED_TARGET) {
+    return this.change('runtime', 'target_disable', id, at => {
+      const before = this.store.target(id);
       if (!before?.enabled) return before;
       this.store.upsertTarget({ ...before, enabled: false, gate: { ...before.gate, enabled: false, reason }, updatedAt: at });
-      return this.store.target(FIXED_TARGET);
+      return this.store.target(id);
     });
   }
   target(id) { return this.store.target(id); }
   // Of everything, or of one target. Nothing is taken up or granted meanwhile; what has its grant runs on.
-  pause(targetId, paused) {
-    return this.change('owner', paused ? 'pause' : 'resume', targetId || '*', () => {
+  // by: who paused it (owner, or phone:<id>: the paired phone pauses, and never resumes).
+  pause(targetId, paused, by = 'owner') {
+    return this.change(by, paused ? 'pause' : 'resume', targetId || '*', () => {
       if (!targetId) this.store.setting('paused', paused);
       else if (!this.store.target(targetId)) throw fault('not_found', 'No target has the id ' + targetId + '.');
       else this.store.updateTarget(targetId, { paused });

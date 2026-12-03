@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { commandShape, fileText, line, projectPath, projectReference } from './operations/shared.mjs';
+import { commandShape, fileText, line, projectPath, projectReference, writtenCall } from './operations/shared.mjs';
 import { BROWSER_CAPABILITIES, BROWSER_TEXT } from './chrome.mjs';
 import { DESKTOP_CAPABILITIES } from './desktop.mjs';
 
@@ -74,6 +74,19 @@ export function respell(text, shown, known) {
   });
 }
 
+/**
+ * A call of an operation as a client of this surface (surfaceFor) makes it: with the surface's own tool for the
+ * operation, in that tool's arguments (its calledAs), with the operation's tool where the surface gives it under its
+ * own name, and otherwise as the generic call (operations_query for an operation that changes nothing, operations_call
+ * for one that does). A surface's tool that cannot say what the call says (calledAs gives null) is not named.
+ */
+export function callText(shown, operation, args, { readOnly = true } = {}) {
+  const native = shown.names[operation], into = native ? NATIVE_TOOLS[native]?.calledAs?.[operation] : null, given = into ? into(args) : null;
+  if (given) return writtenCall(native, given);
+  if (!native && shown.direct.includes(operation)) return writtenCall(operation.replace('.', '_'), args);
+  return writtenCall(readOnly ? 'operations_query' : 'operations_call', { operation, input: args });
+}
+
 const project = { projectId: projectReference.optional().describe('Project id, root directory or unique name; needed only when several projects are shared.') };
 // A budget in tokens, as these models count their context: about four characters each.
 const CHARS_PER_TOKEN = 4, DEFAULT_TOKENS = 10000, MAX_TOKENS = 100000, MAX_CHARS = 120000;
@@ -135,6 +148,14 @@ export const NATIVE_TOOLS = Object.freeze({
     description: () => 'Send text to a running command that was started with tty:true (include the newline yourself), or with no chars just wait for its next output. Returns what the command printed since the last look, and whether it is still running.',
     shape: { session_id: z.string().min(1).max(160).describe('The session ID exec_command returned.'), chars: z.string().max(100000).optional().describe('Text for the command\'s standard input. Leave out to only read.'),
       yield_time_ms: yieldMs(AFTER_WRITE_MS + ' after sending text, ' + POLL_MS + ' when only waiting'), max_output_tokens: tokens },
+    // A read of a command's output, as this tool makes one: it reads on from where the last look ended (cursors), and
+    // waits. A read that waits and goes on from where an answer of DevMate's ended is that look, which is noted; a read
+    // from anywhere else, or one that does not wait, is not one this tool can make.
+    calledAs: { 'process.read': ({ id, cursor, waitMs, ...rest }) => {
+      if (waitMs === undefined || Object.keys(rest).length) return null;
+      if (cursor !== undefined) remember({ id, status: 'running', cursor });
+      return { session_id: id, yield_time_ms: waitMs };
+    } },
     run: async ({ call }, input) => {
       if (input.chars) await call('process.write', { id: input.session_id, input: input.chars });
       return session(await call('process.read', { id: input.session_id, cursor: cursors.get(input.session_id), waitMs: input.yield_time_ms ?? (input.chars ? AFTER_WRITE_MS : POLL_MS) }), input.max_output_tokens);

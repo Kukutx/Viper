@@ -145,7 +145,7 @@ export class DevMateService {
       // looked for again and a task that waits for it goes on when it is back (folderReturned).
       folderGone: project => { this.folders.set(project.id, { root: project.root, at: Date.now(), missing: true }); },
       // Where Codex is for an agent of a Mesh task: as the configuration file says, and nothing changed at run time.
-      meshCommand: () => this.config.providers.codex?.command });
+      meshCommand: (provider = 'codex') => this.config.providers[provider]?.command });
     // The DevMate Mesh of this runtime (runtime/mesh/bridge.mjs), set where the runtime starts; null where there is none.
     this.mesh = null;
     // What the owner changed about the coding agents while the runtime ran lies on top of the configuration.

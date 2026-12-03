@@ -9,13 +9,14 @@ import { startable } from './platform/tools.mjs';
 
 const fault = (code, message) => new DomainError(code, message);
 export function normalizeSshConfig(input) {
-  const allowed = new Set(['kind', 'publicUrl', 'executable', 'host', 'user', 'sshPort', 'remotePort', 'identityFile', 'relay', 'mesh']);
+  const allowed = new Set(['kind', 'publicUrl', 'executable', 'host', 'user', 'sshPort', 'remotePort', 'identityFile', 'relay', 'mesh', 'phone']);
   if (!input || Object.keys(input).some(key => !allowed.has(key))) throw fault('invalid_connection', 'Unsupported SSH connection setting.');
   const url = new URL(input.publicUrl);
   // The path is /mcp, or /mcp/<key> where the server forwards only a path nobody can guess (devmate relay setup).
   if (url.protocol !== 'https:' || !/^\/mcp(?:\/[A-Za-z0-9_-]{32,64})?$/.test(url.pathname) || url.username || url.password || /[?#]/.test(url.href)) throw fault('invalid_connection', 'SSH publicUrl must be an HTTPS /mcp URL without credentials, query or fragment.');
   if (input.relay !== undefined && typeof input.relay !== 'boolean') throw fault('invalid_connection', 'relay is true for a server set up with devmate relay setup.');
   if (input.mesh !== undefined && (typeof input.mesh !== 'boolean' || !input.relay)) throw fault('invalid_connection', 'mesh is true for a relay set up to forward the Mesh as well.');
+  if (input.phone !== undefined && (typeof input.phone !== 'boolean' || !input.mesh)) throw fault('invalid_connection', 'phone is true for a relay set up to forward the phone page of the Mesh as well.');
   if (!path.isAbsolute(input.executable || '') || /\.(cmd|bat|ps1)$/i.test(input.executable)) throw fault('invalid_executable', 'Select an absolute native OpenSSH executable.');
   if (typeof input.host !== 'string' || !(isIP(input.host) || /^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9.])?$/.test(input.host))) throw fault('invalid_connection', 'SSH host must be a hostname or IP address.');
   if (typeof input.user !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(input.user)) throw fault('invalid_connection', 'Choose an explicit SSH login user.');
@@ -23,7 +24,7 @@ export function normalizeSshConfig(input) {
   if (!Number.isInteger(sshPort) || sshPort < 1 || sshPort > 65535 || !Number.isInteger(remotePort) || remotePort < 1024 || remotePort > 65535) throw fault('invalid_connection', 'SSH ports are outside their allowed range.');
   if (input.identityFile !== undefined && !path.isAbsolute(input.identityFile)) throw fault('invalid_connection', 'identityFile must be an absolute path selected by the owner.');
   return { kind: 'ssh', publicUrl: url.href, executable: input.executable, host: input.host, user: input.user, sshPort, remotePort,
-    ...(input.identityFile ? { identityFile: input.identityFile } : {}), ...(input.relay ? { relay: true } : {}), ...(input.mesh ? { mesh: true } : {}) };
+    ...(input.identityFile ? { identityFile: input.identityFile } : {}), ...(input.relay ? { relay: true } : {}), ...(input.mesh ? { mesh: true } : {}), ...(input.phone ? { phone: true } : {}) };
 }
 export function sshArguments(config, localMcpUrl) {
   const target = new URL(localMcpUrl);

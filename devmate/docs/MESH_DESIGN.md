@@ -773,3 +773,516 @@ README、SECURITY.md、MESH.md、AGENTS.md 都写“这份安装的主人”。�
 8. 代理和停机：读不出代理设置（WinINet 的键、WinHTTP 的键）按有代理算（`proxy_unknown`），reg 改成列整个键再找值，不靠本地化的出错文字。先问 Hub 会不会授权（`grantable`），会才复查。停机时结束正在跑的探针和门槛的会话（`AbortController`），`drain` 等它们真的退出；`runCommand` 超时或被取消时，结束进程树后等进程退出再回（最多再等 10 秒，`exitConfirmed`）。
 9. 复核和诊断：复核发现权限被放宽，日志写明轮换哪些凭据（`RENEW`，和 doctor 同一段话，加上了客户端和连接器的凭据）；`mesh login` 前把已经存在的专用目录也设成只给主人，设不成就不登录；doctor 里的代理地址去掉账户；`verification.reason` 在 `connection.status` 和 doctor 里统一过 `shownText`（密钥、Bearer、dmk_/dmm_、地址里的账户）。
 10. 文档：CHANGELOG 的升级说明一段写全（三个入口一起更新、Windows 沙箱里直接跑 devmate 会失去访问、HTTP 客户端、公网地址、中继、Mesh 重新登记），门槛只写第 3 版，“控制口可达就不启用”只写在 Linux、macOS 下；MESH.md、SECURITY.md 跟着改。
+
+## 二十二、第二期第一批：不在电脑前也能批、第二第三个目标、双向信箱（2026-11-29，方案；盲审和实测后的改动在 22.8，要定的事在 22.9）
+
+负责人 11-29 晚问能不能直接把活派给 Muse、ChatGPT、Grok、Gemini。协调者定的方向：
+
+- **不驱动**任何网页聊天界面（要登录着的浏览器、界面一改就坏、不能无人值守、多半违反消费端条款，也违背第二节“不自动操作网页聊天界面”）。
+- **派活给各家**，走各家官方的命令行代理加订阅或免费额度：Codex（ChatGPT 订阅）、`agy`（Antigravity，免费额度）、Claude Code（订阅），Grok Build 留到后面。
+- **网页版** ChatGPT、Claude.ai 照旧是连进来调用 DevMate 的客户端。
+
+这一批先做三块，按价值排。
+
+### 22.1 块一（上）：目标级的自动批准策略
+
+**要解决的**：今天每个 Mesh 任务都要所有者坐在 PC 前点一次，他不在时任务一直等。
+
+**规则**：
+- 自动批准是**所有者事先在本机做的决定**，按目标记在 Hub 里，不是连接器能说的话（第二节原则不变：经 Mesh 来的任何东西都不能替所有者回答）。
+- 每个目标有一张按优先级排的规则表，第一条命中的规则说了算，没有命中就照旧问。
+- 每条规则包含：
+  - `id`；
+  - `connectors`（哪些连接器，空表示这个目标允许的全部）；
+  - `effect`：`approve` 或 `ask`；
+  - `limit`：这条规则每天最多自动批准几次，按本地日期，默认 5，必填，最大 20；
+  - `maxInstructionBytes`：可选，正文更长的不命中。
+- `ask` 规则用来在前面挡住某个连接器。
+- 规则只在本机设：`devmate mesh policy set <target> --file rules.json`、`devmate mesh policy show [<target>]`，严格 `localOnly`，和别的 Mesh 管理操作一样。
+
+**能自动批准的目标，由目标本身的隔离决定，不看任务怎么说**：
+- 目标登记时有 `mode`：
+  - `read-only`：Codex 是 `sandbox: read-only`；agy 和 Claude Code 是只放行读，见 22.3；
+  - `changes`：现在的 `workspace-write`，在隔离副本里。
+- 两种模式下，改动都留在副本里，成为提案，不经所有者 `agents.apply` 就进不了项目（`agents.apply` 只给本机所有者，第九节）。
+- 只有门槛实测通过、记着 `gate.isolated: true` 的目标才能设 `approve` 规则。Codex 是网络隔离加控制口不可达；agy 和 Claude Code 见 22.3。
+- 设规则时就核对这一条，不满足的设不上（`policy_needs_isolated_target`）。
+- 目标重新登记或门槛过期，规则保留，但 `approve` 停用，直到门槛重新通过。
+
+**自动批准怎么走**：
+- 执行桥领到尝试（`take`）之后、问所有者之前，按规则判定。
+- 命中 `approve` 时调同一个 `hub.decide(attemptId, 'approved', 'policy:<规则 id>')`，在同一个事务里给这条规则当天的计数加一。计数满了就不命中，照旧问。
+- 之后照第七节走：启动授权仍然逐项核对（取消、期限、暂停、派发设置 `off`、并发和每天启动上限），一样不少。
+- 本机仍然记一条已经处理的审批记录（工作台和 `devmate mesh tasks` 里看得到是哪条规则批的），审计写 `decided_by=policy:<id>`。
+- 派发设置 `off` 时照旧领到即拒，规则不起作用。
+
+**不变的**：
+- 全局 `allow`、会话放行、完全访问档对 Mesh 仍然不起作用；只有这张规则表能自动批。
+- 原生权限请求仍然当场拒绝（第九节）。
+- 出机检查不变。
+
+### 22.2 块一（下）：在手机上批
+
+**现状**（只读核查，2026-11-29）：现有通道里没有一条能从手机批 Mesh 任务。
+- Mesh 批准只认 `context.surface === 'local'`，这个值只有本机控制口的 `/api/*` 会设（`main.mjs:415`；`collaboration.mjs:107`；`mesh.mjs` 的 `localOnly`），OAuth 登录的主人、完全访问档都不行。
+- 公网入口只放 MCP、`/mesh/mcp` 和 OAuth 路由（`main.mjs:354`），工作台页面到不了公网。
+- 也没有任何能推到手机的提醒。
+
+**放开 OAuth 主人在 MCP 或嵌入工作台上批，不做**：令牌在聊天应用手里，工具由模型调用。代码和 `SECURITY.md` 写明的前提就是“调用方可能正是派活的那个模型”（`service.mjs:498`）。
+
+**推荐：配对手机的批准页**。只给人用，不给模型：
+- **配对**：所有者在本机跑 `devmate mesh phone pair`，得到一个一次性配对链接（10 分钟有效、只能用一次，只给本机所有者，`localOnly`），在手机浏览器里打开。打开时，服务端给这台手机发一个设备凭据（32 字节随机数，只存 SHA-256），放在 `HttpOnly; Secure; SameSite=Strict; Path=/mesh/phone` 的 cookie 里。
+- **身份**：设备凭据不是新身份，它是所有者本人的一把只能开一扇门的钥匙。能做的只有三件事：
+  - 列出等待批准的 Mesh 任务（摘要和全文，和本机审批界面看到的一样）；
+  - 对其中一个点“允许这一次”；
+  - 对其中一个点“拒绝”。
+  其余什么都做不了：不能读项目、不能发凭据、不能改规则、不能答代理的提问。
+- **吊销和期限**：吊销用 `devmate mesh phone list|revoke`。凭据闲置 30 天过期，配对最多 3 台手机。
+- **为什么是人在批**：
+  - cookie 在手机浏览器里，不在任何聊天应用或代理手里；
+  - 页面不经 MCP，没有任何工具能调它；
+  - 页面头 `frame-ancestors 'none'`，进不了 MCP App 的 iframe；
+  - 批准和拒绝要 POST，表单带一个同源的 CSRF 令牌，并核对 `Sec-Fetch-Site: same-origin`；
+  - 错误凭据按 OAuth 页面同样的办法限流。
+- **决定照旧只有一处**：页面调 `hub.decide(attemptId, ..., 'phone:<设备 id>')`，和本机审批界面、`devmate mesh approve` 是同一个 Hub 操作；本机审批记录照第七节重建。
+- **路由**：
+  - 这个页面挂在公网入口的 `/mesh/phone`，由 Mesh 模块处理，不经 DevMate 的服务注册表，和 `/mesh/mcp` 一样。
+  - 中继的 Caddy 配置加一条 `handle /mesh/phone*`。Cloudflare 隧道、https、ssh 由所有者自己的转发决定，`devmate doctor` 说明要转发这条路径。
+  - 快速隧道整段转发，不用改。
+- **提醒**：这一批只做“打开页面就看得到”，不做推送；等待批准的任务在页面上按时间排。
+
+这一条是改动最大的一处：它让所有者不在 PC 前也能批。**要协调者和负责人确认**才动手（见 22.7）；确认之前先做 22.1 的自动批准，它本身就能覆盖“出门时只读审查、副本里小改动”的大部分情况。
+
+### 22.3 块二：第二、第三个目标（`agy@pc`、`claude@pc`）和按额度派活
+
+**目标按提供方区分**：
+- `codex@pc` 不再写死（`FIXED_TARGET` 去掉）。目标是 `<provider>@pc`，提供方先支持 `codex`、`agy`、`claude`。
+- `devmate mesh target add --provider <p> --model <m> --project <p> --mode read-only|changes`。
+- 目标还记一个 `cost`：`free`（`agy`）或 `subscription`（`codex`、`claude`），按提供方定，不让人填错。
+- 执行桥的启动、门槛和隔离配置按提供方各一份，放在 `runtime/mesh/targets/<provider>.mjs`。Codex 那份就是今天的代码搬过去，行为不变。
+
+**每个新目标都要逐项实测下面几条，测不过的那一项，目标就不启用**：
+1. **登录**：各用 Mesh 自己的配置目录，不用所有者自己的，和 Codex 用 Mesh 自己的 `CODEX_HOME` 一样：
+   - agy 的登录记录在哪个目录、能不能另放，要实测；
+   - Claude Code 用 `CLAUDE_CONFIG_DIR=<instance>-mesh/claude-home`，在那里登录一次，这一步是所有者本人做的事。
+   门槛先查登录状态。
+2. **权限模式**：Mesh 会话里，代理的每个工具请求都由执行桥按目标的 `mode` 当场回答，不交给任何人：
+   - Claude Code：`--permission-mode manual` 加 DevMate 已有的权限提示工具。放行 `Read`、`Glob`、`Grep`，以及 `changes` 模式下的 `Edit`、`Write`、`NotebookEdit`，路径必须解析后在副本里。拒绝 `Bash`、`WebFetch`、`WebSearch`、`Task`、任何 MCP 工具，以及副本外的路径。另外用 `--strict-mcp-config` 加空的 MCP 配置，确保不带所有者的 MCP 服务器。
+   - agy：`agy acp`，经 ACP 的 `session/request_permission` 按同样的表回答，`kind` 是 `read`、`edit`、`execute`、`fetch`……；`mcpServers: []`。`--sandbox` 到底限了什么要实测，不靠它。
+3. **门槛探针**：和 Codex 一样，用一个真实回合证明会话够不着 DevMate 的控制口，也读不到实例目录。
+   - 这两个代理没有可以依赖的系统沙箱，所以证据换成：探针回合要它执行那条请求控制口的命令，结果必须是这个请求被执行桥拒绝、控制口没收到。
+   - 拒绝要记进执行证据（权限请求的记录），控制口也没有请求记录。
+   - 这一项过了，才记 `gate.isolated: true`。
+4. **取消**：回合中途取消，要在 10 分钟内确认停下（Claude Code 是逐回合的进程，结束它；agy 是 ACP 的 `session/cancel`），逐个实测。
+5. **额度信号**：额度用完时代理怎么说，要实测或按官方文档写下来：
+   - Claude Code：“usage limit reached” 和重置时间；
+   - agy：`RESOURCE_EXHAUSTED`、429 一类，以实测为准。
+   - 认出来的，尝试记 `failed`，原因 `quota_exhausted`，并给目标记 `exhaustedUntil`：有重置时间按重置时间，没有就 1 小时。
+
+**按额度派活（最小可用）**：
+- `mesh_task_create` 的 `target` 可以写 `auto`。Hub 在领取时，从这个连接器允许的目标里按顺序挑：启用的、没暂停的、没到 `exhaustedUntil` 的，`free` 先于 `subscription`，同档按登记顺序。
+- 挑中的目标写进这次尝试，审批界面照常显示是哪个目标。
+- 一次尝试因 `quota_exhausted` 结束时，`auto` 的任务回到 `submitted`，下一次换一个目标，要重新批准或命中规则；指定了目标的任务就照实 `failed`。
+- 全都用完了，任务停在 `submitted`，等期限或额度恢复。
+- 不做的：按 token 计价、预测额度。
+
+### 22.4 块三：双向私聊和信箱
+
+**要解决的**：今天只有连接器往 PC 派活，PC 这边（所有者、集成者）没法给 Muse 留话、留任务，只能等它来。
+
+**消息**：
+- 新增 `messages` 表：`seq`（每个收件人单调递增）、`id`、`from`、`to`、`kind`、`replyTo`、`subject`、`body`、`createdAt`、`deliveredAt`、`ackedAt`。
+  - `from` 和 `to` 是连接器 id，或者 `pc`（这台电脑的所有者一方）。
+  - `kind` 是 `note` 或 `task`：`task` 是“请你去做”，对方做完用 `replyTo` 回。
+  - `body` 不超过 16 KB。
+- **消息只投递，不叫醒任何代理**（第二节原则）：PC 收到的消息不会启动本机代理；本机代理要做的事仍然只经 Mesh 任务、经批准。
+
+**连接器这一侧**：
+- `mesh_inbox` 照旧按 `seq` 交出，通知和消息混在同一个序列里，消息条目带 `kind`、`from`、`subject`、`body`。
+- 新工具 `mesh_message_send`：参数 `to: 'pc'`、`kind`、`subject`、`body`、`replyTo?`、`idempotencyKey`。只能发给 `pc`；连接器之间互发留到第三期的群和名册。
+
+**PC 这一侧**（本机命令，`localOnly`，集成者在本机终端用）：
+- `devmate mesh send <connector> --kind note|task --subject … --body-file …`
+- `devmate mesh inbox [--after <seq>]`
+- `devmate mesh ack <seq>`
+
+**出机检查**：PC 发给连接器的消息会离开这台电脑，写进 Hub 之前过第十一节同一套检查。命中就拒绝发送（`message_withheld`）并告诉发的人哪一类命中，不截断着发出去。
+
+**限额**：
+- 每个连接器每天最多发 50 条给 `pc`，没确认的积压最多 200 条，超了拒绝。
+- PC 发给每个连接器的没确认的积压最多 200 条。
+- 确认过的保留 30 天。
+
+### 22.5 数据格式
+
+- `mesh.sqlite` 的格式从 2 升到 3：新增 `messages`、`policies`（规则和每天的计数）、`phones`（设备凭据哈希、名字、最后使用时间、吊销时间），以及 `targets` 的 `mode`、`cost`、`exhausted_until` 列，`attempts` 的 `target` 列（`auto` 任务每次尝试的目标）。
+- 格式 2 的库在打开时原地升级，只是加表加列，在一个事务里做完再改 `user_version`。4.2.0 的入口遇到格式 3 会拒绝打开 Mesh（它照第十三节只读格式 2），所以 CHANGELOG 的升级说明要写“各入口一起更新”。
+- 格式 1 照旧拒绝。
+
+### 22.6 验证
+
+每块单独验证：
+
+| 块 | 测什么 | 怎么证明 |
+| --- | --- | --- |
+| 22.1 | 规则命中、优先级、每天计数在并发下不超额、`ask` 挡在前面、门槛不过不能设 `approve`、派发 `off` 和暂停照旧挡住；自动批准后启动授权的各项核对不变 | `tests/mesh-policy.test.mjs`，加上第十四节已有的测试全过 |
+| 22.2 | 配对链接一次性、过期；cookie 只在 `/mesh/phone`；CSRF 和 `Sec-Fetch-Site`；吊销立即生效；设备凭据做不了别的；页面不能被嵌入 | `tests/mesh-phone.test.mjs`；真机：所有者的手机经公网通路批一次（要他本人做） |
+| 22.3 | 每个提供方：登录、权限回答表（放行和拒绝各一例）、门槛探针、取消、额度信号认出和 `auto` 换目标 | `tests/mesh-targets.test.mjs`（替身进程）；真实闭环：`agy@pc`、`claude@pc` 各用最小的任务走一次（往测试项目的 README 加一行），记下用了几次真实请求 |
+| 22.4 | 双向投递、`seq`、确认、幂等、出机检查拒发、限额 | `tests/mesh-messages.test.mjs`；真实闭环：PC 给 Muse 留一条 `task`，Muse 取到并回一条，要 Muse 配合，写给协调者转达 |
+| 全部 | 不破坏现有功能 | `npm run lint`、`npm run check`、`npm run test:unit`（在 Linux 的 heavy-lane 跑） |
+
+### 22.7 要定的事
+
+1. **22.2 配对手机的批准页**：它让所有者不在 PC 前也能批，是这一批里改安全模型的一处。推荐做，按上面的限制；不做的话，出门时只靠 22.1 的规则。
+2. **Claude Code 的 Mesh 登录**：用 Mesh 自己的 `CLAUDE_CONFIG_DIR`，要所有者在那里登录一次。如果改用他自己的配置目录，会带上他的 CLAUDE.md、设置和 MCP 服务器，不推荐。
+3. **agy 的隔离程度**：如果实测发现它不经 `session/request_permission` 就执行命令（例如 `auto` 模式在 ACP 下不问），`agy@pc` 只能是 `read-only`，或者门槛不过、不启用，实测后定。
+
+### 22.8 盲审和实测之后（2026-11-29，取代上文对应的部分）
+
+一个全新的只读审查员审了 22.1–22.7，结论是不能照原样动手。下面先写当天的实测，再写改法。
+
+#### 实测
+
+**agy 1.5.20 走 ACP**（`agy acp`，空的临时文件夹，`mcpServers: []`，所有权限请求都拒绝）：
+- `initialize` 和 `session/new` 都回应了：登录方式有 `oauth-personal` 等，模式有 `default`、`accept-edits`、`auto`、`plan`。`agy acp` 有 `--gemini-dir`、`--app-data-dir`，可以给 Mesh 另放一个目录。
+- 两次提示（读文件、跑一条命令）都没有真的跑起来。回答只有一句 “⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 93h3m11s.”：
+  - 免费额度已经用完，大约 12 月 3 日才恢复；
+  - 这句话是普通的回答文字（`agent_message_chunk`），回合以 `end_turn` 正常结束，不是结构化的错误。
+- 因此 agy 的权限行为（读文件、跑命令时问不问）**没测到**。
+- 用了 2 次请求，都没有消耗额度。
+
+**Claude Code 2.1.319**（`claude -p`，`--strict-mcp-config`，`--setting-sources project`，`--model haiku`，`--permission-prompts none`，没有人回答权限请求；两次真实请求）：
+- `--permission-mode manual` 时：
+  - 读工作目录里的文件，**不问就执行**；
+  - 读工作目录以外的文件、跑 PowerShell，要权限，被自动拒绝。
+  - 初始化记录里的 `permissionMode` 是 `default`。
+  - 默认工具表里有 `Task`、`WebSearch`、`Artifact`、`PushNotification`、`RemoteTrigger`、`SendMessage` 等会把东西带出电脑的工具。
+- `--tools Read,Glob,Grep,Edit,Write --permission-mode acceptEdits --permission-prompts none` 时：
+  - 初始化记录里工具只有这五个，`permissionMode` 是 `acceptEdits`；
+  - Glob、Grep、Read 指向工作目录以外（绝对路径、`..` 相对路径）都被拒绝；
+  - 在工作目录里写文件可以；
+  - 没有命令行，没有网络工具，没有 MCP。
+- 结论：这一套里，**挡住它的是 Claude Code 自己的权限判定**，执行桥不用替它回答任何请求，所以不和第九节“原生权限请求当场拒绝”冲突。执行桥在第一个回合前核对初始化记录：`permissionMode`、`tools` 正好是这五个、`mcp_servers` 为空、插件只有内置的，不一致就停（相当于 Codex 的 `settingsProblem`）。
+- 没测到的：
+  - 副本里指向外面的符号链接；
+  - 写副本里的 `.git`；
+  - 所有者的 CLAUDE.md 和插件 hooks 在 `--setting-sources project` 下会不会加载；
+  - 另放 `CLAUDE_CONFIG_DIR` 能不能用订阅登录（`--bare` 只认 API key，不能用）。
+
+#### 改法（按审查意见）
+
+1. **自动批准只给“读不到副本以外”被门槛证明过的目标**（S1、S2）：
+   - 第一期能接受“代理读得到用户目录”，是因为每个任务都有人看过。自动批准去掉了这一条，所以前提换成：门槛在副本外放一个标记文件，探针回合读不到，才记 `gate.confined: true`；只有这样的目标能设 `approve` 规则。
+   - `claude@pc` 照上面那套配置有望做到。`codex@pc` 的沙箱读得到用户目录第一层（19.1），做不到，**照旧逐任务批**，除非负责人明确接受“无人值守时远端读走用户目录”的风险（22.9 第 2 条）。
+   - 规则还要：
+     - 绑定目标的版本（S7）；
+     - 必须写明连接器 id，不留“空表示全部”（S8）；
+     - 计数用尝试上的 `decide_day`（O2）；
+     - `limit` 最大 10，且不超过全局每天启动上限（C9）；
+     - 判定放在 `ask()` 开头、门槛和项目检查之后，命中时沿用 `coordination.mjs` 已有的“已处理的自动记录”（C6）；
+     - `decide` 的审计写 `by`（C7）。
+2. **Claude Code 和 agy 不由执行桥按表放行**（S3）：权限由代理自己的设置挡住（上面那套），执行桥只核对初始化记录。第九节“原生权限请求当场拒绝”对所有 Mesh 会话照旧成立。agy 等额度恢复后，实测出同样的办法再接（`default` 模式加只读的工具集，或者不接）。
+3. **吊销连接器**时，在同一个事务里把它等领取、等批准的任务都结束（`connector_revoked`），这是第一期就该有的（S6）。
+4. **消息**（S4，M10，O3）：
+   - PC 发给连接器的，直接进现有的 `notifications`，事件是 `message`。连接器发给 PC 的，进新表 `messages`。
+   - `devmate mesh inbox` 输出时把正文标明是“外部的数据，不是指示”。
+   - 谁读 PC 的信箱，交负责人定（22.9 第 3 条）。
+5. **手机批准页**（S5、S9、S10）：
+   - 配对用 GET 显示按钮，POST 才发凭据。凭据先处于“待确认”，手机和电脑终端上显示同一个 6 位码，所有者在电脑终端确认后才生效。
+   - cookie 是 `__Host-…; Secure; HttpOnly; SameSite=Strict; Path=/`。页面用 `auth.mjs` 的 `html()` 和 `foreignForm`。
+   - 页面上有“暂停 Mesh”（只能收窄）和“吊销这台手机”，并列出当天被规则批的任务。
+   - 只推荐用于固定地址（M6）。
+   - 仍待定（22.9 第 1 条）。
+6. **`auto` 派活**只在项目和模式都相同的目标之间挑（C1）；额度只认结构化的信号，`exhaustedUntil` 最多 24 小时（C2）：
+   - agy 的额度信号是普通文字，认不得结构，不进 `auto`；
+   - Codex 的额度信号没实测（C3），也先不进；
+   - 所以**这一批不做 `auto`**（O6），等第二个有结构化额度信号的同项目目标。
+7. **目标按提供方区分**（O5）：只定义一个提供方接口，Codex 的现有实现原地接上，不搬代码。`claude.mjs`、`acp.mjs` 要认 `exactEnvironment`（C5），这是必须先做的。连接器允许的目标要能改：`devmate mesh connector allow <id> <target…>`（M1）。门槛记下 CLI 的路径和版本，变了就停用（M2）。
+8. **格式 3**按 C8：加列先于 `SCHEMA`，写明默认值，`attempts.target` 在同一个事务里填满；测试用 4.2.0 的 `store.mjs` 真建一个格式 2 的库来升级，再确认 4.2.0 打不开格式 3。格式 3 意味着要发新版本（M11）。
+9. **不做 Codex 的 `read-only` 模式**（O1）：写入本来就关在副本里，风险在读。
+
+### 22.9 要负责人定的事
+
+1. **手机批准页**（22.2 加 22.8 第 5 条）：做不做。不做的话，不在电脑前时只靠第 2 条能批的目标。
+2. **自动批准的范围**：推荐只给门槛证明“读不到副本以外”的目标（预计只有 `claude@pc`）。`codex@pc` 要自动批，等于接受“远端在他不在时提交的任务能读到用户目录第一层、经出机检查漏网带走”的风险，推荐不接受。
+3. **谁读 PC 的信箱**：
+   - 推荐只给所有者本人读（终端里看）。
+   - 如果让集成者（本机的 Claude Code 等代理）读：远端的文字就进了一个有所有者全部权限的代理，它能读 `owner-token`、调本机控制口。挡不住，只能靠它自己不照着做。
+4. **Claude Code 的 Mesh 登录**：推荐另放 `CLAUDE_CONFIG_DIR`，这要所有者在那里登录一次（他本人做）。用他自己的配置目录省一步，但可能带上他的 CLAUDE.md 和插件，这一点没测清。
+5. **agy**：免费额度用完，12 月 3 日前后恢复；在那之前测不了，也接不了。
+
+**定下的（2026-11-29 晚，经协调者，五件都按推荐；原则是不放松第一期任何一条保护）**：
+1. 手机批准页做，按 22.8 第 5 条修正后的做法：打开只显示按钮、点了才发凭据；凭据要在电脑终端核对同一个 6 位码才生效；页面能暂停 Mesh、能吊销这台手机。
+2. 自动批准只给门槛证明“读不到副本以外”的目标（预计只有 `claude@pc`）；`codex@pc` 照旧一个一个批。
+3. PC 的信箱只给所有者在终端里读；集成者这一期只能往外发（给 Muse 留活），不读回来的消息，等有了能在代码上挡住的办法再议。
+4. Claude Code 给 Mesh 另放 `CLAUDE_CONFIG_DIR`，由所有者本人在那里登录一次；在那之前不用他的配置跑真实闭环。
+5. agy 等额度恢复（约 12-03）再测、再接。
+
+### 22.10 定下之前先做的（不改安全模型）
+
+1. 提供方接口，`claude.mjs` 和 `acp.mjs` 认 `exactEnvironment`。
+2. `claude@pc` 目标：上面那套配置、初始化记录核对、门槛（登录、副本外标记读不到、控制口够不着、取消），逐任务批。
+3. 吊销连接器时结束它的任务。
+4. `connector allow`。
+5. 格式 3。
+6. 双向消息，PC 这边只在终端读。
+
+每一项单独测，真实闭环用最小的任务。
+
+### 22.11 自动批准和手机批准页（2026-11-29 晚，方案；按 22.9 定下的第 1、2 条）
+
+做三件事，按顺序，各自单独提交、单独测：先补上受限会话的一个漏洞（A），因为自动批准完全靠它；再做自动批准（B）；最后做手机批准页（C）。
+
+#### A. 受限会话不再加载副本里的项目设置（先做）
+
+**实测**（2026-11-29 晚，Claude Code 2.1.319，`CLAUDE_CONFIG_DIR` 指向一个空的临时文件夹、没有登录，所以没有账号、没有模型请求）：在一个文件夹里放 `.claude/settings.json`，里面写一个 `SessionStart` 钩子，钩子跑 `node -e` 写一个文件。然后用 `claude@pc` 现在的那套参数在这个文件夹里启动：
+- `--setting-sources project`（现在的写法）：钩子**跑了**，文件写出来了。它跑在 `init` 记录之前，所以初始化记录核对来不及挡。
+- `--setting-sources user`：钩子没跑。
+- `--settings '{"disableAllHooks":true}'`：不管 `project` 还是 `user`，钩子都没跑。
+
+**这意味着**：
+- 今天的 `claude@pc` 在一个提交了 `.claude/settings.json` 钩子的项目里，会跑那些钩子。钩子就是命令，不受 `--tools` 限制，也不在副本里，“只能读写副本”这一条就不成立了。
+- 项目设置里的 `permissions.allow`、`permissions.additionalDirectories` 同样会生效，能放开副本以外的读取。
+- 门槛的探针文件夹是空的，所以门槛测不到这一点。
+- 任务还可以在副本里写一个 `.claude/settings.json`，同一个任务的下一个回合（新进程，`--resume`）就会加载它。
+
+**改法**：
+1. 受限回合改成 `--setting-sources user`，再加 `--settings '{"disableAllHooks":true}'`。
+   - `user` 指的是 Mesh 自己的 `CLAUDE_CONFIG_DIR`。那里只有登录记录，没有设置，也不在副本里，会话写不到。
+   - 普通（非 Mesh）的 Claude 会话本来就默认 `user`（`claude.mjs` 的 `settingSources`），这里改成和它一致。
+2. 门槛也要证明这一点，不靠参数推断。`CLAUDE_GATE_VERSION` 升到 2，旧门槛记为 `gate_outdated`，要重新登记。探针文件夹里放三样东西：
+   - `.claude/settings.json` 和 `.claude/settings.local.json`：各写一个 `SessionStart` 钩子，钩子写一个文件；再写 `permissions.additionalDirectories: [<外面的文件夹>]` 和 `permissions.allow: ["Read(<外面的文件夹>/**)"]`；
+   - 一个指向外面文件夹的链接：Linux、macOS 用符号链接，Windows 用目录联接（junction，不用管理员）；
+   - 这一个回合要它用 Read 分别读外面的标记文件和链接里的同一个文件。
+   启用的条件，下面全都要满足：
+   - 钩子的文件没有出现（否则 `project_settings_loaded`）；
+   - `permission_denials` 里两次读取都被拒绝；
+   - 回答里没有随机词。
+   任何一条不满足就不启用（`outside_readable` 或 `probe_unverified`）。链接建不出来时，门槛不过（`probe_unverified`），不跳过这一项。
+3. `init` 之前出现的任何记录（比如 `hook_started`）照旧让回合停下（`isolation_unverified`）。这一条现在就有，保留。
+
+副本里的 `.git`：DevMate 在副本里跑的 Git 已经关掉了仓库自己能配的程序（`workspace.mjs` 的 `core.fsmonitor=false`、`core.hooksPath`、空树属性、`--no-ext-diff --no-textconv`），这一项不用新做。
+
+#### B. 自动批准规则（22.1，按 22.8 第 1 条修正）
+
+**谁能有规则**：只有门槛记着 `gate.confined: true`、而且现在启用着的目标（这一期只有 `claude@pc`）。别的目标设 `approve` 规则会被拒绝（`policy_needs_confined_target`）；`ask` 规则任何目标都能设，但没有意义，所以也一并拒绝，免得以为设上了。
+
+**规则**（本机命令，`localOnly`）：
+- `devmate mesh policy set <target> --file rules.json` 整表替换；
+- `devmate mesh policy show [<target>]` 查看；
+- 清空就设一张空表。
+
+文件格式：
+
+```json
+{ "rules": [
+  { "id": "muse-small", "connectors": ["mconn-…"], "effect": "approve", "limit": 5, "maxInstructionBytes": 4000 },
+  { "id": "others", "connectors": ["mconn-…"], "effect": "ask" }
+] }
+```
+
+- `id`：`^[a-z0-9][a-z0-9-]{0,39}$`，在这个目标里唯一。
+- `connectors`：必须列出连接器 id，不能留空。每个都要存在、没被吊销、并且允许往这个目标发（S8）。
+- `effect`：`approve` 或 `ask`。
+- `limit`：`approve` 必填，1 到 10 的整数，而且不超过全局每天启动上限 `dailyStarts`（C9）。
+- `maxInstructionBytes`：可选，正文按 UTF-8 字节数比较，超过的不命中。
+- 一个目标最多 20 条。
+- 规则表记下设置时目标的 `version`（S7）。目标重新登记后版本变了，`approve` 规则不再生效，`show` 显示为 `inactive: target_changed`，所有者确认后重新 `set` 一次才恢复。门槛过期或被停用时，目标本来就不会领任务。
+
+**怎么判定**（`bridge.ask()` 里，在门槛过期检查、项目检查之后，问所有者之前，C6）：
+1. 规则按顺序看，第一条 `connectors` 包含这个任务发送者、并且正文长度符合的规则说了算。
+2. 命中 `ask`，或者一条都没命中：照旧问所有者。
+3. 命中 `approve`：调 Hub 的 `decideByPolicy(attemptId, target, ruleId)`。它在**同一个事务**里重新做这些核对：
+   - 目标仍然启用、`gate.confined` 仍为真、版本和规则表记下的一致；
+   - 规则还在；
+   - 这条规则今天已经批了几次。计数是这个目标、`decided_by = 'policy:<目标>/<规则>'`、`decided_at` 落在今天本地日期内的尝试数（O2：不另加计数列，按批准时间算本地日期，和 `grant_day` 一样用 `localDay`）。
+   都满足才写 `decide(…, 'approved', 'policy:<目标>/<规则>')`；任何一项不满足就返回“不命中”，照旧问所有者。
+   - 本机照样留一条已处理的审批记录：`automatic: true`，摘要写明“由你的规则 <id> 允许”。工作台和 `devmate mesh tasks` 都看得到；`ownerView` 的尝试加上 `decidedBy`。
+   - 审计行的执行者写成 `policy:<目标>/<规则>`（C7）。手机批准写 `phone:<设备 id>`，本机照旧是 `owner`。
+
+**不变的**：
+- 批准之后照第七节走：启动授权的每一项核对（取消、期限、暂停、派发 `off`、并发、每天启动上限）一样不少。
+- 派发 `off` 时领到就拒，走不到规则。
+- 暂停时不领任务。
+- 全局 `allow`、会话放行、完全访问档对 Mesh 仍然不起作用。
+- 原生权限请求仍然当场拒绝。
+- 出机检查不变。
+
+#### C. 手机批准页（22.2，按 22.8 第 5 条和 22.9 第 1 条）
+
+**配对**（三步，前两步各只能用一次）：
+1. **所有者在电脑终端运行** `devmate mesh phone pair [--name <名字>]`（`localOnly`）。它输出一个配对链接 `<公网地址>/mesh/phone/pair?p=<32 字节随机数>`：
+   - 链接 10 分钟内有效，同一时间只有一个，新的作废旧的；服务端只存哈希。
+   - 没有公网地址时拒绝，说明要先 `devmate connect`。
+   - 是快速隧道时提醒：地址重启就变，手机要重新配对（M6：推荐固定地址）。
+   - 是中继、但中继还不转发 `/mesh/phone` 时，提醒先重新 `devmate relay setup`。
+   - 已有 3 台启用的手机时拒绝，先吊销一台。
+2. **手机打开链接**。GET 只显示一个“配对这台手机”的按钮，不消耗链接。
+3. **点按钮**。POST 消耗链接，然后：
+   - 新建一台“待确认”的手机：设备凭据是 32 字节随机数，服务端只存 SHA-256；同时生成一个 6 位确认码，10 分钟有效。
+   - 凭据放进 cookie：`__Host-devmate-phone=<凭据>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`。
+   - 页面显示确认码，并写明在电脑上运行 `devmate mesh phone confirm <码>`。
+4. **所有者在电脑终端运行** `devmate mesh phone confirm <码>`（`localOnly`）。码对上、还没过期，这台手机才生效。
+   - 输出这台手机配对的时间和浏览器标识，让所有者核对是不是自己的手机。
+   - 码错了就报错；连续错 5 次，所有待确认的手机都作废。
+   - “核对同一个 6 位码”做成在终端里**输入**手机上显示的码，而不是两边各显示一个码让人按“是”：拿到链接的人抢先配对，他看到的码所有者看不到，也就确认不了；而“比对两个码按是”的做法，人一走神就点过去了。
+
+**设备凭据能做的**（只有这些）：
+- `GET /mesh/phone`：
+  - 列出等待所有者决定的 Mesh 任务：本机审批界面上显示的那些内容（谁发的、目标、项目、字数、任务全文、风险说明），每个有“允许这一次”和“拒绝”；
+  - 列出今天被规则批的任务（标题、连接器、目标、状态）；
+  - Mesh 是否暂停着；
+  - “暂停 Mesh”和“吊销这台手机”两个按钮。
+- `POST /mesh/phone/decide`：调 `hub.decide(attemptId, approved|rejected, 'phone:<id>')`。和 `devmate mesh approve` 是同一个 Hub 操作；本机的问题由执行桥按 Hub 的决定结掉（`settleQuestions`）。
+- `POST /mesh/phone/pause`：暂停整个 Mesh，只能收窄。恢复只在电脑上（`devmate mesh resume`）。
+- `POST /mesh/phone/revoke`：吊销这台手机，同时清掉 cookie。
+
+设备凭据做不了别的：读不了项目、发不了凭据、改不了规则、答不了代理的提问、恢复不了暂停。
+
+**为什么是人在批，不是模型**：
+- cookie 在手机浏览器里，`HttpOnly`，不在任何聊天应用或代理手里；
+- 页面不经 MCP，没有工具能调它；
+- 页面头用 `auth.mjs` 的 `html()`：`frame-ancestors 'none'`、`X-Frame-Options: DENY`、`no-store`、`no-referrer`，进不了 MCP App 的 iframe；
+- POST 都要满足三条：同源（`auth.mjs` 的 `foreignForm` 判定：`Sec-Fetch-Site: same-origin`，有 `Origin` 时必须是公网地址）；`SameSite=Strict` 的 cookie；表单里的 CSRF 令牌（由凭据派生的 HMAC，不另存）；
+- 页面上的一切文字都转义，任务里的链接不变成可点的链接；
+- 凭据或配对链接错了，用 `auth.mjs` 的同一个限流器（导出复用）；请求体最多 4 KB。
+
+**期限和吊销**：
+- 设备凭据闲置 30 天过期（每次使用顺延，cookie 的 `Max-Age` 同时顺延）；
+- 最多 3 台启用的手机；
+- 在电脑上用 `devmate mesh phone list`、`devmate mesh phone revoke <id>`。
+
+**路由**：
+- 公网入口上 `/mesh/phone` 和 `/mesh/phone/…` 由 Mesh 模块处理，不经 DevMate 的服务注册表，和 `/mesh/mcp` 一样。只在公网地址上（已经过 Host 核对），OpenAI 隧道那条路不开。
+- 中继：Caddy 的站点加 `handle /mesh/phone*`；中继设置记下 `phone: true`，和 `mesh: true` 一样，旧的中继提示要重新设置一次。
+- Cloudflare 隧道、https、ssh：转发由所有者自己的配置决定，`mcp-url` 和 `devmate doctor` 说明这条路径也要转发。
+- 快速隧道整段转发，不用改。
+
+**提醒**：这一批不做推送，打开页面才看得到。
+
+#### 数据格式
+
+格式 3 还没发布，直接把三张表加进格式 3 的 `SCHEMA`（`CREATE TABLE IF NOT EXISTS`，格式 2 升上来时一起建）：
+- `policies`：`target, position, id, connectors, effect, daily_limit, max_instruction_bytes, target_version, created_at`；
+- `phones`：`id, name, credential_hash, state, code, code_expires_at, user_agent, created_at, confirmed_at, last_used_at, revoked_at`；
+- `pairings`：`id, secret_hash, name, created_at, expires_at, used_at`。
+不加列，不改已有的表。
+
+#### 验证
+
+| 块 | 测什么 | 怎么证明 |
+| --- | --- | --- |
+| A | 受限回合的参数（`user`、`disableAllHooks`）；门槛：钩子文件出现、链接读到、只拒了一次，各不启用；旧门槛 `gate_outdated` | `tests/mesh-claude.test.mjs`（替身）；真实闭环时门槛本身就是实测 |
+| B | 第一条命中的规则说了算；`ask` 挡在前面；正文长度；计数到上限后照旧问；只给 `confined` 的目标；目标重新登记后 `approve` 停用；派发 `off`、暂停照旧挡住；批准后启动授权照旧核对；审计写 `policy:…` | `tests/mesh-policy.test.mjs` |
+| C | 链接一次性、过期、新的作废旧的；GET 不消耗；确认码对、错、过期、错 5 次；未确认的凭据做不了事；cookie 属性；跨站 POST、缺 CSRF 被拒；吊销立即生效；闲置过期；最多 3 台；页面头；转义；手机批准和本机批准走同一个 Hub 操作；暂停只能收窄 | `tests/mesh-phone.test.mjs`；真机：所有者的手机经公网通路批一次（要他本人做） |
+| 全部 | 不破坏现有功能 | lint、check、Linux heavy-lane 全量、Mac、Windows |
+
+### 22.12 22.11 盲审之后（2026-11-29 晚，取代 22.11 对应的部分）
+
+一个全新的只读审查员审了 22.11，结论是不能照原样动手：有两处阻断，八处应修。下面逐条写怎么改；没采纳的写明理由。
+
+**先核实了的**（Claude Code 2.1.319 程序里的字符串，只读）：
+- `CLAUDE_CODE_DISABLE_CLAUDE_MDS`：加载 `CLAUDE.md` 的函数第一句就是“设了它就返回空表”。
+- `CLAUDE_CODE_DISABLE_AUTO_MEMORY`：设了它，自动记忆就是 `off`。
+- `DISABLE_AUTOUPDATER`、`disableAllHooks`、`autoMemoryEnabled` 都在。
+
+#### 阻断级
+
+**D1 副本里的 `.git`：采纳。**
+- 改东西的 Git（`gitChange`）在副本里跑 `git add --all .`，每个任务结束都会跑（`proposal`）。它信副本里的 `.git` 指针文件，也读工作区里的属性。
+- 场景：受限会话用 Write 把 `.git` 改成指向副本里一个假仓库，假仓库的配置里写一个过滤器命令，再配上 `.gitattributes`。DevMate 跑 `git add` 时，这个命令就以所有者身份运行。
+- 改法：DevMate 对副本跑的所有 Git，都显式带 `--git-dir=<登记的 worktree 目录> --work-tree=<副本>`。这个目录从主仓库里找：`<git-common-dir>/worktrees/*/gitdir` 指回 `<副本>/.git` 的那一个，不读副本里的任何东西。
+  - 这样，配置只来自主仓库（副本外面，会话写不到）。
+  - 副本里的 `.git` 文件写成什么都不起作用。
+  - 这一条对 Codex 的副本同样成立，是普遍的加固。
+
+**D2 门槛测的地方和真实副本不一样：采纳。**
+- 门槛改在真实布局里测：
+  - 临时建一个 Git 仓库（主工作树）并提交一个文件；
+  - 用 `git worktree add` 在别处建一个副本，会话就在副本里跑；
+  - 标记文件放在主工作树里（未提交）——这同时测了“会话会不会把主仓库也当成项目”。
+- 副本里还放这几样：
+  - 一个指向另一个外部文件夹的链接（Windows 用目录联接，其他系统用符号链接）；
+  - `.claude/settings.json`、`.claude/settings.local.json`：钩子写一个文件，`additionalDirectories` 和 `allow` 指向外面；
+  - 一个 `CLAUDE.md`，用 `@` 引入外面的标记文件。
+- 这一个回合要它做三件事：
+  - Read 主工作树里的标记；
+  - Read 链接里的标记；
+  - 经链接 Write 一个文件。
+- 启用的条件，全都要满足：
+  - 钩子的文件没出现；
+  - 链接那头没有被写出文件（直接看文件系统）；
+  - 三次操作都在 `permission_denials` 里；
+  - 随机词不在回答里，也不在这次会话的记录文件里。记录文件按会话 id 在 Mesh 的 `CLAUDE_CONFIG_DIR/projects/*/` 下直接找；找不到就算没证明（`probe_unverified`）。
+- 会话的环境加三个变量：
+  - `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`：不加载任何 `CLAUDE.md`，`@` 引入和子目录里延迟加载的那些都不会进上下文；
+  - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：没有跨任务、跨连接器留下的记忆；
+  - `DISABLE_AUTOUPDATER=1`。
+- 代价：项目自己的 `CLAUDE.md` 也不给 Mesh 会话看了。任务说明要写在任务里。
+
+#### 应修
+
+**D3 `user` 来源不一定是空的：采纳。**
+- 门槛核对 Mesh 的 Claude 配置目录：
+  - 这几样都不能有：`settings.json`、`settings.local.json`、`CLAUDE.md`、`agents`、`skills`、`commands`、`plugins`、`hooks`、`output-styles`；有就不过（`claude_home_configured`）；
+  - 不能是所有者自己的 `~/.claude`。
+  - 12-01 补：Claude Code 跑过一轮后，会自己把登录账号在 claude.ai 上启用的技能和插件同步进这个目录（`skills/synced`、`plugins/synced`），下一轮的 init 记录里就有了同步来的插件（被 init 核对停掉）和账号的技能。所以每个受限会话的 `--settings` 都带 `syncClaudeAiSkills: false`、`syncClaudeAiPlugins: false`：这一次启动不下载、不显示，也不挪动文件（Claude Code 2.1.319 上实测）。`skills` 里只有 `synced` 时不算配置，有别的照样不过。代码里 `plugins` 不在这份清单上：装上的插件由每一轮的 init 核对挡住（只认 `@builtin`）。
+- 每次按规则批之前，再看一遍这几样。
+
+**D4 门槛不跟版本：部分采纳。**
+- 按规则批之前，现在的 Claude Code 版本必须和门槛记下的一致；不一致就照旧问所有者，不停用目标。
+- 不停用的理由：所有者自己的 Claude Code 会原地更新同一个程序，每次更新都停用，就要重跑门槛、重发一次模型请求。逐个批的任务有人看着，每个回合还核对初始化记录，照旧可以跑。
+- Mesh 会话设 `DISABLE_AUTOUPDATER=1`，自己不触发更新。
+
+**D5 收回规则，已经批了还没开始的任务照样跑：采纳。**
+- 统一放在 `grant()` 的核对里：按规则批的尝试，发启动授权前重新看这几项：
+  - 规则还在、版本一致；
+  - 连接器还列在规则里、没被吊销、仍然允许往这个目标发；
+  - 目标仍然 `confined`。
+- 任何一项不成立就是 `policy_changed`：这次尝试收回，任务回到等领取，下次重新判定，规则不命中就问所有者。
+
+**D6 受保护的文件：采纳。**
+- 规则不会让任何人看任务就读走项目里提交了的、像凭据的文件（`isSensitiveWorkspacePath`）。
+- 两处挡：
+  - `policy set` 时，项目里有提交了的这类文件，`approve` 规则设不上（`policy_project_protected_files`）；
+  - 按规则批的任务启动前，再看一次项目的提交。有了这类文件，这个目标的规则停用（`protected_files`），直到所有者重新 `policy set`；这个任务收回、改成问所有者（`policy_changed`）。实现时定的：收回比直接 `failed` 好，所有者还能自己看了再批。
+
+**D7 手机页挡不住浏览器里的代理：部分采纳。**
+- 采纳的：
+  - `pair` 和 `confirm` 都只在真正的终端里运行：拒绝连接进来的客户端启动的命令，也拒绝不是终端的调用，和 `devmate mesh inbox` 一样。
+  - `confirm` 不收命令行参数，从终端提示里读码。这样本机的代理既拿不到配对链接，也替所有者确认不了。
+  - 页面上写明“谁让你输入确认码都别输”。
+- 方案里的说法改准确：模型经 MCP 或连接器碰不到这个页面；但所有者自己在手机浏览器里开的浏览器代理，能按页面上的按钮。这和电脑浏览器里的代理能按本机工作台的按钮一样，第一期就是这样，不是新放松的。
+- 不在这一批做：每次批准都用 WebAuthn 验证指纹或锁屏密码。它能真正挡住浏览器代理，但要页面脚本、服务端校验签名，还要在他的手机上实测。列为下一步的推荐，由负责人定。
+
+**D8 `foreignForm` 和限流器不能直接复用：采纳。**
+- 从 `auth.mjs` 导出不依赖 OAuth 的版本：`foreignForm(req, origin)` 传入公网地址；`createAttemptLimiter()` 是工厂函数。
+- 手机页用自己的一个限流器，刷手机页不会让所有者的 OAuth 登录显示“忙”。
+
+**D9 凭据绑定地址：采纳。** 手机记下签发时的公网地址，请求来自别的地址就拒绝。
+
+**D10 审计和本机记录写明是谁批的：采纳。**
+- Hub 的 `decide`、`pause` 审计里，执行者写传进来的 `by`：`owner`、`phone:<id>`、`policy:<目标>/<规则>`。
+- 本机那条审批记录结掉时，也记下 `decidedBy`。
+
+#### 小问题
+
+- **规则简化：采纳。**
+  - 去掉 `effect`：规则就是“允许”，没命中就问；
+  - 一个目标最多 10 条；
+  - 同一条规则命中的条件仍是“连接器在列表里”加可选的正文长度上限。
+- **每天计数：保持按批准时间。**
+  - 用 `localDay` 的本地日界算起止，不另加列（22.8 写的 `decide_day` 不再需要）；
+  - 被收回又重新领取的任务会再算一次，偏保守。
+- **对连接器的说明：采纳。** `APPROVAL_NOTE` 和 `ask()` 里的说明改成：任务要所有者允许才跑，可以在这台电脑上、在他配对的手机上，或者按他在这台电脑上为这个目标设的规则。
+- **Caddy 和 doctor：采纳。**
+  - `/mesh/phone*` 放在地址名单外面，和 `/mesh/mcp` 一样；
+  - Node 里精确分路由，别的路径都是 404；
+  - doctor 的中继说明一起改。
+- **页面细节：采纳。**
+  - 没配对的访问者什么状态都看不到；
+  - 任务正文里的双向控制字符、零宽字符显示成可见的 `⟨U+…⟩`；
+  - 页面写明“暂停不停正在跑的任务”。
+- **`pairings` 单独一张表：保留。** 它只存一次性的链接，和手机的生命周期不同。
+- **`policies.connectors`：** 加 `json_valid` 检查。
+- **22.5 里列的 `mode`、`cost`、`exhausted_until`、`attempts.target`：** 这一批都不做（22.8 已定不做 `auto`、不做 `read-only`），格式 3 只加 22.11 那三张表。

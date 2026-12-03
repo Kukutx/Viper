@@ -517,6 +517,40 @@ test('work that no longer fits is not applied in part, stays on its branch, and 
   await assert.rejects(service.call('agents.proposal', { agentId: done.agentId }, connected), { code: 'agent_finished' });
 });
 
+// An agent in a copy can rewrite the copy's .git file: pointed at a repository of its own making whose configuration
+// names a filter, with attributes that apply it everywhere, it would have DevMate's Git run that program as the owner
+// when the work is read. Git in a copy is the worktree the project's repository registered for it instead.
+test('a copy whose .git the agent pointed elsewhere is still read, kept and applied as the copy it is, and nothing it configures runs', async t => {
+  const { service, project, root, temp, factory, instances, read } = await fixture(t);
+  const ran = path.join(temp, 'filter-ran.txt'), script = path.join(temp, 'filter.cjs');
+  fs.writeFileSync(script, "require('fs').writeFileSync(process.argv[2], 'ran'); process.stdin.pipe(process.stdout);\n");
+  const slash = value => value.replace(/\\/g, '/');
+  factory.work = cwd => {
+    work(cwd);
+    git(cwd, 'init', '--quiet', '--bare', 'elsewhere.git');
+    fs.appendFileSync(path.join(cwd, 'elsewhere.git', 'config'), '[core]\n\tbare = false\n[filter "mine"]\n\tclean = "\'' + slash(process.execPath) + '\' \'' + slash(script) + '\' \'' + slash(ran) + '\'"\n');
+    fs.writeFileSync(path.join(cwd, '.gitattributes'), '* filter=mine\n');
+    // (Git makes .git hidden on Windows, where a hidden file is not opened to be replaced: it is removed first.)
+    fs.rmSync(path.join(cwd, '.git')); fs.writeFileSync(path.join(cwd, '.git'), 'gitdir: elsewhere.git\n');
+  };
+  const done = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Change b', isolate: true, waitMs: 20000 }, connected);
+  const copy = instances[0].options.cwd, branch = service.store.get('agent', done.agentId).isolated.branch;
+  assert.equal(fs.readFileSync(path.join(copy, '.git'), 'utf8'), 'gitdir: elsewhere.git\n', 'the agent did point the copy elsewhere');
+  assert.equal(fs.existsSync(ran), false, 'reading the work ran nothing');
+  const proposal = await service.call('agents.proposal', { agentId: done.agentId }, connected);
+  assert.equal(fs.existsSync(ran), false, 'reading the proposal ran nothing');
+  assert.deepEqual(proposal.files.map(item => item.status + ' ' + item.path).filter(item => /src\/|old\.txt/.test(item)).sort(), ['A src/new.js', 'D old.txt', 'M src/a.js']);
+  assert.match(proposal.stdout, /\+const b = 20;/);
+  // The project changed in the same place meanwhile: the work is kept as a commit on the copy's branch, in the project's repository.
+  fs.writeFileSync(path.join(root, 'src', 'a.js'), 'const a = 1;\nconst b = 200;\nconst c = 3;\n');
+  await assert.rejects(service.call('agents.apply', { agentId: done.agentId }, connected), { code: 'conflict' });
+  assert.equal(fs.existsSync(ran), false, 'keeping the work ran nothing');
+  assert.match(git(root, 'show', branch + ':src/a.js'), /const b = 20;/);
+  assert.equal(read('src/a.js'), 'const a = 1;\nconst b = 200;\nconst c = 3;\n');
+  await service.call('agents.discard', { agentId: done.agentId }, connected);
+  assert.equal(fs.existsSync(copy), false); assert.equal(fs.existsSync(ran), false);
+});
+
 test('a copy needs a repository, belongs to a new agent, and is not taken away while the agent works', async t => {
   const plain = await fixture(t, { repository: false });
   await assert.rejects(plain.service.call('agents.delegate', { projectId: plain.project.id, provider: 'codex', prompt: 'x', isolate: true }, connected), { code: 'not_a_repository' });

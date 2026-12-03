@@ -310,7 +310,12 @@ export class AgentCoordinator {
   // this computer's loopback all the same: what keeps it from DevMate is that every port asks for a credential it cannot
   // read (the gate checks that, ./mesh/bridge.mjs). It asks for no permission beyond the sandbox (approvalPolicy never),
   // so that those bounds hold for the whole task.
-  meshProfile() {
+  // Claude Code (docs/MESH_DESIGN.md 22.8): confined (claude.mjs: the five file tools, no MCP server, nobody to answer a
+  // prompt, the init record checked), with its own CLAUDE_CONFIG_DIR (meshClaudeHome) and the same few variables.
+  meshProfile(provider = 'codex') {
+    if (provider === 'claude') return { command: this.meshCommand('claude'), env: meshAgentEnvironment(process.env, null, { claudeHome: this.meshClaudeHome }), exactEnvironment: true,
+      inheritApiKeys: false, inheritMcpServers: false, confined: true, strictIsolation: true, ownContext: false };
+    if (provider !== 'codex') throw new DomainError('target_unavailable', 'A Mesh target runs Codex or Claude Code.');
     return { command: this.meshCommand(), env: meshAgentEnvironment(process.env, this.meshHome), exactEnvironment: true, inheritApiKeys: false, inheritMcpServers: false, strictIsolation: true,
       sandboxNetwork: false, approvalPolicy: 'never', writableRoots: [], ownContext: false, ...(process.platform === 'win32' ? { windowsSandbox: 'elevated' } : {}) };
   }
@@ -326,7 +331,7 @@ export class AgentCoordinator {
       if (!released) throw new DomainError('shutdown_unconfirmed', 'The previous agent process has not confirmed its exit. Stop the agent before resuming it.');
       if (session.stopped || this.stopping) return;
       const cwd = this.place(agent), mesh = session.mesh = !!agent.meshAttemptId;
-      const settings = mesh ? this.meshProfile() : resolveProviderSettings(this.providerSettings[agent.provider]);
+      const settings = mesh ? this.meshProfile(agent.provider) : resolveProviderSettings(this.providerSettings[agent.provider]);
       session.record = !mesh && settings.recordNativeEvents === true;
       if (!mesh) this.issue(agent, session);
       session.adapter = this.adapterFactory({
@@ -1052,14 +1057,20 @@ export class AgentCoordinator {
     this.decisions.set(item.id, { kind: 'approval', mesh: true, meshAttemptId: attemptId, ready: optionId => decide(optionId), resolve: () => answered(), abort, nativeRequest: { options: MESH_OPTIONS } });
     return item.id;
   }
-  // The question of an attempt is over, as the Hub has it (the owner answered here or with devmate mesh, the task was
-  // canceled): resolved as what was decided, or expired. Says whether that is written here; the bridge asks again, by
-  // the attempt, until it is.
-  meshSettle(approvalId, optionId) {
+  // A task that came through the Mesh and was allowed without asking, by a rule of the owner's (decidedBy): shown where
+  // approvals are, as settled, with what settled it. Returns the id of the record.
+  meshRecord({ attemptId, projectId, summary, details, decidedBy }) {
+    return this.store.create('approval', { projectId, workflowId: null, agentId: null, jobId: null, kind: 'mesh', meshAttemptId: attemptId, status: 'resolved',
+      summary, options: MESH_OPTIONS, details, answer: { optionId: 'allow_once' }, automatic: true, decidedBy }).id;
+  }
+  // The question of an attempt is over, as the Hub has it (the owner answered here, with devmate mesh or on their paired
+  // phone, the task was canceled): resolved as what was decided, with who decided where that was not the owner here
+  // (decidedBy), or expired. Says whether that is written here; the bridge asks again, by the attempt, until it is.
+  meshSettle(approvalId, optionId, decidedBy) {
     const pending = this.decisions.get(approvalId);
     if (!pending?.mesh) return true;
     if (optionId) {
-      try { this.resolve('approval', { id: approvalId, optionId }); return !this.decisions.has(approvalId); }
+      try { this.resolve('approval', { id: approvalId, optionId, ...(decidedBy && decidedBy !== 'owner' ? { decidedBy } : {}) }); return !this.decisions.has(approvalId); }
       catch (error) { if (error.code !== 'request_expired') throw error; }
     }
     pending.abort();
@@ -1145,7 +1156,7 @@ export class AgentCoordinator {
   // what an agent asks. Its answer to a question is text of its own that goes into the task that runs: the third way
   // into a turn, beside a task and steering. It is the owner's choice of profile that opens it, so it is not refused;
   // but from then on the task carries a client's words, and what the agent passes on is asked about.
-  resolve(kind, { id, optionId, response, expectedRevision, automatic }, sender) {
+  resolve(kind, { id, optionId, response, expectedRevision, automatic, decidedBy }, sender) {
     const item = this.store.get(kind, id);
     const pending = this.decisions.get(id);
     if (item.status !== 'pending' || !pending || pending.signal?.aborted) throw new DomainError('request_expired', 'This native request is no longer awaiting a decision.');
@@ -1164,7 +1175,7 @@ export class AgentCoordinator {
     }
     // (What the owner is asked about a task that has not begun says nothing of what the agent is doing.)
     const nextStatus = pending.consent ? null : this.decisionStatusAfter(pending.agentId, id);
-    const shown = { status: 'resolved', ...(kind === 'approval' ? { answer } : {}), ...(automatic ? { automatic: true } : {}) };
+    const shown = { status: 'resolved', ...(kind === 'approval' ? { answer } : {}), ...(automatic ? { automatic: true } : {}), ...(decidedBy ? { decidedBy } : {}) };
     let resolved;
     try {
       resolved = this.store.transaction(() => {

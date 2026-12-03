@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { VERSION } from '../version.mjs';
-import { APPROVAL_NOTE, LIMITS, TASK_STATES } from './core.mjs';
+import { APPROVAL_NOTE, LIMITS, MESSAGE_KINDS, PC, TASK_STATES } from './core.mjs';
 
-// The seven tools a connector has on the Mesh port. This is the one dispatch of DevMate that does not go through the
+// The eight tools a connector has on the Mesh port. This is the one dispatch of DevMate that does not go through the
 // registry of runtime/service.mjs: the caller is the connector its credential names (http.mjs), never the owner, and
 // every tool calls the Mesh Hub and nothing else. Nothing here reaches a project, a file, a command or an agent.
 
@@ -35,8 +35,14 @@ export const CONNECTOR_TOOLS = Object.freeze({
     run: (hub, connector, input) => hub.cancelTask(connector, input) },
   mesh_inbox: { title: 'Mesh inbox', annotations: READS,
     shape: { after: z.number().int().min(0).optional().describe('Only for the next page: nextAfter of the page before.'), limit: limit(200) },
-    description: 'The notifications about this connector\'s tasks that it has not acknowledged, by number (seq): rejected, completed, failed, canceled, unknown, resolved, each with the task\'s result. One that is not acknowledged is given again; acknowledge with mesh_ack. ' + APPROVAL_NOTE,
+    description: 'What this connector has not acknowledged, by number (seq): the notifications about its tasks (rejected, completed, failed, canceled, unknown, resolved, each with the task\'s result) and the messages the owner\'s computer sent it (event message: from pc, kind note or task, subject, body, messageId; a task is answered with mesh_message_send naming it as replyTo). One that is not acknowledged is given again; acknowledge with mesh_ack. ' + APPROVAL_NOTE,
     run: (hub, connector, input) => hub.inbox(connector, input) },
+  mesh_message_send: { title: 'Send the owner\'s computer a message', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    shape: { to: z.literal(PC).describe('pc: the owner\'s computer.'), kind: z.enum(MESSAGE_KINDS).describe('note: something to know; task: something to do.'),
+      subject: z.string().min(1).max(LIMITS.subjectChars), body: z.string().min(1).max(LIMITS.messageBytes).describe('At most 16 KB.'),
+      replyTo: z.string().min(1).max(200).optional().describe('The messageId of the message from pc this answers.'), idempotencyKey: key },
+    description: 'Send the owner\'s computer a message, for the owner to read there. It runs nothing and starts no agent: what is to be done on that computer is sent as a task (mesh_task_create). At most ' + LIMITS.messagesPerDay + ' a day. ' + APPROVAL_NOTE,
+    run: (hub, connector, input) => hub.messageFromConnector(connector, input) },
   mesh_ack: { title: 'Acknowledge Mesh notifications', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     shape: { upTo: z.number().int().min(0).describe('The seq of the last notification that was read; it and every one before it are acknowledged.') },
     description: 'Acknowledge the notifications up to a number: they are not given again. ' + APPROVAL_NOTE,

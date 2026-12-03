@@ -27,6 +27,7 @@ import { VERIFY_CLIENT } from './connection-verify.mjs';
 import { createChromeRegistration } from './platform/chrome-registration.mjs';
 import { createClientRegistration } from './platform/client-registration.mjs';
 import { createMesh } from './mesh/bridge.mjs';
+import { PHONE_PATH } from './mesh/phone.mjs';
 import { runtimeProof } from './client.mjs';
 import { authorizationsOf, DEFAULT_MESH_PORT, MESH_BODY_LIMIT, MESH_PATH, meshRequestHandler, meshServerFactory } from './mesh/http.mjs';
 import { ownerRouteRefusal } from './mesh/core.mjs';
@@ -342,6 +343,12 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       if (stopping) return refuse(res, 'runtime_unavailable', 'Runtime is stopping.');
       return meshIngress(hub, publicOrigin)(req, res);
     }
+    // The approval page of the owner's paired phone (MESH_DESIGN.md 22.11): under the public host alone, by the Mesh.
+    if (!tunnelLocal && (url.pathname === PHONE_PATH || url.pathname.startsWith(PHONE_PATH + '/'))) {
+      if (!service?.mesh) return refuse(res, 'not_found', 'Only MCP and OAuth routes are exposed through the public ingress.');
+      if (stopping) return refuse(res, 'runtime_unavailable', 'Runtime is stopping.');
+      return service.mesh.phonePage(req, res, url, new URL(publicOrigin).origin);
+    }
     // With sign-in on the public route, a connector told 401 there is told that /mesh/mcp is a resource of its own, with no
     // sign-in of DevMate's: it is not sent to the owner's.
     if (!tunnelLocal && url.pathname === '/.well-known/oauth-protected-resource' + MESH_PATH && config.auth.mode === 'oauth' && service?.mesh?.hub)
@@ -628,7 +635,7 @@ export async function startRuntime({ instanceRoot = path.join(os.homedir(), '.de
       if (kind === 'ssh' && config.connection.relay && !config.connection.mesh) return { publicUrl: null, publicNote: 'This relay was set up before it carried the Mesh: set it up again (devmate relay setup <user@host>) and it forwards /mesh/mcp as well.' };
       if (!origin) return { publicUrl: null, publicNote: kind === 'openai-tunnel' ? 'OpenAI\'s tunnel carries ChatGPT\'s calls to DevMate alone, not the Mesh. For a connector in the cloud set up a public address: devmate connect quick | cloudflare | https | ssh, or devmate relay setup.'
         : kind === 'cloudflare-quick' ? 'The quick tunnel has not been given its address yet.' : 'DevMate has no public address: a connector on another computer reaches the Mesh only once it has one (devmate connect quick | cloudflare | https | ssh, or devmate relay setup).' };
-      return { publicUrl: new URL(origin).origin + MESH_PATH, publicNote: 'Not checked from outside. What is in front of DevMate has to forward ' + MESH_PATH + ' to its ingress port' + (kind === 'cloudflare-quick' ? '; a quick tunnel\'s address changes with its host name.' : '.') };
+      return { publicUrl: new URL(origin).origin + MESH_PATH, publicNote: 'Not checked from outside. What is in front of DevMate has to forward ' + MESH_PATH + ' (and ' + PHONE_PATH + ' for the phone page) to its ingress port' + (kind === 'cloudflare-quick' ? '; a quick tunnel\'s address changes with its host name.' : '.') };
     };
     const { gate: meshGate = {}, ...meshRest } = meshOptions;
     mesh = service.mesh = createMesh({ instanceRoot, service, port: meshPort ?? config.mesh?.port ?? DEFAULT_MESH_PORT,

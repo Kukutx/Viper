@@ -7,7 +7,11 @@ import { DomainError } from '../store.mjs';
 // that holds the instance lock opens it. Every write is synchronous and every change of state is one transaction.
 // 2: targets carry versions, attempts the version they were asked about, tasks a withheld note, notifications whether
 // they were handed out. A database of 1 (the first build of the Mesh, before any release) is not taken over: it is refused.
-export const MESH_FORMAT = 2;
+// 3: messages that connectors send to this computer (what this computer sends a connector is a notification of its
+// inbox), and the owner's rules that allow a target's tasks without asking. A database of 2 is taken over as it is:
+// the tables are added to it, in one transaction with the new number.
+export const MESH_FORMAT = 3;
+const UPGRADABLE = new Set([2]);
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS connectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, allowed_targets TEXT NOT NULL CHECK(json_valid(allowed_targets)),',
@@ -31,7 +35,25 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS receipts (connector TEXT NOT NULL, operation TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL CHECK(json_valid(result)),',
   '  created_at INTEGER NOT NULL, PRIMARY KEY (connector, operation, key));',
   'CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, operation TEXT NOT NULL, object TEXT, ok INTEGER NOT NULL, code TEXT);',
-  'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value)));'
+  'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value)));',
+  // What a connector sends this computer (mesh_message_send), for the owner to read at its terminal. day: the local date
+  // it came on, for the daily limit of its sender.
+  'CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, sender TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL,',
+  '  body TEXT NOT NULL, reply_to TEXT, created_at INTEGER NOT NULL, day TEXT NOT NULL, acked_at INTEGER);',
+  'CREATE INDEX IF NOT EXISTS messages_by_sender ON messages(sender, day);',
+  // The owner's rules that allow a task of a target without asking (MESH_DESIGN.md 22.11, 22.12), in their order, with
+  // the version of the target they were set for. How many tasks a rule allowed on a day is counted from the attempts it
+  // decided (decided_by), not kept here.
+  'CREATE TABLE IF NOT EXISTS policies (target TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, connectors TEXT NOT NULL CHECK(json_valid(connectors)),',
+  '  daily_limit INTEGER NOT NULL, max_instruction_bytes INTEGER, target_version INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (target, id));',
+  'CREATE INDEX IF NOT EXISTS attempts_by_decider ON attempts(decided_by, decided_at);',
+  // Phones the owner paired with the approval page (MESH_DESIGN.md 22.11, 22.12): the hash of each one's credential, the
+  // public address it was given on, and the code that has to be typed at this computer before it counts (pending until
+  // then). And the one-time links a phone is paired with, by the hash of their secret.
+  'CREATE TABLE IF NOT EXISTS phones (id TEXT PRIMARY KEY, name TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, origin TEXT NOT NULL, state TEXT NOT NULL,',
+  '  code TEXT, code_expires_at INTEGER, user_agent TEXT, created_at INTEGER NOT NULL, confirmed_at INTEGER, last_used_at INTEGER, revoked_at INTEGER);',
+  'CREATE TABLE IF NOT EXISTS pairings (id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, origin TEXT NOT NULL, created_at INTEGER NOT NULL,',
+  '  expires_at INTEGER NOT NULL, used_at INTEGER);'
 ].join('\n');
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
@@ -42,6 +64,9 @@ const ATTEMPT = { id: 'id', taskId: 'task_id', targetVersion: 'target_version', 
 const TARGET = { id: 'id', provider: 'provider', model: 'model', projectId: 'project_id', isolation: 'isolation', description: 'description', paused: 'paused',
   enabled: 'enabled', gate: 'gate', version: 'version', createdAt: 'created_at', updatedAt: 'updated_at' };
 const CONNECTOR = { id: 'id', name: 'name', tokenHash: 'token_hash', allowedTargets: 'allowed_targets', createdAt: 'created_at', revokedAt: 'revoked_at', lastSeq: 'last_seq' };
+const PHONE = { id: 'id', name: 'name', credentialHash: 'credential_hash', origin: 'origin', state: 'state', code: 'code', codeExpiresAt: 'code_expires_at', userAgent: 'user_agent',
+  createdAt: 'created_at', confirmedAt: 'confirmed_at', lastUsedAt: 'last_used_at', revokedAt: 'revoked_at' };
+const PAIRING = { id: 'id', secretHash: 'secret_hash', name: 'name', origin: 'origin', createdAt: 'created_at', expiresAt: 'expires_at', usedAt: 'used_at' };
 const JSON_COLUMNS = new Set(['result', 'gate', 'allowed_targets']);
 const FLAGS = new Set(['stop_confirmed', 'slot_held', 'slot_released', 'paused', 'enabled', 'note_withheld']);
 
@@ -54,6 +79,10 @@ function shaped(columns, row) {
     value[name] = raw === null || raw === undefined ? null : JSON_COLUMNS.has(column) ? JSON.parse(raw) : FLAGS.has(column) ? raw === 1 : raw;
   }
   return value;
+}
+function messageRow(row) {
+  return row ? { seq: row.seq, id: row.id, from: row.sender, kind: row.kind, subject: row.subject, body: row.body, ...(row.reply_to ? { replyTo: row.reply_to } : {}),
+    createdAt: new Date(row.created_at).toISOString(), acknowledged: row.acked_at !== null } : null;
 }
 function assignments(columns, patch) {
   const sets = [], values = [];
@@ -83,10 +112,13 @@ export class MeshStore {
   open() {
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
-    if (version !== 0 && version !== MESH_FORMAT) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). ' +
+    if (version !== 0 && version !== MESH_FORMAT && !UPGRADABLE.has(version)) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). ' +
       (version < MESH_FORMAT ? 'It was written by a build of the Mesh before any release, and is not carried over: stop DevMate, delete ' + this.file + ' (the Mesh of this instance starts anew, without connectors, targets or tasks), and start DevMate again.'
         : 'Update DevMate, or move the file away.'));
-    this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';');
+    // (A new database, or one of 2: what it lacks and the new number, in one transaction.)
+    this.db.exec('BEGIN IMMEDIATE');
+    try { this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';'); this.db.exec('COMMIT'); }
+    catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
 
   transaction(fn) {
@@ -184,10 +216,25 @@ export class MeshStore {
   insertNotification({ recipient, seq, taskId, event, body, createdAt }) {
     this.db.prepare('INSERT INTO notifications(recipient,seq,task_id,event,body,created_at) VALUES(?,?,?,?,?,?)').run(recipient, seq, taskId, event, JSON.stringify(body), createdAt);
   }
+  // (A message from this computer is a notification too: its task_id is the message's id, and it says so as messageId.)
   unacknowledged(recipient, after, limit) {
     return this.db.prepare('SELECT seq, task_id, event, body FROM notifications WHERE recipient=? AND acked_at IS NULL AND seq>? ORDER BY seq LIMIT ?').all(recipient, after, limit)
-      .map(row => ({ seq: row.seq, taskId: row.task_id, event: row.event, ...JSON.parse(row.body) }));
+      .map(row => row.event === 'message' ? { seq: row.seq, event: row.event, ...JSON.parse(row.body) } : { seq: row.seq, taskId: row.task_id, event: row.event, ...JSON.parse(row.body) });
   }
+  // Messages from this computer that a connector has not acknowledged, and whether one has the id given.
+  pendingMessagesTo(recipient) { return this.db.prepare("SELECT COUNT(*) AS total FROM notifications WHERE recipient=? AND event='message' AND acked_at IS NULL").get(recipient).total; }
+  sentMessage(recipient, id) { return !!this.db.prepare("SELECT 1 FROM notifications WHERE recipient=? AND event='message' AND task_id=?").get(recipient, id); }
+
+  // Messages from connectors, to this computer.
+  insertMessage({ id, sender, kind, subject, body, replyTo, createdAt, day }) {
+    this.db.prepare('INSERT INTO messages(id,sender,kind,subject,body,reply_to,created_at,day) VALUES(?,?,?,?,?,?,?,?)').run(id, sender, kind, subject, body, replyTo ?? null, createdAt, day);
+  }
+  message(id) { return messageRow(this.db.prepare('SELECT * FROM messages WHERE id=?').get(id)); }
+  messagesFrom(sender, day) { return this.db.prepare('SELECT COUNT(*) AS total FROM messages WHERE sender=? AND day=?').get(sender, day).total; }
+  unreadFrom(sender) { return this.db.prepare('SELECT COUNT(*) AS total FROM messages WHERE sender=? AND acked_at IS NULL').get(sender).total; }
+  // What has not been acknowledged, by number, from after on.
+  unreadMessages(after, limit) { return this.db.prepare('SELECT * FROM messages WHERE acked_at IS NULL AND seq>? ORDER BY seq LIMIT ?').all(after, limit).map(messageRow); }
+  acknowledgeMessages(upTo, at) { return Number(this.db.prepare('UPDATE messages SET acked_at=? WHERE seq<=? AND acked_at IS NULL').run(at, upTo).changes); }
   // Handed out to the connector: from then on it may be acknowledged.
   delivered(recipient, seqs, at) {
     for (const seq of seqs) this.db.prepare('UPDATE notifications SET delivered_at=? WHERE recipient=? AND seq=? AND delivered_at IS NULL').run(at, recipient, seq);
@@ -198,6 +245,40 @@ export class MeshStore {
   acknowledge(recipient, upTo, at) {
     return Number(this.db.prepare('UPDATE notifications SET acked_at=? WHERE recipient=? AND seq<=? AND acked_at IS NULL AND delivered_at IS NOT NULL').run(at, recipient, upTo).changes);
   }
+
+  // The rules of a target, in their order, and the number of tasks one of them (by: policy:<target>/<rule>) allowed
+  // between two times.
+  policies(target) {
+    return this.db.prepare('SELECT * FROM policies WHERE target=? ORDER BY position').all(target).map(row => ({ id: row.id, connectors: JSON.parse(row.connectors), limit: row.daily_limit,
+      maxInstructionBytes: row.max_instruction_bytes, targetVersion: row.target_version, createdAt: row.created_at }));
+  }
+  replacePolicies(target, rules, targetVersion, createdAt) {
+    this.db.prepare('DELETE FROM policies WHERE target=?').run(target);
+    rules.forEach((rule, position) => this.db.prepare('INSERT INTO policies(target,position,id,connectors,daily_limit,max_instruction_bytes,target_version,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(target, position, rule.id, JSON.stringify(rule.connectors), rule.limit, rule.maxInstructionBytes ?? null, targetVersion, createdAt));
+  }
+  policyUses(by, from, to) { return this.db.prepare("SELECT COUNT(*) AS total FROM attempts WHERE decided_by=? AND decision='approved' AND decided_at>=? AND decided_at<?").get(by, from, to).total; }
+  // What a rule allowed between two times, newest first.
+  allowedByRules(from, to) { return this.db.prepare("SELECT * FROM attempts WHERE decided_by LIKE 'policy:%' AND decision='approved' AND decided_at>=? AND decided_at<? ORDER BY decided_at DESC").all(from, to).map(row => shaped(ATTEMPT, row)); }
+
+  // Phones and the links they are paired with.
+  insertPairing({ id, secretHash, name, origin, createdAt, expiresAt }) {
+    this.db.prepare('INSERT INTO pairings(id,secret_hash,name,origin,created_at,expires_at) VALUES(?,?,?,?,?,?)').run(id, secretHash, name, origin, createdAt, expiresAt);
+  }
+  pairingByHash(hash) { return shaped(PAIRING, this.db.prepare('SELECT * FROM pairings WHERE secret_hash=?').get(hash)); }
+  // (A link that was not used is of no use once a newer one was made, or once it expired.)
+  dropPairings() { this.db.prepare('DELETE FROM pairings WHERE used_at IS NULL').run(); }
+  usePairing(id, at) { return Number(this.db.prepare('UPDATE pairings SET used_at=? WHERE id=? AND used_at IS NULL').run(at, id).changes) === 1; }
+  insertPhone(phone) {
+    this.db.prepare('INSERT INTO phones(id,name,credential_hash,origin,state,code,code_expires_at,user_agent,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(phone.id, phone.name, phone.credentialHash, phone.origin, phone.state, phone.code, phone.codeExpiresAt, phone.userAgent, phone.createdAt);
+  }
+  phone(id) { return shaped(PHONE, this.db.prepare('SELECT * FROM phones WHERE id=?').get(id)); }
+  phoneByHash(hash) { return shaped(PHONE, this.db.prepare('SELECT * FROM phones WHERE credential_hash=?').get(hash)); }
+  phones() { return this.db.prepare('SELECT * FROM phones ORDER BY created_at, id').all().map(row => shaped(PHONE, row)); }
+  updatePhone(id, patch) { const { sets, values } = assignments(PHONE, patch); this.db.prepare('UPDATE phones SET ' + sets + ' WHERE id=?').run(...values, id); }
+  // Pending phones whose code expired, and all pending ones where too many wrong codes were typed.
+  dropPendingPhones(before) { return Number(this.db.prepare("DELETE FROM phones WHERE state='pending' AND (? IS NULL OR code_expires_at<=?)").run(before ?? null, before ?? null).changes); }
 
   // Receipts of calls that may be repeated.
   receipt(connector, operation, key) {
@@ -223,7 +304,8 @@ export class MeshStore {
   prune({ now, receiptMs, acknowledgedMs }) {
     const receipts = Number(this.db.prepare('DELETE FROM receipts WHERE created_at<?').run(now - receiptMs).changes);
     const notifications = Number(this.db.prepare('DELETE FROM notifications WHERE acked_at IS NOT NULL AND acked_at<?').run(now - acknowledgedMs).changes);
-    return { receipts, notifications };
+    const messages = Number(this.db.prepare('DELETE FROM messages WHERE acked_at IS NOT NULL AND acked_at<?').run(now - acknowledgedMs).changes);
+    return { receipts, notifications, messages };
   }
 
   close() { this.db.close(); }

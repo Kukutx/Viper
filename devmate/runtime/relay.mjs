@@ -340,8 +340,9 @@ if [ -n "$OPENED" ]; then save_firewall; say "opened TCP $(echo $OPENED) in this
 elif printf '%s\n' "${'$'}{RULES:-}" | grep -q -- '--comment devmate-relay'; then save_firewall
 fi
 
-# 4. The site: DevMate's path (with its key, behind the address list) and the Mesh's /mesh/mcp (its own credential is the
-# door, from any address) are forwarded, unbuffered; everything else does not exist. It replaces the site of a relay
+# 4. The site: DevMate's path (with its key, behind the address list), the Mesh's /mesh/mcp (its own credential is the
+# door, from any address) and the page of the owner's paired phone (/mesh/phone, whose credential is the door, from any
+# address: a phone on a mobile network has none the list knows) are forwarded, unbuffered; everything else does not exist. It replaces the site of a relay
 # set up before only once Caddy accepts it; where Caddy does not, that one is put back.
 if [ "$ALLOW_LIST" = yes ]; then
   GATE="@stranger {
@@ -373,6 +374,9 @@ ${byAddress ? '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\
 		reverse_proxy 127.0.0.1:$PORT {
 			flush_interval -1
 		}
+	}
+	handle /mesh/phone* {
+		reverse_proxy 127.0.0.1:$PORT
 	}
 	handle {
 		respond 404

@@ -11,6 +11,35 @@ import { AdapterBase, JsonProcess, agentEnvironment, agentVersion, compareVersio
 export const CLAUDE_MINIMUM_VERSION = '2.1.200';
 const SETTING_SOURCES = ['user', 'project', 'local'];
 const MAX_STDERR_TAIL = 2000;
+// A confined session (an agent of a Mesh task, docs/MESH_DESIGN.md 22.8): the five file tools alone, edits in its
+// folder without asking, and nobody to answer a permission prompt, so that whatever would ask (a path outside its folder,
+// any other tool) is refused by Claude Code itself; no MCP server and none of the owner's settings. What it says it took
+// (its init record) is checked before it does anything, and a session that took anything else is stopped.
+export const CONFINED_TOOLS = Object.freeze(['Edit', 'Glob', 'Grep', 'Read', 'Write']);
+// The release a confined session was checked with on a real computer (2026-11-29: --tools and --permission-prompts none
+// refuse every path outside the folder); an older one is not run confined.
+export const CLAUDE_CONFINED_MINIMUM = '2.1.319';
+// What else a confined session leaves out, every one checked in Claude Code 2.1.319 (MESH_DESIGN.md 22.11, 22.12). Its
+// settings are the user source alone, which is the Mesh's own CLAUDE_CONFIG_DIR: none of the folder's .claude settings,
+// whose hooks run commands before the init record (seen on 11-29) and whose rules can open paths outside the folder. No
+// hook from anywhere. No CLAUDE.md, whose @ imports bring files outside the folder into the session without asking. No
+// memory that one task leaves for the next. And the program does not update itself under the version the gate checked.
+// Nor the skills and plugins of the signed-in claude.ai account, which Claude Code syncs into its CLAUDE_CONFIG_DIR
+// (skills/synced, plugins/synced) after a session: with the sync off in --settings it neither downloads nor shows them
+// to this invocation, and moves nothing (seen in Claude Code 2.1.319 on 12-01: without it, the init record of a turn in
+// a signed-in folder named a synced plugin, which confinedProblem stops, and the account's skills).
+export const CONFINED_SETTINGS = Object.freeze({ disableAllHooks: true, syncClaudeAiSkills: false, syncClaudeAiPlugins: false });
+export const CONFINED_ENVIRONMENT = Object.freeze({ CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_AUTOUPDATER: '1' });
+/** Why an init record is not that of a confined session, or null. */
+export function confinedProblem(init) {
+  if (init?.permissionMode !== 'acceptEdits') return 'permission mode ' + String(init?.permissionMode);
+  const tools = Array.isArray(init.tools) ? [...init.tools].sort() : null;
+  if (!tools || tools.join(',') !== CONFINED_TOOLS.join(',')) return 'tools ' + (tools ? tools.join(',') : 'not said');
+  if (!Array.isArray(init.mcp_servers) || init.mcp_servers.length) return 'MCP servers';
+  if (!Array.isArray(init.plugins) || init.plugins.some(plugin => !/@builtin$/.test(String(plugin?.source || '')))) return 'plugins';
+  if (init.apiKeySource !== 'none') return 'an API key';
+  return null;
+}
 
 function describe(tool, input) {
   if (tool === 'AskUserQuestion') return summarize(input.questions?.[0]?.question || 'The agent asks a question',
@@ -39,6 +68,9 @@ export class ClaudeAdapter extends AdapterBase {
     this.assertOpen();
     if (version && compareVersions(version, CLAUDE_MINIMUM_VERSION) < 0) throw fail('unsupported_version',
       'Claude Code ' + version + ' is too old: DevMate asks for every permission with --permission-mode manual, which needs ' + CLAUDE_MINIMUM_VERSION + ' or newer. Run "claude update".');
+    if (this.options.confined === true && !(version && compareVersions(version, CLAUDE_CONFINED_MINIMUM) >= 0)) throw fail('unsupported_version',
+      'A confined Claude Code session needs Claude Code ' + CLAUDE_CONFINED_MINIMUM + ' or newer' + (version ? ', not ' + version : ' (its version could not be read)') + '. Run "claude update".');
+    this.version = version || null;
     this.setState('ready');
     return { sessionId: this.sessionId, model: this.model, capabilities: this.capabilities };
   }
@@ -104,11 +136,15 @@ export class ClaudeAdapter extends AdapterBase {
     await writeFile(file, JSON.stringify({ mcpServers }), { mode: 0o600, flag: 'wx' });
     return file;
   }
+  // exactEnvironment: the environment is the one given, as it is (an agent of a Mesh task, meshAgentEnvironment).
+  environment() { return this.options.exactEnvironment === true ? { ...this.options.env } : agentEnvironment('claude', this.options); }
   async send({ text }) {
     this.requireReady(); textInput(text);
     if (Buffer.byteLength(text) > 10 * 1024 * 1024) throw fail('invalid_input', 'Claude stdin exceeds its documented 10MB limit');
     this.cancelled = false; this.result = null; this.stderr = ''; this.turnId = randomUUID(); this.setState('running');
+    this.isolation = null; this.initSeen = false;
     const notStarted = () => ({ sessionId: this.sessionId, turnId: this.turnId, status: 'interrupted', outcome: 'not_started' });
+    if (this.options.confined === true) return this.sendConfined(text, notStarted);
     try {
       const bridge = await this.openBridge();
       if (this.closed || this.cancelled) return notStarted();
@@ -136,7 +172,7 @@ export class ClaudeAdapter extends AdapterBase {
       if (this.sessionId) args.push('--resume=' + this.sessionId);
       if (this.model) args.push('--model=' + this.model);
       this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd,
-        env: { ...agentEnvironment('claude', this.options),
+        env: { ...this.environment(),
           ...(this.options.nativeAgentTeams === true ? { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' } : {}) },
         onMessage: message => this.handle(message),
         onDiagnostic: diagnostic => {
@@ -174,7 +210,55 @@ export class ClaudeAdapter extends AdapterBase {
       if (!this.closed) this.setState('ready');
     }
   }
+  // A turn of a confined session (CONFINED_TOOLS): no permission server, no MCP server, the file tools alone, and
+  // nobody answers a prompt; what Claude Code says it took is checked as it says it (handle).
+  async sendConfined(text, notStarted) {
+    try {
+      const configFile = await this.writeMcpConfig({}).catch(error => { throw fail('process_error', 'Could not write the private MCP configuration: ' + error.message); });
+      if (this.closed || this.cancelled) return notStarted();
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', CONFINED_TOOLS.join(','), '--permission-mode', 'acceptEdits',
+        '--permission-prompts', 'none', '--setting-sources', 'user', '--settings', JSON.stringify(CONFINED_SETTINGS), '--strict-mcp-config', '--mcp-config', configFile];
+      if (this.sessionId) args.push('--resume=' + this.sessionId);
+      if (this.model) args.push('--model=' + this.model);
+      this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd, env: { ...this.environment(), ...CONFINED_ENVIRONMENT },
+        onMessage: message => this.handle(message),
+        onDiagnostic: diagnostic => { this.stderr = (this.stderr + diagnostic).slice(-MAX_STDERR_TAIL); this.emit('diagnostic', { nativeMethod: 'stderr', text: diagnostic, delta: true }); } });
+      await this.transport.start();
+      if (this.closed || this.cancelled) { await this.transport.close(); return notStarted(); }
+      this.transport.proc.stdin.end(text);
+      const exit = await this.transport.exit.promise;
+      // A session that is not the confined one ends with that, whatever it left behind.
+      if (this.isolation) throw this.isolation;
+      const succeeded = this.result && !this.result.is_error && this.result.subtype === 'success';
+      const completed = () => ({ sessionId: this.sessionId, turnId: this.turnId, status: 'completed', text: this.result.result, native: this.result });
+      if (this.cancelled) return succeeded ? completed() : { sessionId: this.sessionId, turnId: this.turnId, status: 'interrupted', native: this.result };
+      if (exit.error) throw exit.error;
+      if (this.result && !succeeded) throw fail('turn_failed', this.result.result || 'Claude turn failed', this.result);
+      if (exit.code !== 0) {
+        const stderr = this.stderr.trim();
+        throw fail('process_exited', 'Claude exited with ' + (exit.code === null ? 'signal ' + exit.signal : 'code ' + exit.code) + (stderr ? ': ' + stderr.split(/\r?\n/).slice(-6).join(' | ') : ''), { code: exit.code, signal: exit.signal, stderr });
+      }
+      if (!this.result) throw fail('protocol_error', 'Claude exited without its final result');
+      return completed();
+    } finally {
+      this.turnId = null;
+      if (this.privateTurnDir) { await rm(this.privateTurnDir, { recursive: true, force: true }).catch(() => {}); this.privateTurnDir = null; }
+      if (!this.closed) this.setState('ready');
+    }
+  }
+  // The first thing a confined session says is its init record; anything before it, or an init that is not the confined
+  // one, stops the process at once.
+  confinedCheck(message) {
+    if (this.isolation || this.state !== 'running') return;
+    if (message.type === 'system' && message.subtype === 'init') {
+      this.initSeen = true;
+      const problem = confinedProblem(message);
+      if (problem) this.isolation = fail('isolation_unverified', 'The Claude Code session is not the confined one (' + problem + '): it was stopped as it began.', { problem });
+    } else if (!this.initSeen) this.isolation = fail('isolation_unverified', 'The Claude Code session said what it does before it said what it took: it was stopped.', { problem: 'no init record first' });
+    if (this.isolation) this.transport?.stop().catch(() => {});
+  }
   handle(message) {
+    if (this.options.confined === true) this.confinedCheck(message);
     if (message.session_id) {
       if (this.sessionId && this.sessionId !== message.session_id) throw fail('protocol_error', 'Claude changed bound session ID');
       this.sessionId = message.session_id;

@@ -1,14 +1,20 @@
 import { z } from 'zod';
 import { DomainError, withoutVariableValues as shown } from '../store.mjs';
-import { actor, commandShape, id, listOptions, mutation, oneCommand, projectScope, waitMs } from './shared.mjs';
+import { actor, commandShape, id, listOptions, mutation, oneCommand, projectScope, waitMs, writtenCall } from './shared.mjs';
 
 // Commands a caller runs and follows directly (shell.run, process.*), and durable jobs
 // that outlive the request that started them (job.*).
 export function defineCommandOperations(service, add) {
   // The hint is a complete call. Without waitMs a read answers at once, and a model following the hint would poll in a tight loop.
-  const processOutput = (result, own = text => text) => (result.skippedBytes ? own('[earlier output omitted: ' + result.skippedBytes + ' bytes; page it with process_read cursor:0]') + '\n' : '') + result.output +
-    '\n' + own('[' + (result.status === 'running' ? 'still running; process_read {id:"' + result.id + '", cursor:' + result.cursor + ', waitMs:30000} waits for more output, process_stop ends it'
-      : result.status + (result.exitCode !== null ? ', exit code ' + result.exitCode : '')) + ']');
+  // own.written writes a call as the caller's surface makes it (./mcp.mjs, ./surfaces.mjs callText): its tool for the
+  // operation, with that tool's arguments. (Without one, the call is written for the generic tools.)
+  const processOutput = (result, own = text => text) => {
+    // (Not own.call: every function has one, Function.prototype.call.)
+    const call = own.written || ((operation, args) => writtenCall(operation.replace('.', '_'), args));
+    return (result.skippedBytes ? own('[earlier output omitted: ' + result.skippedBytes + ' bytes; page it with ') + call('process.read', { id: result.id, cursor: 0 }) + ']\n' : '') + result.output +
+      '\n' + (result.status === 'running' ? own('[still running; ') + call('process.read', { id: result.id, cursor: result.cursor, waitMs: 30000 }) + own(' waits for more output, process_stop ends it]')
+        : own('[' + result.status + (result.exitCode !== null ? ', exit code ' + result.exitCode : '') + ']'));
+  };
   const processMeta = ['id', 'status', 'exitCode', 'cursor', 'hasMore'];
   const projectOf = args => service.processes.projectOf(args.id);
   // A wait that ended because the runtime is stopping is not an observation of the command: say so instead of "still running".

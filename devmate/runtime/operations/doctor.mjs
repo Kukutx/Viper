@@ -12,6 +12,7 @@ import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
 import { inspectInstance, RENEW, writableByOthers } from '../platform/instance-acl.mjs';
 import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
+import { inspectAgentProvider } from '../agents/index.mjs';
 import { shownText } from '../public-address.mjs';
 
 /**
@@ -103,12 +104,26 @@ export async function doctor(service) {
     'That is a share or a drive that hangs. Connect it again, or wait for it: nothing has to be removed. Until it answers, calls for such a project wait for it as long as the system does.');
   const windows = service.windows.list().length;
   check('editor', windows ? 'ok' : 'info', windows + ' editor window(s) attached', windows ? null : 'Editor context needs VS Code or Obsidian with DevMate running; diagnostics come from VS Code.');
+  // Where a configured file is gone and the same file of a later version of its editor's extension is used (an update
+  // of the extension took the version before away), which.
+  const moved = provider => provider.moved ? ' (' + provider.moved.configured + ' is gone: the extension ' + provider.moved.extension + ' was updated to ' + provider.moved.version + ', and ' + provider.moved.file + ' is used)' : '';
+  // Where it is configured: a configured file that is not there is not something to reinstall.
+  const pointAt = id => 'Point providers.' + id + '.command.file at where ' + id + ' is now, or take it out to use the one on PATH: in DevMate\'s config.json (the Mesh takes it from that file alone), and with providers.configure where you set it there; then restart DevMate (devmate restart).';
   for (const provider of (await service.discoverProviders()).items) {
     const installed = provider.status === 'installed', absent = provider.error?.code === 'agent_not_installed';
     // Not installed is a choice; installed but unusable (too old, broken) is something to fix.
     check('agent.' + provider.id, installed ? 'ok' : absent ? 'info' : 'warn',
-      installed ? 'installed' + (provider.version ? ', version ' + provider.version : '') : absent ? 'not installed' : provider.error?.message || provider.status,
-      installed ? null : absent ? 'Only needed to delegate tasks to ' + provider.id + '.' : 'Update or reinstall ' + provider.id + (provider.minimumVersion ? ' (version ' + provider.minimumVersion + ' or newer)' : '') + ' to delegate tasks to it.');
+      installed ? 'installed' + (provider.version ? ', version ' + provider.version : '') + moved(provider) : absent ? 'not installed' : (provider.error?.message || provider.status) + moved(provider),
+      installed ? null : absent ? 'Only needed to delegate tasks to ' + provider.id + '.' : provider.error?.code === 'agent_command_missing' ? pointAt(provider.id)
+        : 'Update or reinstall ' + provider.id + (provider.minimumVersion ? ' (version ' + provider.minimumVersion + ' or newer)' : '') + ' to delegate tasks to it.');
+  }
+  // A Mesh target whose Codex is another one than its gate checked (an update of the extension it comes with, say) is
+  // not enabled once the runtime starts again: what it would run now, and the command that registers it again.
+  for (const target of (service.mesh?.hub?.store.targets() || []).filter(item => item.provider === 'codex' && !item.enabled && item.gate?.reason === 'codex_changed')) {
+    const now = await inspectAgentProvider('codex', { command: service.agents.meshCommand() }), started = !['agent_command_missing', 'agent_not_installed', 'process_error'].includes(now.error?.code);
+    check('mesh.target', 'warn', 'The Mesh target ' + target.id + ' is not enabled: its gate checked Codex ' + (target.gate.codex?.version || 'of a version it could not read') + ', and the Codex it would run now ' +
+      (now.version ? 'is ' + now.version : started ? 'says no version it could be judged by' : 'cannot be started: ' + now.error.message) + moved(now) + '.',
+      (now.error?.code === 'agent_command_missing' ? pointAt('codex') + ' Then register' : 'Register') + ' it again: devmate mesh target add --project ' + target.projectId + ' --model ' + target.model + '.');
   }
   const connection = service.config.connection, url = service.publicUrl(), env = service.secrets.environment();
   // Whether a client in the cloud could reach this computer at all without something in between. An address that is
@@ -198,7 +213,7 @@ export async function doctor(service) {
   if (url && connection.kind === 'cloudflare-quick') check('security', 'warn', 'The quick tunnel has no sign-in: its address ends in a random key that stays until you make a new one, and whoever has the whole address can read and change your projects and run commands.',
     'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else. If it got out: devmate connect quick --new-address, then devmate restart. For sign-in use a tunnel whose address stays: an OpenAI tunnel, or a Cloudflare tunnel on a domain of yours.');
   // A relay forwards one path and no sign-in pages. It is kept private by the key and by the addresses it answers.
-  else if (url && connection.relay) check('security', 'warn', 'The relay has no sign-in and cannot have one: it forwards only the path its address ends in (and, set up by this release, the Mesh\'s /mesh/mcp, which asks for a Mesh credential of its own). That path ends in a key, and unless the relay was set up with --any-address it answers only the addresses ChatGPT and Claude connect from and this computer. Whoever has the whole address and comes from such an address can read and change your projects and run commands.',
+  else if (url && connection.relay) check('security', 'warn', 'The relay has no sign-in and cannot have one: it forwards only the path its address ends in (and, set up by this release, the Mesh\'s /mesh/mcp, which asks for a Mesh credential of its own, and its /mesh/phone, which only a phone you paired at this computer can use). That path ends in a key, and unless the relay was set up with --any-address it answers only the addresses ChatGPT and Claude connect from and this computer. Whoever has the whole address and comes from such an address can read and change your projects and run commands.',
     'Give the address (devmate mcp-url) only to your own client, and do not paste it anywhere else.');
   // Any other address without sign-in ends in the key of route.key: whoever has the whole address is you here.
   else if (url && service.config.auth.mode === 'none') check('security', 'warn', 'The public address has no sign-in: it ends in a random key that stays until you make a new one, and whoever has the whole address can read and change your projects and run commands.',

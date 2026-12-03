@@ -32,7 +32,7 @@ const hash = value => createHash('sha256').update(String(value)).digest('hex');
 const secret = prefix => prefix + '_' + randomBytes(32).toString('base64url');
 const fault = (code, message) => new DomainError(code, message);
 const id = z.string().min(1).max(160);
-const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STYLE = '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem}' +
   'input{display:block;width:100%;box-sizing:border-box;margin:.5rem 0 1rem;padding:.5rem;font:inherit}button{padding:.5rem 1rem;font:inherit}' +
   '.notice{border-left:4px solid #b00020;padding-left:.75rem}code{word-break:break-all}</style>';
@@ -40,8 +40,8 @@ function json(res, status, value, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache', 'Access-Control-Allow-Origin': '*', ...headers });
   res.end(JSON.stringify(value));
 }
-// formAction lists what the page's form may reach besides this server.
-function html(res, status, title, body, { formAction = '', headers = {} } = {}) {
+// formAction lists what the page's form may reach besides this server. (The Mesh's phone page is one of these too.)
+export function html(res, status, title, body, { formAction = '', headers = {} } = {}) {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" + (formAction && ' ' + formAction) + "; base-uri 'none'; frame-ancestors 'none'",
     'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', ...headers });
@@ -93,7 +93,7 @@ function requiredScope(value) {
 // challenge) is paused after REQUEST_ATTEMPTS. Past GLOBAL_ATTEMPTS overall, wrong codes
 // are answered without a retry form, but a correct code still signs in: a flood of
 // guesses cannot lock the owner out, and guessing a 256-bit code is not a risk.
-function createAttemptLimiter() {
+export function createAttemptLimiter() {
   const windows = new Map();
   const live = key => { const item = windows.get(key); if (item && item.resetAt <= now()) { windows.delete(key); return null; } return item || null; };
   const count = key => { const item = live(key) || { count: 0, resetAt: now() + ATTEMPT_WINDOW_SECONDS }; item.count++; windows.set(key, item); return item; };
@@ -111,6 +111,13 @@ function createAttemptLimiter() {
   };
 }
 
+// Whether a form was posted from another site than the page's own (origin). The page is served with Referrer-Policy:
+// no-referrer, and a browser then sends "Origin: null" with its form post, so the origin alone cannot identify our own
+// page. Sec-Fetch-Site does; a browser too old to send it is judged by a named origin only.
+export function postedFromElsewhere(req, origin) {
+  const named = req.headers.origin, site = req.headers['sec-fetch-site'];
+  return (named !== undefined && named !== 'null' && named !== origin) || (site !== undefined && site !== 'same-origin');
+}
 export function createAuth({ store, instanceRoot, config = {}, clientMetadata, proxy } = {}) {
   const mode = config.mode || 'none';
   if (!['none', 'oauth'].includes(mode)) throw fault('unsupported_auth', 'Choose none or oauth.');
@@ -263,13 +270,7 @@ export function createAuth({ store, instanceRoot, config = {}, clientMetadata, p
     html(res, known ? 400 : 500, 'Sign-in could not continue', '<p class="notice">' + escape(description) + '</p><p>Error: <code>' + code + '</code></p>' + back +
       '<p>Otherwise close this page and start the sign-in again from the client.</p>');
   }
-  // The page is served with Referrer-Policy: no-referrer, and a browser then sends
-  // "Origin: null" with its form post, so the origin alone cannot identify our own page.
-  // Sec-Fetch-Site does; a browser too old to send it is judged by a named origin only.
-  function foreignForm(req) {
-    const origin = req.headers.origin, site = req.headers['sec-fetch-site'];
-    return (origin !== undefined && origin !== 'null' && origin !== issuer) || (site !== undefined && site !== 'same-origin');
-  }
+  const foreignForm = req => postedFromElsewhere(req, issuer);
   async function authorize(req, res, url) {
     try {
       if (!['GET', 'POST'].includes(req.method)) throw fault('invalid_request', 'Open this page from the client that is signing in.');

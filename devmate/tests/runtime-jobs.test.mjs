@@ -7,6 +7,7 @@ import { Store } from '../runtime/store.mjs';
 import { createJobRunner } from '../runtime/jobs.mjs';
 import { createProcessManager } from '../runtime/processes.mjs';
 import { executeCommand } from '../runtime/platform/command-process.mjs';
+import { ended } from './fixtures/process-ended.mjs';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check, label = 'condition', timeout = 5000) {
@@ -67,7 +68,7 @@ test('real command cancellation waits for owned parent and tool child exit and r
   assert.equal(cancelled.status, 'cancelled'); assert.equal(cancelled.exitConfirmed, true);
   assert.match(cancelled.output, /before cancellation/);
   assert.equal(cancelled.result.exitConfirmed, true);
-  for (const pid of Object.values(pids)) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  for (const [name, pid] of Object.entries(pids)) assert.ok(ended(pid), 'the ' + name + ' (' + pid + ') still runs');
 });
 test('executor cancellation error carries termination evidence and bounded output', async () => {
   const controller = new AbortController();

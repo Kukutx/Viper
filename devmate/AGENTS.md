@@ -36,7 +36,7 @@
 - Prefer official SDKs and protocols over hand-written equivalents.
 - Review your diff before finishing substantive code changes.
 - Stay on the current branch. Do not create branches or pull requests unless the user asks.
-- Owner-approved version: 4.2.1. On 2026-12-02 the owner chose "今晚发 4.2.1" ("release 4.2.1 tonight") when asked whether to release DevMate 4.2.1 from Kukutx/Viper, the first release after the move into the monorepo. The version number changes only when the owner says so, and this line changes with it, by the owner's word alone. Never raise it, tag, push or publish on your own: finish the work in local commits and release once, with the owner's approval. Every release costs CI runs, store publishes and updates on installed copies.
+- Owner-approved version: 4.2.2. On 2026-12-01 the owner decided that a release raises only the last number unless he approves more ("发版默认只升小版本号"), and DevMate 4.2.2 is the release his checklist named for after the Mesh's second phase was run for real, which was done on 2026-12-03; the tag is pushed by him. The version number changes only when the owner says so, and this line changes with it, by the owner's word alone. Never raise it, tag, push or publish on your own: finish the work in local commits and release once, with the owner's approval. Every release costs CI runs, store publishes and updates on installed copies.
 
 ## Safety
 

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { createSshConnection, normalizeSshConfig, sshArguments } from '../runtime/ssh-connection.mjs';
 import { normalizeConfig } from '../runtime/config.mjs';
 import processTree from '../runtime/platform/process-tree.js';
+import { ended } from './fixtures/process-ended.mjs';
 
 const run = promisify(execFile);
 const nativeSsh = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
@@ -59,5 +60,5 @@ test('SSH adapter owns only its child and retains ownership until a retried stop
   await connection.start();
   assert.equal(spawnCalls, 1);
   assert.equal((await connection.stop()).phase, 'stopped');
-  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  assert.ok(ended(pid), 'the forward (' + pid + ') still runs');
 });

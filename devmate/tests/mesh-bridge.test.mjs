@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sensitive } from '../runtime/mesh/bridge.mjs';
+import { claudeLogin, sensitive } from '../runtime/mesh/bridge.mjs';
+import { codexLogin } from '../runtime/agents/codex.mjs';
 import { LIMITS } from '../runtime/mesh/core.mjs';
 import { answer, connected, fixture, killed, local, until } from './mesh-fixture.mjs';
 
@@ -333,6 +334,54 @@ test('a result that carries a credential or a path of this computer is not sent;
   for (const text of ['-----BEGIN OPENSSH PRIVATE KEY-----', 'ghp_abcdefgh12345678', 'xoxb-1234567', 'AKIAABCDEFGHIJKLMNOP', 'token=abcdef123456', path.join(os.homedir(), 'notes.txt'), 'see ' + os.hostname()])
     assert.equal(sensitive(text, { accounts: [] }), true, text);
   assert.equal(sensitive('Added the line "hello" to README.md and ran the tests.'), false);
+});
+
+// Codex as the ChatGPT extension of an editor brings it: a folder of its own for each version of the extension, the one
+// before taken away by an update.
+test('a target whose Codex comes with an editor\'s extension: updated to another Codex it is registered again, and the doctor says why and how; to the same Codex it stays', async t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-extension-')));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const extensions = path.join(temp, '.vscode', 'extensions'), name = path.basename(process.execPath), said = path.join(temp, 'codex-version.txt');
+  // A version of the extension: its bin a link to this Node's folder, which runs as its Codex (--version says what said holds).
+  const folder = version => path.join(extensions, 'openai.chatgpt-' + version + '-win32-x64');
+  const install = version => { fs.mkdirSync(folder(version), { recursive: true }); fs.symlinkSync(path.dirname(process.execPath), path.join(folder(version), 'bin'), process.platform === 'win32' ? 'junction' : 'dir'); return path.join(folder(version), 'bin', name); };
+  fs.writeFileSync(said, '0.130.0');
+  const configured = install('26.1120.50957');
+  const command = { file: configured, args: ['-e', 'console.log("codex-cli " + require("fs").readFileSync(' + JSON.stringify(said) + ', "utf8"))', '--'] };
+  // (codexInfo: the gate's own, which runs codex --version.)
+  const { box, project } = await fixture(t, { target: false, config: { providers: { codex: { command } } }, meshOptions: { gate: { codexInfo: undefined } } });
+  const add = () => box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  const first = await add();
+  assert.deepEqual([first.enabled, first.gate.codex.version, first.gate.codex.path[0]], [true, '0.130.0', configured]);
+  // The extension is updated, to another Codex, and the folder of the version before is taken away.
+  const updated = install('26.1201.1'); fs.rmSync(folder('26.1120.50957'), { recursive: true, force: true }); fs.writeFileSync(said, '0.131.0');
+  await box.restart();
+  assert.deepEqual([box.hub.target('codex@pc').enabled, box.hub.target('codex@pc').gate.reason], [false, 'codex_changed']);
+  const line = (await box.service.call('runtime.doctor', {}, local)).checks.find(item => item.id === 'mesh.target');
+  assert.equal(line?.status, 'warn');
+  assert.match(line.detail, /checked Codex 0\.130\.0, and the Codex it would run now is 0\.131\.0 \(.+ is gone: the extension openai\.chatgpt was updated to 26\.1201\.1, and .+ is used\)\.$/);
+  assert.equal(line.fix, 'Register it again: devmate mesh target add --project ' + project.id + ' --model gpt-test.');
+  const again = await add();
+  assert.deepEqual([again.enabled, again.gate.codex.version, again.gate.codex.path[0]], [true, '0.131.0', updated]);
+  // Updated again, with the same Codex: nothing to register.
+  install('26.1215.3'); fs.rmSync(folder('26.1201.1'), { recursive: true, force: true });
+  await box.restart();
+  assert.equal(box.hub.target('codex@pc').enabled, true);
+  assert.equal((await box.service.call('runtime.doctor', {}, local)).checks.find(item => item.id === 'mesh.target'), undefined);
+});
+test('a gate whose Codex or Claude Code cannot be started says that, and not that it is not signed in', async t => {
+  const missing = provider => path.join(os.tmpdir(), 'devmate-no-such-folder', provider + '.exe');
+  const { box, project } = await fixture(t, { target: false, config: { providers: { codex: { command: { file: missing('codex') } }, claude: { command: { file: missing('claude') } } } } });
+  box.mesh.bridge.login = codexLogin; box.mesh.bridge.claudeStatus = claudeLogin;
+  const codex = await box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
+  assert.deepEqual([codex.enabled, codex.gate.reason, codex.gate.login], [false, 'codex_not_started', 'not_checked']);
+  assert.match(codex.gate.fix, /^Codex could not be started: codex is not at .+config\.json.+devmate mesh target add\.$/);
+  const claude = await box.service.call('mesh.target.add', { projectId: project.id, provider: 'claude', model: 'sonnet' }, local);
+  assert.deepEqual([claude.enabled, claude.gate.reason, claude.gate.login], [false, 'claude_not_started', 'not_checked']);
+  assert.match(claude.gate.fix, /^Claude Code could not be started: claude is not at .+devmate mesh target add --provider claude\.$/);
+  // The doctor: not there where it is configured, which is not something to reinstall.
+  const doctor = await box.service.call('runtime.doctor', {}, local), agent = doctor.checks.find(item => item.id === 'agent.codex');
+  assert.equal(agent.status, 'warn'); assert.match(agent.detail, /^codex is not at /); assert.match(agent.fix, /^Point providers\.codex\.command\.file at where codex is now/);
 });
 
 test('the target gate: no subscription login, no target; and a connected client reaches none of the owner\'s Mesh operations', async t => {
