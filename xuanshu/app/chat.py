@@ -15,10 +15,12 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from . import llm_router
 from .chat_verify import VERIFIERS, VerifyFn, chart_confidence, run_verifier
 from .engines import BirthInput
 from .life_path import LifeEvent
@@ -115,8 +117,29 @@ class ChatConfig:
     provider: Literal['anthropic', 'openai']
     model: str
     base_url: str | None = None
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     effort: str = 'medium'
+    # Anthropic: the operator's keys, tried in turn (app/llm_router.py), then Claude on
+    # Google Vertex AI when a project is set.
+    api_keys: tuple[str, ...] = field(default=(), repr=False)
+    vertex_project: str | None = None
+    vertex_region: str = 'global'
+
+
+def _keys_from_files(value: str) -> tuple[str, ...]:
+    """One key per file, files separated by commas. Errors name the file, never its content."""
+    keys = []
+    for path in (part.strip() for part in value.split(',')):
+        if not path:
+            continue
+        try:
+            key = Path(path).expanduser().read_text(encoding='utf-8').strip()
+        except OSError:
+            raise ValueError(f'XUANSHU_LLM_API_KEY_FILES: cannot read {path}') from None
+        if not key or any(char.isspace() for char in key):
+            raise ValueError(f'XUANSHU_LLM_API_KEY_FILES: {path} must hold exactly one key')
+        keys.append(key)
+    return tuple(keys)
 
 
 def chat_config() -> ChatConfig | None:
@@ -124,8 +147,10 @@ def chat_config() -> ChatConfig | None:
     provider = os.environ.get('XUANSHU_LLM_PROVIDER', '').strip().lower()
     key = os.environ.get('XUANSHU_LLM_API_KEY') or None
     model = os.environ.get('XUANSHU_LLM_MODEL', '').strip()
+    key_files = os.environ.get('XUANSHU_LLM_API_KEY_FILES', '').strip()
+    vertex_project = os.environ.get('XUANSHU_LLM_VERTEX_PROJECT', '').strip() or None
     if not provider:
-        if os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('ANTHROPIC_AUTH_TOKEN'):
+        if key_files or vertex_project or os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('ANTHROPIC_AUTH_TOKEN'):
             provider = 'anthropic'
         elif os.environ.get('OPENAI_API_KEY') and model:
             provider = 'openai'
@@ -135,7 +160,11 @@ def chat_config() -> ChatConfig | None:
         effort = os.environ.get('XUANSHU_LLM_EFFORT', 'medium').strip().lower()
         if effort not in ('low', 'medium', 'high', 'xhigh', 'max'):
             raise ValueError('XUANSHU_LLM_EFFORT must be low, medium, high, xhigh or max')
-        return ChatConfig('anthropic', model or DEFAULT_ANTHROPIC_MODEL, api_key=key, effort=effort)
+        single = key or os.environ.get('ANTHROPIC_API_KEY') or None
+        keys = _keys_from_files(key_files) if key_files else ((single,) if single else ())
+        return ChatConfig('anthropic', model or DEFAULT_ANTHROPIC_MODEL, effort=effort, api_keys=keys,
+                          vertex_project=vertex_project,
+                          vertex_region=os.environ.get('XUANSHU_LLM_VERTEX_REGION', '').strip() or 'global')
     if provider == 'openai':
         if not model:
             raise ValueError('XUANSHU_LLM_MODEL is required for the openai provider')
@@ -151,6 +180,8 @@ def chat_status() -> dict:
     if config is None:
         return {'enabled': False, 'reason': '未配置语言模型。设置 ANTHROPIC_API_KEY，或 XUANSHU_LLM_PROVIDER=openai 加 XUANSHU_LLM_MODEL 与 API Key 后重启。'}
     sdk, extra = ('anthropic', 'chat') if config.provider == 'anthropic' else ('openai', 'chat-openai')
+    if config.provider == 'anthropic' and config.vertex_project:
+        sdk, extra = 'google.auth', 'chat-vertex'  # Claude on Vertex AI signs requests with google-auth
     try:
         __import__(sdk)
     except ImportError:
@@ -409,9 +440,6 @@ def _echo_content(content: list[Any]) -> list[Any]:
 def anthropic_loop(config: ChatConfig, system: list[str], history: list[dict], tools: list[dict],
                    execute: Callable[[str, Any], tuple[str, bool]], emit: Emit | None = None,
                    cancelled: Cancelled | None = None) -> tuple[str, str]:
-    import anthropic
-
-    client = anthropic.Anthropic(api_key=config.api_key) if config.api_key else anthropic.Anthropic()
     system_blocks = [{'type': 'text', 'text': system[0], 'cache_control': {'type': 'ephemeral'}},
                      {'type': 'text', 'text': system[1]}]
     tool_defs = [{'name': t['name'], 'description': t['description'], 'input_schema': t['schema']} for t in tools]
@@ -419,25 +447,32 @@ def anthropic_loop(config: ChatConfig, system: list[str], history: list[dict], t
         'model': config.model, 'max_tokens': 16000, 'system': system_blocks,
         **({'tools': tool_defs} if tool_defs else {}),
         'output_config': {'effort': config.effort},
-        # Re-run a safety-classifier decline on Anthropic's recommended fallback model.
-        'betas': ['server-side-fallback-2026-07-01'], 'fallbacks': 'default',
     }
     messages: list[Any] = [dict(m) for m in history]
+    served_by: str | None = None  # later rounds stay on the key that answered, so its prompt cache is reused
     for _ in range(MAX_ROUNDS):
         if cancelled and cancelled():
             raise ChatCancelled()
         streamed = False
-        if emit is None:
-            response = client.beta.messages.create(messages=messages, **params)
-        else:
-            with client.beta.messages.stream(messages=messages, **params) as stream:
-                for event in stream:
-                    if cancelled and cancelled():
-                        raise ChatCancelled()
-                    if event.type == 'text' and event.text:
-                        streamed = True
-                        emit({'type': 'text', 'text': event.text})
-                response = stream.get_final_message()
+
+        def attempt(client: Any, connection: llm_router.Connection) -> Any:
+            nonlocal streamed, served_by
+            request = {**params, **llm_router.claude_api_extras(connection)}
+            if emit is None:
+                response = client.beta.messages.create(messages=messages, **request)
+            else:
+                with client.beta.messages.stream(messages=messages, **request) as stream:
+                    for event in stream:
+                        if cancelled and cancelled():
+                            raise ChatCancelled()
+                        if event.type == 'text' and event.text:
+                            streamed = True
+                            emit({'type': 'text', 'text': event.text})
+                    response = stream.get_final_message()
+            served_by = connection.name
+            return response
+
+        response = llm_router.call(config, attempt, committed=lambda: streamed, start=served_by)
         if response.stop_reason == 'refusal':
             return '这个请求被模型拒绝回答。请换一种问法，或只询问传统文化层面的结构说明。', 'refusal'
         tool_uses = [b for b in response.content if b.type == 'tool_use']
