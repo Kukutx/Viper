@@ -19,6 +19,7 @@ from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import llm_router
 from .engines import BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
 from .quality import QualityAuditRequest, calculation_quality_audit
 
@@ -146,17 +147,17 @@ VerifyFn = Callable[[Any, str, str], Any]
 
 
 def anthropic_verify(config: Any, system: str, user_text: str) -> Any:
-    import anthropic
+    def attempt(client: Any, connection: llm_router.Connection) -> Any:
+        return client.beta.messages.create(
+            model=config.model, max_tokens=4000, system=system,
+            tools=[{'name': VERIFY_TOOL['name'], 'description': VERIFY_TOOL['description'], 'input_schema': VERIFY_TOOL['schema']}],
+            tool_choice={'type': 'tool', 'name': VERIFY_TOOL['name']},
+            messages=[{'role': 'user', 'content': user_text}],
+            output_config={'effort': 'low'},
+            **llm_router.claude_api_extras(connection),
+        )
 
-    client = anthropic.Anthropic(api_key=config.api_key) if config.api_key else anthropic.Anthropic()
-    response = client.beta.messages.create(
-        model=config.model, max_tokens=4000, system=system,
-        tools=[{'name': VERIFY_TOOL['name'], 'description': VERIFY_TOOL['description'], 'input_schema': VERIFY_TOOL['schema']}],
-        tool_choice={'type': 'tool', 'name': VERIFY_TOOL['name']},
-        messages=[{'role': 'user', 'content': user_text}],
-        output_config={'effort': 'low'},
-        betas=['server-side-fallback-2026-07-01'], fallbacks='default',
-    )
+    response = llm_router.call(config, attempt)
     return next((b.input for b in response.content if b.type == 'tool_use'), None)
 
 

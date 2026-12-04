@@ -171,7 +171,8 @@ def test_request_validation_is_strict(payload):
 
 def test_config_from_environment(monkeypatch):
     for name in ('XUANSHU_LLM_PROVIDER', 'XUANSHU_LLM_MODEL', 'XUANSHU_LLM_API_KEY', 'XUANSHU_LLM_BASE_URL',
-                 'XUANSHU_LLM_EFFORT', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY'):
+                 'XUANSHU_LLM_EFFORT', 'XUANSHU_LLM_API_KEY_FILES', 'XUANSHU_LLM_VERTEX_PROJECT',
+                 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY'):
         monkeypatch.delenv(name, raising=False)
     assert chat_config() is None and chat_status()['enabled'] is False
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'k')
@@ -192,6 +193,8 @@ def test_rest_endpoints(monkeypatch):
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     monkeypatch.delenv('ANTHROPIC_AUTH_TOKEN', raising=False)
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    monkeypatch.delenv('XUANSHU_LLM_API_KEY_FILES', raising=False)
+    monkeypatch.delenv('XUANSHU_LLM_VERTEX_PROJECT', raising=False)
     assert CLIENT.get('/api/chat/status').json()['enabled'] is False
     body = {'messages': [{'role': 'user', 'content': '你好'}]}
     assert CLIENT.post('/api/chat', json=body).status_code == 503
