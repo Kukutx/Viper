@@ -20,10 +20,11 @@ class APIConnectionError(Exception):
 
 
 class APIStatusError(Exception):
-    def __init__(self, status_code, error_code=None):
+    def __init__(self, status_code, error_code=None, retry_after=None):
         super().__init__(f'status {status_code}')
         self.status_code = status_code
         self.body = {'type': 'error', 'error': {'type': 'x', 'details': {'error_code': error_code} if error_code else None}}
+        self.response = types.SimpleNamespace(headers={'retry-after': retry_after} if retry_after else {})
 
 
 def _message(text='好', stop='end_turn', content=None):
@@ -106,9 +107,14 @@ def test_each_call_starts_at_the_next_key(sdk):
 @pytest.mark.parametrize('error, pause', [
     (APIStatusError(402), llm_router.EXHAUSTED_PAUSE_SECONDS),
     (APIStatusError(429, 'enforced_spend_limit_reached'), llm_router.EXHAUSTED_PAUSE_SECONDS),
+    (APIStatusError(429, 'contract_spend_limit_reached'), llm_router.EXHAUSTED_PAUSE_SECONDS),
+    (APIStatusError(402, 'linked_organization_billing_unavailable'), llm_router.EXHAUSTED_PAUSE_SECONDS),
+    (APIStatusError(429, 'enforced_spend_limit_reached', retry_after='7200'), 7200),
     (APIStatusError(401), llm_router.EXHAUSTED_PAUSE_SECONDS),
     (APIStatusError(403), llm_router.EXHAUSTED_PAUSE_SECONDS),
+    (APIStatusError(400, 'organization_on_hold'), llm_router.EXHAUSTED_PAUSE_SECONDS),
     (APIStatusError(429), llm_router.RATE_LIMITED_PAUSE_SECONDS),
+    (APIStatusError(429, retry_after='90'), 90),
 ])
 def test_a_key_that_cannot_serve_hands_over_to_the_next_key_and_pauses(sdk, error, pause, monkeypatch):
     clock = [1000.0]
@@ -137,7 +143,16 @@ def test_both_keys_out_of_credit_fall_back_to_vertex(sdk, caplog):
     assert 'sk-' not in caplog.text
 
 
-@pytest.mark.parametrize('error', [APIStatusError(500), APIStatusError(529), APIConnectionError('down')])
+def test_retry_after_reads_seconds_and_http_dates():
+    later = 'Fri, 04 Dec 2099 12:00:00 GMT'
+    assert llm_router._retry_after(APIStatusError(429, retry_after='90')) == 90
+    assert llm_router._retry_after(APIStatusError(429, retry_after=later)) > 0
+    assert llm_router._retry_after(APIStatusError(429, retry_after='soon')) is None
+    assert llm_router._retry_after(APIStatusError(429)) is None
+
+
+@pytest.mark.parametrize('error', [APIStatusError(500), APIStatusError(529), APIStatusError(408), APIStatusError(409),
+                                   APIConnectionError('down')])
 def test_an_outage_goes_straight_to_vertex(sdk, error):
     fake = sdk({'key:sk-one': [error]})
     ask(WITH_VERTEX)
@@ -150,11 +165,26 @@ def test_without_vertex_an_outage_still_tries_the_other_key(sdk):
     assert fake.used() == ['key:sk-one', 'key:sk-two']
 
 
-def test_a_bad_request_is_not_retried_elsewhere(sdk):
-    fake = sdk({'key:sk-one': [APIStatusError(400)]})
+@pytest.mark.parametrize('status', [400, 413, 422])
+def test_a_request_the_api_rejects_for_its_content_is_not_retried_elsewhere(sdk, status):
+    fake = sdk({'key:sk-one': [APIStatusError(status)]})
     with pytest.raises(APIStatusError):
         ask(WITH_VERTEX)
     assert fake.used() == ['key:sk-one']
+
+
+@pytest.mark.parametrize('error', [APIStatusError(404), APIStatusError(400, 'organization_url_fetch_disabled'),
+                                   APIStatusError(405)])
+def test_a_configuration_error_is_logged_as_an_error_and_goes_to_vertex(sdk, error, caplog):
+    fake = sdk({'key:sk-one': [error]})
+    with caplog.at_level(logging.WARNING, logger='xuanshu.llm'):
+        ask(WITH_VERTEX)
+    assert fake.used() == ['key:sk-one', 'vertex']
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.ERROR, 'llm connection anthropic-1 failed (misconfigured); trying the next connection')]
+    ask(WITH_VERTEX)
+    ask(WITH_VERTEX)
+    assert fake.used()[-2:] == ['key:sk-two', 'key:sk-one'], 'a configuration error does not pause the key'
 
 
 def test_the_last_connection_failure_propagates(sdk):
