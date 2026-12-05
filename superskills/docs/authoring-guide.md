@@ -60,23 +60,13 @@ python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 <能力，把用户会说的关键词放在最前面>. Use when <真正需要它的任务>, not for <最容易误触发的相邻任务>.
 ```
 
-- 不超过 200 字符：这是 claude.ai 上传自定义 Skill 的上限，也是所有宿主里最严的一个。190 字符是写作上限（Validator 对超过 190 字符的 description 给出非阻塞 advisory）；200 是硬上限。
-- 关键词前置：Codex 在 Skill 列表超出预算时会先截短描述，被截掉的应当是排除条件而不是能力本身。
-- 只写纯文本，不出现 `: ` 和 ` #`：宿主用真正的 YAML 解析 frontmatter，这两种写法会让整个 Skill 加载失败。
-- 写触发边界，不写正文里的工作方式；不堆同义词，也不写“任何相关任务都必须使用”。
-- 根据没触发的例子改 description 时，把它们归纳成意图类别，不把那些原话逐条写进去；用来改写的例子和用来验收的例子分开。
-- 每条排除都对照这个 Skill 本来该服务的任务检查一遍，防止排除条款把自己该接的任务也挡在外面；相邻的两个 Skill，排除要两边对称地写。
-- 中文场景的 Skill 可以直接写用户会说的中文词。
+格式由 validator 强制：不超过 200 字符（超过 190 字符给非阻塞 advisory）、纯文本、不出现 `: ` 和 ` #`、不含 XML 标签，且缺少 `not for` 类排除措辞时给出 advisory——跑 `python3 tools/validate_repo.py` 检查。关键词前置（Codex 超预算时先截短描述，被截掉的应是排除条件而不是能力本身）。写触发边界，不写正文里的工作方式，不堆同义词，也不写“任何相关任务都必须使用”；根据没触发的例子改 description 时，把它们归纳成意图类别，改写和验收的例子分开；每条排除都对照这个 Skill 本来该服务的任务检查一遍，相邻的两个 Skill 排除要两边对称地写；中文场景的 Skill 可以直接写用户会说的中文词。
 
 改了 `description` 就回放受影响的 `route` 用例（见 Behavioral evals）；没有回放时，只能说结构通过，不能说触发行为已验证。
 
 ## Distribution
 
-分类是安装单位。每个 `plugins/<category>/` 是一个标准插件：`plugin.json` 是它的名称（`superskills-<category>`）、版本和描述的唯一手写处，`skills/` 下一层就是 Skill。所有插件共用一个版本。
-
-`.claude-plugin/marketplace.json`（Claude Code）和 `.agents/plugins/marketplace.json`（Codex / ChatGPT）由 `python3 tools/build_manifests.py` 生成，不手改；新增、删除分类或改了 `plugin.json` 后重新生成，Validator 会拒绝过期的清单。发布前用 `python3 tools/build_manifests.py --version <x.y.z>` 统一提升版本。
-
-claude.ai 网页端和桌面端可以在 Customize > Plugins 把本仓库加为 marketplace，按分类安装插件（按分类安装未验证，见 README）；也可以用 `python3 tools/package_web_skills.py` 为每个 Skill 生成一个上传用 ZIP。ChatGPT Project 没有原生注册表，手动上传需要的 `SKILL.md` 和 Router；Custom GPTs 已于 2026-12-11 退役，旧的 GPT runtime bundle（`tools/build_bundle.py`、`gpts/`）已随之删除。ChatGPT 网页端启用流程未验证。
+分类是安装单位。每个 `plugins/<category>/` 是一个标准插件：`plugin.json` 是它的名称、版本和描述的唯一手写处，所有插件共用一个版本；两份 marketplace 清单由 `python3 tools/build_manifests.py` 生成，不手改，过期会被 validator 拒绝（见 Validation）。各宿主的安装方式见 [docs/multi-agent.md](multi-agent.md)。
 
 有原生 Skill 注册表的宿主不会加载 Router，网页端上传的也只有 Skill 自己的目录。因此 Skill 正文必须自足：不能写“按全局规则处理”，也不能依赖同一分类里的另一个 Skill 一定已安装。
 
@@ -396,26 +386,7 @@ python3 tools/validate_repo.py
 python3 tools/export_behavioral_evals.py --check
 ```
 
-Validator 负责：
-
-- 扫描所有 `SKILL.md`，并拒绝错误层级或错误大小写的入口；
-- frontmatter 只有 `name` 和 `description`，`name` 不含保留词，`description` 不超过 200 字符、是合法 YAML 纯文本且不含 XML 标签；
-- folder naming，Skill 名称全仓唯一；
-- 插件与 Skill 目录形状：插件目录只有 `plugin.json` 和 `skills/`，Skill 目录只有 `SKILL.md` 和 `references/`；
-- `plugin.json` 的名称、描述和统一版本，以及两份 marketplace 是否过期；
-- runtime reference 必须是一层 Markdown，并通过真实链接/code path 从入口可发现；
-- `maintenance/<category>/<skill>/` 必须对应现存 Skill，只允许当前规范文件，runtime 文件不得链接到它；
-- 只解析 Router `## Catalog` 表格，检查完整、重复和 stale route；
-- behavioral eval 必须使用唯一 canonical 表格格式；
-- behavioral eval 中显式 Skill route 与本地 reference 仍存在；
-- 标准 Markdown 链接及 code path 无 dead link 或仓库逃逸；
-- 手写评测用例有 `prompt.md` 和至少一个 grader，grader 的 `input_match` 指向现存 Skill，用例 ID 不与表格 ID 重复；
-- 对异常大的 runtime entrypoint/reference 和超过 6,500 字节（或 500 行）的入口给出非阻塞 advisory。
-- 每个 Skill 的 `skill.yaml` 存在、可解析，且 `name` / `description` / `category` 与 `SKILL.md` 一致，`include_in_prompt` 为 false，`triggers` 非空。
-- 每个 Skill 的 `openai.yaml` 存在、可解析，且 `display_name` / `short_description` 与 `SKILL.md` 的 H1 / `description` 一致。
-- `description` 超过 190 字符时给出非阻塞 advisory（写作上限 190，硬上限 200）。
-
-结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
+Validator 负责的完整规则以 `tools/validator_repo.py` 为准（入口/frontmatter、目录形状、marketplace 时效、Router Catalog、behavioral eval 格式、手写用例、adapter 一致性等），包括 `description` 超过 190 字符的非阻塞 advisory。结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
 
 ## Runtime bundle
 

@@ -14,17 +14,9 @@ source material in the pack yet.
 
 ## What was reviewed and rejected
 
-All three are MIT-licensed and starred by the pack author, which is why they were
-considered rather than ignored:
-
-| Repo | Stars (2026-11-24) | Claim | Why it stays out |
-| --- | --- | --- | --- |
-| `morluto/rea` | 476,840 | "Reverse engineer anything with agents, from app behavior down to native binaries" | Unbounded "anything" framing: app behaviour, binaries, third-party IP |
-| `Jakeschincariol/replica-skill` | 10,526 | "Eleven free Claude skills that clone any app: reverse-engineer it, rebuild it" | Cloning an app is the purpose, not a side effect |
-| `zhaoxuya520/reverse-skill` | 45,205 | "Reverse Engineering / Authorized Penetration Testing / Security Research" | The "authorized" qualifier is a label on a general capability; a generic Skill cannot verify authorization, so the capability ships unbounded |
-
-Jailbreak and red-team material (`yueliu1999/Awesome-Jailbreak-on-LLMs`,
-`e2sy/jailbreak-archives`) was already excluded and stays excluded.
+Reviewed cases are recorded in `maintenance/meta/skill-builder/decisions.md`
+("Clone / reverse-engineering — reviewed and rejected", 2026-11-24). The verdict
+above is the policy; the table there is the evidence.
 
 ## Reasoning
 

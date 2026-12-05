@@ -15,36 +15,6 @@ Skill 给使用方法；本仓库 124 个 Skill 目前没有任何一个需要 M
 `openai.yaml` 的 `dependencies` 保持 `[]`。下面三条 adapter 下注（`skill.yaml`
 sidecar、`agents/openai.yaml`、marketplace 清单）与这一现状一致，没有一条已死。
 
-## 状态总表
-
-| 宿主 | 优先级 | 安装 | 触发 | Adapter | 状态 |
-| --- | --- | --- | --- | --- | --- |
-| Claude Code | 高 | `claude plugin marketplace add Kukutx/superskills`，再 `claude plugin install superskills-<category>@superskills`；或复制到 `~/.claude/skills/` | description 自动触发，`/<skill>`，插件内 `/superskills-<category>:<skill>` | 几乎无；仓库本身就是按 Claude 插件结构建的 | ✅ 已验证安装 |
-| Codex | 高 | `codex plugin marketplace add Kukutx/superskills`，再 `codex plugin add superskills-<category>@superskills`；或 `.agents/skills/` | description 自动触发，`/skills` 选择器，`$<skill>` | `agents/<category>/<skill>/openai.yaml`（与 ChatGPT Skills/插件共用） | ✅ CLI 已验证；124 个描述合计 22,792 字符（name+description 24,886），约 8,000 字符默认目录预算的 2.9–3.1 倍，按分类安装（见 Codex 一节） |
-| ChatGPT | 高 | Plugins > Skills 上传单个 Skill，或提交公开插件目录（ZIP + 审核）；无本地文件夹 | description 自动触发，`@<skill>` | 同上 `agents/.../openai.yaml`；按分类的 portable `plugin.json`（`"skills": "./skills/"`） | ◐/❌ **未验证**：网页端启用流程从未实测；套餐门槛已松动——定价页 2026-11-25 起把 Skills 列在 Free / Go / Plus / Pro 下，但 Help Center 仍只写 workplace 套餐，个人套餐能否装自建插件仍未验证 |
-| Muse | 高 | 无官方安装流程；本地把 `plugins/<category>/skills/<skill>/`（`SKILL.md` + `skill.yaml`）复制到 `~/workspace/custom-skills/<skill>/` | 对话中按 description + `triggers:` 匹配；无斜杠命令 | `tools/generate_skill_yaml.py` 生成 `skill.yaml`（name/title/description/category/include_in_prompt/triggers） | ✅ 124 个已全部导入（2026-11-26，round 4）：122 个与仓库字节一致，仅 social-publish（v3.6 云端浏览器优先）与 social-engagement（本地定制）保留本地版本；全量注册对路由质量的影响仍未验证 |
-| Antigravity (Gemini) | 偶尔 | 工作区 `<root>/.agents/skills/`（向上查到仓库根）；全局 `~/.gemini/config/skills/`（各界面路径不同，见 Antigravity 一节）；或 `agy plugin import claude` 从已装的 Claude Code 插件导入 | description 自动触发，`/<skill>` | 镜像/软链 `plugins/*/skills/*` → `.agents/skills/`；或 `agy plugin import claude` / `npx skills add … -a antigravity` | ◐ 官方文档已读（`agy plugin import claude` 见 Antigravity 官方插件文档），行为未实测；CLI 与 IDE 的全局路径可能不同 |
-| Grok (Grok Build) | 低 | `.grok/skills/`、`~/.grok/skills/`、`~/.agents/skills/`；也读 Claude Code 的 Skill 文件夹 | `/<skill>`，默认自动触发 | 可能不需要；先用 `grok inspect` 核实 | ◐/❌ **未验证**：路径有据可查（xAI 官方文档，经 2026-11 二手来源核对），但本仓库未实测，`grok` CLI 未安装；“直接读 Claude Code marketplace”的说法仍无依据；最低优先级 |
-
-✅ = 对官方文档或本地 CLI 核对过；◐ = 二手来源；❌ = 未验证，不要当事实用。
-
-## 生成器
-
-```bash
-python3 tools/generate_skill_yaml.py    # Muse：每个 Skill 一个 skill.yaml
-python3 tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
-python3 tools/generate_skill_yaml.py --check   # 检查是否过期（Validator 也会查）
-```
-
-`skill.yaml` 字段：`name`、`title`（SKILL.md 的 H1）、`description`（原文照抄）、
-`category`、`include_in_prompt: false`、`triggers:`（Skill 名 + description 的
-"Use when / Use for" 从句里拆出的短语，最多 5 条）。
-
-`openai.yaml` 字段：`display_name`、`short_description`（原文照抄）、
-`policy.allow_implicit_invocation: true`、`dependencies: []`。目前没有任何 Skill
-需要 MCP/应用依赖，不编造依赖。将来某个 Skill 明确需要显式调用时，再把对应的
-`allow_implicit_invocation` 改为 `false`。
-
 ## Claude
 
 参考实现。仓库已带 `.claude-plugin/marketplace.json`（19 个插件）和每分类
