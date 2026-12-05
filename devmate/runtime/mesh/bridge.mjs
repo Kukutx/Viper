@@ -62,6 +62,8 @@ const RECHECK_MS = 10 * 60000, READ_AGAIN_MS = 60000;
 const UNREAD = new Set(['codex_unknown', 'claude_unknown']);
 // How often the processes of an attempt that ran under a runtime that is gone are looked for (lookFor).
 const LOOK_AGAIN_MS = 60000;
+// The moment a process started, of what processIdentity says of it (program|start), or null.
+const startOf = identity => typeof identity === 'string' && !identity.startsWith('denied|') ? identity.slice(identity.lastIndexOf('|') + 1) : null;
 const CHANGED = new Set(['codex_changed', 'claude_changed', 'gate_outdated']);
 const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'devmate-probe-net.txt';
 // What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind,
@@ -700,12 +702,17 @@ export class MeshBridge {
   // Whether the processes of an attempt that ran under a runtime that is gone still run, looked at once a minute: where
   // each is gone, or another process has its id now (another program, or one started at another moment), that is
   // written down as its end, which frees its place. Where the system could not say of one, the next look asks again.
+  // (A process that replaced its program, as /usr/bin/env does with the node it starts, is the same process: under the
+  // same id, started at the same moment.)
   lookFor(attempt, processes) {
     const now = this.clock();
     if (this.looking.has(attempt.id) || now - (this.lookedAt.get(attempt.id) ?? -Infinity) < LOOK_AGAIN_MS) return;
     this.lookedAt.set(attempt.id, now);
     const work = (async () => {
-      for (const { pid, identity } of processes) if (await stillThere(pid, identity, this.identify)) return;
+      for (const { pid, identity } of processes) {
+        const same = async id => { const seen = await this.identify(id); return startOf(seen) && startOf(seen) === startOf(identity) ? identity : seen; };
+        if (await stillThere(pid, identity, same)) return;
+      }
       if (this.closed) return;
       this.record(attempt.id, { exitedAt: new Date(this.clock()).toISOString() });
       this.lookedAt.delete(attempt.id);

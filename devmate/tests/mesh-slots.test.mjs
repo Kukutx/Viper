@@ -66,6 +66,23 @@ test('a process id that another process took since (the same program, started at
   assert.equal(box.hub.attempt(attemptId).stopConfirmed, true);
 });
 
+test('a process that replaced its program since it was written down (/usr/bin/env starting node) is the same process: its place stays held', async t => {
+  const { said, identify } = system();
+  const f = await fixture(t, { meshOptions: { gate: { identify } } }), { box, clock } = f;
+  said.set(6363, '/usr/bin/env|884422');
+  const { attemptId } = await heldAfterKill(f, 6363);
+  // env made itself node: the same id, started at the same moment.
+  said.set(6363, '/usr/bin/node|884422');
+  clock.now += MINUTE + 1000; box.mesh.bridge.kick();
+  await until(() => !box.mesh.bridge.looking.size && box.mesh.bridge.lookedAt.get(attemptId) === clock.now, 'the look');
+  await pause(50);
+  assert.deepEqual([box.hub.store.slotsInUse(), box.hub.attempt(attemptId).stopConfirmed], [1, false], 'it still runs');
+  // Another process under that id, started later.
+  said.set(6363, '/usr/bin/node|884999');
+  clock.now += MINUTE + 1000; box.mesh.bridge.kick();
+  await until(() => box.hub.store.slotsInUse() === 0, 'the place to be freed');
+});
+
 test('where the system cannot say whether the process still runs, the place stays held until it can, or the owner says so', async t => {
   const { said, identify } = system();
   const f = await fixture(t, { meshOptions: { gate: { identify } } }), { box, clock } = f;
