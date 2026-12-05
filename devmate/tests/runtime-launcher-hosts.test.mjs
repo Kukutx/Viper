@@ -15,6 +15,8 @@ function clientFixture() {
       start:async()=>{calls.start++;running=true;},
       stop:async()=>{calls.stop++;running=false;},
       status:async()=>({running,state:running?'ready':'stopped'}),
+      // (An agent is at work in the runtime: a stop or a restart from a window is asked first.)
+      underway:async()=>running?'An agent is at work.':null,
       snapshot:async()=>({projects:[{id:'project',name:'Example'}]}),
       operations:async()=>({items:[{name:'project.list'}]}),
       call:async(name, input)=>{
@@ -60,7 +62,7 @@ test('VS Code activation and deactivation only attach and detach; Start is expli
   assert.equal(fixture.calls.start,1);
   assert.equal(fixture.calls.subscribe,1);
   await commands.get('devMate.runtime.stop')();
-  assert.equal(fixture.calls.stop,0,'a window must not stop the shared runtime without explicit confirmation');
+  assert.equal(fixture.calls.stop,0,'a window must not stop the shared runtime while work runs in it without explicit confirmation');
   assert.ok(entry.provider.getChildren().some(item=>item.label==='Example'));
   assert.equal(entry.attachment.selectedProjectId,'project');
   await entry.deactivate();
