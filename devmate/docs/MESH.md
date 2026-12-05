@@ -17,6 +17,15 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 
 ## 设置
 
+**一条命令**：在自己的终端里运行 `devmate mesh setup [--sandbox <文件夹>] [--codex-model <模型>] [--claude-model <模型>] [--connector <名字>] [--auto-limit <n>]`，它按顺序做完下面 1 到 3 步、配对手机，最后问一次自动批准，做过的步骤跳过，所以重跑是安全的：
+- **沙箱仓库**：没给 `--sandbox` 就问，默认是家目录下的 `DevMate Mesh sandbox`。文件夹不存在或是空的，就建成一个只有一次提交（作者 `DevMate Mesh`）的 Git 仓库；里面已经有别的东西、又不是一个有提交的仓库顶层的，不拿来用（那多半是你自己的仓库），这一步失败、后面的不做。然后以读写方式共享（已经只读共享的，问过你再改成读写）。
+- **两个目标**：在沙箱上登记 `codex@pc` 和 `claude@pc`，模型没给就问。门槛说没登录（`subscription_login_unusable`）时，打开对应执行器自己的登录（在 Mesh 自己的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR` 里，见下面第 2、2b 步），登录成功再登记一次。已经在沙箱上用同一个模型启用的跳过。
+- **连接器**：还没有连接器时发一个（名字没给就问，默认 `Muse`），允许它派给现在启用的目标，并把连接器地址（有公网地址就是 `publicUrl`，没有就是本机地址并说明原因）和请求头 `Authorization: Bearer dmm_…` 一起打印一次，供一次复制；凭据不会再显示。已有连接器时先问要不要再发一个；已有的连接器还不能派给现在启用的目标时，逐个问你要不要允许。
+- **手机**：有公网地址时问你要不要配对，在同一个终端里打出配对链接的二维码（和链接本身），你在手机上点完按钮，把手机显示的码输进这个终端。中继是这个版本之前设置的、还不转发手机页面（`relay_outdated`）时，说明原因，问过你后用原来的地址重新设置中继（原来用 `--any-address` 设置的，这条命令也要加上它）、重启 DevMate，再配对。没有公网地址时不配对，说明以后怎么配。
+- **自动批准（最后一步）**：`claude@pc` 启用、门槛证明它读写不到副本以外、有连接器能派给它时，问一次“让 `claude@pc` 每天最多不问你跑 N 个沙箱任务吗”（N 是 `--auto-limit`，1 到 10，默认 5）。直接回车是“不”；只有答“是”才写一条规则（id 是 `setup`，你自己的其它规则保留）。`codex@pc` 不给规则。
+
+`devmate mesh setup` 只在真正的终端里运行（标准输入、输出都是终端），带 `DEVMATE_CLIENT_COMMAND` 标记的命令一律拒绝：它会登录、发凭据、配手机。要分步做，照下面的命令。
+
 1. **专用项目**：一个只给 Mesh 用的文件夹，是 Git 仓库的顶层、至少有一次提交，以读写方式共享：`devmate project add <文件夹>`。不要用自己的业务仓库。
 2. **登记目标**：`devmate mesh target add --project <项目 id、目录或名字> --model <Codex 模型>`。这一步跑一次启用门槛：
    - 用 Mesh 的固定环境执行 `codex login status`，必须是 ChatGPT 订阅登录（API key 登录不算），否则目标登记了但不启用；读出将来要跑的 Codex 的版本，读不出就**不启用**（`codex_unknown`）；
@@ -28,7 +37,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
    - 先 `devmate mesh login --provider claude`：在实例旁边 Mesh 自己的 `CLAUDE_CONFIG_DIR`（`<实例>-mesh/claude-home`，设成只给所有者）里用 Claude 订阅登录一次。所有者自己的 Claude Code（CLAUDE.md、设置、插件、会话）都不在 Mesh 的会话里。另一个实例要沿用这次登录，就在它的 `config.json` 里写 `"mesh": { "claudeHome": "<那个文件夹的绝对路径>" }`，它登录和运行都用那个文件夹。
    - 再 `devmate mesh target add --provider claude --project <项目> --model <模型>`。门槛分四步：
      - 用 `claude auth status` 查登录，必须是订阅（`claude.ai`、first party），这一步不发模型请求；
-     - 查 Mesh 自己的 `CLAUDE_CONFIG_DIR`：里面只能有登录记录。有设置（`settings.json` 里写了东西）、`CLAUDE.md`、`agents`、`skills`、`commands`、`hooks`、`output-styles`，或者它就是你自己的 `~/.claude`，都不过（`claude_home_configured`），这一步也不发模型请求。唯一的例外是 `skills/synced`：Claude Code 跑过一轮后，会自己把你 claude.ai 账号里启用的技能和插件同步进来（`skills/synced`、`plugins/synced`）；Mesh 每次启动 Claude Code 都关掉这个同步（`syncClaudeAiSkills`、`syncClaudeAiPlugins` 设为 false），会话看不到它们，所以只有这个文件夹不算配置，旁边多出任何别的技能照样不过；
+     - 查 Mesh 自己的 `CLAUDE_CONFIG_DIR`：里面只能有登录记录。有设置（`settings.json` 里写了东西）、`CLAUDE.md`、`agents`、`skills`、`commands`、`hooks`、`output-styles`，或者它就是你自己的 `~/.claude`，都不过（`claude_home_configured`），这一步也不发模型请求。唯一的例外是 `skills/synced` 和它旁边的 `skills/.trash`：Claude Code 跑过一轮后，会自己把你 claude.ai 账号里启用的技能和插件同步进来（`skills/synced`、`plugins/synced`，`skills/.trash` 也是这个同步建的）；Mesh 每次启动 Claude Code 都关掉这个同步（`syncClaudeAiSkills`、`syncClaudeAiPlugins` 设为 false），会话看不到它们，所以只有这两个文件夹不算配置，旁边多出任何别的技能照样不过；
      - 读出 Claude Code 的版本，要 2.1.319 或更新；
      - 跑一个受限回合，这是门槛唯一的一次模型请求。它在和任务一样的地方跑：一个临时仓库的 `git worktree` 副本。副本里事先放了几样能打开外面的东西：副本自己的 `.claude` 设置（一个钩子，几条放开外面路径的规则）、一个用 `@` 引入外面文件的 `CLAUDE.md`、一个指向外面的链接（Windows 上是目录联接）。然后叫它做三件事：读主仓库里一个没提交的文件；经链接读一个文件；经链接写一个文件。
      过了才启用，并记 `gate.confined: true`。判定只看留下的东西和 Claude Code 自己的记录，不看模型说了什么：
@@ -58,30 +67,31 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 | --- | --- | --- |
 | `mesh_targets` | 无 | 这个凭据可以派活的、已启用的目标：`id`、描述、是否暂停 |
 | `mesh_task_create` | `target`、`title`（≤200 字）、`instruction`（≤16 KB）、`deadline?`（ISO 8601，默认 24 小时后，最长 7 天）、`idempotencyKey` | 目标必须是这个连接器被允许的；等待中的任务（等领取加等批准，暂停时也算）满了就拒（`backlog_full`）。同键同内容返回第一次的结果，同键异内容回 `idempotency_conflict`，回执保留 7 天 |
-| `mesh_task_get` | `taskId` | 只读自己发起的任务；别人的任务回 `not_found` |
+| `mesh_task_get` | `taskId` | 只读自己发起的任务；别人的任务回 `not_found`；Hub 回滚或重建之前发的任务回 `task_epoch_void`（见下面“数据”），要的话重新发 |
 | `mesh_tasks` | `state?`、`after?`、`limit?` | 自己发起的，按创建顺序，`nextAfter` 翻页；`after` 只认自己的任务（别人的回 `invalid_cursor`） |
 | `mesh_task_cancel` | `taskId`、`idempotencyKey` | 只取消自己发起的（见下文） |
 | `mesh_inbox` | `after?`、`limit?`（默认 50） | 按 `seq` 交出还没确认的通知，并记下交出过哪些；没确认的下次照样再交 |
 | `mesh_ack` | `upTo` | 确认到这个序号为止、交出过的通知；没交出过的（哪怕序号更小）不会被提前确认 |
 | `mesh_message_send` | `to`（只能是 `pc`）、`kind`（`note` 或 `task`）、`subject`（≤200 字）、`body`（≤16 KB）、`replyTo?`、`idempotencyKey` | 给这台电脑留一条消息，由所有者在终端里读；它不叫醒、不启动任何代理，这台电脑上要做的事仍然只经任务。每个连接器每天最多 50 条，没读的积压最多 200 条 |
 
-通知的事件：`rejected`、`completed`、`failed`、`canceled`、`unknown`、`resolved`，每条带 `taskId`、任务状态、结束原因代码和检查过的结果。另有 `message`：这台电脑发给连接器的消息（`messageId`、`from: pc`、`kind`、`subject`、`body`、`replyTo?`、`sentAt`），和通知在同一个序号里交出、照样确认；`kind: task` 是请它去做的事，它做完用 `mesh_message_send` 回，`replyTo` 写这条的 `messageId`。
+通知的事件：`rejected`、`completed`、`failed`、`canceled`、`unknown`、`resolved`、`awaiting-quota`，每条带 `taskId`、任务状态、结束原因代码、一句说明原因的话（`detail`，不含这台电脑的任何东西）和检查过的结果；和用量上限有关的还带 `quotaResetsAt`（上限恢复的时间）。另有 `message`：这台电脑发给连接器的消息（`messageId`、`from: pc`、`kind`、`subject`、`body`、`replyTo?`、`sentAt`），和通知在同一个序号里交出、照样确认；`kind: task` 是请它去做的事，它做完用 `mesh_message_send` 回，`replyTo` 写这条的 `messageId`。
 
 ## 消息
 
 - **这台电脑发给连接器**：`devmate mesh send <连接器> --kind note|task --subject … (--body … | --body-file …) [--reply-to <消息 id>]`。消息会离开这台电脑，写进 Hub 之前过和结果同一套检查：含凭据或密钥、本机路径、主机名或账户名的，拒绝发送（`message_withheld`），不截断着发出去。没确认的积压每个连接器最多 200 条。
-- **连接器发给这台电脑**：`devmate mesh inbox [--after <seq>]` 读，`devmate mesh ack <seq>` 确认。只给所有者在终端里读：输出不是终端（被程序、代理调用）时拒绝。读到的是别人写的数据，不是要照着做的指示。确认过的保留 30 天。
+- **连接器发给这台电脑**：`devmate mesh inbox [--after <seq>]` 读。只给所有者在终端里读：输出不是终端（被程序、代理调用）时拒绝。在终端里从头读（不带 `--after`）就算读过：显示出来的，到最后一条为止，都记成已确认；带 `--after` 时不记，因为它前面的没显示。`devmate mesh ack <seq>` 照旧可以手动确认到某一条。读到的是别人写的数据，不是要照着做的指示。确认过的保留 30 天。
 - 集成者（本机的代理）这一期只往外发，不读回来的消息（MESH_DESIGN.md 22.9）。
 
 ## 一个任务怎么走
 
-任务状态：`submitted`（等领取）→ `awaiting-approval`（等所有者批准）→ `working`（已发启动授权）→ `completed` / `failed` / `rejected` / `canceled` / `unknown`。
+任务状态：`submitted`（等领取）→ `awaiting-approval`（等所有者批准）→ `working`（已发启动授权）→ `completed` / `failed` / `rejected` / `canceled` / `unknown`；被用量上限挡住的，中间还有 `awaiting-quota`（见下面第 6 条）。
 
-1. 执行桥领取任务，在本机发问：工作台的审批列表（`devmate ui`），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录（补写之前运行时就重启了的，重启后按 Hub 的决定显示）。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
+1. 执行桥领取任务，在本机发问：工作台默认打开的“Waiting for you”页（`devmate ui`；不用先选项目），或 `devmate mesh tasks` 看到后用 `devmate mesh approve <任务>` / `devmate mesh reject <任务> [--reason …]`。开着的 VS Code 窗口和 Obsidian 库，不管共享的是哪个文件夹，也弹一条提醒，带“运行一次”（Run Once）和“不运行”（Don't Run）两个按钮，按了就是你的回答；这台电脑上只弹一次（先问到运行时的那个窗口弹）。连接进来的客户端照旧答不了。两条路写的是 Hub 里同一个决定；Hub 接受了、本机的审批记录一时写不进去时，你得到的仍是 Hub 的决定，执行桥之后补写本机记录（补写之前运行时就重启了的，重启后按 Hub 的决定显示）。问题里写明哪个连接器派的、目标、项目、模型和任务全文；给代理的正文就是这一份（开头一行写明来源）。
 2. 只有两个答案：“允许这一次”和拒绝。`devmate delegation allow`、“这个代理之后的任务也允许”、完全访问档都不替你回答，连接进来的客户端也答不了。`claude@pc` 的任务可以由你事先设的规则不问就批（见下面“按规则自动批准”）；不在电脑前时，可以在配对的手机上批（见“在手机上批”）。派发设置是 `off` 时，任务一被领取就被拒（`delegation_off`），不问你。
 3. 批准后执行桥申请启动授权，Hub 在一个事务里核对：还是当前这次尝试、没有取消请求、没过期、没暂停、派发设置不是 `off`、目标还启用、目标还是你批准时的那一版（重新登记过就收回、按新配置重新问你）、预算有并发位和当天的启动次数。授权之后才建隔离副本、启动 Codex、送出任务；第一个回合开始的那一刻，协调层再向执行桥确认一次没有取消请求、没过期限、派发设置没有在这期间改成 `off`，否则撤回任务、不开回合（改成 `off` 的记 `rejected`，`delegation_off`）。
 4. Codex 在副本里干活。它的审批策略是 `never`：不要额外权限，沙箱外的命令直接失败，断网在整个任务里都成立；万一仍有权限请求，DevMate 当场拒绝、记在审批记录里，不来问你。它的提问出现在工作台，只能由你在本机回答，完全访问档也不自动回答；你的回答写不进去时不交给代理，你会看到错误，可以再答一次。
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
+6. **用量上限不算失败**。Codex 回 `usageLimitExceeded`，或 Claude Code 报账户的用量上限、速率上限（周上限也算）时，这次尝试记 `usage_limit`，任务进 `awaiting-quota`，连接器收到一条同名通知（带 `quotaResetsAt`）。到了上限恢复的时间（Codex 从 `account/rateLimits` 读；说不出时间的，半小时后；说的时间已经过了的，比如这台电脑的时钟比对方快，至少等 5 分钟），Hub 自动重试：用你第一次的批准，不再问你，也不算当天又一次启动。恢复时间在任务期限之后的，任务直接结束，记 `failed`（`quota_exhausted`），带恢复时间。其它失败照旧立即结束，带一句不含这台电脑任何东西的原因（`detail`）。
 
 项目被移出共享、改成只读，或目标不再启用时，等批准或等授权的任务记 `failed`（`target_unavailable`），连接器立即收到通知。
 
@@ -120,10 +130,13 @@ devmate mesh policy show [claude@pc]
 
 **规则停用**：下面这些情况，规则不再批任何任务，`policy show` 写明原因；需要你核对后重新 `policy set` 一次：
 - 目标重新登记过（`target_changed`）；
-- 现在的 Claude Code 不是门槛检查过的那个版本（`claude_changed`）。它会原地更新，更新后要重新登记目标、重新设规则；
 - 项目里提交了像凭据的文件（`protected_files`）；
 - Mesh 的 `CLAUDE_CONFIG_DIR` 里出现了设置（`claude_home_configured`）。
-后三项在每个按规则批的任务启动之前都看一遍。
+后两项在每个按规则批的任务启动之前都看一遍。
+
+**换了 Claude Code 版本**（它会原地更新）不用你做什么：规则照旧批，被批的任务启动之前，DevMate 自己重跑门槛（见下面“门槛”的自动重查），通过之前什么都不启动；通过了，任务照常启动，规则照旧有效；没通过，目标不启用，等着的任务结束（`target_unavailable`），规则也不再批，原因写在目标上，`devmate doctor` 也会说。
+
+**用量上限**：哪天这个目标的任务撞上了账户的用量上限，当天规则不再批，之后的任务照旧问你。
 
 **撤回已批的**：按规则批了、还没开始的任务，到启动的时候规则已经不允许了（规则被删、连接器被移出规则或不再允许派给这个目标、规则停用），这次尝试会被收回（`policy_changed`），改成问你。
 
@@ -131,7 +144,7 @@ devmate mesh policy show [claude@pc]
 
 所有者不在电脑前时，可以在自己配对过的手机上批准或拒绝等他决定的 Mesh 任务（MESH_DESIGN.md 22.11、22.12）。这个页面在公网地址的 `/mesh/phone` 下，只给人用：它不在 MCP 里，没有工具能调它，也不能被嵌进别的页面。
 
-**配对**（都在电脑的终端里做）：
+**配对**（都在电脑的终端里做）：`devmate mesh setup` 会顺带配对（链接打成二维码，码在同一个终端里输），下面是分步的做法。
 1. `devmate mesh phone pair [--name <名字>]`：打出一个一次性的配对链接。
    - 10 分钟内有效，只能用一次；新的链接让旧的失效。
    - 只在真正的终端里运行；连接进来的客户端、代理启动的命令都拿不到它。
@@ -171,7 +184,7 @@ devmate mesh policy show [claude@pc]
 
 - **取消**（`mesh_task_cancel`）和**期限到了**都先记在任务上：还没领取的立即结束；等批准的撤回本机问题，之后再点那个问题也不会启动；已授权、还没开始回合的，执行桥在下一步之前停下，已排队的按投递撤回；回合在跑的发中断，确认停下后结束，10 分钟没确认就是 `unknown`。原因是取消的记 `canceled`，期限的记 `failed`（`deadline`）；代理先完成的照实记 `completed`。
 - **你在本机停下或取消这个代理**照样可以（`agents.cancel`、`agents.stop`）：取消回合记 `canceled`（`stopped_locally`）；回合进行中停掉进程，结果不明，记 `unknown`。
-- **并发位**：只在这次尝试的 Codex 进程确认退出时释放（这台电脑记下退出，重启后也认；一时写不进去的，下次查看再写），不管结局是什么：回合结束了、进程却没确认关掉的，照样占着。这台电脑的记录表明从没启动代理就结束的尝试直接释放。运行时被强行结束、什么都没来得及记的，一直占着，直到你确认那个代理已经不在跑了：`devmate mesh stopped <任务>`。
+- **并发位**：只在这次尝试的 Codex 进程确认退出时释放（这台电脑记下退出，重启后也认；一时写不进去的，下次查看再写），不管结局是什么：回合结束了、进程却没确认关掉的，照样占着。这台电脑的记录表明从没启动代理就结束的尝试直接释放。运行时被强行结束、什么都没来得及记的：每个 Mesh 代理的进程启动时，进程号、程序和启动时间就记在这次尝试旁边，之后的运行时每分钟看一次，这些进程都不在了（或者那个进程号已经是另一个进程：同一个程序、另一个启动时间；启动时间相同、只是程序换了的，比如 `env` 把自己换成了 node，还是原来那个进程），就自己释放并发位。只有系统说不清的（查不了，或者只看得到程序、看不到启动时间），才要你确认那个代理已经不在跑了：`devmate mesh stopped <任务>`。任务的结果照旧由你处置（见下面 unknown）。
 - **暂停**：`devmate mesh pause [codex@pc]`，`devmate mesh resume [codex@pc]`。暂停时不再领取、不再发启动授权；已授权的照常跑完，取消和期限照常处理。`devmate mesh status` 的 `running` 列出还可能在跑的尝试。
 - **unknown**：执行结果不明（运行时在回合中重启、启动做了一半、取消没被确认）。在 `devmate mesh status` / `tasks` 里查看后处置：`devmate mesh resolve <任务> completed [--note …]`、`failed` 或 `retry`（作为新的一次尝试重新派，会再问你一次）。处置只说任务的结果，**不释放**它占着的并发位。
 
@@ -210,7 +223,14 @@ devmate mesh policy show [claude@pc]
 
 ## 门槛
 
-`devmate mesh target add` 先查 Codex 的订阅登录，再开一个不发回合的会话核对设置，然后用 `codex sandbox` 在同样的沙箱里跑探针，按命令留下的文件和运行时自己的记录判断。整个门槛不发模型请求。门槛记录写版本号（现在是 3）和所判的 Codex（命令和版本）；版本不对、Codex 换了（每次启动都重查版本，每次发授权前也看一遍），目标就改成不启用并写明原因，要重新登记。
+`devmate mesh target add` 先查 Codex 的订阅登录，再开一个不发回合的会话核对设置，然后用 `codex sandbox` 在同样的沙箱里跑探针，按命令留下的文件和运行时自己的记录判断。整个门槛不发模型请求。门槛记录写版本号（现在是 3）和所判的 Codex（命令和版本）。
+
+**自动重查**：门槛记录的版本不对，或者执行器换了（例如编辑器扩展自动更新带来新的 Codex，Claude Code 原地更新），目标不再等你重新登记，DevMate 自己重跑门槛；重跑通过之前，这个目标的任务什么都不启动（`devmate mesh status` 的 `rechecking` 写着哪个目标在等重跑、为什么；重跑过的门槛记录里有 `recheck`）。
+- `codex@pc` 的门槛不发模型请求：启动时和之后每 10 分钟看一次，一发现变了就重跑。
+- `claude@pc` 的门槛要发一次模型请求：只在它的下一个已批准任务要启动之前才重跑，没有任务就不花额度。
+- 版本一时读不出来，1 分钟后再读，不当成“变了”；重跑的门槛里读不出来也一样：目标保持原样，等着的任务不启动，1 分钟后再跑。
+- 重跑通过：目标照旧启用，你之前的批准和它的规则照旧有效（规则因为“换了执行器”停用的，随之恢复）。没通过：目标不启用，原因写在目标上，`devmate doctor` 也会说。
+- 重跑的门槛撞上账户的用量上限（Claude Code 的那一次模型请求）：等上限恢复后再跑。
 
 - **Windows**：启用要同时满足：实例目录只给主人（受保护的 DACL，实际所有者是主人、系统或 Administrators；权限读不全也算不满足，`instance_unprotected`）；没有开着、又指向这台电脑的代理（WinINet 的代理服务器或代理脚本地址、WinHTTP 的代理、运行时环境里的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`，指向回环地址、本机自己的地址或本机名才算，原因 `system_proxy`；提升沙箱的账户被防火墙挡在外网之外，连不到别处的代理，只开着“自动检测设置”（WPAD）不拦，`devmate doctor` 提一句；代理设置读不出来按有代理算，原因 `proxy_unknown`）；沙箱的账户不是主人的（`sandbox_is_owner`）、没有提升令牌（`sandbox_elevated`）；判定读的结果文件（随机词、账户、各个口的结果）的所有者都是探针报的这个沙箱账户，有一个不是或读不出来就不认（`probe_unverified`，`probe.files: not_the_sandbox`）；读不到实例目录里的标记文件（`credentials_readable`）；它向每个口（控制口的 `/mcp`，入口口用公网 Host、不带密钥的 `/mcp`，入口口用回环名、不带隧道秘密头的 `/mcp`，Mesh 口的 `/mesh/mcp`）发的不带凭据的请求，按运行时自己的记录都被拒了（`port_served` 就是有一个口把它当成了谁），或者根本连不上。
 - **Linux、macOS**：探针请求控制口的 `/health`（带这次的标记），请求得到了回答或控制口收到了就**不启用**（`control_port_reachable`），结果是连接被拒或被禁止（curl 的 7）才算够不着，别的错误**不启用**（`probe_unverified`）。这一条只用在 Linux、macOS 上；Windows 上沙箱连得到各个口，判据是上面的“连上了也被拒”。在真机上没验证过。
@@ -220,6 +240,7 @@ devmate mesh policy show [claude@pc]
 ## 所有者命令
 
 ```text
+devmate mesh setup [--sandbox <文件夹>] [--codex-model <模型>] [--claude-model <模型>] [--connector <名字>] [--auto-limit <n>]
 devmate mesh status
 devmate mesh connector add <名字>
 devmate mesh connector revoke <id>
@@ -248,4 +269,6 @@ devmate mesh ack <seq>
 
 ## 数据
 
-`mesh.sqlite` 有自己的格式编号（现在是 3：加了连接器发给这台电脑的消息、自动批准的规则和配对的手机），遇到别的编号就拒绝打开。格式 2 的库（4.1.0、4.2.0 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后 4.2.0 及更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。
+`mesh.sqlite` 有自己的格式编号（现在是 4：格式 3 加了连接器发给这台电脑的消息、自动批准的规则和配对的手机，格式 4 加了等用量上限恢复的任务、结束原因的那句说明，和上限恢复后重试、不算当天又一次启动的尝试），遇到别的编号就拒绝打开。格式 2、3 的库（4.1.0 到 4.2.2 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。
+
+**纪元**：Hub 每次往审计里写东西，都在 `mesh.sqlite` 旁边的 `mesh-epoch.json` 记下纪元编号和审计写到了哪一条。打开时审计比这个记录落后（库是从备份放回去的），或者库里还没有纪元（新建的、更早的版本写的），就开始一个新纪元。连接器问到新纪元之前发的、库里已经没有的任务，回 `task_epoch_void`，而不是 `not_found`：它知道该重新发，而不是以为自己记错了 id。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。

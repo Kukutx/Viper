@@ -129,7 +129,7 @@ Commands (all under **DevMate:** in the Command Palette):
 | Select This Window Workspace | Which shared folder this window works in, when it shares several |
 | Configure Connection | The guided setup for cloud clients, and whether they must sign in |
 | Copy MCP URL · Copy One-Time Sign-In Code | What a client needs |
-| Open Workbench · Doctor · Show Menu · Show Runtime Status | Seeing what is going on |
+| Open Workbench · Doctor · Show Menu · More… · Show Runtime Status | Seeing what is going on |
 | Discover Operations · Call Operation | Looking into a problem |
 
 Settings (user settings only: a repository's `.vscode/settings.json` cannot change them):
@@ -154,10 +154,10 @@ Settings (user settings only: a repository's `.vscode/settings.json` cannot chan
 - **DevMate: Start runtime** starts the runtime; the status bar shows its state and opens the sidebar.
 - **DevMate: Attach this vault** shares the vault and offers the note tools (search, properties, graph, move, trash). The first time it asks: read and write, read only, or not now. The whole vault folder is shared, so connected clients also reach it with the file tools.
 - **DevMate: Change how this vault is shared** changes that at any time. **Detach** only stops the note tools; sharing is unchanged.
-- **DevMate: Stop shared runtime** and **Restart shared runtime** ask first, because they affect every entry.
-- When an agent waits for your approval or an answer, Obsidian tells you; **DevMate: Open workbench** is where you answer.
+- **DevMate: Stop shared runtime** and **Restart shared runtime** ask first while an agent or a command runs in the runtime, because they affect every entry.
+- When an agent waits for your approval or an answer, Obsidian tells you; **DevMate: Open workbench** is where you answer. A Mesh task, or a task a connected client hands over, is announced whatever the vault shares, with **Run once** and **Don't run** on the notice.
 
-**Disclosures.** The plugin is desktop only and needs Node.js 24 installed separately (set its path in the plugin settings when it is not found; ripgrep must be installed too). It starts the DevMate runtime as a background process that keeps running after Obsidian closes, until you run **Stop shared runtime**. The runtime listens on `127.0.0.1` only (ports 8788 and 8789, and one more loopback port for vault operations). Its state, credentials and its own program files are kept in `~/.devmate/runtime`, outside the vault. The plugin carries those program files inside `main.js` as plain, readable text (nothing is encoded), writes them there and checks each against its hash on every start. It makes no network connection unless you configure a public connection (Cloudflare Tunnel, OpenAI Secure MCP Tunnel, SSH or your own HTTPS proxy). No telemetry, no account, no payment.
+**Disclosures.** The plugin is desktop only and needs Node.js 24 installed separately (set its path in the plugin settings, under Advanced, when it is not found; ripgrep must be installed too). It starts the DevMate runtime as a background process that keeps running after Obsidian closes, until you run **Stop shared runtime**. The runtime listens on `127.0.0.1` only (ports 8788 and 8789, and one more loopback port for vault operations). Its state, credentials and its own program files are kept in `~/.devmate/runtime`, outside the vault. The plugin carries those program files inside `main.js` as plain, readable text (nothing is encoded), writes them there and checks each against its hash on every start. It makes no network connection unless you configure a public connection (Cloudflare Tunnel, OpenAI Secure MCP Tunnel, SSH or your own HTTPS proxy). No telemetry, no account, no payment.
 
 The plugin has been loaded and driven in a real Obsidian 1.12.7 on Windows: loading, starting the runtime, sharing the vault read only and read and write, the note tools, stopping and disabling. Obsidian on macOS and Linux has not been tried. Please report what you find.
 

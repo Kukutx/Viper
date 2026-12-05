@@ -94,7 +94,7 @@ devmate setup
 1. `给我一个项目概览。` 它会调用 `project_overview`，告诉你分支、改动、技术栈和能跑的脚本。
 2. `在项目里搜 TODO，列出前十条。`
 3. `运行测试，告诉我哪些失败了。`
-4. `修掉第一个失败的测试，改完再跑一遍。` 这一步它会改文件。每一处改动都可以撤回：让它“把刚才的改动撤回”，或者自己看 `devmate ui --open` 里的 Changes。
+4. `修掉第一个失败的测试，改完再跑一遍。` 这一步它会改文件。每一处改动都可以撤回：让它“把刚才的改动撤回”，或者自己打开 `devmate ui --open`，选上项目，看 **More → Changes**。
 5. 装了 DevMate 的浏览器扩展的话：`列出我浏览器现在打开的标签页。`
 
 模型看到的是你共享的项目，别的文件夹它碰不到。它运行的命令是以你的系统账户在你的电脑上真的运行的。
@@ -105,15 +105,15 @@ ChatGPT 可以把一整件任务交给你电脑上装的 Codex 或 Claude Code�
 
 在你的电脑上回答：
 
-- 编辑器会弹出提醒；
-- 或者打开工作台：`devmate ui --open`，在 **Approvals** 一页。那里显示任务的原文、用哪个 Agent 和模型，可以允许这一次、允许并在这个 Agent 断开前不再问、或者拒绝。
+- VS Code 和 Obsidian 不管打开的是哪个文件夹，都会弹出提醒，上面有 **Run Once**（运行一次）和 **Don't Run**（不运行）两个按钮（这台电脑上只弹一次，不是每个窗口都弹）；
+- 或者打开工作台：`devmate ui --open`。它默认打开 **Waiting for you**（等你决定）：所有项目里等你决定的事都在这里，不用先选项目。那里显示任务的原文、用哪个 Agent 和模型，可以允许这一次、允许并在这个 Agent 连着时不再问、或者拒绝。
 
 不想每次被问：`devmate delegation allow`。完全不让客户端派任务：`devmate delegation off`。这两条只能在你自己的电脑上执行，连进来的客户端改不了。
 
 ## 每天怎么用
 
 - **运行时一直在后台。** 关掉 VS Code 或终端不会停掉它。要停：`devmate stop`。
-- **更新**：`devmate update` 装上最新的命令行，并用它重启运行时；VS Code 的扩展由插件市场更新。哪个入口落后于其他入口，`devmate doctor` 会说出来，并写明怎么更新。
+- **更新**：`devmate update` 装上最新的命令行，并用它重启运行时；VS Code 的扩展由插件市场更新，正在跑的运行时比扩展旧时，只要里面没有 Agent 在干活、没有命令在跑，VS Code 会自己用新版本重启它。哪个入口落后于其他入口，`devmate doctor` 会说出来，并写明怎么更新。
 - **DevMate 更新或你重启了运行时之后**：什么都不用做，快速隧道也一样：隧道一直在跑，地址不变。
 - **电脑重启、注销，或你停止了 DevMate（`devmate stop`、编辑器里的停止）之后**：用快速隧道的话地址变了，第 3 步要重做一次（`devmate setup` 会把新地址放进剪贴板）。（2026 年 11 月时 ChatGPT 不能修改已有插件的地址，只能新建一个；旧的那个卸载掉，名字被占着的话先给旧的改名。）这是快速隧道的性质。不想重做，就换一种地址固定的通路。
 - **换一个项目**：在那个文件夹里运行 `devmate setup`，或 `devmate project add <文件夹>`，或在 VS Code 里运行 **DevMate: Change Folder Sharing**。共享了不止一个项目时，在对话里告诉模型你说的是哪一个。
@@ -138,7 +138,7 @@ ChatGPT 可以把一整件任务交给你电脑上装的 Codex 或 Claude Code�
 | OpenAI 隧道 | `devmate connect openai-tunnel --tunnel-id <同一个 ID>`，再 `devmate secret set CONTROL_PLANE_API_KEY`（platform.openai.com 上的 runtime key），然后 `devmate restart`；或者 `devmate setup --connection openai-tunnel --tunnel-id <同一个 ID>`，它会问密钥并重启 | ChatGPT 里什么都不用改：隧道 ID 不变。把旧电脑上的 DevMate 停掉，让同一时间只有一台电脑在接这条隧道 |
 | 那台电脑上的 Claude Code、Codex、Claude Desktop | `devmate setup` 会加上（或 `devmate client add <客户端>`） | 各自新开一个会话。旧电脑上发给它们的凭据可以在旧电脑上作废：`devmate client revoke <客户端>` |
 | 浏览器扩展 | `devmate chrome install`，再从它给出的文件夹加载扩展（chrome://extensions，开发者模式，加载已解压的扩展程序） | |
-| DevMate Mesh | `devmate mesh login`（Mesh 自己的 Codex 登录），`devmate mesh target add --project <文件夹> --model <模型>`，每个连接器 `devmate mesh connector add <名字>` | 把新凭据（`dmm_…`）交给每个连接器（比如 Muse）；在旧电脑上作废旧的（`devmate mesh connector revoke <id>`） |
+| DevMate Mesh | 在终端里运行 `devmate mesh setup`：它建好沙箱仓库，Mesh 自己的 Codex 和 Claude Code 还没登录的，带你登录，登记 `codex@pc` 和 `claude@pc`，发连接器的凭据并和连接器地址一起打印一次，用二维码配对手机，最后问一次要不要让 `claude@pc` 每天不问你跑几个沙箱任务（只有答“是”才写这条规则） | 把新的地址和凭据（`dmm_…`）交给连接器（比如 Muse）；在旧电脑上作废旧的（`devmate mesh connector revoke <id>`） |
 | 权限档和派任务的设置 | 原来是 `devmate access full`、`devmate delegation allow` 的，在新电脑上再设一次 | |
 
 ## 安全上要知道的三件事
