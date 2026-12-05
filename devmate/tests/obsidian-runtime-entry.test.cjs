@@ -524,6 +524,7 @@ test('the settings of where the runtime is are folded under Advanced, and a chan
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-obsidian-settings-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const made = [], rebound = [];
+  let during = async () => {};
   class Setting {
     constructor(container) { this.row = container.createEl('setting'); }
     setName(name) { this.row.name = name; return this; }
@@ -536,7 +537,7 @@ test('the settings of where the runtime is are folded under Advanced, and a chan
       PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = element(); } }, Setting, Notice: class { hide() {} } },
     './runtime-assets.cjs': { materializeRuntimeAssets: () => path.join(__dirname, '..') },
     './runtime-entry.cjs': { chosenPort: settings => Number.isInteger(settings?.runtimePort) ? settings.runtimePort : undefined,
-      createObsidianRuntimeEntry: (_plugin, { client }) => { made.push(client); return { activate: async () => {}, rebind: async next => { rebound.push(next); }, deactivate: async () => {} }; } }
+      createObsidianRuntimeEntry: (_plugin, { client }) => { made.push(client); return { activate: async () => {}, rebind: async next => { rebound.push(next); await during(); }, deactivate: async () => {} }; } }
   };
   const loading = Module._load;
   Module._load = function (request, ...rest) { return Object.hasOwn(stubs, request) ? stubs[request] : loading.call(this, request, ...rest); };
@@ -565,4 +566,18 @@ test('the settings of where the runtime is are folded under Advanced, and a chan
   await port.changed('80'); port.inputEl.listeners.change();
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(rebound.length, 1);
+  // Two fields left one after the other while the first change is still being taken up: one at a time, and the runtime
+  // taken up last is the one the settings name last.
+  let release, inFlight = 0, most = 0;
+  const holding = new Promise(resolve => { release = resolve; });
+  during = async () => { inFlight++; most = Math.max(most, inFlight); await holding; inFlight--; };
+  await directory.changed(path.join(temp, 'third')); directory.inputEl.listeners.change();
+  for (let tries = 0; rebound.length < 2 && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 10));
+  await port.changed('9001'); port.inputEl.listeners.change();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  release();
+  for (let tries = 0; rebound.length < 3 && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 10));
+  await plugin.applying;
+  assert.deepEqual([rebound.length, most], [3, 1], 'one after the other');
+  assert.match(plugin.connected, /third.*9001/);
 });

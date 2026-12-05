@@ -60,8 +60,10 @@ module.exports=class DevMateRuntimePlugin extends Plugin{
   }
   // A change of the instance directory, the Node path or the port: taken up at once, by the entry that runs, or by a
   // start where there was none because the settings before kept it from starting. A field left as it was (or with a
-  // port that is not one) changes nothing.
-  async applyRuntimeSettings(){
+  // port that is not one) changes nothing. One change at a time: one made while the one before is taken up waits for it,
+  // so the runtime taken up last is the one the settings name last.
+  applyRuntimeSettings(){return this.applying=(this.applying||Promise.resolve()).catch(()=>{}).then(()=>this.applyRuntimeSettingsNow());}
+  async applyRuntimeSettingsNow(){
     await this.started;
     if(!this.runtimeEntry)return await(this.started=this.start());
     if(this.connected===this.runtimePlace())return;
