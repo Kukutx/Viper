@@ -149,17 +149,18 @@ function notStarted(provider, error, checkedAt) {
 }
 const samePath = (one, other) => { const [a, b] = [one, other].map(value => path.resolve(String(value || ''))); return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
 // What in a CLAUDE_CONFIG_DIR a session takes as its user settings, memory or extensions (Claude Code does not make any of
-// these itself): the Mesh's holds its sign-in alone. Named settings files count where they say anything at all. The one
-// folder Claude Code does make there is skills/synced, the skills of the signed-in claude.ai account; every Mesh session
-// is started with that sync off (CONFINED_SETTINGS), which hides them from it, so that folder alone is not configuration.
+// these itself): the Mesh's holds its sign-in alone. Named settings files count where they say anything at all. The
+// folders Claude Code does make there are skills/synced, the skills of the signed-in claude.ai account, and skills/.trash
+// beside it, of that same sync; every Mesh session is started with that sync off (CONFINED_SETTINGS), which hides them
+// from it, so those folders alone are not configuration.
 const CLAUDE_HOME_CONFIGURATION = ['settings.json', 'settings.local.json', 'CLAUDE.md', 'agents', 'skills', 'commands', 'hooks', 'output-styles'];
-const CLAUDE_HOME_SYNCED = Object.freeze({ skills: 'synced' });
+const CLAUDE_HOME_SYNCED = Object.freeze({ skills: Object.freeze(['synced', '.trash']) });
 export function claudeHomeConfigured(home) {
   if (samePath(home, path.join(os.homedir(), '.claude'))) return 'the Claude Code configuration of the owner';
   return CLAUDE_HOME_CONFIGURATION.find(name => {
     const where = path.join(home, name);
     if (!fs.existsSync(where)) return false;
-    if (CLAUDE_HOME_SYNCED[name]) { try { return fs.readdirSync(where).some(entry => entry !== CLAUDE_HOME_SYNCED[name]); } catch { return true; } }
+    if (CLAUDE_HOME_SYNCED[name]) { try { return fs.readdirSync(where).some(entry => !CLAUDE_HOME_SYNCED[name].includes(entry)); } catch { return true; } }
     if (!name.endsWith('.json')) return true;
     try { const value = JSON.parse(fs.readFileSync(where, 'utf8')); return !value || typeof value !== 'object' || Object.keys(value).some(key => key !== '$schema'); } catch { return true; }
   }) || null;
