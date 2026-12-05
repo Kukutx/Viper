@@ -81,7 +81,8 @@ function pruneHistory(directory, retentionMs, maxBytes = HISTORY_MAX_BYTES) {
 export const __test = { pruneHistory };
 
 // Calls that change something and are still no deed to note (see noteCall), and how many clients are remembered.
-const UNNOTED = /^(?:window\.|chrome\.|host\.)/, GENERIC = /^operations\.(?:call|query)$/, CLIENTS_KEPT = 20;
+// (approval.notice: which window shows a notice, asked by the windows themselves.)
+const UNNOTED = /^(?:window\.|chrome\.|host\.|approval\.notice$)/, GENERIC = /^operations\.(?:call|query)$/, CLIENTS_KEPT = 20;
 // What a call names (an operation, a capability) has this form; caller's text of any other form is not kept.
 const NAMED = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 

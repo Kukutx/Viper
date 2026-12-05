@@ -587,6 +587,9 @@ test('a Mesh task, or a task a client hands over, is announced in a window that 
   for(const [,actions] of noticed)assert.deepEqual(actions,['Run Once','Don\'t Run']);
   assert.deepEqual(resolved.sort((a,b)=>a.id.localeCompare(b.id)),[{id:handed.id,optionId:'deny'},{id:meshed.id,optionId:'allow_once'}].sort((a,b)=>a.id.localeCompare(b.id)));
   assert.equal(windows.flatMap(window=>window.asked).some(message=>/Run the migration/.test(message)),false);
+  // Which window shows a notice is no change of the owner's: it is not among the recent changes, as the answers are.
+  const noted=store.recentEvents({type:'operation.called',limit:500}).map(event=>event.operation);
+  assert.deepEqual([noted.includes('approval.resolve'),noted.includes('approval.notice')],[true,false]);
   // Which window shows it is asked at this computer only: a connected client cannot take a notice away from the owner.
   await assert.rejects(f.runtime.service.call('approval.notice',{id:handed.id},{id:'owner'}));
 });
