@@ -26,22 +26,23 @@ jobs:
         with:
           python-version: "3.14"
       - name: Test repository tools
-        run: python -m unittest discover -s tests -v
+        run: python3 -m unittest discover -s tests -v
       - name: Validate repository
-        run: python tools/validate_repo.py
+        run: python3 tools/validate_repo.py
       - name: Check generated adapters are in sync
         run: |
-          python tools/generate_skill_yaml.py --check
-          python tools/generate_openai_yaml.py --check
-          python tools/build_manifests.py --check
-          python tools/sync_adapters.py --check
+          python3 tools/generate_skill_yaml.py --check
+          python3 tools/generate_openai_yaml.py --check
+          python3 tools/build_manifests.py --check
+          python3 tools/sync_adapters.py --check
       - name: Validate behavioral eval export
-        run: python tools/export_behavioral_evals.py --check
+        run: python3 tools/export_behavioral_evals.py --check
       - name: Report behavioral eval coverage (advisory)
-        run: python tools/eval_coverage.py
+        run: python3 tools/eval_coverage.py
         continue-on-error: true
       - name: Smoke-test web packages and live eval suite
+        # Live evals build to a temp directory so this step never dirties dist/.
         run: |
-          python tools/package_web_skills.py --output /tmp/superskills-claude-web
-          python tools/build_live_evals.py
-          test -f dist/live-evals/.claude-plugin/plugin.json
+          python3 tools/package_web_skills.py --output /tmp/superskills-claude-web
+          python3 tools/build_live_evals.py --output /tmp/superskills-live-evals
+          test -f /tmp/superskills-live-evals/.claude-plugin/plugin.json
