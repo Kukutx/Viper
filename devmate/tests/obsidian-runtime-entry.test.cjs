@@ -17,7 +17,7 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
   t.after(() => fs.rmSync(vaultRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const state = { running, generation: 'generation-1', projects: registered ? [{ id: 'project-1', root: vaultRoot, name: 'Vault' }] : [], hosts: [], windows: new Set(),
     calls: [], contexts: [], notices: [], bridges: [], statusText: '', commands: new Map(), events: {}, subscription: null, disposed: 0, copied: [],
-    connection: {}, detachFails: false, workbenchLinks: 0, asked: [] };
+    connection: {}, detachFails: false, workbenchLinks: 0, asked: [], shownNotices: [], noticed: new Set(), resolved: [] };
   const client = {
     status: async () => state.running ? { running: true, state: 'ready', record: { generation: state.generation }, ...(state.outdated ? { outdated: true } : {}), ...(state.filesGone ? { health: { filesGone: true } } : {}) }
       : { running: false, state: 'stopped', ...(state.crashed ? { crashed: true } : {}) },
@@ -55,6 +55,9 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
         case 'settings.read': return { active: { auth: state.auth || { mode: 'none' } }, saved: state.saved || { retentionDays: 30 } };
         case 'settings.replace': state.saved = input.config; return { saved: input.config, restartRequired: true };
         case 'auth.code.create': return { code: 'dml_one-time' };
+        // Which window shows the notice of a question of no one folder: the first that asks (here, or another window).
+        case 'approval.notice': { const first = !state.noticed.has(input.id); state.noticed.add(input.id); return { show: first }; }
+        case 'approval.resolve': state.resolved.push(input); return { id: input.id, status: 'resolved' };
         case 'runtime.doctor': return { version: '4.0.0', status: 'attention', checks: [{ id: 'node', status: 'ok', detail: 'Node 24' }, { id: 'security', status: 'warn', detail: 'No sign-in', fix: 'Require sign-in' }, { id: 'connection', status: 'info', detail: 'Local only', fix: 'Configure a connection' }] };
         default: throw new Error('unexpected operation ' + name);
       }
@@ -84,7 +87,7 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
     state.bridges.push(bridge); return bridge;
   };
   const entry = createObsidianRuntimeEntry(plugin, { client, bridgeFactory, syncIntervalMs: 3600000, cloudflared: () => state.cloudflared,
-    obsidian: { ItemView: class {}, Notice: class { constructor(message) { state.notices.push(message); } } },
+    obsidian: { ItemView: class {}, Notice: class { constructor(message, duration) { state.notices.push(message); this.duration = duration; this.messageEl = element(); state.shownNotices.push(this); } hide() { this.hidden = true; } } },
     clipboard: { writeText: async value => { state.copied.push(value); } },
     // The person answers with the next prepared answer, or with the first choice.
     ask: async (title, text, choices) => { state.asked.push(title); return answers.length ? answers.shift() : choices[0].value; } });
@@ -92,6 +95,14 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
   return { vaultRoot, state, client, plugin, entry, answers, run: id => state.commands.get('runtime-' + id)() };
 }
 const f_answer = (fixtureValue, answer) => fixtureValue.answers.push(answer);
+// An element of Obsidian, as far as a notice's is used: what is made in it, and what a click on it does.
+function element(made = {}) {
+  const el = { ...made, children: [], listeners: {},
+    createDiv(options = {}) { const child = element({ tag: 'div', ...options }); el.children.push(child); return child; },
+    createEl(tag, options = {}) { const child = element({ tag, ...options }); el.children.push(child); return child; },
+    addEventListener(name, handler) { el.listeners[name] = handler; } };
+  return el;
+}
 
 test('a registered vault attaches by itself while the runtime runs, and shows it in the status bar', async t => {
   const f = fixture(t);
@@ -432,4 +443,34 @@ test('the connection is set up in Obsidian: a quick tunnel needs no account, and
   f.answers.push('local');
   await f.run('configure-connection');
   assert.deepEqual(f.state.saved.connection, { kind: 'local' });
+});
+test('a Mesh task, or a task a connected client hands over, is announced whatever this vault shares, once on this computer, and answered in the notice', async t => {
+  const f = fixture(t);
+  await f.entry.activate();
+  const created = entity => f.state.subscription.listener({ data: { type: 'approval.created', projectId: 'project-elsewhere', entity: { status: 'pending', ...entity } } });
+  const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+  created({ id: 'approval-mesh', kind: 'mesh', summary: 'Add a line to README.md' });
+  await settled();
+  const notice = f.state.shownNotices.at(-1);
+  assert.deepEqual([notice.duration, f.state.notices.at(-1)], [0, 'A Mesh task waits for you: Add a line to README.md'], 'it stays until it is answered or closed');
+  const buttons = notice.messageEl.children[0].children;
+  assert.deepEqual(buttons.map(button => button.text), ['Run once', 'Don\'t run']);
+  buttons[0].listeners.click();
+  await settled();
+  assert.deepEqual([f.state.resolved, notice.hidden, f.state.notices.at(-1)], [[{ id: 'approval-mesh', optionId: 'allow_once' }], true, 'DevMate: the task runs once.']);
+  // A task a connected client hands over, refused here.
+  created({ id: 'approval-handed', kind: 'delegation', summary: 'A connected client asks codex to run a task' });
+  await settled();
+  f.state.shownNotices.at(-1).messageEl.children[0].children[1].listeners.click();
+  await settled();
+  assert.deepEqual(f.state.resolved.at(-1), { id: 'approval-handed', optionId: 'deny' });
+  // Shown by another window first, or heard of again: not shown here.
+  const before = f.state.notices.length;
+  f.state.noticed.add('approval-other');
+  created({ id: 'approval-other', kind: 'mesh', summary: 'Another' });
+  created({ id: 'approval-mesh', kind: 'mesh', summary: 'Add a line to README.md' });
+  // What an agent of another project waits for is still not this vault's to announce.
+  created({ id: 'approval-agent', kind: 'agent', summary: 'Run the migration' });
+  await settled();
+  assert.equal(f.state.notices.length, before);
 });

@@ -190,10 +190,13 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     if (typeof data?.type === 'string' && data.type.startsWith('project.')) { seenAt = 0; scheduleRefresh(); return; }
     // The route from the cloud started or stopped working: the status bar says so now.
     if (data?.type === 'connection.verified') { scheduleRefresh(); return; }
-    // The stream carries every project; only what happens in this window's own folders concerns the person at it.
-    if (!attachment?.roots.some(folder => folder.projectId && folder.projectId === data?.projectId)) return;
+    // The stream carries every project; only what happens in this window's own folders concerns the person at it. A
+    // Mesh task, or a task a connected client hands over, is of no one window: see decideHere.
+    const everywhere = data?.type === 'approval.created' && ['mesh', 'delegation'].includes(entity?.kind);
+    if (!everywhere && !attachment?.roots.some(folder => folder.projectId && folder.projectId === data?.projectId)) return;
     if (!['approval.created', 'input.created'].includes(data?.type) || entity?.status !== 'pending' || announced.has(entity.id)) return;
     announced.add(entity.id);
+    if (everywhere) { void decideHere(entity).catch(report); return; }
     // A task that a connected client handed to an agent has not begun: it is the task that waits, not an agent. Its
     // summary is the runtime's own sentence with every name in quotes that it closes: it is shown whole (it is short
     // by how it is made), where a cut could leave a name open.
@@ -201,6 +204,24 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       (data.type !== 'approval.created' ? 'An agent is asking you a question' : entity.kind === 'delegation' ? 'A connected client asks to run a task on your account' : 'An agent is waiting for your approval') +
         (typeof entity.summary === 'string' ? ': ' + entity.summary.slice(0, entity.kind === 'delegation' ? 600 : 200) : '.'), 'Open Workbench'))
       .then(picked => picked === 'Open Workbench' ? vscode.commands.executeCommand?.('devMate.runtime.open') : undefined).catch(report);
+  }
+  // A Mesh task, or a task a connected client hands over, waits for the owner wherever they are: every window hears of
+  // it, and the one the runtime picks (the first to ask, a window in focus a moment before the others) shows it once,
+  // with the answer in it. The summary is the runtime's own sentence, shown whole as above.
+  async function decideHere(entity) {
+    if (vscode.window.state?.focused === false) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (!active || !(await client.call('approval.notice', { id: entity.id }, { scoped: false }))?.show) return;
+    const picked = await notify.showInformationMessage?.((entity.kind === 'mesh' ? 'A Mesh task waits for you' : 'A connected client asks to run a task on your account') +
+      (typeof entity.summary === 'string' ? ': ' + entity.summary.slice(0, 600) : '.'), 'Run Once', 'Don\'t Run');
+    if (picked !== 'Run Once' && picked !== 'Don\'t Run') return;
+    try {
+      await client.call('approval.resolve', { id: entity.id, optionId: picked === 'Run Once' ? 'allow_once' : 'deny' }, { scoped: false });
+      vscode.window.setStatusBarMessage?.('DevMate: ' + (picked === 'Run Once' ? 'the task runs once' : 'the task does not run'), 5000);
+    } catch (error) {
+      // Answered meanwhile (in the workbench, another window), or no longer waiting: said, not thrown at the person.
+      report(error);
+      await notify.showInformationMessage?.('DevMate could not take that answer: ' + (error?.message || String(error)));
+    }
   }
   function renewSubscription() {
     subscription?.dispose();
@@ -220,11 +241,10 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     // A new attachment starts without editor state; publish it again.
     publishedContext = '';
     scheduleContext(0);
-    // A window with several shared folders has no selection until its user chooses, and still hears about every one of them.
-    if (sharesAny()) renewSubscription();
-    else { subscription?.dispose(); subscription = null; }
+    // A window with several shared folders has no selection until its user chooses, and still hears about every one of
+    // them; a window that shares none still hears of what is of no one folder (announce).
+    renewSubscription();
   }
-  const sharesAny = () => !!attachment?.roots.some(folder => folder.projectId);
   // The selected folder as this window spells it, which is how it is found again after a runtime restart.
   function selectedFolder(value) {
     const folder = value?.roots?.find(root => root.projectId && root.projectId === value.selectedProjectId);
@@ -452,8 +472,7 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       // A problem with this window's folders is reported, and the window still shows the runtime it is connected to.
       try { await bindWindow(state.record?.generation || 'injected-runtime'); }
       catch (error) { render(); throw error; }
-      if (sharesAny() && !subscription) renewSubscription();
-      if (!sharesAny() && subscription) { subscription.dispose(); subscription = null; }
+      if (!subscription) renewSubscription();
       void offerUpdate().catch(report);
     } else {
       attachment = null;

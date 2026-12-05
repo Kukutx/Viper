@@ -5,3 +5,5 @@
 .workspace-leaf-content[data-type="devmate-runtime"] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .devmate-setup-error { color: var(--text-error); overflow-wrap: anywhere; }
 .devmate-invalid{border-color:var(--text-error)!important}
+/* The two answers put in the notice of a Mesh task or a task a connected client hands over. */
+.devmate-notice-actions { display: flex; gap: 8px; margin-top: 8px; }

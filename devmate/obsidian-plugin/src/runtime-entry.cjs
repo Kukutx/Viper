@@ -441,6 +441,27 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
     async onClose() { views.delete(this); }
   }
 
+  // A Mesh task, or a task a connected client hands over, waits for the owner wherever they are: every editor window
+  // and vault hears of it, and the one the runtime picks (the first to ask, one in focus a moment before the others)
+  // shows it once, with the answer in it. A notice of Obsidian is text, and has no buttons of its own: the two are put
+  // in it, and it stays until one is chosen or it is closed.
+  async function decideHere(entity) {
+    if (typeof document !== 'undefined' && document.hasFocus?.() === false) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (!active || !(await client.call('approval.notice', { id: entity.id }, { scoped: false }))?.show) return;
+    const notice = new api.Notice((entity.kind === 'mesh' ? 'A Mesh task waits for you' : 'A connected client asks to run a task on your account') +
+      (typeof entity.summary === 'string' ? ': ' + entity.summary.slice(0, 600) : '.'), 0);
+    const row = (notice.messageEl || notice.noticeEl)?.createDiv?.({ cls: 'devmate-notice-actions' });
+    for (const [label, optionId] of [['Run once', 'allow_once'], ['Don\'t run', 'deny']]) {
+      row?.createEl('button', { text: label, cls: optionId === 'allow_once' ? 'mod-cta' : '' }).addEventListener('click', () => {
+        notice.hide?.();
+        client.call('approval.resolve', { id: entity.id, optionId }, { scoped: false })
+          .then(() => new api.Notice('DevMate: ' + (optionId === 'allow_once' ? 'the task runs once.' : 'the task does not run.')),
+            // Answered meanwhile (in the workbench, an editor), or no longer waiting.
+            error => new api.Notice('DevMate could not take that answer: ' + (error?.message || String(error))));
+      });
+    }
+  }
+
   async function activate() {
     active = true;
     plugin.registerView(RUNTIME_VIEW_TYPE, leaf => new RuntimeView(leaf));
@@ -476,8 +497,11 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
     const announced = new Set();
     subscription = client.subscribe(event => {
       const data = event?.data, entity = data?.entity;
+      // A Mesh task, or a task a connected client hands over, is of no one vault or window: see decideHere.
+      const everywhere = data?.type === 'approval.created' && ['mesh', 'delegation'].includes(entity?.kind);
+      if (everywhere && entity.status === 'pending' && !announced.has(entity.id)) { announced.add(entity.id); void decideHere(entity).catch(report); }
       // An agent that waits for a decision is waiting for the person; in this vault's project that person is here.
-      if (['approval.created', 'input.created'].includes(data?.type) && entity?.status === 'pending' && data.projectId === vaultBridge?.projectId && !announced.has(entity.id)) {
+      else if (['approval.created', 'input.created'].includes(data?.type) && entity?.status === 'pending' && data.projectId === vaultBridge?.projectId && !announced.has(entity.id)) {
         announced.add(entity.id);
         // A task that a connected client handed to an agent has not begun: it is the task that waits, not an agent. Its
         // summary is the runtime's own sentence with every name in quotes that it closes: it is shown whole (it is

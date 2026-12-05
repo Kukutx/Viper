@@ -488,3 +488,36 @@ test('a changed setting and a workspace that becomes trusted take effect without
   await until(async()=>(await f.call('editor.context',{projectId:window.entry.attachment.selectedProjectId})).open.length===0,'no open files are published');
   assert.ok(made);
 });
+
+test('a Mesh task, or a task a client hands over, is announced in a window that does not share its folder, once on this computer, and answered in the notice',async t=>{
+  const f=await fixture(t);
+  const root=path.join(f.temp,'decide-alpha');fs.mkdirSync(root);
+  const elsewhere=path.join(f.temp,'decide-elsewhere');fs.mkdirSync(elsewhere);
+  // The person answers a task's notice with one of its two buttons: the Mesh task runs once, the handed task does not.
+  const noticed=[];
+  const answer=(message,actions)=>{if(!actions.includes('Run Once'))return undefined;noticed.push([message,actions]);return message.startsWith('A Mesh task')?'Run Once':'Don\'t Run';};
+  const windows=[fakeWindow(f.instanceRoot,'Editor alpha',[root],{share:answer}),fakeWindow(f.instanceRoot,'Editor empty',[],{share:answer})];
+  t.after(async()=>{for(const window of windows)await window.entry.deactivate();});
+  await Promise.all(windows.map(window=>window.activate()));
+  await windows[0].bound();
+  await until(()=>windows[1].entry.attachment,'the window without folders attached');
+  const resolved=[];
+  for(const window of windows){const client=window.client,call=client.call.bind(client);client.call=(operation,input,options)=>{if(operation==='approval.resolve')resolved.push(input);return call(operation,input,options);};}
+  // The stream starts at "now"; give it the moment it needs to connect before something happens.
+  await new Promise(resolve=>setTimeout(resolve,500));
+  const other=await f.call('project.create',{root:elsewhere});
+  const store=f.runtime.service.store;
+  const command='command:workbench.action.reloadWindow';
+  const handed=store.create('approval',{projectId:other.id,status:'pending',kind:'delegation',summary:'Run [this]('+command+')'});
+  const meshed=store.create('approval',{projectId:other.id,status:'pending',kind:'mesh',summary:'Add a line to README.md'});
+  // What an agent of a folder of no window waits for is still announced nowhere.
+  store.create('approval',{projectId:other.id,status:'pending',summary:'Run the migration'});
+  await until(()=>resolved.length===2,'the two answers');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.deepEqual(noticed.map(([message])=>message).sort(),['A Mesh task waits for you: Add a line to README.md','A connected client asks to run a task on your account: Run [this] ('+command+')'],'each once on this computer, its text kept from forming a link');
+  for(const [,actions] of noticed)assert.deepEqual(actions,['Run Once','Don\'t Run']);
+  assert.deepEqual(resolved.sort((a,b)=>a.id.localeCompare(b.id)),[{id:handed.id,optionId:'deny'},{id:meshed.id,optionId:'allow_once'}].sort((a,b)=>a.id.localeCompare(b.id)));
+  assert.equal(windows.flatMap(window=>window.asked).some(message=>/Run the migration/.test(message)),false);
+  // Which window shows it is asked at this computer only: a connected client cannot take a notice away from the owner.
+  await assert.rejects(f.runtime.service.call('approval.notice',{id:handed.id},{id:'owner'}));
+});

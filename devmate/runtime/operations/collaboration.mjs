@@ -107,6 +107,17 @@ export function defineCollaborationOperations(service, add) {
       if (meshQuestion(asked) && context.surface !== 'local') throw new DomainError('forbidden', MESH_HERE);
       return service.agents.resolve('approval', args);
     }, { destructive: true, openWorld: true, humanOnly: true });
+  // A question that is of no one folder (a Mesh task, a task a connected client hands over) is shown in every editor
+  // window and vault of this computer that hears of it; its notice pops up once, in the first that asks here. Kept for
+  // this runtime: a question asked again after a restart is a new one.
+  const noticed = new Set();
+  add('approval.notice', { id }, false, 'Whether the window that asks is to show the notice of a waiting Mesh task or task a connected client hands over: the first window of this computer that asks is, once.', args => {
+    const asked = service.store.get('approval', args.id);
+    if (asked.status !== 'pending' || !['mesh', 'delegation'].includes(asked.kind) || noticed.has(asked.id)) return { show: false };
+    noticed.add(asked.id);
+    if (noticed.size > 1000) noticed.delete(noticed.values().next().value);
+    return { show: true };
+  }, { localOnly: true });
   add('input.list', listOptions, true, 'List native input requests.', (args, context) => service.list('input', args, context));
   add('input.respond', { id, ...revision, ...mutation, response: z.unknown() }, false,
     'Return the user\'s answer to the exact waiting request (input.list shows it under details). For an agent\'s question: the answer as plain text when there is one question, otherwise {answers:{"<question id or text>":"<answer>"}}. For a form (details.requestedSchema): {action:"accept", content:{…}}, {action:"decline"} or {action:"cancel"}.',
