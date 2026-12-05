@@ -34,13 +34,13 @@ jobs:
 
       - name: Verify repository
         run: |
-          python -m unittest discover -s tests -v
-          python tools/validate_repo.py
-          python tools/export_behavioral_evals.py --check
+          python3 -m unittest discover -s tests -v
+          python3 tools/validate_repo.py
+          python3 tools/export_behavioral_evals.py --check
 
       - name: Require plugin versions to match the release tag
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import json, os, pathlib
 
           expected = os.environ["VERSION"].removeprefix("v")
@@ -51,7 +51,7 @@ jobs:
           if versions != {expected}:
               raise SystemExit(
                   f"plugin versions {sorted(versions)} do not match {expected}; "
-                  f"run python tools/build_manifests.py --version {expected}"
+                  f"run python3 tools/build_manifests.py --version {expected}"
               )
           PY
 
@@ -64,7 +64,7 @@ jobs:
 
       - name: Build release packages
         run: |
-          python tools/package_web_skills.py
+          python3 tools/package_web_skills.py
           (cd dist && sha256sum claude-web/*.zip > SHA256SUMS.txt)
 
       - name: Write release notes
