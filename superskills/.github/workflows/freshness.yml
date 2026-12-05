@@ -34,7 +34,7 @@ jobs:
       - name: Check registered sources
         id: sources
         run: |
-          python tools/check_sources.py --online \
+          python3 tools/check_sources.py --online \
             --report dist/source-freshness.md \
             --github-output "$GITHUB_OUTPUT"
           cat dist/source-freshness.md >> "$GITHUB_STEP_SUMMARY"
