@@ -276,8 +276,11 @@ export class ClaudeAdapter extends AdapterBase {
     if (message.type === 'result') this.result = message;
     // A request the account's limit refused (a plan limit of a session, a week or a model, or a spend cap): said by the
     // assistant message that carries the error, or by the rate_limit_event that says the limit was reached.
+    // A request that went through after it (an answer without an error, a limit that allows again) says that the turn
+    // was not kept from going on by it: how the turn ends is then said by its result alone.
     if ((message.type === 'assistant' && (message.error === 'rate_limit' || message.api_error === 'usage_limit_reached')) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status === 'rejected'))
       this.quota = limitOf(message.type === 'rate_limit_event' ? message.rate_limit_info : message.api_error_params?.rate_limit_info);
+    else if ((message.type === 'assistant' && !message.error && !message.api_error) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status)) this.quota = null;
     const delta = message.type === 'stream_event' ? message.event?.delta : null;
     const text = delta?.type === 'text_delta' ? delta.text : delta?.type === 'thinking_delta' ? delta.thinking : delta?.type === 'input_json_delta' ? delta.partial_json : null;
     const type = delta?.type === 'text_delta' || message.type === 'assistant' ? 'message' : delta?.type === 'thinking_delta' ? 'reasoning'

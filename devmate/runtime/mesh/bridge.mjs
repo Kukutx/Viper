@@ -58,6 +58,8 @@ const PROBE_MS = 2 * 60000, CHECK_MS = 5 * 60000;
 // How often the Codex of a target is looked at again (recheckTarget), and how soon a version that could not be read is
 // read again. What an earlier build of DevMate disabled a target for, where the gate run again may enable it.
 const RECHECK_MS = 10 * 60000, READ_AGAIN_MS = 60000;
+// What a gate says where it could not read the version of its program: no finding about the program.
+const UNREAD = new Set(['codex_unknown', 'claude_unknown']);
 // How often the processes of an attempt that ran under a runtime that is gone are looked for (lookFor).
 const LOOK_AGAIN_MS = 60000;
 const CHANGED = new Set(['codex_changed', 'claude_changed', 'gate_outdated']);
@@ -260,8 +262,10 @@ export class MeshBridge {
     this.finishing = new Map();
     this.interrupted = new Map();
     this.launched = new Set();
-    // The gates run again now, by the target (regate), and when the Codex of the targets was last looked at.
+    // The gates run again now, by the target (regate), and when the Codex of the targets was last looked at; a gate run
+    // again that could not read the version of its program is run again no sooner than this, by the target.
     this.regating = new Map();
+    this.regateAfter = new Map();
     this.versionCheckedAt = -Infinity;
     // Processes of attempts seen to end, by the attempt, until that is written here (see exited).
     this.exits = new Map();
@@ -343,8 +347,9 @@ export class MeshBridge {
     for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
     if (this.intake && this.opened) for (const task of this.hub.claimable()) this.take(task);
     if (this.intake && this.opened) {
-      // A gate a usage limit refused is run again once the limit reset (half an hour on where it did not say when).
-      for (const target of this.hub.store.targets()) if (!target.enabled && target.gate?.reason === 'usage_limit' && (target.gate.quotaUntil ?? Date.parse(target.gate.checkedAt) + LIMITS.quotaRetryMs) <= now) this.regate(target, 'usage_limit');
+      // A gate a usage limit refused is run again once the limit reset (half an hour on where it did not say when, and
+      // not sooner than a few minutes on, where the time it said is past).
+      for (const target of this.hub.store.targets()) if (!target.enabled && target.gate?.reason === 'usage_limit' && Math.max(target.gate.quotaUntil ?? Date.parse(target.gate.checkedAt) + LIMITS.quotaRetryMs, Date.parse(target.gate.checkedAt) + LIMITS.quotaLeastMs) <= now) this.regate(target, 'usage_limit');
       if (now - this.versionCheckedAt >= RECHECK_MS) this.tracked(() => this.recheckTarget()).catch(error => this.log('Mesh: the targets could not be checked again: ' + error.message));
     }
   }
@@ -397,7 +402,7 @@ export class MeshBridge {
         // switches the rules off and asks the owner about the task (policy_changed).
         if (attempt.decidedBy?.startsWith('policy:')) {
           const looked = this.policyChecks.get(attempt.id);
-          if (!looked || (!looked.pending && this.clock() - looked.at > CHECK_MS)) {
+          if (!looked || (!looked.pending && this.clock() - looked.at > (looked.problem === 'claude_unread' ? READ_AGAIN_MS : CHECK_MS))) {
             this.policyChecks.set(attempt.id, { pending: true });
             this.tracked(async () => {
               let problem;
@@ -407,7 +412,8 @@ export class MeshBridge {
             }).catch(error => this.log('Mesh: ' + (error.stack || error)));
             return;
           }
-          if (looked.pending) return;
+          // (The version of Claude Code could not be read: the task waits, and it is looked at again in a minute.)
+          if (looked.pending || looked.problem === 'claude_unread') return;
           this.policyChecks.delete(attempt.id);
           // (Another release of Claude Code than the gate checked: the gate is run again, and the rules hold where it passed.)
           if (looked.problem === 'claude_changed') return this.regate(target, 'claude_changed');
@@ -544,10 +550,12 @@ export class MeshBridge {
   // What a rule that allowed a task rests on and the Hub cannot see, looked at before its grant: the Claude Code that
   // would run is the release the gate checked; the project has no committed file that looks like a credential; the
   // Mesh's CLAUDE_CONFIG_DIR holds nothing a session would take. Why not, or null.
+  // (A version that could not be read is no change: claude_unread, and it is read again in a minute.)
   async policyProblem(target) {
     let claude = null;
-    try { claude = await this.claudeInfo(this.service.agents.meshProfile('claude').command); } catch { /* said as changed */ }
-    if (!claude?.version || claude.version !== target.gate?.claude?.version) return 'claude_changed';
+    try { claude = await this.claudeInfo(this.service.agents.meshProfile('claude').command); } catch { /* read again */ }
+    if (!claude?.version) return 'claude_unread';
+    if (claude.version !== target.gate?.claude?.version) return 'claude_changed';
     if ((await trackedCredentials(resolveProjectPath(this.service.project(target.projectId, { write: true })))).length) return 'protected_files';
     if (claudeHomeConfigured(this.service.agents.meshClaudeHome)) return 'claude_home_configured';
     return null;
@@ -1082,6 +1090,8 @@ export class MeshBridge {
   regate(target, why) {
     if (!target || this.regating.has(target.id) || this.closed || !this.intake) return;
     this.hub.markRecheck(target.id, why);
+    if ((this.regateAfter.get(target.id) ?? -Infinity) > this.clock()) return;
+    this.regateAfter.delete(target.id);
     this.log('Mesh: the gate of ' + target.id + ' is run again (' + why + '): nothing of it starts before it passed.');
     const work = this.gate({ provider: target.provider, model: target.model })
       .catch(error => ({ enabled: false, checkedAt: new Date(this.clock()).toISOString(), reason: 'recheck_failed', error: String(error.message).slice(0, 200) }))
@@ -1091,6 +1101,13 @@ export class MeshBridge {
         if (gate.reason === 'usage_limit' && now?.enabled) {
           this.hub.targetQuota(target.id, gate.quotaUntil);
           return this.log('Mesh: a usage limit refused the gate of ' + target.id + ': it is run again once the limit reset' + (gate.quotaUntil ? ', at ' + new Date(gate.quotaUntil).toISOString() : '') + '.');
+        }
+        // A version that could not be read is no finding: the target stays as it is, nothing of it starts meanwhile
+        // (it is still due to be checked again), and its gate is run again in a minute.
+        if (UNREAD.has(gate.reason) && (now?.enabled || CHANGED.has(now?.gate?.reason))) {
+          this.regateAfter.set(target.id, this.clock() + READ_AGAIN_MS);
+          if (target.provider !== 'claude') this.versionCheckedAt = Math.min(this.versionCheckedAt, this.clock() - RECHECK_MS + READ_AGAIN_MS);
+          return this.log('Mesh: the gate of ' + target.id + ' could not read the version of its program: it is run again in a minute.');
         }
         const done = this.hub.recheckTarget(target.id, { ...gate, recheck: { why, at: gate.checkedAt } });
         this.log(done.enabled ? 'Mesh: ' + target.id + ' passed its gate again and is enabled (' + why + ').' : 'Mesh: ' + target.id + ' did not pass its gate again (' + gate.reason + '), and is not enabled' + (gate.fix ? ': ' + gate.fix : '.'));

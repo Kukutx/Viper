@@ -147,4 +147,26 @@ test('the adapters tell a turn a usage limit refused, with when it resets, from 
   assert.equal(claude.failed().code, 'turn_failed');
   claude.handle({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 5000, rateLimitType: 'five_hour' } });
   assert.deepEqual(claude.failed().details.quota, { resetsAt: 5000000, limit: 'five_hour' });
+  // A request that went through after the limit said no (an answer, a limit that allows again): the turn was not kept
+  // from going on by it, and fails for what its result says.
+  claude.handle({ type: 'assistant', message: { content: [{ type: 'text', text: 'Going on.' }] } });
+  assert.equal(claude.failed().code, 'turn_failed');
+  claude.handle({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 5000, rateLimitType: 'five_hour' } });
+  claude.handle({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 6000, rateLimitType: 'five_hour' } });
+  assert.equal(claude.failed().code, 'turn_failed');
+});
+
+test('a limit that says it reset already (a clock ahead of the provider\'s, a stale reading) keeps the task waiting a few minutes, not trying again at once', async t => {
+  const f = await fixture(t), { box, clock, factory, settled, turns } = f;
+  refusedOnce(factory, clock.now - HOUR);
+  const task = await allowed(f);
+  await settled(task.id, 'awaiting-quota');
+  assert.equal(box.hub.task(task.id).quotaUntil, clock.now + 5 * 60000);
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the refused turn to end');
+  box.mesh.bridge.kick();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.deepEqual([box.hub.task(task.id).state, turns().length], ['awaiting-quota', 1], 'not tried again at once');
+  clock.now += 5 * 60000 + 1000;
+  box.mesh.bridge.kick();
+  await settled(task.id, 'completed');
 });

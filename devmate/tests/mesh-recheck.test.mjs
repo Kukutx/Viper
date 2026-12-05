@@ -64,6 +64,32 @@ test('a Codex whose gate fails when it is run again is not enabled, with why, an
   assert.deepEqual([box.hub.task(task.id).reason, turns().length], ['target_unavailable', 0]);
 });
 
+test('a gate run again that cannot read the version of Codex leaves the target as it was: nothing of it starts, and the gate runs again a minute later', async t => {
+  // (readable: how many reads of the version answer; the ones after fail.)
+  const said = { version: '0.0.0-test', reads: 0, readable: Infinity };
+  const f = await fixture(t, { meshOptions: { gate: { protect,
+    codexInfo: async command => { said.reads++; if (said.reads > said.readable) throw new Error('codex --version did not answer'); return { command, version: said.version }; } } } });
+  const { box, clock, settled, turns } = f;
+  await settled((await allowed(f)).id, 'completed');
+  const passed = box.hub.target('codex@pc').gate.checkedAt;
+  // Codex is updated: the change is read, and the gate that follows cannot read the version.
+  said.version = '0.0.1-test'; said.readable = said.reads + 1;
+  clock.now += 10 * 60000; box.mesh.bridge.kick();
+  await until(() => said.reads > said.readable, 'the gate to read the version');
+  await pause(200);
+  const waiting = await allowed(f);
+  await pause(300);
+  const target = box.hub.target('codex@pc');
+  assert.deepEqual([target.enabled, target.gate.checkedAt, box.hub.rechecking('codex@pc')?.why], [true, passed, 'codex_changed'], 'still enabled, still to be checked again');
+  assert.deepEqual([box.hub.task(waiting.id).state, turns().length], ['awaiting-approval', 1], 'nothing started');
+  assert.equal(said.reads, said.readable + 1, 'the gate is not run again within the minute');
+  said.readable = Infinity;
+  clock.now += 61000; box.mesh.bridge.kick();
+  await settled(waiting.id, 'completed');
+  const now = box.hub.target('codex@pc');
+  assert.deepEqual([now.enabled, now.gate.codex.version, now.gate.recheck.why, box.hub.rechecking('codex@pc')], [true, '0.0.1-test', 'codex_changed', null]);
+});
+
 // claude@pc registered (its gate passed: confined), Muse allowed to send to it, and a rule of the owner's for Muse.
 async function claudeTarget(t) {
   const claude = claudeStandIn();
@@ -98,6 +124,21 @@ test('Claude Code of another release: its gate (a model request) runs only as th
   assert.deepEqual([now.enabled, now.version, now.gate.claude.version, now.gate.recheck.why], [true, target.version, '2.1.400', 'claude_changed']);
   assert.equal(box.hub.ownerTask(task.id).attempts[0].decidedBy, 'policy:claude@pc/muse');
   assert.deepEqual([(await policy()).active, (await policy()).rules[0].allowedToday], [true, 1]);
+});
+
+test('a version of Claude Code that cannot be read before a task a rule allowed is no change: the task waits, no gate runs, and it starts once the version is read', async t => {
+  const { box, clock, claude, gateTurns, sendClaude, policy, settled } = await claudeTarget(t);
+  box.mesh.bridge.claudeInfo = async () => { throw new Error('claude --version did not answer'); };
+  const task = sendClaude();
+  await until(() => box.hub.ownerTask(task.id).attempts[0]?.decidedBy === 'policy:claude@pc/muse', 'the rule to allow it');
+  await pause(300);
+  const target = box.hub.target('claude@pc');
+  assert.deepEqual([target.enabled, box.hub.rechecking('claude@pc'), (await policy()).active, gateTurns()], [true, null, true, 1], 'not checked again, nothing switched off');
+  assert.equal(claude.turns.filter(turn => !claude.steps(turn.text)).length, 0, 'the task waits');
+  box.mesh.bridge.claudeInfo = release;
+  clock.now += 61000; box.mesh.bridge.kick();
+  await settled(task.id, 'completed');
+  assert.deepEqual([box.hub.target('claude@pc').enabled, gateTurns(), (await policy()).rules[0].allowedToday], [true, 1, 1]);
 });
 
 test('Claude Code whose gate fails when it is run again is not enabled, with why, its rules allow nothing, and its task does not start', async t => {

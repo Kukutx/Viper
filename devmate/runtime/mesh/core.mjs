@@ -31,8 +31,9 @@ export const LIMITS = Object.freeze({
   // The paired phones (MESH_DESIGN.md 22.11, 22.12): how many may count at once, how long a link and a code are good for,
   // how long a phone that is not used keeps counting, and how many wrong codes end every pairing that waits for one.
   phones: 3, pairingMs: 10 * 60000, phoneIdleMs: 30 * 24 * 3600000, wrongCodes: 5,
-  // How long a task waits to be tried again where a usage limit refused it without saying when it resets.
-  quotaRetryMs: 30 * 60000
+  // How long a task waits to be tried again where a usage limit refused it without saying when it resets, and at least,
+  // where the time it says is past or at hand (a clock of this computer ahead of the provider's, a stale reading).
+  quotaRetryMs: 30 * 60000, quotaLeastMs: 5 * 60000
 });
 // note: something to know; task: something to do, answered by a message that names it as replyTo.
 export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
@@ -642,7 +643,7 @@ export class MeshHub {
   // day), where that is before its deadline: awaiting-quota meanwhile. Otherwise it ends: quota_exhausted, with when
   // the limit resets.
   waitForQuota(task, attempt, quota, result, at) {
-    const until = Math.max(at, quota.resetsAt ?? at + LIMITS.quotaRetryMs);
+    const until = Math.max(at + LIMITS.quotaLeastMs, quota.resetsAt ?? at + LIMITS.quotaRetryMs);
     this.store.setting('quota:' + task.target, { until, day: localDay(at), ...(quota.limit ? { limit: quota.limit } : {}) });
     if (until >= task.deadline) {
       this.store.updateTask(task.id, { state: 'failed', reason: 'quota_exhausted', detail: DETAILS.quota_exhausted, quotaUntil: quota.resetsAt ?? null, result, currentAttempt: null, updatedAt: at });
@@ -791,7 +792,7 @@ export class MeshHub {
   }
   // A usage limit that refused the gate of an enabled target, run again: its tasks wait until it resets (as waitForQuota).
   targetQuota(id, resetsAt) {
-    return this.change('runtime', 'target_quota', id, at => this.store.setting('quota:' + id, { until: Math.max(at, resetsAt ?? at + LIMITS.quotaRetryMs), day: localDay(at) }));
+    return this.change('runtime', 'target_quota', id, at => this.store.setting('quota:' + id, { until: Math.max(at + LIMITS.quotaLeastMs, resetsAt ?? at + LIMITS.quotaRetryMs), day: localDay(at) }));
   }
   target(id) { return this.store.target(id); }
   // Of everything, or of one target. Nothing is taken up or granted meanwhile; what has its grant runs on.
