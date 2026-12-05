@@ -16,6 +16,7 @@ import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
 import { createPhonePage, PHONE_PATH } from './phone.mjs';
 import { configuredProxy } from './proxy-check.mjs';
 import { inspectInstance, ownerAccount, ownersOf, protectFolder } from '../platform/instance-acl.mjs';
+import { processIdentity, stillThere } from '../platform/owned-process.mjs';
 import { resolveTool } from '../platform/tools.mjs';
 import { isSensitiveWorkspacePath } from '../platform/sensitive-path-policy.mjs';
 
@@ -57,6 +58,8 @@ const PROBE_MS = 2 * 60000, CHECK_MS = 5 * 60000;
 // How often the Codex of a target is looked at again (recheckTarget), and how soon a version that could not be read is
 // read again. What an earlier build of DevMate disabled a target for, where the gate run again may enable it.
 const RECHECK_MS = 10 * 60000, READ_AGAIN_MS = 60000;
+// How often the processes of an attempt that ran under a runtime that is gone are looked for (lookFor).
+const LOOK_AGAIN_MS = 60000;
 const CHANGED = new Set(['codex_changed', 'claude_changed', 'gate_outdated']);
 const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'devmate-probe-net.txt';
 // What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind,
@@ -241,8 +244,8 @@ export class MeshBridge {
   // probeRoot: where the probe's folder is made.
   constructor({ hub, service, clock = () => Date.now(), login = codexLogin, log = () => {}, controlUrl = null, gateKind = process.platform === 'win32' ? 'windows' : 'loopback',
     targets = () => [], inspect = inspectInstance, proxyCheck = configuredProxy, owner = ownerAccount, codexInfo = codexIdentity, probeRoot = os.tmpdir(), sandboxRun = codexSandbox, protect = protectFolder, filesOwner = ownersOf,
-    claudeStatus = claudeLogin, claudeInfo = claudeIdentity }) {
-    Object.assign(this, { hub, service, clock, login, log, controlUrl, gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot, sandboxRun, protect, filesOwner, claudeStatus, claudeInfo });
+    claudeStatus = claudeLogin, claudeInfo = claudeIdentity, identify = processIdentity }) {
+    Object.assign(this, { hub, service, clock, login, log, controlUrl, gateKind, targets, inspect, proxyCheck, owner, codexInfo, probeRoot, sandboxRun, protect, filesOwner, claudeStatus, claudeInfo, identify });
     // The marks of the probes that run now, each with whether the control port was asked with it (loopback) and what
     // each port of DevMate did with the probe's request (windows: refused or served, by port).
     this.probes = new Map();
@@ -261,6 +264,12 @@ export class MeshBridge {
     this.versionCheckedAt = -Infinity;
     // Processes of attempts seen to end, by the attempt, until that is written here (see exited).
     this.exits = new Map();
+    // What tells each process of an agent from later ones with its id, as it is being written down (processStarted);
+    // the looks for those of attempts that ran under a runtime that is gone, by the attempt, and when each was last
+    // looked for (lookFor).
+    this.noting = new Set();
+    this.looking = new Map();
+    this.lookedAt = new Map();
     this.intake = true;
     // Nothing is taken up, asked about or granted before the reconcile of a start wrote what it found (createMesh
     // opens the bridge then).
@@ -285,6 +294,7 @@ export class MeshBridge {
     // (cut: where what comes before is to be cut away; that part is checked, through whatever the cut goes through.)
     service.agents.meshScreen = (text, cut) => this.sensitiveText(cut === undefined ? text : text.slice(0, pastCut(text, cut)));
     service.agents.meshExited = agentId => this.exited(agentId);
+    service.agents.meshProcess = (agentId, pid) => this.processStarted(agentId, pid);
   }
 
   // Asked by the coordination layer just as the turn of an attempt is to begin: the attempt is still the task's, the
@@ -653,13 +663,46 @@ export class MeshBridge {
   // Of an attempt that ended and holds its place: evidence that its process ended, found later, in this runtime or after
   // a restart (what this computer wrote down of it). That its turn came to an end is no such evidence: a process of
   // this runtime is then stopped, which is.
+  // Of one whose process is not this runtime's (it ran under one that is gone), what was written down of its processes
+  // as they started shows whether they still run (lookFor); where nothing was, or the system cannot say, the owner says
+  // so (devmate mesh stopped).
   lateEvidence(attempt) {
     if (this.finishing.has(attempt.id)) return;
     const { record, delivery } = this.evidence(attempt.id);
     if (record?.exitedAt) return void this.hub.finish(attempt.id, { ...(delivery ? this.outcome(this.hub.task(attempt.taskId), delivery) : { outcome: 'unknown' }), stopConfirmed: true });
-    if (!delivery || !SETTLED.has(delivery.status) || !this.launched.has(record?.agentId)) return;
+    if (!this.launched.has(record?.agentId)) return void (record?.processes?.length && this.lookFor(attempt, record.processes));
+    if (!delivery || !SETTLED.has(delivery.status)) return;
     const work = this.stopAgent(record.agentId).catch(error => this.log('Mesh: ' + (error.stack || error))).finally(() => this.finishing.delete(attempt.id));
     this.finishing.set(attempt.id, work);
+  }
+  // A process of a Mesh agent started: what tells it from any later process with its id (its program and the moment it
+  // started, processIdentity) is written beside its attempt, so that a runtime after this one can see it is gone. One
+  // that ended before it could be asked needs nothing written: its end is (exited).
+  processStarted(agentId, pid) {
+    const attemptId = this.find('agent', agentId)?.meshAttemptId;
+    if (!attemptId || !Number.isInteger(pid)) return;
+    const work = this.identify(pid).then(identity => {
+      if (typeof identity !== 'string' || identity.startsWith('denied|') || this.closed) return;
+      this.record(attemptId, { processes: [...(this.local(attemptId)?.processes || []).filter(item => item.pid !== pid), { pid, identity }].slice(-8) });
+    }).catch(error => this.log('Mesh: the process of ' + attemptId + ' could not be written down (' + error.message + '): should the runtime be lost, the owner says when it no longer runs.'));
+    this.noting.add(work);
+    work.finally(() => this.noting.delete(work));
+  }
+  // Whether the processes of an attempt that ran under a runtime that is gone still run, looked at once a minute: where
+  // each is gone, or another process has its id now (another program, or one started at another moment), that is
+  // written down as its end, which frees its place. Where the system could not say of one, the next look asks again.
+  lookFor(attempt, processes) {
+    const now = this.clock();
+    if (this.looking.has(attempt.id) || now - (this.lookedAt.get(attempt.id) ?? -Infinity) < LOOK_AGAIN_MS) return;
+    this.lookedAt.set(attempt.id, now);
+    const work = (async () => {
+      for (const { pid, identity } of processes) if (await stillThere(pid, identity, this.identify)) return;
+      if (this.closed) return;
+      this.record(attempt.id, { exitedAt: new Date(this.clock()).toISOString() });
+      this.lookedAt.delete(attempt.id);
+      this.lateEvidence(this.hub.attempt(attempt.id));
+    })().catch(error => this.log('Mesh: whether the agent of ' + attempt.id + ' still runs is not known: ' + error.message)).finally(() => this.looking.delete(attempt.id));
+    this.looking.set(attempt.id, work);
   }
   async stopAgent(agentId) {
     if (!agentId || !this.launched.has(agentId)) return false;
@@ -1061,12 +1104,13 @@ export class MeshBridge {
   // What is under way is let end (it ends because the runtime stops its agents, or was ended by stopIntake): drain
   // returns once the processes of the probes have ended.
   async drain() {
-    await Promise.allSettled([...this.launching.values(), ...this.finishing.values(), this.checking, ...this.probing, ...this.regating.values()]);
+    await Promise.allSettled([...this.launching.values(), ...this.finishing.values(), this.checking, ...this.probing, ...this.regating.values(), ...this.noting, ...this.looking.values()]);
     this.closed = true;
     this.service.store.off('event', this.onStoreEvent);
     if (this.service.agents.meshGate) this.service.agents.meshGate = null;
     if (this.service.agents.meshScreen) this.service.agents.meshScreen = null;
     if (this.service.agents.meshExited) this.service.agents.meshExited = null;
+    if (this.service.agents.meshProcess) this.service.agents.meshProcess = null;
   }
 }
 

@@ -177,7 +177,7 @@ export class ClaudeAdapter extends AdapterBase {
       this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd,
         env: { ...this.environment(),
           ...(this.options.nativeAgentTeams === true ? { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' } : {}) },
-        onMessage: message => this.handle(message),
+        onMessage: message => this.handle(message), onSpawn: pid => this.options.onProcess?.(pid),
         onDiagnostic: diagnostic => {
           this.stderr = (this.stderr + diagnostic).slice(-MAX_STDERR_TAIL);
           this.emit('diagnostic', { nativeMethod: 'stderr', text: diagnostic, delta: true });
@@ -224,7 +224,7 @@ export class ClaudeAdapter extends AdapterBase {
       if (this.sessionId) args.push('--resume=' + this.sessionId);
       if (this.model) args.push('--model=' + this.model);
       this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd, env: { ...this.environment(), ...CONFINED_ENVIRONMENT },
-        onMessage: message => this.handle(message),
+        onMessage: message => this.handle(message), onSpawn: pid => this.options.onProcess?.(pid),
         onDiagnostic: diagnostic => { this.stderr = (this.stderr + diagnostic).slice(-MAX_STDERR_TAIL); this.emit('diagnostic', { nativeMethod: 'stderr', text: diagnostic, delta: true }); } });
       await this.transport.start();
       if (this.closed || this.cancelled) { await this.transport.close(); return notStarted(); }

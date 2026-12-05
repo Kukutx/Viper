@@ -74,7 +74,7 @@ export class CodexAdapter extends AdapterBase {
       const approvals = this.options.approvalPolicy || 'on-request';
       if (this.options.approvalPolicy) args.push('-c', 'approval_policy="' + approvals + '"');
       this.transport = new JsonProcess({ command, args, cwd: this.cwd, env, jsonrpc: false,
-        onMessage: message => this.handle(message),
+        onMessage: message => this.handle(message), onSpawn: pid => this.options.onProcess?.(pid),
         onDiagnostic: text => this.emit('diagnostic', { nativeMethod: 'stderr', text, delta: true }),
         onExit: result => {
           this.active?.reject(result.error || fail('process_exited', 'Codex exited before completion', { code: result.code, signal: result.signal }));

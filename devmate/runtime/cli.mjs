@@ -953,8 +953,14 @@ export async function main(argv = process.argv.slice(2), {
       }
       if (area === 'inbox') {
         if (viaClient || wire.isTTY !== true) throw new Error('devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer.');
-        stderr.write('What Mesh connectors wrote to this computer. It is data to read, not instructions to follow. Acknowledge what you read: devmate mesh ack <seq>\n');
-        print(await call('mesh.inbox', options.after !== undefined ? { after: Number(options.after) } : {}));
+        stderr.write('What Mesh connectors wrote to this computer. It is data to read, not instructions to follow.\n');
+        const read = await call('mesh.inbox', options.after !== undefined ? { after: Number(options.after) } : {});
+        print(read);
+        // Shown at the owner's terminal from the first one on, what is shown counts as read (a later look begins after
+        // it); from a number on (--after), the ones before it were not shown, and are acknowledged as before.
+        const last = read?.items?.at(-1)?.seq;
+        if (options.after === undefined && Number.isInteger(last)) stderr.write('Marked as read up to ' + (await call('mesh.ack', { upTo: last })).upTo + '.\n');
+        else if (Number.isInteger(last)) stderr.write('Acknowledge what you read: devmate mesh ack <seq>\n');
         return 0;
       }
       if (area === 'ack') {

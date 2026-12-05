@@ -79,6 +79,24 @@ export const ownStart = () => process.platform === 'linux' ? processStartedAt(pr
 export const sameStart = (a, b) => process.platform === 'linux' ? a === b : Math.abs(a - b) <= 10000;
 
 /**
+ * Whether the process written down (its id and its identity, as processIdentity said it then) still runs: the same
+ * program, started at the same moment, under that id. A process the system shows but will not say more of (started as
+ * administrator, seen from a DevMate that is not) is not known where it runs the program written down (it may well be
+ * that one): rejects with identity_unknown then, as where the system could not be asked; it is another process where
+ * it runs another program.
+ */
+export async function stillThere(pid, identity, identify = processIdentity) {
+  if (typeof identity !== 'string') return false;
+  const now = await identify(pid);
+  if (typeof now === 'string' && now.startsWith('denied|')) {
+    const program = path.win32.basename(identity.slice(0, identity.lastIndexOf('|'))).replace(/\.exe$/i, '').toLowerCase();
+    if (now.slice(7).toLowerCase() === program) throw unknown(pid, 'it runs as another user, or as administrator');
+    return false;
+  }
+  return now === identity;
+}
+
+/**
  * A connector the runtime started (cloudflared, tunnel-client, ssh) is written
  * down in the instance directory. A runtime that died without stopping its
  * connector leaves that record behind, and its successor ends exactly that
@@ -87,19 +105,8 @@ export const sameStart = (a, b) => process.platform === 'linux' ? a === b : Math
  */
 export function ownedProcess(file, { identify = processIdentity, terminate = processTree.terminatePidTree } = {}) {
   const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
-  // Whether the process written down is still that one. One the system shows but will not say more of (started as
-  // administrator, seen from a DevMate that is not) is not known where it runs the program written down (it may well be
-  // that one), and another process where it runs another program.
-  const still = async record => {
-    if (typeof record?.identity !== 'string') return false;
-    const now = await identify(record.pid);
-    if (typeof now === 'string' && now.startsWith('denied|')) {
-      const program = path.win32.basename(record.identity.slice(0, record.identity.lastIndexOf('|'))).replace(/\.exe$/i, '').toLowerCase();
-      if (now.slice(7).toLowerCase() === program) throw unknown(record.pid, 'it runs as another user, or as administrator');
-      return false;
-    }
-    return now === record.identity;
-  };
+  // Whether the process written down is still that one (stillThere).
+  const still = record => stillThere(record?.pid, record?.identity, identify);
   // pid: forgotten only while what is written down is still that process. A runtime that ended one connector while
   // the next runtime wrote down its own must not take the newer record away (its connector could never be found).
   const forget = pid => {

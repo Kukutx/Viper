@@ -225,9 +225,10 @@ export function compareVersions(left, right) {
 }
 
 export class JsonProcess {
-  // jsonrpc:false is the Codex app-server envelope, which has no "jsonrpc" member.
-  constructor({ command, args = [], cwd, env, onMessage, onExit, onDiagnostic, maxLineBytes = 8 * 1024 * 1024, jsonrpc = true }) {
-    Object.assign(this, { command, args, cwd, env, onMessage, onExit, onDiagnostic, maxLineBytes });
+  // jsonrpc:false is the Codex app-server envelope, which has no "jsonrpc" member. onSpawn: told the id of the process
+  // once it started.
+  constructor({ command, args = [], cwd, env, onMessage, onExit, onDiagnostic, onSpawn, maxLineBytes = 8 * 1024 * 1024, jsonrpc = true }) {
+    Object.assign(this, { command, args, cwd, env, onMessage, onExit, onDiagnostic, onSpawn, maxLineBytes });
     this.envelope = jsonrpc ? { jsonrpc: '2.0' } : {};
     this.pending = new Map(); this.sequence = 0; this.ended = false; this.exit = deferred();
   }
@@ -238,7 +239,7 @@ export class JsonProcess {
     });
     let buffer = ''; const decoder = new StringDecoder('utf8');
     const bad = error => { this.failure = error; this.shutdownPending(error); void this.stop().catch(() => {}); };
-    proc.once('spawn', () => ready.resolve());
+    proc.once('spawn', () => { ready.resolve(); this.onSpawn?.(proc.pid); });
     proc.once('error', error => { const e = fail('process_error', error.message); this.failure = e; ready.reject(e); this.shutdownPending(e); });
     proc.stdin.on('error', error => bad(fail('transport_error', error.message)));
     proc.stdout.on('data', chunk => {
