@@ -33,7 +33,7 @@ after(async()=>{await browser?.close();});
 // What the owner is asked when a connected client hands a task to an agent (runtime/coordination.mjs, consent).
 // In the words the runtime gives it (tests/runtime-delegation.test.mjs holds those to the product).
 const DELEGATION_ASKS='A connected client asks codex to run a task in the project "Project One": Fix it [and 14 more characters]';
-const ALLOW_AGENT='Run it, and do not ask again for this agent while it stays connected (tasks, and what is added to a task that runs)';
+const ALLOW_AGENT='Run it, and don\'t ask again while this agent is connected';
 const delegationRequest=()=>({id:'approval-delegation',kind:'delegation',projectId:'p-one',agentId:'a-one',deliveryId:'delivery-001',summary:DELEGATION_ASKS,status:'pending',revision:1,
   options:[{optionId:'allow_once',name:'Run this task'},{optionId:'allow_agent',name:ALLOW_AGENT},{optionId:'deny',name:'Do not run it'}],
   details:{agent:'codex',model:'"gpt-large" (the client chose it)',continues:'the codex session "thread-7" (the client chose it)',project:'"Project One"',askedBy:'A connected client',characters:20,task:'Fix it\nand the tests',

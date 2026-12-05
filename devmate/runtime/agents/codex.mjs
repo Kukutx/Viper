@@ -12,8 +12,9 @@ const resetOf = limits => {
 
 // CommandExecutionApprovalDecision and FileChangeApprovalDecision values of the stable
 // app-server protocol. The server only lists per-request decisions (availableDecisions)
-// for clients that opt into its experimental API, which this adapter does not.
-const DECISIONS = [['accept', 'Allow once'], ['acceptForSession', 'Allow for this session'], ['decline', 'Deny'], ['cancel', 'Deny and stop the turn']]
+// for clients that opt into its experimental API, which this adapter does not. (Its cancel, a refusal that also ends the
+// turn, is not offered as an answer of its own: every request of an agent has Cancel turn beside its answers.)
+const DECISIONS = [['accept', 'Allow once'], ['acceptForSession', 'Allow for this session'], ['decline', 'Deny']]
   .map(([optionId, name]) => ({ optionId, name }));
 const MCP_NAME = /^[A-Za-z0-9_-]+$/;
 const INHERIT_HINT = 'To let delegated Codex sessions use the owner\'s MCP servers: providers.configure {provider:"codex", settings:{inheritMcpServers:true}}.';

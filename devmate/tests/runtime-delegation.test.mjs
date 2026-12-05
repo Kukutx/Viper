@@ -80,8 +80,10 @@ test('a task that a connected client hands to an agent waits for the owner\'s wo
   // And what would run it: the model, which is the client's to choose, and that no earlier session is taken up.
   assert.deepEqual([asked.details.model, asked.details.continues], ['the one codex is set to use', undefined]);
   assert.match(asked.details.note, /uses your account with codex/);
-  // The answer in its own words: it is what the owner agrees to.
-  assert.deepEqual(asked.options.map(option => option.name), ['Run this task', 'Run it, and do not ask again for this agent while it stays connected (tasks, and what is added to a task that runs)', 'Do not run it']);
+  // The answers in a few words; what "don't ask again" lets in is said beside them, in the note: it is what the owner
+  // agrees to.
+  assert.deepEqual(asked.options.map(option => option.name), ['Run this task', 'Run it, and don\'t ask again while this agent is connected', 'Do not run it']);
+  assert.match(asked.details.note, /"Don't ask again" also lets in the later tasks of this agent and what a client adds to a task that runs \(yours among them\), until the agent is stopped or goes\./);
 
   // The client that asked is not the one to answer: not in the guarded profile, and not with full access either,
   // which hands a client what the owner decides about this computer. Nor does choosing full access answer it.
