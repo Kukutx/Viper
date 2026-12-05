@@ -29,8 +29,8 @@ Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)�
 特殊配置由生成器从 `SKILL.md` 派生，`SKILL.md` 是唯一事实来源：
 
 ```bash
-python tools/generate_skill_yaml.py    # Muse：plugins/<category>/skills/<skill>/skill.yaml
-python tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
+python3 tools/generate_skill_yaml.py    # Muse：plugins/<category>/skills/<skill>/skill.yaml
+python3 tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
 ```
 
 `skill.yaml`（Muse 导入用）：`name`、`title`（SKILL.md 的 H1）、`description`（原文照抄）、
@@ -41,8 +41,8 @@ Use for" 从句拆出的短语）。Validator 检查它存在、可解析、且 
 改了 `SKILL.md` 或 `plugin.json` 之后只跑一个命令：
 
 ```bash
-python tools/sync_adapters.py            # 重新生成 skill.yaml、openai.yaml 和两份 marketplace 清单
-python tools/sync_adapters.py --check    # 只检查是否过期，不写文件
+python3 tools/sync_adapters.py            # 重新生成 skill.yaml、openai.yaml 和两份 marketplace 清单
+python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 ```
 
 `openai.yaml` 同样由 Validator 检查：`display_name` / `short_description` 必须与
@@ -74,9 +74,9 @@ python tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 
 分类是安装单位。每个 `plugins/<category>/` 是一个标准插件：`plugin.json` 是它的名称（`superskills-<category>`）、版本和描述的唯一手写处，`skills/` 下一层就是 Skill。所有插件共用一个版本。
 
-`.claude-plugin/marketplace.json`（Claude Code）和 `.agents/plugins/marketplace.json`（Codex / ChatGPT）由 `python tools/build_manifests.py` 生成，不手改；新增、删除分类或改了 `plugin.json` 后重新生成，Validator 会拒绝过期的清单。发布前用 `python tools/build_manifests.py --version <x.y.z>` 统一提升版本。
+`.claude-plugin/marketplace.json`（Claude Code）和 `.agents/plugins/marketplace.json`（Codex / ChatGPT）由 `python3 tools/build_manifests.py` 生成，不手改；新增、删除分类或改了 `plugin.json` 后重新生成，Validator 会拒绝过期的清单。发布前用 `python3 tools/build_manifests.py --version <x.y.z>` 统一提升版本。
 
-claude.ai 网页端和桌面端可以在 Customize > Plugins 把本仓库加为 marketplace，按分类安装插件（按分类安装未验证，见 README）；也可以用 `python tools/package_web_skills.py` 为每个 Skill 生成一个上传用 ZIP。ChatGPT Project 没有原生注册表，手动上传需要的 `SKILL.md` 和 Router；Custom GPTs 已于 2026-12-11 退役，旧的 GPT runtime bundle（`tools/build_bundle.py`、`gpts/`）已随之删除。ChatGPT 网页端启用流程未验证。
+claude.ai 网页端和桌面端可以在 Customize > Plugins 把本仓库加为 marketplace，按分类安装插件（按分类安装未验证，见 README）；也可以用 `python3 tools/package_web_skills.py` 为每个 Skill 生成一个上传用 ZIP。ChatGPT Project 没有原生注册表，手动上传需要的 `SKILL.md` 和 Router；Custom GPTs 已于 2026-12-11 退役，旧的 GPT runtime bundle（`tools/build_bundle.py`、`gpts/`）已随之删除。ChatGPT 网页端启用流程未验证。
 
 有原生 Skill 注册表的宿主不会加载 Router，网页端上传的也只有 Skill 自己的目录。因此 Skill 正文必须自足：不能写“按全局规则处理”，也不能依赖同一分类里的另一个 Skill 一定已安装。
 
@@ -261,13 +261,13 @@ canonical URL
 导出为机器可读 JSONL：
 
 ```bash
-python tools/export_behavioral_evals.py --check
-python tools/export_behavioral_evals.py --output dist/behavioral-evals.jsonl
+python3 tools/export_behavioral_evals.py --check
+python3 tools/export_behavioral_evals.py --output dist/behavioral-evals.jsonl
 ```
 
 这些文件仍是人工/Agent review fixtures，CI 只验证结构、路径和可导出性；它不等于真实模型已经通过语义评测。
 
-真实回放用 `python tools/build_live_evals.py` 生成 `dist/live-evals/`，再运行 `claude plugin eval dist/live-evals --ablation none --runs 1 --case "<glob>"`。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分三类：
+真实回放用 `python3 tools/build_live_evals.py` 生成 `dist/live-evals/`，再运行 `claude plugin eval dist/live-evals --ablation none --runs 1 --case "<glob>"`。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分三类：
 
 ```text
 route      Router 表格里的行，或 Primary 是另一个 Skill
@@ -295,7 +295,7 @@ maintenance/<category>/<skill>/evals/<case>/
     └── <rubric>.md    # type: llm，写明 PASS 和 FAIL 的具体条件
 ```
 
-近邻反例把 `skill-fired.md` 换成 `min: 0`、`max: 0` 的同类 grader，断言该 Skill 没有被调用。用例目录名就是 ID，与表格 ID 共用一个命名空间。`python tools/build_live_evals.py` 把它们原样复制进 `dist/live-evals/evals/`；回放时用默认的有/无 Skill 对照：
+近邻反例把 `skill-fired.md` 换成 `min: 0`、`max: 0` 的同类 grader，断言该 Skill 没有被调用。用例目录名就是 ID，与表格 ID 共用一个命名空间。`python3 tools/build_live_evals.py` 把它们原样复制进 `dist/live-evals/evals/`；回放时用默认的有/无 Skill 对照：
 
 ```bash
 claude plugin eval dist/live-evals --judge-model sonnet --case "<case>"
@@ -390,10 +390,10 @@ existing project pattern
 仓库工具统一使用 Python 3.12 及以上（已在 3.12 测试，CI 运行 3.14）。修改后运行：
 
 ```bash
-python tools/sync_adapters.py --check
-python -m unittest discover -s tests -v
-python tools/validate_repo.py
-python tools/export_behavioral_evals.py --check
+python3 tools/sync_adapters.py --check
+python3 -m unittest discover -s tests -v
+python3 tools/validate_repo.py
+python3 tools/export_behavioral_evals.py --check
 ```
 
 Validator 负责：

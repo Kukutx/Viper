@@ -84,6 +84,14 @@ NAME_MAX_CHARS = 64
 RESERVED_NAME_WORDS = ("anthropic", "claude")
 DESCRIPTION_MAX_CHARS = 200
 DESCRIPTION_ADVISORY_CHARS = 190
+# Audit 2026-12-05 §8.1: the exclusion sentence ("not for <nearest non-task>")
+# was the only guide wording with measured value (2/3 minimal-instruction runs
+# missed it); surface its absence as an advisory instead of keeping the guide.
+DESCRIPTION_EXCLUSION_RE = re.compile(r"not for| not ", re.IGNORECASE)
+# Audit 2026-12-05 §8.2: a template comment once pointed at a global policy file
+# that does not exist (former gpts/default/project-instructions.md, removed with
+# the GPT bundle; see AGENTS.md #8). Any such pointer in a Skill body is an error.
+GLOBAL_PHRASE_RE = re.compile(r"global\s+(autonomy|instructions|policy)", re.IGNORECASE)
 ENTRYPOINT_ADVISORY_LINES = 500
 XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -525,6 +533,23 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
             )
         elif description and XML_TAG_RE.search(description):
             errors.append(f"{relative}: frontmatter description must not contain XML tags")
+        if (
+            description
+            and len(description) <= DESCRIPTION_MAX_CHARS
+            and not DESCRIPTION_EXCLUSION_RE.search(description)
+        ):
+            warnings.append(
+                f"{relative}: frontmatter description has no exclusion wording "
+                "('not for' / 'not ...'); state the nearest task it must not take"
+            )
+        body_start = text.find("\n---\n", 4)
+        body = strip_html_comments(text[body_start + 5:]) if body_start >= 0 else ""
+        match = GLOBAL_PHRASE_RE.search(body)
+        if match:
+            errors.append(
+                f"{relative}: body refers to a '{match.group(0)}' file that does not exist; "
+                "remove the reference (see AGENTS.md #8)"
+            )
 
         unexpected = _names(skill_file.parent) - ALLOWED_SKILL_ENTRIES
         if unexpected:

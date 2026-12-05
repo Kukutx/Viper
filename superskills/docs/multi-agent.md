@@ -31,9 +31,9 @@ sidecar、`agents/openai.yaml`、marketplace 清单）与这一现状一致，�
 ## 生成器
 
 ```bash
-python tools/generate_skill_yaml.py    # Muse：每个 Skill 一个 skill.yaml
-python tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
-python tools/generate_skill_yaml.py --check   # 检查是否过期（Validator 也会查）
+python3 tools/generate_skill_yaml.py    # Muse：每个 Skill 一个 skill.yaml
+python3 tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
+python3 tools/generate_skill_yaml.py --check   # 检查是否过期（Validator 也会查）
 ```
 
 `skill.yaml` 字段：`name`、`title`（SKILL.md 的 H1）、`description`（原文照抄）、

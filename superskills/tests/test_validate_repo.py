@@ -292,6 +292,40 @@ class ValidatorTestCase(unittest.TestCase):
             any("authoring ceiling is 190" in warning for warning in result.warnings)
         )
 
+    def test_description_without_exclusion_wording_is_an_advisory(self) -> None:
+        self.add_skill("development/foo", description="Do the foo thing well.")
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertTrue(
+            any("no exclusion wording" in warning for warning in result.warnings)
+        )
+
+    def test_description_with_not_for_has_no_exclusion_advisory(self) -> None:
+        self.add_skill(
+            "development/foo",
+            description="Do the foo thing well. Use when foo is needed, not for bar.",
+        )
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertFalse(
+            any(
+                "no exclusion wording" in warning
+                and "plugins/development/skills/foo/SKILL.md" in warning
+                for warning in result.warnings
+            )
+        )
+
+    def test_global_policy_pointer_in_body_fails(self) -> None:
+        self.add_skill("development/foo", body="# Foo\n\nSee the global policy for details.\n")
+        self.assertIn("does not exist", self.error_text())
+
+    def test_global_phrase_inside_html_comment_is_ignored(self) -> None:
+        self.add_skill(
+            "development/foo",
+            body="# Foo\n\n<!-- no host loads a separate global instructions file -->\n",
+        )
+        self.assertNotIn("does not exist", self.error_text())
+
     def test_other_nested_maintenance_directory_fails(self) -> None:
         self.write("maintenance/development/foo/drafts/notes.md", "# Notes\n")
         self.assertIn("nested maintenance directories are not supported", self.error_text())

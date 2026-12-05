@@ -33,7 +33,7 @@ When the user shares an interesting prompt, Skill or workflow to collect:
 9. Use `behavioral-evals.md` under `maintenance/<category>/<skill>/` for real routing, ownership, autonomy or blocker regressions and `sources.md` only for substantial source inventories.
 10. Do not create changelog files; Git stores history. Use `decisions.md` only when current design rationale is genuinely needed.
 11. Update the global Router only when task selection changes.
-12. Run `python tools/validate_repo.py` and fix structural, orphan or stale-route failures.
+12. Run `python3 tools/validate_repo.py` and fix structural, orphan or stale-route failures.
 
 ## Evaluating a Skill
 
