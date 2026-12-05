@@ -5,6 +5,7 @@
   "command.registerFolder": "Change Folder Sharing",
   "command.accessProfile": "Change Permission Profile",
   "command.menu": "Show Menu",
+  "command.more": "More…",
   "command.status": "Show Runtime Status",
   "command.open": "Open Workbench",
   "command.operations": "Discover Operations",

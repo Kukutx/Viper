@@ -76,12 +76,24 @@ function createHostClient(options = {}) {
       return launcher.startRuntime({ ...options, port: startPort(), nodePath: node.executable, clientFactory: await factory() });
     },
     // Stopped to be started at once: from this host's copy, or from the files of a newer runtime that runs, which an
-    // older host does not replace with its own (launcher.restartPlan).
-    async restart() {
+    // older host does not replace with its own (launcher.restartPlan). generation: only the runtime the host saw.
+    async restart({ generation } = {}) {
       const node = nodeRuntime();
       const launcher = options.launcher || await import('./launcher.mjs');
       const { VERSION } = await version();
-      return launcher.restartRuntime({ ...options, port: startPort(), nodePath: node.executable, version: VERSION, clientFactory: await factory(), updateHint: 'update the DevMate extension of this editor' });
+      return launcher.restartRuntime({ ...options, port: startPort(), nodePath: node.executable, version: VERSION, clientFactory: await factory(), updateHint: 'update the DevMate extension of this editor',
+        ...(generation ? { generation } : {}) });
+    },
+    // What a stop or a restart would end, in a sentence for the owner: agents at work (one between two turns loses
+    // nothing) and commands and jobs that run, in any project. '' where nothing runs. A runtime that does not say is
+    // taken as one at work.
+    async underway() {
+      let now;
+      try { now = await this.call('runtime.now', {}, { scoped: false }); } catch { return 'DevMate did not say what runs in it.'; }
+      const agents = now.agents.items.filter(agent => agent.status !== 'ready').length;
+      const commands = now.commands.total + now.jobs.items.filter(job => !job.processId && !job.agentId).length;
+      const said = [agents ? agents + (agents === 1 ? ' agent is at work' : ' agents are at work') : '', commands ? commands + (commands === 1 ? ' command runs' : ' commands run') : ''].filter(Boolean);
+      return said.length ? said.join(' and ').replace(/^./, first => first.toUpperCase()) + '.' : '';
     },
     // DevMate's own command line, run with that Node: for what is the owner's to do at this computer and is no
     // operation of the runtime (adding DevMate to a client on this computer, a new address for the quick tunnel). What

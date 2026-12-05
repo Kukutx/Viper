@@ -98,6 +98,11 @@
         "category": "DevMate"
       },
       {
+        "command": "devMate.runtime.more",
+        "title": "%command.more%",
+        "category": "DevMate"
+      },
+      {
         "command": "devMate.runtime.status",
         "title": "%command.status%",
         "category": "DevMate"
@@ -265,24 +270,9 @@
           "group": "1_connect@1"
         },
         {
-          "command": "devMate.runtime.configureConnection",
-          "when": "view == devMate.runtime",
-          "group": "1_connect@2"
-        },
-        {
-          "command": "devMate.runtime.loginCode",
-          "when": "view == devMate.runtime && devMate.running",
-          "group": "1_connect@3"
-        },
-        {
           "command": "devMate.runtime.registerFolder",
           "when": "view == devMate.runtime && devMate.running",
           "group": "2_share@1"
-        },
-        {
-          "command": "devMate.runtime.accessProfile",
-          "when": "view == devMate.runtime && devMate.running",
-          "group": "2_share@2"
         },
         {
           "command": "devMate.runtime.doctor",
@@ -293,6 +283,11 @@
           "command": "devMate.runtime.restart",
           "when": "view == devMate.runtime && devMate.running",
           "group": "3_runtime@2"
+        },
+        {
+          "command": "devMate.runtime.more",
+          "when": "view == devMate.runtime && devMate.running",
+          "group": "4_more@1"
         }
       ]
     },

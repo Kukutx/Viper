@@ -18,7 +18,7 @@ function locateCloudflared(env = process.env) {
 
 function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, bridgeFactory, clipboard, ask: suppliedAsk, cloudflared = locateCloudflared, syncIntervalMs = SYNC_INTERVAL_MS } = {}) {
   const api = obsidian || require('obsidian');
-  const client = suppliedClient || require('../../runtime/host-client.cjs').createHostClient({
+  let client = suppliedClient || require('../../runtime/host-client.cjs').createHostClient({
     instanceRoot: plugin.settings?.runtimeInstanceDirectory || '',
     nodePath: plugin.settings?.nodeCommandPath || '',
     ...(chosenPort(plugin.settings) !== undefined ? { port: chosenPort(plugin.settings) } : {})
@@ -139,9 +139,14 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
     }
     vault='detached';render();
   }
-  const confirmShared = action => ask(action + ' the shared DevMate runtime?', 'Every editor window, the command line and connected AI clients use this one runtime. ' +
-    (action === 'Stop' ? 'Connected clients lose their connection until it is started again.' : 'Clients reconnect after the restart.'),
+  // The runtime every window and client shares is stopped or restarted at once; that is asked first only where it would
+  // end work that runs in it (an agent at work, a command).
+  const confirmShared = async action => {
+    const running = await client.underway();
+    return !running || ask(action + ' the shared DevMate runtime?', running + ' ' + (action === 'Stop' ? 'Stopping ends that, and connected clients lose their connection until it is started again.'
+      : 'The restart ends that; clients reconnect after it.') + ' Every editor window, the command line and connected AI clients use this one runtime.',
     [{ label: action, value: true, warning: true }, { label: 'Cancel', value: false }]);
+  };
   async function stopRuntime({ confirm = true } = {}) {
     if (confirm && !(await confirmShared('Stop'))) return null;
     await detachVault({ explicit: false }); const result = await client.stop(); await sync(); return result;
@@ -293,7 +298,7 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
   function report(error) {
     lastError = error.message || String(error);
     const portTaken = /Port \d+ on 127\.0\.0\.1 is already used/.test(lastError);
-    if (portTaken) lastError += ' Set another one under Settings → DevMate → Local port, then turn this plugin off and on.';
+    if (portTaken) lastError += ' Set another one under Settings → DevMate → Advanced → Local port: it applies as you leave the field.';
     // What needs a setting changed stays until it is dismissed.
     new api.Notice(lastError, ...(portTaken ? [0] : [])); render();
   }
@@ -311,7 +316,7 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
     new api.Notice(connection.tunnelId ? 'Copied the tunnel ID. In ChatGPT choose the Tunnel connection type.'
       : connection.publicUrl || connection.url ? 'Copied the public MCP URL.' + (connection.temporaryAddress ? ' It ends in a key that stays until you ask for a new address: give it to your own client only.' : '') +
           (connection.remoteMcpVerified === false ? ' It has not been checked end to end yet.' : '')
-        : 'Copied the local MCP URL. A client on this computer is given a credential of its own with "devmate client add <client>" (the address alone is refused). Cloud clients need a public connection.');
+        : 'Copied the local MCP URL. A client on this computer is also given a credential of its own (the address alone is refused): devmate setup, or "devmate client add <client>", does both. Cloud clients need a public connection.');
     return value;
   }
   // How clients in the cloud reach this DevMate. The quick tunnel needs no account and nothing typed in, so it is
@@ -383,18 +388,23 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
         if (when) this.offered.push([element, when]);
       };
       const running = () => runtime.running === true, attached = () => vault === 'attached';
-      button('Start', async () => { await client.start(); await this.refresh(); }, { when: () => !running() });
-      button('Stop', async () => { await stopRuntime(); await this.refresh(); }, { when: running });
-      button('Restart', async () => { await restartRuntime(); await this.refresh(); }, { when: running });
-      button('Vault sharing…', async () => { await changeSharing(); await this.refresh(); }, { when: running });
-      button('Attach vault', async () => { wanted = true; await attachVault(); await this.refresh(); }, { when: () => running() && !attached() });
-      button('Detach vault', async () => { await detachVault(); await this.refresh(); }, { when: attached });
-      button('Refresh', () => this.refresh());
+      // Three actions in sight, and the rest one step further (More), where nothing is taken away. Start and Stop are
+      // one button, which says what it does now.
+      this.power = actions.createEl('button', { text: 'Start' });
+      this.power.addEventListener('click', () => run(async () => { if (running()) await stopRuntime(); else await client.start(); await this.refresh(); }));
       button('Open workbench', async () => { window.open(await client.workbenchUrl(), '_blank', 'noopener'); }, { when: running });
       button('Copy MCP URL', copyMcpUrl, { when: running });
-      button('Doctor', doctor, { when: running });
-      button('Permissions…', accessProfile, { when: running });
-      button('Connection…', async () => { await configureConnection(); await this.refresh(); }, { when: running });
+      const more = this.contentEl.createEl('details', { cls: 'devmate-more' });
+      more.createEl('summary', { text: 'More' });
+      const rest = more.createDiv();
+      button('Restart', async () => { await restartRuntime(); await this.refresh(); }, { when: running, parent: rest });
+      button('Vault sharing…', async () => { await changeSharing(); await this.refresh(); }, { when: running, parent: rest });
+      button('Attach vault', async () => { wanted = true; await attachVault(); await this.refresh(); }, { when: () => running() && !attached(), parent: rest });
+      button('Detach vault', async () => { await detachVault(); await this.refresh(); }, { when: attached, parent: rest });
+      button('Refresh', () => this.refresh(), { parent: rest });
+      button('Doctor', doctor, { when: running, parent: rest });
+      button('Permissions…', accessProfile, { when: running, parent: rest });
+      button('Connection…', async () => { await configureConnection(); await this.refresh(); }, { when: running, parent: rest });
       // Calling an operation by name is for looking into a problem, not for everyday use.
       const advanced = this.contentEl.createEl('details');
       advanced.createEl('summary', { text: 'Advanced: run an operation' });
@@ -417,6 +427,7 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
 
     showStatus() {
       if (this.statusEl) this.statusEl.textContent = statusText() + (lastError ? ' — ' + lastError : '');
+      if (this.power) this.power.textContent = runtime.running ? 'Stop' : 'Start';
       for (const [element, when] of this.offered || []) element.disabled = !when();
     }
 
@@ -493,9 +504,19 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
     }
     if (plugin.registerDomEvent && typeof document !== 'undefined') plugin.registerDomEvent(document, 'selectionchange', () => scheduleContext(600));
     if (plugin.registerDomEvent && typeof window !== 'undefined') plugin.registerDomEvent(window, 'beforeunload', () => { if (windowBound) void client.call('window.detach', { windowId }).catch(() => {}); });
-    // A reconnected event stream is the earliest sign of a restarted runtime; the interval covers everything else.
-    const announced = new Set();
-    subscription = client.subscribe(event => {
+    subscription = listen();
+    timer = setInterval(() => { if (active) void sync().catch(() => {}); }, syncIntervalMs);
+    timer.unref?.();
+    // The note index reads Obsidian's metadata cache, which is filled while the app starts: wait for the layout.
+    const first = () => sync().catch(error => { lastError = error.message || String(error); });
+    if (typeof workspace?.onLayoutReady === 'function') workspace.onLayoutReady(() => { if (active) void first(); });
+    else await first();
+    return { activated: true };
+  }
+  // A reconnected event stream is the earliest sign of a restarted runtime; the interval covers everything else.
+  const announced = new Set();
+  function listen() {
+    return client.subscribe(event => {
       const data = event?.data, entity = data?.entity;
       // A Mesh task, or a task a connected client hands over, is of no one vault or window: see decideHere.
       const everywhere = data?.type === 'approval.created' && ['mesh', 'delegation'].includes(entity?.kind);
@@ -511,13 +532,20 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
       }
       for (const view of views) view.showStatus?.();
     }, () => {}, () => { void sync().catch(() => {}); });
-    timer = setInterval(() => { if (active) void sync().catch(() => {}); }, syncIntervalMs);
-    timer.unref?.();
-    // The note index reads Obsidian's metadata cache, which is filled while the app starts: wait for the layout.
-    const first = () => sync().catch(error => { lastError = error.message || String(error); });
-    if (typeof workspace?.onLayoutReady === 'function') workspace.onLayoutReady(() => { if (active) void first(); });
-    else await first();
-    return { activated: true };
+  }
+  // Other settings of where the runtime is (its instance directory, the Node that starts it, its port) apply at once, as
+  // turning the plugin off and on did: this window lets go of the runtime it used, which keeps running, and takes up the
+  // one they name, started with Obsidian where that is set.
+  async function rebind(next) {
+    subscription?.dispose(); subscription = null;
+    if (windowBound) await client.call('window.detach', { windowId }).catch(() => {});
+    windowBound = false;
+    await detachVault({ timeoutMs: 10000, explicit: false }).catch(() => {});
+    vaultBridge?.dispose(); vaultBridge = null;
+    client.dispose();
+    client = next; runtime = { state: 'stopped', running: false }; startConsidered = false; recoveries.length = 0; lastError = null;
+    subscription = listen();
+    return sync();
   }
 
   async function deactivate() {
@@ -538,7 +566,7 @@ function createObsidianRuntimeEntry(plugin, { client: suppliedClient, obsidian, 
     views.clear();
   }
 
-  return { activate, deactivate, open, attachVault, detachVault, changeSharing, accessProfile, stopRuntime, restartRuntime, sync, status, copyMcpUrl, loginCode, configureConnection, doctor, editorContext, RuntimeView, windowId };
+  return { activate, deactivate, rebind, open, attachVault, detachVault, changeSharing, accessProfile, stopRuntime, restartRuntime, sync, status, copyMcpUrl, loginCode, configureConnection, doctor, editorContext, RuntimeView, windowId };
 }
 
 // The local port where the owner set one in the plugin's settings (8788 too), else undefined: a start then takes the

@@ -242,10 +242,25 @@ export async function settledStatus(read, { timeoutMs } = {}) {
   return current;
 }
 
-/** Stop the runtime and start it again at once: from this entry, or from the files of a newer one that runs (restartPlan). */
-export async function restartRuntime({ instanceRoot, port, version = VERSION, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime,
+/**
+ * Stop the runtime and start it again at once: from this entry, or from the files of a newer one that runs (restartPlan).
+ * generation: the runtime a host saw and restarts by itself (an update of the editor's extension). Several hosts see it
+ * at once: the first to claim it restarts it, and where another runtime, or none, is there by now, somebody restarted it
+ * already. The others stop nothing.
+ */
+export async function restartRuntime({ instanceRoot, port, version = VERSION, generation, clientFactory = createRuntimeClient, probe = probeInstanceLock, start = startRuntime, stop = stopRuntime,
   status = () => runtimeStatus({ instanceRoot, clientFactory, probe }), ...rest } = {}) {
   const current = await settledStatus(status, { timeoutMs: rest.timeoutMs });
+  if (!generation) return restartNow(current, { instanceRoot, port, version, clientFactory, probe, start, stop, ...rest });
+  const changed = () => Object.assign(new Error('The DevMate runtime was restarted meanwhile; nothing was stopped.'), { code: 'RUNTIME_CHANGED' });
+  if (current.record?.generation !== generation) throw changed();
+  const claim = path.join(instanceFiles(instanceRoot).directory, 'restart-' + generation.replace(/[^\w-]/g, ''));
+  try { fs.writeFileSync(claim, '', { flag: 'wx', mode: 0o600 }); }
+  catch (error) { throw error.code === 'EEXIST' ? changed() : error; }
+  try { return await restartNow(current, { instanceRoot, port, version, clientFactory, probe, start, stop, ...rest }); }
+  finally { fs.rmSync(claim, { force: true }); }
+}
+async function restartNow(current, { instanceRoot, port, version, clientFactory, probe, start, stop, ...rest }) {
   const plan = restartPlan(current, { version, nodePath: rest.nodePath });
   // The runtime the plan was made for is the one stopped, and no other that took its place meanwhile.
   await stop({ instanceRoot, timeoutMs: rest.timeoutMs, clientFactory, probe, again: true, ...(current.record?.generation ? { generation: current.record.generation } : {}) });

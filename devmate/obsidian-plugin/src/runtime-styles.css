@@ -7,3 +7,5 @@
 .devmate-invalid{border-color:var(--text-error)!important}
 /* The two answers put in the notice of a Mesh task or a task a connected client hands over. */
 .devmate-notice-actions { display: flex; gap: 8px; margin-top: 8px; }
+/* What the sidebar and the settings fold away (More, Advanced). */
+.workspace-leaf-content[data-type="devmate-runtime"] summary, .devmate-advanced summary { cursor: pointer; margin-block: 6px; }

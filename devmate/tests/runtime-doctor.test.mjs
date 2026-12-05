@@ -554,9 +554,10 @@ test('what a report cuts short it has cleaned first: half of an address, a path 
 
 test('the VS Code connection wizard asks what devmate setup asks, saves it with the command line\'s own command, stores a token only after that, and offers the URL and sign-in code', async () => {
   const calls = [], copied = [], messages = [], confirmations = [], saving = [];
-  let running = true, refuse = null, saved = { auth: { mode: 'none' }, connection: { kind: 'local' }, retentionDays: 30 };
+  let running = true, refuse = null, saved = { auth: { mode: 'none' }, connection: { kind: 'local' }, retentionDays: 30 }, underway = '', restarts = 0;
   const answers = { picks: ['Cloudflare Tunnel', 'Require sign-in'], inputs: ['https://devmate.example.com/anything', 'C:\\cf\\cloudflared.exe', 'cf-token'] };
-  const client = { start: async () => { running = true; }, stop: async () => { running = false; }, async restart() { await this.stop({ again: true }); await this.start(); }, status: async () => ({ running, state: 'ready', record: { generation: 'g' } }),
+  const client = { start: async () => { running = true; }, stop: async () => { running = false; }, async restart() { restarts++; await this.stop({ again: true }); await this.start(); }, status: async () => ({ running, state: 'ready', record: { generation: 'g' } }),
+    underway: async () => underway,
     snapshot: async () => ({}), operations: async () => ({ items: [] }), workbenchUrl: async () => 'http://127.0.0.1:8788', dispose() {}, subscribe: () => ({ dispose() {} }),
     // What the command line does with the answers (devmate connect …, devmate relay setup …); here it says what it was given.
     command: async (args, options) => { calls.push(['command', args]); saving.push([args, options]); if (refuse) throw new Error(refuse); if (args[1] === 'cloudflare') saved = { ...saved, connection: { kind: 'cloudflare', publicUrl: args[3], executable: args[5], tokenEnv: 'CLOUDFLARE_TUNNEL_TOKEN' }, auth: { mode: 'oauth', issuer: 'https://devmate.example.com' } }; return {}; },
@@ -600,15 +601,20 @@ test('the VS Code connection wizard asks what devmate setup asks, saves it with 
   const order = calls.map(([operation]) => operation).filter(operation => ['command', 'secret.set'].includes(operation));
   assert.deepEqual(order, ['command', 'secret.set'], 'the connection is accepted before a credential is stored');
   assert.deepEqual(config.connection, saved.connection); assert.equal(config.retentionDays, 30);
-  // Restarting the runtime every window shares is a decision, asked in a modal dialog that names the route to configure.
-  assert.equal(confirmations[0].modal, true); assert.match(confirmations[0].message, /Restart the shared DevMate runtime/);
-  assert.match(confirmations[0].detail, /route the hostname to http:\/\/127\.0\.0\.1:8789/); assert.equal(named('runtime.doctor').length, 1, 'a restart is followed by a check');
+  // What is saved is in effect at once: with nothing running in it the runtime is restarted without a question, checked,
+  // and the route still to be set up at Cloudflare is said.
+  assert.deepEqual([confirmations, restarts], [[], 1]); assert.equal(named('runtime.doctor').length, 1, 'a restart is followed by a check');
+  assert.equal(messages.at(-1), 'DevMate: the connection is in effect. In the Cloudflare dashboard, route the hostname to http://127.0.0.1:8789.');
   assert.equal(await commands.get('devMate.runtime.copyMcpUrl')(), 'https://devmate.example.com/mcp');
   await commands.get('devMate.runtime.loginCode')();
   assert.deepEqual(copied, ['https://devmate.example.com/mcp', 'dml_one-time']);
   // Sign-in is required now: it comes first (Enter keeps it), also for another way in.
-  asked.length = 0; saving.length = 0; answers.picks = ['Existing HTTPS reverse proxy', 'Require sign-in']; answers.inputs = ['https://proxy.example.com/mcp'];
+  // While work runs in it, the restart that ends that work is asked first, in a modal dialog that also names the route.
+  asked.length = 0; saving.length = 0; answers.picks = ['Existing HTTPS reverse proxy', 'Require sign-in']; answers.inputs = ['https://proxy.example.com/mcp']; underway = '1 agent is at work.';
   await commands.get('devMate.runtime.configureConnection')();
+  assert.equal(confirmations[0].modal, true); assert.match(confirmations[0].message, /^Connection saved\. Restart the shared DevMate runtime to apply it\?$/);
+  assert.match(confirmations[0].detail, /^1 agent is at work\. The restart ends that; .* Point your proxy at http:\/\/127\.0\.0\.1:8789\.$/); assert.equal(restarts, 2);
+  underway = '';
   assert.deepEqual(asked.find(items => Array.isArray(items) && items.includes('Require sign-in')), ['Require sign-in', 'Only me, no sign-in']);
   assert.deepEqual(saving[0], [['connect', 'https', '--url', 'https://proxy.example.com/mcp', '--auth', 'oauth'], {}]);
   // An answer a question does not take is said, and nothing is saved or stored; nor where the command line refuses.

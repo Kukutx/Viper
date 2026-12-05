@@ -257,6 +257,31 @@ test('a restart while a runtime is starting waits until it says which it is, pla
   assert.deepEqual([order, stopped.generation, launched.entryPath], [['look', 'look', 'look', 'stop', 'start'], 'the-newer-one', entry]);
 });
 
+test('a host that restarts the runtime by itself restarts only the one it saw: of two at once the first does it, and one that changed meanwhile is left', async t => {
+  const root = place(t), seen = { state: 'ready', running: true, processAlive: true, record: { version: '4.1.0', port: 9300, generation: 'seen-one' } };
+  const asked = [];
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const stop = async options => { asked.push(['stop', options.generation]); await held; }, start = async () => { asked.push('start'); return { started: true }; };
+  const first = restartRuntime({ instanceRoot: root, version: '4.2.0', generation: 'seen-one', status: async () => seen, stop, start });
+  while (!asked.length) await new Promise(resolve => setImmediate(resolve));
+  // A second window that saw the same runtime, while the first restarts it: it stops nothing. (Its stop does not wait
+  // for the first one's, so that a second restart shows as one, and does not wait on it.)
+  await assert.rejects(restartRuntime({ instanceRoot: root, version: '4.2.0', generation: 'seen-one', status: async () => seen, start,
+    stop: async options => { asked.push(['stop', options.generation]); } }), { code: 'RUNTIME_CHANGED', message: /restarted meanwhile; nothing was stopped/ });
+  release(); await first;
+  assert.deepEqual(asked, [['stop', 'seen-one'], 'start']);
+  assert.deepEqual(fs.readdirSync(root).filter(name => name.startsWith('restart-')), [], 'the claim goes with the restart');
+  // A window that looks only after it: another runtime is there, and is left as it is.
+  asked.length = 0;
+  const after = { ...seen, record: { ...seen.record, version: '4.2.0', generation: 'the-new-one' } };
+  await assert.rejects(restartRuntime({ instanceRoot: root, version: '4.2.0', generation: 'seen-one', status: async () => after, stop, start }), { code: 'RUNTIME_CHANGED' });
+  assert.deepEqual(asked, []);
+  // The owner's own restart names no runtime and is done.
+  await restartRuntime({ instanceRoot: root, version: '4.2.0', status: async () => after, stop, start });
+  assert.deepEqual(asked, [['stop', 'the-new-one'], 'start']);
+});
+
 test('a file of an entry that is not JSON counts as not there, and takes nothing else found with it', async t => {
   const home = place(t);
   fs.mkdirSync(path.join(home, '.vscode', 'extensions'), { recursive: true });
