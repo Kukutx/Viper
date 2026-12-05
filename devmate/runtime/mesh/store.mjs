@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DomainError } from '../store.mjs';
 
@@ -10,8 +12,12 @@ import { DomainError } from '../store.mjs';
 // 3: messages that connectors send to this computer (what this computer sends a connector is a notification of its
 // inbox), and the owner's rules that allow a target's tasks without asking. A database of 2 is taken over as it is:
 // the tables are added to it, in one transaction with the new number.
-export const MESH_FORMAT = 3;
-const UPGRADABLE = new Set([2]);
+// 4: a task that waits for a usage limit of the account to reset (quota_until) and the short reason of its end that a
+// connector is told (detail); an attempt that tries a task again after such a limit (retry_of), which is not another
+// start of the day. A database of 2 or 3 is taken over: the columns are added, in the same transaction.
+export const MESH_FORMAT = 4;
+const UPGRADABLE = new Set([2, 3]);
+const ADDED_IN_4 = [['tasks', 'quota_until', 'INTEGER'], ['tasks', 'detail', 'TEXT'], ['attempts', 'retry_of', 'TEXT']];
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS connectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, allowed_targets TEXT NOT NULL CHECK(json_valid(allowed_targets)),',
@@ -21,12 +27,12 @@ const SCHEMA = [
   '  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
   'CREATE TABLE IF NOT EXISTS tasks (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, requester TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL,',
   '  instruction TEXT NOT NULL, state TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, cancel_at INTEGER, cancel_reason TEXT,',
-  '  reason TEXT, result TEXT CHECK(result IS NULL OR json_valid(result)), note TEXT, note_withheld INTEGER NOT NULL DEFAULT 0, current_attempt TEXT);',
+  '  reason TEXT, result TEXT CHECK(result IS NULL OR json_valid(result)), note TEXT, note_withheld INTEGER NOT NULL DEFAULT 0, current_attempt TEXT, quota_until INTEGER, detail TEXT);',
   'CREATE INDEX IF NOT EXISTS tasks_by_state ON tasks(state, seq);',
   'CREATE INDEX IF NOT EXISTS tasks_by_requester ON tasks(requester, seq);',
   'CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), target_version INTEGER NOT NULL, phase TEXT NOT NULL, decision TEXT, decided_by TEXT,',
   '  claimed_at INTEGER NOT NULL, decided_at INTEGER, granted_at INTEGER, grant_day TEXT, mapped_at INTEGER, started_at INTEGER, ended_at INTEGER, outcome TEXT, reason TEXT,',
-  '  stop_confirmed INTEGER NOT NULL DEFAULT 0, slot_held INTEGER NOT NULL DEFAULT 0, slot_released INTEGER NOT NULL DEFAULT 0);',
+  '  stop_confirmed INTEGER NOT NULL DEFAULT 0, slot_held INTEGER NOT NULL DEFAULT 0, slot_released INTEGER NOT NULL DEFAULT 0, retry_of TEXT);',
   'CREATE INDEX IF NOT EXISTS attempts_by_task ON attempts(task_id);',
   'CREATE INDEX IF NOT EXISTS attempts_by_phase ON attempts(phase);',
   'CREATE INDEX IF NOT EXISTS attempts_by_day ON attempts(grant_day);',
@@ -57,10 +63,11 @@ const SCHEMA = [
 ].join('\n');
 
 const TASK = { seq: 'seq', id: 'id', requester: 'requester', target: 'target', title: 'title', instruction: 'instruction', state: 'state', deadline: 'deadline',
-  createdAt: 'created_at', updatedAt: 'updated_at', cancelAt: 'cancel_at', cancelReason: 'cancel_reason', reason: 'reason', result: 'result', note: 'note', noteWithheld: 'note_withheld', currentAttempt: 'current_attempt' };
+  createdAt: 'created_at', updatedAt: 'updated_at', cancelAt: 'cancel_at', cancelReason: 'cancel_reason', reason: 'reason', result: 'result', note: 'note', noteWithheld: 'note_withheld', currentAttempt: 'current_attempt',
+  quotaUntil: 'quota_until', detail: 'detail' };
 const ATTEMPT = { id: 'id', taskId: 'task_id', targetVersion: 'target_version', phase: 'phase', decision: 'decision', decidedBy: 'decided_by', claimedAt: 'claimed_at', decidedAt: 'decided_at', grantedAt: 'granted_at',
   grantDay: 'grant_day', mappedAt: 'mapped_at', startedAt: 'started_at', endedAt: 'ended_at', outcome: 'outcome', reason: 'reason',
-  stopConfirmed: 'stop_confirmed', slotHeld: 'slot_held', slotReleased: 'slot_released' };
+  stopConfirmed: 'stop_confirmed', slotHeld: 'slot_held', slotReleased: 'slot_released', retryOf: 'retry_of' };
 const TARGET = { id: 'id', provider: 'provider', model: 'model', projectId: 'project_id', isolation: 'isolation', description: 'description', paused: 'paused',
   enabled: 'enabled', gate: 'gate', version: 'version', createdAt: 'created_at', updatedAt: 'updated_at' };
 const CONNECTOR = { id: 'id', name: 'name', tokenHash: 'token_hash', allowedTargets: 'allowed_targets', createdAt: 'created_at', revokedAt: 'revoked_at', lastSeq: 'last_seq' };
@@ -115,10 +122,40 @@ export class MeshStore {
     if (version !== 0 && version !== MESH_FORMAT && !UPGRADABLE.has(version)) throw new DomainError('mesh_state_version', 'The Mesh state in ' + this.file + ' has format ' + version + ', which this DevMate does not read (it reads ' + MESH_FORMAT + '). ' +
       (version < MESH_FORMAT ? 'It was written by a build of the Mesh before any release, and is not carried over: stop DevMate, delete ' + this.file + ' (the Mesh of this instance starts anew, without connectors, targets or tasks), and start DevMate again.'
         : 'Update DevMate, or move the file away.'));
-    // (A new database, or one of 2: what it lacks and the new number, in one transaction.)
+    // (A new database, or one of 2 or 3: what it lacks and the new number, in one transaction.)
     this.db.exec('BEGIN IMMEDIATE');
-    try { this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';'); this.db.exec('COMMIT'); }
+    try {
+      // (The columns of 4 are added to the tables there are; a table that is not there yet is made with them.)
+      if (UPGRADABLE.has(version)) for (const [table, column, type] of ADDED_IN_4) {
+        const columns = this.db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(row => row.name);
+        if (columns.length && !columns.includes(column)) this.db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + column + ' ' + type + ';');
+      }
+      this.db.exec(SCHEMA + '\nPRAGMA user_version=' + MESH_FORMAT + ';');
+      this.openEpoch();
+      this.db.exec('COMMIT');
+    }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    this.markEpoch();
+  }
+  // The epoch of the Hub (MESH.md): a number that changes where this database is not the one the Hub last wrote, as
+  // after the file was put back from a copy (its audit is behind what was written down beside it, mesh-epoch.json) or
+  // made anew. Tasks sent before it began are not here any more: a connector that asks for one is told so
+  // (task_epoch_void), not merely that there is no such task. since: when it began, by this computer's clock.
+  openEpoch() {
+    let kept = null;
+    try { kept = JSON.parse(fs.readFileSync(this.epochFile, 'utf8')); } catch { /* none written yet, or unreadable: nothing to compare with */ }
+    const epoch = this.setting('epoch'), seq = this.lastAuditSeq();
+    if (!epoch || (Number.isInteger(kept?.n) && (kept.n !== epoch.n || seq < kept.seq))) this.setting('epoch', { n: Math.max(kept?.n || 0, epoch?.n || 0) + 1, since: Date.now() });
+    this.epochSeq = null;
+  }
+  get epochFile() { return path.join(path.dirname(this.file), 'mesh-epoch.json'); }
+  lastAuditSeq() { return this.db.prepare('SELECT coalesce(max(seq),0) AS seq FROM audit').get().seq; }
+  // What was written down beside the database after a commit that added to the audit: the epoch and how far the audit
+  // went. (A write that fails is tried again after the next commit.)
+  markEpoch() {
+    const seq = this.lastAuditSeq();
+    if (seq === this.epochSeq) return;
+    try { fs.writeFileSync(this.epochFile, JSON.stringify({ ...this.setting('epoch'), seq }) + '\n'); this.epochSeq = seq; } catch { /* tried again */ }
   }
 
   transaction(fn) {
@@ -134,6 +171,7 @@ export class MeshStore {
       this.db.exec('ROLLBACK');
       throw error;
     } finally { this.inTransaction = false; }
+    this.markEpoch();
     return result;
   }
 
@@ -195,12 +233,17 @@ export class MeshStore {
   }
   // Tasks that have not ended whose deadline has passed and that nobody asked to cancel yet.
   overdue(now) {
-    return this.db.prepare("SELECT * FROM tasks WHERE deadline<=? AND cancel_at IS NULL AND state IN ('submitted','awaiting-approval','working') ORDER BY seq").all(now).map(row => shaped(TASK, row));
+    return this.db.prepare("SELECT * FROM tasks WHERE deadline<=? AND cancel_at IS NULL AND state IN ('submitted','awaiting-approval','awaiting-quota','working') ORDER BY seq").all(now).map(row => shaped(TASK, row));
   }
 
   // Attempts.
   insertAttempt({ id, taskId, targetVersion, claimedAt }) {
     this.db.prepare("INSERT INTO attempts(id,task_id,target_version,phase,claimed_at) VALUES(?,?,?,'claimed',?)").run(id, taskId, targetVersion, claimedAt);
+  }
+  // The attempt that tries a task again once a usage limit reset: approved as the one before it was, by whom it was.
+  insertRetry({ id, taskId, targetVersion, claimedAt, decidedBy, decidedAt, retryOf }) {
+    this.db.prepare("INSERT INTO attempts(id,task_id,target_version,phase,decision,decided_by,claimed_at,decided_at,retry_of) VALUES(?,?,?,'approved','approved',?,?,?,?)")
+      .run(id, taskId, targetVersion, decidedBy, claimedAt, decidedAt, retryOf);
   }
   attempt(id) { return shaped(ATTEMPT, this.db.prepare('SELECT * FROM attempts WHERE id=?').get(id)); }
   updateAttempt(id, patch) { const { sets, values } = assignments(ATTEMPT, patch); this.db.prepare('UPDATE attempts SET ' + sets + ' WHERE id=?').run(...values, id); }
@@ -210,6 +253,7 @@ export class MeshStore {
   // Attempts that ended and still hold their place, their process not seen to end: what may still run.
   unconfirmed() { return this.db.prepare("SELECT * FROM attempts WHERE phase='ended' AND slot_held=1 AND slot_released=0 ORDER BY claimed_at, id").all().map(row => shaped(ATTEMPT, row)); }
   slotsInUse() { return this.db.prepare('SELECT COUNT(*) AS total FROM attempts WHERE slot_held=1 AND slot_released=0').get().total; }
+  // (An attempt that tries a task again after a usage limit was given no day: its task's start was counted once.)
   startsOn(day) { return this.db.prepare('SELECT COUNT(*) AS total FROM attempts WHERE grant_day=?').get(day).total; }
 
   // Notifications.
@@ -257,9 +301,10 @@ export class MeshStore {
     rules.forEach((rule, position) => this.db.prepare('INSERT INTO policies(target,position,id,connectors,daily_limit,max_instruction_bytes,target_version,created_at) VALUES(?,?,?,?,?,?,?,?)')
       .run(target, position, rule.id, JSON.stringify(rule.connectors), rule.limit, rule.maxInstructionBytes ?? null, targetVersion, createdAt));
   }
-  policyUses(by, from, to) { return this.db.prepare("SELECT COUNT(*) AS total FROM attempts WHERE decided_by=? AND decision='approved' AND decided_at>=? AND decided_at<?").get(by, from, to).total; }
+  // (An attempt that tries a task again after a usage limit carries the decision of the first: it is not counted again.)
+  policyUses(by, from, to) { return this.db.prepare("SELECT COUNT(*) AS total FROM attempts WHERE decided_by=? AND decision='approved' AND retry_of IS NULL AND decided_at>=? AND decided_at<?").get(by, from, to).total; }
   // What a rule allowed between two times, newest first.
-  allowedByRules(from, to) { return this.db.prepare("SELECT * FROM attempts WHERE decided_by LIKE 'policy:%' AND decision='approved' AND decided_at>=? AND decided_at<? ORDER BY decided_at DESC").all(from, to).map(row => shaped(ATTEMPT, row)); }
+  allowedByRules(from, to) { return this.db.prepare("SELECT * FROM attempts WHERE decided_by LIKE 'policy:%' AND decision='approved' AND retry_of IS NULL AND decided_at>=? AND decided_at<? ORDER BY decided_at DESC").all(from, to).map(row => shaped(ATTEMPT, row)); }
 
   // Phones and the links they are paired with.
   insertPairing({ id, secretHash, name, origin, createdAt, expiresAt }) {

@@ -124,15 +124,15 @@ test('a Mesh database of the format before is taken over as it is, with its conn
   const store = new MeshStore(file);
   t.after(() => { try { store.close(); } catch {} });
   assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, MESH_FORMAT);
-  assert.equal(MESH_FORMAT, 3);
+  assert.equal(MESH_FORMAT, 4);
   assert.equal(store.connector('mconn-1').name, 'Muse'); assert.equal(store.target('codex@pc').enabled, true); assert.equal(store.task('mtask-1').state, 'submitted');
   // What format 3 adds is there and works.
   const hub = new MeshHub({ store, clock: () => Date.parse('2026-11-29T09:00:00Z') });
   assert.match(hub.messageFromConnector('mconn-1', { to: 'pc', kind: 'note', subject: 'S', body: 'B', idempotencyKey: 'k' }).messageId, /^mmsg-/);
   store.close();
-  // Opened again, it is format 3 as it is.
+  // Opened again, it is format 4 as it is.
   const again = new MeshStore(file);
-  assert.equal(again.db.prepare('PRAGMA user_version').get().user_version, 3); assert.equal(again.unreadMessages(0, 10).length, 1);
+  assert.equal(again.db.prepare('PRAGMA user_version').get().user_version, 4); assert.equal(again.unreadMessages(0, 10).length, 1);
   again.close();
 });
 

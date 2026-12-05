@@ -81,15 +81,23 @@ test('on Windows the gate does not begin where the instance directory is not its
   assert.equal(proxy.target.gate.probe, undefined, 'no session was started for it');
 });
 
-test('a target whose gate is of an earlier version, or judged another Codex, is not enabled when a task comes, and says why', async t => {
-  const { box, target, send, settled } = await gateOf(t);
+test('a target whose gate is of an earlier version, or judged another Codex, has its gate run again when a task comes: enabled where it passed, not enabled with why where it failed', async t => {
+  const scenario = {};
+  const { box, target, send, settled, question, turns } = await gateOf(t, scenario);
   assert.equal(target.enabled, true);
   box.hub.setTarget({ projectId: target.projectId, model: target.model, description: target.description, gate: { ...target.gate, version: 1 } });
-  await settled(send().id, 'failed');
-  assert.deepEqual([box.hub.target('codex@pc').enabled, box.hub.target('codex@pc').gate.reason], [false, 'gate_outdated']);
+  const first = send(), asked = await question(first.id);
+  await until(() => box.hub.target('codex@pc').gate.version === 3 && !box.hub.rechecking('codex@pc'), 'the gate to run again');
+  assert.deepEqual([box.hub.target('codex@pc').enabled, box.hub.target('codex@pc').gate.recheck.why], [true, 'gate_outdated']);
+  await answer(box.service, asked.id, 'allow_once');
+  await settled(first.id, 'completed');
+  // Another Codex than the gate judged, whose sandbox reads the instance now: not enabled, and the task ends unstarted.
   box.hub.setTarget({ projectId: target.projectId, model: target.model, description: target.description, gate: { ...target.gate, codex: { command: 'another-codex', version: '0.0.0-test' } } });
-  await settled(send().id, 'failed');
-  assert.equal(box.hub.target('codex@pc').gate.reason, 'codex_changed');
+  scenario.read = true;
+  const second = send();
+  await settled(second.id, 'failed');
+  assert.deepEqual([box.hub.target('codex@pc').enabled, box.hub.target('codex@pc').gate.reason, box.hub.target('codex@pc').gate.recheck.why], [false, 'credentials_readable', 'codex_changed']);
+  assert.equal(turns().length, 1);
 });
 
 test('whoami is read by its SIDs, which Windows does not translate, and a label of a high integrity level is an elevated token', () => {

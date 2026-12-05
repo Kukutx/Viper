@@ -58,7 +58,8 @@ export const answer = (service, id, optionId, context = local) => service.call('
 // meshOptions: what the Mesh is given besides (createMesh). adapterFactory: in place of the stand-in.
 export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), target = true, meshOptions = {}, adapterFactory, config } = {}) {
   const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-')));
-  const instanceRoot = path.join(temp, 'instance'), { factory, instances } = adapters();
+  const instanceRoot = path.join(temp, 'instance'), probeRoot = path.join(temp, 'probes'), { factory, instances } = adapters();
+  fs.mkdirSync(probeRoot);
   const clock = { now: Date.now() };
   const box = {};
   // A stand-in for DevMate's control port, which tells the Mesh when the probe of a target's gate reached it.
@@ -73,8 +74,11 @@ export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), 
     // (What a test changes in the service before the Mesh of this runtime opens.)
     box.beforeMesh?.(box.service);
     box.mesh = box.service.mesh = createMesh({ instanceRoot, service: box.service, listen: false, clock: () => clock.now, tickMs: 3600000, login,
-      // (The gate of Linux and macOS, which this stand-in speaks: tests of the Windows gate name theirs, mesh-windows-gate.)
-      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions, gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }), sandboxRun: ({ script, cwd }) => standInSandbox(script, cwd, factory.probe), ...(meshOptions.gate || {}) } });
+      // (The gate of Linux and macOS, which this stand-in speaks: tests of the Windows gate name theirs, mesh-windows-gate.
+      // The probes' folders are this runtime's own: a gate sweeps old ones by the clock, which a test may have moved
+      // forward, and would take those of other tests' gates for old.)
+      controlUrl: 'http://127.0.0.1:' + control.address().port, ...meshOptions, gate: { gateKind: 'loopback', codexInfo: async command => ({ command, version: '0.0.0-test' }), sandboxRun: ({ script, cwd }) => standInSandbox(script, cwd, factory.probe),
+        probeRoot, ...(meshOptions.gate || {}) } });
     await box.mesh.start();
     box.hub = box.mesh.hub;
   };

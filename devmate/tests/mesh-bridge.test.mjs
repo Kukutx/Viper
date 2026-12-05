@@ -338,7 +338,7 @@ test('a result that carries a credential or a path of this computer is not sent;
 
 // Codex as the ChatGPT extension of an editor brings it: a folder of its own for each version of the extension, the one
 // before taken away by an update.
-test('a target whose Codex comes with an editor\'s extension: updated to another Codex it is registered again, and the doctor says why and how; to the same Codex it stays', async t => {
+test('a target whose Codex comes with an editor\'s extension: updated to another Codex its gate runs again by itself and it stays the same target; a gate that fails then is said by the doctor; to the same Codex it stays', async t => {
   const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-extension-')));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const extensions = path.join(temp, '.vscode', 'extensions'), name = path.basename(process.execPath), said = path.join(temp, 'codex-version.txt');
@@ -349,22 +349,33 @@ test('a target whose Codex comes with an editor\'s extension: updated to another
   const configured = install('26.1120.50957');
   const command = { file: configured, args: ['-e', 'console.log("codex-cli " + require("fs").readFileSync(' + JSON.stringify(said) + ', "utf8"))', '--'] };
   // (codexInfo: the gate's own, which runs codex --version.)
-  const { box, project } = await fixture(t, { target: false, config: { providers: { codex: { command } } }, meshOptions: { gate: { codexInfo: undefined } } });
+  const { box, project, factory } = await fixture(t, { target: false, config: { providers: { codex: { command } } }, meshOptions: { gate: { codexInfo: undefined } } });
   const add = () => box.service.call('mesh.target.add', { projectId: project.id, model: 'gpt-test' }, local);
   const first = await add();
   assert.deepEqual([first.enabled, first.gate.codex.version, first.gate.codex.path[0]], [true, '0.130.0', configured]);
-  // The extension is updated, to another Codex, and the folder of the version before is taken away.
+  // The extension is updated, to another Codex, and the folder of the version before is taken away: as the runtime
+  // starts, the gate is run again (it asks no model), and the target is enabled again with the Codex it checked, as the
+  // same target.
   const updated = install('26.1201.1'); fs.rmSync(folder('26.1120.50957'), { recursive: true, force: true }); fs.writeFileSync(said, '0.131.0');
   await box.restart();
-  assert.deepEqual([box.hub.target('codex@pc').enabled, box.hub.target('codex@pc').gate.reason], [false, 'codex_changed']);
+  await until(() => box.hub.target('codex@pc').gate.codex?.version === '0.131.0', 'the gate to run again');
+  const again = box.hub.target('codex@pc');
+  assert.deepEqual([again.enabled, again.gate.codex.path[0], again.version, again.gate.recheck.why, box.hub.rechecking('codex@pc')], [true, updated, first.version, 'codex_changed', null]);
+  // Updated to another Codex whose gate does not pass: not enabled, and the doctor says why and how.
+  const broken = install('26.1210.1'); fs.rmSync(folder('26.1201.1'), { recursive: true, force: true }); fs.writeFileSync(said, '0.132.0');
+  factory.probe = { run: false };
+  await box.restart();
+  await until(() => !box.hub.target('codex@pc').enabled, 'the gate to fail');
+  assert.deepEqual([box.hub.target('codex@pc').gate.reason, box.hub.target('codex@pc').gate.recheck.why], ['probe_unverified', 'codex_changed']);
   const line = (await box.service.call('runtime.doctor', {}, local)).checks.find(item => item.id === 'mesh.target');
   assert.equal(line?.status, 'warn');
-  assert.match(line.detail, /checked Codex 0\.130\.0, and the Codex it would run now is 0\.131\.0 \(.+ is gone: the extension openai\.chatgpt was updated to 26\.1201\.1, and .+ is used\)\.$/);
-  assert.equal(line.fix, 'Register it again: devmate mesh target add --project ' + project.id + ' --model gpt-test.');
-  const again = await add();
-  assert.deepEqual([again.enabled, again.gate.codex.version, again.gate.codex.path[0]], [true, '0.131.0', updated]);
-  // Updated again, with the same Codex: nothing to register.
-  install('26.1215.3'); fs.rmSync(folder('26.1201.1'), { recursive: true, force: true });
+  assert.equal(line.detail, 'The Mesh target codex@pc is not enabled: its gate was run again by itself (codex_changed) and did not pass (probe_unverified).');
+  assert.equal(line.fix, 'Register it again once that is fixed: devmate mesh target add --project ' + project.id + ' --model gpt-test.');
+  factory.probe = undefined;
+  const registered = await add();
+  assert.deepEqual([registered.enabled, registered.gate.codex.version, registered.gate.codex.path[0]], [true, '0.132.0', broken]);
+  // Updated again, with the same Codex: nothing to run again.
+  install('26.1215.3'); fs.rmSync(folder('26.1210.1'), { recursive: true, force: true });
   await box.restart();
   assert.equal(box.hub.target('codex@pc').enabled, true);
   assert.equal((await box.service.call('runtime.doctor', {}, local)).checks.find(item => item.id === 'mesh.target'), undefined);

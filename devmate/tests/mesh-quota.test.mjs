@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fail } from '../runtime/agents/common.mjs';
+import { CodexAdapter } from '../runtime/agents/codex.mjs';
+import { ClaudeAdapter } from '../runtime/agents/claude.mjs';
+import { answer, claudeStandIn, fixture, local, pending, release, signedIn, until } from './mesh-fixture.mjs';
+
+// A turn that a usage limit of the owner's account refused is no failure of the task (MESH.md): it waits for the
+// limit to reset and runs then, by itself, as it was allowed; only where that is past its deadline does it end, as
+// quota_exhausted with when the limit resets. Other failures end at once, with a sentence the connector understands.
+// Against the stand-in: nothing here sends anything to a model.
+
+const HOUR = 3600000;
+// A first turn the usage limit refuses (resetsAt: when it resets, null where the provider did not say), then turns that
+// complete.
+const refusedOnce = (factory, resetsAt) => {
+  let refused = false;
+  factory.during = () => { if (!refused) { refused = true; throw fail('usage_limit', 'You have hit your usage limit.', { quota: { resetsAt, limit: 'seven_day' } }); } };
+};
+async function allowed(f, extra = {}) {
+  const task = f.send(extra), asked = await f.question(task.id);
+  await answer(f.box.service, asked.id, 'allow_once');
+  return task;
+}
+
+test('a turn the usage limit refused waits for the limit to reset and then runs by itself: not asked again, not another start of the day', async t => {
+  const f = await fixture(t), { box, clock, factory, settled, turns, notified } = f;
+  refusedOnce(factory, clock.now + 2 * HOUR);
+  const task = await allowed(f);
+  await settled(task.id, 'awaiting-quota');
+  const waiting = box.hub.getTask(f.muse.id, task.id);
+  assert.deepEqual([waiting.reason, waiting.quotaResetsAt], ['usage_limit', new Date(clock.now + 2 * HOUR).toISOString()]);
+  assert.match(waiting.detail, /usage limit .* runs again by itself/);
+  assert.deepEqual(notified(task.id), ['awaiting-quota']);
+  // Its place is freed once its session ended; nothing starts before the limit resets.
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the refused turn to end');
+  box.mesh.bridge.kick();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.deepEqual([box.hub.task(task.id).state, turns().length], ['awaiting-quota', 1]);
+  assert.deepEqual(box.hub.status().quota, { 'codex@pc': new Date(clock.now + 2 * HOUR).toISOString() });
+  // The limit resets: the task runs, without a question, as the start that was counted already.
+  clock.now += 2 * HOUR + 1000;
+  box.mesh.bridge.kick();
+  await settled(task.id, 'completed');
+  assert.equal(pending(box, task.id).length, 0, 'the owner was not asked again');
+  assert.equal(turns().length, 2);
+  const attempts = box.hub.ownerTask(task.id).attempts;
+  assert.deepEqual(attempts.map(item => [item.decision, item.decidedBy, item.outcome]), [['approved', 'owner', 'failed'], ['approved', 'owner', 'completed']]);
+  assert.equal(box.hub.store.attempt(attempts[1].id).retryOf, attempts[0].id);
+  // (Counted on the day its first attempt started, which the moved clock may have left.)
+  assert.deepEqual(box.hub.store.db.prepare('SELECT grant_day FROM attempts WHERE grant_day IS NOT NULL').all().length, 1, 'the task was counted as one start');
+  assert.deepEqual(notified(task.id), ['awaiting-quota', 'completed']);
+  assert.equal(box.hub.getTask(f.muse.id, task.id).detail, undefined);
+});
+
+test('a limit that resets after the deadline ends the task at once as quota_exhausted, with when it resets; a wait past the deadline ends so too', async t => {
+  const f = await fixture(t), { box, clock, factory, settled } = f;
+  refusedOnce(factory, clock.now + 30 * HOUR);
+  const late = await allowed(f, { deadline: new Date(clock.now + 5 * HOUR).toISOString() });
+  await settled(late.id, 'failed');
+  const ended = box.hub.getTask(f.muse.id, late.id);
+  assert.deepEqual([ended.reason, ended.quotaResetsAt], ['quota_exhausted', new Date(clock.now + 30 * HOUR).toISOString()]);
+  assert.match(ended.detail, /does not reset before the deadline/);
+  // A limit that does not say when it resets is tried again in half an hour; the deadline comes first.
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session to end');
+  clock.now += 30 * HOUR;
+  refusedOnce(factory, null);
+  const next = await allowed(f, { deadline: new Date(clock.now + HOUR).toISOString() });
+  await settled(next.id, 'awaiting-quota');
+  assert.equal(box.hub.task(next.id).quotaUntil, box.hub.quotaUntil('codex@pc'));
+  clock.now += 2 * HOUR;
+  box.mesh.bridge.kick();
+  await settled(next.id, 'failed');
+  assert.equal(box.hub.getTask(f.muse.id, next.id).reason, 'quota_exhausted');
+});
+
+test('any other failure ends the task at once, with a short reason the connector understands and nothing of this computer', async t => {
+  const f = await fixture(t), { box, factory, settled, turns, notified } = f;
+  factory.during = () => { throw fail('turn_failed', 'stream disconnected before completion'); };
+  const task = await allowed(f);
+  await settled(task.id, 'failed');
+  const ended = box.hub.getTask(f.muse.id, task.id);
+  assert.deepEqual([ended.reason, ended.detail, ended.quotaResetsAt], ['turn_failed', 'The agent\'s turn failed: stream disconnected before completion', undefined]);
+  assert.deepEqual([turns().length, notified(task.id)], [1, ['failed']]);
+  // What the agent said that names this computer stays here: DevMate's sentence alone goes out.
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session to end');
+  factory.during = () => { throw fail('turn_failed', 'could not open C:\\Users\\someone\\secret.txt'); };
+  const other = await allowed(f);
+  await settled(other.id, 'failed');
+  assert.equal(box.hub.getTask(f.muse.id, other.id).detail, 'The agent\'s turn failed.');
+  assert.equal(box.hub.quotaUntil('codex@pc'), 0, 'no limit is waited for');
+});
+
+test('the rules allow nothing more on a day a usage limit refused a task of the target, and a task they allowed runs once it resets', async t => {
+  const claude = claudeStandIn();
+  const f = await fixture(t, { adapterFactory: claude.make }), { box, clock, muse, settled } = f;
+  box.mesh.bridge.claudeStatus = signedIn; box.mesh.bridge.claudeInfo = release;
+  await box.service.call('mesh.target.add', { projectId: f.project.id, provider: 'claude', model: 'sonnet' }, local);
+  await box.service.call('mesh.connector.allow', { connectorId: muse.id, targets: ['codex@pc', 'claude@pc'] }, local);
+  await box.service.call('mesh.policy.set', { target: 'claude@pc', rules: [{ id: 'muse', connectors: [muse.id], limit: 5 }] }, local);
+  let keys = 0;
+  const sendClaude = () => box.hub.createTask(muse.id, { target: 'claude@pc', title: 'Add a line', instruction: 'Add the line "hello" to README.md.', idempotencyKey: 'q' + (++keys) });
+  claude.state.task = () => { throw fail('usage_limit', 'You have hit your weekly limit.', { quota: { resetsAt: clock.now + HOUR, limit: 'seven_day' } }); };
+  const first = sendClaude();
+  await settled(first.id, 'awaiting-quota');
+  assert.equal(box.hub.ownerTask(first.id).attempts[0].decidedBy, 'policy:claude@pc/muse');
+  // Another task that day is asked about, though the rule would allow it.
+  const second = sendClaude();
+  await until(() => pending(box, second.id).length === 1, 'the owner to be asked about the second task');
+  assert.equal(box.hub.ownerTask(second.id).attempts[0].decision, null);
+  // The limit resets: the task the rule allowed runs, as the rule's one task of the day.
+  claude.state.task = null;
+  clock.now += HOUR + 1000;
+  box.mesh.bridge.kick();
+  await settled(first.id, 'completed');
+  assert.equal((await box.service.call('mesh.policy.show', { target: 'claude@pc' }, local)).items[0].rules[0].allowedToday, 1);
+});
+
+// What each provider says of a usage limit, as the adapters read it.
+test('the adapters tell a turn a usage limit refused, with when it resets, from any other failed turn', async () => {
+  const codex = new CodexAdapter({ provider: 'codex', cwd: process.cwd() });
+  codex.transport = { request: async () => ({ rateLimits: { primary: { usedPercent: 40, resetsAt: 1000 }, secondary: { usedPercent: 100, resetsAt: 2000 } } }) };
+  codex.assertOpen = () => {};
+  codex.setState = () => {}; codex.abortApprovals = () => {}; codex.emit = () => {};
+  const turn = async error => {
+    codex.active = { reject: null, resolve: null };
+    const done = new Promise((resolve, reject) => { codex.active.reject = reject; codex.active.resolve = resolve; });
+    codex.turnId = 't1';
+    await codex.handle({ method: 'turn/completed', params: { turn: { id: 't1', status: 'failed', error } } });
+    return done.catch(caught => caught);
+  };
+  const limited = await turn({ message: 'You\'ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' });
+  assert.deepEqual([limited.code, limited.details.quota], ['usage_limit', { resetsAt: 2000000 }]);
+  // What Codex said during the session is taken first.
+  await codex.handle({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: { usedPercent: 100, resetsAt: 3000 } } } });
+  assert.deepEqual((await turn({ message: 'limit', codexErrorInfo: 'usageLimitExceeded' })).details.quota, { resetsAt: 3000000 });
+  assert.equal((await turn({ message: 'boom', codexErrorInfo: 'serverOverloaded' })).code, 'turn_failed');
+
+  const claude = new ClaudeAdapter({ provider: 'claude', cwd: process.cwd() });
+  claude.emit = () => {};
+  claude.handle({ type: 'assistant', error: 'rate_limit', api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { status: 'rejected', resetsAt: 4000, rateLimitType: 'seven_day' } } });
+  claude.handle({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'You\'ve hit your weekly limit' });
+  assert.deepEqual([claude.failed().code, claude.failed().details.quota], ['usage_limit', { resetsAt: 4000000, limit: 'seven_day' }]);
+  claude.quota = null;
+  claude.handle({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', resetsAt: 5000, rateLimitType: 'five_hour' } });
+  claude.handle({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Something else' });
+  assert.equal(claude.failed().code, 'turn_failed');
+  claude.handle({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 5000, rateLimitType: 'five_hour' } });
+  assert.deepEqual(claude.failed().details.quota, { resetsAt: 5000000, limit: 'five_hour' });
+});

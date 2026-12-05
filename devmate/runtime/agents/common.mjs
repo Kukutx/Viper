@@ -10,6 +10,12 @@ export class AgentAdapterError extends Error {
   constructor(code, message, details) { super(message); this.name = 'AgentAdapterError'; this.code = code; if (details !== undefined) this.details = details; }
 }
 export const fail = (code, message, details) => new AgentAdapterError(code, message, details);
+// A limit of the owner's account with the provider that refused a turn (usage_limit): when it resets, in milliseconds
+// (the providers say it in seconds; null where they did not say it), and which limit it is, as they name it.
+export function usageLimit(resetsAt, kind) {
+  const at = Number(resetsAt);
+  return { resetsAt: Number.isFinite(at) && at > 0 ? (at < 1e12 ? at * 1000 : at) : null, ...(typeof kind === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(kind) ? { limit: kind } : {}) };
+}
 export function textInput(value, name = 'text') {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw fail('invalid_input', name + ' must be nonempty text');
   return value;

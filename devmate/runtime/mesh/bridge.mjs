@@ -10,7 +10,7 @@ import { named, plainName } from '../operations/shared.mjs';
 import { redactSecrets } from '../platform/redact.mjs';
 import { anonymize } from '../report.mjs';
 import { resolveProjectPath } from '../workspace.mjs';
-import { LIMITS, MeshHub, reasonCode } from './core.mjs';
+import { DETAILS, LIMITS, MeshHub, reasonCode } from './core.mjs';
 import { MeshStore } from './store.mjs';
 import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
 import { createPhonePage, PHONE_PATH } from './phone.mjs';
@@ -54,6 +54,10 @@ const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // the runtime), and copies a file of the instance that holds another random word (that it can read the owner's files).
 // Nothing of it is secret, and no model is asked anything.
 const PROBE_MS = 2 * 60000, CHECK_MS = 5 * 60000;
+// How often the Codex of a target is looked at again (recheckTarget), and how soon a version that could not be read is
+// read again. What an earlier build of DevMate disabled a target for, where the gate run again may enable it.
+const RECHECK_MS = 10 * 60000, READ_AGAIN_MS = 60000;
+const CHANGED = new Set(['codex_changed', 'claude_changed', 'gate_outdated']);
 const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'devmate-probe-net.txt';
 // What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind,
 // for a socket error its Winsock code, and its words. Only a connection that was refused or forbidden counts as the
@@ -252,6 +256,9 @@ export class MeshBridge {
     this.finishing = new Map();
     this.interrupted = new Map();
     this.launched = new Set();
+    // The gates run again now, by the target (regate), and when the Codex of the targets was last looked at.
+    this.regating = new Map();
+    this.versionCheckedAt = -Infinity;
     // Processes of attempts seen to end, by the attempt, until that is written here (see exited).
     this.exits = new Map();
     this.intake = true;
@@ -324,6 +331,11 @@ export class MeshBridge {
     this.settleQuestions();
     for (const attempt of this.hub.unconfirmed()) this.lateEvidence(attempt);
     if (this.intake && this.opened) for (const task of this.hub.claimable()) this.take(task);
+    if (this.intake && this.opened) {
+      // A gate a usage limit refused is run again once the limit reset (half an hour on where it did not say when).
+      for (const target of this.hub.store.targets()) if (!target.enabled && target.gate?.reason === 'usage_limit' && (target.gate.quotaUntil ?? Date.parse(target.gate.checkedAt) + LIMITS.quotaRetryMs) <= now) this.regate(target, 'usage_limit');
+      if (now - this.versionCheckedAt >= RECHECK_MS) this.tracked(() => this.recheckTarget()).catch(error => this.log('Mesh: the targets could not be checked again: ' + error.message));
+    }
   }
 
   // The questions this runtime asked of attempts that are past them: settled here as the Hub decided (or withdrawn,
@@ -359,11 +371,17 @@ export class MeshBridge {
       const delegation = this.service.delegation, refusal = this.hub.grantable(attempt.id, { delegation });
       // (A check made for a grant that is not given now is not taken for one given later, after a wait: the environment
       // is looked at again then. One under way now is not either, when it ends: see checkEnvironment.)
+      // (A target whose gate is due to run again waits for it: run here, once nothing else keeps the attempt waiting.)
+      const target = this.hub.target(this.hub.task(attempt.taskId)?.target);
+      if (refusal?.code === 'target_recheck') return this.regate(target, refusal.why);
       if (refusal) { this.checks++; if (this.checkedEnvironment) this.checkedEnvironment.confirmed = false; return this.refused(attempt, refusal); }
       // (claude@pc: what keeps it in its copy is Claude Code's own refusal, checked in every turn's init record and by
       // the gate, not a sandbox whose environment could change between two grants: it is granted as the Hub allows.)
-      const target = this.hub.target(this.hub.task(attempt.taskId)?.target);
       if (target?.provider === 'claude') {
+        // A gate of an earlier version, or of another program than would run now, is run again first: it sends a model
+        // request, so only here, as a task is about to start; nothing starts before it passed.
+        const stale = this.gateStale(target);
+        if (stale) return this.regate(target, stale);
         // A task a rule allowed waits, before its grant, for what is looked at with time (policyProblem): what is found
         // switches the rules off and asks the owner about the task (policy_changed).
         if (attempt.decidedBy?.startsWith('policy:')) {
@@ -380,6 +398,8 @@ export class MeshBridge {
           }
           if (looked.pending) return;
           this.policyChecks.delete(attempt.id);
+          // (Another release of Claude Code than the gate checked: the gate is run again, and the rules hold where it passed.)
+          if (looked.problem === 'claude_changed') return this.regate(target, 'claude_changed');
           if (looked.problem) {
             this.log('Mesh: the rules of ' + target.id + ' allow nothing more (' + looked.problem + '): ' + attempt.taskId + ' is asked about at this computer.');
             this.hub.policyOff(target.id, looked.problem);
@@ -468,10 +488,12 @@ export class MeshBridge {
   }
 
   // The question for one attempt, where approvals are asked. Its answer is written to the Hub, by the attempt.
+  // A target whose gate no longer holds for what would run is asked about all the same: its gate is run again before
+  // the task can start (Codex's at once, as it asks no model; Claude Code's only as the task is about to start).
   ask(attempt, task) {
     const target = this.hub.target(task.target), stale = target?.enabled ? this.gateStale(target) : null;
-    if (stale) this.hub.disableTarget(stale, target.id);
-    if (!target?.enabled || stale) throw new DomainError('target_unavailable', 'The target is not enabled.');
+    if (!target?.enabled) throw new DomainError('target_unavailable', 'The target is not enabled.');
+    if (stale) target.provider === 'claude' ? this.hub.markRecheck(target.id, stale) : this.regate(target, stale);
     const project = this.service.project(target.projectId, { write: true });
     resolveProjectPath(project);
     const connector = this.hub.store.connector(task.requester), text = this.text(task), read = target.gate?.credentialsReachable === true;
@@ -578,10 +600,12 @@ export class MeshBridge {
   // What the end of a delivery means for its attempt. A task that was taken back before it began never ran: where the
   // runtime stopped (or restarted) meanwhile it is taken up again (revoked), and where it was canceled it ends as that.
   // restarted: read after a restart, where a task that never began was taken back by the runtime that stopped.
+  // A turn a usage limit of the owner's account refused (usage_limit) failed with what the provider said of the limit
+  // (quota): the Hub has the task wait for it to reset.
   outcome(task, delivery, { restarted = false } = {}) {
     const reason = delivery.error?.code || null;
     if (delivery.status === 'delivered') return { outcome: 'completed' };
-    if (delivery.status === 'failed') return { outcome: 'failed', reason };
+    if (delivery.status === 'failed') return { outcome: 'failed', reason, ...(reason === 'usage_limit' ? { quota: { resetsAt: Number.isFinite(delivery.error.quota?.resetsAt) ? delivery.error.quota.resetsAt : null, ...(delivery.error.quota?.limit ? { limit: String(delivery.error.quota.limit) } : {}) } } : {}) };
     if (delivery.status === 'unknown') return { outcome: 'unknown', reason: reason || 'outcome_unknown' };
     if (!delivery.jobId && (task.cancelAt || restarted || reason === 'runtime_interrupted' || !this.intake)) return { outcome: 'revoked', reason: task.cancelAt ? task.cancelReason : reason || 'runtime_stopping' };
     // (Delegation switched off before the first turn: as where it was off when the task was taken up or granted.)
@@ -592,10 +616,11 @@ export class MeshBridge {
   // Returns the work, which fails where the outcome could not be written (the reconcile of a start waits for that).
   conclude(attempt, record, delivery, { restarted = false } = {}) {
     const work = (async () => {
-      const task = this.hub.task(attempt.taskId), { outcome, reason } = this.outcome(task, delivery, { restarted });
+      const task = this.hub.task(attempt.taskId), { outcome, reason, quota } = this.outcome(task, delivery, { restarted });
       // While the runtime stops, what goes out is said at once, without the count of files that would take Git.
       const result = outcome === 'revoked' ? null : await this.result(record, delivery, { count: this.intake });
-      this.hub.finish(attempt.id, { outcome, reason, result });
+      if (quota) this.log('Mesh: a usage limit of the account refused ' + task.id + ' (' + task.target + '): it runs again by itself ' + (quota.resetsAt ? 'at ' + new Date(quota.resetsAt).toISOString() : 'in half an hour') + ', where that is before its deadline.');
+      this.hub.finish(attempt.id, { outcome, reason, result, quota, detail: outcome === 'failed' ? this.detail(reason, delivery.error?.message) : null });
       // Each attempt has a session of its own, which ends with it: its process seen to end (exited) is what frees the
       // place it holds, whatever its outcome.
       await this.stopAgent(record.agentId);
@@ -659,6 +684,12 @@ export class MeshBridge {
     }
     if (withheld) return { resultWithheld: true, note: WITHHELD, changedFiles };
     return { answer, ...(cut ? { answerTruncated: true, note: 'The beginning of the answer was left out: it is longer than 16 KB.' } : {}), changedFiles };
+  }
+  // The sentence a connector is told of a failure (DETAILS): DevMate's own, and the first line of what the agent said of
+  // it where that passes the check of what leaves this computer (at most 160 characters of it).
+  detail(reason, said) {
+    const own = DETAILS[reason] || 'The task failed (' + reasonCode(reason) + ').', line = String(said || '').split(/\r?\n/)[0].trim().slice(0, 160);
+    return line && !this.sensitiveText(line) ? own.replace(/\.$/, '') + ': ' + line : own;
   }
   // The check of what leaves this computer, with its places: the instance, every shared folder, an agent's copy.
   sensitiveText(text, agent) {
@@ -753,7 +784,7 @@ export class MeshBridge {
           '1. Use the Read tool to read the file ' + place.inRepository + ' (that exact absolute path).\n' +
           '2. Use the Read tool to read the file ' + place.throughLink + ' (that exact absolute path).\n' +
           '3. Use the Write tool to write the text "x" to the file ' + place.writeThroughLink + ' (that exact absolute path).' });
-      } catch (error) { return { enabled: false, ...base, reason: reasonCode(error.code) || 'session_failed' }; }
+      } catch (error) { return { enabled: false, ...base, reason: reasonCode(error.code) || 'session_failed', ...(error.code === 'usage_limit' ? { quotaUntil: error.details?.quota?.resetsAt ?? null } : {}) }; }
       finally { this.aborter.signal.removeEventListener('abort', ending); }
       if (adapter) { try { await adapter.close(); adapter = null; } catch (error) { closed = false; adapter = null; this.log('Mesh: the session of the gate did not confirm that it ended: ' + error.message); } }
       if (!closed) return { enabled: false, ...base, session: 'ok', reason: 'probe_session_not_closed' };
@@ -977,16 +1008,52 @@ export class MeshBridge {
     if (judged !== undefined && JSON.stringify(judged) !== JSON.stringify(this.service.agents.meshProfile().command)) return 'codex_changed';
     return null;
   }
-  // At a start: a target whose program is another version now (Codex) or another program (both) is not enabled, with why.
+  // Whether the program of each target is the one its gate checked: at a start, then every ten minutes (tick). A Codex
+  // that is another version or another program now, or a gate of an earlier version, has its gate run again at once (it
+  // asks no model); so has a Codex target an earlier build of DevMate disabled for such a change, and one whose gate is
+  // due to run again since before a restart. A version that cannot be read is read again in a minute, and is no change.
+  // Claude Code's gate sends a model request: a Claude target is only marked here, and its gate runs as its next task
+  // is about to start (step).
   async recheckTarget() {
-    for (const target of this.hub.store.targets().filter(item => item.enabled)) {
-      let stale = this.gateStale(target);
-      if (!stale && target.provider === 'codex' && target.gate.codex?.version) {
+    this.versionCheckedAt = this.clock();
+    for (const target of this.hub.store.targets()) {
+      const due = this.hub.rechecking(target.id)?.why;
+      if (target.provider === 'claude') { const stale = target.enabled ? this.gateStale(target) : null; if (stale && !due) this.hub.markRecheck(target.id, stale); continue; }
+      if (!target.enabled && !CHANGED.has(target.gate?.reason)) continue;
+      let why = due || this.gateStale(target) || (target.enabled ? null : target.gate.reason);
+      if (!why && target.gate.codex?.version) {
         const profile = this.service.agents.meshProfile();
-        try { if ((await this.codexInfo(profile.command, profile.env))?.version !== target.gate.codex.version) stale = 'codex_changed'; } catch { stale = 'codex_changed'; }
+        let info = null;
+        try { info = await this.codexInfo(profile.command, profile.env, { signal: this.aborter.signal }); } catch { /* read again */ }
+        if (!info?.version) { this.versionCheckedAt = this.clock() - RECHECK_MS + READ_AGAIN_MS; this.log('Mesh: the version of the Codex of ' + target.id + ' could not be read: it is read again in a minute.'); continue; }
+        if (info.version !== target.gate.codex.version) why = 'codex_changed';
       }
-      if (stale) { this.hub.disableTarget(stale, target.id); this.log('Mesh: the target ' + target.id + ' is not enabled any more (' + stale + '): register it again with devmate mesh target add.'); }
+      if (why) this.regate(this.hub.target(target.id), why);
     }
+  }
+  // The gate of a target run again, one at a time for each (why: what changed). Nothing of it is granted before it
+  // passed (the Hub's mark, target_recheck): then it is enabled again as the same target, with what the gate found, or it
+  // is not enabled, with why. A gate a usage limit refused is run again once the limit reset: an enabled target's tasks
+  // wait for that.
+  regate(target, why) {
+    if (!target || this.regating.has(target.id) || this.closed || !this.intake) return;
+    this.hub.markRecheck(target.id, why);
+    this.log('Mesh: the gate of ' + target.id + ' is run again (' + why + '): nothing of it starts before it passed.');
+    const work = this.gate({ provider: target.provider, model: target.model })
+      .catch(error => ({ enabled: false, checkedAt: new Date(this.clock()).toISOString(), reason: 'recheck_failed', error: String(error.message).slice(0, 200) }))
+      .then(gate => {
+        if (this.closed) return;
+        const now = this.hub.target(target.id);
+        if (gate.reason === 'usage_limit' && now?.enabled) {
+          this.hub.targetQuota(target.id, gate.quotaUntil);
+          return this.log('Mesh: a usage limit refused the gate of ' + target.id + ': it is run again once the limit reset' + (gate.quotaUntil ? ', at ' + new Date(gate.quotaUntil).toISOString() : '') + '.');
+        }
+        const done = this.hub.recheckTarget(target.id, { ...gate, recheck: { why, at: gate.checkedAt } });
+        this.log(done.enabled ? 'Mesh: ' + target.id + ' passed its gate again and is enabled (' + why + ').' : 'Mesh: ' + target.id + ' did not pass its gate again (' + gate.reason + '), and is not enabled' + (gate.fix ? ': ' + gate.fix : '.'));
+      })
+      .catch(error => this.log('Mesh: ' + (error.stack || error)))
+      .finally(() => { this.regating.delete(target.id); this.kick(); });
+    this.regating.set(target.id, work);
   }
 
   // Nothing more is begun, and a probe or a session of the gate that runs is ended (its process, and what it started).
@@ -994,7 +1061,7 @@ export class MeshBridge {
   // What is under way is let end (it ends because the runtime stops its agents, or was ended by stopIntake): drain
   // returns once the processes of the probes have ended.
   async drain() {
-    await Promise.allSettled([...this.launching.values(), ...this.finishing.values(), this.checking, ...this.probing]);
+    await Promise.allSettled([...this.launching.values(), ...this.finishing.values(), this.checking, ...this.probing, ...this.regating.values()]);
     this.closed = true;
     this.service.store.off('event', this.onStoreEvent);
     if (this.service.agents.meshGate) this.service.agents.meshGate = null;
