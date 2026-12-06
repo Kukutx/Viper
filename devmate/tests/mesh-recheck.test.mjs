@@ -162,7 +162,8 @@ test('a gate a usage limit refused runs again once the limit reset: the task tha
   const task = sendClaude();
   await until(() => box.hub.quotaUntil('claude@pc') > clock.now, 'the limit to be waited for');
   await pause(200);
-  assert.deepEqual([box.hub.task(task.id).state, box.hub.target('claude@pc').enabled, box.hub.rechecking('claude@pc')?.why], ['awaiting-approval', true, 'claude_changed']);
+  // (Allowed, and held for the limit as awaiting-quota: nothing of it started.)
+  assert.deepEqual([box.hub.task(task.id).state, box.hub.target('claude@pc').enabled, box.hub.rechecking('claude@pc')?.why], ['awaiting-quota', true, 'claude_changed']);
   claude.state.gate = normal;
   clock.now += HOUR + 1000; box.mesh.bridge.kick();
   await settled(task.id, 'completed');

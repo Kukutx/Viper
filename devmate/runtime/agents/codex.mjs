@@ -9,6 +9,19 @@ const resetOf = limits => {
   const chosen = spent.length ? spent : limits?.rateLimitReachedType ? windows : [];
   return chosen.length ? Math.max(...chosen.map(window => window.resetsAt)) : null;
 };
+// The limits of the account as Codex says them (RateLimitSnapshot: a primary and a secondary window, each with how much
+// of it is used, how many minutes it spans and when it resets, in seconds), as a reading: each window by its name, the
+// reset in milliseconds, and nothing it did not say. whole: every window as it is now (what is left out has no limit).
+export function codexUsage(limits) {
+  const windows = ['primary', 'secondary'].flatMap(id => {
+    const window = limits?.[id];
+    if (!window || typeof window !== 'object') return [];
+    const used = Number(window.usedPercent), minutes = Number(window.windowDurationMins), { resetsAt } = usageLimit(window.resetsAt);
+    return [{ id, ...(window.usedPercent != null && Number.isFinite(used) ? { usedPercent: Math.min(100, Math.max(0, used)) } : {}),
+      ...(Number.isInteger(minutes) && minutes > 0 ? { minutes } : {}), ...(resetsAt ? { resetsAt } : {}) }];
+  });
+  return { windows, whole: true };
+}
 
 // CommandExecutionApprovalDecision and FileChangeApprovalDecision values of the stable
 // app-server protocol. The server only lists per-request decisions (availableDecisions)
@@ -164,6 +177,16 @@ export class CodexAdapter extends AdapterBase {
       'Codex still exposes MCP servers that DevMate did not provide: ' + reachable.join(', ') + '. ' + INHERIT_HINT, { servers: reachable });
   }
   request(method, params, timeout = this.options.requestTimeoutMs ?? 30000) { this.assertOpen(); return this.transport.request(method, params, timeout); }
+  // The limits of the account as Codex says them when asked (account/rateLimits/read, which asks no model: all of them as
+  // they are now), told as a reading (usage). Returns it, or null where Codex said none.
+  async readUsage() {
+    const read = (await this.request('account/rateLimits/read', {}, 5000))?.rateLimits;
+    if (!read || typeof read !== 'object') return null;
+    this.rateLimits = read;
+    const reading = codexUsage(read);
+    this.usage(reading);
+    return reading.windows.length ? reading : null;
+  }
   forgetTurn() {
     this.childThreads.clear(); this.childTurns.clear(); this.finishedChildTurns.clear(); this.items.clear();
   }
@@ -313,7 +336,7 @@ export class CodexAdapter extends AdapterBase {
       ...(typeof params.delta === 'string' ? { text: params.delta, delta: true } : {}) }, message);
     if (isRoot && method === 'turn/started') this.turnId = params.turn?.id || this.turnId;
     // The limits of the account as Codex last said them (a rolling update: what it leaves out stays as it was).
-    if (method === 'account/rateLimits/updated' && params.rateLimits) this.rateLimits = { ...this.rateLimits, ...params.rateLimits };
+    if (method === 'account/rateLimits/updated' && params.rateLimits) { this.rateLimits = { ...this.rateLimits, ...params.rateLimits }; this.usage(codexUsage(this.rateLimits)); }
     if (isRoot && method === 'turn/completed' && this.active) {
       if (this.turnId && params.turn?.id !== this.turnId) return;
       const wait = this.active; this.active = null; this.abortApprovals(); this.forgetTurn();
@@ -325,7 +348,10 @@ export class CodexAdapter extends AdapterBase {
       // Codex said during the session have it, or as it says them when asked (which asks no model).
       if (params.turn?.status === 'failed' && params.turn.error?.codexErrorInfo === 'usageLimitExceeded') {
         let limits = this.rateLimits;
-        if (!resetOf(limits)) limits = (await this.request('account/rateLimits/read', {}, 10000).catch(() => null))?.rateLimits || limits;
+        if (!resetOf(limits)) {
+          const read = (await this.request('account/rateLimits/read', {}, 10000).catch(() => null))?.rateLimits;
+          if (read) { limits = read; this.usage(codexUsage(read)); }
+        }
         wait.reject(fail('usage_limit', params.turn.error.message || 'Codex reached the usage limit of the account.', { ...result, quota: usageLimit(resetOf(limits)) }));
       } else if (params.turn?.status === 'failed') wait.reject(fail('turn_failed', params.turn.error?.message || 'Codex turn failed', result));
       else wait.resolve(result);

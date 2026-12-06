@@ -10,6 +10,7 @@ import { VERSION } from '../version.mjs';
 import { TUNNEL_HELP } from '../openai-tunnel.mjs';
 import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
+import { bytesText, listCopies } from './agents.mjs';
 import { inspectInstance, RENEW, writableByOthers } from '../platform/instance-acl.mjs';
 import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
 import { shownText } from '../public-address.mjs';
@@ -21,6 +22,8 @@ import { shownText } from '../public-address.mjs';
 // The command line a client or a browser is given to start, as the service knows it (in a package the runtime is one
 // bundled file, and this file's folder is not where the command line is).
 const cliOf = service => service.cliEntry;
+// How many copies are said one line each (devmate copies says them all).
+const COPIES_SHOWN = 20;
 export async function doctor(service) {
   const checks = [];
   // Each entry is one line, wherever it is shown (a terminal, an editor's output, a side panel, a report): words
@@ -267,6 +270,17 @@ export async function doctor(service) {
   const database = service.store.metrics();
   check('storage', database.databaseBytes > 1024 ** 3 ? 'warn' : 'ok', Math.round(database.databaseBytes / 1048576) + ' MiB state, ' + database.events + ' journal events, ' + service.config.retentionDays + '-day retention',
     database.databaseBytes > 1024 ** 3 ? 'Lower retentionDays in the settings.' : null);
+  // The copies of projects that agents worked in: each is kept until it is applied or discarded, and nothing throws one
+  // away by itself. One line each (the first of them), and all of them in the JSON (copies).
+  const copies = await listCopies(service, { budgetMs: 3000 });
+  if (!copies.total) check('copies', 'ok', 'No copy of a project that an agent worked in is kept.');
+  else {
+    check('copies', 'info', copies.total + ' cop' + (copies.total === 1 ? 'y' : 'ies') + ' of projects that agents worked in ' + (copies.total === 1 ? 'is' : 'are') + ' kept beside the instance (' +
+      (copies.items.every(item => item.sizeComplete) ? '' : 'at least ') + bytesText(copies.totalBytes) + '), the oldest ' + copies.items[0].ageDays + ' day(s) old. Each stays until it is applied or discarded.',
+    'See them with devmate copies; throw away those older than some days, after a look, with devmate copies discard --older-than <days>.');
+    for (const item of copies.items.slice(0, COPIES_SHOWN)) check('copies.' + path.basename(item.root), 'info', item.summary, item.fix);
+    if (copies.total > COPIES_SHOWN) check('copies.more', 'info', (copies.total - COPIES_SHOWN) + ' more: devmate copies lists them all.');
+  }
   const worst = ['fail', 'warn'].find(level => checks.some(item => item.status === level)) || 'ok';
-  return { status: worst, version: VERSION, instance: service.identity, checks };
+  return { status: worst, version: VERSION, instance: service.identity, checks, copies };
 }

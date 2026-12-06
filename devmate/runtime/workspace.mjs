@@ -81,6 +81,24 @@ const inside = (root, target) => {
   const rel = path.relative(root, target);
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 };
+// How much room a folder takes, each entry looked at as itself (a link is the link, never what it points to), until the
+// time given: complete false where that was not enough, or an entry could not be looked at.
+export async function folderSize(root, until = Date.now() + 2000) {
+  let bytes = 0, complete = true;
+  const pending = [root];
+  while (pending.length) {
+    if (Date.now() > until) { complete = false; break; }
+    const folder = pending.pop();
+    let entries;
+    try { entries = await fs.promises.readdir(folder, { withFileTypes: true }); } catch { complete = false; continue; }
+    const files = [];
+    for (const entry of entries) (entry.isDirectory() ? pending : files).push(path.join(folder, entry.name));
+    for (const size of await Promise.all(files.map(file => fs.promises.lstat(file).then(stat => stat.size, () => null)))) {
+      if (size === null) complete = false; else bytes += size;
+    }
+  }
+  return { sizeBytes: bytes, sizeComplete: complete };
+}
 // A project protects credential-like files unless its owner turned that off.
 const protects = project => project.protectSecrets !== false;
 const hidden = (project, rel) => protects(project) && isSensitiveWorkspacePath(rel);
@@ -1201,7 +1219,9 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // folder is not there (a drive that is not connected) is refused as before: the copy and its record stay, and
   // agents.discard clears all of it once the folder is back. (Nothing calls it again by itself: where the copy of an
   // agent that never ran could not be removed, the agent says so, see neverRan.)
-  async function removeCopy(project, copy, { leaving = false } = {}) {
+  // keepCommitted (the housekeeping of copies, copies.discard): the copy's branch stays where it holds commits nothing else
+  // in the repository has, or where that could not be told (ownCommits); the folder goes either way. Says what it kept.
+  async function removeCopy(project, copy, { leaving = false, keepCommitted = false } = {}) {
     let root = null;
     try { root = projectRoot(project); } catch (failure) { if (!leaving || failure.code !== 'project_missing') throw failure; }
     // Before Git or anything else is asked to remove it: only a folder that is one of this runtime's own copies. (A
@@ -1222,9 +1242,23 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
         catch { throw error('copy_in_use', 'The working copy is still in use and could not be removed. Stop the agent (agents.stop) and try again.'); }
       }
     }
-    if (!root) return;
+    if (!root) return {};
+    // (Counted before the folder's worktree note is pruned: the branch is the repository's either way.)
+    const own = keepCommitted ? await ownCommits(project, copy.branch) : 0;
     await gitChange(root, ['worktree', 'prune']);
+    if (own !== 0) return { branchKept: true, ownCommits: own };
     await gitChange(root, ['branch', '-D', copy.branch]);
+    return {};
+  }
+  // How many commits a copy's branch holds that nothing else in the project's repository has (no other branch, tag or
+  // remote branch, nor what is checked out): what would be lost with the branch. null where Git could not say.
+  async function ownCommits(project, branch) {
+    if (!/^devmate\/[A-Za-z0-9-]{1,80}$/.test(String(branch))) return null;
+    try {
+      const counted = await git(project, ['rev-list', '--count', 'refs/heads/' + branch, '--not', 'HEAD', '--exclude=' + branch, '--branches', '--tags', '--remotes'], { timeoutMs: 30000 });
+      const count = Number(counted.stdout.trim());
+      return counted.exitCode === 0 && /^\d+$/.test(counted.stdout.trim()) ? count : null;
+    } catch { return null; }
   }
 
   // One file as it was before something was applied to it (was: whether it existed, the hash it was kept under and
@@ -1332,8 +1366,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     return { applied: true, files, ...(warning ? { warning } : {}), ...(unrecorded.length ? { notInHistory: unrecorded } : {}), ...(left ? { copyLeft: true } : {}), ...(notes.length ? { note: notes.join(' ') } : {}) };
   }
   async function discardProposal(project, copy, options) {
-    await removeCopy(project, copy, options);
-    return { discarded: true, branch: copy.branch };
+    const kept = await removeCopy(project, copy, options);
+    return { discarded: true, branch: copy.branch, ...(kept?.branchKept ? { branchKept: true, ownCommits: kept.ownCommits,
+      note: 'The branch ' + copy.branch + ' stays in the project\'s repository: it holds ' + (kept.ownCommits === null ? 'commits that could not be counted' : kept.ownCommits + ' commit(s)') + ' that nothing else there has. ' +
+        'Look at it with git log ' + copy.branch + '; when it is not needed, remove it there: git branch -D ' + copy.branch } : {}) };
   }
 
   async function gitLog(project, input = {}) {
@@ -1387,5 +1423,5 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   }
   const isRepository = project => fs.existsSync(path.join(projectRoot(project), '.git'));
   return { quickly, files, read, readBytes: readBytePage, write, edit, applyPatch, changes, mkdir, move, remove, find, history, restore, search,
-    gitStatus, gitDiff, gitLog, gitShow, gitBlame, gitBranches, isRepository, isolate, proposal, applyProposal, discardProposal };
+    gitStatus, gitDiff, gitLog, gitShow, gitBlame, gitBranches, isRepository, isolate, proposal, applyProposal, discardProposal, ownCommits, copiesRoot };
 }

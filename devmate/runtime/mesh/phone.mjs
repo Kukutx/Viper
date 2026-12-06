@@ -50,10 +50,13 @@ export function createPhonePage({ mesh, service }) {
   const waiting = hub => service.store.list('approval', { status: 'pending' }).filter(item => item.kind === 'mesh' && hub.attempt(item.meshAttemptId)?.phase === 'claimed');
   function home(res, hub, phone, credential, said = '') {
     const csrf = csrfOf(credential), status = hub.status();
+    // What the target's provider last said of the usage limits of the account (no name of the account): before deciding.
+    const usage = id => status.targets.find(target => target.id === id)?.usage;
     const items = waiting(hub).map(item => {
       const details = item.details || {};
       return '<section><h2>' + visible(item.summary) + '</h2><p>' + visible(details.askedBy || '') + '. Target ' + visible(details.target || '') + ', project ' + visible(details.project || '') +
-        ', model ' + visible(details.model || '') + ', ' + escape(details.characters ?? '') + ' characters.</p><pre style="white-space:pre-wrap;word-break:break-word">' + visible(details.task || '') + '</pre>' +
+        ', model ' + visible(details.model || '') + ', ' + escape(details.characters ?? '') + ' characters.</p>' +
+        (usage(details.target) ? '<p class="usage">Usage limits: ' + visible(usage(details.target).text) + '</p>' : '') + '<pre style="white-space:pre-wrap;word-break:break-word">' + visible(details.task || '') + '</pre>' +
         '<p>' + visible(details.note || '') + '</p>' + button('/decide', 'Run this task once', { attempt: item.meshAttemptId, decision: 'approved', csrf }) +
         button('/decide', 'Do not run it', { attempt: item.meshAttemptId, decision: 'rejected', csrf }) + '</section>';
     }).join('');

@@ -93,6 +93,10 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
 6. **用量上限不算失败**。Codex 回 `usageLimitExceeded`，或 Claude Code 报账户的用量上限、速率上限（周上限也算）时，这次尝试记 `usage_limit`，任务进 `awaiting-quota`，连接器收到一条同名通知（带 `quotaResetsAt`）。到了上限恢复的时间（Codex 从 `account/rateLimits` 读；说不出时间的，半小时后；说的时间已经过了的，比如这台电脑的时钟比对方快，至少等 5 分钟），Hub 自动重试：用你第一次的批准，不再问你，也不算当天又一次启动。恢复时间在任务期限之后的，任务直接结束，记 `failed`（`quota_exhausted`），带恢复时间。其它失败照旧立即结束，带一句不含这台电脑任何东西的原因（`detail`）。
 
+   **事先知道用完了的**：执行器自己说过某个目标的上限已经用完（见下面“看额度”），这个目标的任务批准之后不再开会话去撞：直接进 `awaiting-quota` 等到恢复时间，不多算一次尝试，连接器只收到一条 `awaiting-quota` 通知，审计只记一条。恢复时间在期限之后的，同样直接记 `quota_exhausted`。批准照旧先问你，等额度是批准之后的事。
+
+   **看额度**：每个目标的执行器最近一次说的用量上限，显示在 `devmate mesh status` 的 `targets[].usage`、工作台“Waiting for you”里这个目标的任务卡片上（“Usage limits of codex@pc: …”，用完时是红字）、配对手机的批准页上。每个窗口写明用了多少（Codex 给百分比；Claude Code 只说没到、快到、已到）、什么时候恢复、截至什么时候说的。来源只有执行器自己给的：Codex 每个回合里的 `account/rateLimits/updated`、门槛那一次（不发回合）顺带的 `account/rateLimits/read`；Claude Code 的 `rate_limit_event` 和被上限拒掉的请求的报错。不拿登录凭据去问任何没有文档的用量接口。读数只在运行时内存里，不写进 `mesh.sqlite`；运行时重启后，这个目标的会话再说一次之前显示“Not known”。
+
 项目被移出共享、改成只读，或目标不再启用时，等批准或等授权的任务记 `failed`（`target_unavailable`），连接器立即收到通知。
 
 ## 按规则自动批准（只给 `claude@pc`）
@@ -156,7 +160,7 @@ devmate mesh policy show [claude@pc]
    - 谁让你输入确认码都别输，在聊天里也一样。拿到链接的人抢先配对，他看到的码你看不到，也就确认不了。
 
 **手机能做的**（只有这些）：
-- 看等你决定的任务：内容和电脑上的审批界面一样，任务全文、谁发的、目标、项目、风险说明都有。改变文字方向的字符、零宽字符显示成 `⟨U+…⟩`。
+- 看等你决定的任务：内容和电脑上的审批界面一样，任务全文、谁发的、目标、项目、风险说明都有，还有这个目标的用量上限（“Usage limits: …”，和电脑上看到的同一行，不含账户的邮箱或身份）。改变文字方向的字符、零宽字符显示成 `⟨U+…⟩`。
 - 对其中一个点“Run this task once”或“Do not run it”。这和你在电脑上批是同一个 Hub 操作；审计和本机记录写明是 `phone:<id>` 批的。
 - 看今天被规则批的任务。
 - “暂停 Mesh”：之后不再领取、不再启动任务，已经在跑的照常跑完。恢复只能在电脑上做（`devmate mesh resume`）。
@@ -263,12 +267,14 @@ devmate mesh inbox [--after <seq>]
 devmate mesh ack <seq>
 ```
 
+`devmate mesh status` 输出 JSON。和额度有关的两处：`targets[].usage` 是这个目标的执行器最近说的用量上限（`windows` 每个窗口一项：`window` 名字、`usedPercent` 或 `status`、`resetsAt`、`asOf`；`usedUpUntil` 有窗口用完时写到哪个时间；`text` 是同样内容的一行字，没听到过时是“Not known: …”）；`quota` 写着哪些目标的任务因为上限要等、等到什么时候（撞上过的上限和执行器说用完的上限都算）。
+
 吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`、`agy@pc`），之前发的任务不变。
 
 对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`、`mesh.policy.set`、`mesh.policy.show`、`mesh.phone.pair`、`mesh.phone.confirm`、`mesh.phone.list`、`mesh.phone.revoke`，都只在本机控制通道上（`localOnly`）。
 
 ## 数据
 
-`mesh.sqlite` 有自己的格式编号（现在是 4：格式 3 加了连接器发给这台电脑的消息、自动批准的规则和配对的手机，格式 4 加了等用量上限恢复的任务、结束原因的那句说明，和上限恢复后重试、不算当天又一次启动的尝试），遇到别的编号就拒绝打开。格式 2、3 的库（4.1.0 到 4.2.2 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。
+`mesh.sqlite` 有自己的格式编号（现在是 4：格式 3 加了连接器发给这台电脑的消息、自动批准的规则和配对的手机，格式 4 加了等用量上限恢复的任务、结束原因的那句说明，和上限恢复后重试、不算当天又一次启动的尝试），遇到别的编号就拒绝打开。格式 2、3 的库（4.1.0 到 4.2.2 写的）打开时原地升级，在一个事务里加表、改编号，连接器、目标和任务都照旧；升级以后更早的入口打不开它（`mesh_state_version`），所以各入口要一起更新。执行器说的用量上限（“看额度”）不在库里，只在运行时内存里，格式还是 4。
 
 **纪元**：Hub 每次往审计里写东西，都在 `mesh.sqlite` 旁边的 `mesh-epoch.json` 记下纪元编号和审计写到了哪一条。打开时审计比这个记录落后（库是从备份放回去的），或者库里还没有纪元（新建的、更早的版本写的），就开始一个新纪元。连接器问到新纪元之前发的、库里已经没有的任务，回 `task_epoch_void`，而不是 `not_found`：它知道该重新发，而不是以为自己记错了 id。格式 1 是还没发布的 Mesh 版本写的，不迁移：按提示停掉 DevMate、删掉这个实例的 `mesh.sqlite`（这个实例的 Mesh 从头开始，没有连接器、目标和任务）再启动。用过 Mesh 的实例，DevMate 状态库的格式也记成 2（见“组成”）。确认过的通知 30 天后清理，幂等回执 7 天后清理；任务、尝试和审计不清理。执行桥在 DevMate 的状态库里为每次尝试记一条本机记录（问题的 id、启动标记、代理和投递），重启后据此对账。

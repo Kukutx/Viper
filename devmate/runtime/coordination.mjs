@@ -79,6 +79,8 @@ export class AgentCoordinator {
     // the bridge too).
     this.meshExited = null;
     this.meshProcess = null;
+    // And what a Mesh agent's provider said of the usage limits of the owner's account (a reading, as its adapter tells it).
+    this.meshUsage = null;
     // Per-turn launch files of agent processes. Whatever an earlier runtime left is stale.
     this.privateDir = path.join(instanceRoot, 'agents');
     fs.rmSync(this.privateDir, { recursive: true, force: true });
@@ -345,7 +347,8 @@ export class AgentCoordinator {
         onEvent: event => this.nativeEvent(agent.id, session, event),
         onApproval: (request, extra) => this.request(agent.id, 'approval', request, extra),
         onInput: (request, extra) => this.request(agent.id, 'input', request, extra),
-        ...(mesh ? { onProcess: pid => { try { this.meshProcess?.(agent.id, pid); } catch (error) { this.store.recordNotificationFailure(error); } } } : {})
+        ...(mesh ? { onProcess: pid => { try { this.meshProcess?.(agent.id, pid); } catch (error) { this.store.recordNotificationFailure(error); } },
+          onUsage: reading => { try { this.meshUsage?.(agent.id, reading); } catch (error) { this.store.recordNotificationFailure(error); } } } : {})
       });
       // A provider that runs one process per turn gets a channel credential per turn.
       session.perTurn = !mesh && session.adapter.capabilities?.process === 'per-turn' && typeof session.adapter.setMcpServer === 'function';

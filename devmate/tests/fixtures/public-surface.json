@@ -563,6 +563,8 @@
     "connection.status",
     "connection.stop",
     "connection.verify",
+    "copies.discard",
+    "copies.list",
     "delegation.read",
     "delegation.update",
     "delivery.list",
