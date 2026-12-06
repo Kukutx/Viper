@@ -213,6 +213,12 @@ export class Store extends EventEmitter {
     if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
     return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "') IS 1").all(kind).map(row => JSON.parse(row.data));
   }
+  // When an agent last had a turn going: the latest change of any job of its turns (started, said something, ended), as
+  // an ISO time, or null where it had none.
+  lastTurnOf(agentId) {
+    return this.db.prepare("SELECT max(coalesce(json_extract(data,'$.updatedAt'),json_extract(data,'$.createdAt'))) AS at FROM entities WHERE kind='job' AND json_extract(data,'$.agentId')=?")
+      .get(agentId)?.at ?? null;
+  }
 
   // The records of a kind whose field has this value (the agents that had one native session), oldest first; one: the first, or null.
   every(kind, field, value) {

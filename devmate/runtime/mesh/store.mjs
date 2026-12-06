@@ -231,6 +231,11 @@ export class MeshStore {
   countTasks(states, target) {
     return this.db.prepare('SELECT COUNT(*) AS total FROM tasks WHERE state IN (' + states.map(() => '?').join(',') + ')' + (target ? ' AND target=?' : '')).get(...states, ...(target ? [target] : [])).total;
   }
+  // Until when the tasks of a target that wait for a usage limit of the account were told it resets, the latest of them
+  // (0: none waits).
+  quotaWaitUntil(target) {
+    return this.db.prepare("SELECT max(quota_until) AS until FROM tasks WHERE state='awaiting-quota' AND target=?").get(target)?.until ?? 0;
+  }
   // Tasks that have not ended whose deadline has passed and that nobody asked to cancel yet.
   overdue(now) {
     return this.db.prepare("SELECT * FROM tasks WHERE deadline<=? AND cancel_at IS NULL AND state IN ('submitted','awaiting-approval','awaiting-quota','working') ORDER BY seq").all(now).map(row => shaped(TASK, row));

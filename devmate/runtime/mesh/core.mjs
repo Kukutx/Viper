@@ -400,8 +400,10 @@ export class MeshHub {
   policyRule(attempt, task, at = this.clock()) {
     const target = task ? this.store.target(task.target) : null;
     if (!attempt || !task || task.currentAttempt !== attempt.id || attempt.phase !== 'claimed' || this.policyInactive(target)) return null;
-    // (On a day a usage limit refused a task of the target, the rules allow nothing more: the owner is asked.)
-    if (this.store.setting('quota:' + target.id)?.day === localDay(at)) return null;
+    // (On a day a usage limit refused a task of the target, and while its limit is known to be used up (heldUntil: the
+    // provider said so, or its tasks wait for it), the rules allow nothing more: the owner is asked, and no rule's count
+    // of the day goes to tasks that would only wait.)
+    if (this.store.setting('quota:' + target.id)?.day === localDay(at) || this.heldUntil(target.id) > at) return null;
     const connector = this.store.connector(task.requester);
     if (!connector || connector.revokedAt || !connector.allowedTargets.includes(target.id)) return null;
     const bytes = Buffer.byteLength(task.instruction), rule = this.store.policies(target.id).find(item => item.connectors.includes(connector.id) && (item.maxInstructionBytes === null || bytes <= item.maxInstructionBytes));
@@ -663,8 +665,13 @@ export class MeshHub {
   }
   // Until when a usage limit that refused a turn or a gate keeps a target's tasks from starting (0: it does not).
   quotaUntil(targetId) { return this.store.setting('quota:' + targetId)?.until ?? 0; }
-  // The same, with what the provider said of its limits since (usage): one it said is used up keeps them from starting too.
-  heldUntil(targetId) { return Math.max(this.quotaUntil(targetId), this.usage?.usedUpUntil(targetId) ?? 0); }
+  // The same, with what the provider said of its limits since (usage): one it said is used up keeps them from starting
+  // too. What it said is in this runtime's memory only: where nothing it said holds now (a runtime started again), the
+  // tasks of the target that wait for a limit (their quotaUntil, in the Mesh's file) hold the target until then. Where
+  // it said something since, that decides: a limit it says is not used up any more lets them run before.
+  heldUntil(targetId) {
+    return Math.max(this.quotaUntil(targetId), this.usage?.knows(targetId) ? this.usage.usedUpUntil(targetId) : this.store.quotaWaitUntil(targetId));
+  }
   // An attempt allowed for a target whose usage limit is known to be used up (heldUntil): nothing of it is started, its
   // task waits for the limit to reset, awaiting-quota, and is told so once; the same attempt is granted then, as the
   // start of the day it would have been (no attempt is spent on a turn that would be refused). Where the limit resets

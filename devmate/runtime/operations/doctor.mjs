@@ -276,8 +276,8 @@ export async function doctor(service) {
   if (!copies.total) check('copies', 'ok', 'No copy of a project that an agent worked in is kept.');
   else {
     check('copies', 'info', copies.total + ' cop' + (copies.total === 1 ? 'y' : 'ies') + ' of projects that agents worked in ' + (copies.total === 1 ? 'is' : 'are') + ' kept beside the instance (' +
-      (copies.items.every(item => item.sizeComplete) ? '' : 'at least ') + bytesText(copies.totalBytes) + '), the oldest ' + copies.items[0].ageDays + ' day(s) old. Each stays until it is applied or discarded.',
-    'See them with devmate copies; throw away those older than some days, after a look, with devmate copies discard --older-than <days>.');
+      (copies.items.every(item => item.sizeComplete) ? '' : 'at least ') + bytesText(copies.totalBytes) + '), the least recently used ' + copies.items[0].ageDays + ' day(s) ago. Each stays until it is applied or discarded.',
+    'See them with devmate copies; throw away those not used for some days, after a look, with devmate copies discard --older-than <days> (one that holds changes neither committed nor applied stays).');
     for (const item of copies.items.slice(0, COPIES_SHOWN)) check('copies.' + path.basename(item.root), 'info', item.summary, item.fix);
     if (copies.total > COPIES_SHOWN) check('copies.more', 'info', (copies.total - COPIES_SHOWN) + ' more: devmate copies lists them all.');
   }

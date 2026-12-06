@@ -82,22 +82,26 @@ const inside = (root, target) => {
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 };
 // How much room a folder takes, each entry looked at as itself (a link is the link, never what it points to), until the
-// time given: complete false where that was not enough, or an entry could not be looked at.
+// time given: complete false where that was not enough, or an entry could not be looked at. newestMs: the latest time
+// anything in it was changed (a file written, an entry of a folder added or removed), as far as it was looked at.
 export async function folderSize(root, until = Date.now() + 2000) {
-  let bytes = 0, complete = true;
+  let bytes = 0, complete = true, newest = 0;
   const pending = [root];
   while (pending.length) {
     if (Date.now() > until) { complete = false; break; }
     const folder = pending.pop();
     let entries;
     try { entries = await fs.promises.readdir(folder, { withFileTypes: true }); } catch { complete = false; continue; }
-    const files = [];
-    for (const entry of entries) (entry.isDirectory() ? pending : files).push(path.join(folder, entry.name));
-    for (const size of await Promise.all(files.map(file => fs.promises.lstat(file).then(stat => stat.size, () => null)))) {
-      if (size === null) complete = false; else bytes += size;
+    const files = [], folders = [];
+    for (const entry of entries) (entry.isDirectory() ? folders : files).push(path.join(folder, entry.name));
+    pending.push(...folders);
+    for (const stat of await Promise.all([folder, ...files].map(file => fs.promises.lstat(file).catch(() => null)))) {
+      if (!stat) { complete = false; continue; }
+      if (!stat.isDirectory()) bytes += stat.size;
+      newest = Math.max(newest, stat.mtimeMs);
     }
   }
-  return { sizeBytes: bytes, sizeComplete: complete };
+  return { sizeBytes: bytes, sizeComplete: complete, newestMs: newest || null };
 }
 // A project protects credential-like files unless its owner turned that off.
 const protects = project => project.protectSecrets !== false;
@@ -1260,6 +1264,28 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
       return counted.exitCode === 0 && /^\d+$/.test(counted.stdout.trim()) ? count : null;
     } catch { return null; }
   }
+  // What an agent's copy holds that is not in the project. A kept copy's work comes into the project only all at once
+  // (applyProposal), so every file changed in it since it was made is not applied yet (unappliedFiles: committed in the
+  // copy or not); of those, the ones changed and not committed (uncommittedFiles) are lost with its folder, while its
+  // commits stay with its branch where they are its own (ownCommits). Ignored files are not counted. committedAt: when
+  // the latest commit made in the copy was made (null where it has none: the commit it started from says nothing of
+  // the copy). Read only: no lock of the copy's index is taken (GIT_OPTIONAL_LOCKS). null where Git could not say.
+  async function copyChanges(project, copy) {
+    if (!/^[a-f0-9]{40,64}$/.test(String(copy?.base))) return null;
+    try {
+      copyExists(copy);
+      const view = inCopy(project, copy), bounded = { timeoutMs: 30000, maxOutputChars: 2000000 };
+      const [status, committed, last] = await Promise.all([
+        git(view, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], bounded),
+        git(view, ['diff', '--name-only', '-z', '--no-renames', copy.base, 'HEAD', '--'], bounded),
+        git(view, ['log', '-1', '--format=%H %ct', 'HEAD'], bounded)]);
+      if ([status, committed, last].some(result => result.exitCode !== 0 || result.stdoutTruncated)) return null;
+      const uncommitted = status.stdout.split('\0').filter(Boolean).map(entry => entry.slice(3));
+      const [head, seconds] = last.stdout.trim().split(' ');
+      return { unappliedFiles: new Set([...uncommitted, ...committed.stdout.split('\0').filter(Boolean)]).size, uncommittedFiles: uncommitted.length,
+        committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
+    } catch { return null; }
+  }
 
   // One file as it was before something was applied to it (was: whether it existed, the hash it was kept under and
   // its mode). False where that cannot be done: it existed and was not kept (a link, a file with a second name, one
@@ -1423,5 +1449,5 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   }
   const isRepository = project => fs.existsSync(path.join(projectRoot(project), '.git'));
   return { quickly, files, read, readBytes: readBytePage, write, edit, applyPatch, changes, mkdir, move, remove, find, history, restore, search,
-    gitStatus, gitDiff, gitLog, gitShow, gitBlame, gitBranches, isRepository, isolate, proposal, applyProposal, discardProposal, ownCommits, copiesRoot };
+    gitStatus, gitDiff, gitLog, gitShow, gitBlame, gitBranches, isRepository, isolate, proposal, applyProposal, discardProposal, ownCommits, copyChanges, copiesRoot };
 }

@@ -45,6 +45,8 @@ export class UsageReadings {
     const now = this.clock();
     return [...(this.targets.get(targetId)?.values() || [])].filter(window => window.resetsAt ? window.resetsAt > now : now - window.at < UNTIMED_MS);
   }
+  // Whether anything the provider said of the target's limits still holds (then that, and no earlier word, decides).
+  knows(targetId) { return this.current(targetId).length > 0; }
   // Until when a limit the provider said is used up keeps the target's tasks from starting (0: none said so).
   usedUpUntil(targetId) {
     const until = this.current(targetId).filter(window => spent(window) && window.resetsAt).map(window => window.resetsAt);

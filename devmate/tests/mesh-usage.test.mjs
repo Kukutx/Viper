@@ -4,7 +4,7 @@ import { CodexAdapter, codexUsage } from '../runtime/agents/codex.mjs';
 import { ClaudeAdapter, claudeUsage } from '../runtime/agents/claude.mjs';
 import { HELD_FOR_QUOTA } from '../runtime/mesh/core.mjs';
 import { UsageReadings, shortTime } from '../runtime/mesh/usage.mjs';
-import { answer, fixture, local, pending, until } from './mesh-fixture.mjs';
+import { answer, claudeStandIn, fixture, local, pending, release, signedIn, until } from './mesh-fixture.mjs';
 
 // What the providers say of the usage limits of the owner's account, as the Mesh hears it (runtime/mesh/usage.mjs): shown
 // before a task is allowed, and a task of a target whose limit is known to be used up waits for it without anything of it
@@ -177,4 +177,57 @@ test('the gate of codex@pc asks Codex for the limits of the account (no model), 
   // A session of the target says the limit is not used up any more (the owner's plan changed, say): it runs now.
   box.mesh.bridge.heard({ provider: 'codex', ...codexUsage({ secondary: { usedPercent: 10, windowDurationMins: 10080, resetsAt: reset / 1000 } }) });
   await settled(task.id, 'completed');
+});
+
+test('a task held for a limit stays held when the runtime starts again before it resets, though what the provider said went with the runtime', async t => {
+  const f = await fixture(t), { box, clock, factory, settled, turns } = f;
+  onSecond(clock);
+  const reset = clock.now + 2 * HOUR;
+  factory.during = usedUp(clock, reset);
+  const one = f.send();
+  await answer(box.service, (await f.question(one.id)).id, 'allow_once');
+  await settled(one.id, 'completed');
+  factory.during = null;
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the first task to end');
+  const two = f.send();
+  await answer(box.service, (await f.question(two.id)).id, 'allow_once');
+  await settled(two.id, 'awaiting-quota');
+  await box.restart();
+  // Nothing Codex said is known any more; the task that waits still holds the target, and says until when.
+  const status = await box.service.call('mesh.status', {}, local);
+  assert.deepEqual(status.targets[0].usage.windows, []);
+  assert.deepEqual(status.quota, { 'codex@pc': new Date(reset).toISOString() });
+  for (let i = 0; i < 3; i++) { box.mesh.bridge.kick(); await new Promise(resolve => setTimeout(resolve, 100)); }
+  const attempts = () => box.hub.ownerTask(two.id).attempts;
+  assert.deepEqual([box.hub.task(two.id).state, turns().length, attempts().length, attempts()[0].grantedAt], ['awaiting-quota', 1, 1, null], 'no turn the provider would refuse');
+  // It runs once the limit reset, as it was allowed.
+  clock.now = reset + 1000;
+  box.mesh.bridge.kick();
+  await settled(two.id, 'completed');
+  assert.deepEqual([turns().length, attempts().length], [2, 1]);
+});
+
+test('the rules allow nothing while the target\'s limit is known to be used up: the owner is asked, and no task of the rule\'s day goes to waiting', async t => {
+  const claude = claudeStandIn();
+  const f = await fixture(t, { adapterFactory: claude.make }), { box, clock, muse, settled } = f;
+  onSecond(clock);
+  box.mesh.bridge.claudeStatus = signedIn; box.mesh.bridge.claudeInfo = release;
+  await box.service.call('mesh.target.add', { projectId: f.project.id, provider: 'claude', model: 'sonnet' }, local);
+  await box.service.call('mesh.connector.allow', { connectorId: muse.id, targets: ['codex@pc', 'claude@pc'] }, local);
+  await box.service.call('mesh.policy.set', { target: 'claude@pc', rules: [{ id: 'muse', connectors: [muse.id], limit: 5 }] }, local);
+  let keys = 0;
+  const sendClaude = () => box.hub.createTask(muse.id, { target: 'claude@pc', title: 'Add a line', instruction: 'Add the line "hello" to README.md.', idempotencyKey: 'u' + (++keys) });
+  // Claude Code said its weekly limit refused a request (as a session of the target does): no turn of the target was
+  // refused, so no day was marked, and the limit is known to be used up for an hour.
+  box.mesh.bridge.heard({ provider: 'claude', ...claudeUsage({ status: 'rejected', rateLimitType: 'seven_day', resetsAt: (clock.now + HOUR) / 1000 }) });
+  assert.equal(box.hub.quotaUntil('claude@pc'), 0);
+  const first = sendClaude();
+  await until(() => pending(box, first.id).length === 1, 'the owner to be asked, though the rule would allow it');
+  assert.equal(box.hub.ownerTask(first.id).attempts[0].decision, null);
+  assert.equal((await box.service.call('mesh.policy.show', { target: 'claude@pc' }, local)).items[0].rules[0].allowedToday, 0);
+  // Once it reset, the rule allows again.
+  clock.now += HOUR + 1000;
+  const second = sendClaude();
+  await settled(second.id, 'completed');
+  assert.equal(box.hub.ownerTask(second.id).attempts[0].decidedBy, 'policy:claude@pc/muse');
 });

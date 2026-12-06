@@ -71,11 +71,13 @@ Projects
                                     asking, those that wait included; off refuses them and ends what waits
   devmate copies [--older-than <days>]
                                     the copies of projects that agents worked in and that are still there (each
-                                    stays until it is applied or discarded): project, age, size, and how many
-                                    commits its branch holds that the project has nowhere else
+                                    stays until it is applied or discarded): project, when last used, size,
+                                    files with work not applied yet, and how many commits its branch holds that
+                                    the project has nowhere else
   devmate copies discard --older-than <days>
-                                    show those at least that many days old, and throw them away once you say
-                                    yes here (a branch with commits of its own stays). In your own terminal only
+                                    show those not used for that many days, and throw them away once you say
+                                    yes here (one with changes neither committed nor applied stays, and so does
+                                    a branch with commits of its own). In your own terminal only
 
 Connecting an AI client
   devmate mcp-url                   the address to enter in ChatGPT, Claude or another MCP client
@@ -881,20 +883,23 @@ export async function main(argv = process.argv.slice(2), {
       if (action === 'discard' && days === undefined) throw new Error('Say how old the copies to throw away are: devmate copies discard --older-than <days>');
       if (action === 'discard' && (stdin.isTTY !== true || wire.isTTY !== true)) throw new Error('devmate copies discard asks before it throws anything away, in your own terminal: it is not run by a program.');
       const listed = await client.call('copies.list', days === undefined ? {} : { olderThanDays: Number(days) }, callOptions);
-      const what = days === undefined ? 'kept' : 'at least ' + days + ' day(s) old';
+      const what = days === undefined ? 'kept' : 'last used at least ' + days + ' day(s) ago';
       if (!listed.total) { stdout.write('No copy of a project that an agent worked in is ' + what + '.\n'); return 0; }
       stdout.write(listed.total + ' cop' + (listed.total === 1 ? 'y' : 'ies') + ' of projects that agents worked in ' + (listed.total === 1 ? 'is ' : 'are ') + what + ':\n');
-      for (const item of listed.items) stdout.write('  ' + path.basename(item.root) + ': ' + oneLine(item.summary) + '\n' + (item.fix ? '       -> ' + oneLine(item.fix) + '\n' : ''));
-      // Only an agent's copy, whose agent is not at work, is thrown away, and only the way agents.discard does it.
-      const going = listed.items.filter(item => item.state === 'kept' && !item.busy);
+      // (Each with what to do about it where DevMate does not throw it away: one that is no agent's copy any more, and
+      // an agent's that copies.discard leaves, for instance because it holds work that is neither committed nor applied.)
+      for (const item of listed.items) stdout.write('  ' + path.basename(item.root) + ': ' + oneLine(item.summary) + '\n' + (item.fix ? '       -> ' + oneLine(item.fix) + '\n' : '') +
+        (item.left ? '       -> Not thrown away by devmate copies discard: ' + oneLine(item.left.message) + '\n' : ''));
+      // Only an agent's copy that copies.discard does not leave (the same rule there), and only the way agents.discard does it.
+      const going = listed.items.filter(item => item.state === 'kept' && !item.left);
       if (action !== 'discard') {
-        if (days !== undefined && going.length) stdout.write('To throw ' + (going.length === 1 ? 'it' : 'these ' + going.length) + ' away (you are asked first): devmate copies discard --older-than ' + days + '\n');
+        if (days !== undefined && going.length) stdout.write('To throw ' + (going.length === 1 ? 'it' : 'the ' + going.length + ' that can go') + ' away (you are asked first): devmate copies discard --older-than ' + days + '\n');
         return 0;
       }
-      if (!going.length) { stdout.write('None of them is thrown away by DevMate: ' + (listed.items.some(item => item.busy) ? 'an agent is at work in it, or ' : '') + 'it is no agent\'s copy any more (what to do is said above).\n'); return 0; }
+      if (!going.length) { stdout.write('None of them is thrown away by DevMate: what to do about each is said above.\n'); return 0; }
       const { terminalPrompter } = await import('./setup.mjs');
-      const sure = await terminalPrompter({ stdin, stdout: wire }).confirm('Throw away ' + (going.length === 1 ? 'this copy' : 'these ' + going.length + ' copies') + ' and what was not committed in ' + (going.length === 1 ? 'it' : 'them') +
-        '? This cannot be undone. A branch with commits of its own stays.', false);
+      const sure = await terminalPrompter({ stdin, stdout: wire }).confirm('Throw away ' + (going.length === 1 ? 'this copy' : 'these ' + going.length + ' copies') + ' (' + going.map(item => path.basename(item.root)).join(', ') +
+        '), with everything in ' + (going.length === 1 ? 'its folder' : 'their folders') + ' that is ignored, such as installed dependencies? This cannot be undone. A branch with commits of its own stays.', false);
       if (!sure) { stdout.write('Nothing was thrown away.\n'); return 0; }
       const done = await client.call('copies.discard', { agentIds: going.map(item => item.agentId), olderThanDays: Number(days) }, { ...callOptions, timeoutMs: Math.max(callOptions.timeoutMs || 0, 300000) });
       for (const item of done.discarded) stdout.write('Thrown away: the copy of ' + item.agentId + (item.branchKept ? '. ' + oneLine(item.note) : ', with its branch ' + item.branch) + '\n');

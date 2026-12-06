@@ -38,27 +38,69 @@ export async function submitDelegation(service, args, sender, { mesh } = {}) {
 const DAY_MS = 86400000;
 // A size as a person reads it.
 export const bytesText = bytes => bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KiB' : bytes < 1073741824 ? (bytes / 1048576).toFixed(1) + ' MiB' : (bytes / 1073741824).toFixed(1) + ' GiB';
-const ageText = ms => ms < DAY_MS ? 'less than a day old' : Math.floor(ms / DAY_MS) + (ms < 2 * DAY_MS ? ' day old' : ' days old');
+const agoText = ms => ms < DAY_MS ? 'less than a day ago' : Math.floor(ms / DAY_MS) + (ms < 2 * DAY_MS ? ' day ago' : ' days ago');
 const LEFT_FIX = 'DevMate has no agent that works in it any more, and does not remove it: when no program uses the folder, delete it, then in the project run "git worktree prune" and, where its branch is not needed, "git branch -D <branch>".';
+// What the owner does with one copy that the throwing away of old ones leaves: look at its work, then apply or discard it.
+const ONE_BY_ONE = id => 'Its work: devmate agents.proposal --json \'{"agentId":"' + id + '"}\'. To throw this one away all the same, with what was not committed in it: devmate agents.discard --json \'{"agentId":"' + id + '"}\'.';
+const COPY = Symbol('copy');
+const projectOf = (service, projectId) => { try { return service.project(projectId); } catch { return null; } };
+// A copy as an agent's record has it, before it is looked at.
+function copyItem(service, agent) {
+  const session = service.agents.sessions.get(agent.id);
+  return { agentId: agent.id, projectId: agent.projectId, root: agent.isolated.root, branch: agent.isolated.branch, createdAt: agent.createdAt, lastTurnAt: service.store.lastTurnOf(agent.id),
+    state: agent.isolated.settled ? 'left' : 'kept', ...(agent.isolated.settled ? { settled: agent.isolated.settled } : {}), mesh: !!agent.meshAttemptId,
+    busy: !!(session && !session.stopped && session.current), missing: !fs.existsSync(agent.isolated.root), [COPY]: agent.isolated };
+}
+// A copy looked at: how much room it takes, when anything was last done with it, and what of its work is not in the
+// project. When it was last used (lastUsedAt) is the latest of: when it was made, when its agent last had a turn going
+// (the jobs of its turns: what the runtime records of each turn, which a restart of the runtime leaves as it was), when
+// anything in its folder was last changed (its files and folders, however they were changed: by its agent, by the owner
+// or by a program left running there), and when its latest commit was made. olderThan, of copies.list and
+// copies.discard alike, goes by it. size: its folder as sizeOf found it.
+const sizeOf = async (item, until) => item.missing ? { sizeBytes: 0, sizeComplete: true, newestMs: null } : folderSize(item.root, until);
+async function lookAt(service, item, size) {
+  Object.assign(item, size);
+  const project = item.projectId ? projectOf(service, item.projectId) : null;
+  item.project = project?.name ?? null;
+  item.ownCommits = project ? await service.workspace.ownCommits(project, item.branch) : null;
+  const changes = project && item.state === 'kept' && !item.missing ? await service.workspace.copyChanges(project, item[COPY]) : null;
+  if (item.state === 'kept') Object.assign(item, { unappliedFiles: changes?.unappliedFiles ?? null, uncommittedFiles: changes?.uncommittedFiles ?? null });
+  const used = Math.max(...[Date.parse(item.createdAt), Date.parse(item.lastTurnAt), item.newestMs, changes?.committedAt].filter(Number.isFinite));
+  item.lastUsedAt = new Date(used).toISOString();
+  delete item.newestMs;
+  return item;
+}
+// Whether the throwing away of old copies (copies.discard) leaves a kept copy, and why: the same rule for the list the
+// owner sees first and for the throwing away. What was not committed in it, which would be lost with the folder, keeps
+// it; so does not knowing that. Each such copy is still the owner's to look at and discard on its own (ONE_BY_ONE).
+function leftBecause(item, olderThanDays, now = Date.now()) {
+  const why = (code, message) => ({ code, message: message + (code === 'not_older' || code === 'agent_busy' ? '' : ' ' + ONE_BY_ONE(item.agentId)) });
+  if (item.missing) return { code: 'copy_missing', message: 'Its folder is not there (on a drive that is not connected?): once it is back, it can be thrown away.' };
+  if (item.busy) return why('agent_busy', 'Its agent is at work in it.');
+  if (!item.sizeComplete) return why('not_looked_at', 'It could not be looked at in full in time, so when it was last used is not known.');
+  if (item.uncommittedFiles === null) return why('work_unknown', 'Whether it holds changes that are not committed could not be told.');
+  if (item.uncommittedFiles > 0) return why('uncommitted_work', 'It holds ' + item.uncommittedFiles + ' changed file(s) that are neither committed nor applied, which would be lost with it.');
+  if (olderThanDays !== undefined && now - Date.parse(item.lastUsedAt) < olderThanDays * DAY_MS) return why('not_older', 'It was last used ' + agoText(now - Date.parse(item.lastUsedAt)) + ', less than ' + olderThanDays + ' day(s) ago.');
+  return null;
+}
 /**
  * The copies of projects that agents were given (agents_delegate with isolate, every Mesh task) and that are still there,
- * oldest first: whose project, how old, how much room each takes, and how many commits its branch holds that the
- * project's repository has nowhere else (ownCommits: lost with the branch; null where Git could not say). state: kept
- * (an agent's, until it is applied or discarded), left (applied or discarded, but its folder could not be removed
- * then), or unrecorded (a folder beside them that no agent's record names). olderThanDays: only those at least that
- * old. Each copy is looked at for its size until budgetMs has passed (in parallel), and for its commits four at a time.
+ * least recently used first: whose project, when it was last used (lastUsedAt, ageDays: see lookAt), how much room each
+ * takes, how many of its files hold work that is not in the project (unappliedFiles, and uncommittedFiles of those: lost
+ * with the folder; null where Git could not say), and how many commits its branch holds that the project's repository
+ * has nowhere else (ownCommits: lost with the branch). state: kept (an agent's, until it is applied or discarded), left
+ * (applied or discarded, but its folder could not be removed then), or unrecorded (a folder beside them that no agent's
+ * record names). olderThanDays: only those last used at least that long ago. A kept copy that copies.discard would leave
+ * says why (left). Each copy is looked at for its size until budgetMs has passed (in parallel), and with Git four at a
+ * time.
  */
 export async function listCopies(service, { olderThanDays, budgetMs = 4000 } = {}) {
   const now = Date.now(), until = now + budgetMs, items = [], named = new Set();
-  const projectOf = projectId => { try { return service.project(projectId); } catch { return null; } };
   for (const agent of service.store.scan('agent')) {
     if (!agent.isolated?.root) continue;
     named.add(path.resolve(agent.isolated.root));
     if (agent.isolated.settled && !fs.existsSync(agent.isolated.root)) continue;
-    const session = service.agents.sessions.get(agent.id);
-    items.push({ agentId: agent.id, projectId: agent.projectId, root: agent.isolated.root, branch: agent.isolated.branch, createdAt: agent.createdAt,
-      state: agent.isolated.settled ? 'left' : 'kept', ...(agent.isolated.settled ? { settled: agent.isolated.settled } : {}), mesh: !!agent.meshAttemptId,
-      busy: !!(session && !session.stopped && session.current), missing: !fs.existsSync(agent.isolated.root) });
+    items.push(copyItem(service, agent));
   }
   // (A folder named as DevMate names a copy, that no agent's record names.)
   const beside = service.workspace.copiesRoot({ controlRoot: service.instanceRoot });
@@ -69,25 +111,27 @@ export async function listCopies(service, { olderThanDays, budgetMs = 4000 } = {
     if (!entry.isDirectory() || !/^copy-[0-9a-f]{12}$/.test(entry.name) || named.has(path.resolve(root))) continue;
     let made = null;
     try { const stat = fs.statSync(root); made = new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(); } catch { continue; }
-    items.push({ agentId: null, projectId: null, root, branch: 'devmate/' + entry.name, createdAt: made, state: 'unrecorded', mesh: false, busy: false, missing: false });
+    items.push({ agentId: null, projectId: null, root, branch: 'devmate/' + entry.name, createdAt: made, lastTurnAt: null, state: 'unrecorded', mesh: false, busy: false, missing: false });
   }
-  const age = item => now - Date.parse(item.createdAt);
-  const chosen = items.filter(item => olderThanDays === undefined || age(item) >= olderThanDays * DAY_MS).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  await Promise.all(chosen.map(async item => Object.assign(item, item.missing ? { sizeBytes: 0, sizeComplete: true } : await folderSize(item.root, until))));
-  for (let start = 0; start < chosen.length; start += 4) await Promise.all(chosen.slice(start, start + 4).map(async item => {
-    const project = item.projectId ? projectOf(item.projectId) : null;
-    item.project = project?.name ?? null;
-    item.ownCommits = project ? await service.workspace.ownCommits(project, item.branch) : null;
-  }));
+  // (The size first, of all of them at once until the time is up; then Git, four at a time.)
+  const sizes = await Promise.all(items.map(item => sizeOf(item, until)));
+  for (let start = 0; start < items.length; start += 4) await Promise.all(items.slice(start, start + 4).map((item, index) => lookAt(service, item, sizes[start + index])));
+  const age = item => now - Date.parse(item.lastUsedAt);
+  const chosen = items.filter(item => olderThanDays === undefined || age(item) >= olderThanDays * DAY_MS).sort((a, b) => Date.parse(a.lastUsedAt) - Date.parse(b.lastUsedAt));
   for (const item of chosen) {
     item.ageDays = Math.floor(age(item) / DAY_MS);
     const kept = item.state === 'kept' ? ' (the branch stays when the copy is discarded)' : '';
-    item.summary = [item.project !== null ? quoted(item.project) : item.state === 'unrecorded' ? 'No agent\'s record names it' : 'Its project is not on the list any more', ageText(age(item)),
+    const made = now - Date.parse(item.createdAt);
+    item.summary = [item.project !== null ? quoted(item.project) : item.state === 'unrecorded' ? 'No agent\'s record names it' : 'Its project is not on the list any more',
+      'last used ' + agoText(age(item)) + (Math.floor(made / DAY_MS) !== item.ageDays ? ' (made ' + agoText(made) + ')' : ''),
       item.missing ? 'its folder is not there' : (item.sizeComplete ? '' : 'at least ') + bytesText(item.sizeBytes),
+      item.state !== 'kept' || item.missing ? '' : item.unappliedFiles === null ? 'whether it holds work that is not applied could not be told' : !item.unappliedFiles ? 'no change that is not applied'
+        : item.unappliedFiles + ' file(s) changed and not applied' + (item.uncommittedFiles ? ', ' + item.uncommittedFiles + ' of them not committed' : ', all of them committed'),
       'branch ' + item.branch + (item.ownCommits === null ? ', whose own commits could not be counted' + kept : item.ownCommits ? ' with ' + item.ownCommits + ' commit(s) of its own' + kept : ' with no commit of its own'),
       item.state === 'left' ? 'its work was ' + item.settled + ', but the folder stayed' : '', item.mesh ? 'a Mesh task\'s' : '', item.busy ? 'its agent is at work' : '',
       item.agentId ? 'agent ' + item.agentId : ''].filter(Boolean).join(', ');
     if (item.state !== 'kept') item.fix = LEFT_FIX.replace('<branch>', item.branch);
+    else { const left = leftBecause(item, olderThanDays, now); if (left) item.left = left; }
   }
   return { items: chosen, total: chosen.length, totalBytes: chosen.reduce((sum, item) => sum + item.sizeBytes, 0), ...(olderThanDays !== undefined ? { olderThanDays } : {}) };
 }
@@ -216,13 +260,14 @@ export function defineAgentOperations(service, add) {
     'List the copies of projects that agents worked in (agents_delegate with isolate, Mesh tasks) and that are still there, oldest first: the project, how old, how much room, and how many commits the copy\'s branch holds that the project has nowhere else. With olderThanDays: only those at least that many days old, which copies.discard would throw away.',
     args => listCopies(service, args), { localOnly: true });
   add('copies.discard', { agentIds: z.array(id).min(1).max(200), olderThanDays, ...mutation }, false,
-    'Throw away the copies of these agents, as copies.list {olderThanDays} named them: each as agents.discard does (the agent is stopped, the copy removed, the project not touched). One that is younger than olderThanDays, whose agent is at work, or that is not an agent\'s copy is left, with why. A copy whose branch holds commits of its own keeps that branch, and says so. At this computer only.',
+    'Throw away the copies of these agents, as copies.list {olderThanDays} named them: each as agents.discard does (the agent is stopped, the copy removed, the project not touched). Each is looked at again first, by the rule of copies.list: one used less than olderThanDays ago, whose agent is at work, that holds changes neither committed nor applied (or where that cannot be told), or that is not an agent\'s copy is left, with why (agents.discard still throws it away on its own). A copy whose branch holds commits of its own keeps that branch, and says so. At this computer only.',
     async (args, context) => {
       const discarded = [], left = [];
       for (const agentId of [...new Set(args.agentIds)]) {
         try {
-          const agent = copyOf({ agentId }, context);
-          if (Date.now() - Date.parse(agent.createdAt) < args.olderThanDays * DAY_MS) throw new DomainError('not_older', 'This copy is not ' + args.olderThanDays + ' days old.');
+          const agent = copyOf({ agentId }, context), item = copyItem(service, agent);
+          const why = leftBecause(await lookAt(service, item, await sizeOf(item, Date.now() + 20000)), args.olderThanDays);
+          if (why) throw new DomainError(why.code, why.message);
           discarded.push(await settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated, { keepCommitted: true })));
         } catch (error) { left.push({ agentId, code: error.code || 'discard_failed', message: error.message }); }
       }
