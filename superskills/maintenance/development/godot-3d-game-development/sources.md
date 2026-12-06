@@ -41,7 +41,7 @@ If a rule cannot survive a different project scale, renderer or version without 
 4. Add a reference only for a real task-dependent decision boundary.
 5. Update the source register's decision use and review month when materially rechecked.
 6. Update behavioral evals when routing or ownership changes.
-7. Run tests, `python tools/validate_repo.py` and the behavioral eval export check.
+7. Run tests, `python3 tools/validate_repo.py` and the behavioral eval export check.
 8. Remove stale rules instead of preserving compatibility prose.
 
 ## Licensing

@@ -9,6 +9,7 @@ from pathlib import Path
 
 if __package__:
     from .build_manifests import VERSION_RE, ManifestError, read_plugins, stale_manifests
+    from .generate_skill_yaml import skill_title
     from .layout import (
         ENTRYPOINT,
         EVAL_GRADERS,
@@ -39,6 +40,7 @@ if __package__:
     )
 else:
     from build_manifests import VERSION_RE, ManifestError, read_plugins, stale_manifests
+    from generate_skill_yaml import skill_title
     from layout import (
         ENTRYPOINT,
         EVAL_GRADERS,
@@ -70,7 +72,7 @@ else:
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_PLUGIN_ENTRIES = {PLUGIN_MANIFEST, SKILLS_DIR}
-ALLOWED_SKILL_ENTRIES = {ENTRYPOINT, "references"}
+ALLOWED_SKILL_ENTRIES = {ENTRYPOINT, "references", "skill.yaml"}
 ALLOWED_FRONTMATTER = {"name", "description"}
 ALLOWED_MAINTENANCE_FILES = {"behavioral-evals.md", "sources.md", "decisions.md"}
 MAINTENANCE_HEADINGS = ("## Source synthesis", "## Upstream inspiration")
@@ -81,6 +83,15 @@ REFERENCE_ADVISORY_BYTES = 8000
 NAME_MAX_CHARS = 64
 RESERVED_NAME_WORDS = ("anthropic", "claude")
 DESCRIPTION_MAX_CHARS = 200
+DESCRIPTION_ADVISORY_CHARS = 190
+# Audit 2026-12-05 §8.1: the exclusion sentence ("not for <nearest non-task>")
+# was the only guide wording with measured value (2/3 minimal-instruction runs
+# missed it); surface its absence as an advisory instead of keeping the guide.
+DESCRIPTION_EXCLUSION_RE = re.compile(r"not for| not ", re.IGNORECASE)
+# Audit 2026-12-05 §8.2: a template comment once pointed at a global policy file
+# that does not exist (former gpts/default/project-instructions.md, removed with
+# the GPT bundle; see AGENTS.md #8). Any such pointer in a Skill body is an error.
+GLOBAL_PHRASE_RE = re.compile(r"global\s+(autonomy|instructions|policy)", re.IGNORECASE)
 ENTRYPOINT_ADVISORY_LINES = 500
 XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -104,6 +115,107 @@ class ValidationResult:
 def _names(directory: Path) -> set[str]:
     # Real names, so a case-insensitive filesystem cannot hide skill.md behind SKILL.md.
     return {entry.name for entry in directory.iterdir()}
+
+
+def _parse_skill_yaml(text: str) -> tuple[dict[str, object], list[str]]:
+    """Parse the small YAML subset the skill.yaml generator writes.
+
+    Uses PyYAML when installed; otherwise a minimal parser for flat
+    ``key: value`` lines and ``key:`` followed by ``- item`` lines.
+    """
+    try:
+        import yaml  # type: ignore[import-not-found]
+
+        data = yaml.safe_load(text)
+    except ImportError:
+        data, errors = {}, []
+        current: str | None = None
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("- ") and current:
+                value = data.setdefault(current, [])
+                if isinstance(value, list):
+                    value.append(line[2:].strip())
+                continue
+            if ":" not in line:
+                errors.append(f"skill.yaml line is not key: value: {raw!r}")
+                continue
+            key, value = (part.strip() for part in line.split(":", 1))
+            if value:
+                data[key] = value
+            else:
+                data[key] = []
+                current = key
+        return data, errors
+    except Exception as error:  # yaml.YAMLError and friends
+        return {}, [f"skill.yaml is not valid YAML ({error})"]
+    if not isinstance(data, dict):
+        return {}, ["skill.yaml must be a mapping"]
+    return data, []
+
+
+def _validate_skill_yaml(
+    skill_file: Path,
+    name: str | None,
+    description: str | None,
+    root: Path,
+    errors: list[str],
+) -> None:
+    """skill.yaml is generated from SKILL.md; it must exist and agree with it."""
+    skill_yaml = skill_file.parent / "skill.yaml"
+    relative = skill_yaml.relative_to(root).as_posix()
+    if not skill_yaml.is_file():
+        errors.append(
+            f"{relative}: missing skill.yaml; run python tools/generate_skill_yaml.py"
+        )
+        return
+    data, parse_errors = _parse_skill_yaml(skill_yaml.read_text(encoding="utf-8"))
+    errors.extend(f"{relative}: {error}" for error in parse_errors)
+    if parse_errors:
+        return
+    category = skill_file.parent.parent.parent.name
+    if data.get("name") != name:
+        errors.append(f"{relative}: name '{data.get('name')}' != SKILL.md name '{name}'")
+    if data.get("description") != description:
+        errors.append(f"{relative}: description drifted from SKILL.md; regenerate it")
+    if data.get("category") != category:
+        errors.append(f"{relative}: category '{data.get('category')}' != plugin '{category}'")
+    if data.get("include_in_prompt") is not False:
+        errors.append(f"{relative}: include_in_prompt must be false")
+    triggers = data.get("triggers")
+    if not isinstance(triggers, list) or not triggers or not all(
+        isinstance(trigger, str) and trigger.strip() for trigger in triggers
+    ):
+        errors.append(f"{relative}: triggers must be a non-empty list of phrases")
+
+
+def _validate_openai_yaml(
+    skill_file: Path,
+    name: str | None,
+    description: str | None,
+    title: str,
+    root: Path,
+    errors: list[str],
+) -> None:
+    """openai.yaml is generated from SKILL.md; it must exist and agree with it."""
+    category = skill_file.parent.parent.parent.name
+    openai_yaml = root / "agents" / category / (name or skill_file.parent.name) / "openai.yaml"
+    relative = openai_yaml.relative_to(root).as_posix()
+    if not openai_yaml.is_file():
+        errors.append(
+            f"{relative}: missing openai.yaml; run python tools/generate_openai_yaml.py"
+        )
+        return
+    data, parse_errors = _parse_skill_yaml(openai_yaml.read_text(encoding="utf-8"))
+    errors.extend(f"{relative}: {error}" for error in parse_errors)
+    if parse_errors:
+        return
+    if data.get("display_name") != title:
+        errors.append(f"{relative}: display_name '{data.get('display_name')}' != SKILL.md title '{title}'")
+    if data.get("short_description") != description:
+        errors.append(f"{relative}: short_description drifted from SKILL.md; regenerate it")
 
 
 def _validate_plugin_tree(root: Path, errors: list[str]) -> list[Path]:
@@ -409,19 +521,50 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
                 f"{relative}: frontmatter description is {len(description)} characters; "
                 f"the limit is {DESCRIPTION_MAX_CHARS}"
             )
-        elif YAML_UNSAFE_RE.search(description):
+        elif len(description) > DESCRIPTION_ADVISORY_CHARS:
+            warnings.append(
+                f"{relative}: frontmatter description is {len(description)} characters; "
+                f"the authoring ceiling is {DESCRIPTION_ADVISORY_CHARS}"
+            )
+        if description and YAML_UNSAFE_RE.search(description):
             errors.append(
                 f"{relative}: frontmatter description must be a plain YAML scalar "
                 "(no ': ', ' #' or leading quote/bracket)"
             )
-        elif XML_TAG_RE.search(description):
+        elif description and XML_TAG_RE.search(description):
             errors.append(f"{relative}: frontmatter description must not contain XML tags")
+        if (
+            description
+            and len(description) <= DESCRIPTION_MAX_CHARS
+            and not DESCRIPTION_EXCLUSION_RE.search(description)
+        ):
+            warnings.append(
+                f"{relative}: frontmatter description has no exclusion wording "
+                "('not for' / 'not ...'); state the nearest task it must not take"
+            )
+        body_start = text.find("\n---\n", 4)
+        body = strip_html_comments(text[body_start + 5:]) if body_start >= 0 else ""
+        match = GLOBAL_PHRASE_RE.search(body)
+        if match:
+            errors.append(
+                f"{relative}: body refers to a '{match.group(0)}' file that does not exist; "
+                "remove the reference (see AGENTS.md #8)"
+            )
 
         unexpected = _names(skill_file.parent) - ALLOWED_SKILL_ENTRIES
         if unexpected:
             errors.append(
                 f"{skill_file.parent.relative_to(root).as_posix()}: unexpected entries {sorted(unexpected)}"
             )
+        _validate_skill_yaml(skill_file, name, description, root, errors)
+        _validate_openai_yaml(
+            skill_file,
+            name,
+            description,
+            skill_title(text, name or skill_file.parent.name),
+            root,
+            errors,
+        )
         if text.count("\n") > ENTRYPOINT_ADVISORY_LINES:
             warnings.append(
                 f"{relative}: entrypoint exceeds {ENTRYPOINT_ADVISORY_LINES} lines; "

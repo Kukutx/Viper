@@ -1,6 +1,6 @@
 ---
 name: content-strategy
-description: Plan what to publish with content pillars, topic clusters, a scored topic list, a content calendar and community building. Use for what to write or post about and where, not for writing the pieces.
+description: Plan what to publish with content pillars, topic clusters, a scored topic list, a calendar and community building. Use for what to write or post about and where, not writing the pieces.
 ---
 
 # Content Strategy
@@ -55,41 +55,17 @@ Score each topic from 1 to 10 on four criteria and sort by the weighted sum. The
 
 A starting mix for the calendar is about 60% searchable, 30% shareable and 10% experiments; adjust it after the first results. Per piece, budget for several headline options and editing passes before counting how many pieces fit the period.
 
-## Planning from sales data
+Planning from sales data is in [references/planning-from-sales-data.md](references/planning-from-sales-data.md).
 
-For a shop asking what to promote this month:
-
-1. **Ask how "top performer" is measured before ranking**: revenue, margin, speed of sale or a mix. Revenue alone hides a high-margin, low-volume product; compute profit per unit from the user's own margins and compare the computed figures.
-2. Use the last 90 days. Sort products into top three to five, bottom three to five, rising over the last 30 days and falling.
-3. **Seasonal or one-off?** A good month can be the season, not the marketing. Decide which before recommending more of the same. The owner's own knowledge of their seasons outranks any industry pattern; state the assumed seasonality and ask whether it matches.
-4. **Check stock before recommending a push.** A product down to its last handful of units stays off the push list.
-5. A product with flat one-off sales and a growing subscriber base is promoted as a subscription, not as a single purchase.
-
-The brief has six short parts: summary, push hard (two or three products with a content angle each), hold steady, reposition or pause (discount, bundle, stop), seasonal opportunities, recommended offers.
-
-## Community
-
-- Build the community around **an identity the members share**, not around the product, and write that identity down in one sentence.
-- **Starting from zero**: invite 20 to 50 founding members personally and stay private until there is baseline activity; seed 5 to 10 example posts before opening; answer every post in the early weeks; define the one action members should take each week.
-- **Growing**: first find the step where members drop out (join and never post, post once and vanish). Then fix the newcomer path (pinned welcome, introductions, a "start here"), show member results publicly, and keep fixed rituals such as a weekly topic or a monthly question session.
-- **Ambassadors** are recruited from people who already recommend the product unprompted, invited one by one, given something worth having and materials to use, and tracked by the traffic and sign-ups they bring.
-- **Platform** follows the members and the goal: a chat platform built around communities for developers, players and creators who want real-time talk; a workplace chat tool for business audiences, at the price of feeling like work; a forum for discussion that should stay searchable. Ask who the ideal member is before choosing, and take each platform's current limits from its own pages.
-- **Model by goal**: support-led (many repeated questions, peers answer faster than staff; the goal is fewer tickets), product-led (opinionated technical users whose feedback shapes the roadmap), education-led (a learning curve decides activation and retention), founder-led (early stage, the founder's voice is the brand). Most start founder-led and move to one of the others as they grow.
-- **The organizer's role changes with size**: at first an architect who knows every member by name and sets the culture; then a manager who builds rituals, moderation and the newcomer path so activity no longer depends on touching every post; then an enabler of ambassadors and sub-groups. Running a large community like a small one, or the reverse, is the common failure.
-- A support-led community turns frequent questions into a searchable knowledge base, recognizes members who help, and says publicly when feedback changed the product. Peer help is valued as help, not used as the company's way out of supporting customers.
-- A health check ends in an honest verdict: revive with a few rituals, restart around a different identity, or let it go.
-- **Health** is read from the share of members active in a month who are active on a given day (about 20% is a working threshold for healthy), the share of newcomers who post within seven days, the reply rate, and the share of posts written by non-staff. Warning signs: most posts come from the team, questions sit unanswered for a day, the same five people write most of the content, newcomers go silent after introducing themselves.
-
+Community building is in [references/community.md](references/community.md).
 ## AI search
 
-- Write for people and organise for clarity; do not produce a separate version "for AI".
-- An AI assistant's answer varies from run to run. To measure visibility, take 10 to 20 questions that matter commercially, ask each three to five times on each assistant, and record a ratio such as "cited in 3 of 5"; one run is an anecdote.
-- Whether to admit AI crawlers is decided separately for search and discovery, retrieval triggered by a user, and model training, because blocking training is not the same as blocking citation. Take the current crawler names from each vendor's documentation.
+AI-search visibility (how assistants crawl, understand and cite the site, and how to measure it) belongs to `marketing/seo-audit`, which owns the readability rules and the measurement method. This Skill only decides what to publish, not how it is read by assistants.
 
 ## Output
 
 - **Content plan**: the pillars with their reasons and subtopic clusters; a prioritised topic list (working title, searchable or shareable, format, target query and buyer stage, score, and the evidence it came from); the calendar mix for the period sized to the stated capacity; what was not measured.
-- **Shop brief**: the six parts above in 200 to 400 words, with the metric used for ranking stated at the top.
+- **Shop brief**: the six parts in [references/planning-from-sales-data.md](references/planning-from-sales-data.md), in 200 to 400 words, with the metric used for ranking stated at the top.
 - **Community plan**: platform and why, the shared identity, the weekly core action, the newcomer path, rituals, the first 90 days, and the health figures to watch.
 
 ## Constraints

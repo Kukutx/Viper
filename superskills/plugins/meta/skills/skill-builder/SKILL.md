@@ -33,7 +33,13 @@ When the user shares an interesting prompt, Skill or workflow to collect:
 9. Use `behavioral-evals.md` under `maintenance/<category>/<skill>/` for real routing, ownership, autonomy or blocker regressions and `sources.md` only for substantial source inventories.
 10. Do not create changelog files; Git stores history. Use `decisions.md` only when current design rationale is genuinely needed.
 11. Update the global Router only when task selection changes.
-12. Run `python tools/validate_repo.py` and fix structural, orphan or stale-route failures.
+12. Run `python3 tools/validate_repo.py` and fix structural, orphan or stale-route failures.
+
+## Evaluating a Skill
+
+Before merging or shipping a Skill change, measure it with [references/skill-evaluation.md](references/skill-evaluation.md): routing, boundary, output shape, evidence and cost, improved one change at a time against regression cases, with tuning cases kept separate from acceptance cases.
+
+When the change comes out of real work sessions rather than a review, distil it with [references/skill-distillation.md](references/skill-distillation.md): class-level lessons only, patch before creating, reconcile contradictions repo-wide, and verbatim evidence per lesson.
 
 ## Default shape
 
@@ -67,7 +73,7 @@ A `SKILL.md` carries no syntax that only one host interprets, such as a command-
 
 ## Agentic quality bar
 
-A capable agent already knows how to inspect context, plan internally, use tools, make routine reversible choices and report results. Those generic behaviors belong in `gpts/default/project-instructions.md`, not in every Skill.
+A capable agent already knows how to inspect context, plan internally, use tools, make routine reversible choices and report results. Those generic behaviors belong in the authoring guide's autonomy section, not in every Skill.
 
 A domain Skill should not force the agent to pause merely because information is imperfect. Add a pause or confirmation rule only when the domain has a real user-only fact, truth boundary, irreversible action or high-impact choice that cannot be resolved from available context.
 

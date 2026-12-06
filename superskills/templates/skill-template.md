@@ -26,8 +26,6 @@ Before asking the user:
 - use the smallest convention-aligned default for harmless, reversible choices;
 - escalate only user-only decisions, truth-critical missing facts or consequential actions that are not already authorized.
 
-Do not repeat the global autonomy/clarification policy here.
-
 ## Workflow
 
 1. Inspect the relevant context and existing conventions.
@@ -36,6 +34,7 @@ Do not repeat the global autonomy/clarification policy here.
 4. Execute or produce all safe, reversible work already authorized by the request.
 5. Validate at the level required by the completion claim and self-correct from failures.
 6. Stop only at a true blocker or consequential final boundary that requires user input.
+7. End with an explicit stop rule: stop when further checks are unlikely to change the conclusion.
 
 ## Output
 
@@ -52,15 +51,3 @@ Default to the smallest useful structure for this domain. Put the requested resu
 ## Validation
 
 State what was actually checked. Distinguish static confidence from runtime, visual, external or production verification when relevant. Keep verification proportional to the change; broaden it only when failures or unresolved risk justify it.
-
-<!--
-Place this file at plugins/<category>/skills/<skill>/SKILL.md; the name must equal the folder name.
-Description: capability first, then when to use it, then the nearest task it must not take; at most 200 characters, no ": ".
-The body must stand on its own: hosts with a native Skill registry never load gpts/default/project-instructions.md.
-Add one-level references/ only when domain depth is genuinely task-dependent.
-If a real ownership/routing/blocker boundary needs regression coverage, add maintenance/<category>/<skill>/behavioral-evals.md.
-Use sources.md there only for substantial source inventories; use decisions.md rarely.
-Move ownership when splitting content; do not duplicate rules across files.
-Do not create prompt-template.md, examples.md, changelog.md or compatibility stubs by default.
-Run tests, python tools/validate_repo.py and the behavioral eval export check before completion.
--->

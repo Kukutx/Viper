@@ -26,6 +26,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
@@ -144,9 +145,18 @@ def build(
     if not output_path.is_absolute():
         output_path = root / output_path
     output_path = output_path.resolve()
-    # The output is rebuilt in place, so it may only ever be a generated directory.
-    if root / "dist" not in output_path.parents:
-        raise LiveEvalError("output must be a directory under dist/, such as dist/live-evals")
+    # The output is rebuilt in place, so it may only ever be a generated directory:
+    # under dist/ (the build output) or under the system temp directory (for smoke
+    # tests that must not dirty the working tree) — never elsewhere in the repo.
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    under_dist = root / "dist" in output_path.parents
+    under_temp = temp_root in output_path.parents
+    inside_repo = output_path == root or root in output_path.parents
+    if not under_dist and (not under_temp or inside_repo):
+        raise LiveEvalError(
+            "output must be a directory under dist/, such as dist/live-evals, "
+            "or under the system temp directory (outside the repository)"
+        )
 
     sources = skill_dirs(root)
     cases = live_cases(export_cases(root), [path.name for path in sources])

@@ -17,7 +17,7 @@ Choose one primary Skill. Add a secondary Skill only for a separable subtask wit
 
 A task being long, multi-step or tool-heavy does **not** make planning the requested deliverable. When the user asks to perform work, route to the domain owner or direct execution and plan internally. Use `project-planner` only when a roadmap or cross-workstream plan is itself the requested output.
 
-A Skill guides decisions; it does not create a new permission gate. On hosts that load `gpts/default/project-instructions.md`, global autonomy and escalation behavior comes from there.
+A Skill guides decisions; it does not create a new permission gate. There is no shared instructions file: autonomy and escalation behavior is defined per Skill and in the authoring guide.
 
 ## Catalog
 
@@ -25,6 +25,8 @@ A Skill guides decisions; it does not create a new permission gate. On hosts tha
 | --- | --- |
 | prompt or reusable AI instruction is the deliverable | `meta/prompt-optimizer` |
 | create, audit, simplify or restructure a Skill | `meta/skill-builder` |
+| remember decisions, preferences and open threads across sessions | `meta/agent-memory` |
+| several AI CLI tool accounts, quota limits and free-quota helper tasks | `meta/agent-accounts` |
 | broad roadmap across multiple workstreams | `planning/project-planner` |
 | whether a project, product or research idea is worth doing, its riskiest assumptions and pivots | `planning/idea-evaluation` |
 | find or rank web resources, media, examples, pages or accounts | `research/web-discovery` |
@@ -32,28 +34,39 @@ A Skill guides decisions; it does not create a new permission gate. On hosts tha
 | PRD, MVP scope or product behavior | `product/prd-builder` |
 | diagnose an observed software failure | `development/bug-diagnosis` |
 | review code, a diff or pull request for concrete risks | `development/code-review` |
+| explicit security audit or penetration test of a codebase, with verified findings and severity | `development/security-audit` |
 | decide unresolved software architecture, ownership or interfaces | `development/technical-design` |
 | turn decided architecture into file-level tasks and tests | `development/implementation-plan` |
+| write a project constitution and a clarified spec before planning | `development/spec-driven-development` |
 | Godot dimension-neutral project systems | `development/godot-project-systems` |
 | Godot 2D or pixel runtime behavior | `development/godot-2d-game-development` |
 | Godot 3D or spatial runtime behavior | `development/godot-3d-game-development` |
 | generate, slice or package sprite animation assets | `development/sprite-animation-pipeline` |
 | Drupal modules, theming, config, caching, upgrades, or Italian PA sites on Bootstrap Italia | `development/drupal-development` |
 | WordPress themes, plugins, Elementor, WooCommerce, or WP-CLI site migrations | `development/wordpress-development` |
+| Expo or React Native app with Expo or EAS, from structure to store submission | `development/expo-development` |
+| web animation with GSAP, tweens, timelines, ScrollTrigger or React integration | `development/gsap-animation` |
+| Three.js browser game, from core loop to graphics, UI, audio and release QA | `development/threejs-game-development` |
 | explicit divination, astrology or symbolic fortune reading | `personal/divination-reading` |
 | evidence-led birth-cohort or historical life context | `personal/generational-context-analysis` |
 | non-diagnostic reflection on personal thoughts and behavior | `personal/psychology-reflection` |
 | direct image-generation direction or prompt | `creative/image-prompt-director` |
 | xTool F1 engraving-ready design and production guidance | `creative/xtool-f1-engraving` |
 | App Store or Play Store visual assets | `design/app-store-assets` |
+| make or refresh a project's images from originals, captures or photos | `design/project-media` |
 | review and refine an existing image | `design/image-review-refiner` |
+| editorial diagram as a self-contained HTML and SVG figure | `design/diagram-design` |
 | Shopify implementation, Liquid, theme or store integration | `ecommerce/shopify-dev` |
 | audience, value proposition and product messaging | `marketing/product-positioning` |
 | professional business email | `writing/business-email` |
+| write or edit text in one specific person's own voice | `writing/personal-voice` |
 | App Store or Play Store listing copy | `writing/app-store-copy` |
 | create, tailor, rewrite or audit a resume/CV | `writing/resume-writing` |
+| complete Chinese novel of 10 to 50 chapters, with outline, continuity memory and hooks | `writing/chinese-novel-writing` |
 | generic release readiness and go/no-go gate | `operations/release-checklist` |
+| ship a site change end to end through branches, checks, preview, CI and live verification | `operations/site-release` |
 | repeated process or SOP | `operations/sop-builder` |
+| scheduled daily brief across mail, repos, calendar and job sources | `planning/daily-brief` |
 | extract action items from messages or notes, inbox triage, personal task list | `planning/inbox-and-task-digest` |
 | plan user research or synthesize interviews, surveys and reviews | `research/user-research` |
 | rank product initiatives, Now/Next/Later roadmap | `product/roadmap-prioritization` |
@@ -62,6 +75,7 @@ A Skill guides decisions; it does not create a new permission gate. On hosts tha
 | inventory and rank technical debt, choose what to refactor | `development/tech-debt-triage` |
 | plan a promo, trailer or demo video | `creative/promo-video` |
 | narrated short video that explains one knowledge point, with sourced script, storyboard and publish pack | `creative/knowledge-video` |
+| animate art with code, in an art style, from a shot list | `creative/art-animation` |
 | critique a UI screen for usability and accessibility | `design/design-review` |
 | plan, write and build a whole landing or marketing page, from structure to visual system | `design/landing-page-design` |
 | stock reorder quantities, dead stock and purchase orders | `ecommerce/inventory-reorder` |
@@ -71,11 +85,14 @@ A Skill guides decisions; it does not create a new permission gate. On hosts tha
 | what to publish, topic priorities and community building | `marketing/content-strategy` |
 | automated email sequence with timing, branching and copy | `marketing/email-sequences` |
 | SMS or WhatsApp marketing with consent and compliance checks | `marketing/sms-marketing` |
+| send finished content to one, several or all social platforms | `marketing/social-publish` |
+| reply to fan comments and DMs, triage the social inbox | `marketing/social-engagement` |
 | website SEO, structured data and AI-search readability audit | `marketing/seo-audit` |
 | App Store or Google Play listing audit for visibility and conversion | `marketing/app-store-optimization` |
 | design an A/B test and decide from its result | `marketing/ab-testing` |
 | page, signup flow, popup or lead offer that does not convert | `marketing/conversion-review` |
 | plan or review paid ad campaigns and attribution | `marketing/paid-ads` |
+| judge which marketing drove revenue, across conflicting channel claims | `marketing/marketing-attribution` |
 | competitor profiles, comparison tables and battlecards | `marketing/competitor-analysis` |
 | creator, influencer, affiliate or co-marketing deals | `marketing/creator-partnerships` |
 | landing page, ad, blog, newsletter or press release copy | `writing/marketing-copy` |
@@ -102,9 +119,11 @@ A Skill guides decisions; it does not create a new permission gate. On hosts tha
 | prospect list, cold or follow-up sales email, objection handling | `sales/sales-outreach` |
 | health, gaps and next step of one sales deal or account | `sales/deal-review` |
 | pipeline review, forecast, win-loss or a spreadsheet CRM | `sales/sales-pipeline-review` |
+| revenue operations, lifecycle stages, MQL/SQL definitions, scoring and handoff | `sales/revops` |
 | priced quote, estimate, proposal or statement of work | `sales/quote-and-proposal` |
 | grant, RFP or tender go/no-go, compliance matrix and response | `sales/grant-and-rfp-bidding` |
 | job post, resume screening, interview guide and offer | `people/hiring` |
+| keep resume, LinkedIn, GitHub profile and website facts consistent | `people/career-surfaces` |
 | self-assessment, performance review or calibration notes | `people/performance-review` |
 | journal entries, reconciliation and month-end close | `finance/books-close-and-reconciliation` |
 | explain budget versus actual or period-over-period variances | `finance/variance-analysis` |
@@ -150,14 +169,31 @@ decide what is true or current -> research-brief
 
 A discovery task may verify one material fact without becoming a full research brief. Use both only when evidence synthesis is a distinct deliverable.
 
-### Bug diagnosis vs code review
+### Bug diagnosis vs code review vs security audit
 
 ```text
 observed failure and root cause -> bug-diagnosis
 inspect visible code/change for defects -> code-review
+explicit security audit or pen test, verified findings and severity -> security-audit
 ```
 
 A failing runtime path needs reproduction evidence, not a generic review checklist.
+A general review stays with code-review; security-audit runs only when the user
+explicitly asks for an audit, and it never modifies target source.
+
+### Game engines
+
+```text
+Godot 2D / 3D or shared project systems -> matching Godot owner
+Three.js browser game -> threejs-game-development
+sprite frames, slicing and packing -> sprite-animation-pipeline
+```
+
+For game work beyond Godot and Three.js, the external catalog
+`gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0) lists 79 skills by
+engine, discipline, genre and workflow; it is a routing reference only, not
+imported into this repository. Its Godot discipline list is linked from
+`development/godot-project-systems` references.
 
 ### Godot shared vs dimensional owners
 
@@ -184,13 +220,14 @@ Keep symbolic divination, historical cohort evidence and observed psychology pat
 
 ### Resume vs adjacent job tasks
 
-Resume facts, structure, bullets and role tailoring belong to resume-writing. Job discovery is a research/discovery task; application or outreach email belongs to business-email. Do not invent experience or metrics to make a resume sound stronger.
+Resume facts, structure, bullets and role tailoring belong to resume-writing. Job discovery is a research/discovery task; application or outreach email belongs to business-email. Do not invent experience or metrics to make a resume sound stronger. Keeping the same fact consistent across resume, LinkedIn, GitHub and the website belongs to career-surfaces; writing the resume alone belongs to resume-writing.
 
 ### Messages to customers and prospects
 
 ```text
 a customer wrote in with a problem, inquiry or refund request -> customer-support-replies
 a public review, or a customer who went quiet -> review-replies-and-winback
+a fan comment or DM on a social account -> social-engagement
 selling to a prospect, or answering an objection -> sales-outreach
 before or after a sales call -> sales-call-prep-and-recap
 an automated series -> email-sequences (email) / sms-marketing (text)
@@ -218,6 +255,7 @@ who it is for and why it is different -> product-positioning
 plan, channels and budget -> marketing-plan; a launch -> product-launch
 what to publish -> content-strategy
 the words -> marketing-copy (pages, ads) / social-content / app-store-copy / ux-copy
+send finished content out -> social-publish; replies, DMs and inbox -> social-engagement
 a whole landing page designed and built, not only its words -> landing-page-design
 found in search -> seo-audit (website) / app-store-optimization (store listing)
 a page that does not convert -> conversion-review; which version wins -> ab-testing

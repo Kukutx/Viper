@@ -25,13 +25,13 @@
     },
     {
       "name": "superskills-design",
-      "description": "App Store / Play Store visual assets, landing page design, UI design review and review of existing images.",
+      "description": "App Store / Play Store visual assets, project media, landing page design, UI design review, review of existing images, and editorial diagram design.",
       "source": "./superskills/plugins/design",
       "strict": false
     },
     {
       "name": "superskills-development",
-      "description": "Bug diagnosis, code review, technical design, implementation planning, technical debt triage, Drupal and WordPress sites, Godot 4.x (shared, 2D, 3D) and sprite animation pipelines.",
+      "description": "Bug diagnosis, code review, technical design, implementation planning, technical debt triage, Drupal and WordPress sites, Godot 4.x (shared, 2D, 3D) and sprite animation pipelines, plus security audits, Expo apps, GSAP web animation and Three.js browser games.",
       "source": "./superskills/plugins/development",
       "strict": false
     },
@@ -55,25 +55,25 @@
     },
     {
       "name": "superskills-marketing",
-      "description": "Positioning, marketing plans, launches, events, SEO and app store optimization, ads, experiments, conversion, content strategy, email and SMS sequences, competitors and creator partnerships.",
+      "description": "Positioning, marketing plans, launches, events, SEO and app store optimization, ads, experiments, conversion, content strategy, email and SMS sequences, competitors, creator partnerships, social publishing and engagement.",
       "source": "./superskills/plugins/marketing",
       "strict": false
     },
     {
       "name": "superskills-meta",
-      "description": "Prompt optimization, Skill authoring and the Superskills router.",
+      "description": "Prompt optimization, Skill authoring, cross-session memory, AI tool accounts and the Superskills router.",
       "source": "./superskills/plugins/meta",
       "strict": false
     },
     {
       "name": "superskills-operations",
-      "description": "Release gates, SOPs, incident response, crisis communications, change management, vendor evaluation and status reports.",
+      "description": "Release gates, site release pipelines, SOPs, incident response, crisis communications, change management, vendor evaluation and status reports.",
       "source": "./superskills/plugins/operations",
       "strict": false
     },
     {
       "name": "superskills-people",
-      "description": "Hiring, interviews and offers, and performance reviews.",
+      "description": "Hiring, interviews and offers, performance reviews, and keeping career surfaces consistent.",
       "source": "./superskills/plugins/people",
       "strict": false
     },
@@ -85,7 +85,7 @@
     },
     {
       "name": "superskills-planning",
-      "description": "Idea evaluation, cross-workstream project roadmaps, and inbox and task digests.",
+      "description": "Idea evaluation, cross-workstream project roadmaps, inbox and task digests, and the scheduled daily brief.",
       "source": "./superskills/plugins/planning",
       "strict": false
     },
@@ -121,7 +121,7 @@
     },
     {
       "name": "superskills-writing",
-      "description": "Business email, store listing copy, marketing copy, brand voice guides, social content, interface microcopy, multilingual documents and truthful resumes.",
+      "description": "Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, and Chinese novel writing.",
       "source": "./superskills/plugins/writing",
       "strict": false
     }
