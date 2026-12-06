@@ -241,10 +241,9 @@ var require_dist2 = __commonJS({
 });
 
 // src/adapters/stdio/index.ts
-import fs2 from "node:fs/promises";
-import os from "node:os";
-import path2 from "node:path";
-import process3 from "node:process";
+import fs3 from "node:fs/promises";
+import path3 from "node:path";
+import process4 from "node:process";
 import { fileURLToPath } from "node:url";
 
 // node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
@@ -1121,10 +1120,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path3) {
-  if (!path3)
+function getElementAtPath(obj, path4) {
+  if (!path4)
     return obj;
-  return path3.reduce((acc, key) => acc?.[key], obj);
+  return path4.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -1464,11 +1463,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path3, issues) {
+function prefixIssues(path4, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path3);
+    iss.path.unshift(path4);
     return iss;
   });
 }
@@ -1930,16 +1929,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path3 = []) => {
+  const processError = (error63, path4 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else {
-        const fullpath = [...path3, ...issue2.path];
+        const fullpath = [...path4, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -1978,17 +1977,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error63, path3 = []) => {
+  const processError = (error63, path4 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else {
-        const fullpath = [...path3, ...issue2.path];
+        const fullpath = [...path4, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -2027,8 +2026,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path3 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path3) {
+  const path4 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path4) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -19166,13 +19165,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path3 = ref.slice(1).split("/").filter(Boolean);
-  if (path3.length === 0) {
+  const path4 = ref.slice(1).split("/").filter(Boolean);
+  if (path4.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path3[0] === defsKey) {
-    const key = path3[1] === void 0 ? void 0 : decodeJSONPointerSegment(path3[1]);
+  if (path4[0] === defsKey) {
+    const key = path4[1] === void 0 ? void 0 : decodeJSONPointerSegment(path4[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -23600,9 +23599,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta3);
     if (!parsed.success) for (const issue2 of parsed.error.issues) {
-      const path3 = issue2.path.map(String);
-      const key = path3.length > 0 ? path3.join(".") : "_meta";
-      if (path3.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path4 = issue2.path.map(String);
+      const key = path4.length > 0 ? path4.join(".") : "_meta";
+      if (path4.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue2.message
@@ -23910,17 +23909,17 @@ function scanXMcpHeaderDeclarations(inputSchema) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
   let numberFault;
-  const visit2 = (node2, path3, reachable) => {
+  const visit2 = (node2, path4, reachable) => {
     if (node2 === null || typeof node2 !== "object") return void 0;
     const schema = node2;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path3.length === 0) return `${pathName(path3)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path4.length === 0) return `${pathName(path4)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema[X_MCP_HEADER_KEY];
-      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path3)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path3)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path4)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path4)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
       if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) {
-        const fault$1 = `${pathName(path3)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+        const fault$1 = `${pathName(path4)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
         if (type !== "number") return fault$1;
         numberFault ??= fault$1;
       }
@@ -23929,14 +23928,14 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (prior !== void 0) return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower, raw);
       declarations.push({
-        path: path3,
+        path: path4,
         headerName: raw,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path3, key], reachable);
+      const fault$1 = visit2(child, [...path4, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -23944,7 +23943,7 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (sub === void 0) continue;
       const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub) : [sub];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path3, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path4, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -23989,8 +23988,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path3) {
-  return path3.length === 0 ? "<root>" : path3.join(".");
+function pathName(path4) {
+  return path4.length === 0 ? "<root>" : path4.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var INBOUND_VALIDATION_LADDER = [
@@ -24243,7 +24242,7 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node2, path3, vendor, unsupported) {
+function walkProperty(node2, path4, vendor, unsupported) {
   if (!isJsonObject(node2)) return node2;
   const allowedKeys = typeof node2.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node2.type) ? PROPERTY_KEYS_BY_TYPE[node2.type] : void 0;
   if (allowedKeys === void 0) return node2;
@@ -24251,8 +24250,8 @@ function walkProperty(node2, path3, vendor, unsupported) {
   for (const [key, value] of Object.entries(node2)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
   else if (key === "pattern" && node2.type === "string" && typeof node2.format === "string") {
     if (!SUPPORTED_STRING_FORMATS.has(node2.format)) pruned[key] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path3}.${key}`);
-  } else unsupported.push(`${path3}.${key}`);
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path4}.${key}`);
+  } else unsupported.push(`${path4}.${key}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
@@ -24269,11 +24268,11 @@ function describeUnsupportedProperties(pruned, fallback) {
   const offenders = Object.entries(pruned.properties).filter(([, node2]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node2).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
-function findDroppedConstraintPaths(original, parsed, path3 = "") {
-  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path3}[${index}]`));
+function findDroppedConstraintPaths(original, parsed, path4 = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path4}[${index}]`));
   if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
   return Object.entries(original).flatMap(([key, value]) => {
-    const childPath = path3 ? `${path3}.${key}` : key;
+    const childPath = path4 ? `${path4}.${key}` : key;
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
     return findDroppedConstraintPaths(value, parsed[key], childPath);
   });
@@ -28434,8 +28433,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     for (let i = 0; i < str.length; i++) if (str[i] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path3) {
-    let input2 = path3;
+  function removeDotSegments(path4) {
+    let input2 = path4;
     const output2 = [];
     let nextSlash = -1;
     let len = 0;
@@ -28773,8 +28772,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     }
     if (wsComponent.resourceName) {
       const queryIndex = wsComponent.resourceName.indexOf("?");
-      const path3 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-      wsComponent.path = path3 && path3 !== "/" ? path3 : void 0;
+      const path4 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+      wsComponent.path = path4 && path4 !== "/" ? path4 : void 0;
       wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
       wsComponent.resourceName = void 0;
     }
@@ -32877,11 +32876,11 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     if (!f) throw new Error(`Unknown format "${name}"`);
     return f;
   };
-  function addFormats2(ajv, list2, fs3, exportName) {
+  function addFormats2(ajv, list2, fs4, exportName) {
     var _a3;
     var _b;
     (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-    for (const f of list2) ajv.addFormat(f, fs3[f]);
+    for (const f of list2) ajv.addFormat(f, fs4[f]);
   }
   module.exports = exports2 = formatsPlugin;
   Object.defineProperty(exports2, "__esModule", { value: true });
@@ -34733,8 +34732,141 @@ var StdioServerTransport = class {
   }
 };
 
-// src/adapters/stdio/index.ts
-var import_dotenv = __toESM(require_dist2(), 1);
+// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextpr_fb5c80dda1a266aabc30a0f021c945eb/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+var D = "ui/resourceUri";
+var L = "text/html;profile=mcp-app";
+function j(B, Q, F, V) {
+  let q = F._meta, J = q.ui, Z = q[D], $ = q;
+  if (J?.resourceUri && !Z) $ = { ...q, [D]: J.resourceUri };
+  else if (Z && !J?.resourceUri) $ = { ...q, ui: { ...J, resourceUri: Z } };
+  return B.registerTool(Q, { ...F, _meta: $ }, V);
+}
+function G(B, Q, F, V, q) {
+  return B.registerResource(Q, F, { mimeType: L, ...V }, q);
+}
+var W = "io.modelcontextprotocol/ui";
+function H(B) {
+  if (!B) return;
+  return B.extensions?.[W];
+}
+
+// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
+var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
+
+// src/core/tool-output.ts
+var TYPES = {
+  s: () => external_exports.string(),
+  // Any number: a figure that cannot be computed is NaN, which is still a result (JSON carries it as null).
+  n: () => external_exports.unknown().refine((value) => typeof value === "number", "Expected a number").meta({ type: "number" }),
+  b: () => external_exports.boolean(),
+  o: () => external_exports.looseObject({}),
+  a: () => external_exports.array(external_exports.unknown()),
+  u: () => external_exports.unknown()
+};
+var FIELDS = {
+  environment: "demo or live: the Trading 212 account read.",
+  credentials: "Which accounts have API keys set.",
+  writeEnabled: "Whether order tools are enabled on this server.",
+  timestamp: "When the figures were read.",
+  accountCurrency: "The account's currency; amounts are in it unless a field says otherwise.",
+  currency: "The account's currency.",
+  truncated: "History was cut short at the page limit, so older records are not counted.",
+  period: "The window the figures cover.",
+  token: "One-time confirmation token for the matching app_execute_* tool.",
+  expiresAt: "When the token expires.",
+  ok: "Whether Trading 212 accepted it.",
+  status: "What became of it; when unknown, never send it again before checking.",
+  message: "What happened, in words.",
+  legs: "The orders, each with its draft and checks.",
+  notes: "Notes on what the figures leave out or assume.",
+  policy: "The order policy and its checks.",
+  account: "The account summary: value, cash and investments.",
+  positions: "The holdings.",
+  orders: "Open orders.",
+  draft: "The order or change as drafted, for the user to review."
+};
+function payload(kinds, fields) {
+  const kind = kinds.split("|");
+  return external_exports.looseObject({
+    kind: external_exports.string().describe(`The payload: ${kind.join(" or ")}.`),
+    ...Object.fromEntries(fields.split(" ").filter(Boolean).map((field) => {
+      const [name, type] = field.split(":");
+      const schema = TYPES[type]().nullish();
+      return [name, FIELDS[name] ? schema.describe(FIELDS[name]) : schema];
+    }))
+  });
+}
+var drafted = "environment:s purpose:s title:s legs:a notes:a credentials:o writeEnabled:b";
+var dashboard = "appName:s environment:s credentials:o account:o positions:a orders:a activity:a preferences:o timestamp:s writeEnabled:b";
+var holding = "environment:s credentials:o ticker:s instrument:o accountCurrency:s accountRate:n position:o watching:o weight:n orders:a alerts:a journal:a market:o history:o prices:o day:o timestamp:s writeEnabled:b";
+var pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a writeEnabled:b";
+var plan = "environment:s credentials:o candidates:a account:o timestamp:s writeEnabled:b";
+var automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o settings:o timestamp:s writeEnabled:b";
+var execution = "environment:s ok:b status:s order:u message:s";
+var TOOL_OUTPUT = {
+  analyze_portfolio_allocation: payload("allocation", "environment:s accountCurrency:s totalValue:n investedValue:n cash:n availableCash:n cashWeight:n holdings:a byCurrency:a byType:a concentration:o flags:a drift:o risk:o fxFeeRate:n timestamp:s credentials:o writeEnabled:b"),
+  app_execute_basket: payload("basket_execution", "environment:s purpose:s ok:b status:s legs:a message:s"),
+  app_execute_cancel: payload("order_execution", execution),
+  app_execute_order: payload("order_execution", `${execution} verificationId:s`),
+  app_execute_replace: payload("replace_execution", "environment:s orderId:s ok:b stage:s reason:s order:u newOrderId:s draft:o message:s verificationId:s"),
+  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s"),
+  app_get_automation: payload("automation", automation),
+  app_get_dashboard: payload("portfolio", dashboard),
+  app_get_holding: payload("holding", holding),
+  app_get_holding_covariance: payload("holding_covariance", "environment:s covariance:o weeks:n to:s"),
+  app_get_today: payload("portfolio_today", "environment:s accountCurrency:s moves:a total:o invested:n timestamp:s"),
+  app_get_trade_plan: payload("trade_plan", plan),
+  app_list_pies: payload("pies", pies),
+  app_prepare_basket: payload("basket_preview", "token:s expiresAt:s snapshotAt:s environment:s purpose:s title:s accountCurrency:s legs:a notes:a"),
+  app_prepare_cancel: payload("cancel_preview", "token:s expiresAt:s environment:s orderId:s order:o"),
+  app_prepare_order: payload("order_preview", "token:s expiresAt:s snapshotAt:s draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
+  app_prepare_replace: payload("replace_preview", "token:s expiresAt:s snapshotAt:s environment:s orderId:s original:o draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
+  app_prepare_pie_change: payload("pie_change_preview", "token:s expiresAt:s environment:s action:s pieId:n request:o current:o changes:a notices:a"),
+  app_verify_unknown_execution: payload("execution_verification", "verificationId:s environment:s operation:s status:s message:s"),
+  get_automation_overview: payload("automation", automation),
+  get_cash_history: payload("cash_history", "environment:s period:o items:a count:n offset:n maxPages:n totals:o currency:s filter:o truncated:b timestamp:s"),
+  get_holding_detail: payload("holding", holding),
+  get_income_summary: payload("income", "environment:s accountCurrency:s period:o total:n dividends:n interest:n byMonth:a byTicker:a trailing12Months:n forwardAnnual:o yields:o cash:o truncated:b timestamp:s credentials:o writeEnabled:b"),
+  get_journal_review: payload("journal_review", "environment:s accountCurrency:s period:o fills:n withNote:n overall:o tags:a reviewed:n due:n trades:a tradesTotal:n unmatched:n withoutOrder:n unpriced:a notQuoted:a truncated:b timestamp:s credentials:o writeEnabled:b"),
+  get_market_hours: payload("market_status", "environment:s ticker:s exchange:s session:s isOpen:b nextOpen:s nextClose:s checkedAt:s"),
+  get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
+  get_pie: payload("pies", pies),
+  get_portfolio_dashboard: payload("portfolio", dashboard),
+  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
+  get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
+  get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
+  get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),
+  get_tax_year_summary: payload("tax_year", "environment:s accountCurrency:s year:n yearStart:s timeZone:s firstDay:s lastDay:s period:o ended:b disposals:o byTicker:a income:o costs:o ukMatching:o truncated:b notes:a timestamp:s"),
+  get_trade_history: payload("trade_history", "environment:s period:o fills:a count:n limit:n offset:n maxPages:n totals:o unfilled:a filter:o journal:a truncated:b timestamp:s"),
+  get_trading_policy: payload("trading_policy", "environment:s policy:o maxOrderNotional:n maxOrderQuantity:n usageToday:o demoAutomationEnabled:b timestamp:s"),
+  get_watchlist: payload("watchlist", "environment:s accountCurrency:s items:a timestamp:s credentials:o writeEnabled:b"),
+  list_investment_plans: payload("investment_plans", "environment:s defaultEnvironment:s plans:a demoAutomationEnabled:b timestamp:s"),
+  list_pies: payload("pies", pies),
+  list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
+  manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
+  manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
+  manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
+  manage_price_alerts: payload("price_alert", "alert:o deleted:u"),
+  manage_target_allocation: payload("target_allocation", "environment:s timestamp:s"),
+  manage_trade_journal: payload("trade_journal|journal_entry", "environment:s entries:a total:n entry:o deleted:u"),
+  manage_watchlist: payload("watchlist_change", "environment:s action:s item:o added:b"),
+  plan_portfolio_rebalance: payload("basket_draft", `${drafted} rebalance:o`),
+  review_investment_plan: payload("basket_draft", drafted),
+  review_order_basket: payload("basket_draft", drafted),
+  review_order_cancel: payload("cancel_draft", "environment:s orderId:s order:o credentials:o writeEnabled:b"),
+  review_order_change: payload("replace_draft", "environment:s orderId:s order:o changes:o credentials:o writeEnabled:b"),
+  review_pie_change: payload("pie_change_draft", "draft:o current:o credentials:o writeEnabled:b"),
+  review_portfolio_stops: payload("basket_draft", drafted),
+  review_protective_orders: payload("basket_draft", drafted),
+  review_trading212_order: payload("order_draft", "draft:o resolvedInstrument:o credentials:o writeEnabled:b"),
+  review_trading212_order_intent: payload("order_draft", "draft:o resolvedInstrument:o resolution:o note:s credentials:o writeEnabled:b"),
+  search_trading212_instruments: payload("instrument_search", "environment:s query:s instruments:a credentials:o"),
+  list_new_instruments: payload("new_listings", "environment:s days:n from:s listings:a total:n types:o catalogue:n undated:n timestamp:s credentials:o"),
+  manage_listing_alert: payload("listing_alert", "environment:s watch:u webhook:b timestamp:s"),
+  manage_goal: payload("goal", "environment:s value:n currency:s goal:o projection:o timestamp:s credentials:o"),
+  show_daily_trade_plan: payload("trade_plan", plan),
+  test_notifications: payload("notification_test", "results:a locale:s quietHours:u timestamp:s")
+};
 
 // src/core/sample-broker.ts
 var SAMPLE_BASE_URL = "https://sample.tradepilot.invalid/api/v0";
@@ -34923,22 +35055,22 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     addHistory(ticker, quantity, instrument.price, (/* @__PURE__ */ new Date()).toISOString(), 0, orderId);
     return {};
   };
-  const handle = async (method, path3, query, body) => {
-    if (method === "GET" && path3 === "/equity/account/summary") {
+  const handle = async (method, path4, query, body) => {
+    if (method === "GET" && path4 === "/equity/account/summary") {
       const invested = holdings.reduce((sum, item) => sum + position(item).walletImpact.currentValue, 0);
       const cost = holdings.reduce((sum, item) => sum + position(item).walletImpact.totalCost, 0);
       const pieCash = [...pies3.values()].reduce((sum, pie) => sum + pie.cash, 0);
       const reserved = pending.reduce((sum, order) => sum + reservation(order), 0);
       return json2({ id: 212e5, currency: "EUR", totalValue: round(invested + cash + pieCash + reserved), cash: { availableToTrade: round(cash), inPies: round(pieCash), reservedForOrders: round(reserved) }, investments: { currentValue: round(invested), totalCost: round(cost), unrealizedProfitLoss: round(invested - cost), realizedProfitLoss: realized } });
     }
-    if (method === "GET" && path3 === "/equity/positions") return json2(holdings.map(position));
-    if (method === "GET" && path3 === "/equity/orders") return json2(pending);
-    if (method === "GET" && path3.startsWith("/equity/orders/")) {
-      const order = pending.find((item) => String(item.id) === path3.split("/").pop());
+    if (method === "GET" && path4 === "/equity/positions") return json2(holdings.map(position));
+    if (method === "GET" && path4 === "/equity/orders") return json2(pending);
+    if (method === "GET" && path4.startsWith("/equity/orders/")) {
+      const order = pending.find((item) => String(item.id) === path4.split("/").pop());
       return order ? json2(order) : json2({ code: "OrderNotFound" }, 404);
     }
-    if (method === "GET" && path3 === "/equity/metadata/instruments") return json2(INSTRUMENTS.map(({ price, addedDaysAgo, ...meta3 }) => ({ ...meta3, maxOpenQuantity: 1e4, addedOn: addedDaysAgo === void 0 ? "2019-01-01T00:00:00.000Z" : daysAgo(addedDaysAgo) })));
-    if (method === "GET" && path3 === "/equity/metadata/exchanges") {
+    if (method === "GET" && path4 === "/equity/metadata/instruments") return json2(INSTRUMENTS.map(({ price, addedDaysAgo, ...meta3 }) => ({ ...meta3, maxOpenQuantity: 1e4, addedOn: addedDaysAgo === void 0 ? "2019-01-01T00:00:00.000Z" : daysAgo(addedDaysAgo) })));
+    if (method === "GET" && path4 === "/equity/metadata/exchanges") {
       const now = /* @__PURE__ */ new Date();
       return json2([
         { id: 1, name: "NASDAQ", workingSchedules: [{ id: 1, timeEvents: weekdaySchedule(13.5, 20, now) }] },
@@ -34946,8 +35078,8 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
         { id: 3, name: "Xetra", workingSchedules: [{ id: 3, timeEvents: weekdaySchedule(8, 16.5, now) }] }
       ]);
     }
-    if (method === "GET" && path3.startsWith("/equity/history/") && path3 !== "/equity/history/exports") {
-      const kind = path3.split("/").pop();
+    if (method === "GET" && path4.startsWith("/equity/history/") && path4 !== "/equity/history/exports") {
+      const kind = path4.split("/").pop();
       const items = kind === "orders" ? history : kind === "dividends" ? dividends : kind === "transactions" ? transactions : void 0;
       if (!items) return json2({ code: "NotFound" }, 404);
       const ticker = query.get("ticker");
@@ -34957,14 +35089,14 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       const next = new URLSearchParams({ limit: String(size), cursor: String(start + size), ...ticker ? { ticker } : {}, ...kind === "transactions" ? { time: String(matching[start + size - 1]?.dateTime ?? "") } : {} });
       return json2({ items: matching.slice(start, start + size), nextPagePath: start + size < matching.length ? `/api/v0/equity/history/${kind}?${next}` : null });
     }
-    if (method === "GET" && path3 === "/equity/history/exports") return json2(exports2);
-    if (method === "POST" && path3 === "/equity/history/exports") {
+    if (method === "GET" && path4 === "/equity/history/exports") return json2(exports2);
+    if (method === "POST" && path4 === "/equity/history/exports") {
       const reportId = nextId++;
       exports2.unshift({ reportId, status: "Finished", downloadLink: `https://sample.tradepilot.invalid/report-${reportId}.csv`, timeFrom: body.timeFrom, timeTo: body.timeTo, dataIncluded: body.dataIncluded });
       return json2({ reportId });
     }
-    if (method === "POST" && path3.startsWith("/equity/orders/")) {
-      const type = path3.split("/").pop().toUpperCase();
+    if (method === "POST" && path4.startsWith("/equity/orders/")) {
+      const type = path4.split("/").pop().toUpperCase();
       const ticker = String(body.ticker ?? "");
       const quantity = Number(body.quantity);
       if (!instrumentOf(ticker)) return json2({ code: "InstrumentNotFound" }, 404);
@@ -34983,8 +35115,8 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       pending.push(order);
       return json2(order);
     }
-    if (method === "DELETE" && path3.startsWith("/equity/orders/")) {
-      const index = pending.findIndex((item) => String(item.id) === path3.split("/").pop());
+    if (method === "DELETE" && path4.startsWith("/equity/orders/")) {
+      const index = pending.findIndex((item) => String(item.id) === path4.split("/").pop());
       if (index < 0) return json2({ code: "OrderNotFound" }, 404);
       const order = pending[index];
       cash += reservation(order);
@@ -34992,9 +35124,9 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       history.unshift({ order: { ...order, side: Number(order.quantity) < 0 ? "SELL" : "BUY", status: "CANCELLED", currency: instrumentOf(String(order.ticker))?.currencyCode, instrument: { ticker: order.ticker, name: instrumentOf(String(order.ticker))?.name } } });
       return new Response(null, { status: 200 });
     }
-    if (method === "GET" && path3 === "/equity/pies") return json2([...pies3.keys()].map(pieSummary));
-    const pieMatch = /^\/equity\/pies\/(\d+)(\/duplicate)?$/.exec(path3);
-    if (method === "POST" && path3 === "/equity/pies") {
+    if (method === "GET" && path4 === "/equity/pies") return json2([...pies3.keys()].map(pieSummary));
+    const pieMatch = /^\/equity\/pies\/(\d+)(\/duplicate)?$/.exec(path4);
+    if (method === "POST" && path4 === "/equity/pies") {
       const id = nextPieId++;
       pies3.set(id, { name: String(body.name ?? "New pie"), icon: String(body.icon ?? "Home"), ...typeof body.goal === "number" ? { goal: body.goal } : {}, dividendCashAction: String(body.dividendCashAction ?? "REINVEST"), shares: body.instrumentShares ?? {}, cash: 0, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       return json2(pieDetail(id));
@@ -35018,7 +35150,7 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
         return json2(pieDetail(id));
       }
     }
-    return json2({ code: "NotFound", path: path3 }, 404);
+    return json2({ code: "NotFound", path: path4 }, 404);
   };
   const report = (from, to) => {
     const header = "Action,Time,ISIN,Ticker,Name,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),Withholding tax,Currency (Withholding tax),Currency conversion fee,Currency (Currency conversion fee)";
@@ -35301,12 +35433,12 @@ var windows = /* @__PURE__ */ new Map();
 var MAX_WINDOWS = 500;
 var MAX_RESET_MS = 5 * 6e4;
 var PROBE_MS = 2e3;
-function endpointOf(method, path3) {
-  const bare = path3.split("?")[0].replace(/\/(\d+|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)(?=\/|$)/g, "/{id}");
+function endpointOf(method, path4) {
+  const bare = path4.split("?")[0].replace(/\/(\d+|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)(?=\/|$)/g, "/{id}");
   return `${method} ${bare}`;
 }
-function limitKey(account, method, path3) {
-  return `${account} ${endpointOf(method, path3)}`;
+function limitKey(account, method, path4) {
+  return `${account} ${endpointOf(method, path4)}`;
 }
 function recordLimit(key, headers, now = Date.now()) {
   const remaining = Number(headers.get("x-ratelimit-remaining") ?? NaN);
@@ -35393,9 +35525,9 @@ function normalizePosition(position) {
   return { ...position, instrument: { ...instrument, currencyCode: instrument.currency } };
 }
 function relativeApiPath(pagePath) {
-  const path3 = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
-  if (!path3.startsWith("/")) throw new Error("Unexpected Trading 212 page path");
-  return path3.replace(/^\/api\/v0(?=\/)/, "");
+  const path4 = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
+  if (!path4.startsWith("/")) throw new Error("Unexpected Trading 212 page path");
+  return path4.replace(/^\/api\/v0(?=\/)/, "");
 }
 function retryDelayMs(response, attempt, now = Date.now()) {
   const retryAfter = response.headers.get("retry-after");
@@ -35436,11 +35568,11 @@ var Trading212Client = class {
    * Waits for the endpoint's limit when the last response left nothing of it, or refuses the request unsent when the
    * reset is further off than a caller should wait: a write is not sent, so its status is known.
    */
-  async pace(method, path3, key) {
+  async pace(method, path4, key) {
     const most = Date.now() + (method === "GET" ? READ_PACE_MAX_MS : WRITE_RETRY_MAX_MS);
     for (let wait = waitFor(key); wait > 0; wait = waitFor(key)) {
       if (Date.now() + wait > most) {
-        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path3)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null);
+        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path4)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null);
       }
       await sleep2(wait + 100);
     }
@@ -35459,22 +35591,22 @@ var Trading212Client = class {
     for (const key of [...shared.keys()]) if (key.startsWith(`${this.account} `)) shared.delete(key);
   }
   /** `fresh`: read Trading 212 now, neither joining a read on its way nor taking a kept answer. */
-  request(method, path3, body, fresh = false) {
+  request(method, path4, body, fresh = false) {
     if (method !== "GET") {
       this.forgetReads();
-      return this.send(method, path3, body).finally(() => this.forgetReads());
+      return this.send(method, path4, body).finally(() => this.forgetReads());
     }
     const shared = this.shared();
-    const key = `${this.account} ${path3}`;
+    const key = `${this.account} ${path4}`;
     const kept = shared.get(key);
     const now = Date.now();
     if (!fresh && kept?.promise && joinPending && now - kept.started < PENDING_READ_MAX_MS) return kept.promise;
-    if (!fresh && kept?.at !== void 0 && now - kept.at < SHARED_READ_MS && waitIfSent(limitKey(this.account, "GET", path3)) > 0) return Promise.resolve(kept.value);
-    if (!joinPending && !KEPT_READS.has(path3)) return this.send("GET", path3);
-    const promise2 = this.send("GET", path3).then(
+    if (!fresh && kept?.at !== void 0 && now - kept.at < SHARED_READ_MS && waitIfSent(limitKey(this.account, "GET", path4)) > 0) return Promise.resolve(kept.value);
+    if (!joinPending && !KEPT_READS.has(path4)) return this.send("GET", path4);
+    const promise2 = this.send("GET", path4).then(
       (value) => {
         if (shared.get(key)?.promise !== promise2) return value;
-        if (KEPT_READS.has(path3)) {
+        if (KEPT_READS.has(path4)) {
           shared.delete(key);
           shared.set(key, { value, at: Date.now() });
           if (shared.size > MAX_SHARED_READS) shared.delete(shared.keys().next().value);
@@ -35494,14 +35626,14 @@ var Trading212Client = class {
     shared.set(key, { promise: promise2, started: now, ...kept?.at !== void 0 ? { value: kept.value, at: kept.at } : {} });
     return promise2;
   }
-  async send(method, path3, body) {
+  async send(method, path4, body) {
     const attempts = method === "GET" ? 4 : 2;
-    const key = limitKey(this.account, method, path3);
+    const key = limitKey(this.account, method, path4);
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      await this.pace(method, path3, key);
+      await this.pace(method, path4, key);
       let response;
       try {
-        response = await this.fetcher(`${this.target.baseUrl}${path3}`, { method, headers: {
+        response = await this.fetcher(`${this.target.baseUrl}${path4}`, { method, headers: {
           Authorization: `Basic ${basic(`${this.target.apiKey}:${this.target.apiSecret}`)}`,
           Accept: "application/json",
           ...body === void 0 ? {} : { "Content-Type": "application/json" }
@@ -35516,7 +35648,7 @@ var Trading212Client = class {
       recordLimit(key, response.headers);
       if (response.type === "opaqueredirect" || response.status >= 300 && response.status < 400) {
         if (method !== "GET") throw new ExecutionStatusUnknownError(`Trading 212's address answered a write with a redirect (${response.status}), which is not followed. The order/cancel status is unknown; verify the order list, and check T212_${this.environment.toUpperCase()}_BASE_URL.`, null);
-        throw new Trading212ApiError(`Trading 212 ${method} ${path3} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null);
+        throw new Trading212ApiError(`Trading 212 ${method} ${path4} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null);
       }
       let parsed;
       try {
@@ -35528,7 +35660,7 @@ var Trading212Client = class {
           await sleep2(retryDelayMs(response, attempt));
           continue;
         }
-        throw new Trading212ApiError(`Trading 212 ${method} ${path3} failed (${response.status}) and the response could not be read`, response.status, null);
+        throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status}) and the response could not be read`, response.status, null);
       }
       if (response.ok) return parsed;
       if (method !== "GET" && (response.status === 408 || response.status >= 500))
@@ -35545,7 +35677,7 @@ var Trading212Client = class {
         }
       }
       const detail = parsed == null || parsed === "" ? "" : typeof parsed === "string" ? parsed : JSON.stringify(parsed);
-      throw new Trading212ApiError(`Trading 212 ${method} ${path3} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed);
+      throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed);
     }
     throw new Error("Unreachable Trading 212 request state");
   }
@@ -35584,8 +35716,8 @@ var Trading212Client = class {
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
   async getHistoryPage(kind, pagePath, ticker) {
     const filter = ticker && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker)}` : "";
-    const path3 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=50${filter}`;
-    const page = await this.request("GET", path3);
+    const path4 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=50${filter}`;
+    const page = await this.request("GET", path4);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }
   listExports() {
@@ -35693,8 +35825,8 @@ async function accountName(apiKey) {
 }
 var chunkKey = (prefix) => `${prefix}c:${Date.now().toString(36).padStart(9, "0")}-${crypto.randomUUID().slice(0, 8)}`;
 var HistoryLedgers = class {
-  constructor(store2, options = {}) {
-    this.store = store2;
+  constructor(store, options = {}) {
+    this.store = store;
     this.maxRecords = options.maxRecords ?? MAX_RECORDS;
   }
   store;
@@ -36305,18 +36437,18 @@ var Notifications = class {
   };
   /** Deliveries now due: held ones in one message per endpoint, failed ones each again. Run from the scheduler. */
   async flush() {
-    const store2 = this.deps.store;
-    if (!store2) return [];
+    const store = this.deps.store;
+    if (!store) return [];
     const now = this.now();
     const keys = await this.targetKeys();
-    const entries = await store2.list(PREFIX);
+    const entries = await store.list(PREFIX);
     const stale = entries.filter((item) => !keys.includes(item.value.target)).concat([...entries].sort((a, b) => b.value.event.timestamp.localeCompare(a.value.event.timestamp)).slice(MAX_PENDING));
-    await Promise.all(stale.map((item) => store2.delete(item.key)));
+    await Promise.all(stale.map((item) => store.delete(item.key)));
     const due = entries.filter((item) => item.value.dueAt <= now && !stale.includes(item));
     const delivered = [];
     for (const [index, target] of this.targets.entries()) {
       const mine = due.filter((item) => item.value.target === keys[index]);
-      const consumed = await Promise.all(mine.map(async (item) => ({ key: item.key, value: await store2.consume(item.key) })));
+      const consumed = await Promise.all(mine.map(async (item) => ({ key: item.key, value: await store.consume(item.key) })));
       const notYet = consumed.filter((item) => item.value && item.value.dueAt > now);
       await Promise.all(notYet.map((item) => this.keep(item.value).catch(() => {
       })));
@@ -36353,9 +36485,9 @@ var Notifications = class {
     return Promise.all(this.targets.map(async (target) => ({ format: target.format, host: new URL(target.url).hostname, ...await this.deliver(target, message, `${message.title} \xB7 ${words.testBody}`, []) })));
   }
 };
-function createNotifications(config3, store2, fetcher = (input2, init) => globalThis.fetch(input2, init)) {
+function createNotifications(config3, store, fetcher = (input2, init) => globalThis.fetch(input2, init)) {
   if (!config3.notifyTargets.length) return void 0;
-  return new Notifications({ config: config3, ...store2 ? { store: store2 } : {}, fetcher });
+  return new Notifications({ config: config3, ...store ? { store } : {}, fetcher });
 }
 
 // src/core/config.ts
@@ -36535,142 +36667,6 @@ function requireCredentials(config3, environment) {
   if (!status[environment]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment.toUpperCase()} credentials are not configured`, { environment, demo: status.demo, live: status.live });
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextpr_fb5c80dda1a266aabc30a0f021c945eb/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
-var D = "ui/resourceUri";
-var L = "text/html;profile=mcp-app";
-function j(B, Q, F, V) {
-  let q = F._meta, J = q.ui, Z = q[D], $ = q;
-  if (J?.resourceUri && !Z) $ = { ...q, [D]: J.resourceUri };
-  else if (Z && !J?.resourceUri) $ = { ...q, ui: { ...J, resourceUri: Z } };
-  return B.registerTool(Q, { ...F, _meta: $ }, V);
-}
-function G(B, Q, F, V, q) {
-  return B.registerResource(Q, F, { mimeType: L, ...V }, q);
-}
-var W = "io.modelcontextprotocol/ui";
-function H(B) {
-  if (!B) return;
-  return B.extensions?.[W];
-}
-
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
-var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
-
-// src/core/tool-output.ts
-var TYPES = {
-  s: () => external_exports.string(),
-  // Any number: a figure that cannot be computed is NaN, which is still a result (JSON carries it as null).
-  n: () => external_exports.unknown().refine((value) => typeof value === "number", "Expected a number").meta({ type: "number" }),
-  b: () => external_exports.boolean(),
-  o: () => external_exports.looseObject({}),
-  a: () => external_exports.array(external_exports.unknown()),
-  u: () => external_exports.unknown()
-};
-var FIELDS = {
-  environment: "demo or live: the Trading 212 account read.",
-  credentials: "Which accounts have API keys set.",
-  writeEnabled: "Whether order tools are enabled on this server.",
-  timestamp: "When the figures were read.",
-  accountCurrency: "The account's currency; amounts are in it unless a field says otherwise.",
-  currency: "The account's currency.",
-  truncated: "History was cut short at the page limit, so older records are not counted.",
-  period: "The window the figures cover.",
-  token: "One-time confirmation token for the matching app_execute_* tool.",
-  expiresAt: "When the token expires.",
-  ok: "Whether Trading 212 accepted it.",
-  status: "What became of it; when unknown, never send it again before checking.",
-  message: "What happened, in words.",
-  legs: "The orders, each with its draft and checks.",
-  notes: "Notes on what the figures leave out or assume.",
-  policy: "The order policy and its checks.",
-  account: "The account summary: value, cash and investments.",
-  positions: "The holdings.",
-  orders: "Open orders.",
-  draft: "The order or change as drafted, for the user to review."
-};
-function payload(kinds, fields) {
-  const kind = kinds.split("|");
-  return external_exports.looseObject({
-    kind: external_exports.string().describe(`The payload: ${kind.join(" or ")}.`),
-    ...Object.fromEntries(fields.split(" ").filter(Boolean).map((field) => {
-      const [name, type] = field.split(":");
-      const schema = TYPES[type]().nullish();
-      return [name, FIELDS[name] ? schema.describe(FIELDS[name]) : schema];
-    }))
-  });
-}
-var drafted = "environment:s purpose:s title:s legs:a notes:a credentials:o writeEnabled:b";
-var dashboard = "appName:s environment:s credentials:o account:o positions:a orders:a activity:a preferences:o timestamp:s writeEnabled:b";
-var holding = "environment:s credentials:o ticker:s instrument:o accountCurrency:s accountRate:n position:o watching:o weight:n orders:a alerts:a journal:a market:o history:o prices:o day:o timestamp:s writeEnabled:b";
-var pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a writeEnabled:b";
-var plan = "environment:s credentials:o candidates:a account:o timestamp:s writeEnabled:b";
-var automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o settings:o timestamp:s writeEnabled:b";
-var execution = "environment:s ok:b status:s order:u message:s";
-var TOOL_OUTPUT = {
-  analyze_portfolio_allocation: payload("allocation", "environment:s accountCurrency:s totalValue:n investedValue:n cash:n availableCash:n cashWeight:n holdings:a byCurrency:a byType:a concentration:o flags:a drift:o risk:o fxFeeRate:n timestamp:s credentials:o writeEnabled:b"),
-  app_execute_basket: payload("basket_execution", "environment:s purpose:s ok:b status:s legs:a message:s"),
-  app_execute_cancel: payload("order_execution", execution),
-  app_execute_order: payload("order_execution", `${execution} verificationId:s`),
-  app_execute_replace: payload("replace_execution", "environment:s orderId:s ok:b stage:s reason:s order:u newOrderId:s draft:o message:s verificationId:s"),
-  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s"),
-  app_get_automation: payload("automation", automation),
-  app_get_dashboard: payload("portfolio", dashboard),
-  app_get_holding: payload("holding", holding),
-  app_get_holding_covariance: payload("holding_covariance", "environment:s covariance:o weeks:n to:s"),
-  app_get_today: payload("portfolio_today", "environment:s accountCurrency:s moves:a total:o invested:n timestamp:s"),
-  app_get_trade_plan: payload("trade_plan", plan),
-  app_list_pies: payload("pies", pies),
-  app_prepare_basket: payload("basket_preview", "token:s expiresAt:s snapshotAt:s environment:s purpose:s title:s accountCurrency:s legs:a notes:a"),
-  app_prepare_cancel: payload("cancel_preview", "token:s expiresAt:s environment:s orderId:s order:o"),
-  app_prepare_order: payload("order_preview", "token:s expiresAt:s snapshotAt:s draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
-  app_prepare_replace: payload("replace_preview", "token:s expiresAt:s snapshotAt:s environment:s orderId:s original:o draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
-  app_prepare_pie_change: payload("pie_change_preview", "token:s expiresAt:s environment:s action:s pieId:n request:o current:o changes:a notices:a"),
-  app_verify_unknown_execution: payload("execution_verification", "verificationId:s environment:s operation:s status:s message:s"),
-  get_automation_overview: payload("automation", automation),
-  get_cash_history: payload("cash_history", "environment:s period:o items:a count:n offset:n maxPages:n totals:o currency:s filter:o truncated:b timestamp:s"),
-  get_holding_detail: payload("holding", holding),
-  get_income_summary: payload("income", "environment:s accountCurrency:s period:o total:n dividends:n interest:n byMonth:a byTicker:a trailing12Months:n forwardAnnual:o yields:o cash:o truncated:b timestamp:s credentials:o writeEnabled:b"),
-  get_journal_review: payload("journal_review", "environment:s accountCurrency:s period:o fills:n withNote:n overall:o tags:a reviewed:n due:n trades:a tradesTotal:n unmatched:n withoutOrder:n unpriced:a notQuoted:a truncated:b timestamp:s credentials:o writeEnabled:b"),
-  get_market_hours: payload("market_status", "environment:s ticker:s exchange:s session:s isOpen:b nextOpen:s nextClose:s checkedAt:s"),
-  get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
-  get_pie: payload("pies", pies),
-  get_portfolio_dashboard: payload("portfolio", dashboard),
-  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
-  get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
-  get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
-  get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),
-  get_tax_year_summary: payload("tax_year", "environment:s accountCurrency:s year:n yearStart:s timeZone:s firstDay:s lastDay:s period:o ended:b disposals:o byTicker:a income:o costs:o ukMatching:o truncated:b notes:a timestamp:s"),
-  get_trade_history: payload("trade_history", "environment:s period:o fills:a count:n limit:n offset:n maxPages:n totals:o unfilled:a filter:o journal:a truncated:b timestamp:s"),
-  get_trading_policy: payload("trading_policy", "environment:s policy:o maxOrderNotional:n maxOrderQuantity:n usageToday:o demoAutomationEnabled:b timestamp:s"),
-  get_watchlist: payload("watchlist", "environment:s accountCurrency:s items:a timestamp:s credentials:o writeEnabled:b"),
-  list_investment_plans: payload("investment_plans", "environment:s defaultEnvironment:s plans:a demoAutomationEnabled:b timestamp:s"),
-  list_pies: payload("pies", pies),
-  list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
-  manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
-  manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
-  manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
-  manage_price_alerts: payload("price_alert", "alert:o deleted:u"),
-  manage_target_allocation: payload("target_allocation", "environment:s timestamp:s"),
-  manage_trade_journal: payload("trade_journal|journal_entry", "environment:s entries:a total:n entry:o deleted:u"),
-  manage_watchlist: payload("watchlist_change", "environment:s action:s item:o added:b"),
-  plan_portfolio_rebalance: payload("basket_draft", `${drafted} rebalance:o`),
-  review_investment_plan: payload("basket_draft", drafted),
-  review_order_basket: payload("basket_draft", drafted),
-  review_order_cancel: payload("cancel_draft", "environment:s orderId:s order:o credentials:o writeEnabled:b"),
-  review_order_change: payload("replace_draft", "environment:s orderId:s order:o changes:o credentials:o writeEnabled:b"),
-  review_pie_change: payload("pie_change_draft", "draft:o current:o credentials:o writeEnabled:b"),
-  review_portfolio_stops: payload("basket_draft", drafted),
-  review_protective_orders: payload("basket_draft", drafted),
-  review_trading212_order: payload("order_draft", "draft:o resolvedInstrument:o credentials:o writeEnabled:b"),
-  review_trading212_order_intent: payload("order_draft", "draft:o resolvedInstrument:o resolution:o note:s credentials:o writeEnabled:b"),
-  search_trading212_instruments: payload("instrument_search", "environment:s query:s instruments:a credentials:o"),
-  list_new_instruments: payload("new_listings", "environment:s days:n from:s listings:a total:n types:o catalogue:n undated:n timestamp:s credentials:o"),
-  manage_listing_alert: payload("listing_alert", "environment:s watch:u webhook:b timestamp:s"),
-  manage_goal: payload("goal", "environment:s value:n currency:s goal:o projection:o timestamp:s credentials:o"),
-  show_daily_trade_plan: payload("trade_plan", plan),
-  test_notifications: payload("notification_test", "results:a locale:s quietHours:u timestamp:s")
-};
-
 // src/core/skill-prompts.ts
 var SKILL_PROMPTS = [
   {
@@ -36753,11 +36749,11 @@ function resourcesOfKey(key, value) {
   }
   return [];
 }
-function watchingStore(store2, changes) {
+function watchingStore(store, changes) {
   const said = (key, value) => {
     for (const [environment, name] of resourcesOfKey(key, value)) changes.emit(environment, name);
   };
-  return new Proxy(store2, {
+  return new Proxy(store, {
     get(target, property, receiver) {
       if (property === "put") return async (key, value, expiresAt) => {
         await target.put(key, value, expiresAt);
@@ -38852,10 +38848,10 @@ var TradingService = class {
     const fills = /* @__PURE__ */ new Map();
     const wanted = new Set([...options.wanted ?? []].map(String));
     const since = options.since ? Date.parse(options.since) : NaN;
-    let path3;
+    let path4;
     for (let page = 0; page < (options.maxPages ?? 4); page++) {
       if (page > 0 && readCancelled()) break;
-      const result2 = await client.getHistoryPage("orders", path3);
+      const result2 = await client.getHistoryPage("orders", path4);
       readWatch()?.page?.();
       let oldest = Infinity;
       for (const item of result2.items) {
@@ -38899,7 +38895,7 @@ var TradingService = class {
       if (!result2.nextPagePath) break;
       if (wanted.size && [...wanted].every((id) => outcomes.has(id))) break;
       if (Number.isFinite(since) && oldest < since) break;
-      path3 = result2.nextPagePath;
+      path4 = result2.nextPagePath;
     }
     return outcomes;
   }
@@ -38916,10 +38912,10 @@ var TradingService = class {
     if (open2) return { kind: "order_status", environment, orderId: id, state: Math.abs(Number(open2.filledQuantity ?? 0)) > 0 ? "partly_filled" : "open", order: open2, fills: [], timestamp };
     const fills = [];
     let order;
-    let path3;
+    let path4;
     for (let page = 0; page < maxPages; page++) {
       if (page > 0 && readCancelled()) break;
-      const result2 = await client.getHistoryPage("orders", path3);
+      const result2 = await client.getHistoryPage("orders", path4);
       readWatch()?.page?.();
       for (const item of result2.items) {
         if (String(item.order?.id) !== id) continue;
@@ -38927,7 +38923,7 @@ var TradingService = class {
         if (item.fill) fills.push({ ...item.fill.filledAt ? { filledAt: item.fill.filledAt } : {}, ...item.fill.quantity === void 0 ? {} : { quantity: Math.abs(item.fill.quantity) }, ...item.fill.price === void 0 ? {} : { price: item.fill.price }, ...item.fill.walletImpact?.netValue === void 0 ? {} : { netValue: item.fill.walletImpact.netValue }, ...item.fill.walletImpact?.currency ? { currency: item.fill.walletImpact.currency } : {} });
       }
       if (order || !result2.nextPagePath) break;
-      path3 = result2.nextPagePath;
+      path4 = result2.nextPagePath;
     }
     if (!order) return { kind: "order_status", environment, orderId: id, state: "not_found", fills, timestamp };
     const status = String(order.status ?? "").toUpperCase();
@@ -42311,7 +42307,7 @@ var AccountAlerts = class {
         outcome = { ...evaluateAccountAlert(alert, account), ...currency ? { currency } : {} };
       }
       const kept = (value) => alert.condition === "day_move" ? round12(value, 6) : round12(value);
-      const tick2 = {
+      const tick = {
         ...outcome.value !== void 0 ? { lastValue: kept(outcome.value) } : {},
         ...outcome.day ? { lastDay: outcome.day } : {},
         lastCheckedAt: now.toISOString(),
@@ -42321,7 +42317,7 @@ var AccountAlerts = class {
       if (fresh || outcome.fired || stale || alert.condition === "day_move") {
         const current = await this.deps.store.get(alertKey(alert.id));
         if (!current || current.createdAt !== alert.createdAt || current.triggeredAt !== alert.triggeredAt) continue;
-        await this.deps.store.put(alertKey(alert.id), { ...fresh ? untriggered(current) : current, ...tick2 });
+        await this.deps.store.put(alertKey(alert.id), { ...fresh ? untriggered(current) : current, ...tick });
       }
       if (outcome.fired) {
         await this.deps.trading.recordActivity("account_alert_triggered", alert.environment, {
@@ -42342,7 +42338,7 @@ var AccountAlerts = class {
 var APP_META = {
   name: "TradePilot 212",
   brokerName: "Trading 212 Invest",
-  version: "2.100.0",
+  version: "2.101.0",
   websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212"
 };
 var APP_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e9f6e"/><stop offset=".62" stop-color="#1d6fd8"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M14 44l11-12 8 7 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="21" r="4" fill="#fff"/></svg>';
@@ -44223,7 +44219,7 @@ async function portfolioToday(deps, environment, now = /* @__PURE__ */ new Date(
   const soldOut = [...new Set(fills.filter((fill) => !held.has(fill.ticker)).map((fill) => fill.ticker))].filter((ticker) => dayFills(ticker).some((fill) => fill.side === "sell"));
   const items = [...positions.map((position) => ({ ticker: position.instrument.ticker, position })), ...soldOut.map((ticker) => ({ ticker }))];
   const context = { environment, now, from, ...accountCurrency ? { accountCurrency } : {}, rates };
-  const move = ({ ticker, position }, ask) => {
+  const move = ({ ticker, position }, ask2) => {
     const input2 = {
       ticker,
       ...listed.get(ticker) ?? position?.instrument ? { instrument: listed.get(ticker) ?? position.instrument } : {},
@@ -44231,7 +44227,7 @@ async function portfolioToday(deps, environment, now = /* @__PURE__ */ new Date(
       session: session(ticker),
       fills: dayFills(ticker)
     };
-    return ask ? dayMove(deps, context, input2) : Promise.resolve({ ...dayIdentity(input2), missing: "later", problem: "Asked on the next read: this one ran out of time." });
+    return ask2 ? dayMove(deps, context, input2) : Promise.resolve({ ...dayIdentity(input2), missing: "later", problem: "Asked on the next read: this one ran out of time." });
   };
   const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS);
   const moves = await eachLimited(items, CONCURRENCY, deadline, (item) => move(item, true), (item) => move(item, false));
@@ -44724,7 +44720,7 @@ async function watchlistView(deps, environment, now = /* @__PURE__ */ new Date()
   const session = sessionFinder(exchanges, now);
   const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
   const from = new Date(Math.floor(now.getTime() / DAY_MS13) * DAY_MS13 - 365 * DAY_MS13);
-  const row = async (item, ask) => {
+  const row = async (item, ask2) => {
     const instrument = listed.get(item.ticker);
     const position = dashboard2.positions.find((entry) => entry.instrument?.ticker === item.ticker);
     const brokerPrice = position?.currentPrice && position.currentPrice > 0 ? position.currentPrice : void 0;
@@ -44738,7 +44734,7 @@ async function watchlistView(deps, environment, now = /* @__PURE__ */ new Date()
     if (!instrument) {
       missing = "data";
       problem = `Trading 212 does not list ${item.ticker} at the moment.`;
-    } else if (!ask) {
+    } else if (!ask2) {
       missing = "later";
       problem = "Asked on the next read: this one ran out of time.";
     } else {
@@ -45156,7 +45152,7 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
     const instrument = listed.get(ticker) ?? position?.instrument;
     return instrument && { instrument, from, minDays: MIN_DAYS, ...position?.currentPrice ? { last: position.currentPrice } : deps.quoteOf ? { quote: deps.quoteOf(instrument) } : {} };
   };
-  const ask = (request) => priceHistory(request).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
+  const ask2 = (request) => priceHistory(request).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
   const later = async (ticker) => ({ reason: "later", problem: `${ticker}'s closes were not read in time; they are read now for the next read.` });
   const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS4);
   const started = /* @__PURE__ */ new Set();
@@ -45165,7 +45161,7 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
     if (Date.now() >= deadline) return later(ticker);
     const request = requestFor(ticker);
     started.add(ticker);
-    const result2 = await settleWithin(ask(request), Math.max(0, deadline - Date.now()));
+    const result2 = await settleWithin(ask2(request), Math.max(0, deadline - Date.now()));
     if (!result2 || "late" in result2 && result2.late) return later(ticker);
     return "prices" in result2 ? { points: result2.prices.points } : { reason: result2.missing, problem: result2.problem };
   };
@@ -45176,7 +45172,7 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
   const tickers = [...valued.map((holding3) => holding3.ticker), ...marketRead, ...besides];
   const results = await eachLimited(tickers, CONCURRENCY4, deadline, readOne, later);
   const unread = tickers.filter((ticker) => !started.has(ticker)).flatMap((ticker) => requestFor(ticker) ?? []);
-  if (unread.length) void eachLimited(unread, CONCURRENCY4, Infinity, ask, ask);
+  if (unread.length) void eachLimited(unread, CONCURRENCY4, Infinity, ask2, ask2);
   const inputs = [];
   const missing = [];
   valued.forEach((holding3, index) => {
@@ -45309,7 +45305,8 @@ var WORDS2 = {
     live: "LIVE",
     demo: "DEMO",
     declined: "Not sent: the confirmation was declined. The token stays valid until it expires.",
-    unticked: "Not sent: a Live write needs the real-money box ticked in the confirmation."
+    unticked: "Not sent: a Live write needs the real-money box ticked in the confirmation.",
+    noForm: "Not sent: this server sends to Live only after you confirm in your MCP client's own form, and this client cannot show one. Use a client with form (elicitation) support, or the TradePilot app."
   },
   "zh-CN": {
     side: { buy: "\u4E70\u5165", sell: "\u5356\u51FA" },
@@ -45337,7 +45334,8 @@ var WORDS2 = {
     live: "\u5B9E\u76D8",
     demo: "\u6A21\u62DF",
     declined: "\u672A\u53D1\u9001\uFF1A\u786E\u8BA4\u88AB\u62D2\u7EDD\u3002\u4EE4\u724C\u5728\u8FC7\u671F\u524D\u4ECD\u7136\u6709\u6548\u3002",
-    unticked: "\u672A\u53D1\u9001\uFF1A\u5B9E\u76D8\u64CD\u4F5C\u9700\u8981\u5728\u786E\u8BA4\u6846\u91CC\u52FE\u9009\u201C\u4F7F\u7528\u771F\u5B9E\u8D44\u91D1\u201D\u3002"
+    unticked: "\u672A\u53D1\u9001\uFF1A\u5B9E\u76D8\u64CD\u4F5C\u9700\u8981\u5728\u786E\u8BA4\u6846\u91CC\u52FE\u9009\u201C\u4F7F\u7528\u771F\u5B9E\u8D44\u91D1\u201D\u3002",
+    noForm: "\u672A\u53D1\u9001\uFF1A\u8FD9\u4E2A\u670D\u52A1\u53EA\u5728\u4F60\u4E8E MCP \u5BA2\u6237\u7AEF\u81EA\u5DF1\u7684\u786E\u8BA4\u6846\u91CC\u786E\u8BA4\u540E\u624D\u5411\u5B9E\u76D8\u53D1\u9001\uFF0C\u800C\u5F53\u524D\u5BA2\u6237\u7AEF\u4E0D\u80FD\u5F39\u51FA\u786E\u8BA4\u6846\u3002\u8BF7\u6362\u7528\u652F\u6301\u8868\u5355\uFF08elicitation\uFF09\u7684\u5BA2\u6237\u7AEF\uFF0C\u6216\u4F7F\u7528 TradePilot \u5E94\u7528\u3002"
   }
 };
 function legText(draft, words) {
@@ -45379,17 +45377,25 @@ function confirmationMessage(pending, locale = "en") {
   if (pending.drafts.length > LISTED_LEGS) legs.push(`- ${words.more(pending.drafts.length - LISTED_LEGS)}`);
   return [head, ...legs].join("\n");
 }
-function asksInHost(server2) {
+function asksInHost(server2, evenWithWidget = false) {
   const capabilities = server2.server.getClientCapabilities();
-  if (!capabilities || H(capabilities)) return false;
+  if (!capabilities || !evenWithWidget && H(capabilities)) return false;
   const elicitation = capabilities.elicitation;
   return !!elicitation && (elicitation.form !== void 0 || elicitation.url === void 0);
 }
-async function confirmInHost(server2, ctx, token, describe3, locale = "en") {
-  if (!asksInHost(server2)) return { send: true, liveAcknowledged: false };
-  const pending = await describe3();
-  const live = pending.environment === "live";
+async function confirmInHost(server2, ctx, token, describe3, locale = "en", { liveNeedsForm = false } = {}) {
   const words = WORDS2[locale];
+  if (!asksInHost(server2)) {
+    if (!liveNeedsForm) return { send: true, liveAcknowledged: false };
+    const pending = await describe3();
+    if (pending.environment !== "live") return { send: true, liveAcknowledged: false };
+    if (!asksInHost(server2, true)) fail("CONFIRMATION_UNAVAILABLE", words.noForm, { environment: "live" });
+    return ask(pending, token, words, locale, ctx);
+  }
+  return ask(await describe3(), token, words, locale, ctx);
+}
+function ask(pending, token, words, locale, ctx) {
+  const live = pending.environment === "live";
   const request = ctx?.mcpReq;
   const answer = inputResponse(request?.inputResponses, CONFIRM_KEY);
   if (answer.kind === "elicit" && askedAbout(request?.requestState?.(), token)) {
@@ -45432,6 +45438,15 @@ var ORDER_INSTRUCTIONS = [
   "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution."
 ].join(" ");
+var HEADLESS_ORDER_INSTRUCTIONS = [
+  "Orders: review_* tools and plan_portfolio_rebalance only draft; they never send anything.",
+  "Show the user the draft from the tool's text. If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing),",
+  "show them its summary with the amount, notes and policy checks, and call app_execute_* with that token only after they explicitly confirm in this conversation.",
+  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
+  "Never resend an order whose result is unknown; check it with app_verify_unknown_execution."
+].join(" ");
+var DEMO_ONLY_INSTRUCTIONS = "This server changes only the Demo account: reads cover Demo and Live, and any Live write is refused (LIVE_WRITES_DISABLED). Do not draft Live orders for sending.";
+var LIVE_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it, real money included, in the host's own form; a host that cannot show forms gets CONFIRMATION_UNAVAILABLE and nothing is sent. Do not pass liveAcknowledged on the user's behalf.";
 function badWeekText(mix) {
   if (!mix) return "";
   return mix.badWeek < 0 ? `, a bad week one in 20 ${(mix.badWeek * 100).toFixed(mix.badWeek > -5e-4 ? 2 : 1)}%` : ", today's mix fell in fewer than one week in 20";
@@ -45526,21 +45541,41 @@ var windowSchema = {
   to: dateOrDateTime.optional().describe("End: YYYY-MM-DD (end of that UTC day) or an ISO date-time"),
   maxPages: external_exports.number().int().min(1).max(MAX_HISTORY_PAGES).default(DEFAULT_HISTORY_PAGES).describe("History pages of 50 records to read per data set. Trading 212 limits history reads per minute; TradePilot paces them to the limit it reports, and a read cut short by it comes back truncated.")
 };
-var registerAppTool = ((server2, name, config3, handler) => {
+var registerWatchedTool = (ui) => ((server2, name, config3, handler) => {
+  if (!ui && UI_ONLY_TOOL.test(name)) return void 0;
   const outputSchema = TOOL_OUTPUT[name];
   const watched = (...args) => watchingReads(toolCallWatch(args[args.length - 1]), () => handler(...args));
-  return j(server2, name, outputSchema ? { ...config3, outputSchema } : config3, watched);
+  const withOutput = outputSchema ? { ...config3, outputSchema } : config3;
+  if (ui) return j(server2, name, withOutput, watched);
+  const { _meta: _ui, ...plain } = withOutput;
+  if (plain.description) plain.description = plain.description.replace(/^App-only (\w)/, (_, first) => first.toUpperCase());
+  return server2.registerTool(name, plain, watched);
 });
+var UI_ONLY_TOOL = /^app_(get|list)_/;
 function listedRange(listed, offset, count) {
   if (!offset) return `${listed} of ${count}`;
   return listed ? `${offset + 1}\u2013${offset + listed} of ${count}` : `none past ${offset} of ${count}`;
 }
-function createMcpServer({ changes, trading, insights, automation: automation3, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies: pies3, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, automationOverview, notifications }, config3, widgetHtml2, scopes2 = /* @__PURE__ */ new Set(["trade:read", "trade:write"])) {
+function createMcpServer({ changes, trading, insights, automation: automation3, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies: pies3, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, automationOverview, notifications }, config3, widgetHtml2, scopes2 = /* @__PURE__ */ new Set(["trade:read", "trade:write"]), { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false } = {}) {
   const canWrite = scopes2.has("trade:write");
+  const registerAppTool = registerWatchedTool(ui);
+  const liveWrites = writeEnvironments.includes("live");
+  const writable = (environment) => {
+    if (!writeEnvironments.includes(environment))
+      fail("LIVE_WRITES_DISABLED", `This TradePilot server only changes the ${writeEnvironments.map((item) => item.toUpperCase()).join(" and ") || "no"} account${writeEnvironments.length === 1 ? "" : "s"}; ${environment.toUpperCase()} writes are turned off (TRADEPILOT_WRITES).`, { environment });
+  };
+  const confirm = async (ctx, token, describe3) => {
+    if (liveWrites && !liveNeedsHostForm) return confirmInHost(server2, ctx, token, describe3, config3.notifyLocale);
+    const pending = await describe3();
+    writable(pending.environment);
+    return confirmInHost(server2, ctx, token, async () => pending, config3.notifyLocale, { liveNeedsForm: liveNeedsHostForm });
+  };
   const environmentWithDefault = environmentEnum.default(config3.defaultTradingEnvironment);
   const instructions = [
     config3.sampleData ? SAMPLE_INSTRUCTIONS : "",
-    canWrite ? ORDER_INSTRUCTIONS : ""
+    canWrite ? ui ? ORDER_INSTRUCTIONS : HEADLESS_ORDER_INSTRUCTIONS : "",
+    canWrite && !liveWrites ? DEMO_ONLY_INSTRUCTIONS : "",
+    canWrite && liveWrites && liveNeedsHostForm ? LIVE_FORM_INSTRUCTIONS : ""
   ].filter(Boolean).join("\n\n");
   const server2 = new McpServer({
     name: "tradepilot212",
@@ -45573,7 +45608,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     return { ...analysis, ...risk, fxFeeRate: config3.fxFeeRate };
   };
   const targetTickers = async (environment) => ((await targetAllocations.get(environment).catch(() => void 0))?.targets ?? []).map((target) => target.ticker);
-  G(
+  if (ui) G(
     server2,
     "TradePilot 212 trading dashboard",
     WIDGET_URI,
@@ -47158,6 +47193,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async (draft) => {
         try {
+          writable(draft.environment);
           const data = await trading.prepareOrder(draft);
           return result(data, "Order validated. Explicit user confirmation is still required.");
         } catch (error62) {
@@ -47177,7 +47213,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked2 = await confirmInHost(server2, ctx, token, () => trading.describePending(token, "order"), config3.notifyLocale);
+          const asked2 = await confirm(ctx, token, () => trading.describePending(token, "order"));
           if (!asked2.send) return asked2.ask;
           const data = await trading.executeOrder(token, { liveAcknowledged: liveAcknowledged === true || asked2.liveAcknowledged });
           return result(data, data.message);
@@ -47217,6 +47253,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ environment, orderId }) => {
         try {
+          writable(environment);
           const data = await trading.prepareCancel(environment, orderId);
           return result(data, "Cancellation validated. Explicit confirmation is still required.");
         } catch (error62) {
@@ -47236,7 +47273,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked2 = await confirmInHost(server2, ctx, token, () => trading.describePending(token, "cancel"), config3.notifyLocale);
+          const asked2 = await confirm(ctx, token, () => trading.describePending(token, "cancel"));
           if (!asked2.send) return asked2.ask;
           const data = await trading.executeCancel(token, { liveAcknowledged: !!liveAcknowledged || asked2.liveAcknowledged });
           return result(data, data.message);
@@ -47264,6 +47301,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ environment, orderId, ...changes2 }) => {
         try {
+          writable(environment);
           const proposed = Object.fromEntries(Object.entries(changes2).filter(([, value]) => value !== void 0));
           const data = await trading.prepareReplace(environment, orderId, proposed);
           return result(data, "Order change validated. Explicit user confirmation is still required.");
@@ -47284,7 +47322,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked2 = await confirmInHost(server2, ctx, token, () => trading.describePending(token, "replace"), config3.notifyLocale);
+          const asked2 = await confirm(ctx, token, () => trading.describePending(token, "replace"));
           if (!asked2.send) return asked2.ask;
           const data = await trading.executeReplace(token, { liveAcknowledged: liveAcknowledged === true || asked2.liveAcknowledged });
           return result(data, data.message);
@@ -47312,6 +47350,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ environment, purpose, title, drafts, planId, notes }) => {
         try {
+          writable(environment);
           const data = await trading.prepareBasket({
             environment,
             purpose,
@@ -47339,7 +47378,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked2 = await confirmInHost(server2, ctx, token, () => trading.describePending(token, "basket"), config3.notifyLocale);
+          const asked2 = await confirm(ctx, token, () => trading.describePending(token, "basket"));
           if (!asked2.send) return asked2.ask;
           const data = await trading.executeBasket(token, { liveAcknowledged: liveAcknowledged === true || asked2.liveAcknowledged });
           return result(data, data.message);
@@ -47360,6 +47399,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async (draft) => {
         try {
+          writable(draft.environment);
           const data = await pies3.preparePieChange(draft);
           return result(data, "Pie change validated. Explicit user confirmation is still required.");
         } catch (error62) {
@@ -47379,7 +47419,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked2 = await confirmInHost(server2, ctx, token, () => pies3.describePieChange(token), config3.notifyLocale);
+          const asked2 = await confirm(ctx, token, () => pies3.describePieChange(token));
           if (!asked2.send) return asked2.ask;
           const data = await pies3.executePieChange(token, { liveAcknowledged: liveAcknowledged === true || asked2.liveAcknowledged });
           return result(data, data.message);
@@ -47391,6 +47431,13 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
   }
   return server2;
 }
+
+// src/adapters/node/local-runtime.ts
+var import_dotenv = __toESM(require_dist2(), 1);
+import fs2 from "node:fs/promises";
+import os from "node:os";
+import path2 from "node:path";
+import process3 from "node:process";
 
 // src/core/alerts.ts
 var MAX_ALERTS = 50;
@@ -47953,8 +48000,8 @@ var DAY_MS19 = 864e5;
 var watchKey3 = (environment) => `order-watch:${environment}`;
 var fillsKey = (environment) => `order-fills:${environment}`;
 var MAX_FILL_TIMES = 2e3;
-async function recentFillCount(store2, environment, now = /* @__PURE__ */ new Date()) {
-  const times = await store2.get(fillsKey(environment)) ?? [];
+async function recentFillCount(store, environment, now = /* @__PURE__ */ new Date()) {
+  const times = await store.get(fillsKey(environment)) ?? [];
   return times.filter((time3) => Date.parse(time3) > now.getTime() - DAY_MS19).length;
 }
 var ORDER_TYPES = { MARKET: "market", LIMIT: "limit", STOP: "stop", STOP_LIMIT: "stop_limit" };
@@ -48720,7 +48767,7 @@ function createServices(input2) {
       return [];
     }
   };
-  const tick2 = async () => {
+  const tick = async () => {
     const settled3 = { links: await stage("protective links", () => links.reconcile()), orders: await stage("order watch", () => orders.check()) };
     const recorded = await stage("value history", () => values.snapshot());
     for (const { environment } of recorded) {
@@ -48743,7 +48790,7 @@ function createServices(input2) {
     };
   };
   let running;
-  const runScheduled = () => running ??= tick2().finally(() => {
+  const runScheduled = () => running ??= tick().finally(() => {
     running = void 0;
   });
   const namedInstruments = async (environment, tickers) => {
@@ -48902,10 +48949,10 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
   file;
   loadedVersion = "";
   static async open(file2) {
-    const store2 = new _FileStateStore(file2);
+    const store = new _FileStateStore(file2);
     await fs.mkdir(path.dirname(file2), { recursive: true });
-    await store2.withFileLock(() => store2.reloadIfChanged());
-    return store2;
+    await store.withFileLock(() => store.reloadIfChanged());
+    return store;
   }
   async version() {
     try {
@@ -48991,46 +49038,60 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
   }
 };
 
-// src/adapters/stdio/index.ts
-var here = path2.dirname(fileURLToPath(import.meta.url));
-var root = path2.resolve(process3.env.TRADEPILOT_ROOT ?? process3.cwd());
-import_dotenv.default.config({ path: path2.join(root, ".env.local"), quiet: true });
-import_dotenv.default.config({ path: path2.join(root, ".env"), quiet: true });
-var log = (...args) => console.error("[tradepilot212]", ...args);
-var dataDir = path2.resolve(process3.env.TRADEPILOT_DATA_DIR || path2.join(os.homedir(), ".tradepilot212"));
-var allowWrites = /^(1|true|yes)$/i.test(process3.env.TRADEPILOT_ALLOW_WRITES ?? "");
-for (const [key, value] of Object.entries(process3.env)) if (value?.startsWith("${user_config.")) process3.env[key] = "";
-var config2 = { ...createConfig(process3.env), ...allowWrites ? {} : { demoAutomationEnabled: false } };
-var store = await FileStateStore.open(path2.join(dataDir, "state.json"));
-var ledgerStore = await FileStateStore.open(path2.join(dataDir, "ledger.json"));
-var audit = async (event, details) => {
-  try {
-    await fs2.mkdir(dataDir, { recursive: true });
-    await fs2.appendFile(path2.join(dataDir, "audit.jsonl"), `${JSON.stringify({ ts: (/* @__PURE__ */ new Date()).toISOString(), event, ...details })}
+// src/adapters/node/local-runtime.ts
+function loadLocalEnv() {
+  const root2 = path2.resolve(process3.env.TRADEPILOT_ROOT ?? process3.cwd());
+  import_dotenv.default.config({ path: path2.join(root2, ".env.local"), quiet: true });
+  import_dotenv.default.config({ path: path2.join(root2, ".env"), quiet: true });
+  for (const [key, value] of Object.entries(process3.env)) if (value?.startsWith("${user_config.")) process3.env[key] = "";
+  return root2;
+}
+async function openLocalRuntime({ name, demoAutomation }) {
+  const root2 = loadLocalEnv();
+  const log2 = (...args) => console.error(`[${name}]`, ...args);
+  const dataDir2 = path2.resolve(process3.env.TRADEPILOT_DATA_DIR || path2.join(os.homedir(), ".tradepilot212"));
+  const config3 = { ...createConfig(process3.env), ...demoAutomation ? {} : { demoAutomationEnabled: false } };
+  const store = await FileStateStore.open(path2.join(dataDir2, "state.json"));
+  const ledgerStore = await FileStateStore.open(path2.join(dataDir2, "ledger.json"));
+  const audit = async (event, details) => {
+    try {
+      await fs2.mkdir(dataDir2, { recursive: true });
+      await fs2.appendFile(path2.join(dataDir2, "audit.jsonl"), `${JSON.stringify({ ts: (/* @__PURE__ */ new Date()).toISOString(), event, ...details })}
 `);
-  } catch (error62) {
-    log("Audit write failed", error62);
-  }
-};
+    } catch (error62) {
+      log2("Audit write failed", error62);
+    }
+  };
+  const services2 = createServices({ config: config3, store, ledgerStore, audit });
+  const startScheduler2 = () => {
+    const tick = () => services2.runScheduled().catch((error62) => log2("Scheduler tick failed", error62));
+    setInterval(tick, 6e4).unref();
+    void tick();
+  };
+  return { root: root2, dataDir: dataDir2, config: config3, services: services2, log: log2, startScheduler: startScheduler2 };
+}
+
+// src/adapters/stdio/index.ts
+var here = path3.dirname(fileURLToPath(import.meta.url));
+loadLocalEnv();
+var allowWrites = /^(1|true|yes)$/i.test(process4.env.TRADEPILOT_ALLOW_WRITES ?? "");
+var { root, dataDir, config: config2, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212", demoAutomation: allowWrites });
 var widgetCandidates = [
-  process3.env.TRADEPILOT_WIDGET_HTML,
-  path2.join(here, "widget.html"),
-  path2.join(root, "dist", "widget", "index.html")
+  process4.env.TRADEPILOT_WIDGET_HTML,
+  path3.join(here, "widget.html"),
+  path3.join(root, "dist", "widget", "index.html")
 ].filter((item) => Boolean(item));
 async function widgetHtml() {
   for (const candidate of widgetCandidates) {
     try {
-      return await fs2.readFile(candidate, "utf8");
+      return await fs3.readFile(candidate, "utf8");
     } catch {
     }
   }
   return "<!doctype html><meta charset=utf-8><p>TradePilot 212 UI is not built. Run <code>pnpm build</code>.</p>";
 }
-var services = createServices({ config: config2, store, ledgerStore, audit });
 var scopes = new Set(allowWrites ? ["trade:read", "trade:write"] : ["trade:read"]);
 var server = createMcpServer(services, config2, widgetHtml, scopes);
 await server.connect(new StdioServerTransport());
-var tick = () => services.runScheduled().catch((error62) => log("Scheduler tick failed", error62));
-setInterval(tick, 6e4).unref();
-void tick();
+startScheduler();
 log(`ready (writes ${allowWrites ? "enabled" : "disabled"}${config2.sampleData ? ", sample data" : ""}, state in ${dataDir})`);

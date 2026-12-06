@@ -56,6 +56,7 @@ Each deployment belongs to one user. Your Trading 212 credentials stay in your o
 - where a period's gain came from: each instrument's gain over 1 month, 3 months, this year, 12 months or all history (value now against its value at the start, its buys, sells and dividends), as bars either side of zero ([docs/ANALYTICS.md](./docs/ANALYTICS.md#gain-by-instrument))
 - an annualized money-weighted return (XIRR) and a tax-year summary with realised gains and losses kept apart, dividends, interest and costs ([docs/ANALYTICS.md](./docs/ANALYTICS.md))
 - a Claude Code plugin with a local stdio server and review, brief, risk, journal, order follow-up, rebalance and tax-year skills ([docs/CLAUDE_PLUGIN.md](./docs/CLAUDE_PLUGIN.md))
+- a headless MCP server, `mcp/server.mjs`: the same tools with no widget, as one file for any MCP host (Claude Desktop, Cursor, VS Code, Codex, agents) over stdio or HTTP. Read-only by default; Demo-only writes with `TRADEPILOT_WRITES=demo`; Live only after the user confirms in the host's own form ([docs/MCP_SERVER.md](./docs/MCP_SERVER.md))
 - a local preview of the widget on the sample account (`pnpm preview`), with language, theme and screen-width switches ([docs/TRY_IT.md](./docs/TRY_IT.md#preview-the-ui-locally))
 - separate Demo and Live credentials and UI states
 - short / medium / long trade-plan cards
@@ -184,6 +185,8 @@ To use TradePilot only from Claude Code on your own computer, skip the deploymen
 ```
 
 See [docs/CLAUDE_PLUGIN.md](./docs/CLAUDE_PLUGIN.md).
+
+For any other MCP host, or to give an agent the tools without the widget, run the headless server instead: `node mcp/server.mjs` with your keys in its environment. See [docs/MCP_SERVER.md](./docs/MCP_SERVER.md).
 
 After the connection is established, normal prompts can be simple:
 
@@ -411,12 +414,16 @@ See [SECURITY.md](./SECURITY.md).
 src/
 ├─ adapters/
 │  ├─ cloudflare/       Workers + Durable Objects + Static Assets
-│  └─ node/             Node server + file-backed state
+│  ├─ node/             Node server + file-backed state
+│  ├─ stdio/            Claude Code plugin server (stdio, with the widget)
+│  └─ mcp/              headless MCP server (stdio or HTTP, no widget)
 ├─ app/                 shared HTTP/MCP application
 ├─ core/                OAuth, MCP tools, broker client, trading rules, state
 ├─ shared/              runtime-neutral contracts and metadata
 └─ ui/                  React MCP App UI and locale dictionaries
 
+mcp/server.mjs           bundled headless MCP server (built by pnpm build:plugin)
+plugin/                  bundled Claude Code plugin server and widget
 scripts/                 setup, diagnostics, deployment, smoke checks
 docs/                    architecture, ordering, automation, publishing, i18n
 ```

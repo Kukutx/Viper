@@ -37,6 +37,8 @@ import { newListings } from "./new-listings.js";
 import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, projectGoal, type GoalView } from "../shared/goal.js";
 import { toolCallWatch, watchingReads } from "./request-context.js";
 import { confirmInHost } from "./order-confirm.js";
+import { fail } from "./errors.js";
+import type { PendingDescription } from "./trading-service.js";
 
 const WIDGET_URI = "ui://tradepilot212/trading-dashboard.html";
 
@@ -53,6 +55,17 @@ const ORDER_INSTRUCTIONS = [
   "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution.",
 ].join(" ");
+
+// The headless server (no widget): every host runs the order flow as the model's two calls, with the user's yes between.
+const HEADLESS_ORDER_INSTRUCTIONS = [
+  "Orders: review_* tools and plan_portfolio_rebalance only draft; they never send anything.",
+  "Show the user the draft from the tool's text. If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing),",
+  "show them its summary with the amount, notes and policy checks, and call app_execute_* with that token only after they explicitly confirm in this conversation.",
+  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
+  "Never resend an order whose result is unknown; check it with app_verify_unknown_execution.",
+].join(" ");
+const DEMO_ONLY_INSTRUCTIONS = "This server changes only the Demo account: reads cover Demo and Live, and any Live write is refused (LIVE_WRITES_DISABLED). Do not draft Live orders for sending.";
+const LIVE_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it, real money included, in the host's own form; a host that cannot show forms gets CONFIRMATION_UNAVAILABLE and nothing is sent. Do not pass liveAcknowledged on the user's behalf.";
 
 /** Today's mix's bad week, one in 20, for the allocation's one-line summary. */
 function badWeekText(mix: HoldingMix | undefined): string {
@@ -168,11 +181,37 @@ const windowSchema = {
  * Registers a tool with the shape of what it returns (tool-output.ts) as its outputSchema, run with the call's read
  * watch (request-context.ts): the history pages it reads report progress, and a cancelled call stops reading them.
  */
-const registerAppTool = ((server: McpServer, name: string, config: Record<string, unknown>, handler: (...args: unknown[]) => unknown) => {
+const registerWatchedTool = (ui: boolean) => ((server: McpServer, name: string, config: Record<string, unknown>, handler: (...args: unknown[]) => unknown) => {
+  // Headless: the widget's own reads are left out; the model has a tool for each of them.
+  if (!ui && UI_ONLY_TOOL.test(name)) return undefined;
   const outputSchema = TOOL_OUTPUT[name];
   const watched = (...args: unknown[]) => watchingReads(toolCallWatch(args[args.length - 1]), () => handler(...args));
-  return (registerAppToolBase as (...args: unknown[]) => unknown)(server, name, outputSchema ? { ...config, outputSchema } : config, watched);
+  const withOutput = outputSchema ? { ...config, outputSchema } : config;
+  if (ui) return (registerAppToolBase as (...args: unknown[]) => unknown)(server, name, withOutput, watched);
+  // A plain MCP tool: no widget template and no app-only visibility, so every host lists and calls it.
+  const { _meta: _ui, ...plain } = withOutput as { _meta?: unknown; description?: string };
+  // "App-only" is the widget's word; here the model calls these tools itself, as the instructions say.
+  if (plain.description) plain.description = plain.description.replace(/^App-only (\w)/, (_, first: string) => first.toUpperCase());
+  return (server.registerTool as (...args: unknown[]) => unknown)(name, plain, watched);
 }) as unknown as typeof registerAppToolBase;
+
+/** The widget's refreshes (app_get_*, app_list_*): the same reads as the model's tools, shaped for the widget. */
+const UI_ONLY_TOOL = /^app_(get|list)_/;
+
+export interface McpServerOptions {
+  /**
+   * Serve the MCP App: the widget resource and the tools that render it (default). False serves plain MCP tools to any
+   * host, with no widget and no UI-only reads: the headless server (src/adapters/mcp).
+   */
+  ui?: boolean;
+  /** The accounts the write tools may change. Without "live", every Live write is refused before it is validated. */
+  writeEnvironments?: readonly TradingEnvironment[];
+  /**
+   * A Live write is sent only after the user ticks it in the host's own form (MCP elicitation). A host that cannot show
+   * one cannot send to Live: the model's word that the user agreed is not enough.
+   */
+  liveNeedsHostForm?: boolean;
+}
 
 
 /** "1–200 of 950", or "40 of 40" for a whole first page: which of a window's entries a page lists. */
@@ -186,12 +225,30 @@ export function createMcpServer(
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
+  { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false }: McpServerOptions = {},
 ): McpServer {
   const canWrite = scopes.has("trade:write");
+  const registerAppTool = registerWatchedTool(ui);
+  const liveWrites = writeEnvironments.includes("live");
+  /** Refuses a write to an account this server may not change, before anything is validated or sent. */
+  const writable = (environment: TradingEnvironment) => {
+    if (!writeEnvironments.includes(environment))
+      fail("LIVE_WRITES_DISABLED", `This TradePilot server only changes the ${writeEnvironments.map((item) => item.toUpperCase()).join(" and ") || "no"} account${writeEnvironments.length === 1 ? "" : "s"}; ${environment.toUpperCase()} writes are turned off (TRADEPILOT_WRITES).`, { environment });
+  };
+  /** The host's own confirmation, after checking the pending write's account may be changed here. */
+  const confirm = async (ctx: unknown, token: string, describe: () => Promise<PendingDescription>) => {
+    // A token another process made on the same data directory (the plugin, with Live on) is checked here too.
+    if (liveWrites && !liveNeedsHostForm) return confirmInHost(server, ctx, token, describe, config.notifyLocale);
+    const pending = await describe();
+    writable(pending.environment);
+    return confirmInHost(server, ctx, token, async () => pending, config.notifyLocale, { liveNeedsForm: liveNeedsHostForm });
+  };
   const environmentWithDefault = environmentEnum.default(config.defaultTradingEnvironment);
   const instructions = [
     config.sampleData ? SAMPLE_INSTRUCTIONS : "",
-    canWrite ? ORDER_INSTRUCTIONS : "",
+    canWrite ? (ui ? ORDER_INSTRUCTIONS : HEADLESS_ORDER_INSTRUCTIONS) : "",
+    canWrite && !liveWrites ? DEMO_ONLY_INSTRUCTIONS : "",
+    canWrite && liveWrites && liveNeedsHostForm ? LIVE_FORM_INSTRUCTIONS : "",
   ].filter(Boolean).join("\n\n");
   const server = new McpServer({
     name: "tradepilot212",
@@ -238,7 +295,7 @@ export function createMcpServer(
   /** The tickers of the saved targets, to measure the ones not held beside the holdings for the risk at them. */
   const targetTickers = async (environment: TradingEnvironment) => ((await targetAllocations.get(environment).catch(() => undefined))?.targets ?? []).map((target) => target.ticker);
 
-  registerAppResource(
+  if (ui) registerAppResource(
     server,
     "TradePilot 212 trading dashboard",
     WIDGET_URI,
@@ -1871,6 +1928,7 @@ export function createMcpServer(
       },
       async (draft) => {
         try {
+          writable((draft as OrderDraft).environment);
           const data = await trading.prepareOrder(draft as OrderDraft);
           return result(data, "Order validated. Explicit user confirmation is still required.");
         } catch (error) {
@@ -1892,7 +1950,7 @@ export function createMcpServer(
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked = await confirmInHost(server, ctx, token, () => trading.describePending(token, "order"), config.notifyLocale);
+          const asked = await confirm(ctx, token, () => trading.describePending(token, "order"));
           if (!asked.send) return asked.ask;
           const data = await trading.executeOrder(token, { liveAcknowledged: liveAcknowledged === true || asked.liveAcknowledged });
           return result(data, data.message);
@@ -1934,6 +1992,7 @@ export function createMcpServer(
       },
       async ({ environment, orderId }) => {
         try {
+          writable(environment);
           const data = await trading.prepareCancel(environment, orderId);
           return result(data, "Cancellation validated. Explicit confirmation is still required.");
         } catch (error) {
@@ -1954,7 +2013,7 @@ export function createMcpServer(
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked = await confirmInHost(server, ctx, token, () => trading.describePending(token, "cancel"), config.notifyLocale);
+          const asked = await confirm(ctx, token, () => trading.describePending(token, "cancel"));
           if (!asked.send) return asked.ask;
           const data = await trading.executeCancel(token, { liveAcknowledged: !!liveAcknowledged || asked.liveAcknowledged });
           return result(data, data.message);
@@ -1983,6 +2042,7 @@ export function createMcpServer(
       },
       async ({ environment, orderId, ...changes }) => {
         try {
+          writable(environment);
           const proposed = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as ReplaceChanges;
           const data = await trading.prepareReplace(environment, orderId, proposed);
           return result(data, "Order change validated. Explicit user confirmation is still required.");
@@ -2004,7 +2064,7 @@ export function createMcpServer(
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked = await confirmInHost(server, ctx, token, () => trading.describePending(token, "replace"), config.notifyLocale);
+          const asked = await confirm(ctx, token, () => trading.describePending(token, "replace"));
           if (!asked.send) return asked.ask;
           const data = await trading.executeReplace(token, { liveAcknowledged: liveAcknowledged === true || asked.liveAcknowledged });
           return result(data, data.message);
@@ -2033,6 +2093,7 @@ export function createMcpServer(
       },
       async ({ environment, purpose, title, drafts, planId, notes }) => {
         try {
+          writable(environment);
           const data = await trading.prepareBasket({
             environment, purpose, title,
             drafts: drafts as OrderDraft[],
@@ -2059,7 +2120,7 @@ export function createMcpServer(
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked = await confirmInHost(server, ctx, token, () => trading.describePending(token, "basket"), config.notifyLocale);
+          const asked = await confirm(ctx, token, () => trading.describePending(token, "basket"));
           if (!asked.send) return asked.ask;
           const data = await trading.executeBasket(token, { liveAcknowledged: liveAcknowledged === true || asked.liveAcknowledged });
           return result(data, data.message);
@@ -2081,6 +2142,7 @@ export function createMcpServer(
       },
       async (draft) => {
         try {
+          writable((draft as PieChangeDraft).environment);
           const data = await pies.preparePieChange(draft as PieChangeDraft);
           return result(data, "Pie change validated. Explicit user confirmation is still required.");
         } catch (error) {
@@ -2101,7 +2163,7 @@ export function createMcpServer(
       },
       async ({ token, liveAcknowledged }, ctx) => {
         try {
-          const asked = await confirmInHost(server, ctx, token, () => pies.describePieChange(token), config.notifyLocale);
+          const asked = await confirm(ctx, token, () => pies.describePieChange(token));
           if (!asked.send) return asked.ask;
           const data = await pies.executePieChange(token, { liveAcknowledged: liveAcknowledged === true || asked.liveAcknowledged });
           return result(data, data.message);
