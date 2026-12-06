@@ -1108,6 +1108,7 @@ test('a file of its work whose name is not UTF-8 (on Linux a name is any bytes b
   assert.match(proposed.stdout, /^\+the agent's work$/m);
   const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
   assert.deepEqual([applied.applied, applied.files, applied.notInHistory, applied.copyLeft], [true, ['note.txt', said], [said], undefined]);
+  assert.ok(applied.note.endsWith('names that are not UTF-8, and files that were there and could not be kept): workspace_restore does not take these back. Use Git for them: ' + said), applied.note);
   assert.deepEqual([fs.readFileSync(at(root), 'utf8'), fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(c.root)], ['the agent\'s work\n', 'Write the note', false]);
   // Beside a file the project protects whose name is not UTF-8 either: that one is not shown, and this one, which Git
   // cannot be given by name, is said not to be in the diff.
