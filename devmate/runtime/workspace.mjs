@@ -1412,10 +1412,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
       // such a folder cannot be removed). It is told to end first. A Git that has none, and a copy nobody watches,
       // answer with an error that says nothing here.
       if (view) await gitInCopy(view, ['fsmonitor--daemon', 'stop'], { timeoutMs: 15000 }).catch(() => {});
-      // (Git checks the copy's own .git against its note of the worktree first: one its agent rewrote is refused there,
-      // without Git going where it points (Git 2.56 on Windows, a path to another computer: no wait), and the folder is
-      // removed below, the note with git worktree prune.)
-      if (root) await gitChange(root, ['worktree', 'remove', '--force', copy.root]);
+      // Git reads the copy's own .git before it removes it, and may go where that names (a path to another computer made
+      // Git on Windows wait 21 seconds there, on GitHub's Windows runner). Where it names anything but the copy's Git
+      // directory (ownGit), the folder is removed here alone, and the repository's note of it below, with git worktree prune.
+      if (root && (!view || await ownGit(copy.root, view[COPY_GIT]) === '')) await gitChange(root, ['worktree', 'remove', '--force', copy.root]);
       // Whatever Git would not remove (a file held open by a program that is still running), and what it leaves though it
       // says it removed it all (a link to a folder it does not go into, such as a junction of node_modules on Windows), is
       // removed here, each link as a link, never what it points to: a copy is not said to be gone while it is there.

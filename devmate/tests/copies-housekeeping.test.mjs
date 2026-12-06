@@ -793,8 +793,8 @@ test('a path its agent wrote that names another computer is read as text and nev
   // (The owner's own Git in the project goes where the commondir of each of its worktrees names, git branch -D among
   // them: that is the repository's own Git directory, which no copy's agent is to write. Put back before one runs.)
   fs.writeFileSync(path.join(kept, 'commondir'), shared);
-  // Thrown away on the owner's word, the copy whose .git names another computer goes without Git going there (git
-  // worktree remove refuses that .git): its folder removed by DevMate, the repository's note of it by git worktree prune.
+  // Thrown away on the owner's word, the copy whose .git names another computer goes without Git going there: its
+  // folder removed by DevMate, the repository's note of it by git worktree prune.
   assert.equal((await timed('agents.discard', { agentId: top.agentId })).discarded, true);
   assert.deepEqual([fs.existsSync(top.root), fs.existsSync(path.join(root, '.git', 'worktrees', path.basename(top.root))), hasBranch(root, top.branch)], [false, false, false]);
   clearInterval(beat);
