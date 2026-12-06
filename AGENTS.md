@@ -1,6 +1,6 @@
 # Viper: notes for agents
 
-Viper is the monorepo of plugin and MCP projects: MCP servers, apps and editor plugins that add capabilities to ChatGPT, Claude and other clients. Each top-level folder is an independent project with its own README, AGENTS.md or CLAUDE.md, toolchain, dependencies and licence. Start with the project table in the root [README.md](README.md), then read the instructions of the project you are changing.
+Viper is the monorepo of plugin and MCP projects: MCP servers, apps, editor plugins and Agent Skills that add capabilities to ChatGPT, Claude and other clients. Each top-level folder is an independent project with its own README, AGENTS.md or CLAUDE.md, toolchain, dependencies and licence. Start with the project table in the root [README.md](README.md), then read the instructions of the project you are changing.
 
 ## Rules
 
@@ -14,6 +14,7 @@ Viper is the monorepo of plugin and MCP projects: MCP servers, apps and editor p
 
 - DevMate: pushing a bare version tag `X.Y.Z` (no prefix; Obsidian finds releases by bare version) runs `devmate-release.yml`, which publishes the GitHub release, the VS Code Marketplace (`marketplace` environment, Marketplace trusted publishing: the run's GitHub OIDC token is exchanged for a short-lived Marketplace token, with no stored secret and no Azure; the publisher kukutx's page must carry a trust policy for Kukutx/Viper, `devmate-release.yml` and the `marketplace` environment) and, where enabled, Open VSX and npm. The Obsidian community plugin reads the root `manifest.json` and `versions.json`: after changing the DevMate version (`npm run version:set`), run `node tools/obsidian-manifest.mjs --write` at the root; CI checks that both agree.
 - TradePilot 212: the Claude Code plugin marketplace is the root `.claude-plugin/marketplace.json` (name `viper`); the plugin itself is in `tradepilot212/`. Deployment is run by the user with `pnpm deploy`; the repository has no automatic deployment.
+- Superskills: installed from the root marketplaces (`.claude-plugin/marketplace.json` for Claude Code and claude.ai, `.agents/plugins/marketplace.json` for Codex), both named `viper`. Their `superskills-*` entries are generated: after changing a `superskills/plugins/<category>/plugin.json`, run `python tools/build_manifests.py` in `superskills/`; its validator fails CI when they are stale. Releases come from the manual `superskills-release.yml` and are tagged `superskills/v<version>`. `superskills-freshness.yml` checks skill sources on the 1st of every month and keeps one issue open while anything is due.
 - XuanShu: no deployment or release channel.
 - Other projects that need tags use `<folder>/v<version>`, never a bare version, so they cannot collide with DevMate, and mark their releases as not latest (`gh release create --latest=false`) so GitHub's Latest stays DevMate. DevMate's `devmate update` reads only bare version tags and is unaffected.
 

@@ -1,14 +1,14 @@
 {
-  "name": "superskills",
+  "name": "viper",
   "interface": {
-    "displayName": "Superskills"
+    "displayName": "Viper"
   },
   "plugins": [
     {
       "name": "superskills-creative",
       "source": {
         "source": "local",
-        "path": "./plugins/creative"
+        "path": "./superskills/plugins/creative"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -20,7 +20,7 @@
       "name": "superskills-data",
       "source": {
         "source": "local",
-        "path": "./plugins/data"
+        "path": "./superskills/plugins/data"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -32,7 +32,7 @@
       "name": "superskills-design",
       "source": {
         "source": "local",
-        "path": "./plugins/design"
+        "path": "./superskills/plugins/design"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -44,7 +44,7 @@
       "name": "superskills-development",
       "source": {
         "source": "local",
-        "path": "./plugins/development"
+        "path": "./superskills/plugins/development"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -56,7 +56,7 @@
       "name": "superskills-ecommerce",
       "source": {
         "source": "local",
-        "path": "./plugins/ecommerce"
+        "path": "./superskills/plugins/ecommerce"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -68,7 +68,7 @@
       "name": "superskills-finance",
       "source": {
         "source": "local",
-        "path": "./plugins/finance"
+        "path": "./superskills/plugins/finance"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -80,7 +80,7 @@
       "name": "superskills-legal",
       "source": {
         "source": "local",
-        "path": "./plugins/legal"
+        "path": "./superskills/plugins/legal"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -92,7 +92,7 @@
       "name": "superskills-marketing",
       "source": {
         "source": "local",
-        "path": "./plugins/marketing"
+        "path": "./superskills/plugins/marketing"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -104,7 +104,7 @@
       "name": "superskills-meta",
       "source": {
         "source": "local",
-        "path": "./plugins/meta"
+        "path": "./superskills/plugins/meta"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -116,7 +116,7 @@
       "name": "superskills-operations",
       "source": {
         "source": "local",
-        "path": "./plugins/operations"
+        "path": "./superskills/plugins/operations"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -128,7 +128,7 @@
       "name": "superskills-people",
       "source": {
         "source": "local",
-        "path": "./plugins/people"
+        "path": "./superskills/plugins/people"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -140,7 +140,7 @@
       "name": "superskills-personal",
       "source": {
         "source": "local",
-        "path": "./plugins/personal"
+        "path": "./superskills/plugins/personal"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -152,7 +152,7 @@
       "name": "superskills-planning",
       "source": {
         "source": "local",
-        "path": "./plugins/planning"
+        "path": "./superskills/plugins/planning"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -164,7 +164,7 @@
       "name": "superskills-product",
       "source": {
         "source": "local",
-        "path": "./plugins/product"
+        "path": "./superskills/plugins/product"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -176,7 +176,7 @@
       "name": "superskills-research",
       "source": {
         "source": "local",
-        "path": "./plugins/research"
+        "path": "./superskills/plugins/research"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -188,7 +188,7 @@
       "name": "superskills-sales",
       "source": {
         "source": "local",
-        "path": "./plugins/sales"
+        "path": "./superskills/plugins/sales"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -200,7 +200,7 @@
       "name": "superskills-science",
       "source": {
         "source": "local",
-        "path": "./plugins/science"
+        "path": "./superskills/plugins/science"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -212,7 +212,7 @@
       "name": "superskills-support",
       "source": {
         "source": "local",
-        "path": "./plugins/support"
+        "path": "./superskills/plugins/support"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -224,7 +224,7 @@
       "name": "superskills-writing",
       "source": {
         "source": "local",
-        "path": "./plugins/writing"
+        "path": "./superskills/plugins/writing"
       },
       "policy": {
         "installation": "AVAILABLE",

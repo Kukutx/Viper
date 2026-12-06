@@ -45,7 +45,7 @@ Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)�
 
 分类是安装单位。每个 `plugins/<category>/` 是一个标准插件：`plugin.json` 是它的名称（`superskills-<category>`）、版本和描述的唯一手写处，`skills/` 下一层就是 Skill。所有插件共用一个版本。
 
-`.claude-plugin/marketplace.json`（Claude Code）和 `.agents/plugins/marketplace.json`（Codex / ChatGPT）由 `python tools/build_manifests.py` 生成，不手改；新增、删除分类或改了 `plugin.json` 后重新生成，Validator 会拒绝过期的清单。发布前用 `python tools/build_manifests.py --version <x.y.z>` 统一提升版本。
+Viper 仓库根目录的 `.claude-plugin/marketplace.json`（Claude Code）和 `.agents/plugins/marketplace.json`（Codex / ChatGPT）里，`superskills-*` 条目由 `python tools/build_manifests.py` 生成，不手改，其他项目的条目也不要动；新增、删除分类或改了 `plugin.json` 后重新生成，Validator 会拒绝过期的清单。发布前用 `python tools/build_manifests.py --version <x.y.z>` 统一提升版本。
 
 claude.ai 网页端和桌面端可以在 Customize > Plugins 把本仓库加为 marketplace，按分类安装插件；也可以用 `python tools/package_web_skills.py` 为每个 Skill 生成一个上传用 ZIP。ChatGPT Project / GPT 没有原生注册表，继续用 runtime bundle 加 Router；要全部 Skill 随时可用时构建 `--all-skills` 完整包。
 

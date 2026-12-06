@@ -1,17 +1,18 @@
-name: Validate superskills
+name: superskills
 
 on:
   push:
-    branches: [master]
-  pull_request:
+    branches: [main]
+    paths: ['superskills/**', '.claude-plugin/**', '.agents/**', '.github/workflows/superskills*.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: validate-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: superskills
 
 jobs:
   validate:

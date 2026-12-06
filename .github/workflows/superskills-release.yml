@@ -1,15 +1,19 @@
-name: Publish Superskills release
+name: superskills release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release tag to create
+        description: Plugin version to release (X.Y.Z); the tag is superskills/vX.Y.Z
         required: true
         type: string
 
 permissions:
   contents: write
+
+defaults:
+  run:
+    working-directory: superskills
 
 concurrency:
   group: superskills-release
@@ -17,12 +21,14 @@ concurrency:
 
 jobs:
   publish:
-    if: github.repository == 'Kukutx/superskills'
+    if: github.repository == 'Kukutx/Viper'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
+      # Bare version tags belong to DevMate; other projects tag <folder>/v<version>.
+      TAG: superskills/v${{ inputs.version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -38,12 +44,16 @@ jobs:
           python tools/validate_repo.py
           python tools/export_behavioral_evals.py --check
 
+      - name: Require a bare X.Y.Z version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z without a prefix, got '$VERSION'"; exit 1; }
+
       - name: Require plugin versions to match the release tag
         run: |
           python - <<'PY'
           import json, os, pathlib
 
-          expected = os.environ["VERSION"].removeprefix("v")
+          expected = os.environ["VERSION"]
           versions = {
               json.loads(path.read_text(encoding="utf-8"))["version"]
               for path in pathlib.Path("plugins").glob("*/plugin.json")
@@ -57,8 +67,8 @@ jobs:
 
       - name: Reject duplicate release tag
         run: |
-          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $VERSION already exists. Use a new version."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Use a new version."
             exit 1
           fi
 
@@ -105,11 +115,12 @@ jobs:
 
       - name: Create release
         run: |
-          gh release create "$VERSION" \
+          gh release create "$TAG" \
             dist/superskills-gpt-bundle.zip \
             dist/claude-web/*.zip \
             dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "$VERSION" \
+            --title "Superskills $VERSION" \
+            --latest=false \
             --notes-file dist/release-notes.md \
             --repo "$GITHUB_REPOSITORY"

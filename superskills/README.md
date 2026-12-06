@@ -1,6 +1,6 @@
 # superskills
 
-个人 AI Skills 仓库。只保存**会改变 Agent 决策的可复用规则、工作流和领域知识**，并用路由、按需加载和可验证完成边界控制上下文质量。
+个人 AI Skills 合集，位于 [Viper](../README.md) 单仓库的 `superskills/` 目录（原 `Kukutx/superskills` 仓库已归档，历史完整保留在这里）。只保存**会改变 Agent 决策的可复用规则、工作流和领域知识**，并用路由、按需加载和可验证完成边界控制上下文质量。
 
 ## Runtime model
 
@@ -38,14 +38,19 @@ superskills/
 │       └── references/              # optional runtime depth
 ├── maintenance/<category>/<skill>/  # optional evals/sources/decisions，不进任何安装包
 │   └── evals/<case>/                # 手写的 claude plugin eval 用例：prompt.md + graders/
-├── .claude-plugin/marketplace.json  # 生成：Claude Code
-├── .agents/plugins/marketplace.json # 生成：Codex / ChatGPT
 ├── gpts/default/                    # ChatGPT Project / GPT 的指令与打包入口
 ├── docs/authoring-guide.md
 ├── templates/skill-template.md
 ├── tools/
-├── tests/
-└── .github/workflows/
+└── tests/
+```
+
+在 Viper 仓库根目录、由本目录工具维护的文件：
+
+```text
+.claude-plugin/marketplace.json      # Claude Code 插件市场 viper，superskills-* 条目由 tools/build_manifests.py 生成
+.agents/plugins/marketplace.json     # Codex / ChatGPT 插件市场 viper，同上
+.github/workflows/superskills*.yml   # 校验、每月来源复查、发布
 ```
 
 分类是安装单位：每个 `plugins/<category>/` 是一个标准插件，Skill 位于它的 `skills/<skill>/SKILL.md`。这是 Claude Code、Codex 和 `skills` 安装器都能默认发现的结构，宿主直接从仓库安装，没有导出副本。Skill 仍用 `category/skill` 作为路由 ID。
@@ -58,19 +63,21 @@ superskills/
 
 | 宿主 | 安装方式 |
 | --- | --- |
-| Claude Code | `claude plugin marketplace add Kukutx/superskills`，再 `claude plugin install superskills-<category>@superskills` |
-| Codex（CLI / App / IDE） | `codex plugin marketplace add Kukutx/superskills`，再 `codex plugin add superskills-<category>@superskills` |
-| Cursor、Gemini CLI、Copilot 等 | `npx skills add Kukutx/superskills --skill <skill>`（[`skills`](https://github.com/vercel-labs/skills) 安装器，按 Skill 名称选择） |
-| claude.ai 网页 / 桌面 | 在 Customize > Plugins 选择 Add marketplace，填入 `https://github.com/Kukutx/superskills`，再安装需要的 `superskills-<category>`，无需下载；或用 `python tools/package_web_skills.py` 生成 `dist/claude-web/<skill>.zip`，在 Customize > Skills 逐个上传，每个 Release 也附带这些 ZIP |
+| Claude Code | `claude plugin marketplace add Kukutx/Viper`，再 `claude plugin install superskills-<category>@viper` |
+| Codex（CLI / App / IDE） | `codex plugin marketplace add Kukutx/Viper`，再 `codex plugin add superskills-<category>@viper` |
+| Cursor、Gemini CLI、Copilot 等 | `npx skills add https://github.com/Kukutx/Viper/tree/main/superskills --skill <skill>`（[`skills`](https://github.com/vercel-labs/skills) 安装器，按 Skill 名称选择） |
+| claude.ai 网页 / 桌面 | 在 Customize > Plugins 选择 Add marketplace，填入 `https://github.com/Kukutx/Viper`，再安装需要的 `superskills-<category>`，无需下载；或用 `python tools/package_web_skills.py` 生成 `dist/claude-web/<skill>.zip`，在 Customize > Skills 逐个上传，每个 Release 也附带这些 ZIP |
 | ChatGPT Project / GPT | 没有原生 Skill 注册表，使用下面的 runtime bundle 和 Router |
 
 有原生注册表的宿主只按 `description` 触发 Skill，不加载 Router 和 `gpts/` 下的 Project Instructions。OpenAI 文档说明打包在插件里的 Skill 也能在 ChatGPT 的 Chat 和 Work 中使用；本仓库只验证过 Codex 侧的安装，ChatGPT 网页端的启用流程以官方当前说明为准。claude.ai 的插件市场安装只在拆分前的单插件布局上用过，按分类的插件还没有在 claude.ai 上实际安装验证。
 
-更新：Claude Code 先 `claude plugin marketplace update superskills`，再卸载并重新安装对应插件（本地文件夹源实测 `claude plugin update` 会切到旧快照）；Codex 用 `codex plugin marketplace upgrade`，本地源同样移除后重新添加；`skills` 安装器用 `npx skills update`。Codex 按 `plugin.json` 的 `version` 缓存，发布新内容前先提升版本。
+插件市场 `viper` 是整个 Viper 仓库共用的，也列出其他项目的插件（如 `tradepilot212`）；Superskills 的插件都以 `superskills-` 开头。以前从 `Kukutx/superskills` 添加过市场的，先移除旧市场 `superskills`，再按上表添加 `Kukutx/Viper`。
+
+更新：Claude Code 先 `claude plugin marketplace update viper`，再卸载并重新安装对应插件（本地文件夹源实测 `claude plugin update` 会切到旧快照）；Codex 用 `codex plugin marketplace upgrade`，本地源同样移除后重新添加；`skills` 安装器用 `npx skills update`。Codex 按 `plugin.json` 的 `version` 缓存，发布新内容前先提升版本。
 
 ## Validation
 
-工具统一使用 Python 3.14。
+工具统一使用 Python 3.14。以下命令都在 `superskills/` 目录里运行。
 
 ```bash
 python -m unittest discover -s tests -v
@@ -80,7 +87,7 @@ python tools/export_behavioral_evals.py --check
 
 Validator 检查目录形状、入口文件名、frontmatter（只允许 `name` 和 `description`；`name` 不含保留词 `anthropic`、`claude`；`description` 不超过 200 字符、是合法的 YAML 纯文本且不含 XML 标签）、Skill 名称全仓唯一、插件清单与版本一致、两份 marketplace 是否过期、Router Catalog 完整性、真实 Markdown 引用、runtime 不引用 maintenance、behavioral eval 路径完整性，以及手写评测用例的形状（`prompt.md`、至少一个 grader、grader 指向的 Skill 存在、用例 ID 不与表格重复）。入口超过 500 行只给 advisory。
 
-新增或删除分类、修改 `plugin.json` 后重新生成 marketplace：
+新增或删除分类、修改 `plugin.json` 后重新生成 marketplace（写到仓库根目录，只改 `superskills-*` 条目，其他项目的条目和文件头保持不动）：
 
 ```bash
 python tools/build_manifests.py
@@ -117,7 +124,7 @@ Primary 属于 `research` 分类的 `route` 用例另带 `web` tag 和联网工�
 
 ## Staying current
 
-`python tools/check_sources.py --online` 读取所有 `maintenance/**/sources.md`，报告超过复查期限、页面已不存在或仓库已归档的来源。`.github/workflows/freshness.yml` 每月运行一次，有结果时创建或更新一条维护 issue，全部处理后自动关闭；它只提醒复查，不自动改写任何 Skill。
+`python tools/check_sources.py --online` 读取所有 `maintenance/**/sources.md`，报告超过复查期限、页面已不存在或仓库已归档的来源。Viper 根目录的 `.github/workflows/superskills-freshness.yml` 每月 1 日运行一次（也可手动运行），有结果时创建或更新一条维护 issue，全部处理后自动关闭；它只提醒复查，不自动改写任何 Skill。
 
 ## Build a ChatGPT runtime bundle
 
@@ -143,9 +150,9 @@ python tools/build_bundle.py \
 python tools/build_manifests.py --version 1.2.0
 ```
 
-`.github/workflows/release.yml` 手动输入的版本标签必须与该版本一致（`v1.2.0`）。它先运行测试、Validator 和 eval export，再构建 claude.ai 上传用的 Skill ZIP 和一个包含全部 Skill 的 ChatGPT Runtime Bundle（`--all-skills`），连同 SHA-256 校验文件一起发布。已存在的版本不会被覆盖。
+手动运行 Viper 根目录的 `.github/workflows/superskills-release.yml`，输入的版本必须与该版本一致（`1.2.0`），发布的标签是 `superskills/v1.2.0`，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。`v1.0.0` 及更早的发布留在已归档的 `Kukutx/superskills` 仓库。它先运行测试、Validator 和 eval export，再构建 claude.ai 上传用的 Skill ZIP 和一个包含全部 Skill 的 ChatGPT Runtime Bundle（`--all-skills`），连同 SHA-256 校验文件一起发布。已存在的版本不会被覆盖。
 
-同仓库 PR 合并后，`.github/workflows/delete-merged-branch.yml` 会自动删除已合并的 head branch。
+Viper 仓库设置了合并后自动删除 head branch。
 
 ## Growth rule
 

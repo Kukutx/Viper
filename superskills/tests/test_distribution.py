@@ -56,6 +56,37 @@ class DistributionTestCase(unittest.TestCase):
         self.write_plugin("writing", "Changed.")
         self.assertEqual([".claude-plugin/marketplace.json"], stale_manifests(self.root))
 
+    def test_marketplaces_live_at_the_repository_root_and_keep_other_entries(self) -> None:
+        repo = self.root / "monorepo"
+        (repo / ".git").mkdir(parents=True)
+        nested = repo / "superskills"
+        for category in ("development", "writing"):
+            manifest = {"name": f"superskills-{category}", "version": "1.0.0", "description": f"Test {category}."}
+            path = nested / "plugins" / category / "plugin.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+        other = {"name": "tradepilot212", "source": "./tradepilot212", "description": "Other project."}
+        stale_entry = {"name": "superskills-removed", "source": "./superskills/plugins/removed"}
+        claude_path = repo / ".claude-plugin/marketplace.json"
+        claude_path.parent.mkdir()
+        claude_path.write_text(json.dumps({"name": "viper", "description": "Kept.", "plugins": [other, stale_entry]}), encoding="utf-8")
+        self.assertEqual([".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"], stale_manifests(nested))
+        write_manifests(nested)
+        self.assertFalse((nested / ".claude-plugin").exists())
+        claude = json.loads(claude_path.read_text(encoding="utf-8"))
+        self.assertEqual("Kept.", claude["description"])
+        self.assertEqual(
+            [
+                ("tradepilot212", "./tradepilot212"),
+                ("superskills-development", "./superskills/plugins/development"),
+                ("superskills-writing", "./superskills/plugins/writing"),
+            ],
+            [(plugin["name"], plugin["source"]) for plugin in claude["plugins"]],
+        )
+        codex = json.loads((repo / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(["./superskills/plugins/development", "./superskills/plugins/writing"], [plugin["source"]["path"] for plugin in codex["plugins"]])
+        self.assertEqual([], stale_manifests(nested))
+
     def test_set_version_updates_every_plugin(self) -> None:
         set_version(self.root, "1.2.0")
         versions = {self.load(f"plugins/{category}/plugin.json")["version"] for category in ("development", "writing")}

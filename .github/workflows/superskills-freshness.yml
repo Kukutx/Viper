@@ -1,4 +1,4 @@
-name: Source freshness
+name: superskills source freshness
 
 on:
   workflow_dispatch:
@@ -9,19 +9,23 @@ permissions:
   contents: read
   issues: write
 
+defaults:
+  run:
+    working-directory: superskills
+
 concurrency:
-  group: source-freshness
+  group: superskills-source-freshness
   cancel-in-progress: true
 
 jobs:
   check:
-    if: github.repository == 'Kukutx/superskills'
+    if: github.repository == 'Kukutx/Viper'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}
-      ISSUE_TITLE: Skill sources due for review
+      ISSUE_TITLE: "superskills: skill sources due for review"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
