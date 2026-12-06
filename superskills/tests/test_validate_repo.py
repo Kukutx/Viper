@@ -331,5 +331,19 @@ class ValidatorTestCase(unittest.TestCase):
         self.assertIn("nested maintenance directories are not supported", self.error_text())
 
 
+class SkillYamlFallbackParserTestCase(unittest.TestCase):
+    def test_fallback_parser_reads_booleans_like_pyyaml(self) -> None:
+        from unittest import mock
+
+        from tools.validator_repo import _parse_skill_yaml
+
+        text = "name: foo\ninclude_in_prompt: false\ntriggers:\n- foo\n"
+        with mock.patch.dict("sys.modules", {"yaml": None}):
+            data, errors = _parse_skill_yaml(text)
+        self.assertEqual([], errors)
+        self.assertIs(False, data["include_in_prompt"])
+        self.assertEqual(["foo"], data["triggers"])
+
+
 if __name__ == "__main__":
     unittest.main()

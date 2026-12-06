@@ -143,7 +143,9 @@ def _parse_skill_yaml(text: str) -> tuple[dict[str, object], list[str]]:
                 errors.append(f"skill.yaml line is not key: value: {raw!r}")
                 continue
             key, value = (part.strip() for part in line.split(":", 1))
-            if value:
+            if value in ("true", "false"):
+                data[key] = value == "true"  # YAML booleans, as PyYAML reads them
+            elif value:
                 data[key] = value
             else:
                 data[key] = []
