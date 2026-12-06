@@ -389,7 +389,7 @@
   "overrides": {
     "@hono/node-server": "2.1.8",
     "@vscode/vsce": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     }
   }
 }
