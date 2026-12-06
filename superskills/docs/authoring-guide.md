@@ -21,7 +21,36 @@ maintenance/<category>/<skill>/                 # 不随任何安装包分发
 
 入口文件名固定为大写 `SKILL.md`，`name` 必须等于目录名，并且在整个仓库唯一：宿主按裸名注册 Skill，分类只是安装单位，不是命名空间。frontmatter 只用 `name` 和 `description`。
 
-Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)，同一份 Skill 可被 Claude Code、claude.ai、Codex 和其他兼容宿主直接加载。会让 Skill 无法加载的硬约束由 Validator 强制：`name` 是小写 kebab-case、不超过 64 字符、不含保留词 `anthropic` 或 `claude`；`description` 不含 XML 标签。入口超过 500 行时给出 advisory。
+Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)，同一份 Skill 可被 Claude Code、claude.ai、Codex 和其他兼容宿主直接加载。会让 Skill 无法加载的硬约束由 Validator 强制：`name` 是小写 kebab-case、不超过 64 字符、不含保留词 `anthropic` 或 `claude`；`description` 不含 XML 标签。入口超过 6,500 字节（或 500 行）时给出 advisory。
+
+## Host adapters（sidecar，不进 SKILL.md）
+
+`SKILL.md` frontmatter 只用 `name` 和 `description`，不加任何厂商字段。每个宿主的
+特殊配置由生成器从 `SKILL.md` 派生，`SKILL.md` 是唯一事实来源：
+
+```bash
+python3 tools/generate_skill_yaml.py    # Muse：plugins/<category>/skills/<skill>/skill.yaml
+python3 tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
+```
+
+`skill.yaml`（Muse 导入用）：`name`、`title`（SKILL.md 的 H1）、`description`（原文照抄）、
+`category`、`include_in_prompt: false`、`triggers:`（Skill 名 + description 的 "Use when /
+Use for" 从句拆出的短语）。Validator 检查它存在、可解析、且 `name` / `description` /
+`category` 与 `SKILL.md` 一致；改了 `SKILL.md` 就重新生成，不要手改两边。
+
+改了 `SKILL.md` 或 `plugin.json` 之后只跑一个命令：
+
+```bash
+python3 tools/sync_adapters.py            # 重新生成 skill.yaml、openai.yaml 和两份 marketplace 清单
+python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
+```
+
+`openai.yaml` 同样由 Validator 检查：`display_name` / `short_description` 必须与
+`SKILL.md` 的 H1 / `description` 一致，缺失或漂移都是错误。
+
+`openai.yaml`（ChatGPT Skills/插件 + Codex 共用）：`display_name`、`short_description`（原文照抄）、
+`policy.allow_implicit_invocation: true`、`dependencies: []`（目前无 Skill 需要 MCP 依赖，
+不编造）。各宿主的安装、触发与限制见 [docs/multi-agent.md](multi-agent.md)。
 
 ## Description
 
@@ -31,25 +60,15 @@ Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)�
 <能力，把用户会说的关键词放在最前面>. Use when <真正需要它的任务>, not for <最容易误触发的相邻任务>.
 ```
 
-- 不超过 200 字符：这是 claude.ai 上传自定义 Skill 的上限，也是所有宿主里最严的一个。
-- 关键词前置：Codex 在 Skill 列表超出预算时会先截短描述，被截掉的应当是排除条件而不是能力本身。
-- 只写纯文本，不出现 `: ` 和 ` #`：宿主用真正的 YAML 解析 frontmatter，这两种写法会让整个 Skill 加载失败。
-- 写触发边界，不写正文里的工作方式；不堆同义词，也不写“任何相关任务都必须使用”。
-- 根据没触发的例子改 description 时，把它们归纳成意图类别，不把那些原话逐条写进去；用来改写的例子和用来验收的例子分开。
-- 每条排除都对照这个 Skill 本来该服务的任务检查一遍，防止排除条款把自己该接的任务也挡在外面；相邻的两个 Skill，排除要两边对称地写。
-- 中文场景的 Skill 可以直接写用户会说的中文词。
+格式由 validator 强制：不超过 200 字符（超过 190 字符给非阻塞 advisory）、纯文本、不出现 `: ` 和 ` #`、不含 XML 标签，且缺少 `not for` 类排除措辞时给出 advisory——跑 `python3 tools/validate_repo.py` 检查。关键词前置（Codex 超预算时先截短描述，被截掉的应是排除条件而不是能力本身）。写触发边界，不写正文里的工作方式，不堆同义词，也不写“任何相关任务都必须使用”；根据没触发的例子改 description 时，把它们归纳成意图类别，改写和验收的例子分开；每条排除都对照这个 Skill 本来该服务的任务检查一遍，相邻的两个 Skill 排除要两边对称地写；中文场景的 Skill 可以直接写用户会说的中文词。
 
 改了 `description` 就回放受影响的 `route` 用例（见 Behavioral evals）；没有回放时，只能说结构通过，不能说触发行为已验证。
 
 ## Distribution
 
-分类是安装单位。每个 `plugins/<category>/` 是一个标准插件：`plugin.json` 是它的名称（`superskills-<category>`）、版本和描述的唯一手写处，`skills/` 下一层就是 Skill。所有插件共用一个版本。
+分类是安装单位。每个 `plugins/<category>/` 是一个标准插件：`plugin.json` 是它的名称、版本和描述的唯一手写处，所有插件共用一个版本；两份 marketplace 清单在 Viper 仓库根目录（`.claude-plugin/marketplace.json`、`.agents/plugins/marketplace.json`），和其他项目共用：其中 `superskills-*` 条目由 `python3 tools/build_manifests.py` 生成，不手改，其他项目的条目也不要动，过期会被 validator 拒绝（见 Validation）。各宿主的安装方式见 [docs/multi-agent.md](multi-agent.md)。
 
-Viper 仓库根目录的 `.claude-plugin/marketplace.json`（Claude Code）和 `.agents/plugins/marketplace.json`（Codex / ChatGPT）里，`superskills-*` 条目由 `python tools/build_manifests.py` 生成，不手改，其他项目的条目也不要动；新增、删除分类或改了 `plugin.json` 后重新生成，Validator 会拒绝过期的清单。发布前用 `python tools/build_manifests.py --version <x.y.z>` 统一提升版本。
-
-claude.ai 网页端和桌面端可以在 Customize > Plugins 把本仓库加为 marketplace，按分类安装插件；也可以用 `python tools/package_web_skills.py` 为每个 Skill 生成一个上传用 ZIP。ChatGPT Project / GPT 没有原生注册表，继续用 runtime bundle 加 Router；要全部 Skill 随时可用时构建 `--all-skills` 完整包。
-
-有原生 Skill 注册表的宿主不会加载 Router 或 `gpts/` 下的 Project Instructions，网页端上传的也只有 Skill 自己的目录。因此 Skill 正文必须自足：不能写“按全局规则处理”，也不能依赖同一分类里的另一个 Skill 一定已安装。
+有原生 Skill 注册表的宿主不会加载 Router，网页端上传的也只有 Skill 自己的目录。因此 Skill 正文必须自足：不能写“按全局规则处理”，也不能依赖同一分类里的另一个 Skill 一定已安装。
 
 ## Minimal `SKILL.md`
 
@@ -67,7 +86,7 @@ claude.ai 网页端和桌面端可以在 Customize > Plugins 把本仓库加为 
 
 ## Agentic baseline
 
-新的高能力 Agent 不需要每个 Skill 都重复教它“先计划、先询问、先确认、再执行”。这类通用行为由 `gpts/default/project-instructions.md` 统一拥有。
+新的高能力 Agent 不需要每个 Skill 都重复教它“先计划、先询问、先确认、再执行”。这类通用行为由本指南的 Autonomy and escalation ownership 一节统一拥有（原 `gpts/default/project-instructions.md` 已随 Custom GPTs 退役删除，全文见 Git 历史）。
 
 Skill 应优先保存：
 
@@ -120,7 +139,7 @@ step-by-step prose that a capable agent can infer
 plugins/meta/skills/skill-router/SKILL.md
 ```
 
-Router 服务于没有原生注册表的宿主（ChatGPT Project / GPT）。有注册表的宿主靠每个 Skill 的 `description` 自行触发，所以路由边界必须同时体现在相关 Skill 的 `description` 里，而不只写在 Router。
+Router 服务于没有原生注册表的宿主（ChatGPT Project）。有注册表的宿主靠每个 Skill 的 `description` 自行触发，所以路由边界必须同时体现在相关 Skill 的 `description` 里，而不只写在 Router。
 
 原则：
 
@@ -135,7 +154,7 @@ Catalog 只维护在 Router 的 `## Catalog` 表格中。新增、删除或重�
 
 ## Autonomy and escalation ownership
 
-全局的自治、询问、批准和 scope 规则由 `gpts/default/project-instructions.md` 持有。普通 Skill 不要复制一套通用的“信息不足就询问”或“执行前先确认”长文。
+全局的自治、询问、批准和 scope 规则由本节持有，不再有单独的全局指令文件（原 `gpts/default/project-instructions.md` 已随 Custom GPTs 退役删除，全文见 Git 历史）。普通 Skill 不要复制一套通用的“信息不足就询问”或“执行前先确认”长文。
 
 领域 Skill 只补充该领域真正会改变结果的输入和阻塞条件，例如：
 
@@ -188,7 +207,7 @@ Reference 至少应满足一项：
 
 ## Maintenance standard
 
-Runtime 不加载 `maintenance/`。它与 `plugins/` 平级，按 `maintenance/<category>/<skill>/` 对应到 Skill，所以不会进入插件缓存、网页端 ZIP 或 runtime bundle；runtime 文件也不得链接到它。
+Runtime 不加载 `maintenance/`。它与 `plugins/` 平级，按 `maintenance/<category>/<skill>/` 对应到 Skill，所以不会进入插件缓存或网页端 ZIP；runtime 文件也不得链接到它。
 
 只使用：
 
@@ -232,13 +251,13 @@ canonical URL
 导出为机器可读 JSONL：
 
 ```bash
-python tools/export_behavioral_evals.py --check
-python tools/export_behavioral_evals.py --output dist/behavioral-evals.jsonl
+python3 tools/export_behavioral_evals.py --check
+python3 tools/export_behavioral_evals.py --output dist/behavioral-evals.jsonl
 ```
 
 这些文件仍是人工/Agent review fixtures，CI 只验证结构、路径和可导出性；它不等于真实模型已经通过语义评测。
 
-真实回放用 `python tools/build_live_evals.py` 生成 `dist/live-evals/`，再运行 `claude plugin eval dist/live-evals --ablation none --runs 1 --case "<glob>"`。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分三类：
+真实回放用 `python3 tools/build_live_evals.py` 生成 `dist/live-evals/`，再运行 `claude plugin eval dist/live-evals --ablation none --runs 1 --case "<glob>"`。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分三类：
 
 ```text
 route      Router 表格里的行，或 Primary 是另一个 Skill
@@ -266,7 +285,7 @@ maintenance/<category>/<skill>/evals/<case>/
     └── <rubric>.md    # type: llm，写明 PASS 和 FAIL 的具体条件
 ```
 
-近邻反例把 `skill-fired.md` 换成 `min: 0`、`max: 0` 的同类 grader，断言该 Skill 没有被调用。用例目录名就是 ID，与表格 ID 共用一个命名空间。`python tools/build_live_evals.py` 把它们原样复制进 `dist/live-evals/evals/`；回放时用默认的有/无 Skill 对照：
+近邻反例把 `skill-fired.md` 换成 `min: 0`、`max: 0` 的同类 grader，断言该 Skill 没有被调用。用例目录名就是 ID，与表格 ID 共用一个命名空间。`python3 tools/build_live_evals.py` 把它们原样复制进 `dist/live-evals/evals/`；回放时用默认的有/无 Skill 对照：
 
 ```bash
 claude plugin eval dist/live-evals --judge-model sonnet --case "<case>"
@@ -358,45 +377,20 @@ existing project pattern
 
 ## Validation
 
-仓库工具统一使用 Python 3.14。修改后运行：
+仓库工具统一使用 Python 3.12 及以上（已在 3.12 测试，CI 运行 3.14）。修改后运行：
 
 ```bash
-python -m unittest discover -s tests -v
-python tools/validate_repo.py
-python tools/export_behavioral_evals.py --check
+python3 tools/sync_adapters.py --check
+python3 -m unittest discover -s tests -v
+python3 tools/validate_repo.py
+python3 tools/export_behavioral_evals.py --check
 ```
 
-Validator 负责：
-
-- 扫描所有 `SKILL.md`，并拒绝错误层级或错误大小写的入口；
-- frontmatter 只有 `name` 和 `description`，`name` 不含保留词，`description` 不超过 200 字符、是合法 YAML 纯文本且不含 XML 标签；
-- folder naming，Skill 名称全仓唯一；
-- 插件与 Skill 目录形状：插件目录只有 `plugin.json` 和 `skills/`，Skill 目录只有 `SKILL.md` 和 `references/`；
-- `plugin.json` 的名称、描述和统一版本，以及两份 marketplace 是否过期；
-- runtime reference 必须是一层 Markdown，并通过真实链接/code path 从入口可发现；
-- `maintenance/<category>/<skill>/` 必须对应现存 Skill，只允许当前规范文件，runtime 文件不得链接到它；
-- 只解析 Router `## Catalog` 表格，检查完整、重复和 stale route；
-- behavioral eval 必须使用唯一 canonical 表格格式；
-- behavioral eval 中显式 Skill route 与本地 reference 仍存在；
-- 标准 Markdown 链接及 code path 无 dead link 或仓库逃逸；
-- 手写评测用例有 `prompt.md` 和至少一个 grader，grader 的 `input_match` 指向现存 Skill，用例 ID 不与表格 ID 重复；
-- 对异常大的 runtime entrypoint/reference 和超过 500 行的入口给出非阻塞 advisory。
-
-结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
+Validator 负责的完整规则以 `tools/validator_repo.py` 为准（入口/frontmatter、目录形状、marketplace 时效、Router Catalog、behavioral eval 格式、手写用例、adapter 一致性等），包括 `description` 超过 190 字符的非阻塞 advisory。结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
 
 ## Runtime bundle
 
-不要手工复制整仓库到 GPT Knowledge。使用可重复构建：
-
-```bash
-python tools/build_bundle.py \
-  --profile gpts/default \
-  --skill development/godot-project-systems \
-  --reference development/godot-project-systems:ui-ux \
-  --reference development/godot-project-systems:input-controls-accessibility
-```
-
-整类用 `--category <category>`；全部 Skill 和 reference 用 `--all-skills`，Release 附带的就是这个完整包。Bundle 自动包含 Project Instructions、Router、选中的 Skill 和 reference，并拒绝 `maintenance/`。`manifest.json` 记录源提交、文件哈希、字节数和粗略 Token 预算。
+没有可重复构建的 runtime bundle：`tools/build_bundle.py` 和 `gpts/` 已随 Custom GPTs 退役（2026-12-11）删除。ChatGPT Project 没有原生注册表时，手动上传需要的 `SKILL.md`、相关 `references/` 和 Router；不要上传整个仓库，也不要上传 `maintenance/`。ChatGPT Skills/插件路线用单个 `SKILL.md` 文件夹或按分类的 portable 插件，见 [docs/multi-agent.md](multi-agent.md)。
 
 ## Review test
 

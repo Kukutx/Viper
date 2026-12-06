@@ -148,6 +148,14 @@ class BuildLiveEvalsTestCase(unittest.TestCase):
                 build(self.root, output)
         self.assertTrue((self.root / "plugins/development/skills/foo/SKILL.md").is_file())
 
+    def test_temp_directory_output_is_allowed_and_leaves_dist_untouched(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / "live-evals-smoke"
+            cases = build(self.root, output=output)
+            self.assertTrue(cases)
+            self.assertTrue((output / ".claude-plugin/plugin.json").is_file())
+        self.assertFalse((self.root / "dist").exists())
+
     def test_rebuild_drops_stale_cases_but_keeps_earlier_run_reports(self) -> None:
         build(self.root)
         report = self.root / "dist/live-evals/evals/results/2026-01-01/report.html"

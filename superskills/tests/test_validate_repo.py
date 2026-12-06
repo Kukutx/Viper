@@ -34,10 +34,24 @@ class ValidatorTestCase(unittest.TestCase):
 
     def add_skill(self, route: str, body: str = "# Foo\n", description: str | None = None) -> Path:
         category, name = route.split("/", 1)
-        return self.write(
+        path = self.write(
             f"plugins/{category}/skills/{name}/SKILL.md",
             f"---\nname: {name}\ndescription: {description or f'Test {name}.'}\n---\n\n{body}",
         )
+        self.write(
+            f"plugins/{category}/skills/{name}/skill.yaml",
+            f"name: {name}\ntitle: {name.replace('-', ' ').title()}\n"
+            f"description: {description or f'Test {name}.'}\ncategory: {category}\n"
+            "include_in_prompt: false\ntriggers:\n"
+            f"- {name.replace('-', ' ')}\n",
+        )
+        self.write(
+            f"agents/{category}/{name}/openai.yaml",
+            f"display_name: {name.replace('-', ' ').title()}\n"
+            f"short_description: {description or f'Test {name}.'}\n"
+            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
+        )
+        return path
 
     def write_router(self, routes: list[str], suffix: str = "") -> None:
         rows = "\n".join(f"| test | `{route}` |" for route in routes)
@@ -46,6 +60,16 @@ class ValidatorTestCase(unittest.TestCase):
             "---\nname: skill-router\ndescription: Route tests.\n---\n\n"
             "# Router\n\n## Catalog\n\n| Intent | Skill |\n| --- | --- |\n"
             f"{rows}\n\n## Boundaries\n\n{suffix}\n",
+        )
+        self.write(
+            "plugins/meta/skills/skill-router/skill.yaml",
+            "name: skill-router\ntitle: Router\ndescription: Route tests.\n"
+            "category: meta\ninclude_in_prompt: false\ntriggers:\n- skill router\n",
+        )
+        self.write(
+            "agents/meta/skill-router/openai.yaml",
+            "display_name: Router\nshort_description: Route tests.\n"
+            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
         )
 
     def error_text(self) -> str:
@@ -228,9 +252,97 @@ class ValidatorTestCase(unittest.TestCase):
         )
         self.assertIn("also used by behavioral eval tables: ['foo-001']", self.error_text())
 
+    def test_missing_skill_yaml_fails(self) -> None:
+        (self.root / "plugins/development/skills/foo/skill.yaml").unlink()
+        self.assertIn("missing skill.yaml", self.error_text())
+
+    def test_drifted_skill_yaml_fails(self) -> None:
+        self.write(
+            "plugins/development/skills/foo/skill.yaml",
+            "name: foo\ntitle: Foo\ndescription: Something else.\n"
+            "category: development\ninclude_in_prompt: false\ntriggers:\n- foo\n",
+        )
+        self.assertIn("description drifted from SKILL.md", self.error_text())
+
+    def test_missing_openai_yaml_fails(self) -> None:
+        (self.root / "agents/development/foo/openai.yaml").unlink()
+        self.assertIn("missing openai.yaml", self.error_text())
+
+    def test_drifted_openai_yaml_fails(self) -> None:
+        self.write(
+            "agents/development/foo/openai.yaml",
+            "display_name: Foo\nshort_description: Something else.\n"
+            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
+        )
+        self.assertIn("short_description drifted from SKILL.md", self.error_text())
+
+    def test_openai_yaml_display_name_must_match_skill_title(self) -> None:
+        self.write(
+            "agents/development/foo/openai.yaml",
+            "display_name: Wrong Title\nshort_description: Test foo.\n"
+            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
+        )
+        self.assertIn("display_name 'Wrong Title' != SKILL.md title 'Foo'", self.error_text())
+
+    def test_description_over_authoring_ceiling_is_an_advisory_not_an_error(self) -> None:
+        self.add_skill("development/foo", description="x" * 195)
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertTrue(
+            any("authoring ceiling is 190" in warning for warning in result.warnings)
+        )
+
+    def test_description_without_exclusion_wording_is_an_advisory(self) -> None:
+        self.add_skill("development/foo", description="Do the foo thing well.")
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertTrue(
+            any("no exclusion wording" in warning for warning in result.warnings)
+        )
+
+    def test_description_with_not_for_has_no_exclusion_advisory(self) -> None:
+        self.add_skill(
+            "development/foo",
+            description="Do the foo thing well. Use when foo is needed, not for bar.",
+        )
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertFalse(
+            any(
+                "no exclusion wording" in warning
+                and "plugins/development/skills/foo/SKILL.md" in warning
+                for warning in result.warnings
+            )
+        )
+
+    def test_global_policy_pointer_in_body_fails(self) -> None:
+        self.add_skill("development/foo", body="# Foo\n\nSee the global policy for details.\n")
+        self.assertIn("does not exist", self.error_text())
+
+    def test_global_phrase_inside_html_comment_is_ignored(self) -> None:
+        self.add_skill(
+            "development/foo",
+            body="# Foo\n\n<!-- no host loads a separate global instructions file -->\n",
+        )
+        self.assertNotIn("does not exist", self.error_text())
+
     def test_other_nested_maintenance_directory_fails(self) -> None:
         self.write("maintenance/development/foo/drafts/notes.md", "# Notes\n")
         self.assertIn("nested maintenance directories are not supported", self.error_text())
+
+
+class SkillYamlFallbackParserTestCase(unittest.TestCase):
+    def test_fallback_parser_reads_booleans_like_pyyaml(self) -> None:
+        from unittest import mock
+
+        from tools.validator_repo import _parse_skill_yaml
+
+        text = "name: foo\ninclude_in_prompt: false\ntriggers:\n- foo\n"
+        with mock.patch.dict("sys.modules", {"yaml": None}):
+            data, errors = _parse_skill_yaml(text)
+        self.assertEqual([], errors)
+        self.assertIs(False, data["include_in_prompt"])
+        self.assertEqual(["foo"], data["triggers"])
 
 
 if __name__ == "__main__":

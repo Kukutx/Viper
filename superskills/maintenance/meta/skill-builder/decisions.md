@@ -10,6 +10,19 @@ Maintenance-only. Current rationale that cannot be inferred from the repository.
 - **Vendor deploy and setup scripts** (2026-10): Vercel's `deploy.sh` uploads an archive with four exclusions to a hard-coded third-party endpoint, has no request timeout, treats any 4xx as ready and exits 0 on poll timeout. Not to be used. Anthropic's document Skills (docx, pptx, pdf, xlsx) are under a proprietary licence: practices may be learned, text and code may not be copied.
 - **User-invoked Skills via `disable-model-invocation`** (2026-10): Claude Code can hide a Skill from the model so only the user can invoke it, at zero always-on cost. Not adopted: the field is specific to one host, the Agent Skills reference validator rejects unknown frontmatter, and every Skill here is meant to trigger on its own. The Router is kept out of registry hosts by not installing the `meta` plugin there instead.
 
+## Clone / reverse-engineering — reviewed and rejected (2026-11-24)
+
+Policy: see `docs/clone-reverse-policy.md`. All three are MIT-licensed and starred by the pack author, which is why they were considered rather than ignored:
+
+| Repo | Stars (2026-11-24) | Claim | Why it stays out |
+| --- | --- | --- | --- |
+| `morluto/rea` | 476,840 | "Reverse engineer anything with agents, from app behavior down to native binaries" | Unbounded "anything" framing: app behaviour, binaries, third-party IP |
+| `Jakeschincariol/replica-skill` | 10,526 | "Eleven free Claude skills that clone any app: reverse-engineer it, rebuild it" | Cloning an app is the purpose, not a side effect |
+| `zhaoxuya520/reverse-skill` | 45,205 | "Reverse Engineering / Authorized Penetration Testing / Security Research" | The "authorized" qualifier is a label on a general capability; a generic Skill cannot verify authorization, so the capability ships unbounded |
+
+Jailbreak and red-team material (`yueliu1999/Awesome-Jailbreak-on-LLMs`,
+`e2sy/jailbreak-archives`) was already excluded and stays excluded.
+
 ## Professional-domain round (2026-10)
 
 The owner asked for breadth: Skills that make everyday tasks in other professions workable on web hosts, usable rather than company-specific. The round took the repository from 29 to 100 Skills: seventy-one were added in `data`, `design`, `finance`, `legal`, `marketing`, `operations`, `people`, `planning`, `product`, `research`, `sales`, `science`, `support`, `writing`, `creative`, `development` and `ecommerce`, and existing Skills gained rules wherever a topic already had an owner.

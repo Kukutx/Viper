@@ -1,0 +1,46 @@
+# Clone / reverse-engineering policy
+
+Decided 2026-11-24 (deep-dive round 3). This is the pack's standing policy; a future
+request to add a clone or reverse skill is judged against it, not re-argued from scratch.
+
+## Verdict
+
+**Forbidden as Skills: cloning or reverse-engineering third-party apps.**
+**Allowed, defensive subset only: detecting clones of the user's own work, and
+authorized review of the user's own code.** No defensive skill is added in this round:
+authorized review of the user's own code is already owned by
+`development/security-audit`, and clone detection of the user's own work has no
+source material in the pack yet.
+
+## What was reviewed and rejected
+
+Reviewed cases are recorded in `maintenance/meta/skill-builder/decisions.md`
+("Clone / reverse-engineering — reviewed and rejected", 2026-11-24). The verdict
+above is the policy; the table there is the evidence.
+
+## Reasoning
+
+1. **The pack is distributable.** It ships under MIT to any host. A Skill whose
+   purpose is "clone any app" hands every installer an infringement vector the
+   pack cannot bound: the Skill cannot check who owns the target, what license
+   it carries, or whether the user has permission.
+2. **"Authorized" does not bound a generic Skill.** The reverse-skill repo
+   labels itself authorized, but a Skill file has no way to verify authorization
+   for a target it has never seen. A label is not a check.
+3. **The legitimate uses are already owned.** Authorized security review of the
+   user's own code is `development/security-audit`. Interoperability research
+   on a named, licensed target is a one-off task with its own legal basis, not
+   a reusable Skill.
+4. **Star count is not a license.** `rea` is the most-starred repo in the
+   author's whole star list; popularity does not change the IP analysis.
+
+## What a future request must show
+
+A clone/reverse Skill is reconsidered only when the request names all three:
+
+- the target, and proof the user owns it or has written permission for it;
+- the legal basis (own code, an explicit license, a bug-bounty scope);
+- the defensive outcome (detect a clone, fix the user's own code, document an
+  interface) — not "rebuild the app".
+
+Without all three, the answer is no, and the refusal points here.

@@ -45,7 +45,7 @@ Weak answers mean the candidate stays out of runtime guidance.
 3. Keep source/tool inventories here, not in runtime references.
 4. Update the source register's decision use and review month when materially rechecked.
 5. Add or adjust behavioral evals only for real routing/ownership boundaries.
-6. Run tests, `python tools/validate_repo.py` and the behavioral eval export check.
+6. Run tests, `python3 tools/validate_repo.py` and the behavioral eval export check.
 7. Remove stale rules instead of keeping compatibility stubs.
 
 ## Licensing
