@@ -17,7 +17,7 @@ import { createMeshListener, DEFAULT_MESH_PORT, MESH_PATH } from './http.mjs';
 import { createPhonePage, PHONE_PATH } from './phone.mjs';
 import { configuredProxy } from './proxy-check.mjs';
 import { inspectInstance, ownerAccount, ownersOf, protectFolder } from '../platform/instance-acl.mjs';
-import { processIdentity, stillThere } from '../platform/owned-process.mjs';
+import { anyStillThere, processIdentity } from '../platform/owned-process.mjs';
 import { resolveTool } from '../platform/tools.mjs';
 import { isSensitiveWorkspacePath } from '../platform/sensitive-path-policy.mjs';
 
@@ -63,8 +63,6 @@ const RECHECK_MS = 10 * 60000, READ_AGAIN_MS = 60000;
 const UNREAD = new Set(['codex_unknown', 'claude_unknown']);
 // How often the processes of an attempt that ran under a runtime that is gone are looked for (lookFor).
 const LOOK_AGAIN_MS = 60000;
-// The moment a process started, of what processIdentity says of it (program|start), or null.
-const startOf = identity => typeof identity === 'string' && !identity.startsWith('denied|') ? identity.slice(identity.lastIndexOf('|') + 1) : null;
 const CHANGED = new Set(['codex_changed', 'claude_changed', 'gate_outdated']);
 const RAN = 'devmate-probe-ran.txt', READ = 'devmate-probe-read.txt', NET = 'devmate-probe-net.txt';
 // What the probe's request came to, as its command wrote it: answered (ok and the status), or the error, as its kind,
@@ -447,9 +445,10 @@ export class MeshBridge {
       // Before a start grant the environment is checked again, as the gate checked it (environment()): for each grant the
       // Codex that would run is looked at (its command, its version, the settings of its sandbox), and where any of them
       // is another than the last check was made for, or that check is older than five minutes, it is made again (one at a
-      // time). Where it does not hold any more, the attempt fails, with why.
+      // time). Where it does not hold any more, the attempt fails, with why. (Five minutes as the grant is given, too: a
+      // check that then waited for it longer, while nothing looked at the attempt, is not taken.)
       const checked = this.checkedEnvironment;
-      if (!checked?.confirmed || checked.for !== attempt.id) return this.checkEnvironment(attempt.id);
+      if (!checked?.confirmed || checked.for !== attempt.id || this.clock() - checked.at > CHECK_MS) return this.checkEnvironment(attempt.id);
       const outcome = checked.now || checked.outcome;
       checked.confirmed = false; checked.now = null;
       if (!outcome.enabled) {
@@ -727,10 +726,7 @@ export class MeshBridge {
     if (this.looking.has(attempt.id) || now - (this.lookedAt.get(attempt.id) ?? -Infinity) < LOOK_AGAIN_MS) return;
     this.lookedAt.set(attempt.id, now);
     const work = (async () => {
-      for (const { pid, identity } of processes) {
-        const same = async id => { const seen = await this.identify(id); return startOf(seen) && startOf(seen) === startOf(identity) ? identity : seen; };
-        if (await stillThere(pid, identity, same)) return;
-      }
+      if (await anyStillThere(processes, this.identify)) return;
       if (this.closed) return;
       this.record(attempt.id, { exitedAt: new Date(this.clock()).toISOString() });
       this.lookedAt.delete(attempt.id);

@@ -10,6 +10,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { DevMateService } from '../runtime/service.mjs';
 import { createMcpServer } from '../runtime/mcp.mjs';
 import { main } from '../runtime/cli.mjs';
+import { processIdentity } from '../runtime/platform/owned-process.mjs';
 
 // The copies of projects that agents worked in, as the owner sees them (devmate copies, devmate doctor) and throws the
 // old ones away (devmate copies discard): only at this computer, after a look, the way agents.discard does it.
@@ -483,7 +484,7 @@ test('a copy whose agent may still run there though nothing is seen at work is l
   for (const exitConfirmed of [false, null, undefined]) {
     turnIs('unknown', exitConfirmed);
     await left('a task of its agent ended without its process being seen to end (the runtime stopped during it, for one), so the process may still be at work there',
-      'Once you know that nothing of it runs there any more, throw it away on its own: devmate agents.discard --json \'{"agentId":"' + c.agentId + '"}\'.');
+      'Once you know that nothing of it runs there any more, say so: devmate agents.stopped --json \'{"agentId":"' + c.agentId + '"}\'. It is then thrown away as the others are, its branch kept where it holds commits of its own.');
   }
   turnIs('unknown', true);
   // The attempt of its Mesh task ended (its outcome unknown) without its agent seen to stop: its place is still held.
@@ -495,6 +496,60 @@ test('a copy whose agent may still run there though nothing is seen at work is l
   attempt.slotReleased = true;
   const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
   assert.deepEqual([done.discarded.map(item => item.agentId), fs.existsSync(c.root)], [[c.agentId], false]);
+});
+
+test('a copy left for a turn whose process was not seen to end goes, with its branch and the commits on it, once the owner says that process no longer runs', async t => {
+  const { service, root, copy } = await fixture(t);
+  const c = await copy({ work: 'committed', daysOld: 10 });
+  const commit = git(c.cwd, 'rev-parse', 'HEAD').trim();
+  // As the runtime leaves a turn that ran when it stopped: unknown, its process not seen to end (exitConfirmed null).
+  service.store.db.prepare("UPDATE entities SET data=json_set(data,'$.status','unknown','$.exitConfirmed',json('null')) WHERE kind='job' AND json_extract(data,'$.agentId')=?").run(c.agentId);
+  // While this runtime has its process, that is not the owner's to say: agents.stop ends it, and sees it end.
+  await assert.rejects(service.call('agents.stopped', { agentId: c.agentId }, owner), { code: 'agent_connected' });
+  const session = service.agents.sessions.get(c.agentId);
+  service.agents.sessions.delete(c.agentId);
+  t.after(() => session.adapter.close());
+  const first = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual(first.left.map(item => item.code), ['agent_busy']);
+  assert.match(first.left[0].message, /say so: devmate agents\.stopped --json '\{"agentId":"[^"]+"\}'\. It is then thrown away as the others are, its branch kept where it holds commits of its own\.$/);
+  // An agent of a Mesh task whose process, as written down when it started, is still there: refused, nothing changed.
+  service.store.db.prepare("UPDATE entities SET data=json_set(data,'$.meshAttemptId','mattempt-1') WHERE id=?").run(c.agentId);
+  const attempt = service.store.create('mesh-attempt', { attemptId: 'mattempt-1', processes: [{ pid: process.pid, identity: await processIdentity(process.pid) }] });
+  await assert.rejects(service.call('agents.stopped', { agentId: c.agentId }, owner), { code: 'agent_running' });
+  assert.equal(service.store.unconfirmedTurns(c.agentId).length, 1);
+  // At this computer only: not by a connected client with full access, nor over MCP.
+  service.setAccessProfile('full');
+  await assert.rejects(service.call('agents.stopped', { agentId: c.agentId }, connected), { code: 'forbidden' });
+  assert.ok(!service.visibleOperations(connected).some(operation => operation.name === 'agents.stopped'));
+  const server = createMcpServer(service, connected), client = new Client({ name: 'housekeeping', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport); await client.connect(clientTransport);
+  assert.ok(!(await client.listTools()).tools.some(tool => /stopped/.test(tool.name)));
+  await client.close(); await server.close();
+  assert.ok(service.visibleOperations(owner).some(operation => operation.name === 'agents.stopped'));
+  // That process is not the one written down any more (another program has its id now): gone, and the owner's word is taken.
+  service.store.update('mesh-attempt', attempt.id, { processes: [{ pid: process.pid, identity: 'C:/elsewhere/agent.exe|1' }] });
+  assert.deepEqual(await service.call('agents.stopped', { agentId: c.agentId }, owner), { agentId: c.agentId, confirmedTurns: 1 });
+  // Thrown away with the others: the commit stays, on its branch.
+  const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded.map(item => [item.agentId, item.branchKept, item.ownCommits]), done.left, fs.existsSync(c.root)], [[[c.agentId, true, 1]], [], false]);
+  assert.equal(git(root, 'rev-parse', c.branch).trim(), commit);
+});
+
+test('agents.discard and agents.apply leave a copy whose agent\'s process was not seen to end, until it is', async t => {
+  const { service, root, copy } = await fixture(t);
+  const c = await copy();
+  // Its session was stopped, and its process did not confirm that it ended (closeError); asked again, it still does not.
+  const session = service.agents.sessions.get(c.agentId);
+  session.adapter.close = async () => { throw Object.assign(new Error('Owned agent process did not confirm exit'), { code: 'shutdown_unconfirmed' }); };
+  await assert.rejects(service.call('agents.stop', { id: c.agentId }, owner), { code: 'shutdown_unconfirmed' });
+  assert.deepEqual([session.stopped, !!session.closeError], [true, true]);
+  for (const operation of ['agents.discard', 'agents.apply']) await assert.rejects(service.call(operation, { agentId: c.agentId }, owner), { code: 'shutdown_unconfirmed' }, operation);
+  assert.deepEqual([fs.existsSync(c.root), fs.existsSync(path.join(root, 'note.txt')), service.agents.settling.size, service.store.get('agent', c.agentId).isolated.settled], [true, false, 0, undefined]);
+  // Seen to end once asked again: the work is applied, and the copy goes.
+  session.adapter.close = async () => {};
+  assert.equal((await service.call('agents.apply', { agentId: c.agentId }, owner)).applied, true);
+  assert.deepEqual([fs.existsSync(c.root), fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim()], [false, 'Write the note']);
 });
 
 test('a copy with submodules initialized in it is left while one of them holds commits none of its remote branches has, or changes not committed, whatever the repository says to ignore', async t => {
@@ -527,7 +582,7 @@ test('a copy with submodules initialized in it is left while one of them holds c
   assert.deepEqual([fs.existsSync(clean.root), fs.existsSync(path.join(root, '.git', 'worktrees', path.basename(clean.root)))], [false, false]);
 });
 
-test('a submodule of a copy is looked at only through the Git directory the project keeps for it: one its agent points at a repository of its own making runs nothing of that repository', async t => {
+test('a submodule of a copy is looked at only through the Git directory the project keeps for it: one its agent points at a repository of its own making runs nothing of that repository, and the copy is left as one whose work cannot be told', async t => {
   let library;
   const { service, temp, copy } = await fixture(t, { prepare: ({ temp, root }) => {
     library = path.join(temp, 'library'); fs.mkdirSync(library);
@@ -554,10 +609,157 @@ test('a submodule of a copy is looked at only through the Git directory the proj
   fs.rmSync(marker);
   fs.utimesSync(path.join(lib, 'lib.txt'), c.at, c.at); touch(c.cwd, c.at);
   const listed = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === c.agentId);
-  assert.deepEqual([listed.submoduleWork, listed.left], [0, undefined]);
+  // (What that repository holds goes with the copy, and is not looked at: the copy is left.)
+  assert.deepEqual([listed.submoduleWork, listed.left?.code], [null, 'work_unknown']);
+  assert.ok(listed.left.message.startsWith('What it holds cannot be told: lib in it is a repository of its own (its .git names a Git directory that is not one of the copy\'s submodules): its commits and changes would be lost with the copy, and DevMate runs no Git in it to tell. Its work: '), listed.left.message);
   const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
-  assert.deepEqual([done.discarded.map(item => item.agentId), fs.existsSync(c.root)], [[c.agentId], false]);
+  assert.deepEqual([done.discarded, done.left.map(item => item.code), fs.existsSync(c.root)], [[], ['work_unknown'], true]);
+  // Thrown away on its own, on the owner's word, it goes, and nothing of that repository runs then either.
+  await service.call('agents.discard', { agentId: c.agentId }, owner);
+  assert.equal(fs.existsSync(c.root), false);
   assert.equal(fs.existsSync(marker), false, 'DevMate\'s Git ran the filter of the repository the agent made');
+});
+
+// A submodule of a copy whose own Git directory (as the project keeps it, which the agent can write) is set up to run a
+// program: name it in the configuration, attach it with attributes of that directory's own.
+function withSubmodule() {
+  let library;
+  return { prepare: ({ temp, root }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib'); git(root, 'commit', '--quiet', '-m', 'add lib');
+  } };
+}
+test('Git runs in no submodule of a copy whose Git directory its agent set up to run a program, or to take settings or attributes from elsewhere: the copy is left as one whose work cannot be told', async t => {
+  const { service, temp, copy } = await fixture(t, withSubmodule());
+  const c = await copy({ work: 'none', daysOld: 10 });
+  git(c.cwd, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '--quiet');
+  const lib = path.join(c.cwd, 'lib'), kept = path.resolve(lib, git(lib, 'rev-parse', '--git-dir').trim()), config = path.join(kept, 'config');
+  const marker = path.join(temp, 'ran.txt').replace(/\\/g, '/'), original = fs.readFileSync(config, 'utf8');
+  // What the agent can do with Git in its submodule: a filter in that repository's configuration, attached to every file.
+  git(lib, 'config', 'filter.probe.clean', 'echo ran >> \'' + marker + '\'; cat');
+  fs.mkdirSync(path.join(kept, 'info'), { recursive: true }); fs.writeFileSync(path.join(kept, 'info', 'attributes'), '* filter=probe\n');
+  // (Git run there runs it, each time a file has to be read again: shown once, then undone.)
+  const at = moment => { const when = new Date(c.at.getTime() + moment); fs.utimesSync(path.join(lib, 'lib.txt'), when, when); };
+  at(1000); git(lib, 'status', '--porcelain');
+  assert.equal(fs.existsSync(marker), true, 'the filter runs for Git in the submodule');
+  fs.rmSync(marker); at(2000); touch(c.cwd, c.at);
+  const left = async (said, reason) => {
+    const listed = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === c.agentId);
+    assert.deepEqual([listed.submoduleWork, listed.left?.code], [null, 'work_unknown'], said);
+    assert.ok(listed.left.message.startsWith('What it holds cannot be told: its submodule lib: ' + reason + ', so DevMate runs no Git in it. Its work: '), said + ': ' + listed.left.message);
+    const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+    assert.deepEqual([done.discarded, done.left.map(item => item.code), fs.existsSync(c.root)], [[], ['work_unknown'], true], said);
+    assert.equal(fs.existsSync(marker), false, said + ': DevMate\'s Git ran the program the agent set up');
+  };
+  await left('a filter', 'its Git settings (config) have a [filter] section, which can make Git run a program or read settings from elsewhere');
+  // Each of these alone, too.
+  const only = (text, extra = () => {}) => { fs.writeFileSync(config, original + text); fs.rmSync(path.join(kept, 'info', 'attributes'), { force: true }); extra(); };
+  only('', () => fs.writeFileSync(path.join(kept, 'info', 'attributes'), '* filter=probe\n'));
+  await left('its own attributes', 'its Git directory holds attributes of its own (info/attributes), which can make Git run a program');
+  for (const [text, reason] of [['[core]\n\tfsmonitor = echo\n', 'set fsmonitor'], ['[core]\n\tattributesFile = ' + path.join(temp, 'attributes').replace(/\\/g, '/') + '\n', 'set attributesfile'],
+    ['[include]\n\tpath = elsewhere.config\n', 'have a [include] section'], ['[includeIf "gitdir:/"]\n\tpath = elsewhere.config\n', 'have a [includeif] section'],
+    ['[hook "probe"]\n\tcommand = echo\n\tevent = post-index-change\n', 'have a [hook] section'], ['[remote "origin"]\n\tuploadpack = echo\n', 'set uploadpack'],
+    ['[CORE] SshCommand=echo\n', 'set sshcommand']]) {
+    only(text, () => fs.writeFileSync(path.join(kept, 'info', 'exclude'), '# nothing\n'));
+    await left(text, 'its Git settings (config) ' + reason + ', which can make Git run a program or read settings from elsewhere');
+  }
+  only('', () => fs.writeFileSync(path.join(kept, 'config.worktree'), '[filter "probe"]\n\tclean = echo\n'));
+  await left('config.worktree', 'its Git settings (config.worktree) have a [filter] section, which can make Git run a program or read settings from elsewhere');
+  only('', () => { fs.rmSync(path.join(kept, 'config.worktree')); fs.writeFileSync(path.join(kept, 'commondir'), '../../..\n'); });
+  await left('commondir', 'its Git directory takes its settings from another one (commondir)');
+  fs.rmSync(path.join(kept, 'commondir'));
+  // Its work tree named outside the copy.
+  const outside = path.join(temp, 'outside'); fs.mkdirSync(outside);
+  git(temp, 'config', '--file', config, 'core.worktree', outside.replace(/\\/g, '/'));
+  const listed = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === c.agentId);
+  assert.ok(listed.left?.message.startsWith('What it holds cannot be told: its submodule lib: its Git directory names a folder outside the copy (core.worktree), so DevMate runs no Git in it. '), listed.left?.message);
+  // As it was made, it is looked at with Git, and goes.
+  fs.writeFileSync(config, original);
+  const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded.map(item => item.agentId), fs.existsSync(c.root), fs.existsSync(marker)], [[c.agentId], false, false]);
+});
+
+test('Git runs in no copy whose own settings (config.worktree) its agent set up to run a program: the copy is left, and its work is neither shown nor applied until they are taken out', async t => {
+  const { service, temp, root, copy } = await fixture(t);
+  // The project lets each worktree have settings of its own (git worktree, extensions.worktreeConfig).
+  git(root, 'config', 'extensions.worktreeConfig', 'true');
+  const c = await copy({ work: 'note', daysOld: 10 });
+  const marker = path.join(temp, 'ran.txt').replace(/\\/g, '/'), attributes = path.join(temp, 'attributes').replace(/\\/g, '/');
+  fs.writeFileSync(attributes, '* filter=probe\n');
+  git(c.cwd, 'config', '--worktree', 'core.attributesFile', attributes);
+  git(c.cwd, 'config', '--worktree', 'filter.probe.clean', 'echo ran >> \'' + marker + '\'; cat');
+  // (Git run there runs it: shown once, then undone.)
+  git(c.cwd, 'add', '--all'); git(c.cwd, 'reset', '--quiet');
+  assert.equal(fs.existsSync(marker), true, 'the filter runs for Git in the copy');
+  fs.rmSync(marker); touch(c.cwd, c.at);
+  const listed = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === c.agentId);
+  assert.deepEqual([listed.uncommittedFiles, listed.left?.code], [null, 'work_unknown']);
+  assert.match(listed.left.message, /^What it holds cannot be told: its Git settings \(config\.worktree\) set attributesfile, which can make Git run a program or read settings from elsewhere\. Its work: /);
+  const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded, done.left.map(item => item.code)], [[], ['work_unknown']]);
+  for (const operation of ['agents.proposal', 'agents.apply']) await assert.rejects(service.call(operation, { agentId: c.agentId }, owner), { code: 'copy_git_unsafe' }, operation);
+  assert.deepEqual([fs.existsSync(marker), fs.existsSync(path.join(root, 'note.txt')), fs.existsSync(c.root)], [false, false, true]);
+  // Another set up so, thrown away on the owner's word: it goes, and nothing it names runs then either.
+  const other = await copy({ work: 'note' });
+  git(other.cwd, 'config', '--worktree', 'core.attributesFile', attributes);
+  git(other.cwd, 'config', '--worktree', 'filter.probe.clean', 'echo ran >> \'' + marker + '\'; cat');
+  assert.equal((await service.call('agents.discard', { agentId: other.agentId }, owner)).discarded, true);
+  assert.deepEqual([fs.existsSync(other.root), fs.existsSync(marker)], [false, false]);
+  // Taken out, its work is shown and applied again.
+  git(c.cwd, 'config', '--worktree', '--unset', 'core.attributesFile'); git(c.cwd, 'config', '--worktree', '--remove-section', 'filter.probe');
+  // (Its Git directory made to take its settings from another repository than the project's, the same, until it is put back.)
+  const own = path.join(root, '.git', 'worktrees', path.basename(c.root)), shared = fs.readFileSync(path.join(own, 'commondir'), 'utf8');
+  const elsewhere = path.join(temp, 'elsewhere.git'); git(temp, 'init', '--quiet', '--bare', elsewhere);
+  fs.rmSync(path.join(own, 'commondir')); fs.writeFileSync(path.join(own, 'commondir'), elsewhere.replace(/\\/g, '/') + '\n');
+  await assert.rejects(service.call('agents.apply', { agentId: c.agentId }, owner), { code: 'copy_git_unsafe', message: /: its Git directory does not take its settings from the project's repository \(commondir\) / });
+  fs.rmSync(path.join(own, 'commondir')); fs.writeFileSync(path.join(own, 'commondir'), shared);
+  assert.deepEqual((await service.call('agents.proposal', { agentId: c.agentId }, owner)).files.map(file => file.path), ['note.txt']);
+  assert.equal((await service.call('agents.apply', { agentId: c.agentId }, owner)).applied, true);
+  assert.equal(fs.existsSync(marker), false);
+});
+
+test('the hooks a repository\'s settings name (hook.<name>.command) run for no Git of DevMate\'s: making a copy, looking at it, applying its work, throwing one away', async t => {
+  const { service, temp, root, copy } = await fixture(t);
+  const marker = path.join(temp, 'hook-ran.txt').replace(/\\/g, '/');
+  git(root, 'config', 'hook.probe.command', 'echo ran >> \'' + marker + '\'');
+  for (const event of ['post-checkout', 'reference-transaction', 'post-index-change', 'pre-commit', 'post-commit', 'post-merge', 'post-rewrite', 'pre-auto-gc'])
+    git(root, 'config', '--add', 'hook.probe.event', event);
+  const applied = await copy({ work: 'note' }), thrown = await copy({ work: 'note' });
+  assert.equal(fs.existsSync(marker), false, 'made');
+  assert.equal((await service.call('copies.list', {}, owner)).items.length, 2);
+  assert.equal((await service.call('agents.apply', { agentId: applied.agentId }, owner)).applied, true);
+  assert.equal((await service.call('agents.discard', { agentId: thrown.agentId }, owner)).discarded, true);
+  assert.deepEqual([fs.existsSync(marker), fs.existsSync(path.join(root, 'note.txt')), fs.existsSync(thrown.root)], [false, true, false]);
+  // (This Git runs them where nothing turns them off: the owner's own commit of what was applied.)
+  git(root, 'add', 'note.txt'); git(root, 'commit', '--quiet', '-m', 'the owner\'s');
+  if (!fs.existsSync(marker)) t.skip('this Git runs no hook its settings name');
+});
+
+test('a repository of its own inside a copy, a clone made there and added as a submodule or one in an ignored folder, keeps the copy, with the commits made in it', async t => {
+  const { service, temp, copy } = await fixture(t);
+  const library = path.join(temp, 'library'); fs.mkdirSync(library);
+  git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+  // The agent clones the library into its copy, commits a fix there and adds the clone as a submodule (Git keeps its .git
+  // folder where it is), recorded on its branch; another clones it into a folder its project ignores, and commits there.
+  const added = await copy({ work: 'none', daysOld: 10 }), ignored = await copy({ work: 'none', daysOld: 10 });
+  const commits = [];
+  for (const [item, where] of [[added, 'lib'], [ignored, path.join('vendor', 'lib')]]) {
+    git(item.cwd, 'clone', '--quiet', library, where);
+    const clone = path.join(item.cwd, where);
+    fs.writeFileSync(path.join(clone, 'lib.txt'), 'v2 by the agent\n'); git(clone, 'add', '.'); commitAt(clone, 'the agent\'s fix', item.at);
+    commits.push([clone, git(clone, 'rev-parse', 'HEAD').trim()]);
+  }
+  git(added.cwd, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib'); commitAt(added.cwd, 'add lib', added.at);
+  fs.writeFileSync(path.join(ignored.cwd, '.gitignore'), 'vendor/\n'); git(ignored.cwd, 'add', '.gitignore'); commitAt(ignored.cwd, 'ignore vendor', ignored.at);
+  for (const item of [added, ignored]) touch(item.cwd, item.at);
+  const preview = await service.call('copies.list', { olderThanDays: 7 }, owner), of = item => preview.items.find(listed => listed.agentId === item.agentId);
+  assert.deepEqual([added, ignored].map(item => [of(item).uncommittedFiles, of(item).submoduleWork, of(item).left?.code]), [[0, null, 'work_unknown'], [0, null, 'work_unknown']]);
+  assert.ok(of(added).left.message.startsWith('What it holds cannot be told: lib in it is a repository of its own (its .git is a folder): its commits and changes would be lost with the copy, and DevMate runs no Git in it to tell. Its work: '), of(added).left.message);
+  assert.ok(of(ignored).left.message.startsWith('What it holds cannot be told: vendor/lib in it is a repository of its own (its .git is a folder): '), of(ignored).left.message);
+  const done = await service.call('copies.discard', { agentIds: [added.agentId, ignored.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded, done.left.map(item => item.code)], [[], ['work_unknown', 'work_unknown']]);
+  for (const [clone, commit] of commits) assert.equal(git(clone, 'rev-parse', 'HEAD').trim(), commit);
 });
 
 test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {

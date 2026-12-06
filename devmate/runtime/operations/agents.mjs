@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { AGENT_PROVIDERS } from '../agents/index.mjs';
 import { DomainError } from '../store.mjs';
 import { mayStillRun } from '../mesh/store.mjs';
-import { folderSize, resolveProjectPath } from '../workspace.mjs';
+import { anyStillThere } from '../platform/owned-process.mjs';
+import { CANNOT_TELL, folderSize, resolveProjectPath } from '../workspace.mjs';
 import { actor, id, listOptions, mutation, named as quoted, ownerCommand, projectPath, projectScope, text, waitMs, workflowScope } from './shared.mjs';
 
 // Handing a task to a coding agent, up to the point where it is handed over (waiting for it is the caller's): the
@@ -57,7 +58,8 @@ const folderKey = folder => { const resolved = path.resolve(folder); return proc
 // runtime stopped during it, for one); the attempt of a Mesh task the agent is for, while its agent may still run (as the
 // Mesh counts it, mayStillRun: not over, or over without its process seen to stop). An agent that is idle, its process
 // up, does not: the copy goes the way agents.discard ends it. why: what it is; after: what the owner does about it where
-// only they can tell that it is over.
+// only they can tell that it is over (agents.stopped, mesh stopped), after which the copy goes as any other: its branch
+// stays where it holds commits of its own.
 function busyWith(service, agent) {
   const settling = service.agents.settling.get(agent.id);
   if (settling) return { why: 'its work is being ' + settling + ' now' };
@@ -67,7 +69,7 @@ function busyWith(service, agent) {
   if (session && !session.ready) return { why: 'its agent is starting' };
   if (service.store.openDeliveries(agent.id)) return { why: 'a task of its agent waits or runs' };
   if (service.store.unconfirmedTurns(agent.id).length) return { why: 'a task of its agent ended without its process being seen to end (the runtime stopped during it, for one), so the process may still be at work there',
-    after: 'Once you know that nothing of it runs there any more, throw it away on its own: devmate agents.discard --json \'{"agentId":"' + agent.id + '"}\'.' };
+    after: 'Once you know that nothing of it runs there any more, say so: devmate agents.stopped --json \'{"agentId":"' + agent.id + '"}\'. It is then thrown away as the others are, its branch kept where it holds commits of its own.' };
   const attempt = agent.meshAttemptId ? service.mesh?.hub?.attempt(agent.meshAttemptId) : null;
   if (attempt && mayStillRun(attempt)) return attempt.phase !== 'ended' ? { why: 'its Mesh task is under way' }
     : { why: 'its Mesh task ended without its agent being seen to stop, so the agent may still be at work there', after: 'Once you checked that it no longer runs: devmate mesh stopped ' + attempt.taskId + '.' };
@@ -100,7 +102,7 @@ async function lookWithGit(service, item, until) {
   const wanted = project && item.state === 'kept' && !item.missing;
   if (project && time() <= 0) { item.ownCommits = null; item.gitComplete = !wanted; return null; }
   const [own, changes] = await Promise.all([project ? service.workspace.ownCommits(project, item.branch, bounded()) : null,
-    wanted ? service.workspace.copyChanges(project, item[COPY], bounded()) : null]);
+    wanted ? service.workspace.copyChanges(project, item[COPY], { ...bounded(), until }) : null]);
   item.ownCommits = own;
   // (A Git call stopped at its time ends a few milliseconds either side of it: one that said nothing then ran out of it.)
   if (wanted) item.gitComplete = changes !== null || Date.now() < until - 25;
@@ -114,7 +116,7 @@ async function lookWithGit(service, item, until) {
 function lookedAt(item, size, changes) {
   Object.assign(item, size);
   if (item.state === 'kept') Object.assign(item, { unappliedFiles: changes?.unappliedFiles ?? null, uncommittedFiles: changes?.uncommittedFiles ?? null, offBranch: changes?.offBranch ?? null,
-    operation: changes?.operation ?? null, submoduleWork: changes?.submoduleWork ?? null, locked: changes?.locked ?? null });
+    operation: changes?.operation ?? null, submoduleWork: changes?.submoduleWork ?? null, locked: changes?.locked ?? null, [CANNOT_TELL]: changes?.[CANNOT_TELL] ?? null });
   const used = Math.max(...[Date.parse(item.createdAt), Date.parse(item.lastTurnAt), item.newestMs, changes?.committedAt].filter(Number.isFinite));
   item.lastUsedAt = new Date(used).toISOString();
   delete item.newestMs;
@@ -134,10 +136,13 @@ function leftBecause(item, olderThanDays, now = Date.now()) {
   if (item.busy) return why('agent_busy', 'It is in use: ' + item.busyWith + '.' + (item[AFTER] ? ' ' + item[AFTER] : ''));
   if (item.locked !== null && item.locked !== undefined) return why('locked', 'It is locked (git worktree lock' + (item.locked ? ': "' + item.locked.slice(0, 200) + '"' : '') + '): DevMate does not throw it away. To have it thrown away, unlock it first: git worktree unlock "' + item.root + '".');
   if (!item.sizeComplete || item.gitComplete === false) return why('not_looked_at', 'It could not be looked at in full in time, so when it was last used and what it holds are not known.');
-  if (item.uncommittedFiles === null) return why('work_unknown', 'Whether it holds changes that are not committed could not be told.');
+  // (What DevMate would not run Git to tell is said with why: CANNOT_TELL.)
+  const untold = () => why('work_unknown', 'What it holds cannot be told: ' + (item[CANNOT_TELL] ?? 'Git could not say') + '.');
+  if (item.uncommittedFiles === null) return item[CANNOT_TELL] ? untold() : why('work_unknown', 'Whether it holds changes that are not committed could not be told.');
   if (item.uncommittedFiles > 0) return why('uncommitted_work', 'It holds ' + item.uncommittedFiles + ' changed file(s) that are neither committed nor applied, which would be lost with it.');
   if (item.offBranch > 0) return why('commits_off_branch', 'Its checkout holds ' + item.offBranch + ' commit(s) that no branch, tag or remote branch has (its HEAD is detached), which would be lost with it. To keep them, give them a branch there: git -C "' + item.root + '" branch <name>.');
   if (item.operation) return why('git_operation', 'A Git ' + item.operation + ' is under way in it, which would be lost with it: finish it or give it up there first.');
+  if (item.submoduleWork === null) return untold();
   if (item.submoduleWork > 0) return why('submodule_work', item.submoduleWork + ' submodule(s) initialized in it hold commits that none of their remote branches has, or changes not committed: they would be lost with it, Git directories and all.');
   if (olderThanDays !== undefined && now - Date.parse(item.lastUsedAt) < olderThanDays * DAY_MS) return why('not_older', 'It was last used ' + agoText(now - Date.parse(item.lastUsedAt)) + ', less than ' + olderThanDays + ' day(s) ago.');
   return null;
@@ -294,13 +299,15 @@ export function defineAgentOperations(service, add) {
   // The agent's process stands in its copy; the copy cannot go while it does, and not while a task still runs there.
   // From before it is stopped until its copy was applied or thrown away, the agent is settling: it is given no task and
   // started in nothing (AgentCoordinator.notSettling), and the same is not done twice at once (agent, as copyOf gave it
-  // just before, with nothing awaited between).
+  // just before, with nothing awaited between). A session already stopped is stopped once more: its ending may still be
+  // under way, or may have failed (closeError), its process not seen to end; stop waits for it, or asks it to end again,
+  // and where it is still not seen to end, nothing is applied or removed (shutdown_unconfirmed).
   const settle = async (agent, how, work) => {
     const session = service.agents.sessions.get(agent.id);
     if (session && !session.stopped && session.current) throw new DomainError('agent_busy', 'The agent is still working on a task. Wait for it with agents_result, or cancel it with agents.cancel.');
     service.agents.settling.set(agent.id, how);
     try {
-      if (session && !session.stopped) await service.agents.stop(agent.id);
+      if (session) await service.agents.stop(agent.id);
       const result = await work();
       service.store.transaction(() => {
         service.store.update('agent', agent.id, { isolated: { ...agent.isolated, settled: how } });
@@ -347,6 +354,28 @@ export function defineAgentOperations(service, add) {
       return { discarded, left };
     }, { localOnly: true, destructive: true, idempotent: false });
 
+  // A process of an agent that this runtime did not see end (a turn of it ran when the runtime stopped, for one: its
+  // outcome unknown, store.unconfirmedTurns): the owner says that it no longer runs, at this computer. Where its processes
+  // were written down as they started (an agent of a Mesh task), each is looked for first, and one that still runs is
+  // said instead. Its copy is then no longer in use for them (busyWith), and goes as any other: its branch stays where
+  // it holds commits of its own. A process this runtime has is ended by agents.stop, which sees it end.
+  add('agents.stopped', { agentId: id, ...mutation }, false,
+    'Say that the process of an agent no longer runs (you looked at this computer): its tasks that ended without its process being seen to end (the runtime stopped during one, say) are taken as over, so that its copy is no longer in use for them. Where DevMate wrote its processes down as they started (an agent of a Mesh task), it looks for them first, and refuses while one still runs. At this computer only.',
+    async args => {
+      const agent = service.store.get('agent', args.agentId);
+      if (service.agents.sessions.has(agent.id)) throw new DomainError('agent_connected', 'This runtime has the process of this agent: agents.stop ends it, and sees it end.');
+      const processes = agent.meshAttemptId ? service.store.one('mesh-attempt', 'attemptId', agent.meshAttemptId)?.processes ?? [] : [];
+      let runs = false;
+      try { runs = processes.length > 0 && await anyStillThere(processes); }
+      catch (error) { throw new DomainError('identity_unknown', error.message + ' Nothing was changed: say so again once you know.'); }
+      if (runs) throw new DomainError('agent_running', 'A process of this agent still runs: one of those written down as they started (process ' + processes.map(item => item.pid).join(', ') + ') is there. Nothing was changed.');
+      const confirmed = service.store.transaction(() => {
+        const turns = service.store.unconfirmedTurns(agent.id);
+        for (const job of turns) service.store.update('job', job.id, { exitConfirmed: true });
+        return turns.length;
+      });
+      return { agentId: agent.id, confirmedTurns: confirmed };
+    }, { localOnly: true });
   add('agents.list', listOptions, true, 'List native agent sessions.', (args, context) => service.list('agent', args, context));
   add('agents.start', { ...workflowScope, provider: z.enum(AGENT_PROVIDERS), model,
     name: z.string().max(200).optional(), title: z.string().max(200).optional(), prompt: text.optional(), sessionId: z.string().max(200).optional(), ...mutation }, false,

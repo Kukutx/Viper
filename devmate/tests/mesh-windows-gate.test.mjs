@@ -302,6 +302,26 @@ test('a check of the environment under way while a task had to wait, which ends 
   assert.deepEqual([phase(second.id), box.hub.task(second.id).reason, box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === second.id).map(item => item.environment), runs.length],
     ['failed', 'target_unavailable', ['system_proxy'], 1]);
 });
+test('a check of the environment that held, whose grant then waited more than five minutes (the Mesh took no task meanwhile), is not taken for it: it is made again', async t => {
+  const state = { proxy: null, close: false };
+  const { box, send, question, settled, clock, state: phase } = await gateOf(t, {}, { proxyCheck: async () => {
+    // (Right as the check before its grant looks: the Mesh stops taking tasks, as when its port closed.)
+    if (state.close) { state.close = false; box.mesh.bridge.opened = false; }
+    return state.proxy;
+  } });
+  const task = send(), asked = await question(task.id);
+  state.close = true;
+  await answer(box.service, asked.id, 'allow_once');
+  await until(() => !state.close && box.mesh.bridge.checking === null && box.mesh.bridge.checkedEnvironment?.confirmed, 'the check before the grant to hold');
+  box.mesh.bridge.tick();
+  assert.deepEqual([box.hub.attempt(asked.meshAttemptId).phase, box.mesh.bridge.checkedEnvironment.for], ['approved', asked.meshAttemptId], 'it waits for the Mesh, its check held');
+  // Six minutes later a proxy on this computer is switched on, and the Mesh takes tasks again.
+  clock.now += 6 * 60000; state.proxy = { kind: 'wininet', detail: 'on this computer' };
+  box.mesh.bridge.opened = true; box.mesh.bridge.kick();
+  await settled(task.id, 'failed', 'completed');
+  assert.deepEqual([phase(task.id), box.hub.task(task.id).reason, box.service.store.list('mesh-attempt', {}).filter(item => item.taskId === task.id).map(item => item.environment)],
+    ['failed', 'target_unavailable', ['system_proxy']]);
+});
 test('what the probe left is taken only from a folder that is the owner\'s alone, and only as the sandbox account\'s own files', async t => {
   // Files written by another account than the one the probe says it ran as (the owner's, a stranger's), or owners
   // that could not be read: nothing of them is taken.

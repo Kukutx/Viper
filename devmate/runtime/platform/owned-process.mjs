@@ -95,6 +95,21 @@ export async function stillThere(pid, identity, identify = processIdentity) {
   }
   return now === identity;
 }
+// The moment a process started, of what processIdentity says of it (program|start), or null.
+export const startOf = identity => typeof identity === 'string' && !identity.startsWith('denied|') ? identity.slice(identity.lastIndexOf('|') + 1) : null;
+/**
+ * Whether one of the processes written down (each its id and its identity, as processIdentity said it as it started)
+ * still runs (stillThere). A process that replaced its program since, as /usr/bin/env does with the node it starts, is
+ * the same process: under the same id, started at the same moment. Rejects with identity_unknown where the system could
+ * not say of one.
+ */
+export async function anyStillThere(processes, identify = processIdentity) {
+  for (const { pid, identity } of processes) {
+    const same = async id => { const seen = await identify(id); return startOf(seen) && startOf(seen) === startOf(identity) ? identity : seen; };
+    if (await stillThere(pid, identity, same)) return true;
+  }
+  return false;
+}
 
 /**
  * A connector the runtime started (cloudflared, tunnel-client, ssh) is written

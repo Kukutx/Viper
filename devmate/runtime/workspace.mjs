@@ -15,6 +15,18 @@ const gitNull = WINDOWS ? 'NUL' : '/dev/null';
 // Git's well-known empty tree: reading attributes from it means no repository
 // .gitattributes can attach a filter, textconv or external diff driver.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+// The hooks of a repository are off for every Git that DevMate runs: core.hooksPath set to nothing turns off those of
+// its hooks folder, and hook.<event>.enabled those its configuration names (hook.<name>.command, which Git 2.56 runs
+// whatever core.hooksPath says), for every event Git names (githooks), those of a server and of git p4 too.
+const HOOK_EVENTS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit',
+  'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive', 'post-update', 'reference-transaction',
+  'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist',
+  'p4-post-changelist', 'p4-pre-submit', 'post-index-change'];
+const NO_HOOKS = ['-c', 'core.hooksPath=' + gitNull, ...HOOK_EVENTS.flatMap(event => ['-c', 'hook.' + event + '.enabled=false'])];
+// Git in an agent's copy, or in a submodule of one, fetches nothing: no transport is allowed, and no object it lacks is
+// fetched on the way (as a partial clone does), which runs what its configuration names for that.
+const IN_COPY = ['-c', 'protocol.allow=never'];
+const IN_COPY_ENV = { GIT_NO_LAZY_FETCH: '1' };
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_DIRECTORY_ENTRIES = 20000;
 // One page of text for a model. Clients refuse a tool result much larger than this (Claude: about 150,000 characters).
@@ -111,6 +123,10 @@ const hidden = (project, rel) => protects(project) && isSensitiveWorkspacePath(r
 const OWN_COPY = Symbol('own copy');
 // The Git directory the project's repository registered for that copy (copyGitDir), which Git in the copy runs with.
 const COPY_GIT = Symbol('copy git');
+// Why DevMate runs no Git in that copy (unsafeGitDir), or null.
+const NO_GIT = Symbol('no git');
+// Of what a copy holds (copyChanges): why it cannot be told, where that is said.
+export const CANNOT_TELL = Symbol('cannot tell');
 // What a Git operation under way leaves in the Git directory of a worktree until it is finished or given up, by what it is.
 const UNDER_WAY = Object.freeze({ 'rebase-merge': 'rebase', 'rebase-apply': 'rebase', MERGE_HEAD: 'merge', CHERRY_PICK_HEAD: 'cherry-pick', REVERT_HEAD: 'revert', BISECT_LOG: 'bisect' });
 // Whether the owner locked a worktree (git worktree lock), from its Git directory: null where not, otherwise the reason
@@ -132,10 +148,73 @@ function submoduleDirs(gitDir) {
   walk(path.join(gitDir, 'modules'), 0);
   return found;
 }
+// A folder as the system names it, links and short names resolved: null where it is not there.
+const realFolder = folder => { try { return fs.realpathSync.native(folder); } catch { return null; } };
+const sameFolder = (a, b) => a !== null && b !== null && (CASE_INSENSITIVE ? a.toLowerCase() === b.toLowerCase() : a === b);
+// What in the configuration of a repository makes Git run a program, or take settings or attributes from elsewhere: a
+// section of these (filter, diff and merge drivers, included files, hooks, credential helpers, signing programs, pagers,
+// editors, tools, transports), or one of these settings of any section (core.fsmonitor, core.hooksPath,
+// core.attributesFile, core.sshCommand, core.gitProxy, core.askPass, core.editor, core.pager, core.alternateRefsCommand,
+// remote.<name>.uploadpack, receivepack, vcs, proxy and promisor, extensions.partialClone, gc.recentObjectsHook,
+// uploadpack.packObjectsHook, imap.tunnel), as Git reads a name: in any case, a section after [ and a setting first on its
+// line or after the ] of its section, before = or the end of the line. Looked for in the whole text, in values too: one
+// found where Git reads none keeps a copy that could go, and never the other way round.
+const RUNS_PROGRAMS = new RegExp('\\[\\s*(filter|diff|merge|difftool|mergetool|guitool|include|includeif|credential|gpg|hook|pager|protocol|sequence|alias|attr|browser|man|instaweb|interactive|sendemail|trailer|imap)\\b' +
+  '|(?:^|[\\s\\]])(fsmonitor|hookspath|attributesfile|sshcommand|gitproxy|askpass|editor|pager|alternaterefscommand|uploadpack|receivepack|vcs|proxy|promisor|partialclone|recentobjectshook|packobjectshook|tunnel)[ \\t]*(?:=|\\r?$)', 'im');
+// Why DevMate runs no Git with a Git directory that an agent can write (that of its copy, or of a submodule of it), or
+// null: read as plain files before any Git runs there. settings: the configuration files Git reads there (a submodule's
+// config, and config.worktree where its configuration says so; of a copy, config.worktree alone, beside the project's own
+// configuration). Of a submodule, its own attributes (info/attributes), and another directory to take all of it from
+// (commondir), which none has; of a copy, a commondir that names another repository than the project's (common).
+function unsafeGitDir(gitDir, { settings, common = null }) {
+  for (const name of settings) {
+    let text = '';
+    try { text = fs.readFileSync(path.join(gitDir, name), 'latin1'); }
+    catch (failure) { if (failure.code !== 'ENOENT') return 'its Git settings (' + name + ') could not be read'; continue; }
+    const found = RUNS_PROGRAMS.exec(text);
+    if (found) return 'its Git settings (' + name + ') ' + (found[1] ? 'have a [' + found[1].toLowerCase() + '] section' : 'set ' + found[2].toLowerCase()) + ', which can make Git run a program or read settings from elsewhere';
+  }
+  if (common === null) {
+    if (fs.existsSync(path.join(gitDir, 'info', 'attributes'))) return 'its Git directory holds attributes of its own (info/attributes), which can make Git run a program';
+    if (fs.existsSync(path.join(gitDir, 'commondir'))) return 'its Git directory takes its settings from another one (commondir)';
+    return null;
+  }
+  let named = null;
+  try { named = fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim(); } catch { /* none */ }
+  return named && sameFolder(realFolder(path.resolve(gitDir, named)), realFolder(common)) ? null : 'its Git directory does not take its settings from the project\'s repository (commondir)';
+}
+// A repository of its own in a copy's folder: a folder .git (a clone made there, added as a submodule or not, ignored or
+// not), or a .git file that names another Git directory than one the copy keeps for its submodules (under its modules),
+// and, at the top, a .git that is not the file naming the copy's own (gitDir). Its commits and changes go with the
+// folder, and DevMate runs no Git in it to tell: its configuration is its agent's. Each entry is looked at by its name
+// (a link as itself, never followed) until the time given. What it is, said; '' where there is none; null where the
+// folder could not be looked at in full by then.
+async function repositoryInside(root, gitDir, until) {
+  const modules = realFolder(path.join(gitDir, 'modules')), own = realFolder(gitDir), pending = [root];
+  const isGit = name => (CASE_INSENSITIVE ? name.toLowerCase() : name) === '.git';
+  const said = (folder, what) => folder === root ? 'its own .git ' + what : slash(path.relative(root, folder)) + ' in it is a repository of its own (its .git ' + what + ')';
+  while (pending.length) {
+    if (Date.now() > until) return null;
+    const folder = pending.pop();
+    let entries;
+    try { entries = await fs.promises.readdir(folder, { withFileTypes: true }); } catch { return null; }
+    for (const entry of entries) {
+      if (!isGit(entry.name)) { if (entry.isDirectory()) pending.push(path.join(folder, entry.name)); continue; }
+      if (!entry.isFile()) return said(folder, 'is ' + (entry.isDirectory() ? 'a folder' : 'a link'));
+      let named = null;
+      try { named = /^gitdir:\s*(.+?)\s*$/m.exec(await fs.promises.readFile(path.join(folder, entry.name), 'utf8'))?.[1]; } catch { return null; }
+      const target = named ? realFolder(path.resolve(folder, named)) : null;
+      const kept = folder === root ? sameFolder(target, own) : modules !== null && target !== null && target !== modules && inside(modules, target);
+      if (!kept) return said(folder, 'names ' + (folder === root ? 'another Git directory than the copy\'s' : 'a Git directory that is not one of the copy\'s submodules'));
+    }
+  }
+  return '';
+}
 // Where Git keeps a working copy of a project: found from the project's own repository, never from the copy. The
 // copy's .git is a file an agent there can rewrite, to point Git at a repository of its own making whose configuration
 // names programs (a filter, say) that DevMate's Git would then run as the owner. Each worktree the repository has is
-// a folder under its common directory whose gitdir file names the .git of the worktree.
+// a folder under its common directory whose gitdir file names the .git of the worktree. That folder (dir), and the
+// common directory (common).
 function copyGitDir(project, root) {
   const own = path.join(projectRoot(project), '.git'), stat = fs.statSync(own, { throwIfNoEntry: false });
   let common = own;
@@ -153,7 +232,7 @@ function copyGitDir(project, root) {
     if (!entry.isDirectory()) continue;
     let pointer = null;
     try { pointer = fs.readFileSync(path.join(worktrees, entry.name, 'gitdir'), 'utf8').trim(); } catch { continue; }
-    if (pointer && same(path.resolve(pointer), wanted)) return path.join(worktrees, entry.name);
+    if (pointer && same(path.resolve(pointer), wanted)) return { dir: path.join(worktrees, entry.name), common };
   }
   throw error('not_found', 'The repository of the project has no record of the working copy ' + root + ' (git worktree list shows what it has).');
 }
@@ -380,11 +459,15 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // no hooks, fsmonitor, pager, signature program, external diff, and attributes
   // read from the empty tree so no filter or textconv driver applies. The
   // owner's own system and global configuration (autocrlf, excludes, safe.directory) stays in effect.
-  const git = (project, args, input, extra) => invoke('git', [
-    '--no-pager', '--attr-source=' + EMPTY_TREE, '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + gitNull,
-    '-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false', ...copyGit(project), ...args
+  // In a copy, or a submodule of one, nothing is fetched either (IN_COPY); and none runs where its agent configured
+  // what would (NO_GIT, see unsafeGitDir).
+  const git = (project, args, input, extra) => project[NO_GIT] ? Promise.reject(noGit(project)) : invoke('git', [
+    '--no-pager', '--attr-source=' + EMPTY_TREE, '-c', 'core.fsmonitor=false', ...NO_HOOKS,
+    '-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false', ...(project[OWN_COPY] ? IN_COPY : []), ...copyGit(project), ...args
   ], projectRoot(project), input, { ...toolEnvironment(), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0',
-    GIT_PAGER: 'cat', PAGER: 'cat', GIT_LITERAL_PATHSPECS: '1', ...extra });
+    GIT_PAGER: 'cat', PAGER: 'cat', GIT_LITERAL_PATHSPECS: '1', ...(project[OWN_COPY] ? IN_COPY_ENV : {}), ...extra });
+  const noGit = view => error('copy_git_unsafe', 'DevMate runs no Git in the working copy ' + view.root + ': ' + view[NO_GIT] + ' (' + view[COPY_GIT] +
+    '). Its agent can write that, and what it names would run as you. Look at it, and take out what you did not put there.');
   // Only a commit may be named: `HEAD:.env` style object paths would bypass the path policy.
   async function commitOf(project, ref, input) {
     const result = await git(project, ['rev-parse', '--verify', '--quiet', '--end-of-options', gitRevision(ref) + '^{commit}'], input);
@@ -1180,7 +1263,7 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // that work is applied, all of it or none.
   // Git that changes something runs here with the repository's hooks off and its attributes on: the copy has to look
   // like the owner's own checkout.
-  const gitChange = (cwd, args, input = {}, extra = {}) => invoke('git', ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + gitNull, '-c', 'core.quotePath=false',
+  const gitChange = (cwd, args, input = {}, extra = {}) => invoke('git', ['--no-pager', '-c', 'core.fsmonitor=false', ...NO_HOOKS, '-c', 'core.quotePath=false',
     '-c', 'color.ui=false', '-c', 'commit.gpgsign=false', ...(WINDOWS ? ['-c', 'core.longpaths=true'] : []), ...args], cwd, { timeoutMs: 120000, ...input },
   { ...toolEnvironment(), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_PAGER: 'cat', PAGER: 'cat', ...extra });
   // Where this runtime keeps the copies of a project: beside its instance directory.
@@ -1190,10 +1273,13 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   const inCopy = (project, copy) => {
     const root = path.resolve(String(copy?.root || '')), name = project.controlRoot ? path.relative(copiesRoot(project), root) : '';
     if (!/^[A-Za-z0-9-]{1,80}$/.test(name)) throw error('invalid_input', 'This is not a working copy this DevMate made for an agent.');
-    return { ...project, root, controlRoot: null, [OWN_COPY]: true, [COPY_GIT]: copyGitDir(project, root) };
+    // (Git there takes the project's own configuration, and the copy's config.worktree where that says so: its agent can
+    // write that one, and where it names a program, DevMate runs no Git in the copy, see unsafeGitDir.)
+    const { dir, common } = copyGitDir(project, root);
+    return { ...project, root, controlRoot: null, [OWN_COPY]: true, [COPY_GIT]: dir, [NO_GIT]: unsafeGitDir(dir, { settings: ['config.worktree'], common }) };
   };
   // Git that changes something in a copy, as the worktree the repository registered for it.
-  const gitInCopy = (view, args, input, extra) => gitChange(view.root, [...copyGit(view), ...args], input, extra);
+  const gitInCopy = (view, args, input, extra) => view[NO_GIT] ? Promise.reject(noGit(view)) : gitChange(view.root, [...IN_COPY, ...copyGit(view), ...args], input, { ...IN_COPY_ENV, ...extra });
   const copyExists = copy => { if (!copy?.root || !fs.existsSync(copy.root)) throw error('not_found', 'This agent has no working copy of its own (any more).'); };
 
   async function isolate(project, name) {
@@ -1305,45 +1391,59 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // initialized in it hold work that is nowhere else (submoduleWork), lost with it too: their Git directories are the
   // copy's. locked: the reason the owner gave where they locked it (git worktree lock; '' for none), or null. Read only:
   // no lock of the copy's index is taken (GIT_OPTIONAL_LOCKS). timeoutMs: how long each Git call may take. null where Git
-  // could not say.
+  // could not say. Where DevMate would not run Git to tell (its own Git settings, or those of a submodule, name a program;
+  // or a repository of its own is in its folder: repositoryInside), what is not known is null, and why is said
+  // (CANNOT_TELL). until: by when its folder is looked at (repositoryInside), at most.
   // (The copy's own status says of a submodule only that the commit it holds is not the one recorded (ignore-submodules
   // dirty, whatever the repository's configuration says): to say more, Git would look into it through the .git file in
   // the copy, which its agent can point at a repository of its own making, whose configuration would run programs.)
-  async function copyChanges(project, copy, { timeoutMs = 30000 } = {}) {
+  async function copyChanges(project, copy, { timeoutMs = 30000, until = Date.now() + timeoutMs } = {}) {
     if (!/^[a-f0-9]{40,64}$/.test(String(copy?.base))) return null;
     try {
       copyExists(copy);
       const view = inCopy(project, copy), bounded = { timeoutMs, maxOutputChars: 2000000 };
-      const [status, committed, last, off, held] = await Promise.all([
+      if (view[NO_GIT]) return { unappliedFiles: null, uncommittedFiles: null, offBranch: null, operation: null, submoduleWork: null, locked: lockOf(view[COPY_GIT]), committedAt: null, [CANNOT_TELL]: view[NO_GIT] };
+      const [status, committed, last, off, held, repository] = await Promise.all([
         git(view, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=dirty'], bounded),
         git(view, ['diff', '--name-only', '-z', '--no-renames', copy.base, 'HEAD', '--'], bounded),
         git(view, ['log', '-1', '--format=%H %ct', 'HEAD'], bounded),
         git(view, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'], bounded),
-        submoduleWork(view, bounded)]);
-      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim()) || held === null) return null;
+        submoduleWork(view, bounded), repositoryInside(view.root, view[COPY_GIT], until)]);
+      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim()) || held === null || repository === null) return null;
       const uncommitted = status.stdout.split('\0').filter(Boolean).map(entry => entry.slice(3));
       const [head, seconds] = last.stdout.trim().split(' ');
       const operation = Object.entries(UNDER_WAY).find(([name]) => fs.existsSync(path.join(view[COPY_GIT], name)))?.[1] ?? null;
+      const why = repository ? repository + ': its commits and changes would be lost with the copy, and DevMate runs no Git in it to tell' : held.why;
       return { unappliedFiles: new Set([...uncommitted, ...committed.stdout.split('\0').filter(Boolean)]).size, uncommittedFiles: uncommitted.length,
-        offBranch: Number(off.stdout.trim()), operation, submoduleWork: held, locked: lockOf(view[COPY_GIT]),
-        committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
+        offBranch: Number(off.stdout.trim()), operation, submoduleWork: why ? null : held.count, locked: lockOf(view[COPY_GIT]),
+        committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null, ...(why ? { [CANNOT_TELL]: why } : {}) };
     } catch { return null; }
   }
   // How many of the submodules initialized in a copy (submoduleDirs) hold work that is nowhere else: commits that none of
   // its remote branches has (its own branches, tags, stash and what is checked out in it go with the copy), or changes in
   // its folder that are not committed. Each is looked at with Git as the repository of the copy keeps it, in the folder
-  // its Git directory names (core.worktree). null where Git could not say.
+  // its Git directory names (core.worktree), once its Git directory was read as files (unsafeGitDir): where it names a
+  // program, or that folder is not in the copy, no Git runs there, and why is said (why) instead of how many (count).
+  // null where Git could not say.
   async function submoduleWork(view, input) {
+    const modules = path.join(view[COPY_GIT], 'modules');
     const held = await Promise.all(submoduleDirs(view[COPY_GIT]).map(async dir => {
+      const name = 'its submodule ' + slash(path.relative(modules, dir)) + ': ';
+      const unsafe = unsafeGitDir(dir, { settings: ['config', 'config.worktree'] });
+      if (unsafe) return { why: name + unsafe + ', so DevMate runs no Git in it' };
       const module = { ...view, [COPY_GIT]: dir };
       const [tree, own] = await Promise.all([git(module, ['config', '--get', 'core.worktree'], input), git(module, ['rev-list', '--count', '--all', '--not', '--remotes'], input)]);
       const root = tree.exitCode === 0 && tree.stdout.trim() ? path.resolve(dir, tree.stdout.trim()) : null;
       if (!root || own.exitCode !== 0 || !/^\d+$/.test(own.stdout.trim())) return null;
-      const status = fs.existsSync(root) ? await git({ ...module, root }, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'], input) : null;
+      const real = realFolder(root);
+      if (real !== null && !inside(realFolder(view.root), real)) return { why: name + 'its Git directory names a folder outside the copy (core.worktree), so DevMate runs no Git in it' };
+      const status = real !== null ? await git({ ...module, root }, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'], input) : null;
       if (status && (status.exitCode !== 0 || status.stdoutTruncated)) return null;
       return Number(own.stdout.trim()) > 0 || !!status?.stdout;
     }));
-    return held.includes(null) ? null : held.filter(Boolean).length;
+    if (held.includes(null)) return null;
+    const unsafe = held.find(item => item?.why);
+    return unsafe ? { why: unsafe.why } : { count: held.filter(item => item === true).length };
   }
 
   // One file as it was before something was applied to it (was: whether it existed, the hash it was kept under and

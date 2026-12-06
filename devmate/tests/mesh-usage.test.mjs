@@ -201,6 +201,33 @@ test('a rolling update that may change whether a limit of the account is reached
   assert.deepEqual(told().windows, [{ id: 'primary', usedPercent: 70, minutes: 300, resetsAt: soon * 1000 }, { id: 'secondary', usedPercent: 20, minutes: 10080, resetsAt: week * 1000 }]);
 });
 
+test('rolling updates that come while Codex is being asked are asked about together: however many, one read follows, and a turn ending meanwhile waits for those two reads only', async () => {
+  const { codex, asked, server, told } = codexAlone();
+  const soon = Math.floor(Date.now() / 1000) + 3600;
+  server.limits = own({ primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: soon } });
+  await codex.readUsage();
+  // Fifty updates that each say the window is used up, while Codex (answering below that) takes its time.
+  let open;
+  const storm = async () => {
+    server.gate = new Promise(resolve => { open = resolve; });
+    for (let n = 0; n < 50; n++) await codex.handle(codexUpdated({ limitId: 'codex', primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } }));
+  };
+  await storm();
+  assert.equal(asked.length, 2, 'one read under way, the other updates waiting for it');
+  open(); server.gate = null;
+  while (codex.limitsAsked) await codex.limitsAsked.catch(() => {});
+  assert.deepEqual([asked.length, told().held], [3, false], 'one read for all that came meanwhile, and its answer decides');
+  // A turn that ends while that goes on is over once those two reads are, not after one read per update.
+  await storm();
+  codex.active = { reject: null, resolve: null };
+  const done = new Promise((resolve, reject) => { codex.active.reject = reject; codex.active.resolve = resolve; });
+  codex.turnId = 't2';
+  const ending = codex.handle({ method: 'turn/completed', params: { turn: { id: 't2', status: 'completed' } } });
+  open(); server.gate = null;
+  await ending;
+  assert.deepEqual([(await done).status, asked.length, codex.limitsAsked], ['completed', 5, null]);
+});
+
 test('a read Codex does not answer tells nothing: what was told holds no longer than it said, the updates are kept for a turn the limit refuses, and the next one asks again', async () => {
   const { heard, asked, server, told, update, refusedTurn } = codexAlone();
   const at = Math.floor(Date.now() / 1000), soon = at + 3600, later = at + 7200;

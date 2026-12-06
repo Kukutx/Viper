@@ -218,12 +218,17 @@ export class CodexAdapter extends AdapterBase {
   // The limits of the account as Codex says them when asked (account/rateLimits/read, which asks no model: all of them as
   // they are now): the snapshot the rolling updates are merged into from then on, told as a reading (usage). Returns it;
   // fails where Codex did not answer, or named no limit. One read at a time: asked while one is under way, its answer is
-  // this one's too, and the rolling updates that come meanwhile wait for it (cause: the one it was asked for).
-  // Answered: those are taken as they came, on top of it (updatedLimits). Not answered: what the limits are now is not
-  // known, and nothing is told for that: what was told stands, and holds no longer than it said (a turn the limit refuses
-  // holds the target then, as ever). The updates are merged into what is kept all the same (a turn the limit refuses takes
-  // when it resets from there), and the next one of the account's own bucket asks again (unread).
-  readUsage(timeout = 5000, cause = null) {
+  // this one's too, and the rolling updates that come meanwhile wait for it, all of them together (causes: the ones it was
+  // asked for). Answered: those are taken as they came, on top of it (takeLimits), and where any of them may change what
+  // it says (mayChange), it is asked for once more, for all of those at once: however many come while it is asked, one
+  // read follows. Not answered: what the limits are now is not known, and nothing is told for that: what was told stands,
+  // and holds no longer than it said (a turn the limit refuses holds the target then, as ever). The updates are merged
+  // into what is kept all the same (a turn the limit refuses takes when it resets from there), and the next one of the
+  // account's own bucket asks again (unread).
+  // (Where Codex answers below a limit that an update said was reached, its answer decides, and the update is not kept:
+  // were the answer behind, the target is not held, and its next turn is tried; the limit refuses it (usage_limit), and
+  // that holds the target until it resets. That turn is what this costs.)
+  readUsage(timeout = 5000, causes = []) {
     if (this.limitsAsked) return this.limitsAsked;
     const pending = this.limitsPending = [];
     this.limitsAsked = (async () => {
@@ -232,8 +237,11 @@ export class CodexAdapter extends AdapterBase {
       try { reading = this.readLimits(await this.request('account/rateLimits/read', {}, timeout)); }
       finally {
         this.limitsAsked = this.limitsPending = null;
-        if (reading) for (const update of pending) this.updatedLimits(update);
-        else this.unread([...(cause ? [cause] : []), ...pending]);
+        if (!reading) this.unread([...causes, ...pending]);
+        else {
+          const again = pending.filter(update => !this.takeLimits(update));
+          if (again.length) this.readUsage(10000, again).catch(() => {});
+        }
       }
       if (!reading) throw fail('usage_unknown', 'Codex named no usage limit of the account.');
       return reading;
@@ -277,11 +285,16 @@ export class CodexAdapter extends AdapterBase {
   // and decides nothing.
   updatedLimits(update) {
     if (this.limitsAsked) { this.limitsPending.push(update); return; }
+    if (!this.takeLimits(update)) this.readUsage(10000, [update]).catch(() => {});
+  }
+  // One update merged and told where it can be: false where the snapshot is to be asked for instead (see updatedLimits).
+  takeLimits(update) {
     const id = this.limits ? this.bucketOf(update) : null, now = Date.now();
-    if (id === undefined) return;
-    if (!this.limits || (id === this.limits.own && (this.limits.unread || mayChange(this.limits.buckets.get(id), update, now)))) { this.readUsage(10000, update).catch(() => {}); return; }
+    if (id === undefined) return true;
+    if (!this.limits || (id === this.limits.own && (this.limits.unread || mayChange(this.limits.buckets.get(id), update, now)))) return false;
     this.limits.buckets.set(id, merged(this.limits.buckets.get(id), update, now));
     if (id === this.limits.own) this.toldLimits();
+    return true;
   }
   bucketOf(update) { return update.limitId ?? (this.limits.own === null ? null : undefined); }
   forgetTurn() {

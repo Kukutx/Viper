@@ -534,6 +534,7 @@
     "agents.start",
     "agents.steer",
     "agents.stop",
+    "agents.stopped",
     "approval.cancel",
     "approval.list",
     "approval.notice",
