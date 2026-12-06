@@ -1081,7 +1081,7 @@ test('files of its work that Git leaves out of an index (names it refuses on eve
   // .Git beside the copy's .git, and a name that macOS takes for .git (.git and a zero-width non-joiner; Git refuses it
   // there: core.protectHFS).
   if (!['win32', 'darwin'].includes(process.platform)) await kept('note', '.Git/x.txt');
-  if (process.platform === 'darwin') await kept('note', '.git‌/x.txt');
+  if (process.platform === 'darwin') await kept('note', '.git\u200c/x.txt');
   // A repository its agent made in late/ that DevMate did not see when it looked (as one made just after it did): Git
   // takes the folder for a repository and update-index leaves it out.
   const readdir = fs.promises.readdir;
@@ -1090,6 +1090,79 @@ test('files of its work that Git leaves out of an index (names it refuses on eve
     return path.basename(folder) === 'late' ? entries.filter(entry => (entry.name ?? entry) !== '.git') : entries;
   };
   try { await kept('note', 'late/', cwd => fs.cpSync(library, path.join(cwd, 'late'), { recursive: true })); } finally { fs.promises.readdir = readdir; }
+});
+
+test('a file of its work whose name is not UTF-8 (on Linux a name is any bytes but / and NUL) is shown after its turn, counted for Mesh, shown and applied under that same name, and its copy goes as any other', { skip: process.platform === 'win32' && 'Windows names files in UTF-16', timeout: 120000 }, async t => {
+  // v, the byte FF (no part of any UTF-8 character), d.txt; as Git quotes such a name, and DevMate says it.
+  const name = Buffer.concat([Buffer.from('v'), Buffer.from([0xff]), Buffer.from('d.txt')]), said = '"v\\377d.txt"', at = folder => Buffer.concat([Buffer.from(folder + path.sep), name]);
+  let plant = () => {}, refused = null;
+  const { service, root, copy } = await fixture(t, { during: cwd => plant(cwd) });
+  plant = cwd => { try { fs.writeFileSync(at(cwd), 'the agent\'s work\n'); } catch (failure) { refused = failure; } };
+  const c = await copy({ work: 'note' });
+  // (The file systems of macOS take no such name.)
+  if (refused) { assert.equal(refused.code, 'EILSEQ'); t.skip('this file system takes no name that is not UTF-8'); return; }
+  const counted = await Object.assign(Object.create(MeshBridge.prototype), { service }).result({ agentId: c.agentId }, { jobId: c.delegated.jobId });
+  assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles], [['A note.txt', 'A ' + said], 2]);
+  const proposed = await service.call('agents.proposal', { agentId: c.agentId }, owner);
+  assert.deepEqual(proposed.files, [{ status: 'A', path: 'note.txt' }, { status: 'A', path: said }]);
+  assert.match(proposed.stdout, /^\+the agent's work$/m);
+  const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
+  assert.deepEqual([applied.applied, applied.files, applied.notInHistory, applied.copyLeft], [true, ['note.txt', said], [said], undefined]);
+  assert.deepEqual([fs.readFileSync(at(root), 'utf8'), fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(c.root)], ['the agent\'s work\n', 'Write the note', false]);
+  // Beside a file the project protects whose name is not UTF-8 either: that one is not shown, and this one, which Git
+  // cannot be given by name, is said not to be in the diff.
+  const guarded = Buffer.concat([Buffer.from('k'), Buffer.from([0xff]), Buffer.from('.pem')]);
+  plant = cwd => { fs.writeFileSync(at(cwd), 'the agent\'s work\n'); fs.writeFileSync(Buffer.concat([Buffer.from(cwd + path.sep), guarded]), 'PRIVATE KEY\n'); };
+  const other = await copy({ work: 'note' });
+  const shown = await service.call('agents.proposal', { agentId: other.agentId }, owner);
+  assert.deepEqual([shown.files, shown.omittedProtected], [[{ status: 'A', path: 'note.txt' }, { status: 'A', path: said }], 1]);
+  assert.ok(shown.stdout.includes('\n[Not in this diff: ' + said + '. Their names are not UTF-8'), shown.stdout);
+  assert.ok(!shown.stdout.includes('PRIVATE KEY') && !shown.stdout.includes('the agent\'s work'), shown.stdout);
+  await assert.rejects(service.call('agents.apply', { agentId: other.agentId }, owner), { code: 'protected_content' });
+});
+
+test('a .git its agent left in a folder of the project, which Git goes into as the project\'s and leaves out with all it holds (a repository with commits of its own; on Windows and macOS a .Git of its files too), keeps its copy when its work is applied, and that is said', { timeout: 120000 }, async t => {
+  let plant = () => {};
+  const { service, root, copy } = await fixture(t, { during: cwd => plant(cwd) });
+  const after = c => new RegExp('In folders of the project, not brought over: src/\\.(git|Git)\\. Git leaves out a \\.git' + (['win32', 'darwin'].includes(process.platform) ? ' \\(here whatever the case of its name\\)' : '') +
+    ', with all it holds\\. The copy it came from stays, with them and its branch: look at them there \\(' + c.root.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&') + '\\)');
+  // A repository its agent made in src, a folder of the project: with a commit of a file of its own there, which the project
+  // gets all the same, or with a commit of nothing, its only work.
+  for (const [work, file] of [['note', 'mine.txt'], ['none', null]]) {
+    let made = null;
+    plant = cwd => {
+      const folder = path.join(cwd, 'src');
+      git(folder, 'init', '--quiet', '-b', 'mine');
+      if (file) { fs.writeFileSync(path.join(folder, file), 'its own\n'); git(folder, 'add', file); }
+      git(folder, 'commit', '--quiet', '--allow-empty', '-m', 'its own');
+      made = git(folder, 'rev-parse', 'HEAD').trim();
+    };
+    const c = await copy({ work });
+    const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
+    assert.deepEqual([applied.applied, applied.files, applied.copyLeft, applied.notLookedInto], file ? [true, ['note.txt', 'src/' + file], true, undefined] : [false, [], true, undefined]);
+    assert.match(applied.note, after(c));
+    if (!file) assert.match(applied.note, /^The agent changed nothing else\. /);
+    assert.deepEqual([fs.existsSync(c.root), git(path.join(c.cwd, 'src'), 'rev-parse', 'HEAD').trim()], [true, made]);
+  }
+  // On Windows and macOS, a folder of its files named .Git, which Git takes for a .git: the copy is not thrown away with
+  // them either, beside another file of its work, or as its only work. Nor is it by copies.discard.
+  if (!['win32', 'darwin'].includes(process.platform)) return;
+  for (const file of ['b.js', null]) {
+    plant = cwd => {
+      fs.mkdirSync(path.join(cwd, 'src', '.Git')); fs.writeFileSync(path.join(cwd, 'src', '.Git', 'x.txt'), 'the agent\'s work\n');
+      if (file) fs.writeFileSync(path.join(cwd, 'src', file), 'const b = 2;\n');
+    };
+    const c = await copy({ work: 'none' });
+    const listed = (await service.call('copies.list', {}, owner)).items.find(item => item.agentId === c.agentId);
+    assert.equal(listed.left?.code, 'work_unknown');
+    assert.ok(listed.left.message.startsWith('What it holds cannot be told: src in it is a repository of its own (its .Git is a folder): '), listed.left.message);
+    const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 0 }, owner);
+    assert.deepEqual([done.discarded, done.left.map(item => item.code)], [[], ['work_unknown']]);
+    const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
+    assert.deepEqual([applied.applied, applied.files, applied.copyLeft], file ? [true, ['src/' + file], true] : [false, [], true]);
+    assert.match(applied.note, after(c));
+    assert.deepEqual([fs.readFileSync(path.join(c.cwd, 'src', '.Git', 'x.txt'), 'utf8'), fs.existsSync(path.join(root, 'src', '.Git'))], ['the agent\'s work\n', false]);
+  }
 });
 
 test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {

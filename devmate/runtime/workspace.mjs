@@ -131,6 +131,39 @@ const NO_GIT = Symbol('no git');
 export const CANNOT_TELL = Symbol('cannot tell');
 // What a command run here reads (its standard input), where DevMate gives it one: not a name the input of a call can carry.
 const STDIN = Symbol('stdin');
+// That what a command run here writes is wanted as the bytes it wrote (a Buffer), not as text: not a name the input of a
+// call can carry either.
+const BYTES = Symbol('bytes');
+// The paths Git wrote, each ended by a NUL (-z), as bytes (BYTES): one by one, as bytes. Never text and back again: a name
+// that is no UTF-8 (one any byte but / and NUL can make on Linux) would not be the same name.
+function gitPaths(output) {
+  const found = [];
+  for (let at = 0, end; at < output.length; at = end + 1) {
+    end = output.indexOf(0, at);
+    if (end < 0) end = output.length;
+    if (end > at) found.push(output.subarray(at, end));
+  }
+  return found;
+}
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+// A path Git wrote (as bytes), as text: as it is where it is UTF-8; otherwise as Git quotes such a name ("v\377d.txt": each
+// byte that is no part of a UTF-8 character as \ and three octal digits, and " and \ themselves escaped), which no file
+// of that name is taken for (isText). loose: as text all the same, each byte that is no UTF-8 as U+FFFD, for what goes by
+// the name alone (hidden), as it did before.
+function pathText(name) {
+  try { return slash(UTF8.decode(name)); } catch { /* quoted below */ }
+  let text = '"';
+  for (let at = 0; at < name.length;) {
+    const lead = name[at], length = lead < 0x80 ? 1 : lead >= 0xc2 && lead <= 0xdf ? 2 : lead >= 0xe0 && lead <= 0xef ? 3 : lead >= 0xf0 && lead <= 0xf4 ? 4 : 0;
+    let character = null;
+    if (length) try { character = UTF8.decode(name.subarray(at, at + length)); } catch { /* not a character */ }
+    if (character !== null && character.length && (length > 1 || (lead >= 0x20 && lead !== 0x7f))) { text += character === '"' || character === '\\' ? '\\' + character : character; at += length; }
+    else { text += '\\' + lead.toString(8).padStart(3, '0'); at += 1; }
+  }
+  return text + '"';
+}
+const isText = name => { try { UTF8.decode(name); return true; } catch { return false; } };
+const loose = name => slash(name.toString('utf8'));
 // What a Git operation under way leaves in the Git directory of a worktree until it is finished or given up, by what it is.
 const UNDER_WAY = Object.freeze({ 'rebase-merge': 'rebase', 'rebase-apply': 'rebase', MERGE_HEAD: 'merge', CHERRY_PICK_HEAD: 'cherry-pick', REVERT_HEAD: 'revert', BISECT_LOG: 'bisect' });
 // Whether the owner locked a worktree (git worktree lock), from its Git directory: null where not, otherwise the reason
@@ -197,7 +230,8 @@ function unsafeGitDir(gitDir) {
 // What of Git a copy's folder (root) holds besides the copy, looked at by the names and kinds of its entries alone, until
 // the time given: null where it could not be looked at in full by then. No link is followed, and no .git below its top
 // is read. inside: each folder below its top that holds a .git, of whatever kind (a submodule checked out there, a
-// repository cloned or made there, a .git file naming anything at all), with what its .git is (is). Git takes such a
+// repository cloned or made there, a .git file naming anything at all), with what its .git is (is) and its name as the
+// folder has it (name: .Git where the system does not tell the case of names apart, as Git does not then). Git takes such a
 // folder for a repository of its own, and reads what its .git names, and what that names in turn, wherever it is: a path
 // to another computer among them, which Windows connects to as the owner. unread: the folders in it that could not be
 // read (Git cannot either). top, where gitDir is given (the Git directory the repository keeps for the copy): what is
@@ -212,7 +246,7 @@ async function gitInside(root, gitDir = null, until = Infinity) {
     for (const { folder, entries } of read) {
       if (!entries) { if (folder === root) return null; unread.push(slash(path.relative(root, folder))); continue; }
       const git = entries.find(entry => isGit(entry.name));
-      if (git && folder !== root) inside.push({ path: slash(path.relative(root, folder)), is: git.isFile() ? 'a file' : git.isDirectory() ? 'a folder' : 'a link' });
+      if (git && folder !== root) inside.push({ path: slash(path.relative(root, folder)), name: git.name, is: git.isFile() ? 'a file' : git.isDirectory() ? 'a folder' : 'a link' });
       else if (folder === root && gitDir && (top = await ownGit(root, gitDir)) === null) return null;
       for (const entry of entries) if (entry.isDirectory() && !isGit(entry.name)) pending.push(path.join(folder, entry.name));
     }
@@ -473,7 +507,7 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     catch (failure) { return 'The change was made, but recording it in history failed: ' + failure.message; }
   };
   const invoke = (file, args, cwd, input = {}, environment = toolEnvironment()) => executeCommand(resolveTool(file), args, {
-    cwd, shell: false, environment, signal: input.signal || null, enough: input.enough === true, stdin: input[STDIN] ?? null,
+    cwd, shell: false, environment, signal: input.signal || null, enough: input.enough === true, stdin: input[STDIN] ?? null, bytes: input[BYTES] === true,
     timeoutMs: bounded(input.timeoutMs, 30000, 300000), maxOutputChars: bounded(input.maxOutputChars, 120000, 2000000)
   });
   // Git in a working copy is the Git of the worktree the project's repository registered for it (copyGitDir), with the
@@ -1328,7 +1362,9 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // submodule, a repository its agent cloned or made there, a .git file naming anything. Git takes each for a repository
   // of its own and reads what its .git names, and what that names in turn, wherever it is: a path to another computer
   // among them, which Windows connects to as the owner (and waits 20 seconds for where nothing answers). Those are left
-  // out, unlooked at by Git too, and said (returned), with the folders that could not be read.
+  // out, unlooked at by Git too, and said (left), with the folders that could not be read. So is each .git in a folder of
+  // the project (inProject: src/.git, src/.Git): Git goes into that folder as the project's, and leaves out the .git and
+  // all it holds (whatever the case of its name, where the system does not tell it: Windows, macOS).
   // Not with git add --all, which looks at each submodule its index records through the .git there unless it is told to
   // leave that one out, and fails where it is told to leave out one inside a folder the project ignores (deps/lib, where
   // deps/ is ignored). As git add --all does it, in three steps: the files the index does not record and the project
@@ -1347,8 +1383,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     if (recorded === null) throw error('index_unreadable', 'Git could not read what the index of the working copy ' + view.root + ' records at the folders in it that hold a .git (' + someOf(asked) +
       '): git ls-files failed there, or said more than DevMate reads. Nothing was added from the copy, so its work is neither shown nor applied; it is still in the copy. Git there says what is wrong (git status).');
     const left = [...asked.filter(folder => recorded.get(folder) !== 'tracked'), ...held.unread].sort(), leaveOut = folders => folders.map(folder => ':(exclude,literal)' + folder);
+    const inProject = held.inside.filter(item => recorded.get(item.path) === 'tracked').map(item => item.path + '/' + item.name).sort();
+    // (As the bytes Git wrote: see gitPaths.)
     const untracked = async () => {
-      const listed = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut(left.filter(folder => recorded.get(folder) !== 'gitlink'))], { maxOutputChars: 2000000 }, extra));
+      const listed = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut(left.filter(folder => recorded.get(folder) !== 'gitlink'))], { maxOutputChars: 2000000, [BYTES]: true }, extra));
       if (listed.stdoutTruncated) throw error('output_limit', 'The list of new files in the copy exceeds the output bound.');
       return listed.stdout;
     };
@@ -1358,18 +1396,18 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
       fs.writeFileSync(named, ['.', ...leaveOut(left)].join('\0'), { mode: 0o600, flag: 'wx' });
       checkedCommand(await gitInCopy(view, ['add', '--update', '--ignore-errors', '--pathspec-from-file=' + named, '--pathspec-file-nul'], {}, extra));
     } finally { fs.rmSync(named, { force: true }); }
-    if (!others) return left;
+    if (!others.length) return { left, inProject };
     checkedCommand(await gitInCopy(view, ['update-index', '--add', '-z', '--stdin'], { [STDIN]: others }, extra));
     // update-index leaves out, and still succeeds, what Git refuses to have in an index on any system (git~1/x.txt, .Git/,
     // d/.GIT/: names Windows or macOS take for .git) and a folder that became a repository after the look above (listed
     // as one, late/). What it leaves out would go with the copy, unshown and unapplied. So whether each one listed is in
     // the index now is asked of the index itself (not of what Git says, in the owner's language): those listed the same
     // way again are not. Where any is not, nothing is shown or applied, and they are named.
-    const listed = new Set(others.split('\0')), missed = (await untracked()).split('\0').filter(file => file && listed.has(file));
+    const listed = new Set(gitPaths(others).map(file => file.toString('hex'))), missed = gitPaths(await untracked()).filter(file => listed.has(file.toString('hex'))).map(pathText);
     if (missed.length) throw error('not_added', 'Git did not take into the index of the working copy ' + view.root + ': ' + someOf(missed) +
       '. Git refuses some names on every system (git~1 and .Git among them, which Windows and macOS take for .git), and adds no folder that became a repository of its own (named with a / at its end) while DevMate looked. ' +
       'So that this work does not go with the copy, nothing was shown or applied: rename or move them in the copy, or bring them into the project yourself.', { files: missed });
-    return left;
+    return { left, inProject };
   }
   const someOf = names => names.slice(0, 10).join(', ') + (names.length > 10 ? ', …' : '');
   // Said of what addInCopy left out.
@@ -1401,17 +1439,26 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     try {
       const index = (await git(view, ['rev-parse', '--git-path', 'index'])).stdout.trim();
       try { if (index) fs.copyFileSync(path.resolve(copy.root, index), scratch); } catch { /* an empty index compares everything, which is slower and as right */ }
-      const left = await addInCopy(view, own), unlooked = left.length ? { notLookedInto: left } : {};
-      const listed = checkedCommand(await git(view, [...base, '--name-status', '-z'], { ...input, maxOutputChars: 2000000 }, own));
+      const { left } = await addInCopy(view, own), unlooked = left.length ? { notLookedInto: left } : {};
+      const listed = checkedCommand(await git(view, [...base, '--name-status', '-z'], { ...input, maxOutputChars: 2000000, [BYTES]: true }, own));
       if (listed.stdoutTruncated) throw error('output_limit', 'The list of changed files exceeds the output bound.');
-      const records = listed.stdout.split('\0'), all = [];
-      for (let index = 0; index + 1 < records.length; index += 2) all.push({ status: records[index].slice(0, 1), path: slash(records[index + 1]) });
-      const files = all.filter(file => !hidden(project, file.path)), omitted = all.length - files.length;
+      // (Each path as the bytes Git wrote, named as pathText says it.)
+      const records = gitPaths(listed.stdout), all = [], named = new WeakMap();
+      for (let index = 0; index + 1 < records.length; index += 2) {
+        const file = { status: records[index].toString('latin1').slice(0, 1), path: pathText(records[index + 1]) };
+        named.set(file, records[index + 1]); all.push(file);
+      }
+      const files = all.filter(file => !hidden(project, loose(named.get(file)))), omitted = all.length - files.length;
       if (input.namesOnly) return { branch: copy.branch, base: copy.base, files, omittedProtected: omitted, ...unlooked };
-      const wanted = (input.paths || []).map(relativeInput), shown = (wanted.length ? files.filter(file => wanted.includes(file.path)) : files).map(file => file.path);
+      const wanted = (input.paths || []).map(relativeInput), chosen = wanted.length ? files.filter(file => wanted.includes(file.path)) : files, shown = chosen.map(file => file.path);
       const tooMany = shown.reduce((size, file) => size + file.length + 3, 0) > 20000;
-      const diff = !shown.length || tooMany ? emptyCommand() : checkedCommand(await git(view, [...base, '--', ...shown], { ...input, maxOutputChars: 2000000 }, own));
+      // Git is given the paths only where some are left out (protected, or not asked for). A name that is no UTF-8 cannot
+      // be given to it then (Node passes it what it runs with as UTF-8): that is said instead. All of them, the work is
+      // asked for without paths.
+      const whole = chosen.length === all.length, given = whole ? null : chosen.filter(file => isText(named.get(file))), ungiven = whole ? [] : chosen.filter(file => !isText(named.get(file)));
+      const diff = !shown.length || tooMany || given?.length === 0 ? emptyCommand() : checkedCommand(await git(view, [...base, ...(given ? ['--', ...given.map(file => file.path)] : [])], { ...input, maxOutputChars: 2000000 }, own));
       const text = patch(diff, omitted);
+      if (ungiven.length && !tooMany) text.stdout += '\n[Not in this diff: ' + someOf(ungiven.map(file => file.path)) + '. Their names are not UTF-8, so DevMate cannot name them to Git one by one: their diff is in that of all the work, where no paths are asked for and no protected file changed. They are applied with the rest.]';
       if (left.length) text.stdout += '\n[' + notLookedInto(left) + ']';
       return { branch: copy.branch, base: copy.base, files, ...text, ...unlooked, ...(tooMany ? { stdout: '[' + shown.length + ' files changed, too many for one diff: name some of them with paths]' + text.stdout } : {}) };
     } finally { for (const file of [scratch, scratch + '.lock']) fs.rmSync(file, { force: true }); }
@@ -1510,7 +1557,7 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
         const own = held.inside.filter(item => recorded?.get(item.path) !== 'gitlink');
         const lost = ': its commits and changes would be lost with the copy, and DevMate runs no Git in it to tell';
         return untold([submodules.length ? 'it has submodules (' + someOf(submodules) + '), and DevMate runs no Git in them, so whether they hold work that is nowhere else is not known: look at them yourself' : '',
-          own.length ? own[0].path + ' in it is a repository of its own (its .git is ' + own[0].is + ')' + (own.length > 1 ? ', and ' + (own.length - 1) + ' more' : '') + lost : '',
+          own.length ? own[0].path + ' in it is a repository of its own (its ' + own[0].name + ' is ' + own[0].is + ')' + (own.length > 1 ? ', and ' + (own.length - 1) + ' more' : '') + lost : '',
           held.top ? held.top + lost : ''].filter(Boolean).join('; '), submodules.length > 0);
       }
       const [status, committed, last, off] = await Promise.all([
@@ -1558,16 +1605,22 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
 
   // The agent's work arrives in the project as changes in the working tree, not as a commit: the person reviews and
   // commits it like their own. All of it or none of it; on success the copy has done its job and is removed. What
-  // DevMate did not look into (addInCopy: submodules, repositories of its own in it) is not brought over, and is not
-  // removed either: the copy stays, with its branch, and that is said (copyLeft, notLookedInto).
+  // DevMate did not look into (addInCopy: submodules, repositories of its own in it), and a .git Git leaves out of a
+  // folder of the project, is not brought over, and is not removed either: the copy stays, with its branch, and that is
+  // said (copyLeft, notLookedInto, note).
   async function applyProposal(project, copy) {
     writable(project); copyExists(copy);
     await ofWholeProject(project, copy);
     const view = inCopy(project, copy), root = projectRoot(project);
-    const unlooked = await addInCopy(view);
-    const stays = unlooked.length ? notLookedInto(unlooked).replace(/part of this\.$/, 'brought over. The copy it came from stays, with them and its branch: look at them there (' + copy.root +
-      '), then delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.') : null;
-    let files = [], before = null;
+    const { left: unlooked, inProject } = await addInCopy(view);
+    // What Git leaves out would go with the copy, were it removed: so a .git in a folder of the project keeps it too
+    // (inProject), though Git goes into that folder as the project's. That is a repository its agent made there, with
+    // commits nothing else has; on Windows and macOS also a .Git, which may be no more than a folder of its files.
+    const kept = [unlooked.length ? notLookedInto(unlooked).replace(/part of this\.$/, 'brought over.') : '',
+      inProject.length ? 'In folders of the project, not brought over: ' + someOf(inProject) + '. Git leaves out a .git' + (CASE_INSENSITIVE ? ' (here whatever the case of its name)' : '') + ', with all it holds.' : ''].filter(Boolean);
+    const stays = kept.length ? kept.join(' ') + ' The copy it came from stays, with them and its branch: look at them there (' + copy.root +
+      '), then delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.' : null;
+    let files = [], before = null, named = new Map();
     const patchFile = copy.root + '.patch';
     try {
       // One patch of what the copy holds against the commit it started from, with paths as git apply takes them (a/ and
@@ -1577,19 +1630,23 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
       // written that was not.
       checkedCommand(await gitInCopy(view, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', '--no-renames', '--output=' + patchFile, copy.base]));
       if (fs.statSync(patchFile).size) {
-        const listed = checkedCommand(await gitChange(root, ['apply', '--numstat', '-z', patchFile], { maxOutputChars: 2000000 }));
+        const listed = checkedCommand(await gitChange(root, ['apply', '--numstat', '-z', patchFile], { maxOutputChars: 2000000, [BYTES]: true }));
         if (listed.stdoutTruncated) throw error('output_limit', 'The list of changed files exceeds the output bound.');
-        // (Each as added, removed and its path, split by tabs: what follows the second is the path, as it is. A file that
-        // became a link, or the other way round, is in it twice, taken away and made anew: one file.)
-        files = [...new Set(listed.stdout.split('\0').filter(Boolean).map(record => slash(record.slice(record.indexOf('\t', record.indexOf('\t') + 1) + 1))))];
+        // (Each as added, removed and its path, split by tabs: what follows the second is the path, as the bytes Git wrote,
+        // named as pathText says it. A file that became a link, or the other way round, is in it twice, taken away and made
+        // anew: one file.)
+        for (const record of gitPaths(listed.stdout)) { const name = record.subarray(record.indexOf(9, record.indexOf(9) + 1) + 1); named.set(pathText(name), name); }
+        files = [...named.keys()];
       }
-      if (!files.length && unlooked.length) return { applied: false, files: [], notLookedInto: unlooked, copyLeft: true, note: 'The agent changed nothing else. ' + stays };
+      if (!files.length && stays) return { applied: false, files: [], ...(unlooked.length ? { notLookedInto: unlooked } : {}), copyLeft: true, note: 'The agent changed nothing else. ' + stays };
       if (!files.length) { await removeCopy(project, copy); return { applied: false, files: [], note: 'The agent changed nothing. Its copy was removed.' }; }
-      const guarded = files.filter(file => hidden(project, file));
+      const guarded = files.filter(file => hidden(project, loose(named.get(file))));
       if (guarded.length) throw error('protected_content', 'The agent changed files this project protects (' + guarded.slice(0, 5).join(', ') + '). Nothing was applied; its work stays in its copy.');
       // What is about to change is kept first, as with every change these tools make: taking back everything after a
       // point in the history then takes the agent's work back with it.
       before = new Map(files.map(file => {
+        // (A name that is no UTF-8 is no path these tools take: what may be at it is there and not kept.)
+        if (!isText(named.get(file))) return [file, { existed: true, sha256: null }];
         try {
           const full = resolveProjectPath(project, file, { mustExist: false }), stat = fs.lstatSync(full, { throwIfNoEntry: false });
           if (!stat) return [file, { existed: false, sha256: null }];
@@ -1623,13 +1680,14 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     } finally { fs.rmSync(patchFile, { force: true }); }
     let warning = null;
     // What is applied and cannot be recorded: a link (never followed, so never read), anything else that is no plain
-    // file, and a file that was there and was not kept (recorded as written, with nothing before it, it would be
-    // deleted when the work is taken back). It is in the project like the rest, and taking the work back does not
-    // reach it: that is said.
+    // file, a file that was there and was not kept (recorded as written, with nothing before it, it would be deleted
+    // when the work is taken back), and a file whose name is no UTF-8 (the history names files as text). It is in the
+    // project like the rest, and taking the work back does not reach it: that is said.
     const unrecorded = [];
     const record = () => {
       for (const file of files) {
         const was = before.get(file);
+        if (!isText(named.get(file))) { unrecorded.push(file); continue; }
         let stat = null, full = null;
         try { full = resolveProjectPath(project, file, { mustExist: false }); stat = fs.lstatSync(full, { throwIfNoEntry: false }); } catch { unrecorded.push(file); continue; }
         if (stat?.isFile() && was.existed && !was.sha256) unrecorded.push(file);
@@ -1648,7 +1706,7 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
       else if (failure.code === 'copy_in_use') left = 'The copy it came from could not be removed, because a program still uses its folder: ' + copy.root + '. When nothing uses it any more, delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.';
       else throw failure;
     }
-    const notes = [unrecorded.length ? 'Applied, but not in the history (links, other entries that are no plain files, and files that were there and could not be kept): workspace_restore does not take these back. Use Git for them: ' + unrecorded.slice(0, 10).join(', ') + (unrecorded.length > 10 ? ', …' : '') : null, left].filter(Boolean);
+    const notes = [unrecorded.length ? 'Applied, but not in the history (links, other entries that are no plain files, names that are not UTF-8, and files that were there and could not be kept): workspace_restore does not take these back. Use Git for them: ' + unrecorded.slice(0, 10).join(', ') + (unrecorded.length > 10 ? ', …' : '') : null, left].filter(Boolean);
     return { applied: true, files, ...(warning ? { warning } : {}), ...(unrecorded.length ? { notInHistory: unrecorded } : {}), ...(unlooked.length ? { notLookedInto: unlooked } : {}),
       ...(left ? { copyLeft: true } : {}), ...(notes.length ? { note: notes.join(' ') } : {}) };
   }
