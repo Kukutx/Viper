@@ -31,8 +31,9 @@ if (argv[0] !== 'app-server') { process.stderr.write('unknown command\n'); proce
 
 const send = message => process.stdout.write(JSON.stringify(message) + '\n');
 // The limits of the account as Codex says them (RateLimitSnapshot), when asked (account/rateLimits/read) and as a turn
-// goes (account/rateLimits/updated): the 5-hour window used as given, the 7-day one at 7%.
-const limits = used => { const now = Math.floor(Date.now() / 1000); return { primary: { usedPercent: used, windowDurationMins: 300, resetsAt: now + 3600 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: now + 86400 } }; };
+// goes (account/rateLimits/updated): the 5-hour window at 12%, 13% once a turn used some of it, the 7-day one at 7%.
+const limits = used => { const now = Math.floor(Date.now() / 1000); return { limitId: 'codex', primary: { usedPercent: used, windowDurationMins: 300, resetsAt: now + 3600 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: now + 86400 } }; };
+let used = 12;
 let threadCwd = process.cwd();
 const lines = readline.createInterface({ input: process.stdin });
 lines.on('close', () => process.exit(0));
@@ -57,10 +58,11 @@ lines.on('line', async line => {
     const text = params.input?.[0]?.text || '';
     const answer = 'Added the line.';
     send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'agentMessage', id: 'item-1', text: answer, phase: 'final_answer' } } });
-    send({ method: 'account/rateLimits/updated', params: { rateLimits: limits(13) } });
+    used = 13;
+    send({ method: 'account/rateLimits/updated', params: { rateLimits: limits(used) } });
     return send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } } });
   }
   if (method === 'turn/interrupt') return send({ id, result: {} });
-  if (method === 'account/rateLimits/read') return send({ id, result: { rateLimits: limits(12) } });
+  if (method === 'account/rateLimits/read') return send({ id, result: { rateLimits: limits(used), rateLimitsByLimitId: { codex: limits(used) } } });
   if (id !== undefined) return send({ id, result: {} });
 });

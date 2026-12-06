@@ -71,7 +71,8 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
 });
 
 // What Codex says of the limits of the account: asked once by the gate (account/rateLimits/read, which sends no turn), and
-// said in a task's turn (account/rateLimits/updated), through DevMate's own adapter and the Mesh's session.
+// said in a task's turn (account/rateLimits/updated, which the task's session, not having read them, merges into the
+// snapshot it asks for then), through DevMate's own adapter and the Mesh's session.
 test('the limits of the account that Codex says, to the gate and in a task\'s turn, are in the Mesh status as it said them', async t => {
   const { box, send, question, settled, records } = await spawned(t);
   const said = async () => (await box.service.call('mesh.status', {}, local)).targets[0].usage.windows.map(window => [window.window, window.usedPercent]);

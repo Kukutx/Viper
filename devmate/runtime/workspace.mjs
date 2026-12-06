@@ -111,6 +111,8 @@ const hidden = (project, rel) => protects(project) && isSensitiveWorkspacePath(r
 const OWN_COPY = Symbol('own copy');
 // The Git directory the project's repository registered for that copy (copyGitDir), which Git in the copy runs with.
 const COPY_GIT = Symbol('copy git');
+// What a Git operation under way leaves in the Git directory of a worktree until it is finished or given up, by what it is.
+const UNDER_WAY = Object.freeze({ 'rebase-merge': 'rebase', 'rebase-apply': 'rebase', MERGE_HEAD: 'merge', CHERRY_PICK_HEAD: 'cherry-pick', REVERT_HEAD: 'revert', BISECT_LOG: 'bisect' });
 // Where Git keeps a working copy of a project: found from the project's own repository, never from the copy. The
 // copy's .git is a file an agent there can rewrite, to point Git at a repository of its own making whose configuration
 // names programs (a filter, say) that DevMate's Git would then run as the owner. Each worktree the repository has is
@@ -1256,10 +1258,11 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   }
   // How many commits a copy's branch holds that nothing else in the project's repository has (no other branch, tag or
   // remote branch, nor what is checked out): what would be lost with the branch. null where Git could not say.
-  async function ownCommits(project, branch) {
+  // timeoutMs: how long Git may take for it.
+  async function ownCommits(project, branch, { timeoutMs = 30000 } = {}) {
     if (!/^devmate\/[A-Za-z0-9-]{1,80}$/.test(String(branch))) return null;
     try {
-      const counted = await git(project, ['rev-list', '--count', 'refs/heads/' + branch, '--not', 'HEAD', '--exclude=' + branch, '--branches', '--tags', '--remotes'], { timeoutMs: 30000 });
+      const counted = await git(project, ['rev-list', '--count', 'refs/heads/' + branch, '--not', 'HEAD', '--exclude=' + branch, '--branches', '--tags', '--remotes'], { timeoutMs });
       const count = Number(counted.stdout.trim());
       return counted.exitCode === 0 && /^\d+$/.test(counted.stdout.trim()) ? count : null;
     } catch { return null; }
@@ -1269,21 +1272,27 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // copy or not); of those, the ones changed and not committed (uncommittedFiles) are lost with its folder, while its
   // commits stay with its branch where they are its own (ownCommits). Ignored files are not counted. committedAt: when
   // the latest commit made in the copy was made (null where it has none: the commit it started from says nothing of
-  // the copy). Read only: no lock of the copy's index is taken (GIT_OPTIONAL_LOCKS). null where Git could not say.
-  async function copyChanges(project, copy) {
+  // the copy). Commits that only the copy's checkout holds (offBranch: HEAD moved off every branch, as a detached HEAD,
+  // with commits made there) are lost with its folder too: no branch, tag or remote branch has them, and the copy's
+  // branch is not where they are. operation: a Git operation under way in it, whose state lives in the copy's own Git
+  // directory and goes with it (rebase, merge, cherry-pick, revert, bisect), or null. Read only: no lock of the copy's
+  // index is taken (GIT_OPTIONAL_LOCKS). timeoutMs: how long each Git call may take. null where Git could not say.
+  async function copyChanges(project, copy, { timeoutMs = 30000 } = {}) {
     if (!/^[a-f0-9]{40,64}$/.test(String(copy?.base))) return null;
     try {
       copyExists(copy);
-      const view = inCopy(project, copy), bounded = { timeoutMs: 30000, maxOutputChars: 2000000 };
-      const [status, committed, last] = await Promise.all([
+      const view = inCopy(project, copy), bounded = { timeoutMs, maxOutputChars: 2000000 };
+      const [status, committed, last, off] = await Promise.all([
         git(view, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], bounded),
         git(view, ['diff', '--name-only', '-z', '--no-renames', copy.base, 'HEAD', '--'], bounded),
-        git(view, ['log', '-1', '--format=%H %ct', 'HEAD'], bounded)]);
-      if ([status, committed, last].some(result => result.exitCode !== 0 || result.stdoutTruncated)) return null;
+        git(view, ['log', '-1', '--format=%H %ct', 'HEAD'], bounded),
+        git(view, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'], bounded)]);
+      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim())) return null;
       const uncommitted = status.stdout.split('\0').filter(Boolean).map(entry => entry.slice(3));
       const [head, seconds] = last.stdout.trim().split(' ');
+      const operation = Object.entries(UNDER_WAY).find(([name]) => fs.existsSync(path.join(view[COPY_GIT], name)))?.[1] ?? null;
       return { unappliedFiles: new Set([...uncommitted, ...committed.stdout.split('\0').filter(Boolean)]).size, uncommittedFiles: uncommitted.length,
-        committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
+        offBranch: Number(off.stdout.trim()), operation, committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
     } catch { return null; }
   }
 

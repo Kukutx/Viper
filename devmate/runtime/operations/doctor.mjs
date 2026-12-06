@@ -24,7 +24,9 @@ import { shownText } from '../public-address.mjs';
 const cliOf = service => service.cliEntry;
 // How many copies are said one line each (devmate copies says them all).
 const COPIES_SHOWN = 20;
-export async function doctor(service) {
+// local: the owner asks at this computer. Only then are the copies said one by one (and in the JSON): where each is,
+// whose project and agent. Anyone else (a client with full access, the report) hears how many there are.
+export async function doctor(service, { local = false } = {}) {
   const checks = [];
   // Each entry is one line, wherever it is shown (a terminal, an editor's output, a side panel, a report): words
   // from elsewhere in it, a name or what a program said, do not begin a line of their own beside DevMate's.
@@ -278,9 +280,9 @@ export async function doctor(service) {
     check('copies', 'info', copies.total + ' cop' + (copies.total === 1 ? 'y' : 'ies') + ' of projects that agents worked in ' + (copies.total === 1 ? 'is' : 'are') + ' kept beside the instance (' +
       (copies.items.every(item => item.sizeComplete) ? '' : 'at least ') + bytesText(copies.totalBytes) + '), the least recently used ' + copies.items[0].ageDays + ' day(s) ago. Each stays until it is applied or discarded.',
     'See them with devmate copies; throw away those not used for some days, after a look, with devmate copies discard --older-than <days> (one that holds changes neither committed nor applied stays).');
-    for (const item of copies.items.slice(0, COPIES_SHOWN)) check('copies.' + path.basename(item.root), 'info', item.summary, item.fix);
-    if (copies.total > COPIES_SHOWN) check('copies.more', 'info', (copies.total - COPIES_SHOWN) + ' more: devmate copies lists them all.');
+    if (local) for (const item of copies.items.slice(0, COPIES_SHOWN)) check('copies.' + path.basename(item.root), 'info', item.summary, item.fix);
+    if (local && copies.total > COPIES_SHOWN) check('copies.more', 'info', (copies.total - COPIES_SHOWN) + ' more: devmate copies lists them all.');
   }
   const worst = ['fail', 'warn'].find(level => checks.some(item => item.status === level)) || 'ok';
-  return { status: worst, version: VERSION, instance: service.identity, checks, copies };
+  return { status: worst, version: VERSION, instance: service.identity, checks, ...(local ? { copies } : {}) };
 }

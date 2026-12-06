@@ -9,14 +9,21 @@ import { AdapterBase, JsonProcess, agentEnvironment, agentVersion, compareVersio
 
 // What Claude Code says of a limit that refused a request (rate_limit_info): when it resets and which one it is.
 const limitOf = info => usageLimit(info?.resetsAt, info?.rateLimitType);
+// Extra usage carries requests past a plan limit that is reached: Claude Code says it is in use (isUsingOverage,
+// overageInUse) or allowed (overageStatus allowed or allowed_warning). Its requests are refused only where a limit is
+// rejected and extra usage is not allowed (Claude Code 2.1.319 refuses them where the status is rejected and the overage
+// status is absent or rejected). Of a request that was refused nothing carries it on, whatever else it says.
+const extraUsage = info => info?.isUsingOverage === true || info?.overageInUse === true ? 'using extra usage'
+  : ['allowed', 'allowed_warning'].includes(info?.overageStatus) ? 'extra usage allowed' : null;
 // What Claude Code says of one limit of the account as a request goes (rate_limit_info, of a rate_limit_event or of the
-// error of a request the limit refused), as a reading: which limit it is (rateLimitType), whether it lets requests through
-// (allowed, allowed_warning: near it) or refused this one (rejected), and when it resets. How much of it is used is not
-// taken: Claude Code 2.1.319 was not seen to say it. Not whole: it says one limit, the others stay as they were said.
-export function claudeUsage(info) {
+// error of a request the limit refused, refused), as a reading: which limit it is (rateLimitType), whether it lets
+// requests through (allowed, allowed_warning: near it) or is reached (rejected), and when it resets; and whether extra
+// usage carries requests on past it (goesOn). How much of it is used is not taken: Claude Code 2.1.319 was not seen to
+// say it. Not whole: it says one limit, the others stay as they were said.
+export function claudeUsage(info, { refused = false } = {}) {
   if (!['allowed', 'allowed_warning', 'rejected'].includes(info?.status)) return null;
   const { resetsAt, limit } = limitOf(info);
-  return { windows: [{ id: limit || 'limit', status: info.status, ...(resetsAt ? { resetsAt } : {}) }], whole: false };
+  return { windows: [{ id: limit || 'limit', status: refused ? 'rejected' : info.status, ...(resetsAt ? { resetsAt } : {}) }], whole: false, goesOn: refused ? null : extraUsage(info) };
 }
 
 // `--permission-mode manual` exists from this Claude Code release on.
@@ -284,17 +291,18 @@ export class ClaudeAdapter extends AdapterBase {
     }
     if (message.type === 'result') this.result = message;
     // A request the account's limit refused (a plan limit of a session, a week or a model, or a spend cap): said by the
-    // assistant message that carries the error, or by the rate_limit_event that says the limit was reached.
-    // A request that went through after it (an answer without an error, a limit that allows again) says that the turn
-    // was not kept from going on by it: how the turn ends is then said by its result alone.
-    if ((message.type === 'assistant' && (message.error === 'rate_limit' || message.api_error === 'usage_limit_reached')) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status === 'rejected'))
+    // assistant message that carries the error, or by the rate_limit_event that says the limit was reached where extra
+    // usage does not carry requests on past it. A request that went through after it (an answer without an error, a
+    // limit that allows again, extra usage that carries it) says that the turn was not kept from going on by it: how the
+    // turn ends is then said by its result alone.
+    if ((message.type === 'assistant' && (message.error === 'rate_limit' || message.api_error === 'usage_limit_reached')) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status === 'rejected' && !extraUsage(message.rate_limit_info)))
       this.quota = limitOf(message.type === 'rate_limit_event' ? message.rate_limit_info : message.api_error_params?.rate_limit_info);
     else if ((message.type === 'assistant' && !message.error && !message.api_error) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status)) this.quota = null;
     // (Said on as a reading: the limit of the event, and the one that refused a request, which was refused whatever its
     // status says.)
     if (message.type === 'rate_limit_event') this.usage(claudeUsage(message.rate_limit_info));
     else if (message.type === 'assistant' && message.api_error_params?.rate_limit_info && (message.error === 'rate_limit' || message.api_error === 'usage_limit_reached'))
-      this.usage(claudeUsage({ ...message.api_error_params.rate_limit_info, status: 'rejected' }));
+      this.usage(claudeUsage({ ...message.api_error_params.rate_limit_info, status: 'rejected' }, { refused: true }));
     const delta = message.type === 'stream_event' ? message.event?.delta : null;
     const text = delta?.type === 'text_delta' ? delta.text : delta?.type === 'thinking_delta' ? delta.thinking : delta?.type === 'input_json_delta' ? delta.partial_json : null;
     const type = delta?.type === 'text_delta' || message.type === 'assistant' ? 'message' : delta?.type === 'thinking_delta' ? 'reasoning'

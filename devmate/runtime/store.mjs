@@ -243,6 +243,12 @@ export class Store extends EventEmitter {
       .get(projectId,workflowId,agentId);
   }
 
+  // How many tasks handed to an agent are not over: waiting to run (queued), for the owner's word (held), or running.
+  openDeliveries(agentId) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM entities WHERE kind='delivery' AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.status') IN ('queued','held','running')")
+      .get(agentId).n;
+  }
+
   nextQueuedDelivery(projectId, workflowId, agentId) {
     const row=this.db.prepare("SELECT data FROM entities WHERE kind='delivery' AND project_id=? AND workflow_id=? " +
       "AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.status')='queued' " +

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { CLIENT_COMMAND_ENV, createRuntimeClient, instanceDirectory } from './client.mjs';
@@ -187,8 +188,12 @@ const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'e
   'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait',
   'kind', 'subject', 'body', 'body-file', 'reply-to', 'after', 'provider', 'sandbox', 'codex-model', 'claude-model', 'connector', 'auto-limit', 'older-than']);
 const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http', 'yes', 'install', 'chrome', 'check']);
-// devmate copies: how long the copies are looked at (the most copies.list takes), and how many are thrown away a call.
-const COPIES_LOOK_MS = 120000, COPIES_AT_ONCE = 10;
+// devmate copies: how long the copies are looked at (the most copies.list takes), how many are thrown away a call, and
+// how long one call is waited for before it is joined again. (Node's fetch gives up on an answer after five minutes
+// whatever the call's own time is: each wait stays well under that.)
+const COPIES_LOOK_MS = 120000, COPIES_AT_ONCE = 10, COPIES_WAIT_MS = 240000;
+// Where no answer came, though the runtime may still be at the call: the wait ran out, or the connection gave up.
+const unanswered = error => error?.code === 'RUNTIME_TIMEOUT' || (error?.name === 'TypeError' && /fetch failed/i.test(error.message || ''));
 
 export function parseCli(argv) {
   const positional = [];
@@ -881,13 +886,13 @@ export async function main(argv = process.argv.slice(2), {
     if (command === 'copies') {
       const [action] = positional, days = options['older-than'];
       if (action !== undefined && action !== 'discard') throw new Error('Use copies [--older-than <days>] or copies discard --older-than <days>');
-      if (days !== undefined && !/^\d{1,4}$/.test(days)) throw new Error('--older-than is a number of days');
+      if (days !== undefined && (!/^\d{1,4}$/.test(days) || Number(days) > 3650)) throw new Error('--older-than is a number of days, from 0 to 3650');
       if (action === 'discard' && days === undefined) throw new Error('Say how old the copies to throw away are: devmate copies discard --older-than <days>');
       if (action === 'discard' && (stdin.isTTY !== true || wire.isTTY !== true)) throw new Error('devmate copies discard asks before it throws anything away, in your own terminal: it is not run by a program.');
-      // (Looked at for as long as copies.list does it, two minutes at most: a copy where an agent installed dependencies
-      // takes a while, and one not looked at in full is not thrown away. The git of each copy is waited for besides.)
+      // (Looked at for as long as copies.list does it, two minutes at most, Git included: a copy where an agent installed
+      // dependencies takes a while, and one not looked at in full is not thrown away.)
       const listed = await client.call('copies.list', { ...(days === undefined ? {} : { olderThanDays: Number(days) }), budgetMs: COPIES_LOOK_MS },
-        { ...callOptions, timeoutMs: Math.max(callOptions.timeoutMs || 0, COPIES_LOOK_MS + 180000) });
+        { ...callOptions, timeoutMs: COPIES_WAIT_MS });
       const what = days === undefined ? 'kept' : 'last used at least ' + days + ' day(s) ago';
       if (!listed.total) { stdout.write('No copy of a project that an agent worked in is ' + what + '.\n'); return 0; }
       stdout.write(listed.total + ' cop' + (listed.total === 1 ? 'y' : 'ies') + ' of projects that agents worked in ' + (listed.total === 1 ? 'is ' : 'are ') + what + ':\n');
@@ -906,13 +911,27 @@ export async function main(argv = process.argv.slice(2), {
       const sure = await terminalPrompter({ stdin, stdout: wire }).confirm('Throw away ' + (going.length === 1 ? 'this copy' : 'these ' + going.length + ' copies') + ' (' + going.map(item => path.basename(item.root)).join(', ') +
         '), with everything in ' + (going.length === 1 ? 'its folder' : 'their folders') + ' that is ignored, such as installed dependencies? This cannot be undone. A branch with commits of its own stays.', false);
       if (!sure) { stdout.write('Nothing was thrown away.\n'); return 0; }
-      // A few at a time (copies.discard takes at most 200 a call): what went is said as it goes, and each call is waited
-      // for as long as its copies can take (each looked at again, for up to two minutes, then removed).
+      // A few at a time (copies.discard takes at most 200 a call): what went is said as it goes. Each call carries an
+      // operation ID; where no answer came in time, the same call is made again with it, which joins the throwing away
+      // under way, or answers what it did once it is over, and does not start it again (service.call). So nothing is said
+      // to have failed while the runtime still throws copies away, and no call is skipped. Each copy takes at most its
+      // look (two minutes) and its removal: where the runtime is at one call for longer than that allows, or stopped
+      // meanwhile, that is said, and what is left is for devmate copies to show.
       let left = 0;
       for (let start = 0; start < going.length; start += COPIES_AT_ONCE) {
-        const some = going.slice(start, start + COPIES_AT_ONCE);
-        const done = await client.call('copies.discard', { agentIds: some.map(item => item.agentId), olderThanDays: Number(days) },
-          { ...callOptions, timeoutMs: Math.max(callOptions.timeoutMs || 0, some.length * (COPIES_LOOK_MS + 180000)) });
+        const some = going.slice(start, start + COPIES_AT_ONCE), names = some.map(item => path.basename(item.root)).join(', ');
+        const input = { agentIds: some.map(item => item.agentId), olderThanDays: Number(days), operationId: 'copies-discard-' + randomUUID() }, until = Date.now() + some.length * (COPIES_LOOK_MS + 180000);
+        let done = null;
+        while (!done) {
+          try { done = await client.call('copies.discard', input, { ...callOptions, timeoutMs: COPIES_WAIT_MS }); }
+          catch (error) {
+            const rest = going.length - start, after = 'Which of them went is not known yet: devmate copies shows what is left' + (rest > some.length ? ', and the ' + (rest - some.length) + ' after them were not sent.' : '.');
+            if (error?.code === 'outcome_unknown' || error?.code === 'RUNTIME_STOPPED') throw new Error('The runtime stopped while it threw away ' + names + '. ' + after);
+            if (!unanswered(error)) throw error;
+            if (Date.now() >= until) throw new Error('The runtime is still throwing away ' + names + ', longer than these copies should take; it goes on by itself. ' + after);
+            stderr.write('Still throwing away ' + names + '...\n');
+          }
+        }
         for (const item of done.discarded) stdout.write('Thrown away: the copy of ' + item.agentId + (item.branchKept ? '. ' + oneLine(item.note) : ', with its branch ' + item.branch) + '\n');
         for (const item of done.left) stdout.write('Left: the copy of ' + item.agentId + ' (' + item.code + '): ' + oneLine(item.message) + '\n');
         left += done.left.length;

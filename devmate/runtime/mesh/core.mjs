@@ -668,10 +668,13 @@ export class MeshHub {
   // The same, with what the provider said of its limits since (usage): one it said is used up keeps them from starting
   // too. What it said is in this runtime's memory only: where nothing it said holds now (a runtime started again), the
   // tasks of the target that wait for a limit (their quotaUntil, in the Mesh's file) hold the target until then. Where
-  // it said something since, that decides: a limit it says is not used up any more, or that it has none, lets them run
-  // before.
+  // it said something since, that decides: a limit it says is not reached any more, or that extra usage or credits carry
+  // turns on past, lets them run before. One it says is reached without saying when it resets holds the target for half
+  // an hour from then, and not for less than those tasks wait already.
   heldUntil(targetId) {
-    return Math.max(this.quotaUntil(targetId), this.usage?.knows(targetId) ? this.usage.usedUpUntil(targetId) : this.store.quotaWaitUntil(targetId));
+    const usage = this.usage, waited = this.store.quotaWaitUntil(targetId);
+    const said = !usage?.knows(targetId) ? waited : usage.untimed(targetId) ? Math.max(usage.usedUpUntil(targetId), waited) : usage.usedUpUntil(targetId);
+    return Math.max(this.quotaUntil(targetId), said);
   }
   // An attempt allowed for a target whose usage limit is known to be used up (heldUntil): nothing of it is started, its
   // task waits for the limit to reset, awaiting-quota, and is told so once; the same attempt is granted then, as the
