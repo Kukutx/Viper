@@ -5,7 +5,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 ## Development workflow
 
 - XuanShu is the `xuanshu/` folder of the Kukutx/Viper monorepo; its CI is `.github/workflows/xuanshu.yml` at the monorepo root.
-- Use `python -m pytest -q` before committing or delivering changes.
+- Tests: `python -m pytest -q`.
 - Do not replace verified astronomical boundaries with hand-wavy date approximations.
 - New calculations require independent reference fixtures, reproducible rules and tests.
 - Keep Pydantic input models strict (`extra='forbid'`), REST/MCP parity, and both transports tested.
@@ -53,5 +53,5 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 
 - **Pre-publication release label is frozen at `v.0.1.0`.** Never increment or create parallel versioned source directories.
 - Python / package / MCP / API numeric identity must be `0.1.0`; UI, docs and ZIP release label must be `v.0.1.0`.
-- Work only in the canonical `xuanshu/` repository. Record progress in changelog entries without increasing version numbers.
+- Record progress in changelog entries without increasing version numbers.
 - CI and deterministic release builder must fail closed on version drift.

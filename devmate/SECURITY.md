@@ -140,7 +140,7 @@ Browser and reverse-engineering tools require explicit project and local tool co
 
 ## Dependencies and verification
 
-Review production dependency additions according to `AGENTS.md`. Use the official MCP and MCP Apps SDKs and package the third-party notices generated from the actual bundle. Keep native protocol versions and account readiness separate from package build success.
+Review every production dependency addition. Use the official MCP and MCP Apps SDKs and package the third-party notices generated from the actual bundle. Keep native protocol versions and account readiness separate from package build success.
 
 Protocol, per-request identity, project access, file writes, job outcomes, process cleanup, host drains and UI wiring are exercised by the current runtime test suites. See [STATUS.md](docs/STATUS.md) for what is not done yet and what could not be verified without real accounts and deployments.
 

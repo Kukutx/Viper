@@ -12,7 +12,7 @@ Do not include credentials, real environment files, private endpoints, keys, dat
 
 - Use Node.js 24 or newer. Windows and Linux are tested by people and by CI; macOS is tested by CI only so far.
 - Prefer the official provider interface and the official MCP SDK over a custom transport or private desktop integration.
-- Do not add production dependencies unless they are necessary, approved under `AGENTS.md`, and explained in the change.
+- Do not add production dependencies unless they are necessary and explained in the change.
 - Preserve the documented identity and execution boundaries in `SECURITY.md`.
 - Keep CLI, plugin, MCP and workbench actions connected to the same service operation and state.
 - Update public usage and verification documentation when a protocol, configuration, host entrypoint or build procedure changes.
