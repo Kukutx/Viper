@@ -26,6 +26,7 @@ jobs:
       devmate: ${{ steps.match.outputs.devmate }}
       tradepilot212: ${{ steps.match.outputs.tradepilot212 }}
       xuanshu: ${{ steps.match.outputs.xuanshu }}
+      superskills: ${{ steps.match.outputs.superskills }}
     steps:
       - id: match
         env:
@@ -40,6 +41,7 @@ jobs:
           match devmate '^(devmate/|manifest\.json$|versions\.json$|tools/obsidian-manifest\.mjs$|\.github/workflows/(devmate|viper)\.yml$)'
           match tradepilot212 '^(tradepilot212/|\.claude-plugin/|\.github/workflows/(tradepilot212|viper)\.yml$)'
           match xuanshu '^(xuanshu/|\.github/workflows/(xuanshu|viper)\.yml$)'
+          match superskills '^(superskills/|\.claude-plugin/|\.agents/|\.github/workflows/(superskills[^/]*|viper)\.yml$)'
           cat "$GITHUB_OUTPUT"
 
   devmate:
@@ -57,10 +59,15 @@ jobs:
     if: needs.changes.outputs.xuanshu == 'true'
     uses: ./.github/workflows/xuanshu.yml
 
+  superskills:
+    needs: changes
+    if: needs.changes.outputs.superskills == 'true'
+    uses: ./.github/workflows/superskills.yml
+
   validation-gate:
     name: Validation Gate
     if: ${{ always() }}
-    needs: [changes, devmate, tradepilot212, xuanshu]
+    needs: [changes, devmate, tradepilot212, xuanshu, superskills]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -73,10 +80,12 @@ jobs:
           TRADEPILOT212: ${{ needs.tradepilot212.result }}
           XUANSHU_CHANGED: ${{ needs.changes.outputs.xuanshu }}
           XUANSHU: ${{ needs.xuanshu.result }}
+          SUPERSKILLS_CHANGED: ${{ needs.changes.outputs.superskills }}
+          SUPERSKILLS: ${{ needs.superskills.result }}
         run: |
           [ "$CHANGES" = success ] || { echo "Could not list the changed files."; exit 1; }
           failed=0
-          for project in DEVMATE TRADEPILOT212 XUANSHU; do
+          for project in DEVMATE TRADEPILOT212 XUANSHU SUPERSKILLS; do
             changed="${project}_CHANGED"; result="${!project}"
             echo "$project: changed=${!changed} result=$result"
             if [ "${!changed}" = true ] && [ "$result" != success ]; then failed=1; fi

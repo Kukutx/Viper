@@ -1,0 +1,126 @@
+name: superskills release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Plugin version to release (X.Y.Z); the tag is superskills/vX.Y.Z
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: superskills
+
+concurrency:
+  group: superskills-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Kukutx/Viper'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      # Bare version tags belong to DevMate; other projects tag <folder>/v<version>.
+      TAG: superskills/v${{ inputs.version }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.14"
+
+      - name: Verify repository
+        run: |
+          python -m unittest discover -s tests -v
+          python tools/validate_repo.py
+          python tools/export_behavioral_evals.py --check
+
+      - name: Require a bare X.Y.Z version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z without a prefix, got '$VERSION'"; exit 1; }
+
+      - name: Require plugin versions to match the release tag
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+
+          expected = os.environ["VERSION"]
+          versions = {
+              json.loads(path.read_text(encoding="utf-8"))["version"]
+              for path in pathlib.Path("plugins").glob("*/plugin.json")
+          }
+          if versions != {expected}:
+              raise SystemExit(
+                  f"plugin versions {sorted(versions)} do not match {expected}; "
+                  f"run python tools/build_manifests.py --version {expected}"
+              )
+          PY
+
+      - name: Reject duplicate release tag
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Use a new version."
+            exit 1
+          fi
+
+      - name: Build release bundle
+        run: |
+          python tools/build_bundle.py \
+            --profile gpts/default \
+            --all-skills \
+            --output dist/superskills-gpt-bundle
+          python - <<'PY'
+          import shutil
+
+          archive = shutil.make_archive(
+              "dist/superskills-gpt-bundle",
+              "zip",
+              root_dir="dist",
+              base_dir="superskills-gpt-bundle",
+          )
+          print(archive)
+          PY
+          python tools/package_web_skills.py
+          (cd dist && sha256sum superskills-gpt-bundle.zip claude-web/*.zip > SHA256SUMS.txt)
+
+      - name: Write release notes
+        run: |
+          cat > dist/release-notes.md <<EOF
+          # Superskills ${VERSION}
+
+          Stable Superskills release with:
+
+          - autonomy-first execution with escalation at true blockers and consequential boundaries;
+          - truthful ATS-safe resume/CV writing;
+          - one installable plugin per category for Claude Code and Codex;
+          - the same per-category plugins for claude.ai (Customize > Plugins), or one uploadable ZIP per Skill (Customize > Skills);
+          - one-primary-Skill routing and progressive disclosure;
+          - calibrated verification with strict repository regression checks;
+          - machine-readable behavioral eval export;
+          - reproducible runtime bundles;
+          - Python 3.14 tooling and CI;
+          - MIT licensing.
+
+          Included assets, bound to commit ${GITHUB_SHA}: every Skill as a claude.ai upload ZIP, and a ChatGPT Project/GPT runtime bundle with every Skill and runtime reference.
+          EOF
+
+      - name: Create release
+        run: |
+          gh release create "$TAG" \
+            dist/superskills-gpt-bundle.zip \
+            dist/claude-web/*.zip \
+            dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "Superskills $VERSION" \
+            --latest=false \
+            --notes-file dist/release-notes.md \
+            --repo "$GITHUB_REPOSITORY"

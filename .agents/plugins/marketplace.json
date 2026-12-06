@@ -1,0 +1,236 @@
+{
+  "name": "viper",
+  "interface": {
+    "displayName": "Viper"
+  },
+  "plugins": [
+    {
+      "name": "superskills-creative",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/creative"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-data",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/data"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-design",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/design"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-development",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/development"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    },
+    {
+      "name": "superskills-ecommerce",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/ecommerce"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    },
+    {
+      "name": "superskills-finance",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/finance"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-legal",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/legal"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-marketing",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/marketing"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-meta",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/meta"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    },
+    {
+      "name": "superskills-operations",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/operations"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-people",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/people"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-personal",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/personal"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-planning",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/planning"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-product",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/product"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-research",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/research"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-sales",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/sales"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-science",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/science"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-support",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/support"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "superskills-writing",
+      "source": {
+        "source": "local",
+        "path": "./superskills/plugins/writing"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
