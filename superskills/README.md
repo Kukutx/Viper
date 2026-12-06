@@ -1,6 +1,6 @@
 # superskills
 
-个人 AI Skills 合集，位于 [Viper](../README.md) 单仓库的 `superskills/` 目录（原 `Kukutx/superskills` 仓库已归档，历史完整保留在这里）。只保存**会改变 Agent 决策的可复用规则、工作流和领域知识**，并用路由、按需加载和可验证完成边界控制上下文质量。
+个人 AI Skills 合集，位于 [Viper](../README.md) 单仓库的 `superskills/` 目录（原 `Kukutx/superskills` 仓库已删除，提交历史完整保留在这里）。只保存**会改变 Agent 决策的可复用规则、工作流和领域知识**，并用路由、按需加载和可验证完成边界控制上下文质量。
 
 ## Runtime model
 
@@ -138,7 +138,7 @@ Primary 属于 `research` 分类的 `route` 用例另带 `web` tag 和联网工�
 python3 tools/build_manifests.py --version 1.2.0
 ```
 
-手动运行 Viper 根目录的 `.github/workflows/superskills-release.yml`，输入的版本必须与该版本一致（`1.2.0`），发布的标签是 `superskills/v1.2.0`，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。`v1.0.0` 及更早的发布留在已归档的 `Kukutx/superskills` 仓库。它先运行测试、Validator 和 eval export，再构建 claude.ai 上传用的 Skill ZIP，连同 SHA-256 校验文件一起发布。已存在的版本不会被覆盖。
+手动运行 Viper 根目录的 `.github/workflows/superskills-release.yml`，输入的版本必须与该版本一致（`1.2.0`），发布的标签是 `superskills/v1.2.0`，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。原仓库的 `v1.0.0` 发布已随旧仓库删除。它先运行测试、Validator 和 eval export，再构建 claude.ai 上传用的 Skill ZIP，连同 SHA-256 校验文件一起发布。已存在的版本不会被覆盖。
 
 Viper 仓库设置了合并后自动删除 head branch。
 
