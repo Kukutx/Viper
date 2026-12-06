@@ -3,3 +3,4 @@
 *.cmd text eol=crlf
 plugin/server.mjs linguist-generated=true -diff
 plugin/widget.html linguist-generated=true -diff
+mcp/server.mjs linguist-generated=true -diff

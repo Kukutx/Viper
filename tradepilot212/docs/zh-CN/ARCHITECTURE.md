@@ -45,9 +45,13 @@ src/
 ├─ adapters/
 │  ├─ node/
 │  │  ├─ index.ts
-│  │  └─ file-state-store.ts
+│  │  ├─ file-state-store.ts
+│  │  └─ local-runtime.ts  settings, state files, audit log and scheduler shared by the stdio and headless servers
 │  ├─ stdio/
 │  │  └─ index.ts          local MCP over stdio (Claude Code plugin)
+│  ├─ mcp/
+│  │  ├─ index.ts          headless MCP server: plain tools, no widget, stdio or HTTP (docs/MCP_SERVER.md)
+│  │  └─ settings.ts       its settings: TRADEPILOT_WRITES, HTTP port, token and host
 │  └─ cloudflare/
 │     └─ index.ts
 ├─ app/

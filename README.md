@@ -5,7 +5,7 @@ One repository for my plugin and MCP projects: MCP servers, apps and editor plug
 | Folder | Project | Stack | License |
 | --- | --- | --- | --- |
 | [`devmate/`](devmate) | DevMate: a local-first MCP runtime that lets ChatGPT, Claude and any MCP client work on your own computer (files, search, Git, commands, editor diagnostics, local coding agents), as a VS Code extension, an Obsidian plugin and a command line | Node.js | MIT |
-| [`tradepilot212/`](tradepilot212) | TradePilot 212: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order | TypeScript, Cloudflare Workers | MIT |
+| [`tradepilot212/`](tradepilot212) | TradePilot 212: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order; also a headless MCP server (`mcp/server.mjs`) with the same tools for any MCP host | TypeScript, Cloudflare Workers | MIT |
 | [`xuanshu/`](xuanshu) | 玄枢 XuanShu: an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server | Python, vanilla JS | AGPL-3.0 |
 
 ## Working on a project
@@ -21,7 +21,7 @@ cd xuanshu       && python -m pytest -q
 ## Installing
 
 - **DevMate**: VS Code Marketplace, Obsidian (Settings → Community plugins → DevMate) or the files of a [release](../../releases). Its releases are tagged with the bare version (`X.Y.Z`, no prefix), because that is how Obsidian finds them; other projects tag `<folder>/v<version>`.
-- **TradePilot 212** in Claude Code: `/plugin marketplace add Kukutx/Viper`, then `/plugin install tradepilot212@viper`. Other clients use the `/mcp` URL of your own deployment; see [tradepilot212/README.md](tradepilot212/README.md).
+- **TradePilot 212** in Claude Code: `/plugin marketplace add Kukutx/Viper`, then `/plugin install tradepilot212@viper`. Other clients use the `/mcp` URL of your own deployment; see [tradepilot212/README.md](tradepilot212/README.md). Any MCP host can also run the headless server, `node tradepilot212/mcp/server.mjs`, with no install; see [tradepilot212/docs/MCP_SERVER.md](tradepilot212/docs/MCP_SERVER.md).
 - **XuanShu**: see [xuanshu/README.md](xuanshu/README.md).
 
 ## Repository layout

@@ -29,11 +29,12 @@ jobs:
           cache-dependency-path: tradepilot212/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - name: Plugin bundle is up to date
+      - name: Plugin and MCP bundles are up to date
         run: |
           node scripts/build-plugin.mjs
-          git diff --exit-code -- plugin/ || (echo "Run pnpm build:plugin and commit plugin/" && exit 1)
+          git diff --exit-code -- plugin/ mcp/ || (echo "Run pnpm build:plugin and commit plugin/ and mcp/" && exit 1)
       - run: node scripts/smoke-stdio.mjs
+      - run: node scripts/smoke-mcp.mjs
       - run: pnpm audit --prod
       - run: pnpm release:check
       - run: pnpm exec wrangler deploy --dry-run
