@@ -964,23 +964,31 @@ test('a repository of its own inside a copy, a clone made there and added as a s
   for (const [clone, commit] of commits) assert.equal(git(clone, 'rev-parse', 'HEAD').trim(), commit);
 });
 
-test('repositories its agent made in a folder the project ignores (build/_deps/x-src, as CMake makes them) let its work be shown after its turn, counted for Mesh, shown and applied, and Git goes into none of them, nor into one that is not ignored or a submodule', { timeout: 120000 }, async t => {
+test('repositories its agent made or checked out in folders the project ignores (build/_deps/x-src, as CMake makes them; a submodule in deps/) let its work be shown after its turn, counted for Mesh, shown and applied, and Git goes into none of them, nor into one that is not ignored or a submodule; a folder of the project it made one in stays the project\'s', { timeout: 120000 }, async t => {
   let library;
   // (Of TEST-NET-2, where nothing answers: a Git that read the .git file naming it would wait about 20 seconds on Windows.)
   const host = '198.51.100.' + (2 + Math.floor(Math.random() * 250));
   // In its turn the agent leaves a repository in build/_deps and a .git file there naming another computer, both in a
-  // folder the project ignores; a repository in vendor, which it does not ignore; and the project's submodule lib checked
-  // out, which it ignores too. (Copied as files: no Git runs for them.)
+  // folder the project ignores; a repository in vendor, which it does not ignore; the project's submodules checked out:
+  // lib, which it ignores, and deps/lib, in deps/, which it ignores; and a repository of its own in src, a folder of the
+  // project, whose file there it took out. (Copied as files: no Git runs for them.) Where the system has pipes (not
+  // Windows), one more in vendor whose HEAD is a pipe nothing writes to: Git that looks whether that folder is a
+  // repository waits there, as it does for the computer that does not answer. (The trace does not show that look.)
+  const held = process.platform === 'win32' ? [] : ['vendor/held'];
   const during = cwd => {
-    for (const where of [['build', '_deps', 'x-src'], ['vendor', 'lib'], ['lib']]) fs.cpSync(library, path.join(cwd, ...where), { recursive: true });
+    for (const where of [['build', '_deps', 'x-src'], ['vendor', 'lib'], ['lib'], ['deps', 'lib'], ['src']]) fs.cpSync(library, path.join(cwd, ...where), { recursive: true });
+    fs.rmSync(path.join(cwd, 'src', 'a.js'));
     fs.mkdirSync(path.join(cwd, 'build', '_deps', 'y-src'), { recursive: true });
     fs.writeFileSync(path.join(cwd, 'build', '_deps', 'y-src', '.git'), 'gitdir: //' + host + '/share/y.git\n');
+    for (const folder of held) { fs.mkdirSync(path.join(cwd, folder, '.git'), { recursive: true }); assert.equal(spawnSync('mkfifo', [path.join(cwd, folder, '.git', 'HEAD')]).status, 0); }
   };
   const { service, root, copy } = await fixture(t, { during, prepare: ({ temp, root }) => {
     library = path.join(temp, 'library'); fs.mkdirSync(library);
     git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
     git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib');
-    fs.writeFileSync(path.join(root, '.gitignore'), 'build/\n/lib\n'); git(root, 'add', '.gitignore'); git(root, 'commit', '--quiet', '-m', 'lib, and build ignored');
+    fs.writeFileSync(path.join(root, '.gitignore'), 'build/\n/lib\ndeps/\n'); git(root, 'add', '.gitignore');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', '--force', library, 'deps/lib');
+    git(root, 'commit', '--quiet', '-m', 'lib and deps/lib; build, lib and deps ignored');
   } });
   const trace = gitTrace(t);
   const timed = async (what, run) => {
@@ -995,20 +1003,52 @@ test('repositories its agent made in a folder the project ignores (build/_deps/x
   const proposed = await timed('agents.proposal', () => service.call('agents.proposal', { agentId: c.agentId }, owner));
   const applied = await timed('agents.apply', () => service.call('agents.apply', { agentId: c.agentId }, owner));
   trace.off();
-  const nested = ['build/_deps/x-src', 'build/_deps/y-src', 'lib', 'vendor/lib'];
-  assert.deepEqual(trace.ranIn(nested.map(folder => path.join(c.cwd, folder))), [], 'DevMate\'s Git ran in a repository inside the copy');
+  const nested = ['build/_deps/x-src', 'build/_deps/y-src', 'deps/lib', 'lib', ...held, 'vendor/lib'];
+  assert.deepEqual(trace.ranIn([...nested, 'src'].map(folder => path.join(c.cwd, folder))), [], 'DevMate\'s Git ran in a repository inside the copy');
   assert.ok(trace.ranIn([c.cwd]).length > 0, 'the trace saw DevMate\'s Git in the copy');
-  assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles], [['A note.txt'], 1]);
-  assert.deepEqual([proposed.files, proposed.notLookedInto], [[{ status: 'A', path: 'note.txt' }], nested]);
+  // The files in src are the project's, as Git takes them: its index records files there.
+  const work = [['A', 'note.txt'], ['D', 'src/a.js'], ['A', 'src/lib.txt']];
+  assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles], [work.map(([status, file]) => status + ' ' + file), 3]);
+  assert.deepEqual([proposed.files, proposed.notLookedInto], [work.map(([status, file]) => ({ status, path: file })), nested]);
   // Applied, the copy stays with them: the agent may have committed in any of them.
-  assert.deepEqual([applied.applied, applied.files, applied.notLookedInto, applied.copyLeft], [true, ['note.txt'], nested, true]);
-  assert.deepEqual([fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(path.join(root, 'build')), fs.existsSync(path.join(root, 'vendor')), fs.existsSync(c.root)], ['Write the note', false, false, true]);
-  // (The trace sees Git that goes into one of them: once, then undone.)
+  assert.deepEqual([applied.applied, applied.files, applied.notLookedInto, applied.copyLeft], [true, work.map(([, file]) => file), nested, true]);
+  assert.deepEqual([fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(path.join(root, 'src', 'a.js')), fs.readFileSync(path.join(root, 'src', 'lib.txt'), 'utf8').trim(),
+    fs.existsSync(path.join(root, 'build')), fs.existsSync(path.join(root, 'vendor')), fs.existsSync(c.root)], ['Write the note', false, 'v1', false, false, true]);
+  // (The trace sees Git that goes into one of them: once, then undone. Git that looks whether the folder with the pipe is a
+  // repository waits until it is ended.)
   trace.on();
   const seen = ['build/_deps/x-src', 'vendor/lib'].map(folder => path.join(c.cwd, folder));
   for (const folder of seen) spawnSync('git', ['status', '--porcelain'], { cwd: folder, windowsHide: true });
   trace.off();
   assert.deepEqual(seen.map(folder => trace.ranIn([folder]).length > 0), [true, true], 'the trace sees Git in a repository inside the copy');
+  for (const folder of held) assert.equal(spawnSync('git', ['ls-files', '--others', '--', folder], { cwd: c.cwd, timeout: 3000 }).error?.code, 'ETIMEDOUT', 'Git that looks into ' + folder + ' waits there');
+});
+
+test('where Git cannot read the index of its copy, its work is neither shown after its turn, counted for Mesh, shown nor applied, and why is said: never shown or applied without what the index records at its folders that hold a .git', async t => {
+  let library;
+  // In its turn the agent leaves a repository of its own in vendor, and the copy's index is no index any more.
+  const during = cwd => {
+    fs.cpSync(library, path.join(cwd, 'vendor', 'lib'), { recursive: true });
+    fs.writeFileSync(path.resolve(cwd, git(cwd, 'rev-parse', '--git-path', 'index').trim()), 'not an index');
+  };
+  const { service, root, copy } = await fixture(t, { during, prepare: ({ temp }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+  } });
+  const c = await copy({ work: 'note' });
+  const counted = await Object.assign(Object.create(MeshBridge.prototype), { service }).result({ agentId: c.agentId }, { jobId: c.delegated.jobId });
+  assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles], [undefined, null]);
+  const unreadable = /^Git could not read what the index of the working copy .+ records at the folders in it that hold a \.git \(vendor\/lib\): git ls-files failed there/;
+  for (const operation of ['agents.proposal', 'agents.apply']) await assert.rejects(service.call(operation, { agentId: c.agentId }, owner), { code: 'index_unreadable', message: unreadable }, operation);
+  assert.deepEqual([fs.existsSync(path.join(root, 'note.txt')), fs.existsSync(c.root)], [false, true]);
+});
+
+test('an index its agent emptied (git rm --cached) lets its work be shown and applied all the same: what its copy holds against the commit it started from', async t => {
+  const { service, root, copy } = await fixture(t, { during: cwd => git(cwd, 'rm', '-r', '--cached', '--quiet', '.') });
+  const c = await copy({ work: 'note' });
+  assert.deepEqual((await service.call('agents.proposal', { agentId: c.agentId }, owner)).files, [{ status: 'A', path: 'note.txt' }]);
+  const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
+  assert.deepEqual([applied.applied, applied.files, fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim()], [true, ['note.txt'], 'Write the note']);
 });
 
 test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {

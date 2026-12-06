@@ -1305,23 +1305,13 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // Git that changes something in a copy, as the worktree the repository registered for it.
   const gitInCopy = (view, args, input, extra) => view[NO_GIT] ? Promise.reject(noGit(view)) : gitChange(view.root, [...IN_COPY, ...copyGit(view), ...args], input, { ...IN_COPY_ENV, ...extra });
   const copyExists = copy => { if (!copy?.root || !fs.existsSync(copy.root)) throw error('not_found', 'This agent has no working copy of its own (any more).'); };
-  // Of the paths given (in a copy), the ones its ignore rules leave out (.gitignore, info/exclude, core.excludesFile), as
-  // git add reads them: matched by their names alone against the rules of the folders above each, with nothing in them
-  // looked at, nor the index (check-ignore --no-index). (Each as ./ and its path: one whose name starts with a colon is a
-  // name there, not Git's pathspec magic.)
-  async function ignoredIn(view, paths) {
-    if (!paths.length) return new Set();
-    const said = checkedCommand(await gitInCopy(view, ['check-ignore', '--no-index', '--stdin', '-z'], { [STDIN]: paths.map(item => './' + item + '\0').join(''), maxOutputChars: 2000000 }), [0, 1]);
-    if (said.stdoutTruncated) throw error('output_limit', 'The list of ignored folders exceeds the output bound.');
-    return new Set(said.stdout.split('\0').filter(Boolean).map(item => item.slice(2)));
-  }
-  // Of the folders given (paths in a copy), what the copy's index records at each: 'gitlink' (a submodule) or 'tracked'
-  // (files of the project under it); nothing where it records neither. Read from the index alone, which looks at none
-  // of them. null where Git could not say.
-  async function recordedAs(view, folders, input = {}) {
+  // Of the folders given (paths in a copy), what the copy's index (or the one extra names: GIT_INDEX_FILE) records at
+  // each: 'gitlink' (a submodule) or 'tracked' (files of the project under it); nothing where it records neither. Read
+  // from the index alone, which looks at none of them. null where Git could not say.
+  async function recordedAs(view, folders, input = {}, extra = {}) {
     const said = new Map();
     for (let start = 0; start < folders.length; start += 100) {
-      const asked = folders.slice(start, start + 100), listed = await git(view, ['ls-files', '--stage', '-z', '--', ...asked], { maxOutputChars: 2000000, ...input });
+      const asked = folders.slice(start, start + 100), listed = await git(view, ['ls-files', '--stage', '-z', '--', ...asked], { maxOutputChars: 2000000, ...input }, extra);
       if (listed.exitCode !== 0 || listed.stdoutTruncated) return null;
       for (const record of listed.stdout.split('\0').filter(Boolean)) {
         const file = record.slice(record.indexOf('\t') + 1);
@@ -1338,23 +1328,33 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // submodule, a repository its agent cloned or made there, a .git file naming anything. Git takes each for a repository
   // of its own and reads what its .git names, and what that names in turn, wherever it is: a path to another computer
   // among them, which Windows connects to as the owner (and waits 20 seconds for where nothing answers). Those are left
-  // out, unlooked at by Git too, and said (returned), with the folders that could not be read. Of those, the ones the
-  // project ignores (ignoredIn) are not named to git add: it goes into no ignored folder, so it reads no .git there, and
-  // it fails where it is told to leave out one in such a folder. A submodule is named all the same: git add looks at one
-  // its index records through its .git, ignored or not.
+  // out, unlooked at by Git too, and said (returned), with the folders that could not be read.
+  // Not with git add --all, which looks at each submodule its index records through the .git there unless it is told to
+  // leave that one out, and fails where it is told to leave out one inside a folder the project ignores (deps/lib, where
+  // deps/ is ignored). As git add --all does it, in three steps: the files the index does not record and the project
+  // does not ignore are listed (git ls-files --others, which goes into no ignored folder and no submodule, and so reads
+  // no .git there; the rest are left out); what the index records, changed or gone, is brought up to date (git add
+  // --update, every one of the folders left out: it goes into no folder); then those listed are added (update-index
+  // --add). Listed first: a folder of the project whose files the index records are all gone is still one it goes
+  // into, and not taken for a repository by what its .git says.
+  // (--ignore-errors: git add --update fails where the index records nothing at all, as an index of a copy that could not
+  // be copied; a file that cannot be added still fails it, once the others are added.)
   async function addInCopy(view, extra = {}) {
     const held = await gitInside(view.root);
     if (held === null) throw error('not_found', 'The working copy ' + view.root + ' could not be read.');
-    const asked = held.inside.map(item => item.path), recorded = asked.length ? await recordedAs(view, asked) : new Map();
-    const left = [...asked.filter(folder => recorded?.get(folder) !== 'tracked'), ...held.unread].sort();
-    const ignored = recorded ? await ignoredIn(view, left.filter(folder => recorded.get(folder) !== 'gitlink')) : new Set();
-    const excluded = left.filter(folder => !ignored.has(folder));
-    if (!excluded.length) { checkedCommand(await gitInCopy(view, ['add', '--all', '.'], {}, extra)); return left; }
+    const asked = held.inside.map(item => item.path), recorded = asked.length ? await recordedAs(view, asked, {}, extra) : new Map();
+    // Without it nothing could be told apart: a submodule, files of the project, a repository of the agent's.
+    if (recorded === null) throw error('index_unreadable', 'Git could not read what the index of the working copy ' + view.root + ' records at the folders in it that hold a .git (' + someOf(asked) +
+      '): git ls-files failed there, or said more than DevMate reads. Nothing was added from the copy, so its work is neither shown nor applied; it is still in the copy. Git there says what is wrong (git status).');
+    const left = [...asked.filter(folder => recorded.get(folder) !== 'tracked'), ...held.unread].sort(), leaveOut = folders => folders.map(folder => ':(exclude,literal)' + folder);
+    const others = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut(left.filter(folder => recorded.get(folder) !== 'gitlink'))], { maxOutputChars: 2000000 }, extra));
+    if (others.stdoutTruncated) throw error('output_limit', 'The list of new files in the copy exceeds the output bound.');
     const named = view.root + '.pathspec-' + randomUUID();
     try {
-      fs.writeFileSync(named, ['.', ...excluded.map(folder => ':(exclude,literal)' + folder)].join('\0'), { mode: 0o600, flag: 'wx' });
-      checkedCommand(await gitInCopy(view, ['add', '--all', '--pathspec-from-file=' + named, '--pathspec-file-nul'], {}, extra));
+      fs.writeFileSync(named, ['.', ...leaveOut(left)].join('\0'), { mode: 0o600, flag: 'wx' });
+      checkedCommand(await gitInCopy(view, ['add', '--update', '--ignore-errors', '--pathspec-from-file=' + named, '--pathspec-file-nul'], {}, extra));
     } finally { fs.rmSync(named, { force: true }); }
+    if (others.stdout) checkedCommand(await gitInCopy(view, ['update-index', '--add', '-z', '--stdin'], { [STDIN]: others.stdout }, extra));
     return left;
   }
   const someOf = names => names.slice(0, 10).join(', ') + (names.length > 10 ? ', …' : '');
