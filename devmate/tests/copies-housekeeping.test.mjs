@@ -246,3 +246,58 @@ test('devmate copies discard shows what goes and throws it away only on a yes ty
   assert.deepEqual([old, worked, young].map(item => fs.existsSync(item.root)), [false, true, true]);
   assert.deepEqual(branches(), [old.branch, worked.branch, young.branch].sort());
 });
+
+test('devmate copies discard throws away more copies than copies.discard takes in one call, a few a call, and says what each call left', { timeout: 120000 }, async t => {
+  const { service, temp } = await fixture(t);
+  const ids = Array.from({ length: 205 }, (_, index) => 'agent-' + String(index).padStart(3, '0'));
+  // What copies.discard takes in one call: 200 at most.
+  await assert.rejects(service.call('copies.discard', { agentIds: ids.slice(0, 201), olderThanDays: 7 }, owner), { code: 'invalid_input' });
+  assert.equal((await service.call('copies.discard', { agentIds: ids.slice(0, 200), olderThanDays: 7 }, owner)).left.length, 200);
+  // A runtime that lists 205 copies that can go, takes at most 200 a call as copies.discard does, and leaves one of the
+  // first call's (its agent went back to work in the meantime, say).
+  const calls = [];
+  const clientFactory = () => ({ call: async (operation, input) => {
+    calls.push([operation, input]);
+    if (operation === 'copies.list') return { total: ids.length, items: ids.map(agentId => ({ agentId, state: 'kept', root: path.join(temp, 'copies', 'copy-' + agentId), summary: 'last used 9 days ago' })) };
+    if (input.agentIds.length > 200) throw Object.assign(new Error('Invalid input for copies.discard: agentIds: Too big: expected array to have <=200 items'), { code: 'invalid_input' });
+    return { discarded: input.agentIds.filter(agentId => agentId !== ids[3]).map(agentId => ({ agentId, discarded: true, branch: 'devmate/copy-' + agentId })),
+      left: input.agentIds.includes(ids[3]) ? [{ agentId: ids[3], code: 'agent_busy', message: 'Its agent is at work in it.' }] : [] };
+  } });
+  const agreed = terminal(['y']);
+  let said = '';
+  assert.equal(await main(['copies', 'discard', '--older-than', '7', '--instance', path.join(temp, 'instance')], { stdin: agreed.stdin, stdout: agreed.stdout, stderr: { write: text => { said += text; } }, env: {}, clientFactory }), 1, said);
+  assert.equal(said, '');
+  const sent = calls.filter(([operation]) => operation === 'copies.discard').map(([, input]) => input);
+  assert.ok(sent.length > 1 && sent.every(input => input.agentIds.length <= 200 && input.olderThanDays === 7), 'more than one call, none with more than 200');
+  assert.deepEqual(sent.flatMap(input => input.agentIds), ids, 'each copy once, in the order listed');
+  // Every one that went is said, and the one left with why; the answer is 1, though only the first call left one.
+  assert.equal(agreed.shown().match(/^Thrown away: the copy of agent-\d{3}, with its branch /gm).length, 204);
+  assert.ok(agreed.shown().includes('\nLeft: the copy of ' + ids[3] + ' (agent_busy): Its agent is at work in it.\n'));
+});
+
+test('devmate copies looks at a big copy for as long as it takes, up to two minutes, and throws it away; the quick look leaves it as not looked at in full', { timeout: 120000 }, async t => {
+  const { service, temp, copy } = await fixture(t);
+  const big = await copy({ work: 'none', daysOld: 10 });
+  // Reading its folder takes longer than the quick look of copies.list (four seconds), as a copy where an agent installed
+  // dependencies does.
+  const readdir = fs.promises.readdir;
+  t.after(() => { fs.promises.readdir = readdir; });
+  fs.promises.readdir = async (folder, ...rest) => {
+    if (path.resolve(String(folder)) === path.resolve(big.root)) await new Promise(resolve => setTimeout(resolve, 4500));
+    return readdir.call(fs.promises, folder, ...rest);
+  };
+  const quick = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items[0];
+  assert.deepEqual([quick.agentId, quick.sizeComplete, quick.left?.code], [big.agentId, false, 'not_looked_at']);
+  assert.match(quick.summary, /, at least [\d.]+ (B|KiB|MiB), /);
+  // copies.list looks for two minutes at most.
+  await assert.rejects(service.call('copies.list', { budgetMs: 120001 }, owner), { code: 'invalid_input' });
+  // devmate copies looks for longer: the copy is looked at in full, and goes.
+  const asked = [];
+  const clientFactory = () => ({ call: async (operation, input) => { asked.push([operation, input.budgetMs]); return service.call(operation, input, owner); } });
+  const agreed = terminal(['y']);
+  let said = '';
+  assert.equal(await main(['copies', 'discard', '--older-than', '7', '--instance', path.join(temp, 'instance')], { stdin: agreed.stdin, stdout: agreed.stdout, stderr: { write: text => { said += text; } }, env: {}, clientFactory }), 0, said);
+  assert.deepEqual(asked, [['copies.list', 120000], ['copies.discard', undefined]]);
+  assert.match(agreed.shown(), new RegExp('Thrown away: the copy of ' + big.agentId + ', with its branch '));
+  assert.equal(fs.existsSync(big.root), false);
+});

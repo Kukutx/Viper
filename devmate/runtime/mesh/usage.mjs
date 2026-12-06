@@ -28,25 +28,29 @@ export function shortTime(ms, now) {
 const spent = window => window.usedPercent >= 100 || window.status === 'rejected';
 
 export class UsageReadings {
+  // Of each target: the windows heard, by their id, and when the latest reading said there is none (none: null where it
+  // did not).
   constructor(clock = () => Date.now()) { this.clock = clock; this.targets = new Map(); }
   // A reading of the target's provider (codexUsage, claudeUsage). A whole one (Codex) says every window as it is now and
-  // takes the place of what was heard; another (Claude Code) says one limit, and where that one lets requests through,
-  // none refuses them now.
+  // takes the place of what was heard, one without any window too: no limit holds then. Another (Claude Code) says one
+  // limit, and where that one lets requests through, none refuses them now; one that says no limit says nothing.
   heard(targetId, reading) {
-    if (!reading?.windows?.length) return;
-    const at = this.clock(), windows = reading.whole ? new Map() : new Map(this.targets.get(targetId) || []);
-    if (!reading.whole && reading.windows.some(window => window.status !== 'rejected')) for (const [id, window] of windows) if (window.status === 'rejected') windows.delete(id);
-    for (const window of reading.windows) windows.set(window.id, { ...window, at });
-    this.targets.set(targetId, windows);
+    const said = reading?.windows || [];
+    if (!said.length && !reading?.whole) return;
+    const at = this.clock(), windows = reading.whole ? new Map() : new Map(this.targets.get(targetId)?.windows || []);
+    if (!reading.whole && said.some(window => window.status !== 'rejected')) for (const [id, window] of windows) if (window.status === 'rejected') windows.delete(id);
+    for (const window of said) windows.set(window.id, { ...window, at });
+    this.targets.set(targetId, { windows, none: said.length ? null : at });
   }
   // What still holds of it: a window whose reset passed said what is over, and one without a reset is taken as said for
   // half an hour.
   current(targetId) {
     const now = this.clock();
-    return [...(this.targets.get(targetId)?.values() || [])].filter(window => window.resetsAt ? window.resetsAt > now : now - window.at < UNTIMED_MS);
+    return [...(this.targets.get(targetId)?.windows.values() || [])].filter(window => window.resetsAt ? window.resetsAt > now : now - window.at < UNTIMED_MS);
   }
-  // Whether anything the provider said of the target's limits still holds (then that, and no earlier word, decides).
-  knows(targetId) { return this.current(targetId).length > 0; }
+  // Whether what the provider said of the target's limits still holds (then that, and no earlier word, decides): a
+  // window it said, or that it said there is none.
+  knows(targetId) { return this.targets.get(targetId)?.none != null || this.current(targetId).length > 0; }
   // Until when a limit the provider said is used up keeps the target's tasks from starting (0: none said so).
   usedUpUntil(targetId) {
     const until = this.current(targetId).filter(window => spent(window) && window.resetsAt).map(window => window.resetsAt);
@@ -55,7 +59,8 @@ export class UsageReadings {
   // As it is shown: each window with how much of it is used (Codex) or whether it is reached (Claude Code), when it
   // resets and when it was said (asOf), and the same in one line (text). Nothing of the account it belongs to.
   view(targetId) {
-    const now = this.clock(), windows = this.current(targetId), until = this.usedUpUntil(targetId);
+    const now = this.clock(), windows = this.current(targetId), until = this.usedUpUntil(targetId), none = this.targets.get(targetId)?.none;
+    if (none != null) return { windows: [], text: 'None: the provider said no limit holds now (as of ' + shortTime(none, now) + ').' };
     if (!windows.length) return { windows: [], text: 'Not known: nothing was heard of it since DevMate started (a session of this target says it).' };
     const once = new Set(windows.map(window => window.at)).size === 1;
     const line = window => windowName(window) + ': ' + (window.usedPercent !== undefined ? (window.usedPercent >= 100 ? 'used up' : Math.round(window.usedPercent) + '% used') : STATUS[window.status]) +

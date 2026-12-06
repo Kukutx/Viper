@@ -327,8 +327,9 @@ export class AdapterBase {
     this.options.onEvent?.({ type, provider: this.provider, sessionId: this.sessionId, turnId: this.turnId, ...detail, native });
   }
   // What the provider said, on its own, of the usage limits of the owner's account (a reading: codexUsage, claudeUsage),
-  // told to whoever asked for it (onUsage: the Mesh, for its targets). Nothing is asked of the provider for it.
-  usage(reading) { if (reading?.windows?.length) this.options.onUsage?.({ ...reading, provider: this.provider }); }
+  // told to whoever asked for it (onUsage: the Mesh, for its targets). Nothing is asked of the provider for it. A whole
+  // reading without any window is told too: it says no limit holds now.
+  usage(reading) { if (reading?.windows?.length || reading?.whole) this.options.onUsage?.({ ...reading, provider: this.provider }); }
   assertOpen() { if (this.closed) throw fail('agent_closed', 'Agent adapter is closed'); }
   setState(state) { if (this.closed && state !== 'closed') return; this.state = state; this.emit('state', { state }); }
   // The process went away on its own: one event carries both the state and why.

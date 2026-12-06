@@ -668,7 +668,8 @@ export class MeshHub {
   // The same, with what the provider said of its limits since (usage): one it said is used up keeps them from starting
   // too. What it said is in this runtime's memory only: where nothing it said holds now (a runtime started again), the
   // tasks of the target that wait for a limit (their quotaUntil, in the Mesh's file) hold the target until then. Where
-  // it said something since, that decides: a limit it says is not used up any more lets them run before.
+  // it said something since, that decides: a limit it says is not used up any more, or that it has none, lets them run
+  // before.
   heldUntil(targetId) {
     return Math.max(this.quotaUntil(targetId), this.usage?.knows(targetId) ? this.usage.usedUpUntil(targetId) : this.store.quotaWaitUntil(targetId));
   }

@@ -36,6 +36,9 @@ export async function submitDelegation(service, args, sender, { mesh } = {}) {
 }
 
 const DAY_MS = 86400000;
+// The longest the copies are looked at: by copies.list all at once (budgetMs, up to this), and by copies.discard each
+// before it goes. A copy where an agent installed dependencies takes a while; one not looked at in full by then is left.
+const LOOK_MS = 120000;
 // A size as a person reads it.
 export const bytesText = bytes => bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KiB' : bytes < 1073741824 ? (bytes / 1048576).toFixed(1) + ' MiB' : (bytes / 1073741824).toFixed(1) + ' GiB';
 const agoText = ms => ms < DAY_MS ? 'less than a day ago' : Math.floor(ms / DAY_MS) + (ms < 2 * DAY_MS ? ' day ago' : ' days ago');
@@ -256,17 +259,17 @@ export function defineAgentOperations(service, add) {
   // the owner saw them (devmate copies). Only at this computer: never by itself, and never through a connected client,
   // MCP or the Mesh's phone page. Each goes the way agents.discard takes it; a branch with commits of its own stays.
   const olderThanDays = z.number().int().min(0).max(3650);
-  add('copies.list', { olderThanDays: olderThanDays.optional() }, true,
-    'List the copies of projects that agents worked in (agents_delegate with isolate, Mesh tasks) and that are still there, oldest first: the project, how old, how much room, and how many commits the copy\'s branch holds that the project has nowhere else. With olderThanDays: only those at least that many days old, which copies.discard would throw away.',
+  add('copies.list', { olderThanDays: olderThanDays.optional(), budgetMs: z.number().int().min(1000).max(LOOK_MS).optional() }, true,
+    'List the copies of projects that agents worked in (agents_delegate with isolate, Mesh tasks) and that are still there, least recently used first. Each with its project; when it was last used (lastUsedAt and ageDays; the latest of when it was made, its agent\'s last turn, the last change of anything in its folder and its last own commit); how much room it takes; how many of its files hold changes not applied to the project (unappliedFiles) and how many of those are not committed (uncommittedFiles), lost with the folder; and how many commits its branch holds that the project has nowhere else (ownCommits). With olderThanDays: only those last used at least that many days ago. A kept copy that copies.discard would leave says why (left: code and message), for instance one that holds changes neither committed nor applied. budgetMs: how long the copies are looked at, all at once (default 4000, at most 120000); one not looked at in full by then shows its size as "at least" and is left.',
     args => listCopies(service, args), { localOnly: true });
   add('copies.discard', { agentIds: z.array(id).min(1).max(200), olderThanDays, ...mutation }, false,
-    'Throw away the copies of these agents, as copies.list {olderThanDays} named them: each as agents.discard does (the agent is stopped, the copy removed, the project not touched). Each is looked at again first, by the rule of copies.list: one used less than olderThanDays ago, whose agent is at work, that holds changes neither committed nor applied (or where that cannot be told), or that is not an agent\'s copy is left, with why (agents.discard still throws it away on its own). A copy whose branch holds commits of its own keeps that branch, and says so. At this computer only.',
+    'Throw away the copies of these agents (at most 200 a call), as copies.list {olderThanDays} named them: each as agents.discard does (the agent is stopped, the copy removed, the project not touched). Each is looked at again first, for up to two minutes, by the rule of copies.list, and left, with why (code and message), where its folder is not there, its agent is at work, it could not be looked at in full in that time, it holds changes neither committed nor applied (or that cannot be told), it was last used less than olderThanDays ago, or it is not an agent\'s copy (agents.discard still throws such a one away on its own). A copy whose branch holds commits of its own keeps that branch, and says so. At this computer only.',
     async (args, context) => {
       const discarded = [], left = [];
       for (const agentId of [...new Set(args.agentIds)]) {
         try {
           const agent = copyOf({ agentId }, context), item = copyItem(service, agent);
-          const why = leftBecause(await lookAt(service, item, await sizeOf(item, Date.now() + 20000)), args.olderThanDays);
+          const why = leftBecause(await lookAt(service, item, await sizeOf(item, Date.now() + LOOK_MS)), args.olderThanDays);
           if (why) throw new DomainError(why.code, why.message);
           discarded.push(await settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated, { keepCommitted: true })));
         } catch (error) { left.push({ agentId, code: error.code || 'discard_failed', message: error.message }); }

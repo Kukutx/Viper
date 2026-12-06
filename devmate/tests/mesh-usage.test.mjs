@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fail } from '../runtime/agents/common.mjs';
 import { CodexAdapter, codexUsage } from '../runtime/agents/codex.mjs';
 import { ClaudeAdapter, claudeUsage } from '../runtime/agents/claude.mjs';
 import { HELD_FOR_QUOTA } from '../runtime/mesh/core.mjs';
@@ -27,6 +28,9 @@ test('the adapters tell what the provider said of the limits of the account, and
   // A rolling update: what it leaves out stays as Codex said it before.
   await codex.handle(codexUpdated({ usedPercent: 50, windowDurationMins: 300, resetsAt: 1765036800 }));
   assert.deepEqual(heard.pop().windows.map(window => [window.id, window.usedPercent]), [['primary', 50], ['secondary', 100]]);
+  // One that takes both windows away: whole, without any window (no limit holds now), and told as such.
+  await codex.handle({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: null, secondary: null } } });
+  assert.deepEqual(heard.pop(), { provider: 'codex', whole: true, windows: [] });
   // Asked (account/rateLimits/read, which asks no model): all of them as they are now, told the same way.
   const asked = [];
   codex.transport = { request: async (method, params, timeout) => { asked.push([method, params, timeout]); return { rateLimits: { primary: { usedPercent: 3, windowDurationMins: 300, resetsAt: 1765040000 }, secondary: null } }; } };
@@ -77,6 +81,12 @@ test('what was heard is shown as it was said and when, until the limit resets, w
   // A window is shown until it resets.
   clock.now += 5 * HOUR;
   assert.deepEqual(readings.view('codex@pc').windows, []);
+  // A whole reading without any window takes the place of a window used up: no limit holds, and that is known.
+  readings.heard('codex@pc', { whole: true, windows: [{ id: 'primary', usedPercent: 100, minutes: 300, resetsAt: clock.now + 3 * HOUR }] });
+  assert.equal(readings.usedUpUntil('codex@pc'), clock.now + 3 * HOUR);
+  readings.heard('codex@pc', { whole: true, windows: [] });
+  assert.deepEqual([readings.usedUpUntil('codex@pc'), readings.knows('codex@pc'), readings.view('codex@pc')], [0, true, { windows: [], text: 'None: the provider said no limit holds now (as of 18:05).' }]);
+  assert.equal(readings.knows('gemini@pc'), false);
 
   // Claude Code says one limit at a time, each with when it was said; one that lets a request through says none refuses now.
   readings.heard('claude@pc', { whole: false, windows: [{ id: 'seven_day', status: 'rejected', resetsAt: clock.now + 30 * HOUR }] });
@@ -84,6 +94,9 @@ test('what was heard is shown as it was said and when, until the limit resets, w
   readings.heard('claude@pc', { whole: false, windows: [{ id: 'seven_day_sonnet', status: 'rejected', resetsAt: clock.now + 2 * HOUR }] });
   assert.equal(readings.usedUpUntil('claude@pc'), clock.now - 60000 + 30 * HOUR);
   assert.match(readings.view('claude@pc').text, /^7-day: reached, resets .* \(as of 18:05\); 7-day \(Sonnet\): reached, resets 20:06 \(as of 18:06\)\. A task allowed now waits until /);
+  // One that is not whole and says no limit says nothing: what was said stays.
+  readings.heard('claude@pc', { whole: false, windows: [] });
+  assert.equal(readings.usedUpUntil('claude@pc'), clock.now - 60000 + 30 * HOUR);
   readings.heard('claude@pc', { whole: false, windows: [{ id: 'five_hour', status: 'allowed_warning', resetsAt: clock.now + HOUR }] });
   assert.equal(readings.usedUpUntil('claude@pc'), 0);
   assert.equal(readings.view('claude@pc').text, '5-hour: nearly reached, resets 19:06 (as of 18:06)');
@@ -205,6 +218,47 @@ test('a task held for a limit stays held when the runtime starts again before it
   box.mesh.bridge.kick();
   await settled(two.id, 'completed');
   assert.deepEqual([turns().length, attempts().length], [2, 1]);
+});
+
+// What Codex sends when the account's windows go away (a rolling account/rateLimits/updated with both of them null), as
+// the Mesh hears it.
+const noLimit = () => ({ provider: 'codex', ...codexUsage({ primary: null, secondary: null }) });
+
+test('a whole reading that says no limit holds any more lets a task held for a limit it said run before that reset, though the wait is in the Mesh\'s file', async t => {
+  const f = await fixture(t), { box, clock, settled, turns } = f;
+  onSecond(clock);
+  const reset = clock.now + 3 * HOUR;
+  box.mesh.bridge.heard({ provider: 'codex', ...codexUsage({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: reset / 1000 } }) });
+  const task = f.send();
+  await answer(box.service, (await f.question(task.id)).id, 'allow_once');
+  await settled(task.id, 'awaiting-quota');
+  assert.deepEqual([box.hub.store.task(task.id).quotaUntil, turns().length], [reset, 0]);
+  box.mesh.bridge.heard(noLimit());
+  await settled(task.id, 'completed');
+  assert.ok(clock.now < reset, 'before the limit it said would have reset');
+  const status = await box.service.call('mesh.status', {}, local);
+  assert.deepEqual([status.targets[0].usage.windows, status.quota, turns().length], [[], {}, 1]);
+  assert.match(status.targets[0].usage.text, /^None: the provider said no limit holds now/);
+});
+
+test('a limit that refused a turn still holds the target after a reading that says no limit holds', async t => {
+  const f = await fixture(t), { box, clock, factory, settled, turns } = f;
+  onSecond(clock);
+  const reset = clock.now + 2 * HOUR;
+  let refused = false;
+  factory.during = () => { if (!refused) { refused = true; throw fail('usage_limit', 'You have hit your usage limit.', { quota: { resetsAt: reset, limit: 'seven_day' } }); } };
+  const task = f.send();
+  await answer(box.service, (await f.question(task.id)).id, 'allow_once');
+  await settled(task.id, 'awaiting-quota');
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the refused turn to end');
+  box.mesh.bridge.heard(noLimit());
+  for (let i = 0; i < 3; i++) { box.mesh.bridge.kick(); await new Promise(resolve => setTimeout(resolve, 60)); }
+  assert.deepEqual([box.hub.task(task.id).state, turns().length], ['awaiting-quota', 1]);
+  assert.deepEqual(box.hub.status().quota, { 'codex@pc': new Date(reset).toISOString() });
+  clock.now = reset + 1000;
+  box.mesh.bridge.kick();
+  await settled(task.id, 'completed');
+  assert.equal(turns().length, 2);
 });
 
 test('the rules allow nothing while the target\'s limit is known to be used up: the owner is asked, and no task of the rule\'s day goes to waiting', async t => {

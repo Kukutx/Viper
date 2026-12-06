@@ -93,11 +93,11 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
 5. 结束后执行桥把结果写进 Hub，连接器从信箱收到通知；这次尝试的 Codex 会话随即关闭。副本留着，你可以在本机看、应用或丢弃（`agents.proposal`、`agents.apply`、`agents.discard`；连接进来的客户端动不了它）。
 6. **用量上限不算失败**。Codex 回 `usageLimitExceeded`，或 Claude Code 报账户的用量上限、速率上限（周上限也算）时，这次尝试记 `usage_limit`，任务进 `awaiting-quota`，连接器收到一条同名通知（带 `quotaResetsAt`）。到了上限恢复的时间（Codex 从 `account/rateLimits` 读；说不出时间的，半小时后；说的时间已经过了的，比如这台电脑的时钟比对方快，至少等 5 分钟），Hub 自动重试：用你第一次的批准，不再问你，也不算当天又一次启动。恢复时间在任务期限之后的，任务直接结束，记 `failed`（`quota_exhausted`），带恢复时间。其它失败照旧立即结束，带一句不含这台电脑任何东西的原因（`detail`）。
 
-   **事先知道用完了的**：执行器自己说过某个目标的上限已经用完（见下面“看额度”），这个目标的任务批准之后不再开会话去撞：直接进 `awaiting-quota` 等到恢复时间，不多算一次尝试，连接器只收到一条 `awaiting-quota` 通知，审计只记一条。恢复时间在期限之后的，同样直接记 `quota_exhausted`。批准照旧先问你，等额度是批准之后的事。恢复时间记在任务上（`mesh.sqlite` 里本来就有的字段）：运行时在恢复之前重启，执行器说过的话随之没了，等着的任务仍然等到那个时间，不会提前开会话去撞。
+   **事先知道用完了的**：执行器自己说过某个目标的上限已经用完（见下面“看额度”），这个目标的任务批准之后不再开会话去撞：直接进 `awaiting-quota` 等到恢复时间，不多算一次尝试，连接器只收到一条 `awaiting-quota` 通知，审计只记一条。恢复时间在期限之后的，同样直接记 `quota_exhausted`。批准照旧先问你，等额度是批准之后的事。恢复时间记在任务上（`mesh.sqlite` 里本来就有的字段）：运行时在恢复之前重启，执行器说过的话随之没了，等着的任务仍然等到那个时间，不会提前开会话去撞。执行器之后又说了话，就以它为准：说上限没用完了，或者（Codex 把两个窗口都清空）说现在没有任何上限，等着的任务马上放行；因为某个回合真被上限拒过而记下的恢复时间不受影响，照样等到那时。
 
    **这样等的局限**：一个目标的任务全都在等的时候，这个目标没有会话在跑，执行器也就不会再说什么；额度如果提前回来了（比如换了套餐），任务还是等到原先说的恢复时间（最多等到那时）。不会为此去轮询任何没有文档的接口。想让它早点知道：对 `codex@pc` 再执行一次 `devmate mesh target add`（门槛不发回合）会重新读一次它的额度。
 
-   **看额度**：每个目标的执行器最近一次说的用量上限，显示在 `devmate mesh status` 的 `targets[].usage`、工作台“Waiting for you”里这个目标的任务卡片上（“Usage limits of codex@pc: …”，用完时是红字）、配对手机的批准页上。每个窗口写明用了多少（Codex 给百分比；Claude Code 只说没到、快到、已到）、什么时候恢复、截至什么时候说的。来源只有执行器自己给的：Codex 每个回合里的 `account/rateLimits/updated`、门槛那一次（不发回合）顺带的 `account/rateLimits/read`；Claude Code 的 `rate_limit_event` 和被上限拒掉的请求的报错。不拿登录凭据去问任何没有文档的用量接口。读数只在运行时内存里，不写进 `mesh.sqlite`；运行时重启后，这个目标的会话再说一次之前显示“Not known”。
+   **看额度**：每个目标的执行器最近一次说的用量上限，显示在 `devmate mesh status` 的 `targets[].usage`、工作台“Waiting for you”里这个目标的任务卡片上（“Usage limits of codex@pc: …”，用完时是红字）、配对手机的批准页上。每个窗口写明用了多少（Codex 给百分比；Claude Code 只说没到、快到、已到）、什么时候恢复、截至什么时候说的。来源只有执行器自己给的：Codex 每个回合里的 `account/rateLimits/updated`、门槛那一次（不发回合）顺带的 `account/rateLimits/read`；Claude Code 的 `rate_limit_event` 和被上限拒掉的请求的报错。不拿登录凭据去问任何没有文档的用量接口。读数只在运行时内存里，不写进 `mesh.sqlite`；运行时重启后，这个目标的会话再说一次之前显示“Not known”。Codex 把两个窗口都清空（滚动更新里 `primary`、`secondary` 都是空）时，按它“没说到的就是没有上限”的意思，原先听到的窗口全部作废，显示“None: …”。
 
 项目被移出共享、改成只读，或目标不再启用时，等批准或等授权的任务记 `failed`（`target_unavailable`），连接器立即收到通知。
 
@@ -269,7 +269,7 @@ devmate mesh inbox [--after <seq>]
 devmate mesh ack <seq>
 ```
 
-`devmate mesh status` 输出 JSON。和额度有关的两处：`targets[].usage` 是这个目标的执行器最近说的用量上限（`windows` 每个窗口一项：`window` 名字、`usedPercent` 或 `status`、`resetsAt`、`asOf`；`usedUpUntil` 有窗口用完时写到哪个时间；`text` 是同样内容的一行字，没听到过时是“Not known: …”）；`quota` 写着哪些目标的任务因为上限要等、等到什么时候（撞上过的上限和执行器说用完的上限都算）。
+`devmate mesh status` 输出 JSON。和额度有关的两处：`targets[].usage` 是这个目标的执行器最近说的用量上限（`windows` 每个窗口一项：`window` 名字、`usedPercent` 或 `status`、`resetsAt`、`asOf`；`usedUpUntil` 有窗口用完时写到哪个时间；`text` 是同样内容的一行字，没听到过时是“Not known: …”，Codex 说账户现在没有任何上限窗口时是“None: …”）；`quota` 写着哪些目标的任务因为上限要等、等到什么时候（撞上过的上限和执行器说用完的上限都算）。
 
 吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`、`agy@pc`），之前发的任务不变。
 

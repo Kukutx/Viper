@@ -187,6 +187,8 @@ const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'e
   'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait',
   'kind', 'subject', 'body', 'body-file', 'reply-to', 'after', 'provider', 'sandbox', 'codex-model', 'claude-model', 'connector', 'auto-limit', 'older-than']);
 const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http', 'yes', 'install', 'chrome', 'check']);
+// devmate copies: how long the copies are looked at (the most copies.list takes), and how many are thrown away a call.
+const COPIES_LOOK_MS = 120000, COPIES_AT_ONCE = 10;
 
 export function parseCli(argv) {
   const positional = [];
@@ -882,7 +884,10 @@ export async function main(argv = process.argv.slice(2), {
       if (days !== undefined && !/^\d{1,4}$/.test(days)) throw new Error('--older-than is a number of days');
       if (action === 'discard' && days === undefined) throw new Error('Say how old the copies to throw away are: devmate copies discard --older-than <days>');
       if (action === 'discard' && (stdin.isTTY !== true || wire.isTTY !== true)) throw new Error('devmate copies discard asks before it throws anything away, in your own terminal: it is not run by a program.');
-      const listed = await client.call('copies.list', days === undefined ? {} : { olderThanDays: Number(days) }, callOptions);
+      // (Looked at for as long as copies.list does it, two minutes at most: a copy where an agent installed dependencies
+      // takes a while, and one not looked at in full is not thrown away. The git of each copy is waited for besides.)
+      const listed = await client.call('copies.list', { ...(days === undefined ? {} : { olderThanDays: Number(days) }), budgetMs: COPIES_LOOK_MS },
+        { ...callOptions, timeoutMs: Math.max(callOptions.timeoutMs || 0, COPIES_LOOK_MS + 180000) });
       const what = days === undefined ? 'kept' : 'last used at least ' + days + ' day(s) ago';
       if (!listed.total) { stdout.write('No copy of a project that an agent worked in is ' + what + '.\n'); return 0; }
       stdout.write(listed.total + ' cop' + (listed.total === 1 ? 'y' : 'ies') + ' of projects that agents worked in ' + (listed.total === 1 ? 'is ' : 'are ') + what + ':\n');
@@ -901,10 +906,18 @@ export async function main(argv = process.argv.slice(2), {
       const sure = await terminalPrompter({ stdin, stdout: wire }).confirm('Throw away ' + (going.length === 1 ? 'this copy' : 'these ' + going.length + ' copies') + ' (' + going.map(item => path.basename(item.root)).join(', ') +
         '), with everything in ' + (going.length === 1 ? 'its folder' : 'their folders') + ' that is ignored, such as installed dependencies? This cannot be undone. A branch with commits of its own stays.', false);
       if (!sure) { stdout.write('Nothing was thrown away.\n'); return 0; }
-      const done = await client.call('copies.discard', { agentIds: going.map(item => item.agentId), olderThanDays: Number(days) }, { ...callOptions, timeoutMs: Math.max(callOptions.timeoutMs || 0, 300000) });
-      for (const item of done.discarded) stdout.write('Thrown away: the copy of ' + item.agentId + (item.branchKept ? '. ' + oneLine(item.note) : ', with its branch ' + item.branch) + '\n');
-      for (const item of done.left) stdout.write('Left: the copy of ' + item.agentId + ' (' + item.code + '): ' + oneLine(item.message) + '\n');
-      return done.left.length ? 1 : 0;
+      // A few at a time (copies.discard takes at most 200 a call): what went is said as it goes, and each call is waited
+      // for as long as its copies can take (each looked at again, for up to two minutes, then removed).
+      let left = 0;
+      for (let start = 0; start < going.length; start += COPIES_AT_ONCE) {
+        const some = going.slice(start, start + COPIES_AT_ONCE);
+        const done = await client.call('copies.discard', { agentIds: some.map(item => item.agentId), olderThanDays: Number(days) },
+          { ...callOptions, timeoutMs: Math.max(callOptions.timeoutMs || 0, some.length * (COPIES_LOOK_MS + 180000)) });
+        for (const item of done.discarded) stdout.write('Thrown away: the copy of ' + item.agentId + (item.branchKept ? '. ' + oneLine(item.note) : ', with its branch ' + item.branch) + '\n');
+        for (const item of done.left) stdout.write('Left: the copy of ' + item.agentId + ' (' + item.code + '): ' + oneLine(item.message) + '\n');
+        left += done.left.length;
+      }
+      return left ? 1 : 0;
     }
     if (command === 'mcp-url') {
       const connection = await client.call('connection.status', {}, callOptions);
