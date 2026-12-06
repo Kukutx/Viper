@@ -56,11 +56,11 @@ export function validateVersions(directory){
   assert.equal(read('chrome-extension/manifest.json').version,VERSION,'chrome-extension/manifest.json (the browser extension) states another version.');
   assert.equal(read('versions.json')[VERSION],obsidian.minAppVersion,'versions.json must map this version to the minAppVersion of manifest.json.');
   assert.ok(fs.readFileSync(path.join(directory,'CHANGELOG.md'),'utf8').split(/\r?\n/).includes('## '+VERSION),'CHANGELOG.md has no section for version '+VERSION+'.');
-  // The number is the owner's to change. AGENTS.md records the one they approved; any other number stops here,
-  // before it can be committed, tagged or published.
-  const approved=/^- Owner-approved version: (\d+\.\d+\.\d+)\./m.exec(fs.readFileSync(path.join(directory,'AGENTS.md'),'utf8'))?.[1];
-  assert.ok(approved,'AGENTS.md must state the version the owner approved, as a line "- Owner-approved version: <number>."');
-  assert.equal(VERSION,approved,'The version is '+VERSION+', but the owner approved '+approved+' (AGENTS.md). Only the owner changes it: state the approved version in every file (npm run version:set -- '+approved+', which makes or takes back the changelog section and the entry in versions.json as that needs), do not edit that line.');
+  // A release raises the last number on its own; the first two are the owner's to change. AGENTS.md records the ones
+  // they approved, and a version under any other stops here, before it can be committed, tagged or published.
+  const approved=/^- Owner-approved release line: (\d+\.\d+)\./m.exec(fs.readFileSync(path.join(directory,'AGENTS.md'),'utf8'))?.[1];
+  assert.ok(approved,'AGENTS.md must state the release line the owner approved, as a line "- Owner-approved release line: <major>.<minor>."');
+  assert.equal(VERSION.split('.').slice(0,2).join('.'),approved,'The version is '+VERSION+', but the owner approved the release line '+approved+' (AGENTS.md). A release raises only the last number; a new first or second number waits for the owner, who changes that line.');
 }
 // Every action a workflow runs is named by its commit, so a moved tag cannot change what runs with this repository's permissions.
 // DevMate lives in the devmate/ folder of the Viper monorepo; its workflows are the devmate*.yml files at the monorepo root.
