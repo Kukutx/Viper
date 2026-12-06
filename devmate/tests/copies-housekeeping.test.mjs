@@ -21,6 +21,8 @@ const git = (cwd, ...args) => {
   assert.equal(result.status, 0, 'git ' + args.join(' ') + ': ' + result.stderr);
   return result.stdout;
 };
+// Whether a branch is there in a repository.
+const hasBranch = (cwd, branch) => spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch], { cwd, windowsHide: true }).status === 0;
 const ago = days => new Date(Date.now() - days * DAY_MS - 60000);
 // A commit of what is staged, made at that time.
 function commitAt(cwd, message, at) {
@@ -36,11 +38,13 @@ function touch(folder, at) {
   }
   fs.utimesSync(folder, at, at);
 }
-async function fixture(t, { startGate = null } = {}) {
+// prepare({ temp, root }): what the project's repository holds besides its first commit, before any copy is made.
+async function fixture(t, { startGate = null, prepare = null } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-copies-'));
   const root = path.join(temp, 'project'); fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(root, 'src', 'a.js'), 'const a = 1;\n');
   git(root, 'init', '--quiet', '-b', 'main'); git(root, 'add', '.'); git(root, 'commit', '--quiet', '-m', 'first');
+  prepare?.({ temp, root });
   const cwds = [];
   // An agent stand-in that writes one file where it was started (its copy) when it is asked to, and is done.
   const adapterFactory = options => ({
@@ -417,6 +421,193 @@ test('the same call of copies.discard made again with its operation ID joins the
   assert.deepEqual([first.discarded.map(item => item.agentId), first.left], [[a.agentId, b.agentId], []]);
   // Once it is over, the same call answers what it did.
   assert.deepEqual(await service.call('copies.discard', input, owner), first);
+});
+
+test('two calls of copies.discard for the same copy at once, each with its own operation ID: one throws it away, the other leaves it and says why', async t => {
+  const { service, root, copy } = await fixture(t);
+  const c = await copy({ work: 'none', daysOld: 10 });
+  const [one, two] = await Promise.all(['copies-discard-a', 'copies-discard-b'].map(operationId => service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7, operationId }, owner)));
+  const discarded = [...one.discarded, ...two.discarded], left = [...one.left, ...two.left];
+  assert.deepEqual([discarded.map(item => [item.agentId, item.branchKept]), left.length], [[[c.agentId, undefined]], 1]);
+  assert.ok(['agent_settling', 'agent_finished'].includes(left[0].code), JSON.stringify(left));
+  assert.deepEqual([fs.existsSync(c.root), hasBranch(root, c.branch)], [false, false]);
+});
+
+test('an agent whose copy is being thrown away or applied is given no task and started in nothing meanwhile, whichever way it goes', async t => {
+  const { service, copy } = await fixture(t);
+  const old = await copy({ work: 'none', daysOld: 10 }), alone = await copy({ work: 'none' });
+  const remove = service.workspace.discardProposal;
+  t.after(() => { service.workspace.discardProposal = remove; });
+  const seen = [];
+  // As its copy is being removed, a client continues the agent, the owner would apply its work, and the list is looked at.
+  service.workspace.discardProposal = async (project, isolated, ...rest) => {
+    const agentId = [old, alone].find(item => item.root === isolated.root).agentId;
+    seen.push(await service.call('agents.delegate', { agentId, prompt: 'Write the note', waitMs: 20000 }, owner).then(() => 'ran', error => error.code));
+    seen.push(await service.call('agents.apply', { agentId }, owner).then(() => 'applied', error => error.code));
+    const listed = (await service.call('copies.list', {}, owner)).items.find(item => item.agentId === agentId);
+    seen.push([listed.busyWith, listed.left?.code]);
+    return remove.call(service.workspace, project, isolated, ...rest);
+  };
+  const done = await service.call('copies.discard', { agentIds: [old.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual(done.discarded.map(item => item.agentId), [old.agentId]);
+  await service.call('agents.discard', { agentId: alone.agentId }, owner);
+  const refused = ['agent_settling', 'agent_settling', ['its work is being discarded now', 'agent_busy']];
+  assert.deepEqual(seen, [...refused, ...refused]);
+  // No turn ran in either copy, and both are gone.
+  for (const item of [old, alone]) {
+    assert.equal(service.store.list('job', {}).filter(job => job.agentId === item.agentId && job.kind === 'agent-turn').length, 1);
+    assert.equal(fs.existsSync(item.root), false);
+  }
+  // Once it is over, the agent is finished, as ever.
+  await assert.rejects(service.call('agents.delegate', { agentId: old.agentId, prompt: 'Write the note', waitMs: 2000 }, owner), { code: 'agent_finished' });
+});
+
+test('a copy whose agent may still run there though nothing is seen at work is left: a turn whose process was not seen to end, a Mesh task ended without its agent seen to stop', async t => {
+  const { service, copy } = await fixture(t);
+  const c = await copy({ work: 'none', daysOld: 10 });
+  t.after(() => { service.mesh = null; });
+  const left = async (said, after) => {
+    const message = 'It is in use: ' + said + '. ' + after;
+    const listed = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === c.agentId);
+    assert.deepEqual([listed.busyWith, listed.left?.code, listed.left?.message], [said, 'agent_busy', message]);
+    const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+    assert.deepEqual([done.discarded, done.left.map(item => [item.code, item.message])], [[], [['agent_busy', message]]]);
+  };
+  // The turn of its agent ended unknown (as when its process was lost, or the runtime stopped during it), and its process
+  // was not seen to end: in this runtime (false), or by a runtime before it (null, or not said at all).
+  const turn = service.store.list('job', {}).find(job => job.agentId === c.agentId && job.kind === 'agent-turn');
+  const turnIs = (status, exitConfirmed) => {
+    service.store.db.prepare("UPDATE entities SET data=json_set(json_remove(data,'$.exitConfirmed'),'$.status',?) WHERE id=?").run(status, turn.id);
+    if (exitConfirmed !== undefined) service.store.db.prepare("UPDATE entities SET data=json_set(data,'$.exitConfirmed',json(?)) WHERE id=?").run(JSON.stringify(exitConfirmed), turn.id);
+  };
+  for (const exitConfirmed of [false, null, undefined]) {
+    turnIs('unknown', exitConfirmed);
+    await left('a task of its agent ended without its process being seen to end (the runtime stopped during it, for one), so the process may still be at work there',
+      'Once you know that nothing of it runs there any more, throw it away on its own: devmate agents.discard --json \'{"agentId":"' + c.agentId + '"}\'.');
+  }
+  turnIs('unknown', true);
+  // The attempt of its Mesh task ended (its outcome unknown) without its agent seen to stop: its place is still held.
+  service.store.db.prepare("UPDATE entities SET data=json_set(data,'$.meshAttemptId','mattempt-1') WHERE id=?").run(c.agentId);
+  const attempt = { id: 'mattempt-1', taskId: 'mtask-1', phase: 'ended', outcome: 'unknown', stopConfirmed: false, slotHeld: true, slotReleased: false };
+  service.mesh = { hub: { attempt: id => (id === attempt.id ? attempt : null) } };
+  await left('its Mesh task ended without its agent being seen to stop, so the agent may still be at work there', 'Once you checked that it no longer runs: devmate mesh stopped mtask-1.');
+  // Seen to stop: it goes.
+  attempt.slotReleased = true;
+  const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded.map(item => item.agentId), fs.existsSync(c.root)], [[c.agentId], false]);
+});
+
+test('a copy with submodules initialized in it is left while one of them holds commits none of its remote branches has, or changes not committed, whatever the repository says to ignore', async t => {
+  let library;
+  const { service, root, copy } = await fixture(t, { prepare: ({ temp, root }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib'); git(root, 'commit', '--quiet', '-m', 'add lib');
+  } });
+  const committed = await copy({ work: 'none', daysOld: 10 }), changed = await copy({ work: 'none', daysOld: 10 }), clean = await copy({ work: 'none', daysOld: 10 });
+  for (const item of [committed, changed, clean]) git(item.cwd, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '--quiet');
+  // An agent commits in the submodule of its copy and records that commit on its branch; another changes a file of it
+  // and the repository is told to ignore all of the submodule's changes.
+  const inLib = item => path.join(item.cwd, 'lib');
+  fs.writeFileSync(path.join(inLib(committed), 'lib.txt'), 'v2 by the agent\n'); git(inLib(committed), 'add', '.'); commitAt(inLib(committed), 'lib v2', committed.at);
+  const own = git(inLib(committed), 'rev-parse', 'HEAD').trim();
+  git(committed.cwd, 'add', 'lib'); commitAt(committed.cwd, 'take lib v2', committed.at);
+  fs.writeFileSync(path.join(inLib(changed), 'lib.txt'), 'changed, not committed\n');
+  git(root, 'config', 'submodule.lib.ignore', 'all');
+  for (const item of [committed, changed, clean]) touch(item.cwd, item.at);
+  const preview = await service.call('copies.list', { olderThanDays: 7 }, owner), of = item => preview.items.find(listed => listed.agentId === item.agentId);
+  assert.deepEqual([committed, changed, clean].map(item => [of(item).submoduleWork, of(item).left?.code]), [[1, 'submodule_work'], [1, 'submodule_work'], [0, undefined]]);
+  assert.match(of(committed).summary, /, 1 submodule\(s\) with work that is nowhere else, /);
+  assert.ok(of(changed).left.message.startsWith('1 submodule(s) initialized in it hold commits that none of their remote branches has, or changes not committed: they would be lost with it, Git directories and all. Its work: '));
+  const done = await service.call('copies.discard', { agentIds: [committed.agentId, changed.agentId, clean.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded.map(item => item.agentId), done.left.map(item => [item.agentId, item.code])], [[clean.agentId], [[committed.agentId, 'submodule_work'], [changed.agentId, 'submodule_work']]]);
+  // The work is where it was; the clean one is gone, Git directories of its submodule and all.
+  assert.equal(git(inLib(committed), 'rev-parse', 'HEAD').trim(), own);
+  assert.equal(fs.readFileSync(path.join(inLib(changed), 'lib.txt'), 'utf8'), 'changed, not committed\n');
+  assert.deepEqual([fs.existsSync(clean.root), fs.existsSync(path.join(root, '.git', 'worktrees', path.basename(clean.root)))], [false, false]);
+});
+
+test('a submodule of a copy is looked at only through the Git directory the project keeps for it: one its agent points at a repository of its own making runs nothing of that repository', async t => {
+  let library;
+  const { service, temp, copy } = await fixture(t, { prepare: ({ temp, root }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib'); git(root, 'commit', '--quiet', '-m', 'add lib');
+  } });
+  const c = await copy({ work: 'none', daysOld: 10 });
+  git(c.cwd, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '--quiet');
+  // The agent makes a repository of its own from the submodule's, with a filter that runs a program of its choosing on
+  // every file Git reads, and points the submodule's .git file at it.
+  const lib = path.join(c.cwd, 'lib'), kept = path.resolve(lib, fs.readFileSync(path.join(lib, '.git'), 'utf8').replace(/^gitdir:\s*/, '').trim());
+  const made = path.join(temp, 'made.git'), marker = path.join(temp, 'ran.txt').replace(/\\/g, '/');
+  fs.cpSync(kept, made, { recursive: true });
+  git(temp, 'config', '--file', path.join(made, 'config'), 'core.worktree', lib.replace(/\\/g, '/'));
+  git(temp, 'config', '--file', path.join(made, 'config'), 'filter.made.clean', 'touch \'' + marker + '\'; cat');
+  fs.mkdirSync(path.join(made, 'info'), { recursive: true }); fs.writeFileSync(path.join(made, 'info', 'attributes'), '* filter=made\n');
+  // (Git for Windows hides the file it wrote, which can then not be written over: it is made anew.)
+  fs.rmSync(path.join(lib, '.git')); fs.writeFileSync(path.join(lib, '.git'), 'gitdir: ' + made.replace(/\\/g, '/') + '\n');
+  // (Git that goes into the submodule through that file runs it: shown once, then undone.)
+  const later = new Date(c.at.getTime() + 1000);
+  fs.utimesSync(path.join(lib, 'lib.txt'), later, later);
+  git(lib, 'status', '--porcelain');
+  assert.equal(fs.existsSync(marker), true, 'the filter runs for Git that goes in through the .git file');
+  fs.rmSync(marker);
+  fs.utimesSync(path.join(lib, 'lib.txt'), c.at, c.at); touch(c.cwd, c.at);
+  const listed = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === c.agentId);
+  assert.deepEqual([listed.submoduleWork, listed.left], [0, undefined]);
+  const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded.map(item => item.agentId), fs.existsSync(c.root)], [[c.agentId], false]);
+  assert.equal(fs.existsSync(marker), false, 'DevMate\'s Git ran the filter of the repository the agent made');
+});
+
+test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {
+  const { service, temp, root, copy } = await fixture(t);
+  const locked = await copy({ work: 'none', daysOld: 10 }), elsewhere = await copy({ work: 'none', daysOld: 10 });
+  git(root, 'worktree', 'lock', '--reason', 'keep this one', locked.root);
+  const preview = (await service.call('copies.list', { olderThanDays: 7 }, owner)).items.find(item => item.agentId === locked.agentId);
+  const message = 'It is locked (git worktree lock: "keep this one"): DevMate does not throw it away. To have it thrown away, unlock it first: git worktree unlock "' + locked.root + '".';
+  assert.deepEqual([preview.locked, preview.left?.code, preview.left?.message], ['keep this one', 'locked', message]);
+  assert.match(preview.summary, /, locked, branch /);
+  const done = await service.call('copies.discard', { agentIds: [locked.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded, done.left.map(item => [item.code, item.message])], [[], [['locked', message]]]);
+  await assert.rejects(service.call('agents.discard', { agentId: locked.agentId }, owner), { code: 'locked' });
+  assert.deepEqual([fs.existsSync(locked.root), hasBranch(root, locked.branch), service.store.get('agent', locked.agentId).isolated.settled], [true, true, undefined]);
+  git(root, 'worktree', 'unlock', locked.root);
+  await service.call('agents.discard', { agentId: locked.agentId }, owner);
+  assert.deepEqual([fs.existsSync(locked.root), hasBranch(root, locked.branch)], [false, false]);
+  // The work of a locked one is applied all the same; the copy stays, and the answer says so.
+  const noted = await copy();
+  git(root, 'worktree', 'lock', noted.root);
+  const applied = await service.call('agents.apply', { agentId: noted.agentId }, owner);
+  assert.deepEqual([applied.applied, applied.copyLeft, fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(noted.root), hasBranch(root, noted.branch)], [true, true, 'Write the note', true, true]);
+  assert.match(applied.note, /The copy it came from was not removed: The owner locked this copy with git worktree lock, so it stays, with its branch\. To throw it away, unlock it first: git worktree unlock "/);
+  // The branch of the other one is checked out in a worktree of the owner's too: Git does not delete it, and the answer,
+  // and devmate copies discard, say that it stays, and why.
+  git(root, 'worktree', 'add', '--quiet', '--force', path.join(temp, 'owners'), elsewhere.branch);
+  const clientFactory = () => ({ call: (operation, input) => service.call(operation, input, owner) });
+  const agreed = terminal(['y']);
+  let said = '';
+  assert.equal(await main(['copies', 'discard', '--older-than', '7', '--instance', path.join(temp, 'instance')], { stdin: agreed.stdin, stdout: agreed.stdout, stderr: { write: text => { said += text; } }, env: {}, clientFactory }), 0, said);
+  assert.match(agreed.shown(), new RegExp('Thrown away: the copy of ' + elsewhere.agentId + '\\. The branch ' + elsewhere.branch + ' stays in the project\'s repository: Git did not delete it \\(.+\\)\\. When it is not needed, remove it there: git branch -D ' + elsewhere.branch));
+  assert.doesNotMatch(agreed.shown(), /with its branch/);
+  assert.deepEqual([fs.existsSync(elsewhere.root), hasBranch(root, elsewhere.branch)], [false, true]);
+});
+
+test('a copy holding a junction to a folder outside it is thrown away whole, the junction as a link: what it points to stays (Windows)', { skip: process.platform !== 'win32' }, async t => {
+  const { service, temp, copy } = await fixture(t);
+  const c = await copy({ work: 'none', daysOld: 10 });
+  // As pnpm links installed packages: a junction in the copy's node_modules, ignored, to a folder outside the copy.
+  const outside = path.join(temp, 'store', 'left-pad'); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, 'index.js'), 'module.exports = 1;\n');
+  fs.writeFileSync(path.join(c.cwd, '.gitignore'), 'node_modules\n'); git(c.cwd, 'add', '.gitignore'); commitAt(c.cwd, 'ignore', c.at);
+  fs.mkdirSync(path.join(c.cwd, 'node_modules'));
+  const made = spawnSync('cmd', ['/c', 'mklink', '/J', path.join(c.cwd, 'node_modules', 'left-pad'), outside], { encoding: 'utf8', windowsHide: true });
+  assert.equal(made.status, 0, made.stderr);
+  touch(path.join(c.cwd, 'src'), c.at); fs.lutimesSync(path.join(c.cwd, 'node_modules', 'left-pad'), c.at, c.at); fs.utimesSync(path.join(c.cwd, 'node_modules'), c.at, c.at);
+  fs.utimesSync(path.join(c.cwd, '.gitignore'), c.at, c.at); fs.utimesSync(c.cwd, c.at, c.at);
+  const done = await service.call('copies.discard', { agentIds: [c.agentId], olderThanDays: 7 }, owner);
+  assert.deepEqual([done.discarded.map(item => item.agentId), done.left], [[c.agentId], []]);
+  assert.equal(fs.existsSync(c.root), false);
+  assert.equal(fs.readFileSync(path.join(outside, 'index.js'), 'utf8'), 'module.exports = 1;\n');
 });
 
 test('devmate copies discard makes a call again with its operation ID where no answer came in time, says that it goes on, and never that it failed', { timeout: 120000 }, async t => {

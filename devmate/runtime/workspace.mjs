@@ -113,6 +113,25 @@ const OWN_COPY = Symbol('own copy');
 const COPY_GIT = Symbol('copy git');
 // What a Git operation under way leaves in the Git directory of a worktree until it is finished or given up, by what it is.
 const UNDER_WAY = Object.freeze({ 'rebase-merge': 'rebase', 'rebase-apply': 'rebase', MERGE_HEAD: 'merge', CHERRY_PICK_HEAD: 'cherry-pick', REVERT_HEAD: 'revert', BISECT_LOG: 'bisect' });
+// Whether the owner locked a worktree (git worktree lock), from its Git directory: null where not, otherwise the reason
+// they gave ('' where none).
+const lockOf = gitDir => { try { return fs.readFileSync(path.join(gitDir, 'locked'), 'utf8').trim(); } catch { return null; } };
+// The Git directories of the submodules initialized in a worktree, nested ones too: under its Git directory (modules,
+// by the submodule's name, which may hold a /), never where a .git file in the worktree points. A Git directory has HEAD.
+function submoduleDirs(gitDir) {
+  const found = [];
+  const walk = (folder, depth) => {
+    if (depth > 8) return;
+    let entries = [];
+    try { entries = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries.filter(item => item.isDirectory())) {
+      const full = path.join(folder, entry.name);
+      if (fs.existsSync(path.join(full, 'HEAD'))) { found.push(full); walk(path.join(full, 'modules'), depth + 1); } else walk(full, depth + 1);
+    }
+  };
+  walk(path.join(gitDir, 'modules'), 0);
+  return found;
+}
 // Where Git keeps a working copy of a project: found from the project's own repository, never from the copy. The
 // copy's .git is a file an agent there can rewrite, to point Git at a repository of its own making whose configuration
 // names programs (a filter, say) that DevMate's Git would then run as the owner. Each worktree the repository has is
@@ -1235,15 +1254,20 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     // (Its Git directory is looked for only to end Git's file watcher in it: a copy Git has no record of any more has none.)
     let view = null;
     try { view = inCopy(project, copy); } catch (failure) { if (failure.code !== 'not_found' && failure.code !== 'project_missing') throw failure; }
+    // A copy the owner locked (git worktree lock) stays, with its branch: nothing here goes around the lock.
+    const lock = view ? lockOf(view[COPY_GIT]) : null;
+    if (lock !== null) throw error('locked', 'The owner locked this copy with git worktree lock' + (lock ? ' ("' + lock.slice(0, 200) + '")' : '') + ', so it stays, with its branch. To throw it away, unlock it first: git worktree unlock "' + copy.root + '".');
     if (fs.existsSync(copy.root)) {
       // Where the owner has switched on Git's own file watcher (core.fsmonitor), the agent's Git starts one in the
       // copy, and it stays when the agent has gone, with the folder open (seen with the real Codex on Windows, where
       // such a folder cannot be removed). It is told to end first. A Git that has none, and a copy nobody watches,
       // answer with an error that says nothing here.
       if (view) await gitInCopy(view, ['fsmonitor--daemon', 'stop'], { timeoutMs: 15000 }).catch(() => {});
-      const removed = root ? await gitChange(root, ['worktree', 'remove', '--force', copy.root]) : null;
-      // Whatever Git would not remove (a file held open by a program that is still running) must not be reported as gone.
-      if (removed?.exitCode !== 0 && fs.existsSync(copy.root)) {
+      if (root) await gitChange(root, ['worktree', 'remove', '--force', copy.root]);
+      // Whatever Git would not remove (a file held open by a program that is still running), and what it leaves though it
+      // says it removed it all (a link to a folder it does not go into, such as a junction of node_modules on Windows), is
+      // removed here, each link as a link, never what it points to: a copy is not said to be gone while it is there.
+      if (fs.existsSync(copy.root)) {
         try { fs.rmSync(copy.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
         catch { throw error('copy_in_use', 'The working copy is still in use and could not be removed. Stop the agent (agents.stop) and try again.'); }
       }
@@ -1253,8 +1277,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     const own = keepCommitted ? await ownCommits(project, copy.branch) : 0;
     await gitChange(root, ['worktree', 'prune']);
     if (own !== 0) return { branchKept: true, ownCommits: own };
-    await gitChange(root, ['branch', '-D', copy.branch]);
-    return {};
+    // A branch Git does not delete (one checked out somewhere else, say) stays, and is said to, with why.
+    const deleted = await gitChange(root, ['branch', '-D', copy.branch]);
+    if (deleted.exitCode === 0 || (await gitChange(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + copy.branch])).exitCode !== 0) return {};
+    return { branchKept: true, branchLeft: (deleted.stderr || deleted.stdout).trim().split(/\r?\n/)[0].slice(0, 300) };
   }
   // How many commits a copy's branch holds that nothing else in the project's repository has (no other branch, tag or
   // remote branch, nor what is checked out): what would be lost with the branch. null where Git could not say.
@@ -1275,25 +1301,49 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // the copy). Commits that only the copy's checkout holds (offBranch: HEAD moved off every branch, as a detached HEAD,
   // with commits made there) are lost with its folder too: no branch, tag or remote branch has them, and the copy's
   // branch is not where they are. operation: a Git operation under way in it, whose state lives in the copy's own Git
-  // directory and goes with it (rebase, merge, cherry-pick, revert, bisect), or null. Read only: no lock of the copy's
-  // index is taken (GIT_OPTIONAL_LOCKS). timeoutMs: how long each Git call may take. null where Git could not say.
+  // directory and goes with it (rebase, merge, cherry-pick, revert, bisect), or null. submoduleWork: how many submodules
+  // initialized in it hold work that is nowhere else (submoduleWork), lost with it too: their Git directories are the
+  // copy's. locked: the reason the owner gave where they locked it (git worktree lock; '' for none), or null. Read only:
+  // no lock of the copy's index is taken (GIT_OPTIONAL_LOCKS). timeoutMs: how long each Git call may take. null where Git
+  // could not say.
+  // (The copy's own status says of a submodule only that the commit it holds is not the one recorded (ignore-submodules
+  // dirty, whatever the repository's configuration says): to say more, Git would look into it through the .git file in
+  // the copy, which its agent can point at a repository of its own making, whose configuration would run programs.)
   async function copyChanges(project, copy, { timeoutMs = 30000 } = {}) {
     if (!/^[a-f0-9]{40,64}$/.test(String(copy?.base))) return null;
     try {
       copyExists(copy);
       const view = inCopy(project, copy), bounded = { timeoutMs, maxOutputChars: 2000000 };
-      const [status, committed, last, off] = await Promise.all([
-        git(view, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], bounded),
+      const [status, committed, last, off, held] = await Promise.all([
+        git(view, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=dirty'], bounded),
         git(view, ['diff', '--name-only', '-z', '--no-renames', copy.base, 'HEAD', '--'], bounded),
         git(view, ['log', '-1', '--format=%H %ct', 'HEAD'], bounded),
-        git(view, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'], bounded)]);
-      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim())) return null;
+        git(view, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'], bounded),
+        submoduleWork(view, bounded)]);
+      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim()) || held === null) return null;
       const uncommitted = status.stdout.split('\0').filter(Boolean).map(entry => entry.slice(3));
       const [head, seconds] = last.stdout.trim().split(' ');
       const operation = Object.entries(UNDER_WAY).find(([name]) => fs.existsSync(path.join(view[COPY_GIT], name)))?.[1] ?? null;
       return { unappliedFiles: new Set([...uncommitted, ...committed.stdout.split('\0').filter(Boolean)]).size, uncommittedFiles: uncommitted.length,
-        offBranch: Number(off.stdout.trim()), operation, committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
+        offBranch: Number(off.stdout.trim()), operation, submoduleWork: held, locked: lockOf(view[COPY_GIT]),
+        committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
     } catch { return null; }
+  }
+  // How many of the submodules initialized in a copy (submoduleDirs) hold work that is nowhere else: commits that none of
+  // its remote branches has (its own branches, tags, stash and what is checked out in it go with the copy), or changes in
+  // its folder that are not committed. Each is looked at with Git as the repository of the copy keeps it, in the folder
+  // its Git directory names (core.worktree). null where Git could not say.
+  async function submoduleWork(view, input) {
+    const held = await Promise.all(submoduleDirs(view[COPY_GIT]).map(async dir => {
+      const module = { ...view, [COPY_GIT]: dir };
+      const [tree, own] = await Promise.all([git(module, ['config', '--get', 'core.worktree'], input), git(module, ['rev-list', '--count', '--all', '--not', '--remotes'], input)]);
+      const root = tree.exitCode === 0 && tree.stdout.trim() ? path.resolve(dir, tree.stdout.trim()) : null;
+      if (!root || own.exitCode !== 0 || !/^\d+$/.test(own.stdout.trim())) return null;
+      const status = fs.existsSync(root) ? await git({ ...module, root }, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'], input) : null;
+      if (status && (status.exitCode !== 0 || status.stdoutTruncated)) return null;
+      return Number(own.stdout.trim()) > 0 || !!status?.stdout;
+    }));
+    return held.includes(null) ? null : held.filter(Boolean).length;
   }
 
   // One file as it was before something was applied to it (was: whether it existed, the hash it was kept under and
@@ -1396,15 +1446,20 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     // with what is left and how it goes.
     let left = null;
     try { await removeCopy(project, copy); }
-    catch (failure) { if (failure.code !== 'copy_in_use') throw failure; left = 'The copy it came from could not be removed, because a program still uses its folder: ' + copy.root + '. When nothing uses it any more, delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.'; }
+    catch (failure) {
+      if (failure.code === 'locked') left = 'The copy it came from was not removed: ' + failure.message;
+      else if (failure.code === 'copy_in_use') left = 'The copy it came from could not be removed, because a program still uses its folder: ' + copy.root + '. When nothing uses it any more, delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.';
+      else throw failure;
+    }
     const notes = [unrecorded.length ? 'Applied, but not in the history (links, other entries that are no plain files, and files that were there and could not be kept): workspace_restore does not take these back. Use Git for them: ' + unrecorded.slice(0, 10).join(', ') + (unrecorded.length > 10 ? ', …' : '') : null, left].filter(Boolean);
     return { applied: true, files, ...(warning ? { warning } : {}), ...(unrecorded.length ? { notInHistory: unrecorded } : {}), ...(left ? { copyLeft: true } : {}), ...(notes.length ? { note: notes.join(' ') } : {}) };
   }
   async function discardProposal(project, copy, options) {
     const kept = await removeCopy(project, copy, options);
-    return { discarded: true, branch: copy.branch, ...(kept?.branchKept ? { branchKept: true, ownCommits: kept.ownCommits,
-      note: 'The branch ' + copy.branch + ' stays in the project\'s repository: it holds ' + (kept.ownCommits === null ? 'commits that could not be counted' : kept.ownCommits + ' commit(s)') + ' that nothing else there has. ' +
-        'Look at it with git log ' + copy.branch + '; when it is not needed, remove it there: git branch -D ' + copy.branch } : {}) };
+    return { discarded: true, branch: copy.branch, ...(kept?.branchKept ? { branchKept: true, ...(kept.branchLeft === undefined ? { ownCommits: kept.ownCommits } : {}),
+      note: 'The branch ' + copy.branch + ' stays in the project\'s repository: ' + (kept.branchLeft !== undefined ? 'Git did not delete it (' + kept.branchLeft + '). When'
+        : 'it holds ' + (kept.ownCommits === null ? 'commits that could not be counted' : kept.ownCommits + ' commit(s)') + ' that nothing else there has. Look at it with git log ' + copy.branch + '; when') +
+        ' it is not needed, remove it there: git branch -D ' + copy.branch } : {}) };
   }
 
   async function gitLog(project, input = {}) {

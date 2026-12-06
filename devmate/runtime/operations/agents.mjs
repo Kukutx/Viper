@@ -4,6 +4,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { AGENT_PROVIDERS } from '../agents/index.mjs';
 import { DomainError } from '../store.mjs';
+import { mayStillRun } from '../mesh/store.mjs';
 import { folderSize, resolveProjectPath } from '../workspace.mjs';
 import { actor, id, listOptions, mutation, named as quoted, ownerCommand, projectPath, projectScope, text, waitMs, workflowScope } from './shared.mjs';
 
@@ -50,26 +51,40 @@ const projectOf = (service, projectId) => { try { return service.project(project
 // A folder as it is told apart from others: on Windows two spellings of one folder are one folder (as Git's worktree
 // records are compared, workspace.mjs copyGitDir).
 const folderKey = folder => { const resolved = path.resolve(folder); return process.platform === 'win32' ? resolved.toLowerCase() : resolved; };
-// What keeps an agent's copy in use now, or null: its agent's session starting, at a task, or ending (its process not
-// yet seen to end); a task of the agent that waits to run, for the owner's word, or runs; the attempt of a Mesh task the
-// agent is for, while it is not over. An agent that is idle, its process up, does not: the copy goes the way
-// agents.discard ends it.
+// What keeps an agent's copy in use now, or null: its work being applied or thrown away; its agent's session starting,
+// at a task, or ending (its process not yet seen to end); a task of the agent that waits to run, for the owner's word,
+// or runs; a turn of it whose outcome is not known and whose process was not seen to end (store.unconfirmedTurns: the
+// runtime stopped during it, for one); the attempt of a Mesh task the agent is for, while its agent may still run (as the
+// Mesh counts it, mayStillRun: not over, or over without its process seen to stop). An agent that is idle, its process
+// up, does not: the copy goes the way agents.discard ends it. why: what it is; after: what the owner does about it where
+// only they can tell that it is over.
 function busyWith(service, agent) {
+  const settling = service.agents.settling.get(agent.id);
+  if (settling) return { why: 'its work is being ' + settling + ' now' };
   const session = service.agents.sessions.get(agent.id);
-  if (session?.current || session?.draining) return 'its agent is at work in it';
-  if (session?.stopped) return 'its agent\'s process is ending';
-  if (session && !session.ready) return 'its agent is starting';
-  if (service.store.openDeliveries(agent.id)) return 'a task of its agent waits or runs';
+  if (session?.current || session?.draining) return { why: 'its agent is at work in it' };
+  if (session?.stopped) return { why: 'its agent\'s process is ending' };
+  if (session && !session.ready) return { why: 'its agent is starting' };
+  if (service.store.openDeliveries(agent.id)) return { why: 'a task of its agent waits or runs' };
+  if (service.store.unconfirmedTurns(agent.id).length) return { why: 'a task of its agent ended without its process being seen to end (the runtime stopped during it, for one), so the process may still be at work there',
+    after: 'Once you know that nothing of it runs there any more, throw it away on its own: devmate agents.discard --json \'{"agentId":"' + agent.id + '"}\'.' };
   const attempt = agent.meshAttemptId ? service.mesh?.hub?.attempt(agent.meshAttemptId) : null;
-  if (attempt && attempt.phase !== 'ended') return 'its Mesh task is under way';
+  if (attempt && mayStillRun(attempt)) return attempt.phase !== 'ended' ? { why: 'its Mesh task is under way' }
+    : { why: 'its Mesh task ended without its agent being seen to stop, so the agent may still be at work there', after: 'Once you checked that it no longer runs: devmate mesh stopped ' + attempt.taskId + '.' };
   return null;
 }
 // A copy as an agent's record has it, before it is looked at.
 function copyItem(service, agent) {
-  const busy = busyWith(service, agent);
-  return { agentId: agent.id, projectId: agent.projectId, root: agent.isolated.root, branch: agent.isolated.branch, createdAt: agent.createdAt, lastTurnAt: service.store.lastTurnOf(agent.id),
+  return inUse(service, agent, { agentId: agent.id, projectId: agent.projectId, root: agent.isolated.root, branch: agent.isolated.branch, createdAt: agent.createdAt, lastTurnAt: service.store.lastTurnOf(agent.id),
     state: agent.isolated.settled ? 'left' : 'kept', ...(agent.isolated.settled ? { settled: agent.isolated.settled } : {}), mesh: !!agent.meshAttemptId,
-    busy: !!busy, ...(busy ? { busyWith: busy } : {}), missing: !fs.existsSync(agent.isolated.root), [COPY]: agent.isolated };
+    missing: !fs.existsSync(agent.isolated.root), [COPY]: agent.isolated });
+}
+// What uses it now (busyWith), said of it: busy, busyWith, and what the owner does about it (AFTER).
+const AFTER = Symbol('after');
+function inUse(service, agent, item) {
+  const busy = busyWith(service, agent);
+  delete item.busyWith;
+  return Object.assign(item, { busy: !!busy, ...(busy ? { busyWith: busy.why } : {}), [AFTER]: busy?.after ?? null });
 }
 // A copy looked at, all of it by until: its folder (how much room it takes, and when anything in it was last changed:
 // sizeOf) and, beside that, Git (lookWithGit). What was not looked at in full by then is said so (sizeComplete,
@@ -87,7 +102,8 @@ async function lookWithGit(service, item, until) {
   const [own, changes] = await Promise.all([project ? service.workspace.ownCommits(project, item.branch, bounded()) : null,
     wanted ? service.workspace.copyChanges(project, item[COPY], bounded()) : null]);
   item.ownCommits = own;
-  if (wanted) item.gitComplete = changes !== null || Date.now() < until;
+  // (A Git call stopped at its time ends a few milliseconds either side of it: one that said nothing then ran out of it.)
+  if (wanted) item.gitComplete = changes !== null || Date.now() < until - 25;
   return changes;
 }
 // When it was last used (lastUsedAt) is the latest of: when it was made, when its agent last had a turn going (the jobs
@@ -97,7 +113,8 @@ async function lookWithGit(service, item, until) {
 // goes by it.
 function lookedAt(item, size, changes) {
   Object.assign(item, size);
-  if (item.state === 'kept') Object.assign(item, { unappliedFiles: changes?.unappliedFiles ?? null, uncommittedFiles: changes?.uncommittedFiles ?? null, offBranch: changes?.offBranch ?? null, operation: changes?.operation ?? null });
+  if (item.state === 'kept') Object.assign(item, { unappliedFiles: changes?.unappliedFiles ?? null, uncommittedFiles: changes?.uncommittedFiles ?? null, offBranch: changes?.offBranch ?? null,
+    operation: changes?.operation ?? null, submoduleWork: changes?.submoduleWork ?? null, locked: changes?.locked ?? null });
   const used = Math.max(...[Date.parse(item.createdAt), Date.parse(item.lastTurnAt), item.newestMs, changes?.committedAt].filter(Number.isFinite));
   item.lastUsedAt = new Date(used).toISOString();
   delete item.newestMs;
@@ -109,17 +126,19 @@ async function lookAt(service, item, until) {
 }
 // Whether the throwing away of old copies (copies.discard) leaves a kept copy, and why: the same rule for the list the
 // owner sees first and for the throwing away. What would be lost with the folder keeps it: changes not committed,
-// commits on no branch, a Git operation under way; so does not knowing that. Each such copy is still the owner's to
-// look at and discard on its own (ONE_BY_ONE).
+// commits on no branch, a Git operation under way, work in a submodule that is nowhere else; so does not knowing that.
+// So does a lock the owner put on it. Each such copy is still the owner's to look at and discard on its own (ONE_BY_ONE).
 function leftBecause(item, olderThanDays, now = Date.now()) {
-  const why = (code, message) => ({ code, message: message + (code === 'not_older' || code === 'agent_busy' ? '' : ' ' + ONE_BY_ONE(item.agentId)) });
+  const why = (code, message) => ({ code, message: message + (['not_older', 'agent_busy', 'locked'].includes(code) ? '' : ' ' + ONE_BY_ONE(item.agentId)) });
   if (item.missing) return { code: 'copy_missing', message: 'Its folder is not there (on a drive that is not connected?): once it is back, it can be thrown away.' };
-  if (item.busy) return why('agent_busy', 'It is in use: ' + item.busyWith + '.');
+  if (item.busy) return why('agent_busy', 'It is in use: ' + item.busyWith + '.' + (item[AFTER] ? ' ' + item[AFTER] : ''));
+  if (item.locked !== null && item.locked !== undefined) return why('locked', 'It is locked (git worktree lock' + (item.locked ? ': "' + item.locked.slice(0, 200) + '"' : '') + '): DevMate does not throw it away. To have it thrown away, unlock it first: git worktree unlock "' + item.root + '".');
   if (!item.sizeComplete || item.gitComplete === false) return why('not_looked_at', 'It could not be looked at in full in time, so when it was last used and what it holds are not known.');
   if (item.uncommittedFiles === null) return why('work_unknown', 'Whether it holds changes that are not committed could not be told.');
   if (item.uncommittedFiles > 0) return why('uncommitted_work', 'It holds ' + item.uncommittedFiles + ' changed file(s) that are neither committed nor applied, which would be lost with it.');
   if (item.offBranch > 0) return why('commits_off_branch', 'Its checkout holds ' + item.offBranch + ' commit(s) that no branch, tag or remote branch has (its HEAD is detached), which would be lost with it. To keep them, give them a branch there: git -C "' + item.root + '" branch <name>.');
   if (item.operation) return why('git_operation', 'A Git ' + item.operation + ' is under way in it, which would be lost with it: finish it or give it up there first.');
+  if (item.submoduleWork > 0) return why('submodule_work', item.submoduleWork + ' submodule(s) initialized in it hold commits that none of their remote branches has, or changes not committed: they would be lost with it, Git directories and all.');
   if (olderThanDays !== undefined && now - Date.parse(item.lastUsedAt) < olderThanDays * DAY_MS) return why('not_older', 'It was last used ' + agoText(now - Date.parse(item.lastUsedAt)) + ', less than ' + olderThanDays + ' day(s) ago.');
   return null;
 }
@@ -127,9 +146,10 @@ function leftBecause(item, olderThanDays, now = Date.now()) {
  * The copies of projects that agents were given (agents_delegate with isolate, every Mesh task) and that are still there,
  * least recently used first: whose project, when it was last used (lastUsedAt, ageDays: see lookedAt), how much room each
  * takes, how many of its files hold work that is not in the project (unappliedFiles, and uncommittedFiles of those: lost
- * with the folder; null where Git could not say), commits only its checkout holds (offBranch) and a Git operation under
- * way in it (operation), and how many commits its branch holds that the project's repository has nowhere else
- * (ownCommits: lost with the branch). state: kept (an agent's, until it is applied or discarded), left (applied or
+ * with the folder; null where Git could not say), commits only its checkout holds (offBranch), a Git operation under
+ * way in it (operation), submodules initialized in it with work that is nowhere else (submoduleWork), whether the owner
+ * locked it (locked: the reason given, or null), and how many commits its branch holds that the project's repository has
+ * nowhere else (ownCommits: lost with the branch). state: kept (an agent's, until it is applied or discarded), left (applied or
  * discarded, but its folder could not be removed then), or unrecorded (a folder beside them that no agent's record
  * names). busy, busyWith: what uses it now. olderThanDays: only those last used at least that long ago. A kept copy that
  * copies.discard would leave says why (left). All of it is looked at until budgetMs has passed: the folders all at once,
@@ -170,6 +190,7 @@ export async function listCopies(service, { olderThanDays, budgetMs = 4000 } = {
       item.state !== 'kept' || item.missing ? '' : item.unappliedFiles === null ? 'whether it holds work that is not applied could not be told' : !item.unappliedFiles ? 'no change that is not applied'
         : item.unappliedFiles + ' file(s) changed and not applied' + (item.uncommittedFiles ? ', ' + item.uncommittedFiles + ' of them not committed' : ', all of them committed'),
       item.offBranch ? item.offBranch + ' commit(s) on no branch (its HEAD is detached)' : '', item.operation ? 'a Git ' + item.operation + ' under way' : '',
+      item.submoduleWork ? item.submoduleWork + ' submodule(s) with work that is nowhere else' : '', typeof item.locked === 'string' ? 'locked' : '',
       'branch ' + item.branch + (item.ownCommits === null ? ', whose own commits could not be counted' + kept : item.ownCommits ? ' with ' + item.ownCommits + ' commit(s) of its own' + kept : ' with no commit of its own'),
       item.state === 'left' ? 'its work was ' + item.settled + ', but the folder stayed' : '', item.mesh ? 'a Mesh task\'s' : '', item.busy ? item.busyWith : '',
       item.agentId ? 'agent ' + item.agentId : ''].filter(Boolean).join(', ');
@@ -267,21 +288,28 @@ export function defineAgentOperations(service, add) {
     if (agent.meshAttemptId && context?.surface !== 'local') throw new DomainError('mesh_owned', 'This agent belongs to a DevMate Mesh task: what it did in its copy is read, applied or discarded by the owner at this computer.');
     if (!agent.isolated) throw new DomainError('not_isolated', 'This agent works in the project itself, not in a copy of its own: there is nothing to review, apply or discard.');
     if (agent.isolated.settled) throw new DomainError('agent_finished', 'The work of this agent was already ' + agent.isolated.settled + '.');
+    service.agents.notSettling(agent.id);
     return agent;
   };
   // The agent's process stands in its copy; the copy cannot go while it does, and not while a task still runs there.
+  // From before it is stopped until its copy was applied or thrown away, the agent is settling: it is given no task and
+  // started in nothing (AgentCoordinator.notSettling), and the same is not done twice at once (agent, as copyOf gave it
+  // just before, with nothing awaited between).
   const settle = async (agent, how, work) => {
     const session = service.agents.sessions.get(agent.id);
     if (session && !session.stopped && session.current) throw new DomainError('agent_busy', 'The agent is still working on a task. Wait for it with agents_result, or cancel it with agents.cancel.');
-    if (session && !session.stopped) await service.agents.stop(agent.id);
-    const result = await work();
-    service.store.transaction(() => {
-      service.store.update('agent', agent.id, { isolated: { ...agent.isolated, settled: how } });
-      service.agents.copyCleared(agent.id);
-      // A task of it that still waited for the owner's word has nowhere to run any more: the question ends with the copy.
-      service.agents.abandonHeld(agent.id, 'cancelled', { code: 'agent_finished', message: 'The work of this agent was ' + how + ' before the owner allowed this task.' });
-    });
-    return { agentId: agent.id, ...result };
+    service.agents.settling.set(agent.id, how);
+    try {
+      if (session && !session.stopped) await service.agents.stop(agent.id);
+      const result = await work();
+      service.store.transaction(() => {
+        service.store.update('agent', agent.id, { isolated: { ...agent.isolated, settled: how } });
+        service.agents.copyCleared(agent.id);
+        // A task of it that still waited for the owner's word has nowhere to run any more: the question ends with the copy.
+        service.agents.abandonHeld(agent.id, 'cancelled', { code: 'agent_finished', message: 'The work of this agent was ' + how + ' before the owner allowed this task.' });
+      });
+      return { agentId: agent.id, ...result };
+    } finally { service.agents.settling.delete(agent.id); }
   };
   const projectOfAgent = args => service.store.get('agent', named(args)).projectId;
   add('agents.proposal', { agentId: id, paths: z.array(projectPath).max(100).optional() }, true,
@@ -300,19 +328,18 @@ export function defineAgentOperations(service, add) {
   // MCP or the Mesh's phone page. Each goes the way agents.discard takes it; a branch with commits of its own stays.
   const olderThanDays = z.number().int().min(0).max(3650);
   add('copies.list', { olderThanDays: olderThanDays.optional(), budgetMs: z.number().int().min(1000).max(LOOK_MS).optional() }, true,
-    'List the copies of projects that agents worked in (agents_delegate with isolate, Mesh tasks) and that are still there, least recently used first. Each with its project; when it was last used (lastUsedAt and ageDays; the latest of when it was made, its agent\'s last turn, the last change of anything in its folder and its last own commit); how much room it takes; how many of its files hold changes not applied to the project (unappliedFiles) and how many of those are not committed (uncommittedFiles), lost with the folder, as are commits only its checkout holds (offBranch: a detached HEAD) and a Git operation under way in it (operation); how many commits its branch holds that the project has nowhere else (ownCommits); and what uses it now (busy, busyWith). With olderThanDays: only those last used at least that many days ago. A kept copy that copies.discard would leave says why (left: code and message), for instance one in use or one that holds work that would be lost with it. budgetMs: how long the copies are looked at, all at once, Git included (default 4000, at most 120000); one not looked at in full by then shows its size as "at least" and is left.',
+    'List the copies of projects that agents worked in (agents_delegate with isolate, Mesh tasks) and that are still there, least recently used first. Each with its project; when it was last used (lastUsedAt and ageDays; the latest of when it was made, its agent\'s last turn, the last change of anything in its folder and its last own commit); how much room it takes; how many of its files hold changes not applied to the project (unappliedFiles) and how many of those are not committed (uncommittedFiles), lost with the folder, as are commits only its checkout holds (offBranch: a detached HEAD), a Git operation under way in it (operation) and the work of submodules initialized in it that is nowhere else (submoduleWork); whether it is locked (locked: git worktree lock); how many commits its branch holds that the project has nowhere else (ownCommits); and what uses it now (busy, busyWith). With olderThanDays: only those last used at least that many days ago. A kept copy that copies.discard would leave says why (left: code and message), for instance one in use or one that holds work that would be lost with it. budgetMs: how long the copies are looked at, all at once, Git included (default 4000, at most 120000); one not looked at in full by then shows its size as "at least" and is left.',
     args => listCopies(service, args), { localOnly: true });
   add('copies.discard', { agentIds: z.array(id).min(1).max(200), olderThanDays, ...mutation }, false,
-    'Throw away the copies of these agents (at most 200 a call), as copies.list {olderThanDays} named them: each as agents.discard does (the agent is stopped, the copy removed, the project not touched). Each is looked at again first, for up to two minutes, by the rule of copies.list, and left, with why (code and message), where its folder is not there, it is in use (its agent starting, at work or ending, a task of its agent waiting or running, its Mesh task under way), it could not be looked at in full in that time, it holds changes neither committed nor applied (or that cannot be told), commits on no branch or a Git operation under way, it was last used less than olderThanDays ago, or it is not an agent\'s copy (agents.discard still throws such a one away on its own). A copy whose branch holds commits of its own keeps that branch, and says so. At this computer only.',
+    'Throw away the copies of these agents (at most 200 a call), as copies.list {olderThanDays} named them: each as agents.discard does (the agent is stopped, the copy removed, the project not touched). Each is looked at again first, for up to two minutes, by the rule of copies.list, and left, with why (code and message), where its folder is not there, it is in use (its work being applied or thrown away, its agent starting, at work or ending, a task of its agent waiting or running, or ended without its process seen to end, its Mesh task under way or its agent not seen to stop), it is locked (git worktree lock), it could not be looked at in full in that time, it holds changes neither committed nor applied (or that cannot be told), commits on no branch, a Git operation under way or submodules with work that is nowhere else, it was last used less than olderThanDays ago, or it is not an agent\'s copy (agents.discard still throws such a one away on its own). A copy whose branch holds commits of its own keeps that branch, and says so, as does one whose branch Git did not delete. At this computer only.',
     async (args, context) => {
       const discarded = [], left = [];
       for (const agentId of [...new Set(args.agentIds)]) {
         try {
           const item = await lookAt(service, copyItem(service, copyOf({ agentId }, context)), Date.now() + LOOK_MS);
           // (What uses it is asked again once it was looked at, which can take a while: a task given meanwhile keeps it.)
-          const agent = copyOf({ agentId }, context), busy = busyWith(service, agent);
-          Object.assign(item, { busy: !!busy, busyWith: busy });
-          const why = leftBecause(item, args.olderThanDays);
+          const agent = copyOf({ agentId }, context);
+          const why = leftBecause(inUse(service, agent, item), args.olderThanDays);
           if (why) throw new DomainError(why.code, why.message);
           discarded.push(await settle(agent, 'discarded', () => service.workspace.discardProposal(service.project(agent.projectId), agent.isolated, { keepCommitted: true })));
         } catch (error) { left.push({ agentId, code: error.code || 'discard_failed', message: error.message }); }

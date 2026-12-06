@@ -9,21 +9,23 @@ import { AdapterBase, JsonProcess, agentEnvironment, agentVersion, compareVersio
 
 // What Claude Code says of a limit that refused a request (rate_limit_info): when it resets and which one it is.
 const limitOf = info => usageLimit(info?.resetsAt, info?.rateLimitType);
-// Extra usage carries requests past a plan limit that is reached: Claude Code says it is in use (isUsingOverage,
-// overageInUse) or allowed (overageStatus allowed or allowed_warning). Its requests are refused only where a limit is
-// rejected and extra usage is not allowed (Claude Code 2.1.319 refuses them where the status is rejected and the overage
-// status is absent or rejected). Of a request that was refused nothing carries it on, whatever else it says.
-const extraUsage = info => info?.isUsingOverage === true || info?.overageInUse === true ? 'using extra usage'
-  : ['allowed', 'allowed_warning'].includes(info?.overageStatus) ? 'extra usage allowed' : null;
+// Extra usage carries requests past a plan limit that is reached, as Claude Code 2.1.319 decides it: where the overage
+// status is allowed or allowed_warning (with the limit rejected, it is in use: isUsingOverage, which it works out the same
+// way). Its requests are refused where the limit is rejected and the overage status is anything else, whatever else it
+// says (overageInUse among it, which can stay true once extra usage is used up too). Of a request that was refused
+// nothing carries it on.
+const extraUsage = info => !['allowed', 'allowed_warning'].includes(info?.overageStatus) ? null : info.status === 'rejected' ? 'using extra usage' : 'extra usage allowed';
 // What Claude Code says of one limit of the account as a request goes (rate_limit_info, of a rate_limit_event or of the
 // error of a request the limit refused, refused), as a reading: which limit it is (rateLimitType), whether it lets
-// requests through (allowed, allowed_warning: near it) or is reached (rejected), and when it resets; and whether extra
-// usage carries requests on past it (goesOn). How much of it is used is not taken: Claude Code 2.1.319 was not seen to
-// say it. Not whole: it says one limit, the others stay as they were said.
+// requests through (allowed, allowed_warning: near it) or is reached (rejected), how much of it is used (utilization, a
+// fraction of the limit that can run past the whole: shown, and the status alone says whether it is reached), and when it
+// resets; and whether extra usage carries requests on past it (goesOn). Not whole: it says one limit, the others stay as
+// they were said.
 export function claudeUsage(info, { refused = false } = {}) {
   if (!['allowed', 'allowed_warning', 'rejected'].includes(info?.status)) return null;
-  const { resetsAt, limit } = limitOf(info);
-  return { windows: [{ id: limit || 'limit', status: refused ? 'rejected' : info.status, ...(resetsAt ? { resetsAt } : {}) }], whole: false, goesOn: refused ? null : extraUsage(info) };
+  const { resetsAt, limit } = limitOf(info), used = Number(info.utilization);
+  return { windows: [{ id: limit || 'limit', status: refused ? 'rejected' : info.status, ...(info.utilization != null && Number.isFinite(used) ? { usedPercent: Math.min(100, Math.max(0, used * 100)) } : {}),
+    ...(resetsAt ? { resetsAt } : {}) }], whole: false, goesOn: refused ? null : extraUsage(info) };
 }
 
 // `--permission-mode manual` exists from this Claude Code release on.

@@ -70,6 +70,9 @@ export class AgentCoordinator {
     this.tokens = new Map();
     this.waiters = new Set();
     this.stopping = false;
+    // The agents whose copy is being applied or thrown away now (agents.apply, agents.discard, copies.discard), with
+    // how: nothing is started in it or given to them meanwhile (notSettling).
+    this.settling = new Map();
     // Whether the first turn of a Mesh attempt may begin now: null, or why not; whether a Mesh agent's answer holds what
     // must not leave this computer, meshScreen(text, cut): of a text cut at cut, the part that is cut away (and
     // whatever the cut goes through) (runtime/mesh/bridge.mjs sets both).
@@ -108,10 +111,13 @@ export class AgentCoordinator {
       // With its session an agent loses the owner's word that its tasks need no asking: that held while it was
       // connected, and no agent is connected now, whatever its record says of how it ended.
       for (const agent of store.marked('agent', 'delegationAllowed')) store.update('agent', agent.id, { delegationAllowed: false });
-      // Command and capability jobs belong to the job runner, which reconciles its own.
+      // Command and capability jobs belong to the job runner, which reconciles its own. Whether the process of a turn
+      // that ran, or of one whose end was not seen before, is gone was not seen by this runtime (exitConfirmed null):
+      // nothing that ends now says anything of it.
       for (const job of store.scan('job', { status: 'running' })) {
-        if (job.kind === 'agent-turn') store.update('job', job.id, { status: 'unknown', error: interrupted });
+        if (job.kind === 'agent-turn') store.update('job', job.id, { status: 'unknown', error: interrupted, exitConfirmed: null });
       }
+      for (const job of store.scan('job', { status: 'unknown' })) if (job.kind === 'agent-turn' && job.exitConfirmed === false) store.update('job', job.id, { exitConfirmed: null });
       for (const delivery of store.scan('delivery', { status: 'running' })) store.update('delivery', delivery.id, { status: 'unknown', error: interrupted });
       for (const message of store.scan('message', { status: 'running' })) store.update('message', message.id, { status: 'unknown' });
       for (const status of ['running', 'cancelling']) {
@@ -391,6 +397,11 @@ export class AgentCoordinator {
     try { await session.adapter?.close(); }
     catch (error) { session.closeError = error; return false; }
     session.closeError = null;
+    // The agent's process was seen to end, and with it every one it had in this runtime (one starts only once the one
+    // before it did): the turns whose outcome is not known say so (exitConfirmed), and run nowhere any more.
+    session.exited = true;
+    try { this.store.transaction(() => { for (const job of this.store.unconfirmedTurns(agentId)) if (job.exitConfirmed === false) this.store.update('job', job.id, { exitConfirmed: true }); }); }
+    catch (error) { this.store.recordNotificationFailure(error); }
     if (this.sessions.get(agentId) === session) this.sessions.delete(agentId);
     // The process of a Mesh agent was seen to end: what frees its attempt's place (meshExited, set by the bridge).
     if (session.mesh) { try { this.meshExited?.(agentId); } catch (error) { this.store.recordNotificationFailure(error); } }
@@ -644,6 +655,7 @@ export class AgentCoordinator {
       const agent = this.store.get('agent', id);
       if (agent.projectId !== projectId || agent.workflowId !== workflowId) throw new DomainError('scope_mismatch', 'Recipient belongs to another workflow.');
       if (agent.meshAttemptId) throw meshOwned('This agent');
+      this.notSettling(id);
       // A task the owner is asked about first is held, here, where it is taken in: it needs no session until it is
       // allowed, so none is started for it, and the agent goes on with whatever else it has.
       const waits = this.asks(agent, sender);
@@ -845,7 +857,9 @@ export class AgentCoordinator {
     this.store.transaction(() => {
       // The turn may already have been settled when its session ended.
       if (this.store.get('job', job.id).status !== 'running') return;
-      this.store.update('job', job.id, { status, ...result, finishedAt: new Date().toISOString() });
+      // (Of a turn whose outcome is not known: whether its process was seen to end yet. Until it is, it may still run
+      // where the agent works: shut says it once it is.)
+      this.store.update('job', job.id, { status, ...result, ...(status === 'unknown' ? { exitConfirmed: session?.exited === true } : {}), finishedAt: new Date().toISOString() });
       this.store.update('delivery', delivery.id, { status: status === 'completed' ? 'delivered' : status, ...(result.error ? { error: result.error } : {}) });
       this.refreshMessage(delivery.messageId);
       if (result.output) this.store.create('message', { projectId: agent.projectId, workflowId: agent.workflowId,
@@ -1266,6 +1280,13 @@ export class AgentCoordinator {
     return this.store.update('agent', id, { status: 'closed', ...unsaid() });
   }
 
+  // An agent whose copy is being applied or thrown away now (settling) is given nothing and started in nothing: what it
+  // did there would go with the copy.
+  notSettling(agentId) {
+    const how = this.settling.get(agentId);
+    if (how) throw new DomainError('agent_settling', 'The work of this agent is being ' + how + ' right now, and its copy goes with that. Start a new agent for the next task.');
+  }
+
   // Everything that keeps an agent from being started again, said before anything is changed for it. Returns the
   // session it had, whose process has to be gone first.
   startable(agent) {
@@ -1273,6 +1294,7 @@ export class AgentCoordinator {
     if (previous && !previous.stopped) throw new DomainError('agent_connected', 'Agent already has a connected process.');
     if (previous?.closeError) throw new DomainError('shutdown_unconfirmed', 'The previous agent process has not confirmed its exit. Stop the agent before resuming it.');
     if (agent.isolated?.settled) throw new DomainError('agent_finished', 'The work of this agent was ' + agent.isolated.settled + ' and its copy is gone. Start a new agent for the next task.');
+    this.notSettling(agent.id);
     if (!agent.meshAttemptId && this.meshSession(agent.provider, agent.nativeSessionId)) throw meshOwned('This ' + agent.provider + ' session');
     const { project } = this.scope(agent.projectId, agent.workflowId);
     this.admit(project, agent.provider, agent.model);

@@ -62,6 +62,25 @@ test('queued delivery beyond 1000 unrelated records is still dispatched to its e
   assert.equal(store.hasQueuedDelivery(scope.projectId,scope.workflowId,receiver.id),false);
 });
 
+test('a turn whose outcome is not known says whether its process was seen to end: not before its session closed, not where the close was not confirmed',async t=>{
+  const {store,scope}=fixture(t);
+  const coordinator=new AgentCoordinator({store});
+  const target=agent(store,scope,'target');
+  const message=store.create('message',{...scope,sender:{kind:'user',id:'owner'},recipientIds:[target.id],status:'running',body:'Run it'});
+  const delivery=store.create('delivery',{...scope,messageId:message.id,agentId:target.id,status:'running'});
+  const job=store.create('job',{...scope,agentId:target.id,deliveryId:delivery.id,kind:'agent-turn',status:'running'});
+  // Its process is lost in the turn, and does not confirm that it ended when it is closed.
+  const session={stopped:false,ready:true,current:job,turn:{job,delivery},output:'',adapter:{async close(){throw Object.assign(new Error('The process did not confirm that it ended.'),{code:'shutdown_unconfirmed'});}}};
+  coordinator.sessions.set(target.id,session);
+  assert.equal(await coordinator.retire(target.id,session,{code:'process_exited',message:'The agent process exited.'}),false);
+  assert.deepEqual([store.get('job',job.id).status,store.get('job',job.id).exitConfirmed],['unknown',false]);
+  assert.deepEqual(store.unconfirmedTurns(target.id).map(item=>item.id),[job.id]);
+  // Closed once more, and confirmed this time.
+  session.adapter.close=async()=>{};
+  assert.equal(await coordinator.shut(target.id,session),true);
+  assert.deepEqual([store.get('job',job.id).exitConfirmed,store.unconfirmedTurns(target.id)],[true,[]]);
+});
+
 test('a restart cancels queued messages with a refund, settles interrupted turns and leaves the job runner\'s jobs alone',t=>{
   const {store,scope}=fixture(t);
   const target=agent(store,scope,'target','running');
@@ -72,6 +91,9 @@ test('a restart cancels queued messages with a refund, settles interrupted turns
   const running=message('was running','running',{taskId:cancelling.id});
   const runningDelivery=store.create('delivery',{...scope,messageId:running.id,agentId:target.id,taskId:cancelling.id,status:'running'});
   const turn=store.create('job',{...scope,agentId:target.id,deliveryId:runningDelivery.id,kind:'agent-turn',status:'running'});
+  // Turns that ended unknown before: one whose process the runtime before saw end, one it did not.
+  const seenEnd=store.create('job',{...scope,agentId:target.id,kind:'agent-turn',status:'unknown',exitConfirmed:true});
+  const notSeen=store.create('job',{...scope,agentId:target.id,kind:'agent-turn',status:'unknown',exitConfirmed:false});
   const stale=[message('stale one','queued'),message('stale two','queued',{taskId:waiting.id})];
   const staleDeliveries=stale.map(item=>store.create('delivery',{...scope,messageId:item.id,agentId:target.id,taskId:item.taskId||null,status:'queued'}));
   const orphan=store.create('delivery',{...scope,messageId:'message-pruned',agentId:target.id,status:'queued'});
@@ -82,6 +104,9 @@ test('a restart cancels queued messages with a refund, settles interrupted turns
   const recovered=new AgentCoordinator({store});
   assert.equal(recovered.sessions.size,0);
   assert.equal(store.get('job',turn.id).status,'unknown');assert.equal(store.get('job',turn.id).error.code,'runtime_interrupted');
+  // Whether their processes ended is not known to this runtime, save where it was seen: they may still run.
+  assert.deepEqual([turn,seenEnd,notSeen].map(item=>store.get('job',item.id).exitConfirmed),[null,true,null]);
+  assert.deepEqual(store.unconfirmedTurns(target.id).map(item=>item.id).sort(),[turn.id,notSeen.id].sort());
   assert.equal(store.get('delivery',runningDelivery.id).status,'unknown');
   assert.equal(store.get('message',running.id).status,'unknown');
   assert.equal(store.get('task',cancelling.id).status,'unknown','a task caught mid-cancellation is settled too');

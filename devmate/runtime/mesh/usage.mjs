@@ -30,9 +30,10 @@ export function shortTime(ms, now) {
   const at = new Date(ms), clock = two(at.getHours()) + ':' + two(at.getMinutes());
   return at.toDateString() === new Date(now).toDateString() ? clock : DAYS[at.getDay()] + ' ' + at.getDate() + ' ' + MONTHS[at.getMonth()] + ' ' + clock;
 }
-// Whether a window is reached: used up whole, or said to be reached (and then it keeps requests from going through
-// until it resets, unless something carries them on past it).
-const spent = window => window.usedPercent >= 100 || window.status === 'rejected';
+// Whether a window is reached (and then it keeps requests from going through until it resets, unless something carries
+// them on past it): as its status says, where it has one (Claude Code's: how much of it is used can run past the whole
+// while requests go through); otherwise used up whole (Codex's).
+const spent = window => window.status ? window.status === 'rejected' : window.usedPercent >= 100;
 
 export class UsageReadings {
   // Of each target: the windows heard, by their id, and what carries its turns on past a limit reached as the latest
@@ -77,7 +78,9 @@ export class UsageReadings {
     const now = this.clock(), state = this.targets.get(targetId), windows = this.current(targetId), goesOn = state?.goesOn, until = this.usedUpUntil(targetId);
     if (!windows.length && !goesOn) return { windows: [], text: state ? 'Not known: nothing that was heard of it holds now (a session of this target says it again).' : 'Not known: nothing was heard of it since DevMate started (a session of this target says it).' };
     const times = windows.length ? windows.map(window => window.at) : [goesOn.at], once = new Set(times).size === 1;
-    const line = window => windowName(window) + ': ' + (window.usedPercent !== undefined ? (window.usedPercent >= 100 ? 'used up' : Math.round(window.usedPercent) + '% used') : (window.status === 'rejected' && REACHED[window.id]) || STATUS[window.status]) +
+    const used = window => Math.round(window.usedPercent) + '% used';
+    const line = window => windowName(window) + ': ' + (window.status ? ((window.status === 'rejected' && REACHED[window.id]) || STATUS[window.status]) + (window.usedPercent !== undefined ? ', ' + used(window) : '')
+      : window.usedPercent === undefined ? 'not said' : window.usedPercent >= 100 ? 'used up' : used(window)) +
       (goesOn && spent(window) ? ' (' + goesOn.text + ')' : '') + (window.resetsAt ? ', resets ' + shortTime(window.resetsAt, now) : '') + (once ? '' : ' (as of ' + shortTime(window.at, now) + ')');
     const lines = windows.length ? windows.map(line) : [goesOn.text[0].toUpperCase() + goesOn.text.slice(1)];
     return { windows: windows.map(window => ({ window: windowName(window), id: window.id, ...(window.usedPercent !== undefined ? { usedPercent: window.usedPercent } : {}), ...(window.status ? { status: window.status } : {}),

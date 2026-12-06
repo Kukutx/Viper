@@ -248,6 +248,12 @@ export class Store extends EventEmitter {
     return this.db.prepare("SELECT COUNT(*) AS n FROM entities WHERE kind='delivery' AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.status') IN ('queued','held','running')")
       .get(agentId).n;
   }
+  // The turns of an agent whose outcome is not known and whose process was not seen to end (exitConfirmed false: not yet
+  // in this runtime; null or absent: by a runtime before this one), whose process may still run: their jobs.
+  unconfirmedTurns(agentId) {
+    return this.db.prepare("SELECT data FROM entities WHERE kind='job' AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.kind')='agent-turn' " +
+      "AND json_extract(data,'$.status')='unknown' AND coalesce(json_extract(data,'$.exitConfirmed'),0)<>1").all(agentId).map(row => JSON.parse(row.data));
+  }
 
   nextQueuedDelivery(projectId, workflowId, agentId) {
     const row=this.db.prepare("SELECT data FROM entities WHERE kind='delivery' AND project_id=? AND workflow_id=? " +

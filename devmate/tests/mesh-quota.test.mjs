@@ -119,7 +119,9 @@ test('the rules allow nothing more on a day a usage limit refused a task of the 
 // What each provider says of a usage limit, as the adapters read it.
 test('the adapters tell a turn a usage limit refused, with when it resets, from any other failed turn', async () => {
   const codex = new CodexAdapter({ provider: 'codex', cwd: process.cwd() });
-  codex.transport = { request: async () => ({ rateLimits: { primary: { usedPercent: 40, resetsAt: 1000 }, secondary: { usedPercent: 100, resetsAt: 2000 } } }) };
+  // (Codex answers the limits as they are when it is asked.)
+  let limits = { primary: { usedPercent: 40, resetsAt: 1000 }, secondary: { usedPercent: 100, resetsAt: 2000 } }, asked = 0;
+  codex.transport = { request: async () => { asked++; return { rateLimits: limits }; } };
   codex.assertOpen = () => {};
   codex.setState = () => {}; codex.abortApprovals = () => {}; codex.emit = () => {};
   const turn = async error => {
@@ -130,10 +132,15 @@ test('the adapters tell a turn a usage limit refused, with when it resets, from 
     return done.catch(caught => caught);
   };
   const limited = await turn({ message: 'You\'ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' });
-  assert.deepEqual([limited.code, limited.details.quota], ['usage_limit', { resetsAt: 2000000 }]);
-  // What Codex said during the session is taken first.
+  assert.deepEqual([limited.code, limited.details.quota, asked], ['usage_limit', { resetsAt: 2000000 }, 1]);
+  // What Codex said during the session is taken first: the turn asks nothing (the update that says another window is
+  // used up had Codex asked for the limits at once, and the answer decides).
+  limits = { primary: { usedPercent: 100, resetsAt: 3000 }, secondary: { usedPercent: 100, resetsAt: 2000 } };
   await codex.handle({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: { usedPercent: 100, resetsAt: 3000 } } } });
+  await codex.limitsAsked;
+  assert.equal(asked, 2);
   assert.deepEqual((await turn({ message: 'limit', codexErrorInfo: 'usageLimitExceeded' })).details.quota, { resetsAt: 3000000 });
+  assert.equal(asked, 2);
   assert.equal((await turn({ message: 'boom', codexErrorInfo: 'serverOverloaded' })).code, 'turn_failed');
 
   const claude = new ClaudeAdapter({ provider: 'claude', cwd: process.cwd() });

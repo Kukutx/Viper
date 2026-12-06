@@ -596,7 +596,7 @@ export class MeshHub {
   // policy_changed.)
   refusal(attempt, task, at, delegation) {
     const refused = grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
-      inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget, quotaUntil: task ? this.heldUntil(task.target) : null, recheck: task ? this.rechecking(task.target) : null });
+      inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget, quotaUntil: task ? this.quotaHold(task) : null, recheck: task ? this.rechecking(task.target) : null });
     if (refused || !attempt.decidedBy?.startsWith('policy:')) return refused;
     return this.policyHolds(attempt, task) ? null : { code: 'policy_changed', wait: false };
   }  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
@@ -666,23 +666,33 @@ export class MeshHub {
   // Until when a usage limit that refused a turn or a gate keeps a target's tasks from starting (0: it does not).
   quotaUntil(targetId) { return this.store.setting('quota:' + targetId)?.until ?? 0; }
   // The same, with what the provider said of its limits since (usage): one it said is used up keeps them from starting
-  // too. What it said is in this runtime's memory only: where nothing it said holds now (a runtime started again), the
-  // tasks of the target that wait for a limit (their quotaUntil, in the Mesh's file) hold the target until then. Where
-  // it said something since, that decides: a limit it says is not reached any more, or that extra usage or credits carry
-  // turns on past, lets them run before. One it says is reached without saying when it resets holds the target for half
-  // an hour from then, and not for less than those tasks wait already.
-  heldUntil(targetId) {
-    const usage = this.usage, waited = this.store.quotaWaitUntil(targetId);
+  // too. What it said is in this runtime's memory only: where nothing it said holds now (a runtime started again), a task
+  // that waits for a limit (task: its quotaUntil, in the Mesh's file) waits until then, and only that task. Where the
+  // provider said something since, that decides: a limit it says is not reached any more, or that extra usage or credits
+  // carry turns on past, lets it run before. One it says is reached without saying when it resets holds for half an
+  // hour from then, and the task no less than it waits already.
+  heldUntil(targetId, task = null) {
+    const usage = this.usage, waited = task?.state === 'awaiting-quota' ? task.quotaUntil ?? 0 : 0;
     const said = !usage?.knows(targetId) ? waited : usage.untimed(targetId) ? Math.max(usage.usedUpUntil(targetId), waited) : usage.usedUpUntil(targetId);
     return Math.max(this.quotaUntil(targetId), said);
   }
-  // An attempt allowed for a target whose usage limit is known to be used up (heldUntil): nothing of it is started, its
+  // Until when an allowed task waits for a usage limit before its attempt is started (heldUntil; 0: it does not). What
+  // the provider said, with no turn of the target refused (quotaUntil), holds it only while the limit resets before the
+  // task's deadline: where it says the limit resets later, waiting cannot help, and the attempt is started all the same.
+  // Only a turn the limit refuses ends a task before its deadline (waitForQuota), so a limit said wrongly (one whose
+  // bucket the target's turns do not count against) costs waiting, and never the task.
+  quotaHold(task) {
+    const refused = this.quotaUntil(task.target), until = this.heldUntil(task.target, task);
+    return until >= task.deadline && refused < task.deadline ? refused : until;
+  }
+  // An attempt allowed for a target whose usage limit is known to be used up (quotaHold): nothing of it is started, its
   // task waits for the limit to reset, awaiting-quota, and is told so once; the same attempt is granted then, as the
-  // start of the day it would have been (no attempt is spent on a turn that would be refused). Where the limit resets
-  // only after the task's deadline, the task ends now, quota_exhausted, as waitForQuota ends one.
+  // start of the day it would have been (no attempt is spent on a turn that would be refused). Where a limit that refused
+  // a turn of the target resets only after the task's deadline, the task ends now, quota_exhausted, as waitForQuota ends
+  // one.
   holdForQuota(attemptId) {
     return this.change('bridge', 'quota_hold', attemptId, at => {
-      const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null, until = task ? this.heldUntil(task.target) : 0;
+      const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null, until = task ? this.quotaHold(task) : 0;
       if (!task || task.currentAttempt !== attemptId || attempt.phase !== 'approved' || task.cancelAt || !['awaiting-approval', 'awaiting-quota'].includes(task.state) || until <= at ||
           (task.state === 'awaiting-quota' && task.quotaUntil >= until)) { const same = { held: task?.state === 'awaiting-quota' }; UNCHANGED.add(same); return same; }
       if (until >= task.deadline) {

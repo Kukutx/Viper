@@ -36,13 +36,29 @@ export function codexUsage(limits, { ordinaryUsageAllowed = null } = {}) {
   return { windows, whole: true, goesOn };
 }
 // A rolling update (account/rateLimits/updated) merged into the snapshot it updates: as the protocol has it, a value it
-// leaves out or gives as null is not known to it and does not clear what was said before, of a window too.
+// leaves out or gives as null is not known to it and does not clear what was said before, of a window too. Of a window
+// whose reset has passed (now: milliseconds), what was said is of the one before it, and is not kept: how much of the
+// window is used, and when it resets.
 const WINDOWS = new Set(['primary', 'secondary']);
 const given = value => Object.fromEntries(Object.entries(value).filter(([, field]) => field !== null && field !== undefined));
-const merged = (snapshot, update) => {
+const over = (window, now) => Number.isFinite(window?.resetsAt) && window.resetsAt * 1000 <= now;
+const current = (window, now) => { if (!over(window, now)) return window; const { usedPercent: _used, resetsAt: _reset, ...rest } = window; return rest; };
+const merged = (snapshot, update, now) => {
   const next = { ...snapshot };
-  for (const [key, value] of Object.entries(given(update))) next[key] = WINDOWS.has(key) && snapshot?.[key] && typeof value === 'object' ? { ...snapshot[key], ...given(value) } : value;
+  for (const [key, value] of Object.entries(given(update))) next[key] = WINDOWS.has(key) && snapshot?.[key] && typeof value === 'object' ? { ...current(snapshot[key], now), ...given(value) } : value;
   return next;
+};
+// Whether a rolling update may change whether a limit is reached, which only a snapshot says (then it is asked for
+// again, and decides: the protocol has percentages and reset times not taken as recovery, and what an update leaves null
+// does not clear what was said): it says a limit is reached that the snapshot does not; a window that was not used up
+// whole is now; or one that was used up has reset since, or it says less of it is used, or another reset.
+const mayChange = (snapshot, update, now) => {
+  if (typeof update.rateLimitReachedType === 'string' && update.rateLimitReachedType !== snapshot?.rateLimitReachedType) return true;
+  return [...WINDOWS].some(id => {
+    const was = snapshot?.[id], is = update[id] && typeof update[id] === 'object' ? update[id] : {};
+    if (!(Number(was?.usedPercent) >= 100)) return Number(is.usedPercent) >= 100;
+    return over(was, now) || (is.usedPercent != null && Number(is.usedPercent) < 100) || (is.resetsAt != null && is.resetsAt !== was.resetsAt);
+  });
 };
 
 // CommandExecutionApprovalDecision and FileChangeApprovalDecision values of the stable
@@ -200,9 +216,37 @@ export class CodexAdapter extends AdapterBase {
   }
   request(method, params, timeout = this.options.requestTimeoutMs ?? 30000) { this.assertOpen(); return this.transport.request(method, params, timeout); }
   // The limits of the account as Codex says them when asked (account/rateLimits/read, which asks no model: all of them as
-  // they are now), told as a reading (usage). Returns it, or null where Codex said none.
-  async readUsage(timeout = 5000) {
-    return this.readLimits(await this.request('account/rateLimits/read', {}, timeout));
+  // they are now): the snapshot the rolling updates are merged into from then on, told as a reading (usage). Returns it;
+  // fails where Codex did not answer, or named no limit. One read at a time: asked while one is under way, its answer is
+  // this one's too, and the rolling updates that come meanwhile wait for it (cause: the one it was asked for).
+  // Answered: those are taken as they came, on top of it (updatedLimits). Not answered: what the limits are now is not
+  // known, and nothing is told for that: what was told stands, and holds no longer than it said (a turn the limit refuses
+  // holds the target then, as ever). The updates are merged into what is kept all the same (a turn the limit refuses takes
+  // when it resets from there), and the next one of the account's own bucket asks again (unread).
+  readUsage(timeout = 5000, cause = null) {
+    if (this.limitsAsked) return this.limitsAsked;
+    const pending = this.limitsPending = [];
+    this.limitsAsked = (async () => {
+      await null;
+      let reading = null;
+      try { reading = this.readLimits(await this.request('account/rateLimits/read', {}, timeout)); }
+      finally {
+        this.limitsAsked = this.limitsPending = null;
+        if (reading) for (const update of pending) this.updatedLimits(update);
+        else this.unread([...(cause ? [cause] : []), ...pending]);
+      }
+      if (!reading) throw fail('usage_unknown', 'Codex named no usage limit of the account.');
+      return reading;
+    })();
+    return this.limitsAsked;
+  }
+  // (Before any read was answered, the account's own bucket is taken to be the one Codex names "codex".)
+  unread(updates) {
+    this.limits = { ...(this.limits || { buckets: new Map(), own: 'codex', ordinaryUsageAllowed: null }), unread: true };
+    for (const update of updates) {
+      const id = this.bucketOf(update);
+      if (id !== undefined) this.limits.buckets.set(id, merged(this.limits.buckets.get(id), update, Date.now()));
+    }
   }
   // The limits of the account are counted in buckets (rateLimitsByLimitId, by limitId: "codex" for one). Its rateLimits
   // is the bucket Codex has always shown as its own (the protocol: "Backward-compatible single-bucket view; mirrors the
@@ -226,18 +270,20 @@ export class CodexAdapter extends AdapterBase {
     return reading;
   }
   // A rolling update of the limits (account/rateLimits/updated): merged into the latest account/rateLimits/read of this
-  // session, or, before there is one, that snapshot is asked for (as the protocol says to do) and the update is in it.
-  // One whose bucket is not known (its limitId not given, where the read's has one) cannot be merged and is left out.
+  // session and told. The snapshot is asked for again instead (as the protocol says to do), and decides, before there is
+  // one, where the last one was not answered, and where the update may change whether the account's own bucket is
+  // reached (mayChange). One that comes while a read is under way waits for it (readUsage). One whose bucket is not known
+  // (its limitId not given, where the read's has one) cannot be merged and is left out; one of another bucket is merged
+  // and decides nothing.
   updatedLimits(update) {
-    if (!this.limits) {
-      this.limitsAsked ??= this.readUsage(10000).catch(() => null).finally(() => { this.limitsAsked = null; });
-      return;
-    }
-    const id = update.limitId ?? (this.limits.own === null ? null : undefined);
+    if (this.limitsAsked) { this.limitsPending.push(update); return; }
+    const id = this.limits ? this.bucketOf(update) : null, now = Date.now();
     if (id === undefined) return;
-    this.limits.buckets.set(id, merged(this.limits.buckets.get(id), update));
+    if (!this.limits || (id === this.limits.own && (this.limits.unread || mayChange(this.limits.buckets.get(id), update, now)))) { this.readUsage(10000, update).catch(() => {}); return; }
+    this.limits.buckets.set(id, merged(this.limits.buckets.get(id), update, now));
     if (id === this.limits.own) this.toldLimits();
   }
+  bucketOf(update) { return update.limitId ?? (this.limits.own === null ? null : undefined); }
   forgetTurn() {
     this.childThreads.clear(); this.childTurns.clear(); this.finishedChildTurns.clear(); this.items.clear();
   }
@@ -394,8 +440,9 @@ export class CodexAdapter extends AdapterBase {
       const text = this.finalAnswer ?? this.lastMessage;
       const result = { sessionId: this.sessionId, turnId: params.turn?.id, status: params.turn?.status, ...(typeof text === 'string' ? { text } : {}), native: params };
       this.turnId = null; this.setState('ready');
-      // (The limits asked for as the turn went are told before it is over, so that they count for what comes next.)
-      if (this.limitsAsked) await this.limitsAsked;
+      // (The limits asked for as the turn went are told before it is over, so that they count for what comes next: an
+      // update that came meanwhile can ask once more.)
+      while (this.limitsAsked) await this.limitsAsked.catch(() => {});
       // A turn the usage limit of the account refused says so (usage_limit), with when that limit resets: as the limits
       // Codex said during the session have it, or as it says them when asked (which asks no model).
       if (params.turn?.status === 'failed' && params.turn.error?.codexErrorInfo === 'usageLimitExceeded') {

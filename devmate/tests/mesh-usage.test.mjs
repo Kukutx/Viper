@@ -24,7 +24,9 @@ const claudeEvent = (status, rateLimitType, resetsAt, more = {}) => ({ type: 'ra
 
 test('the adapters tell what the provider said of the limits of the account, and nothing else, to whoever asked for it', async () => {
   const heard = [], asked = [];
-  const five = { usedPercent: 40, windowDurationMins: 300, resetsAt: 1765036800 }, seven = { usedPercent: 100, windowDurationMins: 10080, resetsAt: 1765400000 };
+  // (Times as Codex says them, in seconds, still to come: a window whose reset passed is of the one before it.)
+  const soon = Math.floor(Date.now() / 1000) + 3600, week = soon + 6 * 86400;
+  const five = { usedPercent: 40, windowDurationMins: 300, resetsAt: soon }, seven = { usedPercent: 100, windowDurationMins: 10080, resetsAt: week };
   let answered = codexRead({ limitId: 'codex', primary: five, secondary: seven, credits: { hasCredits: false, unlimited: false, balance: null } });
   const codex = new CodexAdapter({ provider: 'codex', cwd: process.cwd(), onUsage: reading => heard.push(reading) });
   codex.emit = () => {}; codex.assertOpen = () => {};
@@ -34,7 +36,7 @@ test('the adapters tell what the provider said of the limits of the account, and
   codex.handle(codexUpdated({ limitId: 'codex', primary: { ...five, usedPercent: 41 } }));
   await codex.limitsAsked;
   assert.deepEqual(asked, [['account/rateLimits/read', {}, 10000]]);
-  const windows = [{ id: 'primary', usedPercent: 40, minutes: 300, resetsAt: 1765036800000 }, { id: 'secondary', usedPercent: 100, minutes: 10080, resetsAt: 1765400000000 }];
+  const windows = [{ id: 'primary', usedPercent: 40, minutes: 300, resetsAt: soon * 1000 }, { id: 'secondary', usedPercent: 100, minutes: 10080, resetsAt: week * 1000 }];
   assert.deepEqual(heard.splice(0), [{ provider: 'codex', whole: true, goesOn: null, windows }]);
   // Later ones are merged into it: what one leaves out or gives as null stays as it was said (the protocol: it "does not
   // clear a previously observed value"), of a window too.
@@ -61,23 +63,31 @@ test('the adapters tell what the provider said of the limits of the account, and
     ['included usage allowed', 'included usage allowed', 'credits available', 'credits available', null, null, null, null, null, null]);
   // A window without its numbers says only what it has.
   assert.deepEqual(codexUsage({ primary: { usedPercent: 'x' } }), { whole: true, goesOn: null, windows: [{ id: 'primary' }] });
-  // Without anyone asking for it, nothing is told (and nothing fails, not even asking without a session).
+  // Without anyone asking for it, nothing is told, and a read that cannot be asked (no session) fails nothing else.
   const quiet = new CodexAdapter({ provider: 'codex', cwd: process.cwd() });
   quiet.emit = () => {};
   quiet.handle(codexUpdated({ limitId: 'codex', primary: { usedPercent: 1, windowDurationMins: 300, resetsAt: 1 } }));
-  assert.equal(await quiet.limitsAsked, null);
+  await assert.rejects(quiet.limitsAsked);
+  assert.equal(quiet.limitsAsked, null);
 
   const claudeHeard = [];
   const claude = new ClaudeAdapter({ provider: 'claude', cwd: process.cwd(), onUsage: reading => claudeHeard.push(reading) });
   claude.emit = () => {};
   claude.handle(claudeEvent('allowed', 'five_hour', 1765036800));
   claude.handle(claudeEvent('allowed_warning', 'seven_day', 1765400000));
-  // Past the weekly limit on extra usage, as Claude Code 2.1.319 says it: in use, or allowed. Its requests go through:
-  // a turn that fails then failed for something else.
+  // Past the weekly limit on extra usage, as Claude Code 2.1.319 says it (its own rule: the limit rejected, and extra
+  // usage allowed, or nearly used up). Its requests go through: a turn that fails then failed for something else.
   claude.handle(claudeEvent('rejected', 'seven_day', 1765400000, { isUsingOverage: true, overageStatus: 'allowed' }));
   claude.handle(claudeEvent('rejected', 'seven_day', 1765400000, { isUsingOverage: false, overageStatus: 'allowed_warning' }));
   claude.handle({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Something else' });
   assert.equal(claude.failed().code, 'turn_failed');
+  // A limit that allows requests, with extra usage allowed beyond it.
+  claude.handle(claudeEvent('allowed', 'five_hour', 1765036800, { overageStatus: 'allowed' }));
+  // Extra usage that is rejected too refuses them, though Claude Code says it is in use (overageInUse can stay true once
+  // it is used up).
+  claude.handle(claudeEvent('rejected', 'seven_day', 1765400000, { overageInUse: true, isUsingOverage: false, overageStatus: 'rejected' }));
+  claude.handle({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'You\'ve hit your weekly limit' });
+  assert.deepEqual([claude.failed().code, claude.failed().details.quota], ['usage_limit', { resetsAt: 1765400000000, limit: 'seven_day' }]);
   // The error of a request a limit refused: refused, whatever else it says.
   claude.handle({ type: 'assistant', error: 'rate_limit', api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { resetsAt: 1765500000, rateLimitType: 'seven_day_opus', overageStatus: 'allowed' } } });
   assert.equal(claude.failed().code, 'usage_limit');
@@ -89,10 +99,134 @@ test('the adapters tell what the provider said of the limits of the account, and
     { provider: 'claude', whole: false, goesOn: null, windows: [{ id: 'five_hour', status: 'allowed', resetsAt: 1765036800000 }] },
     { provider: 'claude', whole: false, goesOn: null, windows: [{ id: 'seven_day', status: 'allowed_warning', resetsAt: 1765400000000 }] },
     { provider: 'claude', whole: false, goesOn: 'using extra usage', windows: [seventh] },
-    { provider: 'claude', whole: false, goesOn: 'extra usage allowed', windows: [seventh] },
+    { provider: 'claude', whole: false, goesOn: 'using extra usage', windows: [seventh] },
+    { provider: 'claude', whole: false, goesOn: 'extra usage allowed', windows: [{ id: 'five_hour', status: 'allowed', resetsAt: 1765036800000 }] },
+    { provider: 'claude', whole: false, goesOn: null, windows: [seventh] },
     { provider: 'claude', whole: false, goesOn: null, windows: [{ id: 'seven_day_opus', status: 'rejected', resetsAt: 1765500000000 }] }]);
-  // (How much of a limit is used is not taken from Claude Code: not seen in what it sends.)
-  assert.deepEqual(claudeUsage({ status: 'allowed', utilization: 0.5, resetsAt: 10 }), { whole: false, goesOn: null, windows: [{ id: 'limit', status: 'allowed', resetsAt: 10000 }] });
+  // How much of the limit is used (utilization, a fraction that can run past the whole) is shown as a percentage, and
+  // decides nothing: the status alone says whether the limit is reached.
+  assert.deepEqual(claudeUsage({ status: 'allowed', utilization: 0.5, resetsAt: 10 }), { whole: false, goesOn: null, windows: [{ id: 'limit', status: 'allowed', usedPercent: 50, resetsAt: 10000 }] });
+  const past = new UsageReadings();
+  past.heard('claude@pc', claudeUsage({ status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 1.2, resetsAt: (Date.now() + HOUR) / 1000 }));
+  assert.deepEqual([past.usedUpUntil('claude@pc'), past.view('claude@pc').windows[0].usedPercent], [0, 100]);
+  assert.match(past.view('claude@pc').text, /^5-hour: nearly reached, 100% used, resets /);
+  past.heard('claude@pc', claudeUsage({ status: 'rejected', rateLimitType: 'five_hour', utilization: 0.4, resetsAt: (Date.now() + HOUR) / 1000 }));
+  assert.ok(past.usedUpUntil('claude@pc') > Date.now());
+  assert.match(past.view('claude@pc').text, /^5-hour: reached, 40% used, resets /);
+});
+
+// A Codex session alone, whose app-server answers account/rateLimits/read with the account's limits as they are when it
+// answers (server.limits; null: it does not answer), once server.gate lets it; and the readings it told.
+function codexAlone() {
+  const heard = [], asked = [], server = { limits: null, gate: null };
+  const codex = new CodexAdapter({ provider: 'codex', cwd: process.cwd(), onUsage: reading => heard.push(reading) });
+  codex.emit = () => {}; codex.assertOpen = () => {}; codex.setState = () => {}; codex.abortApprovals = () => {};
+  codex.transport = { request: async method => {
+    asked.push(method);
+    if (server.gate) await server.gate;
+    if (!server.limits) throw fail('request_timeout', 'Codex did not answer in time.');
+    return structuredClone(server.limits);
+  } };
+  // What was told last, and whether it keeps a task of the target waiting (MeshHub.heldUntil, by what it says).
+  const told = () => { const readings = new UsageReadings(); readings.heard('codex@pc', heard.at(-1)); return { ...heard.at(-1), held: readings.usedUpUntil('codex@pc') > 0 }; };
+  // An update Codex sends, and the read it may have asked for, answered.
+  const update = async rateLimits => { await codex.handle(codexUpdated({ limitId: 'codex', ...rateLimits })); while (codex.limitsAsked) await codex.limitsAsked.catch(() => {}); };
+  // A turn the usage limit refused, as Codex ends it.
+  const refusedTurn = async () => {
+    codex.active = { reject: null, resolve: null };
+    const done = new Promise((resolve, reject) => { codex.active.reject = reject; codex.active.resolve = resolve; });
+    codex.turnId = 't1';
+    await codex.handle({ method: 'turn/completed', params: { turn: { id: 't1', status: 'failed', error: { message: 'You\'ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' } } } });
+    return done.catch(caught => caught);
+  };
+  return { codex, heard, asked, server, told, update, refusedTurn };
+}
+const own = (rateLimits, rest = {}) => ({ rateLimits: { limitId: 'codex', ...rateLimits }, rateLimitsByLimitId: { codex: { limitId: 'codex', ...rateLimits } }, ...rest });
+
+test('a rolling update that may change whether a limit of the account is reached has Codex asked for its limits again, and what it answers decides', async () => {
+  const { codex, heard, asked, server, told, update } = codexAlone();
+  const at = Math.floor(Date.now() / 1000), soon = at + 3600, week = at + 7 * 86400, gone = at - 60;
+  // Included usage allowed at first; then the window is used up whole, and Codex says included usage is not allowed
+  // now: as its answer has it, the task waits (the first answer no longer stands for it).
+  server.limits = own({ primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: soon } }, { ordinaryUsageAllowed: true });
+  await codex.readUsage();
+  assert.deepEqual([told().goesOn, told().held], ['included usage allowed', false]);
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } }, { ordinaryUsageAllowed: false });
+  await update({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } });
+  assert.deepEqual([asked.length, told().goesOn, told().held], [2, null, true]);
+  // Answered as before (Codex says included usage is allowed still): that decides, whatever the update said.
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } }, { ordinaryUsageAllowed: true });
+  await update({ rateLimitReachedType: 'rate_limit_reached' });
+  assert.deepEqual([asked.length, told().goesOn, told().held], [3, 'included usage allowed', false]);
+  // A limit Codex says was reached stays reached in the updates (what they leave null clears nothing): once the window
+  // reset, Codex is asked, and its answer clears it.
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: gone }, rateLimitReachedType: 'rate_limit_reached' });
+  await codex.readUsage();
+  assert.deepEqual(told().windows.map(window => window.id), ['primary', 'rate_limit_reached']);
+  assert.equal(told().held, true, 'the limit Codex says was reached');
+  server.limits = own({ primary: { usedPercent: 2, windowDurationMins: 300, resetsAt: soon }, rateLimitReachedType: null });
+  await update({ secondary: { usedPercent: 10, windowDurationMins: 10080, resetsAt: week } });
+  assert.deepEqual([asked.length, told().windows, told().held], [5, [{ id: 'primary', usedPercent: 2, minutes: 300, resetsAt: soon * 1000 }], false]);
+  // A window used up that the update says is less used now: asked, and the answer says so.
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } });
+  await codex.readUsage();
+  server.limits = own({ primary: { usedPercent: 0, windowDurationMins: 300, resetsAt: soon + 18000 } });
+  await update({ primary: { usedPercent: 0 } });
+  assert.deepEqual([asked.length, told().held, told().windows[0].resetsAt], [7, false, (soon + 18000) * 1000]);
+  // A window used up whose reset passed, of which the update says no reset (null): asked, and the reset the answer says
+  // holds the task, not the one that passed.
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: gone } });
+  await codex.readUsage();
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } });
+  await update({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: null } });
+  assert.deepEqual([asked.length, told().held, told().windows[0].resetsAt], [9, true, soon * 1000]);
+  // An update that changes nothing of that is merged and told, without asking: of a window whose reset passed, nothing
+  // said of the one before it stays (how much was used, when it reset).
+  server.limits = own({ primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: gone } });
+  await codex.readUsage();
+  await update({ primary: { usedPercent: 50, resetsAt: null } });
+  assert.deepEqual([asked.length, told().windows], [10, [{ id: 'primary', usedPercent: 50, minutes: 300 }]]);
+  await update({ primary: { usedPercent: 60, resetsAt: soon } });
+  assert.deepEqual([asked.length, told().windows], [10, [{ id: 'primary', usedPercent: 60, minutes: 300, resetsAt: soon * 1000 }]]);
+  // An update that comes while Codex is being asked is taken on top of what it answers.
+  let open;
+  server.gate = new Promise(resolve => { open = resolve; });
+  server.limits = own({ primary: { usedPercent: 70, windowDurationMins: 300, resetsAt: soon } });
+  const asking = codex.readUsage();
+  await codex.handle(codexUpdated({ limitId: 'codex', secondary: { usedPercent: 20, windowDurationMins: 10080, resetsAt: week } }));
+  const before = heard.length;
+  open(); server.gate = null;
+  await asking;
+  assert.deepEqual([asked.length, heard.length - before], [11, 2]);
+  assert.deepEqual(told().windows, [{ id: 'primary', usedPercent: 70, minutes: 300, resetsAt: soon * 1000 }, { id: 'secondary', usedPercent: 20, minutes: 10080, resetsAt: week * 1000 }]);
+});
+
+test('a read Codex does not answer tells nothing: what was told holds no longer than it said, the updates are kept for a turn the limit refuses, and the next one asks again', async () => {
+  const { heard, asked, server, told, update, refusedTurn } = codexAlone();
+  const at = Math.floor(Date.now() / 1000), soon = at + 3600, later = at + 7200;
+  // Not answered before there was any answer: nothing is told, the updates that came are kept, and each asks again.
+  await update({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } });
+  await update({ secondary: { usedPercent: 30, windowDurationMins: 10080, resetsAt: later } });
+  assert.deepEqual([asked.length, heard.length], [2, 0]);
+  // A turn the limit refuses takes when it resets from them, without asking.
+  const refused = await refusedTurn();
+  assert.deepEqual([refused.code, refused.details.quota, asked.length], ['usage_limit', { resetsAt: soon * 1000 }, 2]);
+  // Answered: told whole, as Codex says it.
+  server.limits = own({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon } });
+  await update({ primary: { usedPercent: 100 } });
+  assert.deepEqual([asked.length, heard.length, told().held], [3, 1, true]);
+  // Not answered after an answer: nothing is told (what was told stands, until it resets), and the update that asked is
+  // kept for a turn the limit refuses.
+  server.limits = null;
+  await update({ primary: { usedPercent: 100, resetsAt: later } });
+  assert.deepEqual([asked.length, heard.length], [4, 1]);
+  assert.deepEqual((await refusedTurn()).details.quota, { resetsAt: later * 1000 });
+  // The next update asks again, though it would not change whether the limit is reached.
+  server.limits = own({ primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: later } });
+  await update({ secondary: { usedPercent: 31 } });
+  assert.deepEqual([asked.length, heard.length, told().held], [5, 2, false]);
+  await update({ secondary: { usedPercent: 32 } });
+  assert.deepEqual([asked.length, heard.length], [5, 3], 'merged, without asking');
 });
 
 test('what was heard is shown as it was said and when, until the limit resets, with no name of the account', () => {
@@ -206,7 +340,7 @@ test('a task allowed for a target whose limit is known to be used up waits for i
   assert.equal(box.hub.getTask(muse.id, two.id).detail, undefined);
 });
 
-test('a limit known to reset only after the task\'s deadline ends the allowed task at once as quota_exhausted, with nothing started', async t => {
+test('a limit said to reset only after the task\'s deadline does not end the allowed task: its turn is tried, and only one the limit refuses ends it as quota_exhausted', async t => {
   const f = await fixture(t), { box, clock, factory, settled, turns, notified, muse } = f;
   onSecond(clock);
   const reset = clock.now + 30 * HOUR;
@@ -215,12 +349,26 @@ test('a limit known to reset only after the task\'s deadline ends the allowed ta
   await answer(box.service, (await f.question(one.id)).id, 'allow_once');
   await settled(one.id, 'completed');
   factory.during = null;
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the first task to end');
+  // What Codex said was of a bucket the target's turns do not count against, say: the turn goes through.
   const late = f.send({ deadline: new Date(clock.now + 5 * HOUR).toISOString() });
   await answer(box.service, (await f.question(late.id)).id, 'allow_once');
-  await settled(late.id, 'failed');
-  const ended = box.hub.getTask(muse.id, late.id);
-  assert.deepEqual([ended.reason, ended.quotaResetsAt], ['quota_exhausted', new Date(reset).toISOString()]);
-  assert.deepEqual([turns().length, notified(late.id), box.hub.ownerTask(late.id).attempts.map(item => [item.outcome, item.reason, item.grantedAt])], [1, ['failed'], [['revoked', 'quota_exhausted', null]]]);
+  await settled(late.id, 'completed');
+  assert.deepEqual([turns().length, notified(late.id)], [2, ['completed']]);
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the second task to end');
+  // The limit refuses the turn of the next one, and says it resets after the deadline: that one ends, quota_exhausted.
+  factory.during = () => { throw fail('usage_limit', 'You have hit your usage limit.', { quota: { resetsAt: reset, limit: 'seven_day' } }); };
+  const refused = f.send({ deadline: new Date(clock.now + 5 * HOUR).toISOString() });
+  await answer(box.service, (await f.question(refused.id)).id, 'allow_once');
+  await settled(refused.id, 'failed');
+  const ended = box.hub.getTask(muse.id, refused.id);
+  assert.deepEqual([ended.reason, ended.quotaResetsAt, turns().length, notified(refused.id)], ['quota_exhausted', new Date(reset).toISOString(), 3, ['failed']]);
+  // Now a turn of the target was refused: the next one ends at once, with nothing started.
+  factory.during = null;
+  const after = f.send({ deadline: new Date(clock.now + 5 * HOUR).toISOString() });
+  await answer(box.service, (await f.question(after.id)).id, 'allow_once');
+  await settled(after.id, 'failed');
+  assert.deepEqual([box.hub.getTask(muse.id, after.id).reason, turns().length, box.hub.ownerTask(after.id).attempts.map(item => [item.outcome, item.reason, item.grantedAt])], ['quota_exhausted', 3, [['revoked', 'quota_exhausted', null]]]);
 });
 
 test('the gate of codex@pc asks Codex for the limits of the account (no model), and a reading that says it is not used up any more lets what waits run', async t => {
@@ -256,18 +404,25 @@ test('a task held for a limit stays held when the runtime starts again before it
   await answer(box.service, (await f.question(two.id)).id, 'allow_once');
   await settled(two.id, 'awaiting-quota');
   await box.restart();
-  // Nothing Codex said is known any more; the task that waits still holds the target, and says until when.
+  // Nothing Codex said is known any more; the task that waits still waits, and says until when. The target is not held
+  // for that: a wait is its task's own.
   const status = await box.service.call('mesh.status', {}, local);
-  assert.deepEqual(status.targets[0].usage.windows, []);
-  assert.deepEqual(status.quota, { 'codex@pc': new Date(reset).toISOString() });
+  assert.deepEqual([status.targets[0].usage.windows, status.quota], [[], {}]);
+  assert.equal(box.hub.getTask(f.muse.id, two.id).quotaResetsAt, new Date(reset).toISOString());
   for (let i = 0; i < 3; i++) { box.mesh.bridge.kick(); await new Promise(resolve => setTimeout(resolve, 100)); }
   const attempts = () => box.hub.ownerTask(two.id).attempts;
   assert.deepEqual([box.hub.task(two.id).state, turns().length, attempts().length, attempts()[0].grantedAt], ['awaiting-quota', 1, 1, null], 'no turn the provider would refuse');
+  // Another task, whose deadline is before that reset, does not take on that wait (and end for it): it is tried.
+  const three = f.send({ deadline: new Date(clock.now + HOUR).toISOString() });
+  await answer(box.service, (await f.question(three.id)).id, 'allow_once');
+  await settled(three.id, 'completed');
+  assert.deepEqual([box.hub.task(two.id).state, turns().length], ['awaiting-quota', 2]);
+  await until(() => box.hub.store.slotsInUse() === 0, 'the session of the third task to end');
   // It runs once the limit reset, as it was allowed.
   clock.now = reset + 1000;
   box.mesh.bridge.kick();
   await settled(two.id, 'completed');
-  assert.deepEqual([turns().length, attempts().length], [2, 1]);
+  assert.deepEqual([turns().length, attempts().length], [3, 1]);
 });
 
 // What Codex answers when asked where it names no window (account/rateLimits/read, both windows null), as the Mesh hears
@@ -283,12 +438,14 @@ test('a read that names no window, or that says a window is used up without when
   await answer(box.service, (await f.question(task.id)).id, 'allow_once');
   await settled(task.id, 'awaiting-quota');
   assert.deepEqual([box.hub.store.task(task.id).quotaUntil, turns().length], [reset, 0]);
-  const looked = async () => { for (let i = 0; i < 3; i++) { box.mesh.bridge.kick(); await new Promise(resolve => setTimeout(resolve, 60)); } return [box.hub.task(task.id).state, turns().length, box.hub.status().quota]; };
+  const looked = async () => { for (let i = 0; i < 3; i++) { box.mesh.bridge.kick(); await new Promise(resolve => setTimeout(resolve, 60)); } return [box.hub.task(task.id).state, box.hub.store.task(task.id).quotaUntil, turns().length, box.hub.status().quota]; };
+  // (The target is held as long as what was said holds; the task that waits, no less than it waits already.)
   box.mesh.bridge.heard(noWindow());
-  assert.deepEqual(await looked(), ['awaiting-quota', 0, { 'codex@pc': new Date(reset).toISOString() }]);
-  // Used up still, its reset not said this time: held for half an hour from now, and not for less than it waits already.
+  assert.deepEqual(await looked(), ['awaiting-quota', reset, 0, {}]);
+  // Used up still, its reset not said this time: held for half an hour from now, and the task not for less than it
+  // waits already.
   box.mesh.bridge.heard({ provider: 'codex', ...codexUsage({ primary: { usedPercent: 100, windowDurationMins: 300 } }) });
-  assert.deepEqual(await looked(), ['awaiting-quota', 0, { 'codex@pc': new Date(reset).toISOString() }]);
+  assert.deepEqual(await looked(), ['awaiting-quota', reset, 0, { 'codex@pc': new Date(clock.now + 30 * 60000).toISOString() }]);
   // Codex says included usage is allowed: the task runs now, before the window it said would reset.
   box.mesh.bridge.heard({ provider: 'codex', ...codexUsage({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: reset / 1000 } }, { ordinaryUsageAllowed: true }) });
   await settled(task.id, 'completed');
