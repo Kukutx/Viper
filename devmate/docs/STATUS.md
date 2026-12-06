@@ -215,8 +215,9 @@
 - （第九轮记）`update-index --add` 在不区分大小写的文件系统上，不像 `git add` 那样把新文件夹的大小写对齐到索引里已有的写法。
 - （第九轮记）`recordedAs` 一批输出超过 2,000,000 字符就报 `index_unreadable`：项目里一个有约 25,000 个以上已跟踪文件的文件夹里出现了 `.git` 就会这样；70e790f0 时这个文件夹是被排除、不看的。
 - （第九轮记）竞争：第一步列出的一个文件，在第一步和第三步之间变成含 `.git` 的文件夹时，会被读进去、当成子模块加进索引。和原来是同一个竞争，窗口稍长一点。
-- （第十轮发现）测试：`mesh-quota` 里 “the rules allow nothing more on a day a usage limit refused a task…” 从真实的现在起钟，再往后拨一小时：在本机时间午夜前一小时内跑，就拨到了第二天，`allowedToday` 是 0，测试失败（12-06 23:24 在这台电脑上遇到）。和代码无关；改法是给它一个固定的起始时间，像 `mesh-usage` 那样。
+- （第十轮发现）测试：`mesh-quota` 里 “the rules allow nothing more on a day a usage limit refused a task…” 从真实的现在起钟，再往后拨一小时：在本机时间午夜前一小时内跑，就拨到了第二天，`allowedToday` 是 0，测试失败（12-06 23:24 在这台电脑上遇到；CI 的 runner 用 UTC，12-06 23:16 UTC 那次三个 Runtime job 都因此失败）。和代码无关；改法是给它一个固定的起始时间，像 `mesh-usage` 那样。
 - （第十一轮记）`CASE_INSENSITIVE`（`runtime/workspace.mjs` 第 13 行）按平台名定：Linux 上不区分大小写的文件系统（比如 WSL 下的 `/mnt/c`）里，`src/.Git` 扫描看不到，副本也不留。
+- （第十一轮发现）CI：Windows 上 Runtime job 的第一批 24 个测试文件（`scripts/run-tests.mjs`，一批限 180 秒）前几次要 125–140 秒，加上第十一轮的测试（在 CI 上约 9 秒）余量只剩三四十秒；12-06 23:16 UTC 那次 runner 慢了约四成（同样 270 个测试合计 139 秒变 196 秒），整批超时。超时后逐个文件诊断只给 45 秒，`copies-housekeeping` 一个文件在 Windows CI 上就要两分钟上下，于是被记成“超时、原因未确认”，其实它的测试都过了。改法：按文件耗时分批，或让诊断时限不短于文件平时的耗时。
 
 **没验证**：
 - 真实的额度数字：Codex 和 Claude Code 的读数只按协议定义和替身对过，没有从真实账户的会话里看到过；真实 Codex 对 `account/rateLimits/read` 回什么也没试。
