@@ -49,11 +49,12 @@ async function fixture(t) {
   const branches = () => git(root, 'branch', '--list', 'devmate/*', '--format=%(refname:short)').split('\n').filter(Boolean).sort();
   return { service, project, root, temp, copy, branches };
 }
-// A terminal: what is written to it, and an answer typed at each question.
+// A terminal: what is written to it, and an answer typed at each question, whichever answer it offers first ("n" once
+// the answers given ran out, so that a question asked once more than expected ends rather than waits).
 function terminal(answers) {
   const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode() {} });
   let shown = '';
-  const stdout = Object.assign(new EventEmitter(), { isTTY: true, columns: 120, write: text => { shown += text; if (/\[y\/N\] $/.test(text)) setImmediate(() => stdin.write(answers.shift() + '\n')); return true; } });
+  const stdout = Object.assign(new EventEmitter(), { isTTY: true, columns: 120, write: text => { shown += text; if (/\[(y\/N|Y\/n)\] $/.test(text)) setImmediate(() => stdin.write((answers.length ? answers.shift() : 'n') + '\n')); return true; } });
   return { stdin, stdout, shown: () => shown };
 }
 
@@ -146,7 +147,7 @@ test('the copies are listed and thrown away only at this computer: never by a co
   assert.ok(own.includes('copies.list') && own.includes('copies.discard'));
 });
 
-test('devmate copies discard shows what goes and throws it away only on a yes typed in the terminal; an empty answer keeps everything', async t => {
+test('devmate copies discard shows what goes and throws it away only on a yes typed in the terminal; an empty answer keeps everything', { timeout: 120000 }, async t => {
   const { service, temp, copy, branches } = await fixture(t);
   const old = await copy({ daysOld: 10, committed: true }), young = await copy();
   const asked = [];
