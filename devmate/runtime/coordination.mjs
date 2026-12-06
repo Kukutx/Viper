@@ -113,9 +113,10 @@ export class AgentCoordinator {
       for (const agent of store.marked('agent', 'delegationAllowed')) store.update('agent', agent.id, { delegationAllowed: false });
       // Command and capability jobs belong to the job runner, which reconciles its own. Whether the process of a turn
       // that ran, or of one whose end was not seen before, is gone was not seen by this runtime (exitConfirmed null):
-      // nothing that ends now says anything of it.
+      // nothing that ends now says anything of it. A turn that ran is over by when it was last seen going (finishedAt:
+      // what was last written of it), not by now: when the runtime started again is no use of its agent's copy.
       for (const job of store.scan('job', { status: 'running' })) {
-        if (job.kind === 'agent-turn') store.update('job', job.id, { status: 'unknown', error: interrupted, exitConfirmed: null });
+        if (job.kind === 'agent-turn') store.update('job', job.id, { status: 'unknown', error: interrupted, exitConfirmed: null, finishedAt: job.updatedAt || job.createdAt });
       }
       for (const job of store.scan('job', { status: 'unknown' })) if (job.kind === 'agent-turn' && job.exitConfirmed === false) store.update('job', job.id, { exitConfirmed: null });
       for (const delivery of store.scan('delivery', { status: 'running' })) store.update('delivery', delivery.id, { status: 'unknown', error: interrupted });

@@ -23,9 +23,11 @@ const HOOK_EVENTS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre
   'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist',
   'p4-post-changelist', 'p4-pre-submit', 'post-index-change'];
 const NO_HOOKS = ['-c', 'core.hooksPath=' + gitNull, ...HOOK_EVENTS.flatMap(event => ['-c', 'hook.' + event + '.enabled=false'])];
-// Git in an agent's copy, or in a submodule of one, fetches nothing: no transport is allowed, and no object it lacks is
-// fetched on the way (as a partial clone does), which runs what its configuration names for that.
-const IN_COPY = ['-c', 'protocol.allow=never'];
+// Git in an agent's copy fetches nothing: no transport is allowed, and no object it lacks is fetched on the way (as a
+// partial clone does), which runs what its configuration names for that. A diff there shows of a submodule only the
+// commits it moved between, whatever the owner's configuration says (diff.submodule): to show more, Git runs in the
+// submodule, through the .git its agent can write (each diff says so as well).
+const IN_COPY = ['-c', 'protocol.allow=never', '-c', 'diff.submodule=short'];
 const IN_COPY_ENV = { GIT_NO_LAZY_FETCH: '1' };
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_DIRECTORY_ENTRIES = 20000;
@@ -134,6 +136,7 @@ const UNDER_WAY = Object.freeze({ 'rebase-merge': 'rebase', 'rebase-apply': 'reb
 const lockOf = gitDir => { try { return fs.readFileSync(path.join(gitDir, 'locked'), 'utf8').trim(); } catch { return null; } };
 // The Git directories of the submodules initialized in a worktree, nested ones too: under its Git directory (modules,
 // by the submodule's name, which may hold a /), never where a .git file in the worktree points. A Git directory has HEAD.
+// Each entry is looked at as itself: no link is followed.
 function submoduleDirs(gitDir) {
   const found = [];
   const walk = (folder, depth) => {
@@ -142,15 +145,27 @@ function submoduleDirs(gitDir) {
     try { entries = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
     for (const entry of entries.filter(item => item.isDirectory())) {
       const full = path.join(folder, entry.name);
-      if (fs.existsSync(path.join(full, 'HEAD'))) { found.push(full); walk(path.join(full, 'modules'), depth + 1); } else walk(full, depth + 1);
+      if (fs.lstatSync(path.join(full, 'HEAD'), { throwIfNoEntry: false })) { found.push(full); walk(path.join(full, 'modules'), depth + 1); } else walk(full, depth + 1);
     }
   };
   walk(path.join(gitDir, 'modules'), 0);
   return found;
 }
-// A folder as the system names it, links and short names resolved: null where it is not there.
+// A folder as the system names it, links and short names resolved: null where it is not there. Only for a folder
+// DevMate itself names (a copy, the Git directory the repository keeps for it), never for one a path an agent wrote names.
 const realFolder = folder => { try { return fs.realpathSync.native(folder); } catch { return null; } };
 const sameFolder = (a, b) => a !== null && b !== null && (CASE_INSENSITIVE ? a.toLowerCase() === b.toLowerCase() : a === b);
+// Whether a path an agent could write (in a .git file of its copy, in the commondir of the Git directory the repository
+// keeps for it) names one of the folders wanted, read from the folder it was written in (from): worked out from its text
+// alone, with each folder as DevMate names it and as the system does (realFolder). Nothing is looked at for it, so
+// nothing it names is reached: a path to another computer (\\host\share, //host/share, \\?\..., \\.\...), which
+// Windows would connect to as the owner, names none of them, nor does one to anywhere else.
+function namesFolder(from, written, wanted) {
+  if (written.includes('\0') || /^[\\/]{2}/.test(written)) return false;
+  return from.some(base => base !== null && wanted.some(folder => sameFolder(path.resolve(base, written), folder)));
+}
+// Read without following a link where the system can do that (not on Windows).
+const READ_NO_LINK = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
 // What in the configuration of a repository makes Git run a program, or take settings or attributes from elsewhere: a
 // section of these (filter, diff and merge drivers, included files, hooks, credential helpers, signing programs, pagers,
 // editors, tools, transports), or one of these settings of any section (core.fsmonitor, core.hooksPath,
@@ -161,54 +176,61 @@ const sameFolder = (a, b) => a !== null && b !== null && (CASE_INSENSITIVE ? a.t
 // found where Git reads none keeps a copy that could go, and never the other way round.
 const RUNS_PROGRAMS = new RegExp('\\[\\s*(filter|diff|merge|difftool|mergetool|guitool|include|includeif|credential|gpg|hook|pager|protocol|sequence|alias|attr|browser|man|instaweb|interactive|sendemail|trailer|imap)\\b' +
   '|(?:^|[\\s\\]])(fsmonitor|hookspath|attributesfile|sshcommand|gitproxy|askpass|editor|pager|alternaterefscommand|uploadpack|receivepack|vcs|proxy|promisor|partialclone|recentobjectshook|packobjectshook|tunnel)[ \\t]*(?:=|\\r?$)', 'im');
-// Why DevMate runs no Git with a Git directory that an agent can write (that of its copy, or of a submodule of it), or
-// null: read as plain files before any Git runs there. settings: the configuration files Git reads there (a submodule's
-// config, and config.worktree where its configuration says so; of a copy, config.worktree alone, beside the project's own
-// configuration). Of a submodule, its own attributes (info/attributes), and another directory to take all of it from
-// (commondir), which none has; of a copy, a commondir that names another repository than the project's (common).
-function unsafeGitDir(gitDir, { settings, common = null }) {
-  for (const name of settings) {
-    let text = '';
-    try { text = fs.readFileSync(path.join(gitDir, name), 'latin1'); }
-    catch (failure) { if (failure.code !== 'ENOENT') return 'its Git settings (' + name + ') could not be read'; continue; }
-    const found = RUNS_PROGRAMS.exec(text);
-    if (found) return 'its Git settings (' + name + ') ' + (found[1] ? 'have a [' + found[1].toLowerCase() + '] section' : 'set ' + found[2].toLowerCase()) + ', which can make Git run a program or read settings from elsewhere';
-  }
-  if (common === null) {
-    if (fs.existsSync(path.join(gitDir, 'info', 'attributes'))) return 'its Git directory holds attributes of its own (info/attributes), which can make Git run a program';
-    if (fs.existsSync(path.join(gitDir, 'commondir'))) return 'its Git directory takes its settings from another one (commondir)';
-    return null;
-  }
+// Why DevMate runs no Git in an agent's copy, or null: read as plain files before any Git runs there, in the Git
+// directory the repository keeps for the copy (gitDir), which its agent may be able to write. The settings Git takes from
+// there beside the project's own configuration (config.worktree, where that says so), and whether it takes the rest from
+// the project's repository (common): its commondir, compared as text (namesFolder).
+function unsafeGitDir(gitDir, common) {
+  const name = 'config.worktree';
+  let text = '';
+  try { text = fs.readFileSync(path.join(gitDir, name), 'latin1'); }
+  catch (failure) { if (failure.code !== 'ENOENT') return 'its Git settings (' + name + ') could not be read'; }
+  const found = RUNS_PROGRAMS.exec(text);
+  if (found) return 'its Git settings (' + name + ') ' + (found[1] ? 'have a [' + found[1].toLowerCase() + '] section' : 'set ' + found[2].toLowerCase()) + ', which can make Git run a program or read settings from elsewhere';
   let named = null;
   try { named = fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim(); } catch { /* none */ }
-  return named && sameFolder(realFolder(path.resolve(gitDir, named)), realFolder(common)) ? null : 'its Git directory does not take its settings from the project\'s repository (commondir)';
+  return named && namesFolder([gitDir, realFolder(gitDir)], named, [common, realFolder(common)]) ? null : 'its Git directory does not take its settings from the project\'s repository (commondir)';
 }
-// A repository of its own in a copy's folder: a folder .git (a clone made there, added as a submodule or not, ignored or
-// not), or a .git file that names another Git directory than one the copy keeps for its submodules (under its modules),
-// and, at the top, a .git that is not the file naming the copy's own (gitDir). Its commits and changes go with the
-// folder, and DevMate runs no Git in it to tell: its configuration is its agent's. Each entry is looked at by its name
-// (a link as itself, never followed) until the time given. What it is, said; '' where there is none; null where the
-// folder could not be looked at in full by then.
-async function repositoryInside(root, gitDir, until) {
-  const modules = realFolder(path.join(gitDir, 'modules')), own = realFolder(gitDir), pending = [root];
+// What of Git a copy's folder (root) holds besides the copy, looked at by the names and kinds of its entries alone, until
+// the time given: null where it could not be looked at in full by then. No link is followed, and no .git below its top
+// is read. inside: each folder below its top that holds a .git, of whatever kind (a submodule checked out there, a
+// repository cloned or made there, a .git file naming anything at all), with what its .git is (is). Git takes such a
+// folder for a repository of its own, and reads what its .git names, and what that names in turn, wherever it is: a path
+// to another computer among them, which Windows connects to as the owner. unread: the folders in it that could not be
+// read (Git cannot either). top, where gitDir is given (the Git directory the repository keeps for the copy): what is
+// wrong with the .git at its top where it is anything but a file naming gitDir (as text: namesFolder), '' where nothing is.
+async function gitInside(root, gitDir = null, until = Infinity) {
   const isGit = name => (CASE_INSENSITIVE ? name.toLowerCase() : name) === '.git';
-  const said = (folder, what) => folder === root ? 'its own .git ' + what : slash(path.relative(root, folder)) + ' in it is a repository of its own (its .git ' + what + ')';
+  const inside = [], unread = [], pending = [root];
+  let top = '';
   while (pending.length) {
     if (Date.now() > until) return null;
-    const folder = pending.pop();
-    let entries;
-    try { entries = await fs.promises.readdir(folder, { withFileTypes: true }); } catch { return null; }
-    for (const entry of entries) {
-      if (!isGit(entry.name)) { if (entry.isDirectory()) pending.push(path.join(folder, entry.name)); continue; }
-      if (!entry.isFile()) return said(folder, 'is ' + (entry.isDirectory() ? 'a folder' : 'a link'));
-      let named = null;
-      try { named = /^gitdir:\s*(.+?)\s*$/m.exec(await fs.promises.readFile(path.join(folder, entry.name), 'utf8'))?.[1]; } catch { return null; }
-      const target = named ? realFolder(path.resolve(folder, named)) : null;
-      const kept = folder === root ? sameFolder(target, own) : modules !== null && target !== null && target !== modules && inside(modules, target);
-      if (!kept) return said(folder, 'names ' + (folder === root ? 'another Git directory than the copy\'s' : 'a Git directory that is not one of the copy\'s submodules'));
+    const read = await Promise.all(pending.splice(0, 32).map(folder => fs.promises.readdir(folder, { withFileTypes: true }).then(entries => ({ folder, entries }), () => ({ folder, entries: null }))));
+    for (const { folder, entries } of read) {
+      if (!entries) { if (folder === root) return null; unread.push(slash(path.relative(root, folder))); continue; }
+      const git = entries.find(entry => isGit(entry.name));
+      if (git && folder !== root) inside.push({ path: slash(path.relative(root, folder)), is: git.isFile() ? 'a file' : git.isDirectory() ? 'a folder' : 'a link' });
+      else if (folder === root && gitDir && (top = await ownGit(root, gitDir)) === null) return null;
+      for (const entry of entries) if (entry.isDirectory() && !isGit(entry.name)) pending.push(path.join(folder, entry.name));
     }
   }
-  return '';
+  return { inside, unread, top };
+}
+// What is wrong with the .git at the top of a copy (root), where it is anything but the file naming the copy's own Git
+// directory (gitDir): its agent made a repository of its own of the copy, whose commits and changes go with its folder.
+// '' where nothing is (none is there either); null where it could not be read. As Git reads a .git file: gitdir: and a
+// path, on one line. What that names is compared as text (namesFolder), never looked at.
+async function ownGit(root, gitDir) {
+  const file = path.join(root, '.git');
+  let stat, text;
+  try { stat = await fs.promises.lstat(file); } catch (failure) { return failure.code === 'ENOENT' ? '' : null; }
+  if (!stat.isFile()) return 'its own .git is ' + (stat.isDirectory() ? 'a folder' : 'a link');
+  try {
+    const handle = await fs.promises.open(file, READ_NO_LINK);
+    try { const { buffer, bytesRead } = await handle.read(Buffer.alloc(8192), 0, 8192, 0); text = buffer.toString('utf8', 0, bytesRead); } finally { await handle.close(); }
+  } catch { return null; }
+  const named = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(text)?.[1];
+  return named && namesFolder([root, realFolder(root)], named, [gitDir, realFolder(gitDir)]) ? '' : 'its own .git names another Git directory than the copy\'s';
 }
 // Where Git keeps a working copy of a project: found from the project's own repository, never from the copy. The
 // copy's .git is a file an agent there can rewrite, to point Git at a repository of its own making whose configuration
@@ -459,8 +481,8 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // no hooks, fsmonitor, pager, signature program, external diff, and attributes
   // read from the empty tree so no filter or textconv driver applies. The
   // owner's own system and global configuration (autocrlf, excludes, safe.directory) stays in effect.
-  // In a copy, or a submodule of one, nothing is fetched either (IN_COPY); and none runs where its agent configured
-  // what would (NO_GIT, see unsafeGitDir).
+  // In a copy nothing is fetched either (IN_COPY); and none runs where its agent configured what would (NO_GIT, see
+  // unsafeGitDir).
   const git = (project, args, input, extra) => project[NO_GIT] ? Promise.reject(noGit(project)) : invoke('git', [
     '--no-pager', '--attr-source=' + EMPTY_TREE, '-c', 'core.fsmonitor=false', ...NO_HOOKS,
     '-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false', ...(project[OWN_COPY] ? IN_COPY : []), ...copyGit(project), ...args
@@ -1276,11 +1298,51 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     // (Git there takes the project's own configuration, and the copy's config.worktree where that says so: its agent can
     // write that one, and where it names a program, DevMate runs no Git in the copy, see unsafeGitDir.)
     const { dir, common } = copyGitDir(project, root);
-    return { ...project, root, controlRoot: null, [OWN_COPY]: true, [COPY_GIT]: dir, [NO_GIT]: unsafeGitDir(dir, { settings: ['config.worktree'], common }) };
+    return { ...project, root, controlRoot: null, [OWN_COPY]: true, [COPY_GIT]: dir, [NO_GIT]: unsafeGitDir(dir, common) };
   };
   // Git that changes something in a copy, as the worktree the repository registered for it.
   const gitInCopy = (view, args, input, extra) => view[NO_GIT] ? Promise.reject(noGit(view)) : gitChange(view.root, [...IN_COPY, ...copyGit(view), ...args], input, { ...IN_COPY_ENV, ...extra });
   const copyExists = copy => { if (!copy?.root || !fs.existsSync(copy.root)) throw error('not_found', 'This agent has no working copy of its own (any more).'); };
+  // Of the folders given (paths in a copy), what the copy's index records at each: 'gitlink' (a submodule) or 'tracked'
+  // (files of the project under it); nothing where it records neither. Read from the index alone, which looks at none
+  // of them. null where Git could not say.
+  async function recordedAs(view, folders, input = {}) {
+    const said = new Map();
+    for (let start = 0; start < folders.length; start += 100) {
+      const asked = folders.slice(start, start + 100), listed = await git(view, ['ls-files', '--stage', '-z', '--', ...asked], { maxOutputChars: 2000000, ...input });
+      if (listed.exitCode !== 0 || listed.stdoutTruncated) return null;
+      for (const record of listed.stdout.split('\0').filter(Boolean)) {
+        const file = record.slice(record.indexOf('\t') + 1);
+        for (const folder of asked) {
+          if (file === folder && record.startsWith('160000 ')) said.set(folder, 'gitlink');
+          else if (file.startsWith(folder + '/')) said.set(folder, 'tracked');
+        }
+      }
+    }
+    return said;
+  }
+  // What is in a copy, added to an index (the copy's, or the one extra names: GIT_INDEX_FILE) as git add --all adds it,
+  // but for the folders below its top that hold a .git and that are no folders of the project (gitInside, recordedAs): a
+  // submodule, a repository its agent cloned or made there, a .git file naming anything. Git takes each for a repository
+  // of its own and reads what its .git names, and what that names in turn, wherever it is: a path to another computer
+  // among them, which Windows connects to as the owner (and waits 20 seconds for where nothing answers). Those are left
+  // out, unlooked at by Git too, and said (returned), with the folders that could not be read.
+  async function addInCopy(view, extra = {}) {
+    const held = await gitInside(view.root);
+    if (held === null) throw error('not_found', 'The working copy ' + view.root + ' could not be read.');
+    const asked = held.inside.map(item => item.path), recorded = asked.length ? await recordedAs(view, asked) : new Map();
+    const left = [...asked.filter(folder => recorded?.get(folder) !== 'tracked'), ...held.unread].sort();
+    if (!left.length) { checkedCommand(await gitInCopy(view, ['add', '--all', '.'], {}, extra)); return left; }
+    const named = view.root + '.pathspec-' + randomUUID();
+    try {
+      fs.writeFileSync(named, ['.', ...left.map(folder => ':(exclude,literal)' + folder)].join('\0'), { mode: 0o600, flag: 'wx' });
+      checkedCommand(await gitInCopy(view, ['add', '--all', '--pathspec-from-file=' + named, '--pathspec-file-nul'], {}, extra));
+    } finally { fs.rmSync(named, { force: true }); }
+    return left;
+  }
+  const someOf = names => names.slice(0, 10).join(', ') + (names.length > 10 ? ', …' : '');
+  // Said of what addInCopy left out.
+  const notLookedInto = left => 'Not looked into: ' + someOf(left) + '. Each holds a .git (a submodule, or a repository of its own) or could not be read: DevMate runs no Git in it, and what changed there is not part of this.';
 
   async function isolate(project, name) {
     writable(project);
@@ -1301,25 +1363,26 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   async function proposal(project, copy, input = {}) {
     copyExists(copy);
     await ofWholeProject(project, copy);
-    const view = inCopy(project, copy), base = ['diff', '--cached', '--no-ext-diff', '--no-textconv', '--no-renames', copy.base];
+    const view = inCopy(project, copy), base = ['diff', '--cached', '--no-ext-diff', '--no-textconv', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', '--no-renames', copy.base];
     // The copy's index is the agent's, and the agent may be running Git this very moment: what it proposes is worked
     // out in an index of its own, started from the copy's so that only what changed is read again.
     const scratch = copy.root + '.index-' + randomUUID(), own = { GIT_INDEX_FILE: scratch };
     try {
       const index = (await git(view, ['rev-parse', '--git-path', 'index'])).stdout.trim();
       try { if (index) fs.copyFileSync(path.resolve(copy.root, index), scratch); } catch { /* an empty index compares everything, which is slower and as right */ }
-      checkedCommand(await gitInCopy(view, ['add', '--all', '.'], {}, own));
+      const left = await addInCopy(view, own), unlooked = left.length ? { notLookedInto: left } : {};
       const listed = checkedCommand(await git(view, [...base, '--name-status', '-z'], { ...input, maxOutputChars: 2000000 }, own));
       if (listed.stdoutTruncated) throw error('output_limit', 'The list of changed files exceeds the output bound.');
       const records = listed.stdout.split('\0'), all = [];
       for (let index = 0; index + 1 < records.length; index += 2) all.push({ status: records[index].slice(0, 1), path: slash(records[index + 1]) });
       const files = all.filter(file => !hidden(project, file.path)), omitted = all.length - files.length;
-      if (input.namesOnly) return { branch: copy.branch, base: copy.base, files, omittedProtected: omitted };
+      if (input.namesOnly) return { branch: copy.branch, base: copy.base, files, omittedProtected: omitted, ...unlooked };
       const wanted = (input.paths || []).map(relativeInput), shown = (wanted.length ? files.filter(file => wanted.includes(file.path)) : files).map(file => file.path);
       const tooMany = shown.reduce((size, file) => size + file.length + 3, 0) > 20000;
       const diff = !shown.length || tooMany ? emptyCommand() : checkedCommand(await git(view, [...base, '--', ...shown], { ...input, maxOutputChars: 2000000 }, own));
       const text = patch(diff, omitted);
-      return { branch: copy.branch, base: copy.base, files, ...text, ...(tooMany ? { stdout: '[' + shown.length + ' files changed, too many for one diff: name some of them with paths]' + text.stdout } : {}) };
+      if (left.length) text.stdout += '\n[' + notLookedInto(left) + ']';
+      return { branch: copy.branch, base: copy.base, files, ...text, ...unlooked, ...(tooMany ? { stdout: '[' + shown.length + ' files changed, too many for one diff: name some of them with paths]' + text.stdout } : {}) };
     } finally { for (const file of [scratch, scratch + '.lock']) fs.rmSync(file, { force: true }); }
   }
 
@@ -1349,6 +1412,9 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
       // such a folder cannot be removed). It is told to end first. A Git that has none, and a copy nobody watches,
       // answer with an error that says nothing here.
       if (view) await gitInCopy(view, ['fsmonitor--daemon', 'stop'], { timeoutMs: 15000 }).catch(() => {});
+      // (Git checks the copy's own .git against its note of the worktree first: one its agent rewrote is refused there,
+      // without Git going where it points (Git 2.56 on Windows, a path to another computer: no wait), and the folder is
+      // removed below, the note with git worktree prune.)
       if (root) await gitChange(root, ['worktree', 'remove', '--force', copy.root]);
       // Whatever Git would not remove (a file held open by a program that is still running), and what it leaves though it
       // says it removed it all (a link to a folder it does not go into, such as a junction of node_modules on Windows), is
@@ -1387,63 +1453,47 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // the copy). Commits that only the copy's checkout holds (offBranch: HEAD moved off every branch, as a detached HEAD,
   // with commits made there) are lost with its folder too: no branch, tag or remote branch has them, and the copy's
   // branch is not where they are. operation: a Git operation under way in it, whose state lives in the copy's own Git
-  // directory and goes with it (rebase, merge, cherry-pick, revert, bisect), or null. submoduleWork: how many submodules
-  // initialized in it hold work that is nowhere else (submoduleWork), lost with it too: their Git directories are the
-  // copy's. locked: the reason the owner gave where they locked it (git worktree lock; '' for none), or null. Read only:
-  // no lock of the copy's index is taken (GIT_OPTIONAL_LOCKS). timeoutMs: how long each Git call may take. null where Git
-  // could not say. Where DevMate would not run Git to tell (its own Git settings, or those of a submodule, name a program;
-  // or a repository of its own is in its folder: repositoryInside), what is not known is null, and why is said
-  // (CANNOT_TELL). until: by when its folder is looked at (repositoryInside), at most.
-  // (The copy's own status says of a submodule only that the commit it holds is not the one recorded (ignore-submodules
-  // dirty, whatever the repository's configuration says): to say more, Git would look into it through the .git file in
-  // the copy, which its agent can point at a repository of its own making, whose configuration would run programs.)
+  // directory and goes with it (rebase, merge, cherry-pick, revert, bisect), or null. locked: the reason the owner gave
+  // where they locked it (git worktree lock; '' for none), or null. Read only: no lock of the copy's index is taken
+  // (GIT_OPTIONAL_LOCKS). timeoutMs: how long each Git call may take. null where Git could not say.
+  // Its folder is looked at first, without Git, until the time given (gitInside): where anything in it holds a .git (a
+  // submodule, a repository of its own) or its own .git is not the copy's, DevMate runs no Git in the copy at all, which
+  // would look into those through what their .git names; nor where its own Git settings name a program (unsafeGitDir).
+  // What is not known then is null, and why is said (CANNOT_TELL). submodules: whether submodules are initialized in it
+  // (Git directories of submodules under the copy's own, or a .git at a folder its index records as a submodule): their
+  // Git directories go with the copy, and whether they hold work that is nowhere else is not known; null where that was
+  // not looked at.
   async function copyChanges(project, copy, { timeoutMs = 30000, until = Date.now() + timeoutMs } = {}) {
     if (!/^[a-f0-9]{40,64}$/.test(String(copy?.base))) return null;
     try {
       copyExists(copy);
-      const view = inCopy(project, copy), bounded = { timeoutMs, maxOutputChars: 2000000 };
-      if (view[NO_GIT]) return { unappliedFiles: null, uncommittedFiles: null, offBranch: null, operation: null, submoduleWork: null, locked: lockOf(view[COPY_GIT]), committedAt: null, [CANNOT_TELL]: view[NO_GIT] };
-      const [status, committed, last, off, held, repository] = await Promise.all([
+      const view = inCopy(project, copy), bounded = { timeoutMs, maxOutputChars: 2000000 }, locked = lockOf(view[COPY_GIT]);
+      const untold = (why, submodules = null) => ({ unappliedFiles: null, uncommittedFiles: null, offBranch: null, operation: null, submodules, locked, committedAt: null, [CANNOT_TELL]: why });
+      if (view[NO_GIT]) return untold(view[NO_GIT]);
+      const held = await gitInside(view.root, view[COPY_GIT], until);
+      if (held === null || held.unread.length) return null;
+      const modules = path.join(view[COPY_GIT], 'modules'), kept = submoduleDirs(view[COPY_GIT]).map(dir => slash(path.relative(modules, dir)));
+      if (held.inside.length || kept.length || held.top) {
+        const recorded = held.inside.length ? await recordedAs(view, held.inside.map(item => item.path), bounded) : new Map();
+        const submodules = [...new Set([...held.inside.filter(item => recorded?.get(item.path) === 'gitlink').map(item => item.path), ...kept])];
+        const own = held.inside.filter(item => recorded?.get(item.path) !== 'gitlink');
+        const lost = ': its commits and changes would be lost with the copy, and DevMate runs no Git in it to tell';
+        return untold([submodules.length ? 'it has submodules (' + someOf(submodules) + '), and DevMate runs no Git in them, so whether they hold work that is nowhere else is not known: look at them yourself' : '',
+          own.length ? own[0].path + ' in it is a repository of its own (its .git is ' + own[0].is + ')' + (own.length > 1 ? ', and ' + (own.length - 1) + ' more' : '') + lost : '',
+          held.top ? held.top + lost : ''].filter(Boolean).join('; '), submodules.length > 0);
+      }
+      const [status, committed, last, off] = await Promise.all([
         git(view, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=dirty'], bounded),
-        git(view, ['diff', '--name-only', '-z', '--no-renames', copy.base, 'HEAD', '--'], bounded),
+        git(view, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--submodule=short', copy.base, 'HEAD', '--'], bounded),
         git(view, ['log', '-1', '--format=%H %ct', 'HEAD'], bounded),
-        git(view, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'], bounded),
-        submoduleWork(view, bounded), repositoryInside(view.root, view[COPY_GIT], until)]);
-      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim()) || held === null || repository === null) return null;
+        git(view, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'], bounded)]);
+      if ([status, committed, last, off].some(result => result.exitCode !== 0 || result.stdoutTruncated) || !/^\d+$/.test(off.stdout.trim())) return null;
       const uncommitted = status.stdout.split('\0').filter(Boolean).map(entry => entry.slice(3));
       const [head, seconds] = last.stdout.trim().split(' ');
       const operation = Object.entries(UNDER_WAY).find(([name]) => fs.existsSync(path.join(view[COPY_GIT], name)))?.[1] ?? null;
-      const why = repository ? repository + ': its commits and changes would be lost with the copy, and DevMate runs no Git in it to tell' : held.why;
       return { unappliedFiles: new Set([...uncommitted, ...committed.stdout.split('\0').filter(Boolean)]).size, uncommittedFiles: uncommitted.length,
-        offBranch: Number(off.stdout.trim()), operation, submoduleWork: why ? null : held.count, locked: lockOf(view[COPY_GIT]),
-        committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null, ...(why ? { [CANNOT_TELL]: why } : {}) };
+        offBranch: Number(off.stdout.trim()), operation, submodules: false, locked, committedAt: head !== copy.base && /^\d+$/.test(seconds || '') ? Number(seconds) * 1000 : null };
     } catch { return null; }
-  }
-  // How many of the submodules initialized in a copy (submoduleDirs) hold work that is nowhere else: commits that none of
-  // its remote branches has (its own branches, tags, stash and what is checked out in it go with the copy), or changes in
-  // its folder that are not committed. Each is looked at with Git as the repository of the copy keeps it, in the folder
-  // its Git directory names (core.worktree), once its Git directory was read as files (unsafeGitDir): where it names a
-  // program, or that folder is not in the copy, no Git runs there, and why is said (why) instead of how many (count).
-  // null where Git could not say.
-  async function submoduleWork(view, input) {
-    const modules = path.join(view[COPY_GIT], 'modules');
-    const held = await Promise.all(submoduleDirs(view[COPY_GIT]).map(async dir => {
-      const name = 'its submodule ' + slash(path.relative(modules, dir)) + ': ';
-      const unsafe = unsafeGitDir(dir, { settings: ['config', 'config.worktree'] });
-      if (unsafe) return { why: name + unsafe + ', so DevMate runs no Git in it' };
-      const module = { ...view, [COPY_GIT]: dir };
-      const [tree, own] = await Promise.all([git(module, ['config', '--get', 'core.worktree'], input), git(module, ['rev-list', '--count', '--all', '--not', '--remotes'], input)]);
-      const root = tree.exitCode === 0 && tree.stdout.trim() ? path.resolve(dir, tree.stdout.trim()) : null;
-      if (!root || own.exitCode !== 0 || !/^\d+$/.test(own.stdout.trim())) return null;
-      const real = realFolder(root);
-      if (real !== null && !inside(realFolder(view.root), real)) return { why: name + 'its Git directory names a folder outside the copy (core.worktree), so DevMate runs no Git in it' };
-      const status = real !== null ? await git({ ...module, root }, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'], input) : null;
-      if (status && (status.exitCode !== 0 || status.stdoutTruncated)) return null;
-      return Number(own.stdout.trim()) > 0 || !!status?.stdout;
-    }));
-    if (held.includes(null)) return null;
-    const unsafe = held.find(item => item?.why);
-    return unsafe ? { why: unsafe.why } : { count: held.filter(item => item === true).length };
   }
 
   // One file as it was before something was applied to it (was: whether it existed, the hash it was kept under and
@@ -1476,38 +1526,53 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   };
 
   // The agent's work arrives in the project as changes in the working tree, not as a commit: the person reviews and
-  // commits it like their own. All of it or none of it; on success the copy has done its job and is removed.
+  // commits it like their own. All of it or none of it; on success the copy has done its job and is removed. What
+  // DevMate did not look into (addInCopy: submodules, repositories of its own in it) is not brought over, and is not
+  // removed either: the copy stays, with its branch, and that is said (copyLeft, notLookedInto).
   async function applyProposal(project, copy) {
     writable(project); copyExists(copy);
     await ofWholeProject(project, copy);
-    const view = inCopy(project, copy);
-    checkedCommand(await gitInCopy(view, ['add', '--all', '.']));
-    const names = checkedCommand(await git(view, ['diff', '--cached', '--no-renames', '--name-only', '-z', copy.base], { maxOutputChars: 2000000 }));
-    const files = names.stdout.split('\0').filter(Boolean).map(slash);
-    if (!files.length) { await removeCopy(project, copy); return { applied: false, files: [], note: 'The agent changed nothing. Its copy was removed.' }; }
-    const guarded = files.filter(file => hidden(project, file));
-    if (guarded.length) throw error('protected_content', 'The agent changed files this project protects (' + guarded.slice(0, 5).join(', ') + '). Nothing was applied; its work stays in its copy.');
-    // What is about to change is kept first, as with every change these tools make: taking back everything after a
-    // point in the history then takes the agent's work back with it.
-    const before = new Map(files.map(file => {
-      try {
-        const full = resolveProjectPath(project, file, { mustExist: false }), stat = fs.lstatSync(full, { throwIfNoEntry: false });
-        if (!stat) return [file, { existed: false, sha256: null }];
-        // A file with a second name shares its bytes with a path that may lie outside the project: never copied into history.
-        return [file, { existed: true, mode: stat.mode & 0o777, sha256: !stat.isFile() || stat.nlink !== 1 ? null : stat.size <= MAX_FILE_BYTES ? snapshot(project, readRegular(full)) : snapshotFile(project, full) }];
-      // What could not be looked at (a link in the way, a file a program holds for a moment, no room left to keep it)
-      // is not taken for a file that was not there: on that ground it would be deleted when the work is taken out
-      // again. It is there and not kept, and is named where that matters. Only a path below something that is a file
-      // (the work makes a folder of that file) is known to have nothing at it.
-      } catch (failure) { return [file, { existed: !['not_directory', 'ENOTDIR', 'ENOENT'].includes(failure?.code), sha256: null }]; }
-    }));
+    const view = inCopy(project, copy), root = projectRoot(project);
+    const unlooked = await addInCopy(view);
+    const stays = unlooked.length ? notLookedInto(unlooked).replace(/part of this\.$/, 'brought over. The copy it came from stays, with them and its branch: look at them there (' + copy.root +
+      '), then delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.') : null;
+    let files = [], before = null;
     const patchFile = copy.root + '.patch';
     try {
-      checkedCommand(await gitInCopy(view, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--output=' + patchFile, copy.base]));
-      const root = projectRoot(project), fits = await gitChange(root, ['apply', '--check', '--whitespace=nowarn', patchFile]);
+      // One patch of what the copy holds against the commit it started from, with paths as git apply takes them (a/ and
+      // b/, whatever the owner's configuration says: diff.noprefix and the like). A submodule is one entry in it, the
+      // commit it moves to: Git goes into none. The files it writes are read from it as git apply reads it (--numstat,
+      // which writes nothing): those are the files checked and kept below, and it is the one applied, so no file is
+      // written that was not.
+      checkedCommand(await gitInCopy(view, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', '--no-renames', '--output=' + patchFile, copy.base]));
+      if (fs.statSync(patchFile).size) {
+        const listed = checkedCommand(await gitChange(root, ['apply', '--numstat', '-z', patchFile], { maxOutputChars: 2000000 }));
+        if (listed.stdoutTruncated) throw error('output_limit', 'The list of changed files exceeds the output bound.');
+        // (Each as added, removed and its path, split by tabs: what follows the second is the path, as it is.)
+        files = listed.stdout.split('\0').filter(Boolean).map(record => slash(record.slice(record.indexOf('\t', record.indexOf('\t') + 1) + 1)));
+      }
+      if (!files.length && unlooked.length) return { applied: false, files: [], notLookedInto: unlooked, copyLeft: true, note: 'The agent changed nothing else. ' + stays };
+      if (!files.length) { await removeCopy(project, copy); return { applied: false, files: [], note: 'The agent changed nothing. Its copy was removed.' }; }
+      const guarded = files.filter(file => hidden(project, file));
+      if (guarded.length) throw error('protected_content', 'The agent changed files this project protects (' + guarded.slice(0, 5).join(', ') + '). Nothing was applied; its work stays in its copy.');
+      // What is about to change is kept first, as with every change these tools make: taking back everything after a
+      // point in the history then takes the agent's work back with it.
+      before = new Map(files.map(file => {
+        try {
+          const full = resolveProjectPath(project, file, { mustExist: false }), stat = fs.lstatSync(full, { throwIfNoEntry: false });
+          if (!stat) return [file, { existed: false, sha256: null }];
+          // A file with a second name shares its bytes with a path that may lie outside the project: never copied into history.
+          return [file, { existed: true, mode: stat.mode & 0o777, sha256: !stat.isFile() || stat.nlink !== 1 ? null : stat.size <= MAX_FILE_BYTES ? snapshot(project, readRegular(full)) : snapshotFile(project, full) }];
+        // What could not be looked at (a link in the way, a file a program holds for a moment, no room left to keep it)
+        // is not taken for a file that was not there: on that ground it would be deleted when the work is taken out
+        // again. It is there and not kept, and is named where that matters. Only a path below something that is a file
+        // (the work makes a folder of that file) is known to have nothing at it.
+        } catch (failure) { return [file, { existed: !['not_directory', 'ENOTDIR', 'ENOENT'].includes(failure?.code), sha256: null }]; }
+      }));
+      const fits = await gitChange(root, ['apply', '--check', '--whitespace=nowarn', patchFile]);
       if (fits.exitCode !== 0) {
         // Kept as a commit on the copy's branch, so the work can still be merged by hand.
-        await gitInCopy(view, ['-c', 'user.name=DevMate', '-c', 'user.email=devmate@localhost', 'commit', '--quiet', '--no-verify', '-m', 'Work of a delegated agent']);
+        await commitIndex(view, 'Work of a delegated agent');
         throw error('conflict', 'The project changed in the same places since the agent started, so its work does not apply cleanly. Nothing was applied. It is kept on the branch ' + copy.branch +
           ' (merge it with Git, or discard it with agents.discard). Git says: ' + String(fits.stderr || '').trim().split(/\r?\n/).slice(0, 3).join(' | ').slice(0, 400));
       }
@@ -1544,15 +1609,25 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     if (store?.transaction) store.transaction(record); else record();
     // The work is in the project from here on. A copy that cannot be removed yet does not make that untrue: it is said,
     // with what is left and how it goes.
-    let left = null;
-    try { await removeCopy(project, copy); }
+    let left = stays;
+    if (!stays) try { await removeCopy(project, copy); }
     catch (failure) {
       if (failure.code === 'locked') left = 'The copy it came from was not removed: ' + failure.message;
       else if (failure.code === 'copy_in_use') left = 'The copy it came from could not be removed, because a program still uses its folder: ' + copy.root + '. When nothing uses it any more, delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.';
       else throw failure;
     }
     const notes = [unrecorded.length ? 'Applied, but not in the history (links, other entries that are no plain files, and files that were there and could not be kept): workspace_restore does not take these back. Use Git for them: ' + unrecorded.slice(0, 10).join(', ') + (unrecorded.length > 10 ? ', …' : '') : null, left].filter(Boolean);
-    return { applied: true, files, ...(warning ? { warning } : {}), ...(unrecorded.length ? { notInHistory: unrecorded } : {}), ...(left ? { copyLeft: true } : {}), ...(notes.length ? { note: notes.join(' ') } : {}) };
+    return { applied: true, files, ...(warning ? { warning } : {}), ...(unrecorded.length ? { notInHistory: unrecorded } : {}), ...(unlooked.length ? { notLookedInto: unlooked } : {}),
+      ...(left ? { copyLeft: true } : {}), ...(notes.length ? { note: notes.join(' ') } : {}) };
+  }
+  // A commit of a copy's index as it is, on the branch its HEAD names, made with write-tree, commit-tree and update-ref:
+  // none of them looks at its folder (git commit first looks again at each submodule its index records, through the .git
+  // there: see addInCopy). None where the index holds what the commit before does.
+  async function commitIndex(view, message) {
+    const tree = (await gitInCopy(view, ['write-tree'])).stdout.trim(), head = (await gitInCopy(view, ['rev-parse', '--verify', '--quiet', 'HEAD^{tree}'])).stdout.trim();
+    if (!/^[a-f0-9]{40,64}$/.test(tree) || tree === head) return;
+    const made = (await gitInCopy(view, ['-c', 'user.name=DevMate', '-c', 'user.email=devmate@localhost', 'commit-tree', tree, '-p', 'HEAD', '-m', message])).stdout.trim();
+    if (/^[a-f0-9]{40,64}$/.test(made)) await gitInCopy(view, ['update-ref', '-m', 'commit: ' + message, 'HEAD', made]);
   }
   async function discardProposal(project, copy, options) {
     const kept = await removeCopy(project, copy, options);

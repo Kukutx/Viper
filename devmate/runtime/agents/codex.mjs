@@ -80,6 +80,8 @@ export class CodexAdapter extends AdapterBase {
     this.finishedChildTurns = new Set();
     this.items = new Map();
     this.cancelling = false;
+    // When the account's own limit resets (seconds) as the updates said that a read overruled, or null (see readUsage).
+    this.saidReset = null;
   }
   async start({ sessionId, model } = {}) {
     if (this.state !== 'new') throw fail('already_started', 'Adapter already started');
@@ -225,9 +227,11 @@ export class CodexAdapter extends AdapterBase {
   // and holds no longer than it said (a turn the limit refuses holds the target then, as ever). The updates are merged
   // into what is kept all the same (a turn the limit refuses takes when it resets from there), and the next one of the
   // account's own bucket asks again (unread).
-  // (Where Codex answers below a limit that an update said was reached, its answer decides, and the update is not kept:
-  // were the answer behind, the target is not held, and its next turn is tried; the limit refuses it (usage_limit), and
-  // that holds the target until it resets. That turn is what this costs.)
+  // (Where Codex answers below a limit that an update said was reached, its answer decides, and the update is not merged:
+  // were the answer behind, the target is not held, and its next turn is tried. The limit refuses that turn
+  // (usage_limit), which holds the target until the limit resets: that turn is what this costs. When it resets, as the
+  // update said it (saidReset), is kept for that: a refused turn whose snapshot says no reset takes it from there, so
+  // that the target is held until then, not for the Hub's default of 30 minutes, which can outlast a task's deadline.)
   readUsage(timeout = 5000, causes = []) {
     if (this.limitsAsked) return this.limitsAsked;
     const pending = this.limitsPending = [];
@@ -239,6 +243,8 @@ export class CodexAdapter extends AdapterBase {
         this.limitsAsked = this.limitsPending = null;
         if (!reading) this.unread([...causes, ...pending]);
         else {
+          const said = causes.filter(update => this.bucketOf(update) === this.limits.own).map(resetOf).filter(Number.isFinite);
+          if (said.length) this.saidReset = Math.max(...said);
           const again = pending.filter(update => !this.takeLimits(update));
           if (again.length) this.readUsage(10000, again).catch(() => {});
         }
@@ -457,11 +463,13 @@ export class CodexAdapter extends AdapterBase {
       // update that came meanwhile can ask once more.)
       while (this.limitsAsked) await this.limitsAsked.catch(() => {});
       // A turn the usage limit of the account refused says so (usage_limit), with when that limit resets: as the limits
-      // Codex said during the session have it, or as it says them when asked (which asks no model).
+      // Codex said during the session have it, or as it says them when asked (which asks no model), or else as an update
+      // said it that a read overruled (saidReset), where that is still to come.
       if (params.turn?.status === 'failed' && params.turn.error?.codexErrorInfo === 'usageLimitExceeded') {
         const own = () => this.limits?.buckets.get(this.limits.own);
         if (!resetOf(own())) await this.readUsage(10000).catch(() => null);
-        wait.reject(fail('usage_limit', params.turn.error.message || 'Codex reached the usage limit of the account.', { ...result, quota: usageLimit(resetOf(own())) }));
+        const reset = resetOf(own()) ?? (this.saidReset !== null && this.saidReset * 1000 > Date.now() ? this.saidReset : null);
+        wait.reject(fail('usage_limit', params.turn.error.message || 'Codex reached the usage limit of the account.', { ...result, quota: usageLimit(reset) }));
       } else if (params.turn?.status === 'failed') wait.reject(fail('turn_failed', params.turn.error?.message || 'Codex turn failed', result));
       else wait.resolve(result);
     }

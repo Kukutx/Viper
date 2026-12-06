@@ -256,6 +256,23 @@ test('a read Codex does not answer tells nothing: what was told holds no longer 
   assert.deepEqual([asked.length, heard.length], [5, 3], 'merged, without asking');
 });
 
+test('an update that said the limit was reached, overruled by a read that was behind, still gives when it resets to the turn the limit then refuses', async () => {
+  const { codex, asked, server, told, update, refusedTurn } = codexAlone();
+  const at = Math.floor(Date.now() / 1000), soon = at + 600, gone = at - 60;
+  server.limits = own({ primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: at + 7200 } });
+  await codex.readUsage();
+  // The update says the window is used up and resets in ten minutes; Codex, asked, still says 30 %: its answer decides.
+  await update({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: soon }, rateLimitReachedType: 'rate_limit_reached' });
+  assert.deepEqual([asked.length, told().held], [2, false]);
+  // The turn the limit refuses: asked again, Codex says no reset still, and the one the update said is taken (not the
+  // Hub's default of half an hour, which can outlast the deadline of a task).
+  const refused = await refusedTurn();
+  assert.deepEqual([refused.code, refused.details.quota, asked.length], ['usage_limit', { resetsAt: soon * 1000 }, 3]);
+  // One said for a time that has passed is not taken.
+  await update({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: gone } });
+  assert.deepEqual((await refusedTurn()).details.quota, { resetsAt: null });
+});
+
 test('what was heard is shown as it was said and when, until the limit resets, with no name of the account', () => {
   const clock = { now: new Date(2026, 11, 6, 13, 5).getTime() }, readings = new UsageReadings(() => clock.now);
   assert.deepEqual(readings.view('codex@pc').windows, []);
