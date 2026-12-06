@@ -156,7 +156,9 @@ export async function executeCommand(command, args = [], {
   signal = null,
   // The caller wants the beginning of the output and no more than maxOutputChars of it: the command is ended as soon
   // as it has written that much, instead of running on while what it writes is thrown away (endedFull in the result).
-  enough = false
+  enough = false,
+  // What the command reads, all of it, given at its start (a string); without it, it has no standard input.
+  stdin = null
 } = {}) {
   if (signal?.aborted) { const error = cancellationError(signal); error.notStarted = true; throw error; }
   const child = spawn(command, args, {
@@ -165,9 +167,11 @@ export async function executeCommand(command, args = [], {
     shell,
     windowsHide: true,
     detached: process.platform !== 'win32',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: [stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe']
   });
   activeProcesses.add(child);
+  // (A command that ends before it read all of it, or that could not be started, is told nothing more.)
+  if (stdin !== null) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
 
   const captureLimit = Math.max(maxOutputChars * 2, maxOutputChars);
   let stdout = '';

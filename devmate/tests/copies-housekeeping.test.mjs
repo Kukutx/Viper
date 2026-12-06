@@ -12,6 +12,7 @@ import { createMcpServer } from '../runtime/mcp.mjs';
 import { main } from '../runtime/cli.mjs';
 import { processIdentity } from '../runtime/platform/owned-process.mjs';
 import { AgentCoordinator } from '../runtime/coordination.mjs';
+import { MeshBridge } from '../runtime/mesh/bridge.mjs';
 
 // The copies of projects that agents worked in, as the owner sees them (devmate copies, devmate doctor) and throws the
 // old ones away (devmate copies discard): only at this computer, after a look, the way agents.discard does it.
@@ -41,7 +42,8 @@ function touch(folder, at) {
   fs.utimesSync(folder, at, at);
 }
 // prepare({ temp, root }): what the project's repository holds besides its first commit, before any copy is made.
-async function fixture(t, { startGate = null, prepare = null } = {}) {
+// during(cwd): what the agent does besides in each of its turns, where it was started.
+async function fixture(t, { startGate = null, prepare = null, during = null } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-copies-'));
   const root = path.join(temp, 'project'); fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(root, 'src', 'a.js'), 'const a = 1;\n');
@@ -51,7 +53,7 @@ async function fixture(t, { startGate = null, prepare = null } = {}) {
   // An agent stand-in that writes one file where it was started (its copy) when it is asked to, and is done.
   const adapterFactory = options => ({
     async start() { cwds.push(options.cwd); if (startGate) await startGate.promise; return { sessionId: 'native-' + cwds.length, model: 'fixture', capabilities: { steer: false, approvals: true, mcp: true } }; },
-    async send({ text }) { if (text.startsWith('Write')) fs.writeFileSync(path.join(options.cwd, 'note.txt'), text + '\n'); return { status: 'completed', text: 'done', native: {} }; },
+    async send({ text }) { if (text.startsWith('Write')) fs.writeFileSync(path.join(options.cwd, 'note.txt'), text + '\n'); during?.(options.cwd); return { status: 'completed', text: 'done', native: {} }; },
     async cancel() { return { requested: true }; }, async close() {}
   });
   const service = new DevMateService({ instanceRoot: path.join(temp, 'instance'), endpoint: 'http://127.0.0.1:1/api/agent', adapterFactory });
@@ -63,7 +65,7 @@ async function fixture(t, { startGate = null, prepare = null } = {}) {
     .run(at.toISOString(), at.toISOString(), at.toISOString(), agentId);
   // An agent with a copy of its own. work: what its agent left there (note: a file it wrote, not committed; committed:
   // that file, committed on the copy's branch; none: nothing). daysOld: everything of it made and done that many days
-  // ago (its record, its turns, its files and folders, its commit).
+  // ago (its record, its turns, its files and folders, its commit). delegated: what agents.delegate answered.
   const copy = async ({ work = 'note', daysOld = 0 } = {}) => {
     const done = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: work === 'none' ? 'Look only' : 'Write the note', isolate: true, waitMs: 20000 }, owner);
     assert.equal(done.settled, true);
@@ -73,7 +75,7 @@ async function fixture(t, { startGate = null, prepare = null } = {}) {
       service.store.db.prepare("UPDATE entities SET data=json_set(data,'$.createdAt',?) WHERE id=?").run(at.toISOString(), agent.id);
       turnAt(agent.id, at); touch(cwd, at);
     }
-    return { agentId: agent.id, root: agent.isolated.root, branch: agent.isolated.branch, cwd, at };
+    return { agentId: agent.id, root: agent.isolated.root, branch: agent.isolated.branch, cwd, at, delegated: done };
   };
   const branches = () => git(root, 'branch', '--list', 'devmate/*', '--format=%(refname:short)').split('\n').filter(Boolean).sort();
   return { service, project, root, temp, copy, branches, turnAt };
@@ -756,6 +758,18 @@ test('the owner\'s Git set to write diffs without a/ and b/ (diff.noprefix) appl
   assert.deepEqual(['src/a.js', 'src/b.js', 'a.js', 'b.js'].map(file => fs.existsSync(path.join(root, file)) && fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')), ['const a = 2;\n', 'const b = 1;\n', false, false]);
 });
 
+test('a file its agent turned into a link is one file of its work, applied and said once', async t => {
+  const { service, root, copy } = await fixture(t);
+  const c = await copy({ work: 'note' });
+  fs.writeFileSync(path.join(c.cwd, 'src', 'b.js'), 'const b = 1;\n'); fs.rmSync(path.join(c.cwd, 'src', 'a.js'));
+  try { fs.symlinkSync('b.js', path.join(c.cwd, 'src', 'a.js'), 'file'); } catch (failure) { t.skip('no link can be made here: ' + failure.code); return; }
+  const result = await service.call('agents.apply', { agentId: c.agentId }, owner);
+  assert.deepEqual([result.applied, result.files], [true, ['note.txt', 'src/a.js', 'src/b.js']]);
+  // Where the project's Git makes links (Git for Windows as it comes writes a file holding the name instead), the link
+  // is said once as applied and not in the history.
+  assert.deepEqual(result.notInHistory ?? [], fs.lstatSync(path.join(root, 'src', 'a.js')).isSymbolicLink() ? ['src/a.js'] : []);
+});
+
 test('a path its agent wrote that names another computer is read as text and never followed: the copy is listed, shown, applied and thrown away without a connection there, or the wait for one, by DevMate or its Git', { timeout: 120000 }, async t => {
   const { service, root, copy } = await fixture(t);
   // (Of TEST-NET-2, where nothing answers: Windows waits about 20 seconds for it, and remembers a host that did not
@@ -840,6 +854,72 @@ test('Git runs in no copy whose own settings (config.worktree) its agent set up 
   assert.equal(fs.existsSync(marker), false);
 });
 
+test('each setting of a copy\'s own (config.worktree) that can make Git run a program or read settings from elsewhere leaves the copy as one whose work cannot be told, and runs nothing', async t => {
+  const { service, temp, root, copy } = await fixture(t);
+  git(root, 'config', 'extensions.worktreeConfig', 'true');
+  const c = await copy({ work: 'note' });
+  const own = path.join(root, '.git', 'worktrees', path.basename(c.root)), settings = path.join(own, 'config.worktree');
+  const marker = path.join(temp, 'ran.txt').replace(/\\/g, '/'), elsewhere = path.join(temp, 'elsewhere.config').replace(/\\/g, '/'), attributes = path.join(temp, 'attributes').replace(/\\/g, '/');
+  // Every file of the copy goes through the filter "probe", where Git is given one: it writes the marker.
+  const probe = '[filter "probe"]\n\tclean = echo ran >> \'' + marker + '\'; cat\n';
+  fs.writeFileSync(elsewhere, probe); fs.writeFileSync(attributes, '* filter=probe\n');
+  fs.writeFileSync(path.join(c.cwd, '.gitattributes'), '* filter=probe\n');
+  const listed = async () => (await service.call('copies.list', {}, owner)).items.find(item => item.agentId === c.agentId);
+  // (Without them, the copy holds work that is not committed, and says so.)
+  assert.equal((await listed()).left?.code, 'uncommitted_work');
+  for (const [text, reason] of [
+    [probe, 'have a [filter] section'],
+    ['[include]\n\tpath = ' + elsewhere + '\n', 'have a [include] section'],
+    ['[includeIf "gitdir:**"]\n\tpath = ' + elsewhere + '\n', 'have a [includeif] section'],
+    ['[hook "probe"]\n\tcommand = echo ran >> \'' + marker + '\'\n\tevent = post-index-change\n', 'have a [hook] section'],
+    ['[core]\n\tfsmonitor = echo ran >> \'' + marker + '\'\n', 'set fsmonitor'],
+    ['[core]\n\tattributesFile = ' + attributes + '\n', 'set attributesfile'],
+    ['[remote "origin"]\n\tuploadpack = echo ran >> \'' + marker + '\'\n', 'set uploadpack'],
+    ['[CORE] SshCommand=echo ran >> \'' + marker + '\'\n', 'set sshcommand']]) {
+    fs.writeFileSync(settings, text);
+    const said = 'its Git settings (config.worktree) ' + reason + ', which can make Git run a program or read settings from elsewhere';
+    const item = await listed();
+    assert.deepEqual([item.uncommittedFiles, item.left?.code], [null, 'work_unknown'], reason);
+    assert.ok(item.left.message.startsWith('What it holds cannot be told: ' + said + '. Its work: '), item.left.message);
+    await assert.rejects(service.call('agents.proposal', { agentId: c.agentId }, owner), failure => failure.code === 'copy_git_unsafe' && failure.message.includes(': ' + said + ' ('), reason);
+    assert.equal(fs.existsSync(marker), false, reason);
+  }
+});
+
+test('Git runs in no copy whose Git directory names the project\'s repository otherwise than git worktree add writes it (../..): a link its agent put there, which Git follows, leads it nowhere', async t => {
+  const { service, temp, root, copy } = await fixture(t);
+  const c = await copy({ work: 'note' });
+  const own = path.join(root, '.git', 'worktrees', path.basename(c.root)), shared = fs.readFileSync(path.join(own, 'commondir'), 'utf8');
+  assert.equal(shared, '../..\n');
+  // A repository the agent made in its copy, with a filter for every file; a link in the copy's Git directory to a
+  // folder three below that repository; and commondir going up three from the link. As text that is the project's
+  // repository. Git on Linux and macOS follows the link and takes the agent's (Git for Windows reads it as text).
+  const marker = path.join(temp, 'ran.txt').replace(/\\/g, '/'), made = path.join(c.cwd, 'made');
+  git(c.cwd, 'init', '--quiet', '--bare', 'made');
+  git(c.cwd, 'config', '--file', path.join(made, 'config'), 'filter.probe.clean', 'echo ran >> \'' + marker + '\'; cat');
+  fs.mkdirSync(path.join(made, 'a', 'b', 'c'), { recursive: true });
+  fs.writeFileSync(path.join(c.cwd, '.gitattributes'), '* filter=probe\n');
+  fs.symlinkSync(path.join(made, 'a', 'b', 'c'), path.join(own, 'x'), 'junction');
+  fs.writeFileSync(path.join(own, 'commondir'), 'x/../../..\n');
+  if (process.platform !== 'win32') {
+    // (Git run there runs it: shown once, then undone. Into an index of its own, so that the copy's stays as it was.)
+    spawnSync('git', ['add', '--all', '.'], { cwd: c.cwd, env: { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') } });
+    assert.equal(fs.existsSync(marker), true, 'Git follows the link to the repository the agent made, and runs its filter');
+    fs.rmSync(marker);
+  }
+  const item = (await service.call('copies.list', {}, owner)).items.find(listed => listed.agentId === c.agentId);
+  assert.deepEqual([item.uncommittedFiles, item.left?.code], [null, 'work_unknown']);
+  assert.ok(item.left.message.startsWith('What it holds cannot be told: its Git directory does not take its settings from the project\'s repository (commondir). Its work: '), item.left.message);
+  for (const operation of ['agents.proposal', 'agents.apply']) await assert.rejects(service.call(operation, { agentId: c.agentId }, owner), { code: 'copy_git_unsafe' }, operation);
+  assert.equal(fs.existsSync(marker), false, 'DevMate\'s Git ran the filter of the repository the agent made');
+  // As git worktree add writes it, with the end of its line or without, it is the project's repository.
+  fs.rmSync(made, { recursive: true, force: true }); fs.rmSync(path.join(c.cwd, '.gitattributes'));
+  for (const written of ['../..', '../..\n']) {
+    fs.writeFileSync(path.join(own, 'commondir'), written);
+    assert.deepEqual((await service.call('agents.proposal', { agentId: c.agentId }, owner)).files, [{ status: 'A', path: 'note.txt' }], JSON.stringify(written));
+  }
+});
+
 test('the hooks a repository\'s settings name (hook.<name>.command) run for no Git of DevMate\'s: making a copy, looking at it, applying its work, throwing one away', async t => {
   const { service, temp, root, copy } = await fixture(t);
   const marker = path.join(temp, 'hook-ran.txt').replace(/\\/g, '/');
@@ -882,6 +962,53 @@ test('a repository of its own inside a copy, a clone made there and added as a s
   const done = await service.call('copies.discard', { agentIds: [added.agentId, ignored.agentId], olderThanDays: 7 }, owner);
   assert.deepEqual([done.discarded, done.left.map(item => item.code)], [[], ['submodules', 'work_unknown']]);
   for (const [clone, commit] of commits) assert.equal(git(clone, 'rev-parse', 'HEAD').trim(), commit);
+});
+
+test('repositories its agent made in a folder the project ignores (build/_deps/x-src, as CMake makes them) let its work be shown after its turn, counted for Mesh, shown and applied, and Git goes into none of them, nor into one that is not ignored or a submodule', { timeout: 120000 }, async t => {
+  let library;
+  // (Of TEST-NET-2, where nothing answers: a Git that read the .git file naming it would wait about 20 seconds on Windows.)
+  const host = '198.51.100.' + (2 + Math.floor(Math.random() * 250));
+  // In its turn the agent leaves a repository in build/_deps and a .git file there naming another computer, both in a
+  // folder the project ignores; a repository in vendor, which it does not ignore; and the project's submodule lib checked
+  // out, which it ignores too. (Copied as files: no Git runs for them.)
+  const during = cwd => {
+    for (const where of [['build', '_deps', 'x-src'], ['vendor', 'lib'], ['lib']]) fs.cpSync(library, path.join(cwd, ...where), { recursive: true });
+    fs.mkdirSync(path.join(cwd, 'build', '_deps', 'y-src'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'build', '_deps', 'y-src', '.git'), 'gitdir: //' + host + '/share/y.git\n');
+  };
+  const { service, root, copy } = await fixture(t, { during, prepare: ({ temp, root }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib');
+    fs.writeFileSync(path.join(root, '.gitignore'), 'build/\n/lib\n'); git(root, 'add', '.gitignore'); git(root, 'commit', '--quiet', '-m', 'lib, and build ignored');
+  } });
+  const trace = gitTrace(t);
+  const timed = async (what, run) => {
+    const started = Date.now();
+    try { return await run(); } finally { assert.ok(Date.now() - started < 8000, what + ' took ' + (Date.now() - started) + ' ms'); }
+  };
+  trace.on();
+  // The turn, and the work it left as agents.delegate answers it; how many files that is, as Mesh says it; its work.
+  const c = await timed('agents.delegate', () => copy({ work: 'note' }));
+  const bridge = Object.assign(Object.create(MeshBridge.prototype), { service });
+  const counted = await timed('the result for Mesh', () => bridge.result({ agentId: c.agentId }, { jobId: c.delegated.jobId }));
+  const proposed = await timed('agents.proposal', () => service.call('agents.proposal', { agentId: c.agentId }, owner));
+  const applied = await timed('agents.apply', () => service.call('agents.apply', { agentId: c.agentId }, owner));
+  trace.off();
+  const nested = ['build/_deps/x-src', 'build/_deps/y-src', 'lib', 'vendor/lib'];
+  assert.deepEqual(trace.ranIn(nested.map(folder => path.join(c.cwd, folder))), [], 'DevMate\'s Git ran in a repository inside the copy');
+  assert.ok(trace.ranIn([c.cwd]).length > 0, 'the trace saw DevMate\'s Git in the copy');
+  assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles], [['A note.txt'], 1]);
+  assert.deepEqual([proposed.files, proposed.notLookedInto], [[{ status: 'A', path: 'note.txt' }], nested]);
+  // Applied, the copy stays with them: the agent may have committed in any of them.
+  assert.deepEqual([applied.applied, applied.files, applied.notLookedInto, applied.copyLeft], [true, ['note.txt'], nested, true]);
+  assert.deepEqual([fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(path.join(root, 'build')), fs.existsSync(path.join(root, 'vendor')), fs.existsSync(c.root)], ['Write the note', false, false, true]);
+  // (The trace sees Git that goes into one of them: once, then undone.)
+  trace.on();
+  const seen = ['build/_deps/x-src', 'vendor/lib'].map(folder => path.join(c.cwd, folder));
+  for (const folder of seen) spawnSync('git', ['status', '--porcelain'], { cwd: folder, windowsHide: true });
+  trace.off();
+  assert.deepEqual(seen.map(folder => trace.ranIn([folder]).length > 0), [true, true], 'the trace sees Git in a repository inside the copy');
 });
 
 test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {

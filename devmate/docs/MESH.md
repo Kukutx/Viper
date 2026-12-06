@@ -53,7 +53,7 @@ DevMate 自己的 `/mcp`（本机端口和所有公网通路）看请求的每�
      - `--settings '{"disableAllHooks":true}'`：哪里来的钩子都不跑；
      - 环境变量只有 Mesh 的那几个，再加三个：`CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`（不加载任何 `CLAUDE.md`，所以任务说明要写在任务里）、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`（任务之间不留记忆）、`DISABLE_AUTOUPDATER=1`；
      - 不跑命令，不联网。
-   - DevMate 在任何代理的副本里跑 Git 时，都用主仓库登记的那个 worktree 目录（`--git-dir`、`--work-tree`），不读副本里的 `.git` 文件。代理改写那个文件，也不能让 DevMate 去跑一个它自己配的程序。DevMate 不在子模块里跑 Git，副本里带 `.git` 的文件夹 Git 也不进去；代理写下的路径（`.git` 文件、`commondir`）只按文本比对、不打开，指到别的电脑的路径不会让 Windows 以你的身份去连。边界：DevMate 防的是代理在自己副本文件夹里写的东西（检出的文件、`.git` 文件、子模块指针、路径）；代理要是能改项目共享的 Git 设置或 Git 目录（`.git/config`、`.git/worktrees/…`），你自己的 Git 就会替它跑程序，这要靠代理的沙箱和权限模式挡住（Mesh 的两个目标按门槛的检查只能写副本文件夹），DevMate 挡不了；代理在后台启动的进程可能比它活得久，副本看起来闲着，里面也可能还有东西在写。
+   - DevMate 在任何代理的副本里跑 Git 时，都用主仓库登记的那个 worktree 目录（`--git-dir`、`--work-tree`），不读副本里的 `.git` 文件。代理改写那个文件，也不能让 DevMate 去跑一个它自己配的程序。DevMate 不在子模块里跑 Git，副本里带 `.git` 的文件夹 Git 也不进去；代理写下的路径（`.git` 文件）只按文本比对、不打开，指到别的电脑的路径不会让 Windows 以你的身份去连；副本 Git 目录里的 `commondir` 只认 `git worktree add` 写的 `../..`。边界：DevMate 防的是代理在自己副本文件夹里写的东西（检出的文件、`.git` 文件、子模块指针、路径）；代理要是能改项目共享的 Git 设置或 Git 目录（`.git/config`、`.git/worktrees/…`），你自己的 Git 就会替它跑程序，这要靠代理的沙箱和权限模式挡住（Mesh 的两个目标按门槛的检查只能写副本文件夹），DevMate 挡不了；代理在后台启动的进程可能比它活得久，副本看起来闲着，里面也可能还有东西在写。
    - 每个回合开头核对它报的初始化记录：权限模式、正好这五个工具、没有 MCP、插件只有内置的、没有 API key。对不上的当场结束进程，尝试记 `failed`（`isolation_unverified`）。
    - 任务照样逐个批准；连接器要先被允许派给它（`devmate mesh connector allow <id> claude@pc`）。
 3. **发放连接器凭据**：`devmate mesh connector add Muse`。凭据（`dmm_` 加 43 个字符）只显示这一次，Hub 只存它的 SHA-256。吊销：`devmate mesh connector revoke <id>`，下一个请求起就被拒。
