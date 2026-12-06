@@ -66,6 +66,7 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - 收益来源：近 1 个月、3 个月、今年、12 个月或全部历史里，每个标的赚了或亏了多少（现值对比期初市值，加减买入、卖出和分红），画成零线两侧的条形图（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#gain-by-instrument)）
 - 年化资金加权收益（XIRR），以及按税务年度汇总：已实现盈利和亏损分开列、股息、利息和费用（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md)）
 - Claude Code 插件：本地 stdio 服务，附带复盘、简报、风险检查、交易日志、订单跟进、再平衡和税务年度七个 skill（[docs/zh-CN/CLAUDE_PLUGIN.md](./docs/zh-CN/CLAUDE_PLUGIN.md)）
+- 无界面 MCP 服务 `mcp/server.mjs`：同一套工具，不带界面组件，打包成单个文件，任何 MCP 宿主（Claude Desktop、Cursor、VS Code、Codex、agent）都能通过 stdio 或 HTTP 使用。默认只读；`TRADEPILOT_WRITES=demo` 时只能写 Demo；Live 必须由用户在宿主自己的确认框里确认（[docs/zh-CN/MCP_SERVER.md](./docs/zh-CN/MCP_SERVER.md)）
 - 本地界面预览（`pnpm preview`）：在样例账户上打开真实的界面，可切换中英文、深浅色和屏幕宽度（[docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md#preview-the-ui-locally)）
 - Demo / Live 独立凭据和独立状态提示
 - 短期 / 中期 / 长期交易计划卡片
@@ -194,6 +195,8 @@ OAuth 页面要求输入你自己 `.env.local` 里的 `APP_LOGIN_PASSWORD`。不
 ```
 
 安装时会提示填写 Trading 212 API Key（保存在系统凭据库中）。下单工具默认关闭，原因和用法见 [docs/zh-CN/CLAUDE_PLUGIN.md](./docs/zh-CN/CLAUDE_PLUGIN.md)。
+
+在其他 MCP 宿主里，或者只想把工具交给 agent、不要界面时，改用无界面服务：把 Key 放进环境变量，运行 `node mcp/server.mjs`。见 [docs/zh-CN/MCP_SERVER.md](./docs/zh-CN/MCP_SERVER.md)。
 
 连接后可以直接用自然语言：
 
@@ -432,12 +435,16 @@ pnpm release:check
 src/
 ├─ adapters/
 │  ├─ cloudflare/       Workers + Durable Objects + Static Assets
-│  └─ node/             Node server + file-backed state
+│  ├─ node/             Node server + file-backed state
+│  ├─ stdio/            Claude Code 插件服务（stdio，带界面组件）
+│  └─ mcp/              无界面 MCP 服务（stdio 或 HTTP，不带界面）
 ├─ app/                 共享 HTTP/MCP 应用
 ├─ core/                OAuth、MCP 工具、券商客户端、交易规则、状态
 ├─ shared/              与运行时无关的类型与元数据
 └─ ui/                  React MCP App UI 和语言文件
 
+mcp/server.mjs           打包好的无界面 MCP 服务（由 pnpm build:plugin 生成）
+plugin/                  打包好的 Claude Code 插件服务和界面
 scripts/                 安装、检查、部署、smoke test
 docs/                    架构、下单、定时任务、发布、国际化
 ```

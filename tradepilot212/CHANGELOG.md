@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.101.0
+
+- A headless MCP server, `mcp/server.mjs`: TradePilot's trading and analysis tools as plain MCP tools, with no widget and no OAuth, in one file that runs with Node.js 22 and no install. It serves any MCP host (Claude Desktop, Claude Code, Cursor, VS Code, Codex, agents) over stdio, or over Streamable HTTP with `--http` behind a bearer token (`TRADEPILOT_MCP_TOKEN`, 32 characters or more), on this computer unless `TRADEPILOT_MCP_ALLOW_REMOTE=true`. It runs on the same services and Trading 212 API layer as the app; `pnpm mcp` runs it from source. See [docs/MCP_SERVER.md](./docs/MCP_SERVER.md).
+- It lists 55 tools: the app's 62 less the widget's own refreshes (`app_get_*`, `app_list_*`), with no widget metadata, so hosts that hide app-only tools list the order flow too.
+- Writes are set by `TRADEPILOT_WRITES`: `off` (default, read-only), `demo` (every Live write refused with `LIVE_WRITES_DISABLED`, a Live token made by another process on the same data directory included) or `live`. A Live write from it is sent only after the user ticks it in the host's own form; `liveAcknowledged` from the model is not enough, and a host that cannot show forms, or any HTTP request, gets `CONFIRMATION_UNAVAILABLE`.
+- The plugin's stdio server and the headless server share their start-up (settings files, data directory, audit log, scheduler) in `src/adapters/node/local-runtime.ts`. `pnpm build:plugin` also writes `mcp/server.mjs`, CI checks it is up to date, and `pnpm smoke:mcp` starts it from an empty directory over stdio and HTTP.
+
 ## 2.100.0
 
 - Change a pending order: **Change** beside **Review cancel** on a Limit, Stop or Stop-Limit order (the dashboard, a holding's page and an order's own page) opens an editor for its quantity, limit or stop price and validity. The confirmation shows the order as it is beside the order that replaces it, with what changed marked, the new order's checks and what it would change; Live needs the second confirmation.

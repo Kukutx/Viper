@@ -15,6 +15,7 @@
     "src/app/**/*.ts",
     "src/adapters/node/**/*.ts",
     "src/adapters/stdio/**/*.ts",
+    "src/adapters/mcp/**/*.ts",
     "src/shared/**/*.ts"
   ],
   "exclude": [

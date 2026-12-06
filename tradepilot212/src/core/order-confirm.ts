@@ -62,6 +62,7 @@ const WORDS = {
     demo: "DEMO",
     declined: "Not sent: the confirmation was declined. The token stays valid until it expires.",
     unticked: "Not sent: a Live write needs the real-money box ticked in the confirmation.",
+    noForm: "Not sent: this server sends to Live only after you confirm in your MCP client's own form, and this client cannot show one. Use a client with form (elicitation) support, or the TradePilot app.",
   },
   "zh-CN": {
     side: { buy: "买入", sell: "卖出" },
@@ -90,6 +91,7 @@ const WORDS = {
     demo: "模拟",
     declined: "未发送：确认被拒绝。令牌在过期前仍然有效。",
     unticked: "未发送：实盘操作需要在确认框里勾选“使用真实资金”。",
+    noForm: "未发送：这个服务只在你于 MCP 客户端自己的确认框里确认后才向实盘发送，而当前客户端不能弹出确认框。请换用支持表单（elicitation）的客户端，或使用 TradePilot 应用。",
   },
 } as const;
 
@@ -136,10 +138,10 @@ export function confirmationMessage(pending: PendingDescription, locale: NotifyL
   return [head, ...legs].join("\n");
 }
 
-/** Whether this host can show a form and does not render the widget. */
-function asksInHost(server: McpServer): boolean {
+/** Whether this host can show a form and, unless `evenWithWidget`, does not render the widget. */
+function asksInHost(server: McpServer, evenWithWidget = false): boolean {
   const capabilities = server.server.getClientCapabilities();
-  if (!capabilities || getUiCapability(capabilities)) return false;
+  if (!capabilities || (!evenWithWidget && getUiCapability(capabilities))) return false;
   const elicitation = capabilities.elicitation as { form?: unknown; url?: unknown } | undefined;
   // An empty elicitation capability means the form mode, as the specification had it before URLs.
   return !!elicitation && (elicitation.form !== undefined || elicitation.url === undefined);
@@ -155,13 +157,26 @@ export type HostConfirmation =
  * Ask the user in the host before an app_execute_* call sends anything, when the host can ask and shows no widget.
  * A host that cannot ask goes on as before, on the model's word and the host's own permission prompt. A declined
  * form, or a Live one without the real-money box ticked, throws CONFIRMATION_DECLINED and leaves the token unused.
+ * With `liveNeedsForm` (the headless server) a Live write is always asked in a form, even where the host says it renders
+ * widgets, and a host that cannot show one gets CONFIRMATION_UNAVAILABLE: Live never goes out on the model's word.
  */
-export async function confirmInHost(server: McpServer, ctx: unknown, token: string, describe: () => Promise<PendingDescription>, locale: NotifyLocale = "en"): Promise<HostConfirmation> {
-  if (!asksInHost(server)) return { send: true, liveAcknowledged: false };
-  // The token is read first, so an expired one says so rather than asking about nothing.
-  const pending = await describe();
-  const live = pending.environment === "live";
+export async function confirmInHost(server: McpServer, ctx: unknown, token: string, describe: () => Promise<PendingDescription>, locale: NotifyLocale = "en",
+  { liveNeedsForm = false }: { liveNeedsForm?: boolean } = {}): Promise<HostConfirmation> {
   const words = WORDS[locale];
+  if (!asksInHost(server)) {
+    // With liveNeedsForm a Live write waits on the user's own answer in a form, and on nothing else.
+    if (!liveNeedsForm) return { send: true, liveAcknowledged: false };
+    const pending = await describe();
+    if (pending.environment !== "live") return { send: true, liveAcknowledged: false };
+    if (!asksInHost(server, true)) fail("CONFIRMATION_UNAVAILABLE", words.noForm, { environment: "live" });
+    return ask(pending, token, words, locale, ctx);
+  }
+  // The token is read first, so an expired one says so rather than asking about nothing.
+  return ask(await describe(), token, words, locale, ctx);
+}
+
+function ask(pending: PendingDescription, token: string, words: Words, locale: NotifyLocale, ctx: unknown): HostConfirmation {
+  const live = pending.environment === "live";
   const request = (ctx as { mcpReq?: { inputResponses?: Record<string, unknown>; requestState?: () => unknown } } | undefined)?.mcpReq;
   const answer = inputResponse(request?.inputResponses, CONFIRM_KEY);
   // An answer to no form this server asked about this token is not one: the form is shown.
