@@ -36,7 +36,7 @@
 - Prefer official SDKs and protocols over hand-written equivalents.
 - Review your diff before finishing substantive code changes.
 - Stay on the current branch. Do not create branches or pull requests unless the user asks.
-- A release raises only the last number; a higher one waits for the owner's approval (his decision of 2026-12-01: "发版默认只升小版本号"). Release once a batch of work is done and verified, not after each change: every release costs CI runs, store publishes and updates on installed copies.
+- Owner-approved release line: 4.2. A release raises only the last number; a new first or second number waits for the owner's approval, and this line changes with it (his decision of 2026-12-01: "发版默认只升小版本号"). Release once a batch of work is done and verified, not after each change: every release costs CI runs, store publishes and updates on installed copies.
 
 ## Safety
 

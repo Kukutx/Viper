@@ -102,7 +102,7 @@ test('every notification and input box of the editor host is shown through the o
   });
 });
 
-test('the version is the one the owner approved in AGENTS.md, and any other number is stopped by the check', t => {
+test('the version is on the release line the owner approved in AGENTS.md, and a new first or second number is stopped by the check', t => {
   validateVersions(root);
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-version-check-'));
   t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
@@ -114,13 +114,14 @@ test('the version is the one the owner approved in AGENTS.md, and any other numb
   fs.writeFileSync(extension, stated.replace('"version": "' + VERSION + '"', '"version": "0.0.1"'));
   assert.throws(() => validateVersions(copy), /chrome-extension\/manifest\.json \(the browser extension\) states another version/);
   fs.writeFileSync(extension, stated);
-  const rules = fs.readFileSync(path.join(copy, 'AGENTS.md'), 'utf8'), line = '- Owner-approved version: ' + VERSION + '.';
-  assert.ok(rules.includes(line), 'AGENTS.md states the approved version');
-  // Someone raised the number everywhere a release states it, but the owner did not approve it.
-  const [major, minor, patch] = VERSION.split('.').map(Number), raised = [major, minor, patch + 1].join('.');
-  fs.writeFileSync(path.join(copy, 'AGENTS.md'), rules.replace(line, '- Owner-approved version: ' + raised + '.'));
-  assert.throws(() => validateVersions(copy), error => error.message.includes('the owner approved ' + raised) && /Only the owner changes it/.test(error.message));
+  const [major, minor] = VERSION.split('.').map(Number), current = major + '.' + minor;
+  const rules = fs.readFileSync(path.join(copy, 'AGENTS.md'), 'utf8'), line = '- Owner-approved release line: ' + current + '.';
+  assert.ok(rules.includes(line), 'AGENTS.md states the approved release line');
+  // The line names a release line other than the version's: a new second number the owner did not approve.
+  const other = major + '.' + (minor + 1);
+  fs.writeFileSync(path.join(copy, 'AGENTS.md'), rules.replace(line, '- Owner-approved release line: ' + other + '.'));
+  assert.throws(() => validateVersions(copy), error => error.message.includes('the owner approved the release line ' + other) && /waits for the owner/.test(error.message));
   // The line cannot be dropped to get past the check.
   fs.writeFileSync(path.join(copy, 'AGENTS.md'), rules.replace(line, '- The version number changes only when the owner says so.'));
-  assert.throws(() => validateVersions(copy), /AGENTS\.md must state the version the owner approved/);
+  assert.throws(() => validateVersions(copy), /AGENTS\.md must state the release line the owner approved/);
 });
