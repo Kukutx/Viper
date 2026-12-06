@@ -318,7 +318,7 @@ for(const provider of ['codex','gemini','grok']) {
     if(provider==='codex'){
       assert.equal(approval.decision,'accept');
       // The stable protocol does not send availableDecisions: the options are its documented decisions.
-      assert.deepEqual(requests[0].options.map(option=>option.optionId),['accept','acceptForSession','decline','cancel']);
+      assert.deepEqual(requests[0].options.map(option=>option.optionId),['accept','acceptForSession','decline']);
       assert.equal(requests[0].summary,'Run: npm test (in /work) — needs network');
     } else {
       assert.equal(approval.outcome.optionId,'yes');

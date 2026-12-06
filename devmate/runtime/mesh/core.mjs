@@ -6,7 +6,9 @@ import { DomainError } from '../store.mjs';
 // again is answered, and what is counted against the budget. MeshHub applies them to the store, one transaction for
 // every change.
 
-export const TASK_STATES = Object.freeze(['submitted', 'awaiting-approval', 'working', 'completed', 'failed', 'rejected', 'canceled', 'unknown']);
+// awaiting-quota: allowed, and tried once already, but a usage limit of the owner's account with the provider refused
+// it; it runs again by itself once the limit resets (MESH.md).
+export const TASK_STATES = Object.freeze(['submitted', 'awaiting-approval', 'awaiting-quota', 'working', 'completed', 'failed', 'rejected', 'canceled', 'unknown']);
 // A task in one of these has no attempt that runs, and nothing a connector does changes it.
 export const ENDED = new Set(['completed', 'failed', 'rejected', 'canceled', 'unknown']);
 export const OUTCOMES = Object.freeze(['completed', 'failed', 'canceled', 'rejected', 'revoked', 'unknown']);
@@ -28,7 +30,10 @@ export const LIMITS = Object.freeze({
   policyRules: 10, policyDailyLimit: 10,
   // The paired phones (MESH_DESIGN.md 22.11, 22.12): how many may count at once, how long a link and a code are good for,
   // how long a phone that is not used keeps counting, and how many wrong codes end every pairing that waits for one.
-  phones: 3, pairingMs: 10 * 60000, phoneIdleMs: 30 * 24 * 3600000, wrongCodes: 5
+  phones: 3, pairingMs: 10 * 60000, phoneIdleMs: 30 * 24 * 3600000, wrongCodes: 5,
+  // How long a task waits to be tried again where a usage limit refused it without saying when it resets, and at least,
+  // where the time it says is past or at hand (a clock of this computer ahead of the provider's, a stale reading).
+  quotaRetryMs: 30 * 60000, quotaLeastMs: 5 * 60000
 });
 // note: something to know; task: something to do, answered by a message that names it as replyTo.
 export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
@@ -100,22 +105,47 @@ export function checkMessage({ kind, subject, body }) {
 }
 // A code that goes out with a result: DevMate's own words for why something ended, and nothing else.
 export const reasonCode = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : value ? 'agent_error' : null;
+// The sentence a connector is told with such a code (detail): why the task ended, or waits, in words that need no
+// knowledge of this computer. Nothing of the agent's own words, nothing of this computer.
+const UNSETTLED = 'The owner\'s computer cannot tell whether the task ran (it stopped meanwhile): the owner settles it there.';
+export const DETAILS = Object.freeze({
+  owner: 'The owner did not allow this task.', delegation_off: 'The owner switched delegation off on their computer.',
+  target_unavailable: 'The target cannot run tasks now: it is not enabled, or its project is not shared for writing.',
+  deadline: 'The deadline passed before the task could run.', requested: 'Canceled as the connector asked.', connector_revoked: 'The credential of the connector was revoked.',
+  usage_limit: 'The usage limit of the owner\'s account with the provider is used up: the task runs again by itself when it resets.',
+  quota_exhausted: 'The usage limit of the owner\'s account with the provider is used up and does not reset before the deadline.',
+  turn_failed: 'The agent\'s turn failed.', process_error: 'The agent\'s process failed.', process_exited: 'The agent\'s process ended before its turn did.',
+  turn_timeout: 'The turn took longer than it may.', turn_stalled: 'The agent made no progress for too long.',
+  isolation_unverified: 'The agent\'s session was not the confined one it has to be, so it was stopped.', local_write_failed: 'The owner\'s computer could not write the task down.',
+  stopped_locally: 'The owner stopped it at their computer.', runtime_interrupted: UNSETTLED, outcome_unknown: UNSETTLED, start_interrupted: UNSETTLED, delivery_missing: UNSETTLED,
+  local_record_missing: UNSETTLED, cancel_unconfirmed: 'The agent did not confirm that it stopped: the owner settles the task at their computer.'
+});
+// When a task id was made (newId): the time it carries, or null for what is no task id.
+export function idTime(id) {
+  const match = /^mtask-([0-9a-z]{9})[0-9a-f]{12}$/.exec(String(id));
+  return match ? parseInt(match[1], 36) : null;
+}
 
 // Why an attempt may not be given its start grant now, or null where it may. wait: the reason passes by itself
 // (a pause, a full budget); otherwise the attempt cannot start at all.
 // target: the target as it is now. The owner approved the target as it was when they were asked (its version): one
 // registered anew since is asked about again (target_changed), one that is no longer enabled ends the attempt.
-export function grantRefusal({ task, attempt, target, now, paused, delegation, inUse, startsToday, budget }) {
+// quotaUntil: until when a usage limit of the owner's account keeps the target's tasks from starting. An attempt that
+// tries a task again after such a limit (retryOf) is not another start of the day: its task's start was counted.
+// recheck: the target's program changed since its gate, which runs again before anything of it starts (target_recheck).
+export function grantRefusal({ task, attempt, target, now, paused, delegation, inUse, startsToday, budget, quotaUntil = null, recheck = null }) {
   if (!task || !attempt || task.currentAttempt !== attempt.id) return { code: 'not_current', wait: false };
   if (task.cancelAt) return { code: task.cancelReason === 'deadline' ? 'deadline' : 'canceled', wait: false };
-  if (task.state !== 'awaiting-approval' || attempt.phase !== 'approved') return { code: 'not_approved', wait: false };
+  if (!['awaiting-approval', 'awaiting-quota'].includes(task.state) || attempt.phase !== 'approved') return { code: 'not_approved', wait: false };
   if (task.deadline <= now) return { code: 'deadline', wait: false };
   if (delegation === 'off') return { code: 'delegation_off', wait: false };
   if (!target?.enabled) return { code: 'target_unavailable', wait: false };
   if (target.version !== attempt.targetVersion) return { code: 'target_changed', wait: false };
   if (paused) return { code: 'paused', wait: true };
+  if (quotaUntil > now) return { code: 'quota_wait', wait: true };
+  if (recheck) return { code: 'target_recheck', wait: true, why: recheck.why };
   if (inUse >= budget.concurrency) return { code: 'budget_concurrency', wait: true };
-  if (startsToday >= budget.dailyStarts) return { code: 'budget_daily', wait: true };
+  if (startsToday >= budget.dailyStarts && !attempt.retryOf) return { code: 'budget_daily', wait: true };
   return null;
 }
 // The task state an attempt that ended leaves behind. A stop that was asked for ends as canceled, one that the
@@ -136,7 +166,8 @@ const UNCHANGED = new WeakSet();
 export function taskView(task) {
   return { id: task.id, target: task.target, title: task.title, state: task.state, createdAt: iso(task.createdAt), updatedAt: iso(task.updatedAt), deadline: iso(task.deadline),
     ...(task.cancelAt ? { cancel: { requestedAt: iso(task.cancelAt), reason: task.cancelReason } } : {}),
-    ...(task.reason ? { reason: task.reason } : {}), ...(task.result ? { result: task.result } : {}),
+    ...(task.reason ? { reason: task.reason } : {}), ...(task.detail ? { detail: task.detail } : {}), ...(task.quotaUntil ? { quotaResetsAt: iso(task.quotaUntil) } : {}),
+    ...(task.result ? { result: task.result } : {}),
     // The owner's note where they settled the task, where it passed the check of what leaves this computer.
     ...(task.note && !task.noteWithheld ? { note: task.note } : {}), ...(task.noteWithheld ? { noteWithheld: true } : {}) };
 }
@@ -173,7 +204,8 @@ export class MeshHub {
   }
   notify(task, event, at, extra = {}) {
     const fresh = this.store.task(task.id);
-    const body = { taskId: task.id, event, state: fresh.state, ...(fresh.reason ? { reason: fresh.reason } : {}), ...(fresh.result ? { result: fresh.result } : {}), ...extra };
+    const body = { taskId: task.id, event, state: fresh.state, ...(fresh.reason ? { reason: fresh.reason } : {}), ...(fresh.detail ? { detail: fresh.detail } : {}),
+      ...(fresh.quotaUntil ? { quotaResetsAt: iso(fresh.quotaUntil) } : {}), ...(fresh.result ? { result: fresh.result } : {}), ...extra };
     this.store.insertNotification({ recipient: task.requester, seq: this.store.nextSeq(task.requester), taskId: task.id, event, body, createdAt: at });
   }
   paused(targetId) { return this.store.setting('paused') === true || this.store.target(targetId)?.paused === true; }
@@ -195,8 +227,11 @@ export class MeshHub {
   targetsFor(connectorId) {
     const connector = this.live(connectorId);
     return { items: connector.allowedTargets.map(id => this.store.target(id)).filter(target => target?.enabled)
-      .map(target => ({ id: target.id, description: target.description, paused: this.paused(target.id) })) };
+      .map(target => ({ id: target.id, description: target.description, paused: this.paused(target.id) })), epoch: this.epoch() };
   }
+  // The number of the Hub's epoch (MeshStore.openEpoch): where it is another than a connector saw, the tasks it sent
+  // before are not here any more.
+  epoch() { return this.store.setting('epoch')?.n ?? null; }
   // A call that may come again (its answer may have been lost) is answered the first time's way: by its key, for as
   // long as the receipt is kept. The same key with other arguments is a mistake of the caller's.
   repeated(connectorId, operation, key, args, at) {
@@ -227,7 +262,10 @@ export class MeshHub {
     });
   }
   own(connectorId, taskId) {
-    const task = this.store.task(taskId);
+    const task = this.store.task(taskId), epoch = this.store.setting('epoch'), made = idTime(taskId);
+    // A task id made before this epoch began whose task is not here was lost when the Hub's file was put back from a
+    // copy or made anew: said as that, so that the connector knows to send it again.
+    if (!task && made !== null && epoch && made < epoch.since) throw fault('task_epoch_void', 'The task ' + String(taskId).slice(0, 80) + ' was sent before the Mesh of the owner\'s computer was restored from a copy or set up anew (epoch ' + epoch.n + '): it is not there any more. Send it again if it is still wanted.');
     // Another connector's task is not said to exist.
     if (!task || task.requester !== connectorId) throw fault('not_found', 'No task of this connector has the id ' + String(taskId).slice(0, 80) + '.');
     return task;
@@ -259,10 +297,12 @@ export class MeshHub {
     const task = this.store.task(taskId);
     if (!task || ENDED.has(task.state) || task.cancelAt) return task;
     this.store.updateTask(taskId, { cancelAt: at, cancelReason: reason, updatedAt: at });
-    if (task.state === 'submitted' || task.state === 'awaiting-approval') {
-      if (task.currentAttempt) this.store.updateAttempt(task.currentAttempt, { phase: 'ended', outcome: 'revoked', reason, endedAt: at });
-      const end = endState('canceled', reason);
-      this.store.updateTask(taskId, { state: end.state, reason: end.reason || reason, currentAttempt: null, updatedAt: at });
+    if (['submitted', 'awaiting-approval', 'awaiting-quota'].includes(task.state)) {
+      // (A task that waited for a usage limit past its deadline ends with that, and with when the limit resets.)
+      const why = reason === 'deadline' && task.state === 'awaiting-quota' ? 'quota_exhausted' : reason;
+      if (task.currentAttempt) this.store.updateAttempt(task.currentAttempt, { phase: 'ended', outcome: 'revoked', reason: why, endedAt: at });
+      const end = endState('canceled', reason), ended = why === 'quota_exhausted' ? why : end.reason || reason;
+      this.store.updateTask(taskId, { state: end.state, reason: ended, detail: DETAILS[ended] || null, currentAttempt: null, updatedAt: at });
       this.notify(task, end.state === 'failed' ? 'failed' : 'canceled', at);
     }
     return this.store.task(taskId);
@@ -274,7 +314,7 @@ export class MeshHub {
     return this.store.transaction(() => {
       const items = this.store.unacknowledged(connectorId, after, limit + 1).slice(0, limit + 1), page = items.slice(0, limit);
       this.store.delivered(connectorId, page.map(item => item.seq), this.clock());
-      return { items: page, ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}) };
+      return { items: page, ...(items.length > limit ? { nextAfter: items[limit - 1].seq } : {}), epoch: this.epoch() };
     });
   }
   // Up to a number, of what was handed out: one that has not been is not acknowledged in advance.
@@ -355,6 +395,8 @@ export class MeshHub {
   policyRule(attempt, task, at = this.clock()) {
     const target = task ? this.store.target(task.target) : null;
     if (!attempt || !task || task.currentAttempt !== attempt.id || attempt.phase !== 'claimed' || this.policyInactive(target)) return null;
+    // (On a day a usage limit refused a task of the target, the rules allow nothing more: the owner is asked.)
+    if (this.store.setting('quota:' + target.id)?.day === localDay(at)) return null;
     const connector = this.store.connector(task.requester);
     if (!connector || connector.revokedAt || !connector.allowedTargets.includes(target.id)) return null;
     const bytes = Buffer.byteLength(task.instruction), rule = this.store.policies(target.id).find(item => item.connectors.includes(connector.id) && (item.maxInstructionBytes === null || bytes <= item.maxInstructionBytes));
@@ -531,8 +573,8 @@ export class MeshHub {
         if (!refusal.wait) this.store.audit({ at, actor: 'bridge', operation: 'grant', object: attemptId, ok: false, code: refusal.code });
         return { granted: false, ...refusal };
       }
-      this.store.updateAttempt(attemptId, { phase: 'granted', grantedAt: at, grantDay: localDay(at), slotHeld: true });
-      this.store.updateTask(task.id, { state: 'working', updatedAt: at });
+      this.store.updateAttempt(attemptId, { phase: 'granted', grantedAt: at, grantDay: attempt.retryOf ? null : localDay(at), slotHeld: true });
+      this.store.updateTask(task.id, { state: 'working', quotaUntil: null, detail: null, updatedAt: at });
       this.store.audit({ at, actor: 'bridge', operation: 'grant', object: attemptId, ok: true });
       return { granted: true, attempt: this.store.attempt(attemptId) };
     });
@@ -547,7 +589,7 @@ export class MeshHub {
   // policy_changed.)
   refusal(attempt, task, at, delegation) {
     const refused = grantRefusal({ task, attempt, target: task ? this.store.target(task.target) : null, now: at, paused: task ? this.paused(task.target) : false, delegation,
-      inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget });
+      inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), budget: this.budget, quotaUntil: task ? this.quotaUntil(task.target) : null, recheck: task ? this.rechecking(task.target) : null });
     if (refused || !attempt.decidedBy?.startsWith('policy:')) return refused;
     return this.policyHolds(attempt, task) ? null : { code: 'policy_changed', wait: false };
   }  // How far an attempt with its grant has come: what this computer keeps for it (mapped), and its task queued (started).
@@ -566,7 +608,9 @@ export class MeshHub {
   // task, and only once: what arrives later is kept in the audit, and of it only that the process was seen to stop.
   // revoked: nothing ran, and the task goes back to wait to be taken up (resubmit), or ends as the cancel request said.
   // unstarted: what this computer has shows that nothing was mapped to an agent for an attempt with its grant.
-  finish(attemptId, { outcome, reason = null, result = null, stopConfirmed = false, unstarted = false }) {
+  // quota: a usage limit of the owner's account refused the turn (when it resets: resetsAt, null where not said), which
+  // is not the task's failure: see waitForQuota. detail: the sentence the connector is told (DETAILS where not given).
+  finish(attemptId, { outcome, reason = null, result = null, stopConfirmed = false, unstarted = false, quota = null, detail = null }) {
     return this.change('bridge', 'finish', attemptId, at => {
       const attempt = this.store.attempt(attemptId), task = attempt ? this.store.task(attempt.taskId) : null;
       if (!attempt || !task) throw fault('not_found', 'No such attempt.');
@@ -586,12 +630,34 @@ export class MeshHub {
         this.store.updateTask(task.id, { state: 'submitted', currentAttempt: null, updatedAt: at });
         return { late: false, attempt: this.store.attempt(attemptId) };
       }
-      const end = endState(outcome === 'revoked' ? 'canceled' : outcome, task.cancelAt ? task.cancelReason : null);
-      this.store.updateTask(task.id, { state: end.state, reason: end.reason || reasonCode(reason), result, currentAttempt: outcome === 'unknown' ? attemptId : null, updatedAt: at });
+      if (quota && outcome === 'failed' && !task.cancelAt) return this.waitForQuota(task, this.store.attempt(attemptId), quota, result, at);
+      const end = endState(outcome === 'revoked' ? 'canceled' : outcome, task.cancelAt ? task.cancelReason : null), why = end.reason || reasonCode(reason);
+      this.store.updateTask(task.id, { state: end.state, reason: why, detail: end.state === 'completed' ? null : detail || DETAILS[why] || null, result, currentAttempt: outcome === 'unknown' ? attemptId : null, updatedAt: at });
       this.notify(task, end.state === 'canceled' ? 'canceled' : end.state, at);
       return { late: false, attempt: this.store.attempt(attemptId) };
     });
   }
+  // A turn a usage limit of the owner's account refused: the target starts nothing until the limit resets (half an hour
+  // on where the provider did not say when), and the rules allow nothing more that day. The task is tried again then,
+  // by itself, as it was allowed (an attempt approved as the one before, by whom it was, and not another start of the
+  // day), where that is before its deadline: awaiting-quota meanwhile. Otherwise it ends: quota_exhausted, with when
+  // the limit resets.
+  waitForQuota(task, attempt, quota, result, at) {
+    const until = Math.max(at + LIMITS.quotaLeastMs, quota.resetsAt ?? at + LIMITS.quotaRetryMs);
+    this.store.setting('quota:' + task.target, { until, day: localDay(at), ...(quota.limit ? { limit: quota.limit } : {}) });
+    if (until >= task.deadline) {
+      this.store.updateTask(task.id, { state: 'failed', reason: 'quota_exhausted', detail: DETAILS.quota_exhausted, quotaUntil: quota.resetsAt ?? null, result, currentAttempt: null, updatedAt: at });
+      this.notify(task, 'failed', at);
+      return { late: false, attempt };
+    }
+    const retry = { id: newId('mattempt'), taskId: task.id, targetVersion: attempt.targetVersion, claimedAt: at, decidedBy: attempt.decidedBy, decidedAt: at, retryOf: attempt.retryOf || attempt.id };
+    this.store.insertRetry(retry);
+    this.store.updateTask(task.id, { state: 'awaiting-quota', reason: 'usage_limit', detail: DETAILS.usage_limit, quotaUntil: until, currentAttempt: retry.id, updatedAt: at });
+    this.notify(task, 'awaiting-quota', at);
+    return { late: false, attempt };
+  }
+  // Until when a usage limit keeps a target's tasks from starting (0: it does not).
+  quotaUntil(targetId) { return this.store.setting('quota:' + targetId)?.until ?? 0; }
   confirmed(attempt) {
     this.store.updateAttempt(attempt.id, { stopConfirmed: true });
     this.releaseSlot(this.store.attempt(attempt.id));
@@ -624,7 +690,7 @@ export class MeshHub {
       const connector = this.store.connector(id);
       if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
       if (!connector.revokedAt) this.store.updateConnector(id, { revokedAt: at });
-      const open = this.store.tasks({ requester: id, states: ['submitted', 'awaiting-approval', 'working'], limit: 10000 });
+      const open = this.store.tasks({ requester: id, states: ['submitted', 'awaiting-approval', 'awaiting-quota', 'working'], limit: 10000 });
       for (const task of open) this.requestCancel(task.id, 'connector_revoked', at);
       return { id, revokedAt: iso(this.store.connector(id).revokedAt), tasksCanceled: open.filter(task => !task.cancelAt).length };
     });
@@ -698,18 +764,35 @@ export class MeshHub {
       const before = this.store.target(id);
       this.store.upsertTarget({ id, provider, model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,
         createdAt: before?.createdAt || at, updatedAt: at });
+      this.store.setting('recheck:' + id, null);
       return this.store.target(id);
     });
   }
-  // A target whose gate no longer holds (its version is an earlier one, its program is another one now): not enabled
-  // from now on, with why, until the owner registers it again (devmate mesh target add), which runs the gate anew.
-  disableTarget(reason, id = FIXED_TARGET) {
-    return this.change('runtime', 'target_disable', id, at => {
-      const before = this.store.target(id);
-      if (!before?.enabled) return before;
-      this.store.upsertTarget({ ...before, enabled: false, gate: { ...before.gate, enabled: false, reason }, updatedAt: at });
+  // A target whose gate may not hold any more (its program is another one now, its gate of an earlier version): its gate
+  // is run again (the bridge, recheckTarget), and nothing of it is granted meanwhile. why: what changed.
+  markRecheck(id, why) {
+    return this.change('runtime', 'target_recheck_due', id, at => {
+      const due = this.store.setting('recheck:' + id);
+      if (due?.why === why) { UNCHANGED.add(due); return due; }
+      return this.store.setting('recheck:' + id, { why, since: at });
+    });
+  }
+  rechecking(id) { return this.store.setting('recheck:' + id) ?? null; }
+  // What the gate run again found: the same target, enabled again where it passed (the owner's approvals and rules for it
+  // hold: what they rest on was checked anew), not enabled with why where it did not. Rules the runtime switched off
+  // because the program changed hold again with it.
+  recheckTarget(id, gate) {
+    return this.change('runtime', gate.enabled === true ? 'target_rechecked' : 'target_disable', id, at => {
+      if (!this.store.target(id)) throw fault('not_found', 'No target has the id ' + id + '.');
+      this.store.updateTarget(id, { enabled: gate.enabled === true, gate, updatedAt: at });
+      this.store.setting('recheck:' + id, null);
+      if (gate.enabled === true && ['claude_changed', 'codex_changed', 'gate_outdated'].includes(this.store.setting('policy-off:' + id))) this.store.setting('policy-off:' + id, null);
       return this.store.target(id);
     });
+  }
+  // A usage limit that refused the gate of an enabled target, run again: its tasks wait until it resets (as waitForQuota).
+  targetQuota(id, resetsAt) {
+    return this.change('runtime', 'target_quota', id, at => this.store.setting('quota:' + id, { until: Math.max(at + LIMITS.quotaLeastMs, resetsAt ?? at + LIMITS.quotaRetryMs), day: localDay(at) }));
   }
   target(id) { return this.store.target(id); }
   // Of everything, or of one target. Nothing is taken up or granted meanwhile; what has its grant runs on.
@@ -731,7 +814,7 @@ export class MeshHub {
       const task = this.store.task(taskId);
       if (!task) throw fault('not_found', 'No task has the id ' + taskId + '.');
       if (task.state !== 'unknown') throw fault('not_unknown', 'Only a task whose outcome is unknown is resolved; this one is ' + task.state + '.');
-      const patch = outcome === 'retry' ? { state: 'submitted', reason: null, result: null, cancelAt: null, cancelReason: null }
+      const patch = outcome === 'retry' ? { state: 'submitted', reason: null, detail: null, result: null, cancelAt: null, cancelReason: null }
         : { state: outcome, reason: outcome === 'failed' ? 'owner' : null, note: note || null, noteWithheld: !!note && noteWithheld };
       this.store.updateTask(taskId, { ...patch, currentAttempt: null, updatedAt: at, ...(outcome === 'retry' ? { deadline: Math.max(task.deadline, at + LIMITS.defaultDeadlineMs) } : {}) });
       this.notify(task, 'resolved', at);
@@ -756,7 +839,10 @@ export class MeshHub {
   }
   status() {
     const at = this.clock();
-    return { paused: this.store.setting('paused') === true,
+    return { paused: this.store.setting('paused') === true, epoch: this.store.setting('epoch') ?? null,
+      // Targets a usage limit keeps from starting anything, and until when; targets whose gate is run again, and why.
+      quota: Object.fromEntries(this.store.targets().filter(target => this.quotaUntil(target.id) > at).map(target => [target.id, iso(this.quotaUntil(target.id))])),
+      rechecking: Object.fromEntries(this.store.targets().filter(target => this.rechecking(target.id)).map(target => [target.id, this.rechecking(target.id).why])),
       connectors: this.store.connectors().map(({ id, name, allowedTargets, createdAt, revokedAt, lastSeq }) => ({ id, name, allowedTargets, createdAt: iso(createdAt), revokedAt: iso(revokedAt), notifications: lastSeq })),
       targets: this.store.targets().map(target => ({ ...target, createdAt: iso(target.createdAt), updatedAt: iso(target.updatedAt) })),
       budget: { ...this.budget, inUse: this.store.slotsInUse(), startsToday: this.store.startsOn(localDay(at)), waiting: this.store.countTasks(['submitted', 'awaiting-approval']) },

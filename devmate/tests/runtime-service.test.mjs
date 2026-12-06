@@ -312,6 +312,18 @@ test('overview counts remain exact when snapshot details are deliberately bounde
   assert.ok(page.nextCursor,'The complete detail set must remain available via pagination.');
 });
 
+test('what waits for the owner is counted over every project, chosen or not, and over its own project only for a caller confined to one',async t=>{
+  const {service,project,workflow,temp}=await fixture(t);
+  const otherRoot=path.join(temp,'other');fs.mkdirSync(otherRoot);
+  const other=await ownerCall(service,'project.create',{root:otherRoot});
+  service.store.create('approval',{projectId:project.id,workflowId:workflow.id,status:'pending'});
+  service.store.create('approval',{projectId:project.id,workflowId:workflow.id,status:'approved'});
+  service.store.create('input',{projectId:other.id,status:'pending'});
+  assert.equal((await service.snapshot({},testOwner)).counts.waiting,2);
+  assert.equal((await service.snapshot({projectId:project.id},testOwner)).counts.waiting,2,'choosing a project does not hide what waits elsewhere');
+  assert.equal((await service.snapshot({projectId:project.id},{...testOwner,projectId:project.id})).counts.waiting,1,'a window of one project counts its own');
+});
+
 
 test('native child retaining a channel after failed shutdown cannot send peer messages',async t=>{
   const {service,start,native,scope}=await fixture(t);

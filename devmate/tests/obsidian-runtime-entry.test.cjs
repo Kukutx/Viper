@@ -17,7 +17,7 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
   t.after(() => fs.rmSync(vaultRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const state = { running, generation: 'generation-1', projects: registered ? [{ id: 'project-1', root: vaultRoot, name: 'Vault' }] : [], hosts: [], windows: new Set(),
     calls: [], contexts: [], notices: [], bridges: [], statusText: '', commands: new Map(), events: {}, subscription: null, disposed: 0, copied: [],
-    connection: {}, detachFails: false, workbenchLinks: 0, asked: [] };
+    connection: {}, detachFails: false, workbenchLinks: 0, asked: [], told: [], shownNotices: [], noticed: new Set(), resolved: [], underway: '' };
   const client = {
     status: async () => state.running ? { running: true, state: 'ready', record: { generation: state.generation }, ...(state.outdated ? { outdated: true } : {}), ...(state.filesGone ? { health: { filesGone: true } } : {}) }
       : { running: false, state: 'stopped', ...(state.crashed ? { crashed: true } : {}) },
@@ -25,6 +25,8 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
     stop: async (options = {}) => { state.stops = [...(state.stops || []), options]; state.running = false; state.hosts = []; state.windows.clear(); },
     // (A restart is a stop to start again, as the host client does it.)
     async restart() { await this.stop({ again: true }); await this.start(); },
+    // What a stop or a restart would end, as the host client says it.
+    underway: async () => state.underway,
     operations: async () => ({ items: [] }),
     // A single-use sign-in link for opening the workbench; never the base of another address.
     workbenchUrl: async () => { state.workbenchLinks++; return 'http://127.0.0.1:8788/?code=single-use'; },
@@ -55,6 +57,9 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
         case 'settings.read': return { active: { auth: state.auth || { mode: 'none' } }, saved: state.saved || { retentionDays: 30 } };
         case 'settings.replace': state.saved = input.config; return { saved: input.config, restartRequired: true };
         case 'auth.code.create': return { code: 'dml_one-time' };
+        // Which window shows the notice of a question of no one folder: the first that asks (here, or another window).
+        case 'approval.notice': { const first = !state.noticed.has(input.id); state.noticed.add(input.id); return { show: first }; }
+        case 'approval.resolve': state.resolved.push(input); return { id: input.id, status: 'resolved' };
         case 'runtime.doctor': return { version: '4.0.0', status: 'attention', checks: [{ id: 'node', status: 'ok', detail: 'Node 24' }, { id: 'security', status: 'warn', detail: 'No sign-in', fix: 'Require sign-in' }, { id: 'connection', status: 'info', detail: 'Local only', fix: 'Configure a connection' }] };
         default: throw new Error('unexpected operation ' + name);
       }
@@ -84,14 +89,26 @@ function fixture(t, { registered = true, running = true, settings = {}, answers 
     state.bridges.push(bridge); return bridge;
   };
   const entry = createObsidianRuntimeEntry(plugin, { client, bridgeFactory, syncIntervalMs: 3600000, cloudflared: () => state.cloudflared,
-    obsidian: { ItemView: class {}, Notice: class { constructor(message) { state.notices.push(message); } } },
+    obsidian: { ItemView: class {}, Notice: class { constructor(message, duration) { state.notices.push(message); this.duration = duration; this.messageEl = element(); state.shownNotices.push(this); } hide() { this.hidden = true; } } },
     clipboard: { writeText: async value => { state.copied.push(value); } },
     // The person answers with the next prepared answer, or with the first choice.
-    ask: async (title, text, choices) => { state.asked.push(title); return answers.length ? answers.shift() : choices[0].value; } });
+    ask: async (title, text, choices) => { state.asked.push(title); state.told.push(text); return answers.length ? answers.shift() : choices[0].value; } });
   t.after(() => entry.deactivate().catch(() => {}));
   return { vaultRoot, state, client, plugin, entry, answers, run: id => state.commands.get('runtime-' + id)() };
 }
 const f_answer = (fixtureValue, answer) => fixtureValue.answers.push(answer);
+// An element of Obsidian, as far as a notice's is used: what is made in it, and what a click on it does.
+function element(made = {}) {
+  const el = { ...made, children: [], listeners: {}, attributes: {},
+    get textContent() { return el.text; }, set textContent(value) { el.text = value; },
+    createDiv(options = {}) { const child = element({ tag: 'div', ...options }); el.children.push(child); return child; },
+    createEl(tag, options = {}) { const child = element({ tag, ...options }); el.children.push(child); return child; },
+    addEventListener(name, handler) { el.listeners[name] = handler; }, setAttribute(name, value) { el.attributes[name] = value; },
+    empty() { el.children.length = 0; } };
+  return el;
+}
+// The buttons of an element, at any depth, by their words; and those of it, without what is folded inside a details.
+const buttons = (el, open = true) => el.children.flatMap(child => child.tag === 'button' ? [child] : child.tag === 'details' && !open ? [] : buttons(child, open));
 
 test('a registered vault attaches by itself while the runtime runs, and shows it in the status bar', async t => {
   const f = fixture(t);
@@ -139,8 +156,9 @@ test('how a vault is shared is the owner\'s choice: read only, not now, changed 
   assert.deepEqual([declined.state.projects.length, declined.state.asked.length], [0, 1]);
 });
 
-test('stopping and restarting from Obsidian asks first, and the vault is attached again afterwards', async t => {
+test('stopping and restarting from Obsidian asks first while work runs in the runtime, and the vault is attached again afterwards', async t => {
   const f = fixture(t, { answers: [false, true, true] });
+  f.state.underway = '1 agent is at work.';
   await f.entry.activate();
   await f.run('stop');
   assert.equal(f.state.running, true, 'a declined stop stops nothing');
@@ -154,6 +172,12 @@ test('stopping and restarting from Obsidian asks first, and the vault is attache
   // A stop is a stop; a restart stops to start again, so that a quick tunnel and its address stay.
   assert.deepEqual(f.state.stops, [{}, { again: true }]);
   assert.deepEqual(f.state.asked, ['Stop the shared DevMate runtime?', 'Stop the shared DevMate runtime?', 'Restart the shared DevMate runtime?']);
+  assert.match(f.state.told[0], /^1 agent is at work\. Stopping ends that/);
+  // Nothing runs in it: stopped or restarted at once.
+  f.state.underway = ''; f.state.asked.length = 0;
+  await f.run('restart'); await f.run('stop');
+  assert.deepEqual([f.state.asked, f.state.running, f.state.stops.length], [[], false, 4]);
+  await f.run('start');
   // An explicit Detach does hold.
   await f.run('detach-vault');
   await f.entry.sync();
@@ -432,4 +456,128 @@ test('the connection is set up in Obsidian: a quick tunnel needs no account, and
   f.answers.push('local');
   await f.run('configure-connection');
   assert.deepEqual(f.state.saved.connection, { kind: 'local' });
+});
+test('a Mesh task, or a task a connected client hands over, is announced whatever this vault shares, once on this computer, and answered in the notice', async t => {
+  const f = fixture(t);
+  await f.entry.activate();
+  const created = entity => f.state.subscription.listener({ data: { type: 'approval.created', projectId: 'project-elsewhere', entity: { status: 'pending', ...entity } } });
+  const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+  created({ id: 'approval-mesh', kind: 'mesh', summary: 'Add a line to README.md' });
+  await settled();
+  const notice = f.state.shownNotices.at(-1);
+  assert.deepEqual([notice.duration, f.state.notices.at(-1)], [0, 'A Mesh task waits for you: Add a line to README.md'], 'it stays until it is answered or closed');
+  const buttons = notice.messageEl.children[0].children;
+  assert.deepEqual(buttons.map(button => button.text), ['Run once', 'Don\'t run']);
+  buttons[0].listeners.click();
+  await settled();
+  assert.deepEqual([f.state.resolved, notice.hidden, f.state.notices.at(-1)], [[{ id: 'approval-mesh', optionId: 'allow_once' }], true, 'DevMate: the task runs once.']);
+  // A task a connected client hands over, refused here.
+  created({ id: 'approval-handed', kind: 'delegation', summary: 'A connected client asks codex to run a task' });
+  await settled();
+  f.state.shownNotices.at(-1).messageEl.children[0].children[1].listeners.click();
+  await settled();
+  assert.deepEqual(f.state.resolved.at(-1), { id: 'approval-handed', optionId: 'deny' });
+  // Shown by another window first, or heard of again: not shown here.
+  const before = f.state.notices.length;
+  f.state.noticed.add('approval-other');
+  created({ id: 'approval-other', kind: 'mesh', summary: 'Another' });
+  created({ id: 'approval-mesh', kind: 'mesh', summary: 'Add a line to README.md' });
+  // What an agent of another project waits for is still not this vault's to announce.
+  created({ id: 'approval-agent', kind: 'agent', summary: 'Run the migration' });
+  await settled();
+  assert.equal(f.state.notices.length, before);
+});
+
+test('the sidebar shows three actions and keeps the rest under More: Start and Stop are one button that says what it does now', async t => {
+  const f = fixture(t);
+  await f.entry.activate();
+  const view = new f.entry.RuntimeView({});
+  view.contentEl = element();
+  await view.onOpen();
+  const inSight = buttons(view.contentEl, false);
+  assert.deepEqual(inSight.map(button => button.text), ['Stop', 'Open workbench', 'Copy MCP URL']);
+  const more = view.contentEl.children.find(child => child.tag === 'details' && child.cls === 'devmate-more');
+  assert.equal(more.children[0].text, 'More');
+  assert.deepEqual(buttons(more).map(button => button.text), ['Restart', 'Vault sharing…', 'Attach vault', 'Detach vault', 'Refresh', 'Doctor', 'Permissions…', 'Connection…']);
+  // Nothing runs in the runtime: the one button stops it at once, and then starts it.
+  await inSight[0].listeners.click();
+  assert.deepEqual([f.state.running, f.state.asked, inSight[0].text, inSight[1].disabled], [false, [], 'Start', true]);
+  await inSight[0].listeners.click();
+  assert.deepEqual([f.state.running, inSight[0].text, inSight[1].disabled], [true, 'Stop', false]);
+});
+
+test('another instance directory, Node or port applies at once: the window lets go of the runtime it used, which keeps running, and takes up the one they name', async t => {
+  const f = fixture(t), other = fixture(t);
+  await f.entry.activate();
+  assert.deepEqual([f.state.hosts.length, f.state.windows.size], [1, 1]);
+  other.state.projects = [{ id: 'project-1', root: f.vaultRoot, name: 'Vault' }];
+  await f.entry.rebind(other.client);
+  // (The listener of the vault is let go, and one is made for the runtime taken up: this fixture's listeners register
+  // where the first runtime is, whichever client made them.)
+  assert.deepEqual([f.state.bridges.length, f.state.bridges[0].state, f.state.windows.size, f.state.disposed, f.state.running], [2, 'released', 0, 1, true], 'let go of, and still running');
+  assert.equal(f.state.subscription, null);
+  assert.deepEqual([other.state.windows.size, other.state.calls.includes('project.list'), typeof other.state.subscription?.listener], [1, true, 'function']);
+  assert.equal(f.entry.status().running, true);
+});
+
+test('the settings of where the runtime is are folded under Advanced, and a change applies as its field is left', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-obsidian-settings-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const made = [], rebound = [];
+  let during = async () => {};
+  class Setting {
+    constructor(container) { this.row = container.createEl('setting'); }
+    setName(name) { this.row.name = name; return this; }
+    setDesc() { return this; }
+    addText(build) { const text = { inputEl: element(), setPlaceholder() { return text; }, setValue(value) { text.value = value; return text; }, onChange(changed) { text.changed = changed; return text; } }; this.row.text = text; build(text); return this; }
+    addToggle(build) { const toggle = { setValue() { return toggle; }, onChange() { return toggle; } }; build(toggle); return this; }
+  }
+  const stubs = {
+    obsidian: { Plugin: class { constructor(app) { this.app = app; } addSettingTab(tab) { this.tab = tab; } async loadData() { return {}; } async saveData() {} addStatusBarItem() { return { setText() {}, remove() {} }; } },
+      PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = element(); } }, Setting, Notice: class { hide() {} } },
+    './runtime-assets.cjs': { materializeRuntimeAssets: () => path.join(__dirname, '..') },
+    './runtime-entry.cjs': { chosenPort: settings => Number.isInteger(settings?.runtimePort) ? settings.runtimePort : undefined,
+      createObsidianRuntimeEntry: (_plugin, { client }) => { made.push(client); return { activate: async () => {}, rebind: async next => { rebound.push(next); await during(); }, deactivate: async () => {} }; } }
+  };
+  const loading = Module._load;
+  Module._load = function (request, ...rest) { return Object.hasOwn(stubs, request) ? stubs[request] : loading.call(this, request, ...rest); };
+  globalThis.__DEVMATE_RUNTIME_ASSETS__ = {};
+  let Plugin;
+  try { Plugin = require('../obsidian-plugin/src/runtime-plugin.cjs'); }
+  finally { Module._load = loading; delete globalThis.__DEVMATE_RUNTIME_ASSETS__; delete require.cache[require.resolve('../obsidian-plugin/src/runtime-plugin.cjs')]; }
+  const plugin = new Plugin({});
+  await plugin.onload();
+  assert.equal(made.length, 1);
+  plugin.tab.display();
+  const rows = element => element.children.filter(child => child.tag === 'setting').map(row => row.name);
+  assert.deepEqual(rows(plugin.tab.containerEl), ['Start the runtime with Obsidian', 'Attach this vault automatically', 'Share the active note and selection']);
+  const advanced = plugin.tab.containerEl.children.find(child => child.tag === 'details');
+  assert.deepEqual([advanced.children[0].text, advanced.attributes.open], ['Advanced', undefined], 'folded away');
+  assert.deepEqual(rows(advanced), ['Node.js executable', 'Instance directory', 'Local port']);
+  // Another instance directory, typed and left: the plugin takes up the runtime there.
+  const directory = advanced.children.find(row => row.name === 'Instance directory').text;
+  await directory.changed(path.join(temp, 'other'));
+  directory.inputEl.listeners.change();
+  for (let tries = 0; !rebound.length && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(rebound.length, 1); assert.match(plugin.connected, /other/);
+  // Left as it was, or with a port that is not one: nothing is taken up again.
+  directory.inputEl.listeners.change();
+  const port = plugin.tab.containerEl.children.find(child => child.tag === 'details').children.find(row => row.name === 'Local port').text;
+  await port.changed('80'); port.inputEl.listeners.change();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(rebound.length, 1);
+  // Two fields left one after the other while the first change is still being taken up: one at a time, and the runtime
+  // taken up last is the one the settings name last.
+  let release, inFlight = 0, most = 0;
+  const holding = new Promise(resolve => { release = resolve; });
+  during = async () => { inFlight++; most = Math.max(most, inFlight); await holding; inFlight--; };
+  await directory.changed(path.join(temp, 'third')); directory.inputEl.listeners.change();
+  for (let tries = 0; rebound.length < 2 && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 10));
+  await port.changed('9001'); port.inputEl.listeners.change();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  release();
+  for (let tries = 0; rebound.length < 3 && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 10));
+  await plugin.applying;
+  assert.deepEqual([rebound.length, most], [3, 1], 'one after the other');
+  assert.match(plugin.connected, /third.*9001/);
 });

@@ -10,6 +10,12 @@ export class AgentAdapterError extends Error {
   constructor(code, message, details) { super(message); this.name = 'AgentAdapterError'; this.code = code; if (details !== undefined) this.details = details; }
 }
 export const fail = (code, message, details) => new AgentAdapterError(code, message, details);
+// A limit of the owner's account with the provider that refused a turn (usage_limit): when it resets, in milliseconds
+// (the providers say it in seconds; null where they did not say it), and which limit it is, as they name it.
+export function usageLimit(resetsAt, kind) {
+  const at = Number(resetsAt);
+  return { resetsAt: Number.isFinite(at) && at > 0 ? (at < 1e12 ? at * 1000 : at) : null, ...(typeof kind === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(kind) ? { limit: kind } : {}) };
+}
 export function textInput(value, name = 'text') {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw fail('invalid_input', name + ' must be nonempty text');
   return value;
@@ -219,9 +225,10 @@ export function compareVersions(left, right) {
 }
 
 export class JsonProcess {
-  // jsonrpc:false is the Codex app-server envelope, which has no "jsonrpc" member.
-  constructor({ command, args = [], cwd, env, onMessage, onExit, onDiagnostic, maxLineBytes = 8 * 1024 * 1024, jsonrpc = true }) {
-    Object.assign(this, { command, args, cwd, env, onMessage, onExit, onDiagnostic, maxLineBytes });
+  // jsonrpc:false is the Codex app-server envelope, which has no "jsonrpc" member. onSpawn: told the id of the process
+  // once it started.
+  constructor({ command, args = [], cwd, env, onMessage, onExit, onDiagnostic, onSpawn, maxLineBytes = 8 * 1024 * 1024, jsonrpc = true }) {
+    Object.assign(this, { command, args, cwd, env, onMessage, onExit, onDiagnostic, onSpawn, maxLineBytes });
     this.envelope = jsonrpc ? { jsonrpc: '2.0' } : {};
     this.pending = new Map(); this.sequence = 0; this.ended = false; this.exit = deferred();
   }
@@ -232,7 +239,7 @@ export class JsonProcess {
     });
     let buffer = ''; const decoder = new StringDecoder('utf8');
     const bad = error => { this.failure = error; this.shutdownPending(error); void this.stop().catch(() => {}); };
-    proc.once('spawn', () => ready.resolve());
+    proc.once('spawn', () => { ready.resolve(); this.onSpawn?.(proc.pid); });
     proc.once('error', error => { const e = fail('process_error', error.message); this.failure = e; ready.reject(e); this.shutdownPending(e); });
     proc.stdin.on('error', error => bad(fail('transport_error', error.message)));
     proc.stdout.on('data', chunk => {

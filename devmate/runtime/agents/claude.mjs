@@ -5,7 +5,10 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AdapterBase, JsonProcess, agentEnvironment, agentVersion, compareVersions, fail, modelName, nodeHelperEnvironment, optionalString,
-  resolveAgentCommand, summarize, textInput } from './common.mjs';
+  resolveAgentCommand, summarize, textInput, usageLimit } from './common.mjs';
+
+// What Claude Code says of a limit that refused a request (rate_limit_info): when it resets and which one it is.
+const limitOf = info => usageLimit(info?.resetsAt, info?.rateLimitType);
 
 // `--permission-mode manual` exists from this Claude Code release on.
 export const CLAUDE_MINIMUM_VERSION = '2.1.200';
@@ -142,7 +145,7 @@ export class ClaudeAdapter extends AdapterBase {
     this.requireReady(); textInput(text);
     if (Buffer.byteLength(text) > 10 * 1024 * 1024) throw fail('invalid_input', 'Claude stdin exceeds its documented 10MB limit');
     this.cancelled = false; this.result = null; this.stderr = ''; this.turnId = randomUUID(); this.setState('running');
-    this.isolation = null; this.initSeen = false;
+    this.isolation = null; this.initSeen = false; this.quota = null;
     const notStarted = () => ({ sessionId: this.sessionId, turnId: this.turnId, status: 'interrupted', outcome: 'not_started' });
     if (this.options.confined === true) return this.sendConfined(text, notStarted);
     try {
@@ -174,7 +177,7 @@ export class ClaudeAdapter extends AdapterBase {
       this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd,
         env: { ...this.environment(),
           ...(this.options.nativeAgentTeams === true ? { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' } : {}) },
-        onMessage: message => this.handle(message),
+        onMessage: message => this.handle(message), onSpawn: pid => this.options.onProcess?.(pid),
         onDiagnostic: diagnostic => {
           this.stderr = (this.stderr + diagnostic).slice(-MAX_STDERR_TAIL);
           this.emit('diagnostic', { nativeMethod: 'stderr', text: diagnostic, delta: true });
@@ -196,7 +199,7 @@ export class ClaudeAdapter extends AdapterBase {
       if (exit.error) throw exit.error;
       // Claude emits a structured final error (including account limits) before
       // a nonzero exit. Preserve that reason instead of replacing it with exitCode.
-      if (this.result && !succeeded) throw fail('turn_failed', this.result.result || 'Claude turn failed', this.result);
+      if (this.result && !succeeded) throw this.failed();
       if (exit.code !== 0) {
         const stderr = this.stderr.trim();
         throw fail('process_exited', 'Claude exited with ' + (exit.code === null ? 'signal ' + exit.signal : 'code ' + exit.code) +
@@ -221,7 +224,7 @@ export class ClaudeAdapter extends AdapterBase {
       if (this.sessionId) args.push('--resume=' + this.sessionId);
       if (this.model) args.push('--model=' + this.model);
       this.transport = new JsonProcess({ command: this.command, args, cwd: this.cwd, env: { ...this.environment(), ...CONFINED_ENVIRONMENT },
-        onMessage: message => this.handle(message),
+        onMessage: message => this.handle(message), onSpawn: pid => this.options.onProcess?.(pid),
         onDiagnostic: diagnostic => { this.stderr = (this.stderr + diagnostic).slice(-MAX_STDERR_TAIL); this.emit('diagnostic', { nativeMethod: 'stderr', text: diagnostic, delta: true }); } });
       await this.transport.start();
       if (this.closed || this.cancelled) { await this.transport.close(); return notStarted(); }
@@ -233,7 +236,7 @@ export class ClaudeAdapter extends AdapterBase {
       const completed = () => ({ sessionId: this.sessionId, turnId: this.turnId, status: 'completed', text: this.result.result, native: this.result });
       if (this.cancelled) return succeeded ? completed() : { sessionId: this.sessionId, turnId: this.turnId, status: 'interrupted', native: this.result };
       if (exit.error) throw exit.error;
-      if (this.result && !succeeded) throw fail('turn_failed', this.result.result || 'Claude turn failed', this.result);
+      if (this.result && !succeeded) throw this.failed();
       if (exit.code !== 0) {
         const stderr = this.stderr.trim();
         throw fail('process_exited', 'Claude exited with ' + (exit.code === null ? 'signal ' + exit.signal : 'code ' + exit.code) + (stderr ? ': ' + stderr.split(/\r?\n/).slice(-6).join(' | ') : ''), { code: exit.code, signal: exit.signal, stderr });
@@ -257,6 +260,13 @@ export class ClaudeAdapter extends AdapterBase {
     } else if (!this.initSeen) this.isolation = fail('isolation_unverified', 'The Claude Code session said what it does before it said what it took: it was stopped.', { problem: 'no init record first' });
     if (this.isolation) this.transport?.stop().catch(() => {});
   }
+  // A turn that ended in an error: one a limit of the account refused (usage_limit, with when the limit resets where
+  // Claude Code said it), or any other.
+  failed() {
+    const quota = this.quota || (['usage_limit_reached', 'rate_limit'].includes(this.result.api_error) ? limitOf(this.result.api_error_params?.rate_limit_info) : null);
+    return quota ? fail('usage_limit', this.result.result || 'Claude Code reached a usage limit of the account.', { ...this.result, quota })
+      : fail('turn_failed', this.result.result || 'Claude turn failed', this.result);
+  }
   handle(message) {
     if (this.options.confined === true) this.confinedCheck(message);
     if (message.session_id) {
@@ -264,6 +274,13 @@ export class ClaudeAdapter extends AdapterBase {
       this.sessionId = message.session_id;
     }
     if (message.type === 'result') this.result = message;
+    // A request the account's limit refused (a plan limit of a session, a week or a model, or a spend cap): said by the
+    // assistant message that carries the error, or by the rate_limit_event that says the limit was reached.
+    // A request that went through after it (an answer without an error, a limit that allows again) says that the turn
+    // was not kept from going on by it: how the turn ends is then said by its result alone.
+    if ((message.type === 'assistant' && (message.error === 'rate_limit' || message.api_error === 'usage_limit_reached')) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status === 'rejected'))
+      this.quota = limitOf(message.type === 'rate_limit_event' ? message.rate_limit_info : message.api_error_params?.rate_limit_info);
+    else if ((message.type === 'assistant' && !message.error && !message.api_error) || (message.type === 'rate_limit_event' && message.rate_limit_info?.status)) this.quota = null;
     const delta = message.type === 'stream_event' ? message.event?.delta : null;
     const text = delta?.type === 'text_delta' ? delta.text : delta?.type === 'thinking_delta' ? delta.thinking : delta?.type === 'input_json_delta' ? delta.partial_json : null;
     const type = delta?.type === 'text_delta' || message.type === 'assistant' ? 'message' : delta?.type === 'thinking_delta' ? 'reasoning'

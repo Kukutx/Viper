@@ -85,7 +85,7 @@ test('approval options are the stable protocol decisions, whatever an experiment
   const request=approved(31,'main-thread','main-turn');
   request.params.availableDecisions=['accept',{acceptWithExecpolicyAmendment:{execpolicy_amendment:['rm','-rf']}}];
   await f.adapter.handle(request);
-  assert.deepEqual(f.approvals[0].options.map(option=>option.optionId),['accept','acceptForSession','decline','cancel']);
+  assert.deepEqual(f.approvals[0].options.map(option=>option.optionId),['accept','acceptForSession','decline']);
   assert.ok(f.approvals[0].options.every(option=>typeof option.name==='string'&&option.name));
   assert.equal(f.approvals[0].summary,'Run: npm test');
   assert.deepEqual(f.responses,[{id:31,result:{decision:'accept'}}]);

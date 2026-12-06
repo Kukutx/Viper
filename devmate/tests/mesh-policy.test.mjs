@@ -106,19 +106,11 @@ test('a task a rule allowed is asked about anew where the rule would not allow i
   assert.deepEqual(box.hub.ownerTask(second.id).attempts.map(item => [item.outcome, item.reason]).slice(0, 1), [['revoked', 'policy_changed']]);
 });
 
-test('what a rule rests on is looked at before its task starts: another Claude Code, committed credentials or settings in the Mesh\'s folder switch the rules off', async t => {
+// (Another release of Claude Code than the gate checked has the gate run again before the task, and the rules hold where it
+// passed: tests/mesh-recheck.test.mjs.)
+test('what a rule rests on is looked at before its task starts: committed credentials or settings in the Mesh\'s folder switch the rules off', async t => {
   const { box, muse, sendClaude, rules, asked, root } = await confinedTarget(t);
   const set = () => rules([{ id: 'muse', connectors: [muse.id], limit: 10 }]);
-  await set();
-  // Claude Code is another release than the gate checked: not started, asked about, and the rules allow nothing more.
-  box.mesh.bridge.claudeInfo = async command => ({ command: command || { file: 'claude', args: [] }, version: '2.1.400' });
-  const changed = sendClaude();
-  await asked(changed.id);
-  assert.deepEqual((await box.service.call('mesh.policy.show', {}, local)).items.find(item => item.target === 'claude@pc'), { target: 'claude@pc', active: false, inactive: 'claude_changed',
-    rules: [{ id: 'muse', connectors: [muse.id], limit: 10, allowedToday: 1 }] });
-  const another = sendClaude();
-  await asked(another.id);
-  box.mesh.bridge.claudeInfo = release;
   await set();
   // The Mesh's CLAUDE_CONFIG_DIR holds settings: asked about, the rules off.
   const home = box.service.agents.meshClaudeHome;

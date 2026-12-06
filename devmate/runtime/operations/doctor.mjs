@@ -12,7 +12,6 @@ import { TAKING_OFF_THE_LIST } from '../workspace.mjs';
 import { named } from './shared.mjs';
 import { inspectInstance, RENEW, writableByOthers } from '../platform/instance-acl.mjs';
 import { configuredProxy, proxyAutoDetect } from '../mesh/proxy-check.mjs';
-import { inspectAgentProvider } from '../agents/index.mjs';
 import { shownText } from '../public-address.mjs';
 
 /**
@@ -117,14 +116,10 @@ export async function doctor(service) {
       installed ? null : absent ? 'Only needed to delegate tasks to ' + provider.id + '.' : provider.error?.code === 'agent_command_missing' ? pointAt(provider.id)
         : 'Update or reinstall ' + provider.id + (provider.minimumVersion ? ' (version ' + provider.minimumVersion + ' or newer)' : '') + ' to delegate tasks to it.');
   }
-  // A Mesh target whose Codex is another one than its gate checked (an update of the extension it comes with, say) is
-  // not enabled once the runtime starts again: what it would run now, and the command that registers it again.
-  for (const target of (service.mesh?.hub?.store.targets() || []).filter(item => item.provider === 'codex' && !item.enabled && item.gate?.reason === 'codex_changed')) {
-    const now = await inspectAgentProvider('codex', { command: service.agents.meshCommand() }), started = !['agent_command_missing', 'agent_not_installed', 'process_error'].includes(now.error?.code);
-    check('mesh.target', 'warn', 'The Mesh target ' + target.id + ' is not enabled: its gate checked Codex ' + (target.gate.codex?.version || 'of a version it could not read') + ', and the Codex it would run now ' +
-      (now.version ? 'is ' + now.version : started ? 'says no version it could be judged by' : 'cannot be started: ' + now.error.message) + moved(now) + '.',
-      (now.error?.code === 'agent_command_missing' ? pointAt('codex') + ' Then register' : 'Register') + ' it again: devmate mesh target add --project ' + target.projectId + ' --model ' + target.model + '.');
-  }
+  // A Mesh target whose gate was run again by itself (its program changed) and did not pass: why, and what to do.
+  for (const target of (service.mesh?.hub?.store.targets() || []).filter(item => !item.enabled && item.gate?.recheck && item.gate.reason !== 'usage_limit'))
+    check('mesh.target', 'warn', 'The Mesh target ' + target.id + ' is not enabled: its gate was run again by itself (' + target.gate.recheck.why + ') and did not pass (' + target.gate.reason + ').',
+      target.gate.fix || 'Register it again once that is fixed: devmate mesh target add' + (target.provider === 'claude' ? ' --provider claude' : '') + ' --project ' + target.projectId + ' --model ' + target.model + '.');
   const connection = service.config.connection, url = service.publicUrl(), env = service.secrets.environment();
   // Whether a client in the cloud could reach this computer at all without something in between. An address that is
   // private, shared by a provider (100.64.0.0/10) or link-local is not reachable from outside, whatever is forwarded.

@@ -50,7 +50,14 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:
 .banner{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .banner.error{border-color:var(--danger)}.banner.error p{color:var(--danger)}
 #session{border-color:var(--warn)}#session p{color:var(--warn)}
-#tabs{display:flex;gap:2px;width:fit-content;max-width:100%;margin-top:20px;padding:4px;background:var(--tint);border-radius:8px;overflow:auto}
+.tabbar{display:flex;align-items:center;gap:8px;margin-top:20px;max-width:100%}
+#tabs{display:flex;gap:2px;width:fit-content;max-width:100%;padding:4px;background:var(--tint);border-radius:8px;overflow:auto}
+.more-tabs{position:relative}
+#more-tabs[aria-expanded=true]{background:var(--tint)}
+#more-menu{position:absolute;left:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;min-width:180px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--lift)}
+#more-menu button{border:0;box-shadow:none;background:transparent;text-align:left;color:var(--ink)}
+#more-menu button:hover:not(:disabled){background:var(--tint)}
+#more-menu button[aria-current=page]{font-weight:600}
 #tabs button{display:flex;align-items:center;gap:6px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--muted);padding:6px 12px}
 #tabs button:hover:not(:disabled){background:transparent;color:var(--ink)}
 #tabs button[aria-selected=true],#tabs button[aria-selected=true]:hover:not(:disabled){background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}

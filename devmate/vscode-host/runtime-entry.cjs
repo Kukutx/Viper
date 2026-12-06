@@ -50,7 +50,7 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
   const windowId = randomUUID();
   let client, active = false, subscription, poll, refreshTimer, changes, output, statusBar, mcpChanged, memory;
   let refreshPromise, rerun = false, attachment = null, rememberedRoot = null, boundKey = '', boundGeneration = '', seenAt = 0;
-  let state = { state: 'stopped', running: false }, contextTimer, publishedContext = '', asking = false, updateOffered = false, servedMcp = '', pendingConnection = '', busy = false;
+  let state = { state: 'stopped', running: false }, contextTimer, publishedContext = '', asking = false, updating = false, servedMcp = '', pendingConnection = '', busy = false;
   const declined = new Set(), recoveries = [], announced = new Set();
   let route = null, routeFailingSince = 0, announcedRoute = '', shared = null;
 
@@ -190,10 +190,13 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     if (typeof data?.type === 'string' && data.type.startsWith('project.')) { seenAt = 0; scheduleRefresh(); return; }
     // The route from the cloud started or stopped working: the status bar says so now.
     if (data?.type === 'connection.verified') { scheduleRefresh(); return; }
-    // The stream carries every project; only what happens in this window's own folders concerns the person at it.
-    if (!attachment?.roots.some(folder => folder.projectId && folder.projectId === data?.projectId)) return;
+    // The stream carries every project; only what happens in this window's own folders concerns the person at it. A
+    // Mesh task, or a task a connected client hands over, is of no one window: see decideHere.
+    const everywhere = data?.type === 'approval.created' && ['mesh', 'delegation'].includes(entity?.kind);
+    if (!everywhere && !attachment?.roots.some(folder => folder.projectId && folder.projectId === data?.projectId)) return;
     if (!['approval.created', 'input.created'].includes(data?.type) || entity?.status !== 'pending' || announced.has(entity.id)) return;
     announced.add(entity.id);
+    if (everywhere) { void decideHere(entity).catch(report); return; }
     // A task that a connected client handed to an agent has not begun: it is the task that waits, not an agent. Its
     // summary is the runtime's own sentence with every name in quotes that it closes: it is shown whole (it is short
     // by how it is made), where a cut could leave a name open.
@@ -201,6 +204,24 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       (data.type !== 'approval.created' ? 'An agent is asking you a question' : entity.kind === 'delegation' ? 'A connected client asks to run a task on your account' : 'An agent is waiting for your approval') +
         (typeof entity.summary === 'string' ? ': ' + entity.summary.slice(0, entity.kind === 'delegation' ? 600 : 200) : '.'), 'Open Workbench'))
       .then(picked => picked === 'Open Workbench' ? vscode.commands.executeCommand?.('devMate.runtime.open') : undefined).catch(report);
+  }
+  // A Mesh task, or a task a connected client hands over, waits for the owner wherever they are: every window hears of
+  // it, and the one the runtime picks (the first to ask, a window in focus a moment before the others) shows it once,
+  // with the answer in it. The summary is the runtime's own sentence, shown whole as above.
+  async function decideHere(entity) {
+    if (vscode.window.state?.focused === false) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (!active || !(await client.call('approval.notice', { id: entity.id }, { scoped: false }))?.show) return;
+    const picked = await notify.showInformationMessage?.((entity.kind === 'mesh' ? 'A Mesh task waits for you' : 'A connected client asks to run a task on your account') +
+      (typeof entity.summary === 'string' ? ': ' + entity.summary.slice(0, 600) : '.'), 'Run Once', 'Don\'t Run');
+    if (picked !== 'Run Once' && picked !== 'Don\'t Run') return;
+    try {
+      await client.call('approval.resolve', { id: entity.id, optionId: picked === 'Run Once' ? 'allow_once' : 'deny' }, { scoped: false });
+      vscode.window.setStatusBarMessage?.('DevMate: ' + (picked === 'Run Once' ? 'the task runs once' : 'the task does not run'), 5000);
+    } catch (error) {
+      // Answered meanwhile (in the workbench, another window), or no longer waiting: said, not thrown at the person.
+      report(error);
+      await notify.showInformationMessage?.('DevMate could not take that answer: ' + (error?.message || String(error)));
+    }
   }
   function renewSubscription() {
     subscription?.dispose();
@@ -220,11 +241,10 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     // A new attachment starts without editor state; publish it again.
     publishedContext = '';
     scheduleContext(0);
-    // A window with several shared folders has no selection until its user chooses, and still hears about every one of them.
-    if (sharesAny()) renewSubscription();
-    else { subscription?.dispose(); subscription = null; }
+    // A window with several shared folders has no selection until its user chooses, and still hears about every one of
+    // them; a window that shares none still hears of what is of no one folder (announce).
+    renewSubscription();
   }
-  const sharesAny = () => !!attachment?.roots.some(folder => folder.projectId);
   // The selected folder as this window spells it, which is how it is found again after a runtime restart.
   function selectedFolder(value) {
     const folder = value?.roots?.find(root => root.projectId && root.projectId === value.selectedProjectId);
@@ -395,12 +415,20 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     await client.start();
     state = await client.status();
   }
-  async function offerUpdate() {
-    if (!state.outdated || updateOffered || typeof notify.showInformationMessage !== 'function') return;
-    updateOffered = true;
-    const picked = await notify.showInformationMessage('The running DevMate runtime is version ' + (state.record?.version || 'unknown') +
-      '; this extension ships ' + state.host?.version + '. Restart the shared runtime to use the new version? Other windows and connected clients reconnect.', 'Restart');
-    if (picked === 'Restart') await restart().catch(showError);
+  // A runtime older than this extension is restarted into this version by itself, at a moment nothing runs in it: until
+  // then each look asks again, and the menu offers the restart. Several windows see it at once: each restarts only the
+  // runtime it saw, and one that another window restarted already is left as it is.
+  async function updateWhenIdle() {
+    if (!state.outdated || updating) return;
+    updating = true;
+    try {
+      const seen = state.record?.generation, from = state.record?.version;
+      if (await client.underway()) return;
+      await client.restart({ generation: seen });
+      vscode.window.setStatusBarMessage?.('DevMate: the runtime was updated from ' + (from || 'an older version') + ' to ' + state.host?.version + '.', 8000);
+      await refresh();
+    } catch (error) { if (error.code !== 'RUNTIME_CHANGED') throw error; }
+    finally { updating = false; }
   }
   // The moment a client in the cloud can connect is when a route was checked end to end under an address nobody was
   // told yet, and a quick tunnel has a new one after every start. It is said once, by the window that sees it first.
@@ -452,9 +480,8 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
       // A problem with this window's folders is reported, and the window still shows the runtime it is connected to.
       try { await bindWindow(state.record?.generation || 'injected-runtime'); }
       catch (error) { render(); throw error; }
-      if (sharesAny() && !subscription) renewSubscription();
-      if (!sharesAny() && subscription) { subscription.dispose(); subscription = null; }
-      void offerUpdate().catch(report);
+      if (!subscription) renewSubscription();
+      void updateWhenIdle().catch(report);
     } else {
       attachment = null;
       boundGeneration = '';
@@ -530,7 +557,7 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
           (connection.remoteMcpVerified === false ? ' It has not been checked end to end yet: "DevMate: Doctor" says whether it reaches this computer.' : '')
         // In a remote window the extension, and with it DevMate, runs on the remote computer.
         : 'Copied the local MCP URL' + (vscode.env.remoteName ? ' of the remote computer this window works on (' + vscode.env.remoteName + '); it answers there, not on this computer' : '') +
-          '. A client on this computer is given a credential of its own with "devmate client add <client>" (the address alone is refused). Cloud clients need a public connection: run "DevMate: Configure Connection".');
+          '. A client on this computer is also given a credential of its own (the address alone is refused): "DevMate: Add to Claude Code, Codex or Claude Desktop" does both. Cloud clients need a public connection: run "DevMate: Configure Connection".');
     return value;
   }
   async function loginCode() {
@@ -644,24 +671,42 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     if (secret) await client.call('secret.set', { name: secret[0], value: secret[1] });
     const config = (await client.call('settings.read', {})).saved;
     const ingress = state.record?.ingressPort || config.ingressPort || (state.record?.port || Number(settings().get('runtimePort') ?? 8788)) + 1;
-    const answer = await notify.showWarningMessage('Connection saved. Restart the shared DevMate runtime to apply it?',
-      { modal: true, detail: 'Other windows and connected clients reconnect after the restart.' +
-        (choice.kind === 'cloudflare' ? ' In the Cloudflare dashboard, route the hostname to http://127.0.0.1:' + ingress + '.'
-          : choice.kind === 'https' ? ' Point your proxy at http://127.0.0.1:' + ingress + '.' : '') }, 'Restart now');
-    if (answer === 'Restart now') { await restart(); await doctor(); }
-    // Saved is not active until the restart: the status says so for as long as this runtime keeps running.
-    else { pendingConnection = state.record?.generation || ''; render(); }
+    const where = choice.kind === 'cloudflare' ? 'In the Cloudflare dashboard, route the hostname to http://127.0.0.1:' + ingress + '.'
+      : choice.kind === 'https' ? 'Point your proxy at http://127.0.0.1:' + ingress + '.' : '';
+    // What is saved is put in effect at once, by a restart of the runtime; that is asked first only where it would end
+    // work that runs.
+    const running = await client.underway();
+    if (running && await notify.showWarningMessage('Connection saved. Restart the shared DevMate runtime to apply it?',
+      { modal: true, detail: running + ' The restart ends that; other windows and connected clients reconnect.' + (where ? ' ' + where : '') }, 'Restart now') !== 'Restart now') {
+      // Saved is not active until the restart: the status says so for as long as this runtime keeps running.
+      pendingConnection = state.record?.generation || ''; render();
+      return config;
+    }
+    await restart(); await doctor();
+    if (where) void Promise.resolve(notify.showInformationMessage('DevMate: the connection is in effect. ' + where)).catch(() => {});
     return config;
   }
+  // The menu of the status bar: what is used every day, and the rest one step further (More…), where nothing is taken
+  // away. A runtime older than this extension is offered its restart in the place of the usual one.
   async function menu() {
     const picked = await vscode.window.showQuickPick([
-      ...(state.outdated ? [{ label: 'Restart to update the runtime', description: 'running ' + (state.record?.version || 'an older version') + ', this extension ships ' + state.host?.version, command: 'restart' }] : []),
-      { label: 'Open workbench', command: 'open' }, { label: 'Copy MCP URL', command: 'copyMcpUrl' },
-      { label: 'Folder sharing…', command: 'registerFolder' }, { label: 'Permission profile…', command: 'accessProfile' }, { label: 'Configure connection', command: 'configureConnection' },
-      { label: 'Add to Claude Code, Codex or Claude Desktop…', command: 'clients' }, ...(process.platform === 'win32' ? [{ label: 'Windows of this computer…', command: 'desktopWindows' }] : []),
-      { label: 'Doctor', command: 'doctor' }, { label: 'Restart shared runtime', command: 'restart' }, { label: 'Stop shared runtime', command: 'stop' }
+      { label: 'Open workbench', command: 'open' }, { label: 'Copy MCP URL', command: 'copyMcpUrl' }, { label: 'Folder sharing…', command: 'registerFolder' },
+      { label: 'Doctor', command: 'doctor' },
+      state.outdated ? { label: 'Restart to update the runtime', description: 'running ' + (state.record?.version || 'an older version') + ', this extension ships ' + state.host?.version, command: 'restart' }
+        : { label: 'Restart shared runtime', command: 'restart' },
+      { label: 'More…', command: 'more' }
     ], { placeHolder: 'DevMate — ' + state.state });
     if (picked) await vscode.commands.executeCommand?.('devMate.runtime.' + picked.command);
+  }
+  async function more() {
+    const picked = await vscode.window.showQuickPick([
+      { label: 'Configure connection…', command: 'configureConnection' }, { label: 'Copy one-time sign-in code', command: 'loginCode' },
+      { label: 'Permission profile…', command: 'accessProfile' }, { label: 'Add to Claude Code, Codex or Claude Desktop…', command: 'clients' },
+      { label: 'Stop shared runtime', command: 'stop' },
+      // (What lets a client read and work the windows of this computer is there on Windows.)
+      ...(process.platform === 'win32' ? [{ label: 'Advanced', kind: vscode.QuickPickItemKind.Separator }, { label: 'Windows of this computer…', command: 'desktopWindows' }] : [])
+    ], { placeHolder: 'DevMate — more' });
+    if (picked?.command) await vscode.commands.executeCommand?.('devMate.runtime.' + picked.command);
   }
   async function activate(context) {
     active = true;
@@ -704,24 +749,26 @@ function createVscodeRuntimeEntry(vscode, { client: suppliedClient, clientFactor
     }
     const handlers = {
       start: async () => { await client.start(); return refresh(); },
+      // The runtime every window and client shares is stopped or restarted at once; that is asked first only where it
+      // would end work that runs (an agent at work, a command).
       stop: async () => {
-        const confirmation=await notify.showWarningMessage(
-          'Stop the shared DevMate runtime for every connected VS Code window, CLI and ChatGPT session?',
-          {modal:true},'Stop shared runtime');
-        if (confirmation !== 'Stop shared runtime') return;
+        const running = await client.underway();
+        if (running && await notify.showWarningMessage('Stop the shared DevMate runtime for every connected VS Code window, CLI and ChatGPT session?',
+          { modal: true, detail: running + ' Stopping ends that.' }, 'Stop shared runtime') !== 'Stop shared runtime') return;
         await client.stop();
         return refresh();
       },
       restart: async () => {
-        const confirmation = await notify.showWarningMessage('Restart the shared DevMate runtime? Other windows and connected clients reconnect.',
-          { modal: true }, 'Restart');
-        if (confirmation === 'Restart') return restart();
+        const running = await client.underway();
+        if (running && await notify.showWarningMessage('Restart the shared DevMate runtime? Other windows and connected clients reconnect.',
+          { modal: true, detail: running + ' The restart ends that.' }, 'Restart') !== 'Restart') return;
+        return restart();
       },
       status: async () => { const value = await refresh(); output.appendLine(JSON.stringify(value,null,2));output.show();return value; },
       open: async () => vscode.env.openExternal(vscode.Uri.parse(await client.workbenchUrl())),
       operations: () => showOperations(false),
       call: () => showOperations(true),
-      selectWorkspace, registerFolder: changeSharing, accessProfile, doctor, copyMcpUrl, loginCode, configureConnection, menu, clients, newAddress, desktopWindows
+      selectWorkspace, registerFolder: changeSharing, accessProfile, doctor, copyMcpUrl, loginCode, configureConnection, menu, more, clients, newAddress, desktopWindows
     };
     for (const [name,handler] of Object.entries(handlers)) {
       context.subscriptions.push(vscode.commands.registerCommand('devMate.runtime.'+name,async (...args) => {

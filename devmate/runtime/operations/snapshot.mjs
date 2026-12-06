@@ -29,6 +29,10 @@ export async function snapshot(service, { projectId, workflowId } = {}, context)
     pendingReviews: service.store.count('approval', { projectId, status: 'pending' }) + service.store.count('input', { projectId, status: 'pending' }),
     artifacts: service.store.count('artifact', scope)
   } : { agents: 0, activeTasks: 0, pendingReviews: 0, artifacts: 0 };
+  // What waits for the owner in any project, chosen or not (in a client's own, for a client that works in one): the page
+  // the workbench opens on.
+  const anywhere = context.projectId ? { projectId: context.projectId } : {};
+  counts.waiting = service.store.count('approval', { ...anywhere, status: 'pending' }) + service.store.count('input', { ...anywhere, status: 'pending' });
   // (inner: what DevMate asks itself to answer this is no call of the caller's own, see noteCall.)
   const providers = await service.call('providers.list', {}, { ...context, inner: true });
   return {

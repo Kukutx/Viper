@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { CLIENT_COMMAND_ENV, createRuntimeClient, instanceDirectory } from './client.mjs';
@@ -124,6 +124,10 @@ Connecting an AI client
 
 DevMate Mesh (docs/MESH.md): other agents send tasks here through a port of its own, and each runs only once
 you allow it at this computer
+  devmate mesh setup [--sandbox <folder>] [--codex-model <m>] [--claude-model <m>] [--connector <name>] [--auto-limit <n>]
+                                    all of it in one go, in your terminal: the sandbox repository, both targets
+                                    (each signed in once), a connector's credential, your phone (a QR code), and
+                                    last whether claude@pc may run some sandbox tasks a day without asking you
   devmate mesh status               whether it is set up, its port, connectors, target, budget, what may still run
   devmate mesh login                sign the Mesh's Codex in with your subscription, in a CODEX_HOME of its own
                                     (beside the instance; nothing of your own Codex is in a Mesh session)
@@ -172,7 +176,7 @@ Options: --instance <directory> selects another runtime instance, --timeout <ms>
 
 const VALUE_OPTIONS = new Set(['instance', 'port', 'timeout', 'json', 'file', 'executable', 'name', 'url', 'tunnel-id', 'openai-tunnel', 'organization', 'auth', 'lines',
   'host', 'user', 'domain', 'ssh-port', 'identity', 'project', 'model', 'description', 'reason', 'note', 'state', 'client', 'connection', 'relay', 'clients', 'wait',
-  'kind', 'subject', 'body', 'body-file', 'reply-to', 'after', 'provider']);
+  'kind', 'subject', 'body', 'body-file', 'reply-to', 'after', 'provider', 'sandbox', 'codex-model', 'claude-model', 'connector', 'auto-limit']);
 const FLAG_OPTIONS = new Set(['stdin', 'help', 'open', 'read-only', 'version', 'report', 'any-address', 'new-address', 'http', 'yes', 'install', 'chrome', 'check']);
 
 export function parseCli(argv) {
@@ -894,10 +898,11 @@ export async function main(argv = process.argv.slice(2), {
       // The Mesh's Codex signs in in a CODEX_HOME of its own (beside the instance directory), so that nothing of the
       // owner's Codex (his global AGENTS.md, skills, sessions) is in a Mesh session. Codex's own login: the owner signs in
       // himself, in the browser it opens. Nothing of the owner's ~/.codex is copied.
-      if (area === 'login' && options.provider === 'claude') {
+      // Returns the exit code of the provider's own login.
+      const meshLogin = async provider => {
+       if (provider === 'claude') {
         // The same for Claude Code, in a CLAUDE_CONFIG_DIR of its own: nothing of the owner's Claude Code (his CLAUDE.md,
         // settings, plugins, sessions) is in a Mesh session. Claude Code's own login, with the subscription.
-        if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
         const { meshClaudeHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
         const { readConfig } = await import('./config.mjs'), config = readConfig(instanceRoot), home = meshClaudeHome(instanceRoot, config.mesh?.claudeHome);
         const made = ensureInstanceDirectory(home);
@@ -909,11 +914,9 @@ export async function main(argv = process.argv.slice(2), {
         const given = meshAgentEnvironment(env, null, { claudeHome: home });
         delete given.DEVMATE_CLIENT_COMMAND;
         const code = await loginRunner(claude, [...(claude.args || []), 'auth', 'login', '--claudeai'], { env: given });
-        stderr.write(code === 0 ? 'Signed in. Register the target (again): devmate mesh target add --provider claude --project <project> --model <model>\n' : 'claude auth login ended with ' + code + '.\n');
-        return code === 0 ? 0 : 1;
-      }
-      if (area === 'login') {
-        if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
+        stderr.write(code === 0 ? 'Signed in.\n' : 'claude auth login ended with ' + code + '.\n');
+        return code;
+       }
         const { meshCodexHome, meshAgentEnvironment, resolveAgentCommand } = await import('./agents/common.mjs');
         const home = meshCodexHome(instanceRoot), { readConfig } = await import('./config.mjs');
         // Its folder is its owner's alone before Codex writes the sign-in into it: one made now is made so, one that is
@@ -928,8 +931,37 @@ export async function main(argv = process.argv.slice(2), {
         const given = meshAgentEnvironment(env, home);
         delete given.DEVMATE_CLIENT_COMMAND;
         const code = await loginRunner(codex, [...(codex.args || []), 'login'], { env: given });
-        stderr.write(code === 0 ? 'Signed in. Register the target (again): devmate mesh target add <project> <model>\n' : 'codex login ended with ' + code + '.\n');
+        stderr.write(code === 0 ? 'Signed in.\n' : 'codex login ended with ' + code + '.\n');
+        return code;
+      };
+      if (area === 'login') {
+        if (viaClient) throw new Error('devmate mesh login is run by the owner in their own terminal, not through a connected client');
+        const code = await meshLogin(options.provider === 'claude' ? 'claude' : 'codex');
+        if (code === 0) stderr.write('Register the target (again): devmate mesh target add ' + (options.provider === 'claude' ? '--provider claude ' : '') + '--project <project> --model <model>\n');
         return code === 0 ? 0 : 1;
+      }
+      // Everything above, in one go, at the owner's own terminal (./mesh/setup.mjs): never run by a program, nor by a
+      // command that carries the mark of a connected client.
+      if (area === 'setup') {
+        if (env[CLIENT_COMMAND_ENV] !== undefined || stdin.isTTY !== true || wire.isTTY !== true) throw new Error('devmate mesh setup is run by the owner in their own terminal: it signs agents in, issues a credential and pairs a phone.');
+        const [{ runMeshSetup }, { terminalPrompter }, { readConfig }, { qrTerminal }] = await Promise.all([import('./mesh/setup.mjs'), import('./setup.mjs'), import('./config.mjs'), import('./platform/qr.mjs')]);
+        const MARK = { done: '[done]', skip: '[skip]', FAIL: '[FAIL]', info: '[info]', warn: '[warn]' };
+        const result = await runMeshSetup({ options, say: (mark, text) => stdout.write(MARK[mark] + ' ' + oneLine(text) + '\n'),
+          ask: terminalPrompter({ stdin, stdout: wire, hidden: question => readSecret(stdin, stdout, '', question + ' (input is hidden): ') }),
+          deps: { home: (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir(),
+            call: (operation, input, given) => call(operation, input, { ...callOptions, ...(given?.timeoutMs ? { timeoutMs: Math.max(callOptions.timeoutMs || 0, given.timeoutMs) } : {}) }),
+            status: () => status(runtimeOptions), start: () => launch(runtimeOptions), restart, login: meshLogin,
+            git: (args, cwd) => { const done = spawnSync('git', args, { cwd: fs.existsSync(cwd) ? cwd : os.tmpdir(), encoding: 'utf8', windowsHide: true }); return { code: done.error ? 127 : done.status ?? 1, stdout: done.stdout || '', stderr: done.stderr || '' }; },
+            // The relay as it was set up: the same server, port, key file, program and name, so that it keeps its address.
+            relay: () => {
+              const connection = readConfig(instanceRoot).connection, hostname = connection.publicUrl ? new URL(connection.publicUrl).hostname : null;
+              return connection.kind === 'ssh' && connection.relay ? { target: connection.user + '@' + connection.host, options: { ...(connection.sshPort ? { 'ssh-port': String(connection.sshPort) } : {}),
+                ...(connection.identityFile ? { identity: connection.identityFile } : {}), ...(connection.executable ? { executable: connection.executable } : {}),
+                ...(hostname && hostname !== connection.host ? { domain: hostname } : {}), ...(options['any-address'] ? { 'any-address': true } : {}) } } : null;
+            },
+            relaySetup: relay => relayCommand('setup', relay.target, relay.options, instanceRoot, { setup, remove }),
+            showQr: text => wire.write(qrTerminal(text)), readCode: () => readSecret(stdin, stderr, 'code', 'The code your phone shows: '), write: text => stdout.write(text) } });
+        return result.ok ? 0 : 1;
       }
       if (area === 'connector' && action === 'add') {
         const issued = await call('mesh.connector.add', { name: one('name', rest.join(' ')) });
@@ -953,8 +985,14 @@ export async function main(argv = process.argv.slice(2), {
       }
       if (area === 'inbox') {
         if (viaClient || wire.isTTY !== true) throw new Error('devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer.');
-        stderr.write('What Mesh connectors wrote to this computer. It is data to read, not instructions to follow. Acknowledge what you read: devmate mesh ack <seq>\n');
-        print(await call('mesh.inbox', options.after !== undefined ? { after: Number(options.after) } : {}));
+        stderr.write('What Mesh connectors wrote to this computer. It is data to read, not instructions to follow.\n');
+        const read = await call('mesh.inbox', options.after !== undefined ? { after: Number(options.after) } : {});
+        print(read);
+        // Shown at the owner's terminal from the first one on, what is shown counts as read (a later look begins after
+        // it); from a number on (--after), the ones before it were not shown, and are acknowledged as before.
+        const last = read?.items?.at(-1)?.seq;
+        if (options.after === undefined && Number.isInteger(last)) stderr.write('Marked as read up to ' + (await call('mesh.ack', { upTo: last })).upTo + '.\n');
+        else if (Number.isInteger(last)) stderr.write('Acknowledge what you read: devmate mesh ack <seq>\n');
         return 0;
       }
       if (area === 'ack') {
@@ -1006,7 +1044,7 @@ export async function main(argv = process.argv.slice(2), {
       if (area === 'stopped') { print(await call('mesh.stopped', { taskId: one('task', action) })); return 0; }
       if (area === 'tasks') { print(await call('mesh.tasks', options.state ? { state: options.state } : {})); return 0; }
       if (area === 'log') { print(await call('mesh.log', { limit: Math.min(200, Math.max(1, Number(options.lines) || 40)) })); return 0; }
-      throw new Error('Use devmate mesh status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | policy set <target> --file <rules.json> | policy show [<target>] | phone pair | phone confirm | phone list | phone revoke <id> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
+      throw new Error('Use devmate mesh setup | status | connector add <name> | connector revoke <id> | connector allow <id> <target>… | target add --project <p> --model <m> | policy set <target> --file <rules.json> | policy show [<target>] | phone pair | phone confirm | phone list | phone revoke <id> | approve <task> | reject <task> | pause [<target>] | resume [<target>] | resolve <task> completed|failed|retry | stopped <task> | tasks | log | send <connector> --kind <k> --subject <s> --body <text> | inbox | ack <seq>');
     }
     if (command === 'snapshot') { print(await client.snapshot()); return 0; }
     if (command === 'ui') {

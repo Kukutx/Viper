@@ -124,19 +124,19 @@ test('a Mesh database of the format before is taken over as it is, with its conn
   const store = new MeshStore(file);
   t.after(() => { try { store.close(); } catch {} });
   assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, MESH_FORMAT);
-  assert.equal(MESH_FORMAT, 3);
+  assert.equal(MESH_FORMAT, 4);
   assert.equal(store.connector('mconn-1').name, 'Muse'); assert.equal(store.target('codex@pc').enabled, true); assert.equal(store.task('mtask-1').state, 'submitted');
   // What format 3 adds is there and works.
   const hub = new MeshHub({ store, clock: () => Date.parse('2026-11-29T09:00:00Z') });
   assert.match(hub.messageFromConnector('mconn-1', { to: 'pc', kind: 'note', subject: 'S', body: 'B', idempotencyKey: 'k' }).messageId, /^mmsg-/);
   store.close();
-  // Opened again, it is format 3 as it is.
+  // Opened again, it is format 4 as it is.
   const again = new MeshStore(file);
-  assert.equal(again.db.prepare('PRAGMA user_version').get().user_version, 3); assert.equal(again.unreadMessages(0, 10).length, 1);
+  assert.equal(again.db.prepare('PRAGMA user_version').get().user_version, 4); assert.equal(again.unreadMessages(0, 10).length, 1);
   again.close();
 });
 
-test('devmate mesh inbox is read at a terminal: run by a program, its output going elsewhere, it shows nothing', async t => {
+test('devmate mesh inbox is read at a terminal: run by a program, its output going elsewhere, it shows nothing; what it shows there counts as read', async t => {
   const { main } = await import('../runtime/cli.mjs');
   const instance = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-inbox-'));
   t.after(() => fs.rmSync(instance, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
@@ -145,10 +145,22 @@ test('devmate mesh inbox is read at a terminal: run by a program, its output goi
   assert.equal(await main(['mesh', 'inbox', '--instance', instance], { stdout, stderr, env: {} }), 1);
   assert.match(said, /devmate mesh inbox shows what Mesh connectors sent to the owner, at a terminal: it is not read by a program or an agent of this computer/);
   // At a terminal it shows what came (the output the command line writes through is still the terminal's).
-  const asked = [];
-  const clientFactory = () => ({ call: async (operation, input) => { asked.push([operation, input]); return { items: [] }; } });
-  assert.equal(await main(['mesh', 'inbox', '--instance', instance], { stdout: { write: () => {}, isTTY: true }, stderr, env: {}, clientFactory }), 0, said);
-  assert.deepEqual(asked, [['mesh.inbox', {}]]);
+  const asked = [], waiting = [];
+  const clientFactory = () => ({ call: async (operation, input) => { asked.push([operation, input]); return operation === 'mesh.ack' ? { acknowledged: waiting.length, upTo: input.upTo } : { items: [...waiting] }; } });
+  const terminal = { write: () => {}, isTTY: true };
+  assert.equal(await main(['mesh', 'inbox', '--instance', instance], { stdout: terminal, stderr, env: {}, clientFactory }), 0, said);
+  assert.deepEqual(asked, [['mesh.inbox', {}]], 'nothing to mark as read');
+  // What it showed from the first one on is read: up to the last it showed, not what came after.
+  waiting.push({ seq: 4, subject: 'A' }, { seq: 7, subject: 'B' });
+  asked.length = 0; said = '';
+  assert.equal(await main(['mesh', 'inbox', '--instance', instance], { stdout: terminal, stderr, env: {}, clientFactory }), 0, said);
+  assert.deepEqual(asked, [['mesh.inbox', {}], ['mesh.ack', { upTo: 7 }]]);
+  assert.match(said, /Marked as read up to 7\./);
+  // From a number on, what came before it was not shown: nothing is marked.
+  asked.length = 0; said = '';
+  assert.equal(await main(['mesh', 'inbox', '--after', '5', '--instance', instance], { stdout: terminal, stderr, env: {}, clientFactory }), 0, said);
+  assert.deepEqual(asked, [['mesh.inbox', { after: 5 }]]);
+  assert.match(said, /devmate mesh ack <seq>/);
 });
 
 test('the owner\'s message commands: at this computer only, nothing that holds a path or a credential leaves it, and the inbox is the owner\'s', async t => {

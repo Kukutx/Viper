@@ -536,6 +536,7 @@
     "agents.stop",
     "approval.cancel",
     "approval.list",
+    "approval.notice",
     "approval.resolve",
     "artifact.create",
     "artifact.list",

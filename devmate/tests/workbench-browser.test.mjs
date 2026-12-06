@@ -33,7 +33,7 @@ after(async()=>{await browser?.close();});
 // What the owner is asked when a connected client hands a task to an agent (runtime/coordination.mjs, consent).
 // In the words the runtime gives it (tests/runtime-delegation.test.mjs holds those to the product).
 const DELEGATION_ASKS='A connected client asks codex to run a task in the project "Project One": Fix it [and 14 more characters]';
-const ALLOW_AGENT='Run it, and do not ask again for this agent while it stays connected (tasks, and what is added to a task that runs)';
+const ALLOW_AGENT='Run it, and don\'t ask again while this agent is connected';
 const delegationRequest=()=>({id:'approval-delegation',kind:'delegation',projectId:'p-one',agentId:'a-one',deliveryId:'delivery-001',summary:DELEGATION_ASKS,status:'pending',revision:1,
   options:[{optionId:'allow_once',name:'Run this task'},{optionId:'allow_agent',name:ALLOW_AGENT},{optionId:'deny',name:'Do not run it'}],
   details:{agent:'codex',model:'"gpt-large" (the client chose it)',continues:'the codex session "thread-7" (the client chose it)',project:'"Project One"',askedBy:'A connected client',characters:20,task:'Fix it\nand the tests',
@@ -166,10 +166,17 @@ async function open(t,server,{route=server.link(),viewport={width:1365,height:96
   await page.goto(server.url+route);
   return {page,errors};
 }
+// A page of the workbench by its tab: in sight, or one step further under More.
+async function openTab(page,name){
+  const tab=page.getByRole('tab',{name,exact:name!=='Waiting for you'});
+  if(await tab.isVisible())return tab.click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('menuitem',{name,exact:true}).click();
+}
 const dialogClosed=page=>page.waitForFunction(()=>!document.getElementById('dialog').open);
 const focused=page=>page.evaluate(()=>{const node=document.activeElement;return{tag:node.tagName,id:node.id,text:node.textContent.slice(0,40),value:node.value,start:node.selectionStart,end:node.selectionEnd};});
 async function selectScope(page) {
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   await page.selectOption('#project','p-one');await page.selectOption('#workflow','w-one');
   await page.getByRole('heading',{name:'Workflow One',exact:true}).waitFor();
 }
@@ -179,11 +186,14 @@ describe('workbench in a real browser',{concurrency:6},()=>{
 test('real Workbench in isolated Chromium: explicit scope, files, native approvals and structured input',{skip,timeout:60000},async t=>{
   const f=fixture(),server=await serverFixture(f);t.after(server.close);
   const {page,errors}=await open(t,server);
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   assert.equal(await page.locator('#project').inputValue(),'');
+  // It opens on what waits in every project, each with its project named, before any project is chosen.
+  await page.getByRole('button',{name:'Allow once from provider',exact:true}).waitFor();
+  assert.match(await page.locator('#panel .item.waiting .caption').first().textContent(),/^Project One/);
   assert.equal(f.calls.some(x=>x.operation==='agents.start'),false);
   await page.selectOption('#project','p-one');await page.selectOption('#workflow','w-one');
-  await page.getByRole('tab',{name:'Files',exact:true}).click();
+  await openTab(page,'Files');
   await page.getByRole('button',{name:'note.md',exact:true}).click();
   const editor=page.getByRole('textbox',{name:'File contents'});
   await editor.fill('edited content');await page.getByRole('button',{name:'Save',exact:true}).click();
@@ -194,7 +204,7 @@ test('real Workbench in isolated Chromium: explicit scope, files, native approva
   assert.equal(await editor.inputValue(),'unsaved conflict draft');
   // Another tab does not cost the unsaved draft, and no browser dialog is involved.
   f.approvals.push(delegationRequest(),{...delegationRequest(),id:'approval-waits',deliveryId:'delivery-002',summary:DELEGATION_WAITS,waits:WAITS_FOR});
-  await page.getByRole('tab',{name:'Approvals',exact:true}).click();
+  await openTab(page,'Approvals');
   // (The page is drawn once its lists have come: counted before that, there is nothing yet.)
   await page.getByRole('button',{name:'Allow once from provider',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Cancel turn',exact:true}).count(),1,'a task that waits to be allowed has no turn to cancel: only the agent\'s own request offers that');
@@ -237,7 +247,7 @@ test('real Workbench in isolated Chromium: explicit scope, files, native approva
   await page.getByRole('button',{name:'Respond',exact:true}).click();
   await until(()=>f.count('input.respond')===1,'the answer');
   assert.deepEqual(f.calls.find(x=>x.operation==='input.respond').input.response,{answers:{route:{answers:['Short']}}});
-  await page.getByRole('tab',{name:'Files',exact:true}).click();
+  await openTab(page,'Files');
   assert.equal(await editor.inputValue(),'unsaved conflict draft');
   assert.deepEqual(errors,[]);
   mkdirSync('tmp/workbench-validation',{recursive:true});
@@ -246,7 +256,7 @@ test('real Workbench in isolated Chromium: explicit scope, files, native approva
   // and that has not run is said to be that, and can be started or closed by the owner here.
   f.agents[0].delegationAllowed=true;
   f.agents.push({id:'a-two',projectId:'p-one',workflowId:'w-one',provider:'claude',label:'Written down',status:'unstarted',capabilities:{}});
-  await page.getByRole('tab',{name:'Agents',exact:true}).click();
+  await openTab(page,'Agents');
   const card=id=>page.locator('.item[data-key="'+id+'"]');
   await card('a-two').waitFor();
   assert.match(await card('a-one').textContent(),/A connected client hands this agent tasks, and adds to a task that runs \(yours among them\), without asking you, for as long as the agent stays connected\. Stop it to be asked again\./);
@@ -264,7 +274,7 @@ test('official MCP Apps SDK runs in iframe and attaches real saved references wi
   await frame.getByRole('heading',{name:'Workflow One',exact:true}).waitFor();
   assert.equal(await frame.locator('#project').inputValue(),'p-one');
   assert.equal(await frame.locator('#connection').textContent(),'Connected · Isolated test host');
-  await frame.getByRole('tab',{name:'Files',exact:true}).click();await frame.getByRole('button',{name:'note.md',exact:true}).click();
+  await openTab(frame,'Files');await frame.getByRole('button',{name:'note.md',exact:true}).click();
   await frame.getByRole('button',{name:'Reference',exact:true}).click();
   await frame.locator('#reference-count').filter({hasText:'1'}).waitFor();
   await frame.getByRole('button',{name:'Add to conversation',exact:true}).click();
@@ -291,7 +301,7 @@ test('official MCP Apps SDK runs in iframe and attaches real saved references wi
   assert.equal(server.streams.size,0);
   // Inside a chat app nothing offers to allow a task a connected client handed over: that is said at the computer.
   f.approvals.push(delegationRequest());
-  await frame.getByRole('tab',{name:'Approvals',exact:true}).click();
+  await openTab(frame,'Approvals');
   await frame.getByRole('heading',{name:DELEGATION_ASKS,exact:true}).waitFor();
   assert.equal(await frame.locator('[data-key="approval-delegation"]').getByLabel('The task').textContent(),'Fix it\nand the tests','the task is shown there as well');
   await frame.getByText('Whether this task runs is yours to say on your computer, in either access profile',{exact:false}).waitFor();
@@ -305,7 +315,7 @@ test('finding 1: a server event refreshes the lists and never touches what the p
   const {page,errors}=await open(t,server);
   await selectScope(page);
   await until(()=>server.streams.size===1,'the event stream');
-  await page.getByRole('tab',{name:'Messages',exact:true}).click();
+  await openTab(page,'Messages');
   await page.getByLabel('First agent').check();
   const draft=page.getByLabel('Message',{exact:true});
   await draft.fill('half written thought');
@@ -330,7 +340,7 @@ test('finding 1: a server event refreshes the lists and never touches what the p
   server.push({type:'task.updated',projectId:'p-two'});await delay(1500);
   assert.equal(f.count('workbench.snapshot'),quiet);
   // A structured answer in progress survives a new request arriving.
-  await page.getByRole('tab',{name:'Approvals',exact:true}).click();
+  await openTab(page,'Approvals');
   const route=page.getByLabel('Choose a route');
   await route.selectOption('Scenic');await route.focus();
   f.approvals.push({id:'approval-002',projectId:'p-one',agentId:'a-one',summary:'Second permission request',status:'pending',revision:1,options:[{optionId:'ok',name:'Allow second'}]});
@@ -339,7 +349,7 @@ test('finding 1: a server event refreshes the lists and never touches what the p
   assert.equal(await route.inputValue(),'Scenic');
   assert.equal((await focused(page)).tag,'SELECT');
   // So does the search box of the file browser.
-  await page.getByRole('tab',{name:'Files',exact:true}).click();
+  await openTab(page,'Files');
   const search=page.getByRole('textbox',{name:'Search text or file pattern'});
   await search.fill('needle in a haystack');await search.evaluate(node=>node.setSelectionRange(6,6));
   f.files.push({name:'added-by-agent.md',path:'added-by-agent.md',type:'file'});
@@ -347,7 +357,7 @@ test('finding 1: a server event refreshes the lists and never touches what the p
   await page.getByRole('button',{name:'added-by-agent.md',exact:true}).waitFor();
   assert.deepEqual(await focused(page),{tag:'INPUT',id:'',text:'',value:'needle in a haystack',start:6,end:6});
   // The message draft is still there after all of that.
-  await page.getByRole('tab',{name:'Messages',exact:true}).click();
+  await openTab(page,'Messages');
   assert.equal(await draft.inputValue(),'halfX012345ten thought');
   assert.equal(await page.getByLabel('First agent').isChecked(),true);
   await page.getByRole('button',{name:'Send message',exact:true}).click();
@@ -363,12 +373,12 @@ test('findings 2 and 3: changes never drop each other, a dialog closes only afte
   await selectScope(page);
   const tasks=()=>f.count('task.create'),inDialog=page.locator('#dialog');
   // A slow change is in flight ...
-  await page.getByRole('tab',{name:'Agents',exact:true}).click();
+  await openTab(page,'Agents');
   const stop=gate(f,'agents.stop'),stopButton=page.getByRole('button',{name:'Stop',exact:true});
   await stopButton.click();await stop.started;
   assert.equal(await stopButton.isDisabled(),true);assert.equal(await stopButton.getAttribute('aria-busy'),'true');
   // ... and another one, submitted with Enter from a dialog field, is sent at once and closes its dialog when it has succeeded.
-  await page.getByRole('tab',{name:'Tasks',exact:true}).click();
+  await openTab(page,'Tasks');
   const createTask=page.getByRole('button',{name:'Create task',exact:true});
   await createTask.click();
   await page.getByRole('dialog',{name:'Create task'}).waitFor();
@@ -428,7 +438,8 @@ test('finding 4: inside a sandboxed host the app asks in the page, requests full
   // and the keys that move between tabs pass over it.
   assert.equal(await frame.getByRole('tab',{name:'Now',exact:true}).count(),0);
   await frame.getByRole('tab',{name:'Overview',exact:true}).focus();await inner.press('body','ArrowRight');
-  assert.equal(await inner.evaluate(()=>document.activeElement.textContent),'Approvals');
+  // (In sight inside a host: what waits, of its project, and the page that is open.)
+  assert.equal(await inner.evaluate(()=>document.activeElement.textContent),'Waiting for you');
   // The premise of the finding: this frame cannot show a browser confirmation at all.
   assert.equal(await inner.evaluate(()=>window.confirm('blocked by the sandbox')),false);
   assert.deepEqual(errors,[],'no browser dialog was shown');
@@ -456,7 +467,7 @@ test('finding 4: inside a sandboxed host the app asks in the page, requests full
   await frame.locator('#reference-count').filter({hasText:'1'}).waitFor();
   // A refusal that needs a second decision keeps its error code across the host, and both questions are asked in the page.
   f.files.push({name:'assets',path:'assets',type:'directory'});
-  await frame.getByRole('tab',{name:'Files',exact:true}).click();
+  await openTab(frame,'Files');
   await frame.getByRole('button',{name:'▸ assets',exact:true}).click();
   f.failNext('workspace.delete','This directory holds 5000 files (900 MiB), more than DevMate keeps for undo.','too_large_to_keep');
   await frame.getByRole('button',{name:'Delete this folder'}).click();
@@ -481,7 +492,7 @@ test('finding 4: inside a sandboxed host the app asks in the page, requests full
   await until(()=>f.calls.some(item=>item.operation==='workbench.snapshot'&&item.input.projectId==='p-two'),'the other project');
   assert.equal(await frame.locator('#project').inputValue(),'p-two');
   // Removing a project is possible again.
-  await frame.getByRole('tab',{name:'Overview',exact:true}).click();
+  await openTab(frame,'Overview');
   await frame.getByRole('button',{name:'Remove project',exact:true}).click();
   const removal=frame.getByRole('alertdialog',{name:'Remove Project Two?'});
   assert.equal((await inner.evaluate(()=>document.activeElement.textContent)),'Cancel','the safe answer has the focus');
@@ -528,7 +539,7 @@ test('the local page signs in per tab: the code leaves the address bar and the s
   assert.equal(await other.locator('#connection').textContent(),'Signed out');
   // A link that was used once signs nobody in a second time.
   const used=server.link(),first=await page.context().newPage(),second=await page.context().newPage();
-  await first.goto(server.url+used);await first.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await first.goto(server.url+used);await first.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   await second.goto(server.url+used);await second.getByRole('alert').filter({hasText:'This tab is not signed in to DevMate'}).waitFor();
   assert.deepEqual(errors,[]);
 });
@@ -555,10 +566,11 @@ test('finding 4: after a restart the page says so and how to open it again inste
   // Opened again from a place only its owner reaches (a new single-use link), the tab is signed in again. (A reload would
   // not: the sign-in lived in the page's memory alone.)
   await page.goto(server.url+server.link());
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   assert.equal(await page.locator('#session').isVisible(),false);
   // The same when a call is the first thing to notice it, here from an open dialog.
   await until(()=>server.streams.size===1,'the event stream after opening it again');
+  await openTab(page,'Overview');
   await page.getByRole('button',{name:'Add project',exact:true}).first().click();
   await page.getByLabel('Name',{exact:true}).fill('Any');await page.getByLabel('Folder on this DevMate computer').fill('C:/any');
   server.signOut({dropStreams:false});
@@ -569,35 +581,81 @@ test('finding 4: after a restart the page says so and how to open it again inste
   assert.deepEqual(errors,[]);
 });
 
+test('the workbench opens on what waits in every project, and a request is answered there without choosing its project',{skip,timeout:60000},async t=>{
+  const f=fixture(),server=await serverFixture(f);t.after(server.close);
+  const {page,errors}=await open(t,server);
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
+  const card=page.locator('#panel .item.waiting').filter({hasText:'Permission from native agent'});
+  await card.getByRole('button',{name:'Allow once from provider',exact:true}).click();
+  await until(()=>f.calls.some(item=>item.operation==='approval.resolve'&&item.input.id==='approval-001'&&item.input.optionId==='allow_once_native'),'the answer');
+  await page.waitForFunction(()=>![...document.querySelectorAll('#panel .item.waiting')].some(node=>node.textContent.includes('Permission from native agent')));
+  assert.equal(await page.locator('#project').inputValue(),'','no project was chosen for it');
+  // The question beside it, of the same project, is answered there too.
+  await page.locator('#panel .item.waiting').filter({hasText:'Choose a route'}).waitFor();
+  assert.deepEqual(errors,[]);
+});
+
+test('an agent is stopped the same way wherever it is listed: asked first while it is at work, at once between two turns',{skip,timeout:60000},async t=>{
+  const f=fixture(),server=await serverFixture(f);t.after(server.close);
+  const {page,errors}=await open(t,server);
+  await selectScope(page);
+  f.agents[0].status='running';
+  await openTab(page,'Agents');
+  const card=page.locator('#panel .item').filter({hasText:'First agent'});
+  await card.getByRole('button',{name:'Stop',exact:true}).click();
+  const asked=page.getByRole('alertdialog',{name:'Stop First agent?'});
+  await asked.waitFor();
+  assert.match(await asked.textContent(),/It is at work in Project One/);
+  await asked.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.waitForFunction(()=>!document.getElementById('confirm').open);
+  assert.equal(f.count('agents.stop'),0,'declined, it runs on');
+  f.agents[0].status='ready';
+  await page.locator('#refresh').click();
+  await card.locator('.badge').filter({hasText:'ready'}).waitFor();
+  await card.getByRole('button',{name:'Stop',exact:true}).click();
+  await until(()=>f.count('agents.stop')===1,'the stop of an agent between turns');
+  assert.equal(await page.evaluate(()=>document.getElementById('confirm').open),false,'not asked');
+  assert.deepEqual(errors,[]);
+});
+
 test('finding 5: tabs, dialogs and errors are operable by keyboard and exposed to assistive technology',{skip,timeout:60000},async t=>{
   const f=fixture(),server=await serverFixture(f);t.after(server.close);
   const {page,errors}=await open(t,server);
   await selectScope(page);
   const tablist=page.getByRole('tablist',{name:'Workspace sections'});
-  assert.deepEqual(await tablist.getByRole('tab').allTextContents(),['Overview','Now','Approvals','Agents','Activity','Messages','Tasks','Files','Changes','Commands','Problems','Artifacts']);
+  // In sight: what waits in every project, and the page that is open (choosing a project opened its overview). Every
+  // other page is under More, a menu that is named, takes the focus and closes on Escape.
+  assert.deepEqual(await tablist.getByRole('tab').allTextContents(),['Waiting for you','Overview']);
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  const menu=page.getByRole('menu',{name:'More sections'});
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Overview','Now','Approvals','Agents','Activity','Messages','Tasks','Files','Changes','Commands','Problems','Artifacts']);
+  assert.equal((await focused(page)).text,'Overview');
+  assert.equal(await page.getByRole('button',{name:'More',exact:true}).getAttribute('aria-expanded'),'true');
+  await page.keyboard.press('Escape');
+  assert.deepEqual([await menu.count(),(await focused(page)).text],[0,'More']);
   const tabState=()=>page.evaluate(()=>({selected:[...document.querySelectorAll('[role=tab][aria-selected=true]')].map(node=>node.textContent),
     reachable:[...document.querySelectorAll('[role=tab]')].filter(node=>node.tabIndex===0).map(node=>node.textContent),
     controls:[...new Set([...document.querySelectorAll('[role=tab]')].map(node=>node.getAttribute('aria-controls')))],
     panel:{role:document.getElementById('panel').getAttribute('role'),labelledby:document.getElementById('panel').getAttribute('aria-labelledby')}}));
   assert.deepEqual(await tabState(),{selected:['Overview'],reachable:['Overview'],controls:['panel'],panel:{role:'tabpanel',labelledby:'tab-overview'}});
   assert.equal(await page.getByRole('tabpanel',{name:'Overview'}).count(),1);
-  // Arrow keys move through the tabs, Home and End jump, Enter opens the focused one.
+  // Arrow keys move through the tabs in sight, Home and End jump, Enter opens the focused one.
   await page.getByRole('tab',{name:'Overview',exact:true}).focus();
   await page.keyboard.press('ArrowRight');
-  assert.equal((await focused(page)).text,'Now');
+  assert.equal((await focused(page)).text,'Waiting for you');
   assert.deepEqual((await tabState()).selected,['Overview'],'moving the focus does not load another view');
   const ring=await page.evaluate(()=>{const style=getComputedStyle(document.activeElement);return{style:style.outlineStyle,width:style.outlineWidth,visible:document.activeElement.matches(':focus-visible')};});
   assert.deepEqual(ring,{style:'solid',width:'3px',visible:true});
-  await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowLeft');
-  assert.equal((await focused(page)).text,'Artifacts');
-  await page.keyboard.press('Home');assert.equal((await focused(page)).text,'Overview');
-  await page.keyboard.press('End');assert.equal((await focused(page)).text,'Artifacts');
-  for(let press=0;press<7;press++)await page.keyboard.press('ArrowRight');
-  assert.equal((await focused(page)).text,'Tasks');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal((await focused(page)).text,'Overview');
+  await page.keyboard.press('Home');assert.equal((await focused(page)).text,'Waiting for you');
+  await page.keyboard.press('End');assert.equal((await focused(page)).text,'Overview');
+  // A page chosen under More comes into sight as a tab, and has the focus.
+  await openTab(page,'Tasks');
   await page.getByRole('heading',{name:'Tasks',exact:true}).waitFor();
   assert.deepEqual(await tabState(),{selected:['Tasks'],reachable:['Tasks'],controls:['panel'],panel:{role:'tabpanel',labelledby:'tab-tasks'}});
-  assert.equal((await focused(page)).text,'Tasks','the focus stays on the tab that was opened');
+  assert.deepEqual(await tablist.getByRole('tab').allTextContents(),['Waiting for you','Tasks']);
+  assert.equal((await focused(page)).text,'Tasks','the focus is on the tab that was opened');
   // A dialog has a name, takes the focus, closes on Escape and gives the focus back.
   await page.getByRole('button',{name:'Create task',exact:true}).focus();await page.keyboard.press('Enter');
   const dialog=page.getByRole('dialog',{name:'Create task'});
@@ -607,7 +665,7 @@ test('finding 5: tabs, dialogs and errors are operable by keyboard and exposed t
   await page.keyboard.press('Escape');await dialogClosed(page);
   assert.equal((await focused(page)).text,'Create task');
   // A confirmation is an alertdialog with a name and a description.
-  await page.getByRole('tab',{name:'Overview',exact:true}).click();
+  await openTab(page,'Overview');
   await page.getByRole('button',{name:'Remove project',exact:true}).click();
   const confirm=page.getByRole('alertdialog',{name:'Remove Project One?'});
   await confirm.waitFor();
@@ -628,8 +686,8 @@ test('finding 5: tabs, dialogs and errors are operable by keyboard and exposed t
   await page.getByRole('button',{name:'Save settings',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Project settings saved.'}).waitFor();
   // Every form control has an accessible name in every view.
-  for(const tab of await tablist.getByRole('tab').allTextContents()) {
-    await page.getByRole('tab',{name:tab,exact:true}).click();
+  for(const tab of ['Waiting for you','Overview','Now','Approvals','Agents','Activity','Messages','Tasks','Files','Changes','Commands','Problems','Artifacts']) {
+    await openTab(page,tab);
     await page.locator('#panel h2').first().waitFor();
     const unnamed=await page.evaluate(()=>[...document.querySelectorAll('#app input,#app select,#app textarea,#app button')]
       .filter(node=>!(node.labels?.length||node.getAttribute('aria-label')||node.textContent.trim())).map(node=>node.outerHTML.slice(0,80)));
@@ -648,7 +706,7 @@ test('finding 7: lists page newest first, pending requests are always complete a
   await selectScope(page);
   const last=operation=>f.calls.filter(item=>item.operation===operation).at(-1).input;
   // Tasks: newest first, one page at a time, and a refresh keeps the pages that were loaded.
-  await page.getByRole('tab',{name:'Tasks',exact:true}).click();
+  await openTab(page,'Tasks');
   await page.getByRole('heading',{name:'Task number 120',exact:true}).waitFor();
   assert.equal(await page.locator('#panel .item').count(),50);
   assert.deepEqual([last('task.list').newestFirst,last('task.list').limit,last('task.list').cursor],[true,50,undefined]);
@@ -668,10 +726,11 @@ test('finding 7: lists page newest first, pending requests are always complete a
   assert.equal(await page.locator('#panel .item').count(),121);
   assert.equal(await page.getByRole('button',{name:'Load more',exact:true}).count(),0);
   // Approvals: every pending approval and question is fetched, however many pages that takes, and shown before anything answered.
-  await page.getByRole('tab',{name:'Approvals',exact:true}).click();
+  await openTab(page,'Approvals');
   await page.getByRole('heading',{name:'Question 205',exact:true}).waitFor();
   assert.equal(await page.locator('#panel .item.waiting').count(),116+205);
-  const pendingCalls=f.calls.filter(item=>item.operation==='approval.list'&&item.input.status==='pending');
+  // (Those of the project's page: the one of what waits in every project asks for all of them.)
+  const pendingCalls=f.calls.filter(item=>item.operation==='approval.list'&&item.input.status==='pending'&&item.input.projectId);
   assert(pendingCalls.length>=1&&pendingCalls.every(item=>item.input.newestFirst===true&&item.input.projectId==='p-one'&&item.input.workflowId===undefined));
   const inputCalls=f.calls.filter(item=>item.operation==='input.list'&&item.input.status==='pending');
   assert(inputCalls.some(item=>item.input.cursor),'the second page of pending questions was fetched');
@@ -681,7 +740,7 @@ test('finding 7: lists page newest first, pending requests are always complete a
   assert.equal(await page.locator('#panel .item.waiting .badge').evaluateAll(nodes=>nodes.every(node=>node.textContent==='pending')),true);
   // Changes: Git is unavailable, the DevMate history beside it still loads and can be used.
   f.failNext('git.status','The workspace command did not finish successfully. fatal: not a git repository','command_failed');
-  await page.getByRole('tab',{name:'Changes',exact:true}).click();
+  await openTab(page,'Changes');
   await page.getByRole('alert').filter({hasText:'not a git repository'}).waitFor();
   await page.getByRole('button',{name:'Restore previous version of note.md'}).waitFor();
   assert.equal(await page.locator('#alert').isVisible(),false,'a panel reports its own failure in place');
@@ -694,8 +753,8 @@ test('late reads cannot change a newly selected project and in-flight saves pres
   const f=fixture(),read=gate(f,'workspace.read'),server=await serverFixture(f);
   t.after(async()=>{read.release();await server.close();});
   const {page,errors}=await open(t,server);
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
-  await page.selectOption('#project','p-one');await page.getByRole('tab',{name:'Files',exact:true}).click();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
+  await page.selectOption('#project','p-one');await openTab(page,'Files');
   await page.getByRole('button',{name:'note.md',exact:true}).click();await read.started;
   await page.selectOption('#project','p-two');read.release();await page.waitForTimeout(100);
   assert.equal(await page.locator('#project').inputValue(),'p-two');
@@ -737,7 +796,7 @@ test('browser controls use the real new service, strict schemas and isolated SQL
   const server=await serverFixture(f);t.after(server.close);
   service.store.on('event',event=>server.push(event));
   const {page,errors}=await open(t,server,{viewport:{width:1380,height:1000}});
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   await page.selectOption('#project',project.id);await page.selectOption('#workflow',workflow.id);
   await page.getByLabel('Project name').fill('Renamed project');
   await page.getByRole('button',{name:'Save settings',exact:true}).click();
@@ -746,23 +805,23 @@ test('browser controls use the real new service, strict schemas and isolated SQL
   await page.getByLabel('Agent turn budget',{exact:true}).fill('75');
   await page.locator('#dialog').getByRole('button',{name:'Save',exact:true}).click();await dialogClosed(page);
   assert.equal(service.store.get('workflow',workflow.id).turnBudget,75);
-  await page.getByRole('tab',{name:'Tasks',exact:true}).click();await page.getByRole('button',{name:'Create task',exact:true}).click();
+  await openTab(page,'Tasks');await page.getByRole('button',{name:'Create task',exact:true}).click();
   await page.getByLabel('Title',{exact:true}).fill('First task');await page.getByLabel('Instruction',{exact:true}).fill('Inspect this isolated project');
   await page.locator('#dialog').getByRole('button',{name:'Create',exact:true}).click();await dialogClosed(page);
   await page.getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Title',{exact:true}).fill('Edited task');
   await page.locator('#dialog').getByRole('button',{name:'Save',exact:true}).click();await dialogClosed(page);
   assert.equal(service.store.list('task',{workflowId:workflow.id})[0].title,'Edited task');
-  await page.getByRole('tab',{name:'Files',exact:true}).click();await page.getByRole('button',{name:'note.md',exact:true}).click();
+  await openTab(page,'Files');await page.getByRole('button',{name:'note.md',exact:true}).click();
   await page.getByRole('textbox',{name:'File contents'}).fill('saved through the actual service');
   await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(()=>document.getElementById('file-status')?.textContent==='Saved');
   assert.equal(readFileSync(path.join(root,'note.md'),'utf8'),'saved through the actual service');
-  await page.getByRole('tab',{name:'Artifacts',exact:true}).click();await page.getByRole('button',{name:'Create artifact',exact:true}).click();
+  await openTab(page,'Artifacts');await page.getByRole('button',{name:'Create artifact',exact:true}).click();
   await page.getByLabel('Name',{exact:true}).fill('Verified file');await page.getByLabel('Existing project file path').fill('note.md');
   await page.locator('#dialog').getByRole('button',{name:'Register',exact:true}).click();await dialogClosed(page);
   assert.equal(service.store.list('artifact',{workflowId:workflow.id}).length,1);
   await page.getByRole('button',{name:'Reference',exact:true}).click();await page.waitForFunction(()=>document.getElementById('reference-count').textContent==='1');
   assert.equal(service.store.list('reference',{workflowId:workflow.id}).length,1);
-  await page.getByRole('tab',{name:'Agents',exact:true}).click();await page.getByRole('button',{name:'Send',exact:true}).click();
+  await openTab(page,'Agents');await page.getByRole('button',{name:'Send',exact:true}).click();
   await page.getByLabel('Message',{exact:true}).fill('real delivery');
   await page.locator('#dialog').getByRole('button',{name:'Send',exact:true}).click();
   await dialogClosed(page);
@@ -794,9 +853,9 @@ test('finding 6: commands, changes, files, problems, delegation, activity, conne
   const server=await serverFixture(f);t.after(server.close);
   service.store.on('event',event=>server.push(event));
   const {page,errors}=await open(t,server,{viewport:{width:1380,height:1000}});
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   await page.selectOption('#project',project.id);await page.selectOption('#workflow',workflow.id);
-  const tab=name=>page.getByRole('tab',{name:new RegExp('^'+name)}).click();
+  const tab=name=>openTab(page,name);
   const confirm=(title,action)=>page.getByRole('alertdialog',{name:title}).getByRole('button',{name:action,exact:true}).click();
   const disk=file=>path.join(root,file);
 
@@ -972,9 +1031,9 @@ test('the page of everything that is going on: what runs in any project is liste
   const server=await serverFixture(f);t.after(server.close);
   service.store.on('event',event=>server.push(event));
   const {page,errors}=await open(t,server,{viewport:{width:1380,height:1000}});
-  await page.getByRole('heading',{name:'Your projects, together'}).waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
   // No project is chosen, and the page is there all the same.
-  await page.getByRole('tab',{name:'Now',exact:true}).click();
+  await openTab(page,'Now');
   await page.getByRole('heading',{name:'Now',exact:true}).waitFor();
   const part=title=>page.locator('section.panel').filter({has:page.getByRole('heading',{name:new RegExp('^'+title)})});
   await part('Running commands').getByText('Second project').waitFor();
@@ -1003,11 +1062,15 @@ test('the page of everything that is going on: what runs in any project is liste
   await part('Running commands').getByText('No command is running.').waitFor();
   await until(()=>service.processes.list(second.id).items.find(item=>item.id===command.id).status!=='running','the command to have ended');
   await part('Recent changes').locator('.entry').first().filter({hasText:'process.stop'}).waitFor();
-  // What waits is answered where it always is: one press chooses its project and opens that page.
+  // What waits is one press away, on the page of what waits in every project (counted on its tab): no project is chosen
+  // for it, and it is answered there.
+  assert.equal(await page.getByRole('tab',{name:'Waiting for you, 1 waiting',exact:true}).count(),1);
   await part('Waiting for your answer').getByRole('button',{name:'Answer',exact:true}).click();
-  await page.getByRole('heading',{name:'Approvals and questions'}).waitFor();
-  assert.equal(await page.locator('#project').inputValue(),project.id);
-  await page.getByText('A connected client asks for a task').first().waitFor();
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
+  const asking=page.locator('#panel .item.waiting').filter({hasText:'A connected client asks for a task'});
+  await asking.waitFor();
+  assert.equal(await page.locator('#project').inputValue(),'');
+  assert.match(await asking.locator('.caption').first().textContent(),/^First project/);
   assert.deepEqual(errors,[]);
 });
 });

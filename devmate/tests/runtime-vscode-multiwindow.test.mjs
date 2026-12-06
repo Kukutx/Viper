@@ -209,12 +209,11 @@ test('three windows starting DevMate at the same moment share one runtime; closi
   await windows[2].entry.deactivate();
   assert.equal((await windows[0].entry.refresh()).running,true);
   assert.equal((await windows[1].client.call('project.list')).items.length,1);
-  // Stopping is a decision for everyone and is asked for explicitly; declining it changes nothing.
-  windows[0].vscode.window.showWarningMessage=async()=>undefined;
+  // Nothing runs in it (the runtime says so itself): the stop, a decision for everyone, ends no work and is not asked.
+  assert.equal(await windows[0].client.underway(),'');
+  const warned=[];windows[0].vscode.window.showWarningMessage=async message=>{warned.push(message);};
   await windows[0].commands.get('devMate.runtime.stop')();
-  assert.equal((await windows[1].entry.refresh()).running,true);
-  windows[0].vscode.window.showWarningMessage=async(_message,_options,action)=>action;
-  await windows[0].commands.get('devMate.runtime.stop')();
+  assert.deepEqual(warned,[]);
   const seen=await windows[1].entry.refresh();
   assert.deepEqual([seen.state,seen.running,seen.crashed],['stopped',false,undefined],'the other window sees a clean stop, not a crash');
   assert.equal(windows[1].entry.attachment,null);assert.equal(windows[1].statusBars[0].text,'$(circle-slash) DevMate');
@@ -223,12 +222,18 @@ test('three windows starting DevMate at the same moment share one runtime; closi
 // The remaining behaviours depend only on what the host is told, so a scripted client stands in for the runtime.
 function scripted(overrides={}) {
   const calls=[];
-  const state={running:false,crashed:false,outdated:false,starts:0,stops:0};
+  const state={running:false,crashed:false,outdated:false,starts:0,stops:0,underway:''};
   const client={calls,state,dispose(){},subscribe:()=>({dispose(){}}),snapshot:async()=>({}),operations:async()=>({items:[]}),
     workbenchUrl:async()=>'http://127.0.0.1:1/?code=x',mcpUrl:async()=>'http://127.0.0.1:1/mcp',
-    start:async()=>{state.starts++;state.running=true;state.crashed=false;},stop:async()=>{state.stops++;state.running=false;},
-    // (A restart is a stop to start again, as the host client does it.)
-    async restart(){await this.stop({again:true});await this.start();},
+    // (What a start of this extension starts is its own version.)
+    start:async()=>{state.starts++;state.running=true;state.crashed=false;state.outdated=false;},stop:async()=>{state.stops++;state.running=false;},
+    // (A restart is a stop to start again, as the host client does it; one for a runtime that is not there any more
+    // stops nothing.)
+    async restart({generation}={}){
+      if(generation&&(generation!=='g'+state.starts||state.claimed===generation))throw Object.assign(new Error('restarted meanwhile'),{code:'RUNTIME_CHANGED'});
+      if(generation)state.claimed=generation;
+      await this.stop({again:true});await this.start();},
+    underway:async()=>state.underway,
     status:async()=>state.running?{state:'ready',running:true,outdated:state.outdated,record:{generation:'g'+state.starts,port:1,version:'4.0.0'},host:{version:'4.1.0'},health:{}}
       :{state:'stopped',running:false,...(state.crashed?{crashed:true}:{})},
     call:async(name,input)=>{calls.push([name,input]);
@@ -300,18 +305,82 @@ test('a runtime that holds its instance and does not answer for a moment is busy
   await window.entry.deactivate();
 });
 
-test('a newer extension offers to restart an older shared runtime once; diagnostics keep their errors under a flood of hints',async()=>{
-  const client=scripted();client.state.running=true;client.state.outdated=true;client.state.starts=1;
-  const answers=[];
-  const window=fakeWindow('unused','Updated',[process.cwd()],{client,share:(message,actions)=>{answers.push(message);return /Restart the shared runtime/.test(message)?'Restart':actions[0];}});
+test('stopping or restarting the shared runtime is asked first only while work runs in it; the menus show the everyday few and keep the rest under More',async()=>{
+  const client=scripted();client.state.running=true;client.state.starts=1;
+  const window=fakeWindow('unused','Menus',[process.cwd()],{client}),warned=[];
+  window.vscode.window.showWarningMessage=async(message,options,action)=>{warned.push([message,options.detail]);return window.answer?action:undefined;};
+  await window.activate();
+  // Nothing runs: stopped and started again at once, without a question.
+  await window.commands.get('devMate.runtime.restart')();
+  await window.commands.get('devMate.runtime.stop')();
+  assert.deepEqual([warned,client.state.stops,client.state.running],[[],2,false]);
+  await window.commands.get('devMate.runtime.start')();
+  // An agent at work: asked, with what would be ended; declined, nothing happens.
+  client.state.underway='1 agent is at work and 2 commands run.';
+  await window.commands.get('devMate.runtime.stop')();await window.commands.get('devMate.runtime.restart')();
+  assert.deepEqual(warned,[['Stop the shared DevMate runtime for every connected VS Code window, CLI and ChatGPT session?','1 agent is at work and 2 commands run. Stopping ends that.'],
+    ['Restart the shared DevMate runtime? Other windows and connected clients reconnect.','1 agent is at work and 2 commands run. The restart ends that.']]);
+  assert.deepEqual([client.state.stops,client.state.running],[2,true]);
+  window.answer=true;await window.commands.get('devMate.runtime.stop')();
+  assert.deepEqual([client.state.stops,client.state.running],[3,false]);
+  await window.commands.get('devMate.runtime.start')();
+  // The status bar: five everyday entries and More…, which holds everything else; the windows of this computer under
+  // Advanced (on Windows, where they are).
+  const lists=[];
+  window.vscode.QuickPickItemKind={Separator:-1};
+  window.vscode.window.showQuickPick=async items=>{lists.push(items.map(item=>item.kind===-1?'— '+item.label:item.label));return items.at(-1);};
+  window.vscode.commands.executeCommand=async(id,...args)=>{lists.push(id);if(id==='devMate.runtime.more')return window.commands.get(id)(...args);};
+  await window.commands.get('devMate.runtime.menu')();
+  assert.deepEqual(lists,[['Open workbench','Copy MCP URL','Folder sharing…','Doctor','Restart shared runtime','More…'],'devMate.runtime.more',
+    ['Configure connection…','Copy one-time sign-in code','Permission profile…','Add to Claude Code, Codex or Claude Desktop…','Stop shared runtime',
+      ...(process.platform==='win32'?['— Advanced','Windows of this computer…']:[])],...(process.platform==='win32'?['devMate.runtime.desktopWindows']:['devMate.runtime.stop'])]);
+  // The title bar of the view: the same few (Open workbench and Stop are its buttons), and More….
+  const manifest=JSON.parse(fs.readFileSync(path.join(process.cwd(),'package.json'),'utf8'));
+  const title=manifest.contributes.menus['view/title'];
+  assert.deepEqual(title.filter(item=>!item.group.startsWith('navigation')).map(item=>item.command.slice('devMate.runtime.'.length)),['copyMcpUrl','registerFolder','doctor','restart','more']);
+  assert.ok(manifest.contributes.commands.some(item=>item.command==='devMate.runtime.more'));
+  // The local address, copied, is said to need a credential of the client's own too, which the extension's own command
+  // gives along with the address.
+  const copied=[];window.vscode.env.clipboard={writeText:async value=>{copied.push(value);}};
+  await window.commands.get('devMate.runtime.copyMcpUrl')();
+  assert.deepEqual(copied,['http://127.0.0.1:1/mcp']);assert.match(window.asked.at(-1),/^Copied the local MCP URL\. .*"DevMate: Add to Claude Code, Codex or Claude Desktop" does both\./);
+  await window.entry.deactivate();
+});
+
+test('what a stop or a restart would end is said from what the runtime says runs: agents at work (not those between turns), commands and jobs of their own',async()=>{
+  const client=createHostClient({instanceRoot:'unused'});
+  const answer=(agents,commands,jobs)=>{client.call=async name=>{assert.equal(name,'runtime.now');return{agents:{items:agents.map(status=>({status}))},commands:{total:commands},jobs:{items:jobs}};};};
+  answer(['ready','ready'],0,[{agentId:'a'}]);assert.equal(await client.underway(),'');
+  answer(['running','ready'],0,[]);assert.equal(await client.underway(),'1 agent is at work.');
+  // (A job that runs a command is that command; a turn of an agent is its agent.)
+  answer(['running','waiting','starting'],1,[{processId:'p'},{agentId:'a'},{}]);assert.equal(await client.underway(),'3 agents are at work and 2 commands run.');
+  answer([],1,[]);assert.equal(await client.underway(),'1 command runs.');
+  client.call=async()=>{throw new Error('unknown operation');};assert.equal(await client.underway(),'DevMate did not say what runs in it.');
+});
+
+test('a newer extension restarts an older shared runtime by itself once nothing runs in it, from one of its windows; diagnostics keep their errors under a flood of hints',async()=>{
+  const client=scripted();client.state.running=true;client.state.outdated=true;client.state.starts=1;client.state.underway='1 agent is at work.';
+  const window=fakeWindow('unused','Updated',[process.cwd()],{client}),other=fakeWindow('unused','Beside',[process.cwd()],{client});
   const file=path.join(process.cwd(),'runtime','main.mjs'),range={start:{line:0,character:0},end:{line:0,character:1}};
   const flood=Array.from({length:6000},(_,index)=>({severity:3,range,message:'hint '+index}));
   window.vscode.languages={getDiagnostics:()=>[[{scheme:'file',fsPath:file},[...flood,{severity:0,range,message:'the one real error'}]]]};
-  await window.activate();
-  await until(()=>client.state.stops===1&&client.state.starts===2,'the runtime was restarted on request');
-  assert.match(answers.find(message=>/Restart the shared runtime/.test(message)),/version 4\.0\.0; this extension ships 4\.1\.0/);
-  await window.entry.refresh();await window.entry.refresh();
-  assert.equal(answers.filter(message=>/Restart the shared runtime/.test(message)).length,1,'the offer is made once');
+  const said=[];for(const each of [window,other])each.vscode.window.setStatusBarMessage=message=>{said.push(message);};
+  await window.activate();await other.activate();
+  await window.entry.refresh();await other.entry.refresh();
+  assert.equal(client.state.stops,0,'while an agent is at work the runtime is not restarted');
+  assert.deepEqual([...window.asked,...other.asked].filter(message=>/Restart/.test(message)),[],'and nobody is asked');
+  // Meanwhile the menu offers the restart in the place of the usual one.
+  let offered;window.vscode.window.showQuickPick=async items=>{offered=items.map(item=>item.label);};
+  await window.commands.get('devMate.runtime.menu')();
+  assert.deepEqual(offered,['Open workbench','Copy MCP URL','Folder sharing…','Doctor','Restart to update the runtime','More…']);
+  // The agent is done: the next look of each window restarts it, and only one of the two does.
+  client.state.underway='';
+  await Promise.all([window.entry.refresh(),other.entry.refresh()]);
+  await until(()=>client.state.starts===2,'the runtime was restarted into the new version');
+  await window.entry.refresh();await other.entry.refresh();
+  assert.deepEqual([client.state.stops,client.state.starts],[1,2],'restarted once');
+  assert.deepEqual(said,['DevMate: the runtime was updated from 4.0.0 to 4.1.0.']);
+  await other.entry.deactivate();
   await until(()=>client.calls.some(([name])=>name==='window.context'),'editor state published');
   const published=client.calls.findLast(([name])=>name==='window.context')[1].context.diagnostics;
   assert.equal(published.length,1000);assert.deepEqual([published[0].severity,published[0].message],['error','the one real error']);
@@ -487,4 +556,40 @@ test('a changed setting and a workspace that becomes trusted take effect without
   window.set('shareEditorContext',false);
   await until(async()=>(await f.call('editor.context',{projectId:window.entry.attachment.selectedProjectId})).open.length===0,'no open files are published');
   assert.ok(made);
+});
+
+test('a Mesh task, or a task a client hands over, is announced in a window that does not share its folder, once on this computer, and answered in the notice',async t=>{
+  const f=await fixture(t);
+  const root=path.join(f.temp,'decide-alpha');fs.mkdirSync(root);
+  const elsewhere=path.join(f.temp,'decide-elsewhere');fs.mkdirSync(elsewhere);
+  // The person answers a task's notice with one of its two buttons: the Mesh task runs once, the handed task does not.
+  const noticed=[];
+  const answer=(message,actions)=>{if(!actions.includes('Run Once'))return undefined;noticed.push([message,actions]);return message.startsWith('A Mesh task')?'Run Once':'Don\'t Run';};
+  const windows=[fakeWindow(f.instanceRoot,'Editor alpha',[root],{share:answer}),fakeWindow(f.instanceRoot,'Editor empty',[],{share:answer})];
+  t.after(async()=>{for(const window of windows)await window.entry.deactivate();});
+  await Promise.all(windows.map(window=>window.activate()));
+  await windows[0].bound();
+  await until(()=>windows[1].entry.attachment,'the window without folders attached');
+  const resolved=[];
+  for(const window of windows){const client=window.client,call=client.call.bind(client);client.call=(operation,input,options)=>{if(operation==='approval.resolve')resolved.push(input);return call(operation,input,options);};}
+  // The stream starts at "now"; give it the moment it needs to connect before something happens.
+  await new Promise(resolve=>setTimeout(resolve,500));
+  const other=await f.call('project.create',{root:elsewhere});
+  const store=f.runtime.service.store;
+  const command='command:workbench.action.reloadWindow';
+  const handed=store.create('approval',{projectId:other.id,status:'pending',kind:'delegation',summary:'Run [this]('+command+')'});
+  const meshed=store.create('approval',{projectId:other.id,status:'pending',kind:'mesh',summary:'Add a line to README.md'});
+  // What an agent of a folder of no window waits for is still announced nowhere.
+  store.create('approval',{projectId:other.id,status:'pending',summary:'Run the migration'});
+  await until(()=>resolved.length===2,'the two answers');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.deepEqual(noticed.map(([message])=>message).sort(),['A Mesh task waits for you: Add a line to README.md','A connected client asks to run a task on your account: Run [this] ('+command+')'],'each once on this computer, its text kept from forming a link');
+  for(const [,actions] of noticed)assert.deepEqual(actions,['Run Once','Don\'t Run']);
+  assert.deepEqual(resolved.sort((a,b)=>a.id.localeCompare(b.id)),[{id:handed.id,optionId:'deny'},{id:meshed.id,optionId:'allow_once'}].sort((a,b)=>a.id.localeCompare(b.id)));
+  assert.equal(windows.flatMap(window=>window.asked).some(message=>/Run the migration/.test(message)),false);
+  // Which window shows a notice is no change of the owner's: it is not among the recent changes, as the answers are.
+  const noted=store.recentEvents({type:'operation.called',limit:500}).map(event=>event.operation);
+  assert.deepEqual([noted.includes('approval.resolve'),noted.includes('approval.notice')],[true,false]);
+  // Which window shows it is asked at this computer only: a connected client cannot take a notice away from the owner.
+  await assert.rejects(f.runtime.service.call('approval.notice',{id:handed.id},{id:'owner'}));
 });

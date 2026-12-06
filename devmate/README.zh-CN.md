@@ -129,7 +129,7 @@ devmate ui --open                      # 在浏览器里打开工作台
 | Select This Window Workspace | 一个窗口共享了多个文件夹时，选定这个窗口在哪个里面工作 |
 | Configure Connection | 云端客户端通路的向导，以及是否要求登录 |
 | Copy MCP URL · Copy One-Time Sign-In Code | 客户端需要的东西 |
-| Open Workbench · Doctor · Show Menu · Show Runtime Status | 查看状态 |
+| Open Workbench · Doctor · Show Menu · More… · Show Runtime Status | 查看状态 |
 | Discover Operations · Call Operation | 排查问题 |
 
 VS Code 的显示语言为简体中文时，命令和设置的说明以中文显示。
@@ -156,10 +156,10 @@ VS Code 的显示语言为简体中文时，命令和设置的说明以中文显
 - **DevMate: Start runtime** 启动运行时；状态栏显示当前状态，点击打开侧栏。
 - **DevMate: Attach this vault** 把库共享出去并提供笔记工具（检索、属性、关系图、移动和回收）。第一次会问你：读写、只读，还是暂不共享。共享的是整个库目录，所以连接的客户端也能用文件工具访问它。
 - **DevMate: Change how this vault is shared** 随时更改。**Detach** 只是停用笔记工具，不改变共享。
-- **DevMate: Stop shared runtime** 和 **Restart shared runtime** 会先确认，因为它们影响所有入口。
-- Agent 等你批准或回答问题时，Obsidian 会提醒你；用 **DevMate: Open workbench** 打开工作台去回答。
+- **DevMate: Stop shared runtime** 和 **Restart shared runtime** 在运行时里有 Agent 或命令在跑时会先确认，因为它们影响所有入口。
+- Agent 等你批准或回答问题时，Obsidian 会提醒你；用 **DevMate: Open workbench** 打开工作台去回答。Mesh 任务和连接进来的客户端派的任务，不管这个库共享了什么都会提醒，提醒上有 **Run once**（运行一次）和 **Don't run**（不运行）两个按钮。
 
-**须知。** 插件只支持桌面版，需要另外安装 Node.js 24（找不到时在插件设置里填它的路径；ripgrep 也要自己安装）。它把 DevMate 运行时作为后台进程启动，Obsidian 关闭后运行时仍在运行，直到你执行 **Stop shared runtime**。运行时只监听 `127.0.0.1`（端口 8788 和 8789，另有一个用于库操作的本机端口）。它的状态、凭据和它自己的程序文件保存在库之外的 `~/.devmate/runtime`。这些程序文件以可读的纯文本形式装在 `main.js` 里（没有任何编码），由插件写到那里，每次启动都逐个校验哈希。除非你配置了公网连接（Cloudflare Tunnel、OpenAI Secure MCP Tunnel、SSH 或你自己的 HTTPS 代理），它不发起任何网络连接。没有遥测，不需要账号，不收费。
+**须知。** 插件只支持桌面版，需要另外安装 Node.js 24（找不到时在插件设置的 Advanced 里填它的路径；ripgrep 也要自己安装）。它把 DevMate 运行时作为后台进程启动，Obsidian 关闭后运行时仍在运行，直到你执行 **Stop shared runtime**。运行时只监听 `127.0.0.1`（端口 8788 和 8789，另有一个用于库操作的本机端口）。它的状态、凭据和它自己的程序文件保存在库之外的 `~/.devmate/runtime`。这些程序文件以可读的纯文本形式装在 `main.js` 里（没有任何编码），由插件写到那里，每次启动都逐个校验哈希。除非你配置了公网连接（Cloudflare Tunnel、OpenAI Secure MCP Tunnel、SSH 或你自己的 HTTPS 代理），它不发起任何网络连接。没有遥测，不需要账号，不收费。
 
 插件已经在 Windows 上真实的 Obsidian 1.12.7 里加载并操作过：加载、启动运行时、以只读和读写共享库、笔记工具、停止和停用。macOS 和 Linux 上的 Obsidian 还没有试过。遇到问题请反馈。
 

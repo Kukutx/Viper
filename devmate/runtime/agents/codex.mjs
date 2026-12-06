@@ -1,10 +1,20 @@
-import { AdapterBase, JsonProcess, agentEnvironment, deferred, fail, modelName, optionalString, resolveAgentCommand, runCommand, summarize, textInput } from './common.mjs';
+import { AdapterBase, JsonProcess, agentEnvironment, deferred, fail, modelName, optionalString, resolveAgentCommand, runCommand, summarize, textInput, usageLimit } from './common.mjs';
 import { VERSION } from '../version.mjs';
+
+// When the limit that is used up resets (seconds, as Codex says it): the latest reset of a window used up whole, or,
+// where Codex says the limit was reached without saying which window, of any window. null where it did not say.
+const resetOf = limits => {
+  const windows = [limits?.primary, limits?.secondary].filter(window => Number.isFinite(window?.resetsAt));
+  const spent = windows.filter(window => window.usedPercent >= 100);
+  const chosen = spent.length ? spent : limits?.rateLimitReachedType ? windows : [];
+  return chosen.length ? Math.max(...chosen.map(window => window.resetsAt)) : null;
+};
 
 // CommandExecutionApprovalDecision and FileChangeApprovalDecision values of the stable
 // app-server protocol. The server only lists per-request decisions (availableDecisions)
-// for clients that opt into its experimental API, which this adapter does not.
-const DECISIONS = [['accept', 'Allow once'], ['acceptForSession', 'Allow for this session'], ['decline', 'Deny'], ['cancel', 'Deny and stop the turn']]
+// for clients that opt into its experimental API, which this adapter does not. (Its cancel, a refusal that also ends the
+// turn, is not offered as an answer of its own: every request of an agent has Cancel turn beside its answers.)
+const DECISIONS = [['accept', 'Allow once'], ['acceptForSession', 'Allow for this session'], ['decline', 'Deny']]
   .map(([optionId, name]) => ({ optionId, name }));
 const MCP_NAME = /^[A-Za-z0-9_-]+$/;
 const INHERIT_HINT = 'To let delegated Codex sessions use the owner\'s MCP servers: providers.configure {provider:"codex", settings:{inheritMcpServers:true}}.';
@@ -65,7 +75,7 @@ export class CodexAdapter extends AdapterBase {
       const approvals = this.options.approvalPolicy || 'on-request';
       if (this.options.approvalPolicy) args.push('-c', 'approval_policy="' + approvals + '"');
       this.transport = new JsonProcess({ command, args, cwd: this.cwd, env, jsonrpc: false,
-        onMessage: message => this.handle(message),
+        onMessage: message => this.handle(message), onSpawn: pid => this.options.onProcess?.(pid),
         onDiagnostic: text => this.emit('diagnostic', { nativeMethod: 'stderr', text, delta: true }),
         onExit: result => {
           this.active?.reject(result.error || fail('process_exited', 'Codex exited before completion', { code: result.code, signal: result.signal }));
@@ -302,6 +312,8 @@ export class CodexAdapter extends AdapterBase {
       ...(method === 'error' ? { message: params.error?.message, willRetry: params.willRetry === true } : {}),
       ...(typeof params.delta === 'string' ? { text: params.delta, delta: true } : {}) }, message);
     if (isRoot && method === 'turn/started') this.turnId = params.turn?.id || this.turnId;
+    // The limits of the account as Codex last said them (a rolling update: what it leaves out stays as it was).
+    if (method === 'account/rateLimits/updated' && params.rateLimits) this.rateLimits = { ...this.rateLimits, ...params.rateLimits };
     if (isRoot && method === 'turn/completed' && this.active) {
       if (this.turnId && params.turn?.id !== this.turnId) return;
       const wait = this.active; this.active = null; this.abortApprovals(); this.forgetTurn();
@@ -309,7 +321,13 @@ export class CodexAdapter extends AdapterBase {
       const text = this.finalAnswer ?? this.lastMessage;
       const result = { sessionId: this.sessionId, turnId: params.turn?.id, status: params.turn?.status, ...(typeof text === 'string' ? { text } : {}), native: params };
       this.turnId = null; this.setState('ready');
-      if (params.turn?.status === 'failed') wait.reject(fail('turn_failed', params.turn.error?.message || 'Codex turn failed', result));
+      // A turn the usage limit of the account refused says so (usage_limit), with when that limit resets: as the limits
+      // Codex said during the session have it, or as it says them when asked (which asks no model).
+      if (params.turn?.status === 'failed' && params.turn.error?.codexErrorInfo === 'usageLimitExceeded') {
+        let limits = this.rateLimits;
+        if (!resetOf(limits)) limits = (await this.request('account/rateLimits/read', {}, 10000).catch(() => null))?.rateLimits || limits;
+        wait.reject(fail('usage_limit', params.turn.error.message || 'Codex reached the usage limit of the account.', { ...result, quota: usageLimit(resetOf(limits)) }));
+      } else if (params.turn?.status === 'failed') wait.reject(fail('turn_failed', params.turn.error?.message || 'Codex turn failed', result));
       else wait.resolve(result);
     }
   }

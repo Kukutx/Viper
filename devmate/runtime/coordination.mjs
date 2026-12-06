@@ -13,7 +13,7 @@ const channelEntry = fileURLToPath(new URL('./agent-channel.mjs', import.meta.ur
 const activeStates = new Set(['starting', 'running', 'waiting', 'cancelling']);
 const settledDeliveries = new Set(['delivered', 'failed', 'cancelled', 'unknown']);
 // Turn failures the provider itself confirmed; anything else leaves the outcome unknown.
-const confirmedFailures = new Set(['rpc_error', 'invalid_input', 'agent_not_ready', 'agent_busy', 'turn_failed', 'process_error']);
+const confirmedFailures = new Set(['rpc_error', 'invalid_input', 'agent_not_ready', 'agent_busy', 'turn_failed', 'usage_limit', 'process_error']);
 const MAX_NATIVE_OUTPUT_TAIL = 256 * 1024;
 // agents.delegate and agents.result return the end of an answer, at most this many characters.
 const OUTCOME_OUTPUT_CHARS = 60000;
@@ -22,7 +22,9 @@ const MAX_RECORDED_NATIVE_BYTES = 64 * 1024;
 const DEFAULT_LIMITS = Object.freeze({ turnTimeoutMs: 60 * 60000, turnIdleTimeoutMs: 15 * 60000, sessionIdleMs: 30 * 60000, maxSessions: 8 });
 const JOURNAL_FIELDS = ['type', 'provider', 'sessionId', 'turnId', 'nativeMethod', 'itemId', 'itemType', 'state', 'status', 'willRetry',
   'nativeSubagent', 'nativeThreadId', 'nativeParentThreadId'];
-const publicError = error => ({ code: String(error.code || 'agent_error').slice(0, 160), message: String(error.message || 'Agent failed.').slice(0, 2000) });
+// (A turn a usage limit of the account refused keeps when that limit resets: the Mesh waits for it.)
+const publicError = error => ({ code: String(error.code || 'agent_error').slice(0, 160), message: String(error.message || 'Agent failed.').slice(0, 2000),
+  ...(error.code === 'usage_limit' && error.details?.quota ? { quota: error.details.quota } : {}) });
 const minutes = ms => ms >= 60000 ? Math.round(ms / 60000) + ' min' : Math.round(ms / 1000) + ' s';
 // The choice that grants what was asked, this once. ACP agents say which of their options that is; Codex and Claude name it.
 const grantOnce = options => (options.find(option => option.kind === 'allow_once') ||
@@ -32,9 +34,10 @@ const refuseOnce = options => (options.find(option => option.kind === 'reject_on
 // What the owner may answer when a connected client hands a task to an agent. The second answer hands the agent to
 // connected clients for as long as it stays connected: its later tasks, and what a client puts into a task that runs
 // (the owner's own among them), need no asking. It ends when the agent is stopped or goes, and when the owner chooses
-// to be asked again. Its words say all of that, because it is what the owner agrees to.
+// to be asked again. Its words are short; what it covers is said in the note of the question, beside it, because it is
+// what the owner agrees to.
 const CONSENT_OPTIONS = Object.freeze([{ optionId: 'allow_once', name: 'Run this task' },
-  { optionId: 'allow_agent', name: 'Run it, and do not ask again for this agent while it stays connected (tasks, and what is added to a task that runs)' }, { optionId: 'deny', name: 'Do not run it' }]);
+  { optionId: 'allow_agent', name: 'Run it, and don\'t ask again while this agent is connected' }, { optionId: 'deny', name: 'Do not run it' }]);
 // How much of a task the owner is shown where they are asked. What is beyond it is said, never passed over.
 const CONSENT_SHOWN_CHARS = 20000;
 // How many tasks may wait for the owner's word at once. A task that waits takes no process and no session, so nothing
@@ -72,8 +75,10 @@ export class AgentCoordinator {
     // whatever the cut goes through) (runtime/mesh/bridge.mjs sets both).
     this.meshGate = null;
     this.meshScreen = null;
-    // Told when the process of a Mesh agent was seen to end (set by the bridge too).
+    // Told when the process of a Mesh agent was seen to end, and the id of each process of one as it started (set by
+    // the bridge too).
     this.meshExited = null;
+    this.meshProcess = null;
     // Per-turn launch files of agent processes. Whatever an earlier runtime left is stale.
     this.privateDir = path.join(instanceRoot, 'agents');
     fs.rmSync(this.privateDir, { recursive: true, force: true });
@@ -339,7 +344,8 @@ export class AgentCoordinator {
         mcpServers: mesh ? [] : [...(settings.mcpServers || []), this.channel(session)],
         onEvent: event => this.nativeEvent(agent.id, session, event),
         onApproval: (request, extra) => this.request(agent.id, 'approval', request, extra),
-        onInput: (request, extra) => this.request(agent.id, 'input', request, extra)
+        onInput: (request, extra) => this.request(agent.id, 'input', request, extra),
+        ...(mesh ? { onProcess: pid => { try { this.meshProcess?.(agent.id, pid); } catch (error) { this.store.recordNotificationFailure(error); } } } : {})
       });
       // A provider that runs one process per turn gets a channel credential per turn.
       session.perTurn = !mesh && session.adapter.capabilities?.process === 'per-turn' && typeof session.adapter.setMcpServer === 'function';
@@ -980,7 +986,7 @@ export class AgentCoordinator {
         project: project ? quoted(project.name) : agent.projectId, askedBy,
         characters: task.length, task: cut ? task.slice(0, CONSENT_SHOWN_CHARS) : task,
         ...(cut ? { notShown: (task.length - CONSENT_SHOWN_CHARS) + ' more characters of this task are not shown here. Read all of it before allowing it: it is the message ' + message.id + ' (Messages in the workbench, or devmate message.list).' } : {}),
-        note: 'Running it uses your account with ' + agent.provider + '. Not to be asked: devmate delegation allow' } });
+        note: 'Running it uses your account with ' + agent.provider + '. "Don\'t ask again" also lets in the later tasks of this agent and what a client adds to a task that runs (yours among them), until the agent is stopped or goes. Not to be asked at all: devmate delegation allow' } });
     // The task went another way (taken back, the agent stopped, delegation switched off): the question is over.
     const abort = () => {
       if (!this.decisions.delete(item.id)) return;

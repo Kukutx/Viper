@@ -3,13 +3,17 @@
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const PAGE = 50;
-const TABS = ['Overview', 'Now', 'Approvals', 'Agents', 'Activity', 'Messages', 'Tasks', 'Files', 'Changes', 'Commands', 'Problems', 'Artifacts'];
+const TABS = ['Waiting', 'Overview', 'Now', 'Approvals', 'Agents', 'Activity', 'Messages', 'Tasks', 'Files', 'Changes', 'Commands', 'Problems', 'Artifacts'];
+// A page whose name on its tab is not its own word.
+const LABELS = {Waiting: 'Waiting for you'};
+// The page always in sight, beside the one that is open; every other is one step further, under More.
+const IN_SIGHT = ['Waiting'];
 // views holds one state object per tab: its loaded data and everything the person typed there.
-const state = {snapshot: {}, projectId: '', workflowId: '', tab: 'Overview', generation: 0, views: {}, references: [],
+const state = {snapshot: {}, projectId: '', workflowId: '', tab: 'Waiting', generation: 0, views: {}, references: [],
   projectResults: null, query: '', disposed: false, expired: false};
 const views = {};
 // The pages that are about the whole of DevMate and need no project chosen.
-const WHOLE = ['Overview', 'Now'];
+const WHOLE = ['Waiting', 'Overview', 'Now'];
 let bridge, feed = null, feedLost = false, refreshTimer = null, lastRefresh = 0, referenceQueue = Promise.resolve();
 
 // ---------- DOM ----------
@@ -397,10 +401,6 @@ function nowView(v) {
     list.total > list.items.length ? caption('The newest ' + list.items.length + ' of ' + list.total + ' are shown.') : null);
   const count = (title, value) => el('div', {class: 'card'}, el('span', {class: 'card-title', text: title}), el('span', {class: 'metric', text: String(value)}));
   const stopCommand = item => mutate('process.stop', {id: item.id}, 'The command was stopped.');
-  const stopAgent = async item => {
-    if (!await confirmAction('Stop ' + (item.label || 'this agent') + '?', 'Its session in ' + projectName(item.projectId) + ' is ended. What it has changed so far stays as it is.', 'Stop agent')) return;
-    await mutate('agents.stop', {id: item.id}, 'The agent was stopped.');
-  };
   // A job that runs a command is that command; a turn of an agent is cancelled with its agent.
   const cancelWith = item => item.processId ? 'process.stop' : item.agentId ? 'agents.cancel' : 'job.cancel';
   const cancelJob = item => item.processId ? mutate('process.stop', {id: item.processId}, 'The command was stopped.')
@@ -424,11 +424,11 @@ function nowView(v) {
     waitingFor,
     section('Waiting for your answer', data.waiting, item => row(item, item.summary || (item.asks === 'approval' ? 'An approval' : 'A question'),
       [projectName(item.projectId), str(item.agent), date(item.createdAt)].filter(Boolean).join(' · '),
-      button('Answer', () => open(item.projectId, 'Approvals'), {class: 'primary'})), 'Nothing waits for you.'),
+      button('Answer', () => changeTab('Waiting'), {class: 'primary'})), 'Nothing waits for you.'),
     section('Running commands', data.commands, item => row(item, item.command || 'A command', [projectName(item.projectId), 'since ' + time(item.startedAt)].join(' · '),
       button('Open', () => open(item.projectId, 'Commands')), opButton('Stop', 'process.stop', () => stopCommand(item), {class: 'danger'})), 'No command is running.'),
     section('Agents at work', data.agents, item => row(item, item.label || item.provider, [projectName(item.projectId), item.provider, item.client ? 'started by a connected client' : ''].filter(Boolean).join(' · '),
-      badge(item.status), button('Open', () => open(item.projectId, 'Agents')), opButton('Stop', 'agents.stop', () => stopAgent(item), {class: 'danger'})), 'No agent is at work.'),
+      badge(item.status), button('Open', () => open(item.projectId, 'Agents')), opButton('Stop', 'agents.stop', () => stopAgent(item, projectName(item.projectId)), {class: 'danger'})), 'No agent is at work.'),
     section('Jobs', data.jobs, item => row(item, item.what || item.kind, [projectName(item.projectId), item.kind, item.startedAt ? 'since ' + time(item.startedAt) : ''].filter(Boolean).join(' · '),
       badge(item.status), opButton('Cancel', cancelWith(item), () => cancelJob(item), {class: 'danger', disabled: item.status === 'cancelling'})), 'No job is queued or running.'),
     el('section', {class: 'panel'}, el('h3', {text: 'Clients since DevMate started' + (clients.length ? ' (' + clients.length + ')' : '')}),
@@ -475,6 +475,24 @@ function editWorkflow(flow) {
     mutate('workflow.update', {id: flow.id, title: required(draft.title, 'a title'), status: draft.status, turnBudget: turns(draft.budget), expectedRevision: flow.revision}, 'Workflow saved.'));
 }
 
+// ---------- waiting for you ----------
+// What waits for the owner in every project, the page the workbench opens on: a request is answered here without
+// choosing its project first. (A workbench inside a client's conversation sees its own project's, as everywhere.)
+views.Waiting = {
+  create: () => ({answers: {},
+    approvals: source(() => everything('approval.list', {status: 'pending', newestFirst: true})),
+    inputs: source(() => everything('input.list', {status: 'pending', newestFirst: true}))}),
+  load: v => Promise.all([pull(v.approvals), pull(v.inputs)]),
+  render: waitingView
+};
+function waitingView(v) {
+  const waiting = src => items(src).filter(item => item.status === 'pending'), approvals = waiting(v.approvals), inputs = waiting(v.inputs);
+  const projectName = id => name((state.snapshot.projects || []).find(project => project.id === id)) || id;
+  return [heading('Waiting for you'), pending(v.approvals, 'approval requests'), pending(v.inputs, 'questions'),
+    v.approvals.data && v.inputs.data && !approvals.length && !inputs.length ? empty('Nothing is waiting for you', 'When an agent needs permission or an answer, or a task waits to be allowed, it appears here, whatever its project, and waits.') : null,
+    approvals.map(approval => approvalCard(approval, projectName(approval.projectId))), inputs.map(request => inputRequest(v, request, projectName(request.projectId)))];
+}
+
 // ---------- approvals and questions ----------
 // An agent is blocked until the person answers, so everything pending in the project is always loaded in full and shown first.
 views.Approvals = {
@@ -506,7 +524,7 @@ const ALLOW_LOCALLY = 'Whether this task runs is yours to say on your computer, 
 // The same for a task that came through the DevMate Mesh: allowed once or refused, at this computer, every time.
 const MESH_LOCALLY = 'Whether this task from the DevMate Mesh runs is yours to say on your computer, every time: in the local workbench (run “devmate ui”), or with devmate mesh approve | reject.';
 const requestTitle = item => str(item.prompt) || str(item.question) || str(item.details?.message) || str(item.summary) || str(item.title) || 'Request from an agent';
-function approvalCard(approval) {
+function approvalCard(approval, project = '') {
   const options = Array.isArray(approval.options) ? approval.options : [];
   // For a task that waits to be allowed there is no turn yet to cancel, and nothing to answer from inside a chat app.
   const mesh = approval.kind === 'mesh', consent = approval.kind === 'delegation' || mesh, here = !(consent && bridge.embedded);
@@ -516,7 +534,7 @@ function approvalCard(approval) {
   return el('div', {class: 'item waiting', 'data-key': approval.id}, el('div', {class: 'row-head'}, el('h3', {text: str(approval.summary) || str(approval.title) || 'Approval request'}), badge(approval.status)),
     // (The agent of a task that waits to be allowed may be named by the client that asks: its name stands in the
     // question, in quotes, and nowhere on this card as words of its own.)
-    caption([consent ? '' : agentName(approval.agentId), str(approval.provider), str(approval.risk), date(approval.createdAt), approval.automatic ? consent ? 'allowed without asking (devmate delegation allow)' : 'granted automatically (full access)' : ''].filter(Boolean).join(' · ')),
+    caption([project, consent ? '' : agentName(approval.agentId), str(approval.provider), str(approval.risk), date(approval.createdAt), approval.automatic ? consent ? 'allowed without asking (devmate delegation allow)' : 'granted automatically (full access)' : ''].filter(Boolean).join(' · ')),
     // A task that waits to be allowed is shown as what the owner agrees to: who asks, what would run it (the model,
     // a session of the provider that is taken up again), and the task itself as the text it is, line by line. What
     // somebody else named comes in quotes from the runtime, and is marked where the client chose it.
@@ -532,7 +550,7 @@ function approvalCard(approval) {
 }
 // A question is known by its id where the agent gives one (Codex), otherwise by its own text (Claude Code).
 const qid = question => str(question.id) || str(question.question) || str(question.header);
-function inputRequest(v, request) {
+function inputRequest(v, request, project = '') {
   const details = request.details || {}, draft = v.answers[request.id] ||= {}, questions = Array.isArray(details.questions) ? details.questions : null;
   const schema = details.requestedSchema?.type === 'object' ? details.requestedSchema : null, properties = Object.entries(schema?.properties || {});
   const simple = schema && properties.every(([, property]) => ['string', 'number', 'integer', 'boolean'].includes(property.type));
@@ -541,7 +559,7 @@ function inputRequest(v, request) {
     delete v.answers[request.id]; request.status = 'resolved'; renderMain();
   };
   const node = el('div', {class: 'item waiting stack', 'data-key': request.id}, el('div', {class: 'row-head'}, el('h3', {text: requestTitle(request)}), badge(request.status)),
-    request.agentId ? caption(agentName(request.agentId)) : null);
+    project || request.agentId ? caption([project, request.agentId ? agentName(request.agentId) : ''].filter(Boolean).join(' · ')) : null);
   if (questions) {
     for (const question of questions) {
       const options = Array.isArray(question.options) ? question.options : [], title = str(question.question) || str(question.header) || qid(question);
@@ -672,7 +690,15 @@ function agentCard(v, agent) {
       opButton('Show result', 'agents.result', async () => { await readResult(v, agent.id); v.shown = agent.id; renderMain(); }),
       button('Transcript', () => showTranscript(agent.id)),
       opButton('Cancel turn', 'agents.cancel', () => mutate('agents.cancel', {id: agent.id}, 'Cancellation requested.'), {class: 'danger', disabled: !on('cancel', ['running', 'waiting', 'cancelling'])}),
-      opButton('Stop', 'agents.stop', () => mutate('agents.stop', {id: agent.id}, 'Agent stopped.'), {class: 'danger', disabled: !on('stop', ['starting', 'ready', 'running', 'waiting', 'cancelling', 'disconnected', 'unavailable', 'unstarted'])})));
+      opButton('Stop', 'agents.stop', () => stopAgent(agent, name(selectedProject())), {class: 'danger', disabled: !on('stop', ['starting', 'ready', 'running', 'waiting', 'cancelling', 'disconnected', 'unavailable', 'unstarted'])})));
+}
+// An agent is stopped the same way wherever it is listed: asked first while it is at work (a turn of it runs, or waits
+// for an answer), at once where it is between turns and a stop ends nothing that runs.
+const AT_WORK = ['starting', 'running', 'waiting', 'cancelling'];
+async function stopAgent(agent, project) {
+  if (AT_WORK.includes(agent.status) && !await confirmAction('Stop ' + (name(agent) || 'this agent') + '?',
+    'It is at work' + (project ? ' in ' + project : '') + ': what it does now is ended with its session. What it has changed so far stays as it is.', 'Stop agent')) return;
+  await mutate('agents.stop', {id: agent.id}, 'The agent was stopped.');
 }
 function startAgent(provider) {
   const draft = {title: '', model: '', sessionId: '', prompt: ''};
@@ -1203,7 +1229,15 @@ function renderSelectors() {
 }
 function buildTabs() {
   $('tabs').replaceChildren(...TABS.map(tab => el('button', {type: 'button', role: 'tab', id: 'tab-' + tab.toLowerCase(), 'aria-controls': 'panel', 'data-tab': tab,
-    onclick: () => changeTab(tab), onkeydown: tabKey}, el('span', {text: tab}), el('span', {class: 'count', hidden: true}))));
+    onclick: () => changeTab(tab), onkeydown: tabKey}, el('span', {text: LABELS[tab] || tab}), el('span', {class: 'count', hidden: true}))));
+  $('more-menu').replaceChildren(...TABS.filter(tab => !IN_SIGHT.includes(tab)).map(tab => el('button', {type: 'button', role: 'menuitem', 'data-tab': tab,
+    // (The page chosen comes into sight as a tab, which takes the focus.)
+    onclick: () => { showMore(false); void changeTab(tab); $('tab-' + tab.toLowerCase()).focus(); }, text: LABELS[tab] || tab})));
+}
+// The pages one step further: a short list under More, closed again by a choice, Escape or a click elsewhere.
+function showMore(open) {
+  $('more-menu').hidden = !open; $('more-tabs').setAttribute('aria-expanded', String(open));
+  if (open) [...$('more-menu').children].find(node => !node.hidden)?.focus();
 }
 // Arrow keys move between tabs; Enter or Space opens the focused one.
 function tabKey(event) {
@@ -1216,11 +1250,18 @@ function renderTabs() {
   const waiting = state.snapshot.counts?.pendingReviews || 0;
   for (const node of $('tabs').children) {
     const selected = node.dataset.tab === state.tab;
-    if (node.dataset.tab === 'Now') node.hidden = !nowOffered();
+    // (A page under More is in sight while it is the one open.)
+    node.hidden = (node.dataset.tab === 'Now' && !nowOffered()) || (!IN_SIGHT.includes(node.dataset.tab) && !selected);
     node.setAttribute('aria-selected', String(selected)); node.tabIndex = selected ? 0 : -1;
-    if (node.dataset.tab !== 'Approvals') continue;
-    node.lastChild.hidden = !waiting; node.lastChild.textContent = waiting ? String(waiting) : '';
-    if (waiting) node.setAttribute('aria-label', 'Approvals, ' + waiting + ' waiting'); else node.removeAttribute('aria-label');
+    // How many wait: in every project beside Waiting for you, in the project chosen beside Approvals.
+    const count = {Waiting: state.snapshot.counts?.waiting || 0, Approvals: waiting}[node.dataset.tab];
+    if (count === undefined) continue;
+    node.lastChild.hidden = !count; node.lastChild.textContent = count ? String(count) : '';
+    if (count) node.setAttribute('aria-label', (LABELS[node.dataset.tab] || node.dataset.tab) + ', ' + count + ' waiting'); else node.removeAttribute('aria-label');
+  }
+  for (const node of $('more-menu').children) {
+    node.hidden = node.dataset.tab === 'Now' && !nowOffered();
+    if (node.dataset.tab === state.tab) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   }
   $('panel').setAttribute('aria-labelledby', 'tab-' + state.tab.toLowerCase());
 }
@@ -1257,6 +1298,8 @@ async function changeScope(projectId, workflowId, discard = false) {
   const moving = projectId !== state.projectId, files = state.views.Files;
   if (moving && !discard && files && !await leaveFile(files)) { renderSelectors(); return; }
   state.projectId = projectId; state.workflowId = workflowId; state.projectResults = null; state.generation++;
+  // A project chosen while what waits in every project is open is a project to look at: its overview.
+  if (moving && projectId && IN_SIGHT.includes(state.tab)) state.tab = 'Overview';
   // What belongs to the project (an open file, a command line) survives a change of workflow.
   for (const tab of Object.keys(state.views)) if (moving || views[tab].scope !== 'project') delete state.views[tab];
   state.references = []; notice();
@@ -1322,9 +1365,10 @@ async function connectFeed() {
     await bridge.listen({signal: current.signal, onRetry: ms => { retry = ms; },
       onOpen: () => { if (feedLost) { feedLost = false; setConnection(connectedText()); void refresh(); } },
       onEvent: data => {
-        let projectId;
-        try { projectId = JSON.parse(data).projectId; } catch {}
-        if (!projectId || projectId === state.projectId) scheduleRefresh();
+        let event = {};
+        try { event = JSON.parse(data); } catch {}
+        // (What waits for the owner is counted, and listed, across projects.)
+        if (!event.projectId || event.projectId === state.projectId || /^(approval|input)\./.test(event.type)) scheduleRefresh();
       }});
   } catch (error) { refusal = error.code === 'session_expired' || error.code === 'refused' ? error : null; }
   if (feed !== current) return; // closed on purpose
@@ -1377,6 +1421,9 @@ press('clear-references', async () => {
   for (const reference of [...state.references]) await mutate('reference.remove', {id: reference.id}, 'References cleared.');
 });
 press('alert-dismiss', () => notice());
+$('more-tabs').addEventListener('click', () => showMore($('more-menu').hidden));
+$('more-menu').addEventListener('keydown', event => { if (event.key === 'Escape') { showMore(false); $('more-tabs').focus(); } });
+document.addEventListener('click', event => { if (!$('more-menu').hidden && !event.target.closest?.('.more-tabs')) showMore(false); });
 press('session-reload', () => location.reload());
 press('dialog-close', () => $('dialog').close());
 for (const id of ['dialog', 'confirm']) {
@@ -1397,7 +1444,8 @@ async function boot() {
     }, onTeardown: dispose
   });
   buildTabs(); renderTheme();
-  if (bridge.embedded) root.dataset.embedded = '';
+  // Inside a client's conversation the workbench opens on the project the client opened it for.
+  if (bridge.embedded) { root.dataset.embedded = ''; state.tab = 'Overview'; }
   try {
     await bridge.connect();
     renderDisplay();

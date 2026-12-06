@@ -174,11 +174,14 @@ test('the gate of claude@pc: the subscription in the Mesh\'s own folder, and one
   assert.deepEqual([configured.gate.reason, configured.gate.configuredBy, claude.turns.length], ['claude_home_configured', 'settings.json', before]);
   fs.writeFileSync(path.join(home, 'settings.json'), '{}');
   assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).enabled, true, 'an empty settings file says nothing');
-  // The skills Claude Code syncs there itself for the signed-in account (skills/synced) are hidden from every Mesh session
-  // (its settings turn the sync off): not configuration. A skill of anyone's own beside them is.
+  // The skills Claude Code syncs there itself for the signed-in account (skills/synced, and skills/.trash of the same
+  // sync) are hidden from every Mesh session (its settings turn the sync off): not configuration. A skill of anyone's own
+  // beside them is.
   fs.mkdirSync(path.join(home, 'skills', 'synced', 'account', 'pdf'), { recursive: true });
   fs.writeFileSync(path.join(home, 'skills', 'synced', 'account', 'pdf', 'SKILL.md'), '---\nname: pdf\n---\n');
-  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).enabled, true, 'synced skills are not configuration');
+  fs.mkdirSync(path.join(home, 'skills', '.trash', 'docx'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'skills', '.trash', 'docx', 'SKILL.md'), '---\nname: docx\n---\n');
+  assert.equal((await run((text, paths) => ({ status: 'completed', text: 'DONE', native: refused(paths) }))).enabled, true, 'synced skills, and the sync\'s .trash, are not configuration');
   fs.mkdirSync(path.join(home, 'skills', 'mine'));
   const own = await add();
   assert.deepEqual([own.gate.reason, own.gate.configuredBy], ['claude_home_configured', 'skills']);

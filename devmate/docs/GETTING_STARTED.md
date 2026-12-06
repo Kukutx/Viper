@@ -94,7 +94,7 @@ Start a new conversation, make sure the DevMate plugin is switched on for it, an
 1. `Give me an overview of the project.` It calls `project_overview` and tells you the branch, what has changed, the stack and the scripts that can be run.
 2. `Search the project for TODO and list the first ten.`
 3. `Run the tests and tell me which ones fail.`
-4. `Fix the first failing test and run them again.` Here it changes files. Every change can be taken back: tell it to "take back the last change", or look at Changes in `devmate ui --open`.
+4. `Fix the first failing test and run them again.` Here it changes files. Every change can be taken back: tell it to "take back the last change", or open `devmate ui --open`, choose the project and look at **More → Changes**.
 5. With DevMate's browser extension installed: `List the tabs my browser has open.`
 
 A model sees the projects you share and no other folder. The commands it runs really run on your computer, as your own account.
@@ -105,15 +105,15 @@ ChatGPT can hand a whole task to Codex or Claude Code on your computer. That run
 
 You answer at your computer:
 
-- your editor shows a notification; or
-- open the workbench with `devmate ui --open`, on the **Approvals** tab. It shows the task word for word, which agent and model it goes to, and lets you allow this one, allow it and not be asked again while that agent stays connected, or refuse.
+- VS Code and Obsidian show a notification, whatever folder they have open, with **Run Once** and **Don't Run** on it (once on this computer, not in every window); or
+- open the workbench with `devmate ui --open`. It opens on **Waiting for you**: what waits for you in every project, without choosing a project first. It shows the task word for word, which agent and model it goes to, and lets you allow this one, allow it and not be asked again while that agent is connected, or refuse.
 
 Not to be asked every time: `devmate delegation allow`. To keep clients from handing tasks over at all: `devmate delegation off`. Both are run at your own computer only; a connected client cannot change them.
 
 ## Day to day
 
 - **The runtime stays in the background.** Closing VS Code or the terminal does not stop it. To stop it: `devmate stop`.
-- **Updating:** `devmate update` installs the newest command line and starts the runtime again with it; VS Code updates its extension from the Marketplace. `devmate doctor` says when one of them is behind the others, and how to bring it up.
+- **Updating:** `devmate update` installs the newest command line and starts the runtime again with it; VS Code updates its extension from the Marketplace, and once the runtime that runs is older than the extension, VS Code starts it again on the new version by itself as soon as no agent and no command runs in it. `devmate doctor` says when one of them is behind the others, and how to bring it up.
 - **After DevMate was updated or you restarted the runtime:** nothing to do, also with a quick tunnel: the tunnel keeps running across it, and so does its address.
 - **After the computer was restarted, you signed out, or you stopped DevMate (`devmate stop`, Stop in an editor):** with a quick tunnel the address is another, and step 3 has to be done again (`devmate setup` puts the new one into the clipboard). (In November 2026 the address of a plugin in ChatGPT could not be edited: you make a new one and uninstall the old one, renaming the old one first where its name is in the way.) That is what a quick tunnel is. Not to do it again, take a way in whose address stays.
 - **Another project:** run `devmate setup` in its folder, or `devmate project add <folder>`, or in VS Code **DevMate: Change Folder Sharing**. With more than one project shared, tell the model which one you mean.
@@ -138,7 +138,7 @@ What is made again on the new computer, and what to do with it:
 | OpenAI's tunnel | `devmate connect openai-tunnel --tunnel-id <the same id>` and `devmate secret set CONTROL_PLANE_API_KEY` (the runtime key from platform.openai.com), then `devmate restart`; or `devmate setup --connection openai-tunnel --tunnel-id <the same id>`, which asks for the key and restarts | Nothing in ChatGPT: the tunnel id stays. Stop DevMate on the old computer, so that only one computer answers the tunnel |
 | Claude Code, Codex, Claude Desktop on that computer | `devmate setup` adds them (or `devmate client add <client>`) | Start a new session of each. The old computer's credentials for them can be ended there: `devmate client revoke <client>` |
 | The browser extension | `devmate chrome install`, then load the extension from the folder it names (chrome://extensions, Developer mode, Load unpacked) | |
-| The DevMate Mesh | `devmate mesh login` (the Mesh's own Codex sign-in), `devmate mesh target add --project <folder> --model <model>`, and `devmate mesh connector add <name>` for each connector | Give each connector (Muse, for one) its new credential (`dmm_…`); revoke the old one on the old computer (`devmate mesh connector revoke <id>`) |
+| The DevMate Mesh | `devmate mesh setup`, in a terminal: it makes the sandbox repository, signs the Mesh's own Codex and Claude Code in where they are not, registers `codex@pc` and `claude@pc`, issues a connector's credential and prints it once with the connector's address, pairs your phone by a QR code, and last asks whether `claude@pc` may run a few sandbox tasks a day without asking you (only yes writes that rule) | Give the connector (Muse, for one) its new address and credential (`dmm_…`); revoke the old one on the old computer (`devmate mesh connector revoke <id>`) |
 | The permission profile and delegation | `devmate access full` and `devmate delegation allow`, where you had them so | |
 
 ## Three things to know about safety

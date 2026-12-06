@@ -24,7 +24,7 @@
 <button id="new-workflow" type="button">New workflow</button>
 <form id="project-search" class="search" role="search"><input id="project-query" aria-label="Find a project" placeholder="Find a project"><button id="project-find" type="submit">Find</button></form>
 </div>
-<div id="tabs" role="tablist" aria-label="Workspace sections"></div>
+<div class="tabbar"><div id="tabs" role="tablist" aria-label="Workspace sections"></div><div class="more-tabs"><button id="more-tabs" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">More</button><div id="more-menu" role="menu" aria-label="More sections" hidden></div></div></div>
 <div class="workspace">
 <main id="main" tabindex="-1"><div id="panel" role="tabpanel" tabindex="0"><div class="empty"><h2>Connecting to DevMate</h2><p>Your projects and agent sessions will appear here.</p></div></div></main>
 <aside class="references" aria-label="References"><div class="section-title"><h2>References</h2><span id="reference-count" class="count">0</span></div><p class="muted">Choose files, tasks or artifacts for your next message.</p><div id="reference-list"></div><div class="reference-actions"><button id="add-reference" type="button">Add reference</button><button id="attach-references" type="button">Add to conversation</button><button id="copy-references" type="button">Copy</button><button id="clear-references" type="button">Clear</button></div><p id="reference-status" class="muted" aria-live="polite"></p></aside>
