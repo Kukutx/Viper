@@ -1372,7 +1372,8 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // no .git there; the rest are left out); what the index records, changed or gone, is brought up to date (git add
   // --update, every one of the folders left out: it goes into no folder); then those listed are added (update-index
   // --add), each looked for in the index after. Listed first: a folder of the project whose files the index records are
-  // all gone is still one it goes into, and not taken for a repository by what its .git says.
+  // all gone is still one it goes into, and not taken for a repository by what its .git says. (Once git add --update has
+  // taken those files out of the index, it would be: the look after leaves those folders out.)
   // (--ignore-errors: git add --update fails where the index records nothing at all, as an index of a copy that could not
   // be copied; a file that cannot be added still fails it, once the others are added.)
   async function addInCopy(view, extra = {}) {
@@ -1383,10 +1384,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     if (recorded === null) throw error('index_unreadable', 'Git could not read what the index of the working copy ' + view.root + ' records at the folders in it that hold a .git (' + someOf(asked) +
       '): git ls-files failed there, or said more than DevMate reads. Nothing was added from the copy, so its work is neither shown nor applied; it is still in the copy. Git there says what is wrong (git status).');
     const left = [...asked.filter(folder => recorded.get(folder) !== 'tracked'), ...held.unread].sort(), leaveOut = folders => folders.map(folder => ':(exclude,literal)' + folder);
-    const inProject = held.inside.filter(item => recorded.get(item.path) === 'tracked').map(item => item.path + '/' + item.name).sort();
-    // (As the bytes Git wrote: see gitPaths.)
-    const untracked = async () => {
-      const listed = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut(left.filter(folder => recorded.get(folder) !== 'gitlink'))], { maxOutputChars: 2000000, [BYTES]: true }, extra));
+    const ofProject = held.inside.filter(item => recorded.get(item.path) === 'tracked'), inProject = ofProject.map(item => item.path + '/' + item.name).sort();
+    // (As the bytes Git wrote: see gitPaths. also: more folders left out.)
+    const untracked = async (also = []) => {
+      const listed = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut([...left.filter(folder => recorded.get(folder) !== 'gitlink'), ...also])], { maxOutputChars: 2000000, [BYTES]: true }, extra));
       if (listed.stdoutTruncated) throw error('output_limit', 'The list of new files in the copy exceeds the output bound.');
       return listed.stdout;
     };
@@ -1402,8 +1403,11 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     // d/.GIT/: names Windows or macOS take for .git) and a folder that became a repository after the look above (listed
     // as one, late/). What it leaves out would go with the copy, unshown and unapplied. So whether each one listed is in
     // the index now is asked of the index itself (not of what Git says, in the owner's language): those listed the same
-    // way again are not. Where any is not, nothing is shown or applied, and they are named.
-    const listed = new Set(gitPaths(others).map(file => file.toString('hex'))), missed = gitPaths(await untracked()).filter(file => listed.has(file.toString('hex'))).map(pathText);
+    // way again are not. Where any is not, nothing is shown or applied, and they are named. Not in a folder of the project
+    // that holds a .git (inProject): git add --update may have taken out of the index all it recorded there, and with
+    // nothing added there, Git would take that folder for a repository and read its .git. What Git did not take there
+    // is not looked for, and the copy stays for those folders (applyProposal says so).
+    const listed = new Set(gitPaths(others).map(file => file.toString('hex'))), missed = gitPaths(await untracked(ofProject.map(item => item.path))).filter(file => listed.has(file.toString('hex'))).map(pathText);
     if (missed.length) throw error('not_added', 'Git did not take into the index of the working copy ' + view.root + ': ' + someOf(missed) +
       '. Git refuses some names on every system (git~1 and .Git among them, which Windows and macOS take for .git), and adds no folder that became a repository of its own (named with a / at its end) while DevMate looked. ' +
       'So that this work does not go with the copy, nothing was shown or applied: rename or move them in the copy, or bring them into the project yourself.', { files: missed });
@@ -1615,9 +1619,10 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     const { left: unlooked, inProject } = await addInCopy(view);
     // What Git leaves out would go with the copy, were it removed: so a .git in a folder of the project keeps it too
     // (inProject), though Git goes into that folder as the project's. That is a repository its agent made there, with
-    // commits nothing else has; on Windows and macOS also a .Git, which may be no more than a folder of its files.
+    // commits nothing else has; on Windows and macOS also a .Git, which may be no more than a folder of its files. And
+    // there addInCopy does not look for files Git did not take.
     const kept = [unlooked.length ? notLookedInto(unlooked).replace(/part of this\.$/, 'brought over.') : '',
-      inProject.length ? 'In folders of the project, not brought over: ' + someOf(inProject) + '. Git leaves out a .git' + (CASE_INSENSITIVE ? ' (here whatever the case of its name)' : '') + ', with all it holds.' : ''].filter(Boolean);
+      inProject.length ? 'In folders of the project, not brought over: ' + someOf(inProject) + '. Git leaves out a .git' + (CASE_INSENSITIVE ? ' (here whatever the case of its name)' : '') + ', with all it holds; and a new file in such a folder whose name Git refuses (as git~1) is not looked for there, so it may not be brought over either.' : ''].filter(Boolean);
     const stays = kept.length ? kept.join(' ') + ' The copy it came from stays, with them and its branch: look at them there (' + copy.root +
       '), then delete that folder and run "git worktree prune" and "git branch -D ' + copy.branch + '" in the project.' : null;
     let files = [], before = null, named = new Map();

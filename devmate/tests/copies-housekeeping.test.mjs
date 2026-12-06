@@ -1122,11 +1122,14 @@ test('a file of its work whose name is not UTF-8 (on Linux a name is any bytes b
   await assert.rejects(service.call('agents.apply', { agentId: other.agentId }, owner), { code: 'protected_content' });
 });
 
+// What agents.apply says of a copy it keeps for a .git in a folder of the project (entry: src/.git, src/.Git).
+const escaped = text => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+const keptFor = (c, entry) => new RegExp('In folders of the project, not brought over: ' + escaped(entry) + '\\. Git leaves out a \\.git' + (['win32', 'darwin'].includes(process.platform) ? ' \\(here whatever the case of its name\\)' : '') +
+  ', with all it holds; and a new file in such a folder whose name Git refuses \\(as git~1\\) is not looked for there, so it may not be brought over either\\. The copy it came from stays, with them and its branch: look at them there \\(' + escaped(c.root) + '\\)');
+
 test('a .git its agent left in a folder of the project, which Git goes into as the project\'s and leaves out with all it holds (a repository with commits of its own; on Windows and macOS a .Git of its files too), keeps its copy when its work is applied, and that is said', { timeout: 120000 }, async t => {
   let plant = () => {};
   const { service, root, copy } = await fixture(t, { during: cwd => plant(cwd) });
-  const after = c => new RegExp('In folders of the project, not brought over: src/\\.(git|Git)\\. Git leaves out a \\.git' + (['win32', 'darwin'].includes(process.platform) ? ' \\(here whatever the case of its name\\)' : '') +
-    ', with all it holds\\. The copy it came from stays, with them and its branch: look at them there \\(' + c.root.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&') + '\\)');
   // A repository its agent made in src, a folder of the project: with a commit of a file of its own there, which the project
   // gets all the same, or with a commit of nothing, its only work.
   for (const [work, file] of [['note', 'mine.txt'], ['none', null]]) {
@@ -1141,7 +1144,7 @@ test('a .git its agent left in a folder of the project, which Git goes into as t
     const c = await copy({ work });
     const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
     assert.deepEqual([applied.applied, applied.files, applied.copyLeft, applied.notLookedInto], file ? [true, ['note.txt', 'src/' + file], true, undefined] : [false, [], true, undefined]);
-    assert.match(applied.note, after(c));
+    assert.match(applied.note, keptFor(c, 'src/.git'));
     if (!file) assert.match(applied.note, /^The agent changed nothing else\. /);
     assert.deepEqual([fs.existsSync(c.root), git(path.join(c.cwd, 'src'), 'rev-parse', 'HEAD').trim()], [true, made]);
   }
@@ -1161,9 +1164,53 @@ test('a .git its agent left in a folder of the project, which Git goes into as t
     assert.deepEqual([done.discarded, done.left.map(item => item.code)], [[], ['work_unknown']]);
     const applied = await service.call('agents.apply', { agentId: c.agentId }, owner);
     assert.deepEqual([applied.applied, applied.files, applied.copyLeft], file ? [true, ['src/' + file], true] : [false, [], true]);
-    assert.match(applied.note, after(c));
+    assert.match(applied.note, keptFor(c, 'src/.Git'));
     assert.deepEqual([fs.readFileSync(path.join(c.cwd, 'src', '.Git', 'x.txt'), 'utf8'), fs.existsSync(path.join(root, 'src', '.Git'))], ['the agent\'s work\n', false]);
   }
+});
+
+test('a folder of the project whose files its agent took out, and in which it made a .git, is gone into by no Git once they are out of the index: its work is shown after its turn, counted for Mesh, shown and applied in time, its copy kept, and a file there that Git did not take is not said to be applied', { timeout: 120000 }, async t => {
+  // In its turn the agent takes src/a.js out (the one file of the project in src) and makes a .git in src: off Windows one
+  // whose HEAD is a pipe nothing writes to, so that Git that looks whether src is a repository waits there (the trace does
+  // not show that look); on Windows the Git directory of a repository. Off Windows also a file in src/git~1, which Git
+  // refuses on every system. (On Windows, where the system gives short names, as on GitHub's runner, git~1 there is the
+  // short name of src/.git.)
+  const pipe = process.platform !== 'win32';
+  let library;
+  const during = cwd => {
+    const src = path.join(cwd, 'src');
+    fs.rmSync(path.join(src, 'a.js'));
+    if (pipe) { fs.mkdirSync(path.join(src, '.git')); assert.equal(spawnSync('mkfifo', [path.join(src, '.git', 'HEAD')]).status, 0); }
+    else fs.cpSync(path.join(library, '.git'), path.join(src, '.git'), { recursive: true });
+    if (pipe) { fs.mkdirSync(path.join(src, 'git~1')); fs.writeFileSync(path.join(src, 'git~1', 'x.txt'), 'the agent\'s work\n'); }
+  };
+  const { service, root, copy } = await fixture(t, { during, prepare: ({ temp }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+  } });
+  const trace = gitTrace(t);
+  const timed = async (what, run) => {
+    const started = Date.now();
+    try { return await run(); } finally { assert.ok(Date.now() - started < 8000, what + ' took ' + (Date.now() - started) + ' ms'); }
+  };
+  trace.on();
+  const c = await timed('agents.delegate', () => copy({ work: 'note' }));
+  const counted = await timed('the result for Mesh', () => Object.assign(Object.create(MeshBridge.prototype), { service }).result({ agentId: c.agentId }, { jobId: c.delegated.jobId }));
+  const proposed = await timed('agents.proposal', () => service.call('agents.proposal', { agentId: c.agentId }, owner));
+  const applied = await timed('agents.apply', () => service.call('agents.apply', { agentId: c.agentId }, owner));
+  trace.off();
+  assert.deepEqual(trace.ranIn([path.join(c.cwd, 'src')]), [], 'DevMate\'s Git ran in src');
+  const work = [['A', 'note.txt'], ['D', 'src/a.js']];
+  assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles, proposed.files], [work.map(([status, file]) => status + ' ' + file), 2, work.map(([status, file]) => ({ status, path: file }))]);
+  // Applied, with no word of src/git~1/x.txt, which is not: the copy stays, and why is said.
+  assert.deepEqual([applied.applied, applied.files, applied.copyLeft], [true, ['note.txt', 'src/a.js'], true]);
+  assert.match(applied.note, keptFor(c, 'src/.git'));
+  assert.deepEqual([fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim(), fs.existsSync(path.join(root, 'src', 'a.js')), fs.existsSync(path.join(root, 'src', 'git~1')), fs.existsSync(c.root)], ['Write the note', false, false, true]);
+  if (!pipe) return;
+  assert.equal(fs.readFileSync(path.join(c.cwd, 'src', 'git~1', 'x.txt'), 'utf8'), 'the agent\'s work\n');
+  // (Git that lists the new files of the copy as its index is now, with nothing of src in it, looks whether src is a
+  // repository, and waits there until it is ended.)
+  assert.equal(spawnSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd: c.cwd, timeout: 3000 }).error?.code, 'ETIMEDOUT', 'Git that looks into src waits there');
 });
 
 test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {
