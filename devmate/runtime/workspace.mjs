@@ -1335,8 +1335,8 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
   // does not ignore are listed (git ls-files --others, which goes into no ignored folder and no submodule, and so reads
   // no .git there; the rest are left out); what the index records, changed or gone, is brought up to date (git add
   // --update, every one of the folders left out: it goes into no folder); then those listed are added (update-index
-  // --add). Listed first: a folder of the project whose files the index records are all gone is still one it goes
-  // into, and not taken for a repository by what its .git says.
+  // --add), each looked for in the index after. Listed first: a folder of the project whose files the index records are
+  // all gone is still one it goes into, and not taken for a repository by what its .git says.
   // (--ignore-errors: git add --update fails where the index records nothing at all, as an index of a copy that could not
   // be copied; a file that cannot be added still fails it, once the others are added.)
   async function addInCopy(view, extra = {}) {
@@ -1347,14 +1347,28 @@ export function createWorkspaceService({ store, scanChars = 2000000 } = {}) {
     if (recorded === null) throw error('index_unreadable', 'Git could not read what the index of the working copy ' + view.root + ' records at the folders in it that hold a .git (' + someOf(asked) +
       '): git ls-files failed there, or said more than DevMate reads. Nothing was added from the copy, so its work is neither shown nor applied; it is still in the copy. Git there says what is wrong (git status).');
     const left = [...asked.filter(folder => recorded.get(folder) !== 'tracked'), ...held.unread].sort(), leaveOut = folders => folders.map(folder => ':(exclude,literal)' + folder);
-    const others = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut(left.filter(folder => recorded.get(folder) !== 'gitlink'))], { maxOutputChars: 2000000 }, extra));
-    if (others.stdoutTruncated) throw error('output_limit', 'The list of new files in the copy exceeds the output bound.');
+    const untracked = async () => {
+      const listed = checkedCommand(await gitInCopy(view, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.', ...leaveOut(left.filter(folder => recorded.get(folder) !== 'gitlink'))], { maxOutputChars: 2000000 }, extra));
+      if (listed.stdoutTruncated) throw error('output_limit', 'The list of new files in the copy exceeds the output bound.');
+      return listed.stdout;
+    };
+    const others = await untracked();
     const named = view.root + '.pathspec-' + randomUUID();
     try {
       fs.writeFileSync(named, ['.', ...leaveOut(left)].join('\0'), { mode: 0o600, flag: 'wx' });
       checkedCommand(await gitInCopy(view, ['add', '--update', '--ignore-errors', '--pathspec-from-file=' + named, '--pathspec-file-nul'], {}, extra));
     } finally { fs.rmSync(named, { force: true }); }
-    if (others.stdout) checkedCommand(await gitInCopy(view, ['update-index', '--add', '-z', '--stdin'], { [STDIN]: others.stdout }, extra));
+    if (!others) return left;
+    checkedCommand(await gitInCopy(view, ['update-index', '--add', '-z', '--stdin'], { [STDIN]: others }, extra));
+    // update-index leaves out, and still succeeds, what Git refuses to have in an index on any system (git~1/x.txt, .Git/,
+    // d/.GIT/: names Windows or macOS take for .git) and a folder that became a repository after the look above (listed
+    // as one, late/). What it leaves out would go with the copy, unshown and unapplied. So whether each one listed is in
+    // the index now is asked of the index itself (not of what Git says, in the owner's language): those listed the same
+    // way again are not. Where any is not, nothing is shown or applied, and they are named.
+    const listed = new Set(others.split('\0')), missed = (await untracked()).split('\0').filter(file => file && listed.has(file));
+    if (missed.length) throw error('not_added', 'Git did not take into the index of the working copy ' + view.root + ': ' + someOf(missed) +
+      '. Git refuses some names on every system (git~1 and .Git among them, which Windows and macOS take for .git), and adds no folder that became a repository of its own (named with a / at its end) while DevMate looked. ' +
+      'So that this work does not go with the copy, nothing was shown or applied: rename or move them in the copy, or bring them into the project yourself.', { files: missed });
     return left;
   }
   const someOf = names => names.slice(0, 10).join(', ') + (names.length > 10 ? ', …' : '');

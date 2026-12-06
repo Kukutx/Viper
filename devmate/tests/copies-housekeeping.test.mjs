@@ -1051,6 +1051,47 @@ test('an index its agent emptied (git rm --cached) lets its work be shown and ap
   assert.deepEqual([applied.applied, applied.files, fs.readFileSync(path.join(root, 'note.txt'), 'utf8').trim()], [true, ['note.txt'], 'Write the note']);
 });
 
+test('files of its work that Git leaves out of an index (names it refuses on every system, as git~1 and .Git; a folder that became a repository after DevMate looked) keep its copy with them: nothing is shown after its turn, counted for Mesh, shown or applied, and they are named', { timeout: 120000 }, async t => {
+  let library, plant = () => {};
+  const { service, root, copy } = await fixture(t, { during: cwd => plant(cwd), prepare: ({ temp }) => {
+    library = path.join(temp, 'library'); fs.mkdirSync(library);
+    git(library, 'init', '--quiet', '-b', 'main'); fs.writeFileSync(path.join(library, 'lib.txt'), 'v1\n'); git(library, 'add', '.'); git(library, 'commit', '--quiet', '-m', 'lib v1');
+  } });
+  const bridge = Object.assign(Object.create(MeshBridge.prototype), { service });
+  // In its turn the agent leaves that file (beside the note, or alone), or does what the function given does.
+  const kept = async (work, file, put = cwd => { fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true }); fs.writeFileSync(path.join(cwd, file), 'the agent\'s work\n'); }) => {
+    plant = put;
+    const c = await copy({ work });
+    const counted = await bridge.result({ agentId: c.agentId }, { jobId: c.delegated.jobId });
+    assert.deepEqual([c.delegated.proposedFiles, counted.changedFiles], [undefined, null], file);
+    for (const operation of ['agents.proposal', 'agents.apply']) {
+      await assert.rejects(service.call(operation, { agentId: c.agentId }, owner), failure => {
+        assert.equal(failure.code, 'not_added', operation + ' ' + file); assert.deepEqual(failure.details?.files, [file], operation);
+        assert.ok(failure.message.startsWith('Git did not take into the index of the working copy ' + c.root + ': ' + file + '. '), failure.message);
+        return true;
+      });
+    }
+    // Neither the work nor the copy is gone, and nothing came into the project.
+    assert.deepEqual([fs.existsSync(path.join(c.cwd, file)), fs.existsSync(path.join(root, file)), fs.existsSync(path.join(root, 'note.txt'))], [true, false, false], file);
+  };
+  // (In a folder: where the system gives short names, as on GitHub's Windows runner, git~1 at the top of a copy is the
+  // short name of its .git.)
+  await kept('note', 'docs/git~1/x.txt');
+  await kept('none', 'docs/git~1/x.txt');
+  // .Git beside the copy's .git, and a name that macOS takes for .git (.git and a zero-width non-joiner; Git refuses it
+  // there: core.protectHFS).
+  if (!['win32', 'darwin'].includes(process.platform)) await kept('note', '.Git/x.txt');
+  if (process.platform === 'darwin') await kept('note', '.git‌/x.txt');
+  // A repository its agent made in late/ that DevMate did not see when it looked (as one made just after it did): Git
+  // takes the folder for a repository and update-index leaves it out.
+  const readdir = fs.promises.readdir;
+  fs.promises.readdir = async (folder, options) => {
+    const entries = await readdir(folder, options);
+    return path.basename(folder) === 'late' ? entries.filter(entry => (entry.name ?? entry) !== '.git') : entries;
+  };
+  try { await kept('note', 'late/', cwd => fs.cpSync(library, path.join(cwd, 'late'), { recursive: true })); } finally { fs.promises.readdir = readdir; }
+});
+
 test('a copy the owner locked (git worktree lock) is not thrown away, by copies.discard or agents.discard, until it is unlocked; a branch Git does not delete is said to stay', { timeout: 120000 }, async t => {
   const { service, temp, root, copy } = await fixture(t);
   const locked = await copy({ work: 'none', daysOld: 10 }), elsewhere = await copy({ work: 'none', daysOld: 10 });
