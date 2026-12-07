@@ -70,6 +70,20 @@ test('a Mesh agent is started with the listed variables only, no MCP server, no 
   assert.deepEqual([turns.length, turns[0].params.input[0].text, notified(task.id)], [1, asked.details.task, ['completed']]);
 });
 
+// What Codex says of the limits of the account: asked once by the gate (account/rateLimits/read, which sends no turn), and
+// said in a task's turn (account/rateLimits/updated, which the task's session, not having read them, merges into the
+// snapshot it asks for then), through DevMate's own adapter and the Mesh's session.
+test('the limits of the account that Codex says, to the gate and in a task\'s turn, are in the Mesh status as it said them', async t => {
+  const { box, send, question, settled, records } = await spawned(t);
+  const said = async () => (await box.service.call('mesh.status', {}, local)).targets[0].usage.windows.map(window => [window.window, window.usedPercent]);
+  assert.deepEqual(await said(), [['5-hour', 12], ['7-day', 7]]);
+  assert.deepEqual([records().filter(entry => entry.method === 'account/rateLimits/read').length, records().filter(entry => entry.method === 'turn/start').length], [1, 0]);
+  const task = send();
+  await answer(box.service, (await question(task.id)).id, 'allow_once');
+  await settled(task.id, 'completed');
+  assert.deepEqual(await said(), [['5-hour', 13], ['7-day', 7]]);
+});
+
 test('a Mesh session whose thread says it took other settings than it was given does not begin, and its task fails with why', async t => {
   const { box, send, question, settled, records, scenario, notified } = await spawned(t);
   for (const name of ['loose-network', 'loose-roots', 'loose-approval']) {

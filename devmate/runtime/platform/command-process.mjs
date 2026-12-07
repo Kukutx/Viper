@@ -156,7 +156,12 @@ export async function executeCommand(command, args = [], {
   signal = null,
   // The caller wants the beginning of the output and no more than maxOutputChars of it: the command is ended as soon
   // as it has written that much, instead of running on while what it writes is thrown away (endedFull in the result).
-  enough = false
+  enough = false,
+  // What the command reads, all of it, given at its start (a string or bytes); without it, it has no standard input.
+  stdin = null,
+  // Its output as the bytes it wrote (a Buffer), not as text: for what may be no UTF-8, as names of files on Linux. The
+  // bound (maxOutputChars) is then of bytes.
+  bytes = false
 } = {}) {
   if (signal?.aborted) { const error = cancellationError(signal); error.notStarted = true; throw error; }
   const child = spawn(command, args, {
@@ -165,20 +170,24 @@ export async function executeCommand(command, args = [], {
     shell,
     windowsHide: true,
     detached: process.platform !== 'win32',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: [stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe']
   });
   activeProcesses.add(child);
+  // (A command that ends before it read all of it, or that could not be started, is told nothing more.)
+  if (stdin !== null) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
 
   const captureLimit = Math.max(maxOutputChars * 2, maxOutputChars);
-  let stdout = '';
+  let stdout = bytes ? Buffer.alloc(0) : '';
   let stderr = '';
   // One decoder per stream: a multi-byte character split across chunks must not become U+FFFD.
-  child.stdout?.setEncoding('utf8');
+  if (!bytes) child.stdout?.setEncoding('utf8');
   child.stderr?.setEncoding('utf8');
+  const append = bytes ? (current, chunk, limit) => { const value = Buffer.concat([current, chunk]); return value.length <= limit ? value : value.subarray(value.length - limit); } : appendBounded;
+  const cut = (value, start, end) => bytes ? value.subarray(start, end) : value.slice(start, end);
   let full = () => {};
   child.stdout?.on('data', enough
-    ? chunk => { if (stdout.length <= maxOutputChars) { stdout += chunk; if (stdout.length > maxOutputChars) full(); } }
-    : chunk => { stdout = appendBounded(stdout, chunk, captureLimit); });
+    ? chunk => { if (stdout.length <= maxOutputChars) { stdout = append(stdout, chunk, Infinity); if (stdout.length > maxOutputChars) full(); } }
+    : chunk => { stdout = append(stdout, chunk, captureLimit); });
   child.stderr?.on('data', chunk => { stderr = appendBounded(stderr, chunk, captureLimit); });
 
   let cleanupPending = false;
@@ -234,7 +243,7 @@ export async function executeCommand(command, args = [], {
     timedOut: winner.type === 'timeout',
     ...(winner.type === 'full' ? { endedFull: true } : {}),
     ...termination,
-    stdout: enough ? stdout.slice(0, maxOutputChars) : stdout.slice(-maxOutputChars),
+    stdout: enough ? cut(stdout, 0, maxOutputChars) : cut(stdout, -maxOutputChars),
     stderr: stderr.slice(-maxOutputChars),
     stdoutTruncated: stdout.length > maxOutputChars,
     stderrTruncated: stderr.length > maxOutputChars

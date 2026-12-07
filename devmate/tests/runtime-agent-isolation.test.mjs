@@ -379,7 +379,7 @@ test('a link an agent\'s work brought is applied and said not to be in the histo
   const done = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'link', isolate: true, waitMs: 20000 }, connected);
   const applied = await service.call('agents.apply', { agentId: done.agentId }, connected);
   assert.deepEqual([applied.applied, applied.files.sort(), applied.notInHistory], [true, ['plain.txt', 'shortcut'], ['shortcut']]);
-  assert.match(applied.note, /not in the history \(links, other entries that are no plain files, and files that were there and could not be kept\): workspace_restore does not take these back\. Use Git for them: shortcut$/);
+  assert.match(applied.note, /not in the history \(links, other entries that are no plain files, names that are not UTF-8, and files that were there and could not be kept\): workspace_restore does not take these back\. Use Git for them: shortcut$/);
   assert.equal(fs.lstatSync(file('shortcut')).isSymbolicLink(), true);
   // Taking the work back takes the file and leaves the link, as it was told.
   const taken = await service.call('workspace.restore', { projectId: project.id, since: point }, connected);

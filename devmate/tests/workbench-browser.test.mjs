@@ -11,6 +11,8 @@ import { chromium } from 'playwright-core';
 import { DevMateService } from '../runtime/service.mjs';
 import { workbenchHtml } from '../runtime/workbench.mjs';
 import { resolveTool } from '../runtime/platform/tools.mjs';
+import { UsageReadings } from '../runtime/mesh/usage.mjs';
+import { codexUsage } from '../runtime/agents/codex.mjs';
 
 const testOwner = Object.freeze({ id: 'owner', surface: 'local' });
 const ownerCall = (service, name, input = {}) => service.call(name, input, testOwner);
@@ -1071,6 +1073,33 @@ test('the page of everything that is going on: what runs in any project is liste
   await asking.waitFor();
   assert.equal(await page.locator('#project').inputValue(),'');
   assert.match(await asking.locator('.caption').first().textContent(),/^First project/);
+  assert.deepEqual(errors,[]);
+});
+test('a task of the Mesh that waits to be allowed says what its target\'s provider last said of the usage limits, and only what is known',{skip,timeout:90000},async t=>{
+  const {root,service,seen,f}=realService(t);
+  const project=await ownerCall(service,'project.create',{root,name:'Shared project'});
+  // The Hub's status as the runtime that serves the Mesh gives it: Codex said its 5-hour window is used up; of Claude
+  // Code nothing was heard.
+  const readings=new UsageReadings(),now=Math.floor(Date.now()/1000);
+  readings.heard('codex@pc',{...codexUsage({primary:{usedPercent:100,windowDurationMins:300,resetsAt:now+3600},secondary:{usedPercent:40,windowDurationMins:10080,resetsAt:now+3*86400}}),provider:'codex'});
+  service.mesh={status:()=>({targets:['codex@pc','claude@pc'].map(id=>({id,usage:readings.view(id)}))})};
+  const details=target=>({task:'Add a line to README.md',target,askedBy:'Mesh connector "Muse"',agent:target,model:'fixture',project:'"Shared project"',characters:24});
+  for(const target of ['codex@pc','claude@pc'])service.store.create('approval',{projectId:project.id,kind:'mesh',status:'pending',summary:'A task for '+target,options:[{optionId:'allow_once',name:'Allow once'},{optionId:'reject',name:'Reject'}],details:details(target)});
+  // A task that is not the Mesh's says nothing of it.
+  service.store.create('approval',{projectId:project.id,kind:'delegation',status:'pending',summary:'A connected client asks for a task',options:[{optionId:'deny',name:'Do not run it'}],details:{...details('codex@pc'),askedBy:'"A client"'}});
+  const server=await serverFixture(f);t.after(server.close);
+  const {page,errors}=await open(t,server);
+  await page.getByRole('heading',{name:'Waiting for you',exact:true}).waitFor();
+  const card=summary=>page.locator('#panel .item.waiting').filter({hasText:summary});
+  const codex=card('A task for codex@pc').locator('[data-usage]');
+  await codex.waitFor();
+  assert.match(await codex.textContent(),/^Usage limits of codex@pc: 5-hour: used up, resets [^;]+; 7-day: 40% used, resets [^(]+ \(as of [^)]+\)\. A task allowed now waits until .+\.$/);
+  assert.equal(await codex.getAttribute('class'),'error-text','a limit that is used up is said as such');
+  const claude=card('A task for claude@pc').locator('[data-usage]');
+  assert.equal(await claude.textContent(),'Usage limits of claude@pc: Not known: nothing was heard of it since DevMate started (a session of this target says it).');
+  assert.equal(await claude.getAttribute('class'),'caption');
+  assert.equal(await card('A connected client asks for a task').locator('[data-usage]').count(),0);
+  assert.ok(seen.some(call=>call.operation==='mesh.status'));
   assert.deepEqual(errors,[]);
 });
 });

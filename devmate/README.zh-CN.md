@@ -105,6 +105,7 @@ devmate ui --open                      # 在浏览器里打开工作台
 | `devmate project add [目录] [--name 名称] [--read-only]` / `list` / `remove` | 共享什么。不写目录就是当前目录 |
 | `devmate access [guarded \| full]` | 权限档：连接进来的客户端可以决定什么（见下文“谁可以做什么”） |
 | `devmate delegation [ask \| allow \| off]` | 连接进来的客户端能不能把任务派给本机的编码 Agent（花的是你在它们那边的账户）。默认 `ask`：每个任务先由你在这台电脑上点头 |
+| `devmate copies [--older-than <天数>]` / `copies discard --older-than <天数>` | Agent 干活用过、现在还在的项目副本：属于哪个项目、多久没用、占多大、有几个文件的改动还没应用、它的分支上有几个只有它有的提交（`devmate doctor` 也列）。`discard` 先列出那么久没用的，在你自己的终端里答 y 才丢掉；正在用的、有既没提交也没应用的改动的、有不在任何分支上的提交或做到一半的 Git 操作的不丢（会说明），分支上有自己提交的，分支留下 |
 | `devmate mcp-url` | 给客户端填的地址 |
 | `devmate mcp` | 以标准输入输出提供 MCP；运行时没启动会自动拉起 |
 | `devmate connect local \| quick \| cloudflare \| openai-tunnel \| https \| ssh …` | 云端客户端到本机的通路。`--auth oauth` 要求登录；`--openai-tunnel <id>` 让 OpenAI 隧道和一条带公网地址的通路同时开；`connect beside --openai-tunnel <id> \| none` 给现有的通路加上隧道或撤掉隧道 |

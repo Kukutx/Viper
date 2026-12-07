@@ -213,6 +213,13 @@ export class Store extends EventEmitter {
     if (!KINDS.includes(kind) || !/^[A-Za-z]+$/.test(field)) throw new TypeError('Unknown entity kind or field.');
     return this.db.prepare("SELECT data FROM entities WHERE kind=? AND json_extract(data,'$." + field + "') IS 1").all(kind).map(row => JSON.parse(row.data));
   }
+  // When an agent last had a turn going: the latest moment any job of its turns was going (started, said something,
+  // ended), as an ISO time, or null where it had none. A turn that ended counts by when it ended: what is written of it
+  // afterwards (the owner saying its process no longer runs, agents.stopped) is not a use of the copy.
+  lastTurnOf(agentId) {
+    return this.db.prepare("SELECT max(coalesce(json_extract(data,'$.finishedAt'),json_extract(data,'$.updatedAt'),json_extract(data,'$.createdAt'))) AS at FROM entities WHERE kind='job' AND json_extract(data,'$.agentId')=?")
+      .get(agentId)?.at ?? null;
+  }
 
   // The records of a kind whose field has this value (the agents that had one native session), oldest first; one: the first, or null.
   every(kind, field, value) {
@@ -235,6 +242,18 @@ export class Store extends EventEmitter {
     return !!this.db.prepare("SELECT 1 FROM entities WHERE kind='delivery' AND project_id=? AND workflow_id=? " +
       "AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.status')='queued' LIMIT 1")
       .get(projectId,workflowId,agentId);
+  }
+
+  // How many tasks handed to an agent are not over: waiting to run (queued), for the owner's word (held), or running.
+  openDeliveries(agentId) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM entities WHERE kind='delivery' AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.status') IN ('queued','held','running')")
+      .get(agentId).n;
+  }
+  // The turns of an agent whose outcome is not known and whose process was not seen to end (exitConfirmed false: not yet
+  // in this runtime; null or absent: by a runtime before this one), whose process may still run: their jobs.
+  unconfirmedTurns(agentId) {
+    return this.db.prepare("SELECT data FROM entities WHERE kind='job' AND json_extract(data,'$.agentId')=? AND json_extract(data,'$.kind')='agent-turn' " +
+      "AND json_extract(data,'$.status')='unknown' AND coalesce(json_extract(data,'$.exitConfirmed'),0)<>1").all(agentId).map(row => JSON.parse(row.data));
   }
 
   nextQueuedDelivery(projectId, workflowId, agentId) {

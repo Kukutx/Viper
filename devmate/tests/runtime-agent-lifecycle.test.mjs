@@ -136,6 +136,8 @@ test('a delegated Codex session is isolated, answers with its final message only
   assert.equal(dead.settled, true); assert.equal(dead.turn.status, 'unknown'); assert.equal(dead.status, 'disconnected');
   assert.equal(dead.error.code, 'process_exited'); assert.equal(dead.output, '');
   await until(() => !f.agents.sessions.has(first.agentId), 'dead session released');
+  // Its process was seen to end once the session was released: the turn whose outcome is not known says so.
+  assert.deepEqual([f.store.get('job', dead.jobId).status, f.store.get('job', dead.jobId).exitConfirmed, f.store.unconfirmedTurns(first.agentId)], ['unknown', true, []]);
   assert.notEqual((await f.channel(token)).status, 200, 'the token of a dead process is refused');
   const resumed = await f.agents.delegate({ projectId: f.project.id, agentId: first.agentId, prompt: 'Carry on', waitMs: 30000 }, actor);
   assert.equal(resumed.settled, true, JSON.stringify(resumed.error || resumed.turn));

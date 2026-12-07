@@ -1,6 +1,6 @@
 # DevMate design references
 
-Reviewed on 2026-10-06, 2026-10-07, 2026-10-09, 2026-10-11, 2026-10-12 and 2026-10-30. The current implementation is the DevMate 4 local runtime, fresh SQLite state, explicit capability composition and shared workbench described in the [README](../README.md). What is not done yet and what could not be verified is in [STATUS.md](STATUS.md).
+Reviewed on 2026-10-06, 2026-10-07, 2026-10-09, 2026-10-11, 2026-10-12, 2026-10-30 and 2026-12-06. The current implementation is the DevMate 4 local runtime, fresh SQLite state, explicit capability composition and shared workbench described in the [README](../README.md). What is not done yet and what could not be verified is in [STATUS.md](STATUS.md).
 
 ## Official protocols and UI
 
@@ -98,6 +98,32 @@ This reuses maintained system tools and keeps self-hosting optional. The local c
 [Official sample plugin](https://github.com/obsidianmd/obsidian-sample-plugin), [Obsidian API](https://github.com/obsidianmd/obsidian-api), [Dataview](https://github.com/blacksmithgu/obsidian-dataview) and [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) informed the retained native Vault tools.
 
 Use public Vault, MetadataCache, FileManager and workspace events. Keep Markdown and Properties as the source data; maintain an incremental query projection; preview large mutation batches and persist their operation records before applying them. DevMate does not embed Dataview or depend on its query language. Its SQLite operation records belong to the DevMate runtime and do not replace the user's vault.
+
+## Orca
+
+[Repository](https://github.com/stablyai/orca) (MIT)
+
+Reviewed on 2026-12-06 at commit 98b4d45, from its source and documentation; DevMate took ideas from it, no code. Orca is a desktop app that runs several coding agents side by side, each in a Git worktree of its own, with a terminal, an editor and a browser around them, reached from a phone as well.
+
+Adopted:
+
+- A view of each Mesh target's usage limits, from its usage tracking. DevMate shows what the provider itself said: Codex's `account/rateLimits/read`, which needs no model turn, with its rolling `account/rateLimits/updated` merged into it as its protocol says, and Claude Code's `rate_limit_event` and the error of a request a limit refused. A limit reached that the account goes on past (Claude Code's extra usage, Codex's credits or included usage it allows) is shown so and holds nothing. Each window is shown with how much of it is used (Codex) or whether it is reached (Claude Code), when it resets, and as of when it was said, in `devmate mesh status`, on the workbench's "Waiting for you" beside a Mesh task, and on the phone page. The readings live in the runtime's memory, never in the Mesh's file, and nothing asks a usage endpoint with the sign-in. A task allowed for a target whose limit was said to be used up waits for the reset without starting a session, as a refused turn already made it wait; the reset time is kept with the task, so a restart does not release it early. Since nothing of a target runs while all its tasks wait, nothing new is heard either: a limit that comes back early is not seen before the reset time that was said (registering `codex@pc` again reads it anew).
+- Housekeeping of the copies agents work in, from its worktree cleanup preview. `devmate doctor` lists every copy that is still there, with its project, when it was last used, its size, how many of its files hold work that is not in the project, and the commits only its branch holds; `devmate copies discard --older-than <days>` shows those not used for that long and throws them away only after a yes typed in the owner's terminal, the way `agents.discard` does it. A copy with changes neither committed nor applied, commits on no branch or a Git operation under way, or one in use, is left out of that, with why; a branch with commits of its own stays. The bulk cleanup never runs by itself and is done at the owner's computer only, not over MCP, from a connected client or from the phone (a connected client's `agents.discard` of a single copy that is not a Mesh task's is as before).
+
+Planned next: reviewing what an agent did in its copy inside the workbench, as a diff with apply and discard and notes on lines, from its "Review AI Output".
+
+Not adopted:
+
+- Full access by default, approval by whoever asked, and a coordinating agent that approves for its workers. In DevMate the owner approves at their own computer, delegation asks first by default, and neither is changed over MCP.
+- Its cloud relay, hosted connectors and push notifications that carry the task's text. DevMate relays nothing through a service of its own.
+- Full control from the phone. The Mesh's phone page approves, rejects, pauses and revokes, and does nothing else.
+- Hooks written into `~/.codex` and account settings copied into each worktree. They would break the isolation of the Mesh's sessions from the owner's own configuration.
+- Switching accounts by itself when one runs out. The owner is asked before an account is switched.
+- Bots with memory and schedules of their own. They spend the subscription without an approval for each task.
+- Its orchestration layer. It would duplicate DevMate's workflows, agents, messages and tasks.
+- Its IDE parts and acting by clicking at screen coordinates. DevMate lives in VS Code and Obsidian, and acts on one control at a time (see [The browser and the windows of the computer](#the-browser-and-the-windows-of-the-computer)).
+
+Considered and deferred: a second always-on Hub on the Linux machine. Its gate checks for Linux have never run on a real Linux machine, and that machine's 14 GB are shared with heavy builds and tests.
 
 ## Following upstream
 

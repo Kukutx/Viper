@@ -110,6 +110,22 @@ test('the page shows what waits as this computer shows it, and the phone allows 
   assert.match((await request('POST', '/mesh/phone/decide', { cookie, form: { attempt: second, decision: 'approved', csrf } })).text, /does not wait for a decision any more/);
 });
 
+test('beside a task that waits, the page shows what the target\'s provider last said of the limits of the account; it has no way to throw copies away', async t => {
+  const { box, clock, request, csrfOf, pairPhone, send } = await phoneFixture(t);
+  const { cookie } = await pairPhone();
+  const task = send();
+  await until(() => pending(box, task.id).length === 1, 'the question');
+  // Nothing heard yet: said so.
+  assert.match((await request('GET', '/mesh/phone', { cookie })).text, /<p class="usage">Usage limits: Not known: nothing was heard of it since DevMate started/);
+  box.mesh.bridge.heard({ provider: 'codex', whole: true, windows: [{ id: 'primary', usedPercent: 40, minutes: 300, resetsAt: clock.now + 3600000 }, { id: 'secondary', usedPercent: 100, minutes: 10080, resetsAt: clock.now + 7200000 }] });
+  const page = await request('GET', '/mesh/phone', { cookie });
+  assert.match(page.text, /<p class="usage">Usage limits: 5-hour: 40% used, resets [^;]+; 7-day: used up, resets [^(]+\(as of [^)]+\)\. A task allowed now waits until [^<]+<\/p>/);
+  // What the page can do: decide, pause, revoke itself.
+  assert.deepEqual([...new Set([...page.text.matchAll(/action="([^"]+)"/g)].map(match => match[1]))].sort(), ['/mesh/phone/decide', '/mesh/phone/pause', '/mesh/phone/revoke']);
+  // The copies of agents are thrown away at the computer alone (devmate copies discard): no address here does it.
+  for (const route of ['/copies', '/copies/discard', '/discard']) assert.equal((await request('POST', '/mesh/phone' + route, { cookie, form: { csrf: csrfOf(page.text) } })).status, 404);
+});
+
 test('the phone pauses the Mesh and never resumes it, revokes itself, and counts only at its address and while it is used', async t => {
   const { box, clock, server, request, csrfOf, pairPhone } = await phoneFixture(t);
   const { cookie, confirmed } = await pairPhone();

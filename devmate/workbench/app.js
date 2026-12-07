@@ -481,16 +481,20 @@ function editWorkflow(flow) {
 views.Waiting = {
   create: () => ({answers: {},
     approvals: source(() => everything('approval.list', {status: 'pending', newestFirst: true})),
-    inputs: source(() => everything('input.list', {status: 'pending', newestFirst: true}))}),
-  load: v => Promise.all([pull(v.approvals), pull(v.inputs)]),
+    inputs: source(() => everything('input.list', {status: 'pending', newestFirst: true})),
+    // What the providers of the Mesh's targets last said of the usage limits of the account, shown beside a task of the
+    // Mesh before it is allowed. The owner's at this computer: a workbench inside a client's conversation does not ask.
+    mesh: source(async () => !bridge.embedded && can('mesh.status') ? call('mesh.status', {}) : null)}),
+  load: v => Promise.all([pull(v.approvals), pull(v.inputs), pull(v.mesh)]),
   render: waitingView
 };
 function waitingView(v) {
   const waiting = src => items(src).filter(item => item.status === 'pending'), approvals = waiting(v.approvals), inputs = waiting(v.inputs);
   const projectName = id => name((state.snapshot.projects || []).find(project => project.id === id)) || id;
+  const usage = id => (Array.isArray(v.mesh.data?.targets) ? v.mesh.data.targets : []).find(target => target.id === id)?.usage;
   return [heading('Waiting for you'), pending(v.approvals, 'approval requests'), pending(v.inputs, 'questions'),
     v.approvals.data && v.inputs.data && !approvals.length && !inputs.length ? empty('Nothing is waiting for you', 'When an agent needs permission or an answer, or a task waits to be allowed, it appears here, whatever its project, and waits.') : null,
-    approvals.map(approval => approvalCard(approval, projectName(approval.projectId))), inputs.map(request => inputRequest(v, request, projectName(request.projectId)))];
+    approvals.map(approval => approvalCard(approval, projectName(approval.projectId), usage)), inputs.map(request => inputRequest(v, request, projectName(request.projectId)))];
 }
 
 // ---------- approvals and questions ----------
@@ -524,11 +528,14 @@ const ALLOW_LOCALLY = 'Whether this task runs is yours to say on your computer, 
 // The same for a task that came through the DevMate Mesh: allowed once or refused, at this computer, every time.
 const MESH_LOCALLY = 'Whether this task from the DevMate Mesh runs is yours to say on your computer, every time: in the local workbench (run “devmate ui”), or with devmate mesh approve | reject.';
 const requestTitle = item => str(item.prompt) || str(item.question) || str(item.details?.message) || str(item.summary) || str(item.title) || 'Request from an agent';
-function approvalCard(approval, project = '') {
+// usage(target): what the target's provider last said of the usage limits of the account (devmate mesh status), where known.
+function approvalCard(approval, project = '', usage = () => null) {
   const options = Array.isArray(approval.options) ? approval.options : [];
   // For a task that waits to be allowed there is no turn yet to cancel, and nothing to answer from inside a chat app.
   const mesh = approval.kind === 'mesh', consent = approval.kind === 'delegation' || mesh, here = !(consent && bridge.embedded);
   const asked = consent && approval.details && typeof approval.details === 'object' && typeof approval.details.task === 'string' ? approval.details : null;
+  // (A limit that is used up keeps the task waiting after it is allowed, until it resets: said as such.)
+  const limits = mesh && asked ? usage(str(asked.target)) : null;
   // Once the decision is accepted the request leaves the waiting list at once, not with the next refresh.
   const decide = async optionId => { await mutate('approval.resolve', {id: approval.id, optionId, expectedRevision: approval.revision}, 'Decision sent.'); approval.status = 'resolved'; renderMain(); };
   return el('div', {class: 'item waiting', 'data-key': approval.id}, el('div', {class: 'row-head'}, el('h3', {text: str(approval.summary) || str(approval.title) || 'Approval request'}), badge(approval.status)),
@@ -539,6 +546,7 @@ function approvalCard(approval, project = '') {
     // a session of the provider that is taken up again), and the task itself as the text it is, line by line. What
     // somebody else named comes in quotes from the runtime, and is marked where the client chose it.
     asked ? [caption([str(asked.askedBy), 'runs with ' + str(asked.agent) + ', model: ' + str(asked.model), str(asked.continues) ? 'continues ' + asked.continues : '', 'project: ' + str(asked.project), asked.characters + ' characters'].filter(Boolean).join(' · ')),
+      str(limits?.text) ? el('p', {class: limits.usedUpUntil ? 'error-text' : 'caption', 'data-usage': str(asked.target), text: 'Usage limits of ' + str(asked.target) + ': ' + limits.text}) : null,
       pre(str(asked.task), {class: 'preview file-view', 'aria-label': 'The task'}), str(asked.notShown) ? el('p', {class: 'error-text', text: asked.notShown}) : null, str(asked.note) ? caption(asked.note) : null]
       : approval.details ? pre(typeof approval.details === 'string' ? approval.details : JSON.stringify(approval.details, null, 2), {'aria-label': 'What is being asked'}) : null,
     // Where the owner chose not to be asked, a task that is still here waits for something else, and says what.

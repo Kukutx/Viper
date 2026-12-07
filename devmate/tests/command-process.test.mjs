@@ -32,6 +32,18 @@ test('a command whose beginning is all that is wanted is ended once it has writt
   assert.deepEqual([short.stdout, short.exitCode, short.stdoutTruncated, short.endedFull], ['abcdef', 0, false, undefined]);
 });
 
+test('output wanted as bytes comes back as the bytes written, none of them taken for text, bounded in bytes; what is given to read may be bytes too', async () => {
+  // v, the byte FF (no part of any UTF-8 character), NUL, and an é split across two writes.
+  const write = "process.stdout.write(Buffer.from([0x76,0xff,0,0xc3]));setTimeout(()=>process.stdout.write(Buffer.from([0xa9])),50)";
+  const whole = await executeCommand(process.execPath, ['-e', write], { timeoutMs: 5000, bytes: true });
+  assert.ok(Buffer.isBuffer(whole.stdout));
+  assert.deepEqual([[...whole.stdout], whole.stdoutTruncated], [[0x76, 0xff, 0, 0xc3, 0xa9], false]);
+  const bounded = await executeCommand(process.execPath, ['-e', write], { timeoutMs: 5000, maxOutputChars: 2, bytes: true });
+  assert.deepEqual([[...bounded.stdout], bounded.stdoutTruncated], [[0xc3, 0xa9], true]);
+  const echoed = await executeCommand(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], { timeoutMs: 5000, bytes: true, stdin: Buffer.from([0x61, 0xff, 0]) });
+  assert.deepEqual([...echoed.stdout], [0x61, 0xff, 0]);
+});
+
 test('Git commands are forced non-interactive because MCP commands have no stdin', () => {
   for (const command of [
     'git',

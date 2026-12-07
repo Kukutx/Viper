@@ -74,6 +74,9 @@ const CONNECTOR = { id: 'id', name: 'name', tokenHash: 'token_hash', allowedTarg
 const PHONE = { id: 'id', name: 'name', credentialHash: 'credential_hash', origin: 'origin', state: 'state', code: 'code', codeExpiresAt: 'code_expires_at', userAgent: 'user_agent',
   createdAt: 'created_at', confirmedAt: 'confirmed_at', lastUsedAt: 'last_used_at', revokedAt: 'revoked_at' };
 const PAIRING = { id: 'id', secretHash: 'secret_hash', name: 'name', origin: 'origin', createdAt: 'created_at', expiresAt: 'expires_at', usedAt: 'used_at' };
+// Whether the agent of an attempt may still run: an attempt that has not ended, and one that ended without its process
+// seen to end, which still holds its place in the budget (liveAttempts and unconfirmed, as the Hub's status counts them).
+export const mayStillRun = attempt => attempt.phase !== 'ended' || (attempt.slotHeld === true && attempt.slotReleased !== true);
 const JSON_COLUMNS = new Set(['result', 'gate', 'allowed_targets']);
 const FLAGS = new Set(['stop_confirmed', 'slot_held', 'slot_released', 'paused', 'enabled', 'note_withheld']);
 
@@ -250,7 +253,7 @@ export class MeshStore {
   attemptsOfTask(taskId) { return this.db.prepare('SELECT * FROM attempts WHERE task_id=? ORDER BY claimed_at, id').all(taskId).map(row => shaped(ATTEMPT, row)); }
   // Attempts that have not ended, oldest first.
   liveAttempts() { return this.db.prepare("SELECT * FROM attempts WHERE phase<>'ended' ORDER BY claimed_at, id").all().map(row => shaped(ATTEMPT, row)); }
-  // Attempts that ended and still hold their place, their process not seen to end: what may still run.
+  // Attempts that ended and still hold their place, their process not seen to end: what may still run (mayStillRun).
   unconfirmed() { return this.db.prepare("SELECT * FROM attempts WHERE phase='ended' AND slot_held=1 AND slot_released=0 ORDER BY claimed_at, id").all().map(row => shaped(ATTEMPT, row)); }
   slotsInUse() { return this.db.prepare('SELECT COUNT(*) AS total FROM attempts WHERE slot_held=1 AND slot_released=0').get().total; }
   // (An attempt that tries a task again after a usage limit was given no day: its task's start was counted once.)
