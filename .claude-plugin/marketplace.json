@@ -37,7 +37,7 @@
     },
     {
       "name": "superskills-ecommerce",
-      "description": "Shopify theme, Liquid and store integration work, and inventory reorder decisions.",
+      "description": "Shopify theme, Liquid and store integration work, inventory reorder decisions, and ecommerce visual plans for product images, PDP and listings.",
       "source": "./superskills/plugins/ecommerce",
       "strict": false
     },

@@ -79,6 +79,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | critique a UI screen for usability and accessibility | `design/design-review` |
 | plan, write and build a whole landing or marketing page, from structure to visual system | `design/landing-page-design` |
 | stock reorder quantities, dead stock and purchase orders | `ecommerce/inventory-reorder` |
+| product images, PDP, A+ or listing visuals with in-image copy | `ecommerce/ecommerce-visual-copywriting` |
 | marketing campaign or growth plan with channels, budget and KPIs | `marketing/marketing-plan` |
 | launch plan, directory submissions and press pitches | `marketing/product-launch` |
 | sponsor, exhibit, speak or host a webinar, and measure the event | `marketing/event-marketing` |
