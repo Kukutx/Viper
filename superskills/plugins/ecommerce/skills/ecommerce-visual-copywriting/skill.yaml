@@ -1,0 +1,9 @@
+name: ecommerce-visual-copywriting
+title: Ecommerce Visual Copywriting
+description: Turn product facts and evidence into ecommerce visuals — hero, PDP/A+, storyboard and in-image copy. Use for product images, PDP and listing visuals, not video scripts or storefront code.
+category: ecommerce
+include_in_prompt: false
+triggers:
+- ecommerce visual copywriting
+- product images
+- listing visuals
