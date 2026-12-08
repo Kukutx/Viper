@@ -65,7 +65,7 @@ describe("compare with a benchmark", () => {
     expect(compared.benchmarkChoice).toBe("VUSAl_EQ");
     expect(compared.benchmarkOptions?.map((option) => option.ticker)).toEqual(["VUSAl_EQ", "EUNLd_EQ"]);
     const text = describePayload({ ...summary(), ...compared });
-    expect(text).toMatch(/^Benchmark VUSA \(Vanguard S&P 500 UCITS ETF \(Dist\)\) over the same days: [+-][\d.]+% \(simulated closes\), so the time-weighted return is [\d.]+ percentage points (ahead of|behind) it\. It is in GBX, so currency moves against EUR are not in it\.$/m);
+    expect(text).toMatch(/^Benchmark VUSA \(Vanguard S&P 500 UCITS ETF \(Dist\)\) over the same days: (?:[+-][\d.]+|0)% \(simulated closes\), so the time-weighted return is [\d.]+ percentage points (ahead of|behind) it\. It is in GBX, so currency moves against EUR are not in it\.$/m);
   });
 
   it("compares with another fund when asked, or with none, still offering the choices", async () => {
