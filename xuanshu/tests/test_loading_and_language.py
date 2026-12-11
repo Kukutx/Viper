@@ -74,10 +74,11 @@ def test_english_punctuation_ages_and_the_calendar_export():
 
 def test_pages_waiting_for_input_show_what_their_result_will_list():
     assert 'function emptyPreview(parent, run, items, shapes, busy = false) {' in APP
-    # The list is text for everyone; the outline under it is the hidden placeholder, still until a request is out.
-    assert "append(box, 'p', 'xs-empty-head', '结果会列出');" in APP and "loadingGhost(box, ...shapes).classList.add('is-idle');" in APP
-    assert "run.addEventListener('click', () => {if (run.disabled) box.classList.add('is-busy');});" in APP
-    assert '.xs-empty:not(.is-busy) .xs-ghost>span{animation:none;' in CSS and '.xs-ghosts.is-idle{margin-top:16px;' in CSS
+    # The list is text for everyone; idle, a line says nothing has been worked out yet, and the placeholder (hidden
+    # from screen readers) is drawn only while a request is out.
+    assert "append(box, 'p', 'xs-empty-head', '结果会列出');" in APP and "if (on && !ghost) ghost = loadingGhost(box, ...shapes);" in APP
+    assert "run.addEventListener('click', () => {if (run.disabled) working(true);});" in APP and 'is-idle' not in APP
+    assert '.xs-empty-idle{margin:' in CSS and '.xs-ghosts.is-idle' not in CSS
     # One per page that waits for the user's input before its first result.
     assert APP.count('emptyPreview(result') == 5
     for guard in ('if (!pairResult) {', 'if (!groupResult) {emptyPreview(', 'if (!pillarResult) {emptyPreview(', 'if (!importResult) {emptyPreview(', 'if(!dateScanResult){'):

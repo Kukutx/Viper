@@ -241,8 +241,8 @@ def test_text_follows_the_browser_text_size():
 def test_design_review_polish():
     # An empty status line takes no room under a run button; it stays in place as the live region.
     assert '.inline-msg:empty{min-height:0;margin:0}' in CSS
-    # Before a run the outline is drawn as empty frames, not as grey bars that read as loading.
-    assert '.xs-empty:not(.is-busy) .xs-ghost>span{animation:none;background:transparent;' in CSS
+    # Before a run a quiet line says nothing is worked out yet; grey bars, which read as loading, come only with a request.
+    assert '.xs-empty-idle{margin:' in CSS and '.xs-empty:not(.is-busy) .xs-ghost' not in CSS
     # The Zi Wei board's rows share one height; decade cards share one width.
     assert 'grid-template-rows:repeat(4,minmax(132px,1fr))' in CSS
     assert '.luck-decade{flex:1 0 5.75em;min-width:0;' in CSS

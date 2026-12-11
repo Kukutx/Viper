@@ -74,17 +74,25 @@ function ghostWhileBusy(run, ...shapes) {
   const watch = new MutationObserver(() => {if (!run.isConnected || !run.disabled) {ghost.remove(); watch.disconnect();}});
   watch.observe(run, {attributes: true, attributeFilter: ['disabled']});
 }
-// Before a page's first result: what it will list, over a still outline of its shape. The outline shimmers while the
-// page's button has a request out (``busy`` when the page is drawn mid-run), and stops again if the run fails.
+// Before a page's first result: what it will list, and a line saying nothing has been worked out yet. A placeholder in
+// the rough shape of the result shimmers under the list only while the page's button has a request out (``busy`` when
+// the page is drawn mid-run); a click that only wrote a message, or a run that failed, leaves the idle line again.
 function emptyPreview(parent, run, items, shapes, busy = false) {
-  const box = append(parent, 'div', 'xs-empty' + (busy ? ' is-busy' : ''));
+  const box = append(parent, 'div', 'xs-empty');
   append(box, 'p', 'xs-empty-head', '结果会列出');
   const list = append(box, 'ul', 'xs-empty-list');
   items.forEach(item => append(list, 'li', null, item));
-  loadingGhost(box, ...shapes).classList.add('is-idle');
+  const idle = append(box, 'p', 'xs-empty-idle', '还没有结果：设好上面的条件后运行，结果会显示在这里。');
+  let ghost = null;
+  const working = on => {
+    box.classList.toggle('is-busy', on); idle.hidden = on;
+    if (on && !ghost) ghost = loadingGhost(box, ...shapes);
+    else if (!on && ghost) {ghost.remove(); ghost = null;}
+  };
+  working(busy);
   // Listening after the page's own handler: a click that only wrote a message leaves the button enabled.
-  run.addEventListener('click', () => {if (run.disabled) box.classList.add('is-busy');});
-  new MutationObserver(() => {if (!run.disabled) box.classList.remove('is-busy');}).observe(run, {attributes: true, attributeFilter: ['disabled']});
+  run.addEventListener('click', () => {if (run.disabled) working(true);});
+  new MutationObserver(() => {if (!run.disabled) working(false);}).observe(run, {attributes: true, attributeFilter: ['disabled']});
   return box;
 }
 let autoOpened = new Set();

@@ -686,12 +686,30 @@ def main() -> None:
                 page.locator('#chat-settings > summary').click()
                 assert not page.locator('#chat-mode').is_visible()
             page.locator('[data-tab="date-scan"]').click()
-            # An officer cannot be kept and excluded at once: ticking one side clears the other.
-            page.locator('#scan-include input[value="建"]').check()
-            page.locator('#scan-exclude input[value="建"]').check()
-            assert not page.locator('#scan-include input[value="建"]').is_checked()
-            page.locator('#scan-exclude input[value="建"]').uncheck()
-            page.locator('#scan-exclude input[value="破"]').check()
+            # Each officer is one chip with three states, pressed in turn: no condition, keep (✓), exclude (✕), no
+            # condition again, so one officer is never kept and excluded at once. A chip is a toggle button, pressed
+            # while it sets a condition, its state also said in words.
+            jian, po, clear_officers = page.locator('#scan-officer-0'), page.locator('#scan-officer-6'), page.locator('#scan-officers-reset')
+            assert page.locator('#scan-officers .ds-officer').count() == 12 and page.locator('#scan-officers input').count() == 0
+            assert page.locator('#scan-officers').get_attribute('role') == 'group' and jian.get_attribute('aria-pressed') == 'false'
+            assert clear_officers.is_disabled()
+            jian.click()
+            assert [jian.get_attribute('data-state'), jian.get_attribute('aria-pressed'), jian.locator('.ds-officer-mark').text_content()] == ['keep', 'true', '✓']
+            assert '保留' in jian.text_content() and page.evaluate('[dateScanDraft.include, dateScanDraft.exclude]') == [['建'], []]
+            jian.click()
+            assert [jian.get_attribute('data-state'), jian.get_attribute('aria-pressed'), jian.locator('.ds-officer-mark').text_content()] == ['drop', 'true', '✕']
+            assert '排除' in jian.text_content() and page.evaluate('[dateScanDraft.include, dateScanDraft.exclude]') == [[], ['建']]
+            jian.click()
+            assert jian.get_attribute('aria-pressed') == 'false' and page.evaluate('[dateScanDraft.include, dateScanDraft.exclude]') == [[], []]
+            # The chips keep their state over a redraw, and one press clears them all.
+            jian.click()
+            page.evaluate('render()')
+            assert page.locator('#scan-officer-0').get_attribute('data-state') == 'keep' and not clear_officers.is_disabled()
+            clear_officers.click()
+            assert page.evaluate('[dateScanDraft.include, dateScanDraft.exclude, document.activeElement.id]') == [[], [], 'scan-officer-0']
+            assert page.locator('#scan-officers [aria-pressed="true"]').count() == 0 and clear_officers.is_disabled()
+            po.click()
+            po.click()
             page.locator('#scan-hours').fill('23:30')
             assert page.locator('.xs-empty .xs-empty-list li').count() == 5
             page.locator('#scan-run').click()
@@ -701,6 +719,8 @@ def main() -> None:
             scan = page.evaluate("({picks: dateScanResult.candidates.map(c => c.date), out: dateScanResult.excluded_days.map(d => [d.date, d.reason])})")
             assert page.locator('#scan-grid .ds-day.is-pick').count() == len(scan['picks']) and len(scan['picks']) + len(scan['out']) == 30
             assert scan['out'] and all(reason == 'officer_excluded' for _, reason in scan['out'])
+            criteria = page.evaluate('dateScanResult.criteria')
+            assert criteria['include_officers'] == [] and criteria['exclude_officers'] == ['破'], criteria
             assert '排除的值日' in page.locator('#scan-day-' + scan['out'][0][0]).inner_text()
             assert page.locator('#scan-detail h4').inner_text().startswith(scan['picks'][0])
             # Edits not yet scanned survive choosing a candidate and switching views; focus stays on the chosen day.
@@ -746,6 +766,20 @@ def main() -> None:
             assert page.locator('.tab').count() == 29
             # Question-first consultation keeps its opt-in birth input.
             assert page.locator('#consult-question').count() == 1
+            # The leave to use the birth data sits beside the run button. A scenario that reads the birth data (本命概览
+            # picks 本命分析) asks for it there before anything is sent, instead of a run that comes back asking.
+            assert page.evaluate("document.getElementById('consult-use-birth').closest('.consult-run-row') === document.getElementById('consult-run').parentElement")
+            page.locator('.consult-shortcuts button', has_text='本命概览').click()
+            assert page.locator('#consult-intent').input_value() == 'natal' and not page.locator('#consult-use-birth').is_checked()
+            sent = page.evaluate('consultTicket')
+            page.locator('#consult-run').click()
+            assert page.evaluate('consultTicket') == sent and not page.locator('#consult-run').is_disabled()
+            assert '勾选旁边' in page.locator('#consult-feedback').inner_text() and page.evaluate('document.activeElement.id') == 'consult-use-birth'
+            assert 'is-needed' in page.locator('.consult-consent').get_attribute('class')
+            page.locator('#consult-use-birth').check()
+            assert 'is-needed' not in page.locator('.consult-consent').get_attribute('class') and page.locator('#consult-feedback').inner_text() == ''
+            page.locator('#consult-use-birth').uncheck()
+            page.locator('#consult-intent').select_option('auto')
             page.locator('#consult-question').fill('2027年职业选择')
             page.locator('#consult-run').click()
             page.get_by_text('需要补充', exact=False).first.wait_for(timeout=30000)
@@ -819,6 +853,22 @@ def main() -> None:
             assert page.locator('.pillar-stage').count() == 8
             assert page.locator('.pillar').nth(1).locator('.void-mark').inner_text() == '年空'
             assert page.locator('.pillar').nth(3).locator('.void-mark').inner_text() == '日空'
+            # The void mark follows the branch tile instead of sitting in it, so the tile stays the size of the stem's:
+            # beside the tile in a wide pillar, under it in a phone's narrow one.
+            void_js = '''() => [...document.querySelectorAll('.pillar .void-mark')].map(m => {
+                const tile = m.previousElementSibling, stem = m.closest('.pillar').querySelector('.pillar-stem');
+                const t = tile.getBoundingClientRect(), k = m.getBoundingClientRect(), s = stem.getBoundingClientRect();
+                return {inTile: !!m.closest('.pillar-branch'), after: tile.classList.contains('pillar-branch'),
+                        sameSize: Math.abs(t.width - s.width) < 1 && Math.abs(t.height - s.height) < 1,
+                        beside: k.left >= t.right - 1, under: k.top >= t.bottom - 1};
+            })'''
+            marks = page.evaluate(void_js)
+            assert len(marks) == 2 and all(not m['inTile'] and m['after'] and m['sameSize'] and m['beside'] for m in marks), marks
+            page.set_viewport_size({'width': 390, 'height': 844})
+            page.wait_for_timeout(200)
+            marks = page.evaluate(void_js)
+            assert all(not m['inTile'] and m['sameSize'] and m['under'] for m in marks), marks
+            page.set_viewport_size({'width': 1440, 'height': 920})
             assert '星运帝旺自坐帝旺' in page.locator('.pillar.day-master').inner_text().replace('\n', '')
             # Relations between pillars as labelled brackets: stems above, branches below.
             assert sorted(page.locator('.pillar-links:not(.below) .pillar-link-label').all_inner_texts()) == ['庚甲相冲', '甲庚相冲']
@@ -865,7 +915,9 @@ def main() -> None:
             assert page.evaluate('window.__esc') == 0
             page.mouse.move(2, 2)
             rules_rows = page.locator('#shensha-rules tbody tr')
-            assert [rules_rows.nth(i).locator('td').first.inner_text() for i in range(rules_rows.count())] == ['羊刃', '驿马', '将星', '华盖', '太极贵人', '红艳', '阴差阳错', '孤鸾']
+            # Each star's name heads its row (th scope=row, a row header once stacked), so a sideways scroll keeps it in view.
+            assert [rules_rows.nth(i).locator('th[scope="row"]').inner_text() for i in range(rules_rows.count())] == ['羊刃', '驿马', '将星', '华盖', '太极贵人', '红艳', '阴差阳错', '孤鸾']
+            assert page.locator('#shensha-rules tbody tr > th[scope="row"][role="rowheader"]:first-child').count() == rules_rows.count()
             assert '据网上公开录文，未注明底本' in rules_rows.nth(7).inner_text()
             assert '《三命通会》卷三·论干支诸字杂犯神煞（桃花红艳煞）' in rules_rows.nth(5).inner_text()
             assert rules_rows.nth(1).locator('.shensha-where').all_inner_texts() == ['月柱甲申', '时柱庚寅']
@@ -1012,9 +1064,10 @@ def main() -> None:
             # Pasted chart check: matching fields, then a differing hour pillar.
             page.locator('[data-tab="import-check"]').click()
             assert page.locator('.xs-empty .xs-empty-list li').count() == 3
-            # A click that only writes a message (nothing pasted) leaves the outline still.
+            # A click that only writes a message (nothing pasted) draws no placeholder: the idle line stays.
             page.locator('#import-check-run').click()
             assert '先粘贴' in page.locator('#result').inner_text() and page.locator('.xs-empty.is-busy').count() == 0
+            assert page.locator('.xs-empty .xs-ghosts').count() == 0 and page.locator('.xs-empty-idle').is_visible()
             page.locator('#import-text').fill('乾造 庚辰 甲申 丙午 庚寅\n命宫在午，木三局，命主：破军')
             page.locator('#import-check-run').click()
             page.locator('.import-table').wait_for(timeout=30000)
@@ -1493,9 +1546,27 @@ def main() -> None:
             page.locator('[data-tab="bazi"]').click()
             # A long page lists its sections under the title; a click scrolls there and focuses the section heading.
             assert page.locator('#page-index .page-index-link').all_inner_texts() == ['大运与流年', '五行生克', '五行分布', '地支关系标签与藏干统计', '神煞与查法出处']
+            # On a wide screen the row is a contents bar that stays under the header and marks the section being read.
+            assert page.evaluate("getComputedStyle(document.getElementById('page-index')).position") == 'sticky'
+            assert page.locator('#page-index .page-index-link[aria-current]').count() == 0
             page.locator('#page-index .page-index-link').last.click()
             page.wait_for_function("document.activeElement.tagName === 'H4' && document.activeElement.textContent === '神煞与查法出处'", timeout=5000)
             assert page.locator('#page-index .page-index-link').last.get_attribute('aria-controls') == page.evaluate('document.activeElement.id')
+            page.wait_for_function("document.querySelector('#page-index .page-index-link:last-child').getAttribute('aria-current') === 'location'", timeout=5000)
+            # The jump scrolls smoothly: let it come to rest before the next step.
+            page.evaluate('''() => new Promise(done => {let y = -1, still = 0;
+              const tick = () => {if (scrollY === y) still++; else still = 0; y = scrollY; if (still > 5) done(); else requestAnimationFrame(tick);}; tick();})''')
+            contents_bar = '''i => {const nav = document.getElementById('page-index'), link = nav.querySelectorAll('.page-index-link')[i];
+              const head = document.getElementById(link.getAttribute('aria-controls')).getBoundingClientRect(), bar = nav.getBoundingClientRect();
+              return {current: [...nav.querySelectorAll('[aria-current]')].map(l => l.textContent), stuck: Math.abs(bar.top - parseFloat(getComputedStyle(nav).top)) <= 1,
+                clear: head.top >= bar.bottom};}'''
+            page.evaluate("document.getElementById(document.querySelectorAll('#page-index .page-index-link')[1].getAttribute('aria-controls')).scrollIntoView({block: 'start'})")
+            page.wait_for_function("document.querySelectorAll('#page-index .page-index-link')[1].getAttribute('aria-current') === 'location'", timeout=5000)
+            bar_state = page.evaluate(contents_bar, 1)
+            assert bar_state == {'current': ['五行生克'], 'stuck': True, 'clear': True}, bar_state
+            page.evaluate('scrollTo(0, 0)')
+            page.wait_for_function("document.querySelectorAll('#page-index [aria-current]').length === 0", timeout=5000)
+            page.locator('#to-top').wait_for(state='hidden', timeout=5000)
             # A screen past the tool tabs a round button appears; it scrolls back and focuses the opened tool's tab.
             assert not page.locator('#to-top').is_visible()
             page.evaluate('scrollTo(0, document.documentElement.scrollHeight)')
@@ -1703,6 +1774,16 @@ def main() -> None:
             assert '时家拆补转盘' in page.locator('#result').inner_text()
             assert '地干' in page.locator('.qimen-cell').first.inner_text()
             assert page.locator('.qimen-cell').get_by_text('暗干', exact=False).count() == 9
+            # One key beside the board says where each value sits, so a palace repeats no visible labels (each value
+            # keeps its name for screen readers); deity over star over door, the stems in a column at the side, and
+            # 值符 / 值使 as coloured tags on the edge of their palace. The cells are near-square.
+            assert page.locator('.qimen-legend').count() == 1 and page.locator('.qimen-cell .visually-hidden').count() == 54
+            assert page.locator('.qimen-corner .is-zhifu').count() == 1 and page.locator('.qimen-corner .is-zhishi').count() == 1
+            assert page.locator('.qimen-cell.zhifu .qimen-corner .is-zhifu').count() == 1 and page.locator('.qimen-cell.zhishi .qimen-corner .is-zhishi').count() == 1
+            assert page.evaluate('''[...document.querySelectorAll('.qimen-cell')].every(c => {
+              const at = s => c.querySelector(s).getBoundingClientRect(), box = c.getBoundingClientRect();
+              return at('.q-deity').top < at('.q-star').top && at('.q-star').top < at('.q-door').top && at('.q-stems').left > at('.q-door').right - 1
+                && box.height >= box.width - 1 && box.height <= box.width * 1.25;})''')
             page.screenshot(path=str(screenshot_dir / '19-qimen-desktop.png'), full_page=True)
             page.locator('#birth_datetime').fill('2024-06-15T14:30')
             page.locator('[data-tab="ziwei"]').click()
@@ -1755,7 +1836,7 @@ def main() -> None:
 
             # Zi Wei time layers relabel the board; focus stays on the control that was used.
             page.locator('[data-tab="ziwei"]').click()
-            assert page.locator('.palace-layer').count() == 0
+            assert page.locator('#ziwei-board .palace-layer').count() == 0
             # Star brightness: one mark per star the engine grades, 紫微 庙 in 午, and the palace panel repeats it.
             bright = page.evaluate('''() => ({
               shown: [...document.querySelectorAll('#ziwei-board .bright')].map(el => el.parentElement.firstChild.data + el.dataset.level + '@' + el.closest('.palace').id).sort(),
@@ -1803,6 +1884,8 @@ def main() -> None:
             page.locator('#palace-6').focus()
             # Arrow keys move between palaces in board order and jump the empty middle; the board is one tab stop.
             assert page.locator('#ziwei-board .palace[tabindex="0"]').count() == 1 and page.locator('#palace-6').get_attribute('tabindex') == '0'
+            # On a wide screen the board is the full one: the phone's compact view, its button and the zoomed palace stay hidden.
+            assert not page.locator('#ziwei-view-toggle').is_visible() and not page.locator('#ziwei-zoom').is_visible()
             page.locator('#palace-6').focus()
             for key, expected in (('ArrowRight', 'palace-7'), ('ArrowDown', 'palace-0'), ('ArrowLeft', 'palace-1'), ('ArrowUp', 'palace-6')):
                 page.keyboard.press(key)
@@ -1811,7 +1894,7 @@ def main() -> None:
             page.keyboard.press('ArrowLeft')  # the edge of the board: nothing moves
             assert page.evaluate('document.activeElement.id') == 'palace-5' and page.locator('#palace-6').get_attribute('aria-pressed') == 'true'
             page.locator('#ziwei-layer-decade').click()
-            assert page.locator('.palace-layer').count() == 12
+            assert page.locator('#ziwei-board .palace-layer').count() == 12
             assert page.locator('.palace.layer-anchor').count() == 1
             assert page.locator('#ziwei-board .hua.layer').count() == 4
             # The layer starts on its own Life palace, whose stem is the decade stem: its curves are the layer's, drawn once.
@@ -1969,10 +2052,16 @@ def main() -> None:
             # Calculation cross-check: the committed evaluation summary in a dialog.
             page.locator('#crosscheck-open').click()
             page.locator('#crosscheck-differences li').first.wait_for(timeout=30000)
-            assert page.locator('#crosscheck-dialog .crosscheck-table tbody tr').count() == 41
+            assert page.locator('#crosscheck-dialog .crosscheck-table tbody tr').count() == 42
             assert page.locator('#crosscheck-dialog h4', has_text='八字神煞对照').count() == 1
             shensha_line = page.locator('#crosscheck-dialog p', has_text='种神煞逐柱比较').inner_text()
-            rerun = json.loads((ROOT / 'static/crosscheck-summary.json').read_text(encoding='utf-8'))['shensha'].get('generated')
+            shensha_summary = json.loads((ROOT / 'static/crosscheck-summary.json').read_text(encoding='utf-8'))['shensha']
+            rerun = shensha_summary.get('generated')
+            # The five later stars, checked against @lunisolar/plugin-char8ex, sit in the same table as a third row.
+            char8ex = shensha_summary['char8ex']['natal']
+            assert [row.split('\t') for row in page.locator('#crosscheck-shensha tbody tr').all_inner_texts()][2] == [
+                '后加五种原局神煞', '@lunisolar/plugin-char8ex', f"{char8ex['checked']:,}", str(char8ex['mismatches']), '100.000%']
+            assert page.locator('#crosscheck-dialog p', has_text='另与 @lunisolar/plugin-char8ex 对照，只比原局').count() == 1
             assert '21 种神煞逐柱比较' in shensha_line and (('这一节单独重跑于 ' + rerun) in shensha_line if rerun else '重跑' not in shensha_line), shensha_line
             assert '100.000%' in page.locator('#crosscheck-dialog').inner_text()
             # The dialog's wide tables are marked like the page's own: an edge fade wherever one scrolls sideways.
@@ -2013,7 +2102,7 @@ def main() -> None:
             # Without the hour there is no decade: not as a layer, and not in the year layer's stacked transformations.
             page.locator('[data-tab="ziwei"]').click()
             page.locator('#ziwei-layer-decade').click()
-            assert '时辰不详时无法确定' in page.locator('#result').inner_text() and page.locator('.palace-layer').count() == 0
+            assert '时辰不详时无法确定' in page.locator('#result').inner_text() and page.locator('#ziwei-board .palace-layer').count() == 0
             page.locator('#ziwei-layer-year').click()
             page.locator('.hua-overlap').wait_for(timeout=30000)
             assert '大限' not in page.locator('.hua-overlap').inner_text()
@@ -2245,6 +2334,31 @@ def main() -> None:
             page.locator('#qimen-audit-undo').click()
             page.wait_for_function("document.querySelector('#qimen-ref-bureau').value === '9'", timeout=30000)
             assert page.locator('#qimen-audit-undo').count() == 0
+            # Pasting JSON comes first. 用玄枢当前盘预填 fills the empty cells from XuanShu's chart for the moment of step 1
+            # and keeps a value already chosen; it marks what it filled, and the count says how many compared fields
+            # were taken over unchanged. A cell changed after that stands out again and a second press leaves it.
+            assert page.evaluate("!!(document.getElementById('qimen-audit-json').compareDocumentPosition(document.getElementById('qimen-audit-board-form')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+            own = page.evaluate("postJSON('/api/qimen', {moment: qimenAuditMoment(qimenAuditDraft)})")
+            p7 = next(p for p in own['palaces'] if p['number'] == 7)
+            page.locator('#qimen-audit-prefill').click()
+            page.wait_for_function("document.querySelectorAll('.qr-field.is-prefill').length > 50", timeout=30000)
+            assert page.evaluate('document.activeElement.id') == 'qimen-audit-prefill' and '已用玄枢的盘填入' in page.locator('#qimen-audit-prefill-msg').inner_text()
+            assert page.locator('#qimen-ref-bureau').input_value() == '9' and page.locator('#qimen-ref-1-star').input_value() == '天芮禽'
+            assert page.locator('#qimen-ref-solar_term').input_value() == own['solar_term'] and page.locator('#qimen-ref-7-door').input_value() == p7['door']
+            door7 = page.locator('#qimen-ref-7-door').locator('xpath=..')
+            assert 'is-prefill' in door7.get_attribute('class') and 'is-set' not in door7.get_attribute('class')
+            assert '其中沿用预填' in page.locator('#qimen-audit-count').inner_text()
+            kept = page.evaluate('qimenAuditKept(qimenAuditDraft)')
+            other_door7 = next(x for x in ('休门', '生门') if x != p7['door'])
+            page.locator('#qimen-ref-7-door').select_option(other_door7)
+            assert page.evaluate('qimenAuditKept(qimenAuditDraft)') == kept - 1 and 'is-set' in door7.get_attribute('class')
+            assert 'is-filled' in page.locator('#qimen-ref-7-door').locator('xpath=ancestor::fieldset').get_attribute('class')
+            page.locator('#qimen-audit-prefill').click()
+            page.wait_for_function("(document.getElementById('qimen-audit-prefill-msg') || {}).textContent === '没有空着的格子需要预填'", timeout=30000)
+            assert page.locator('#qimen-ref-7-door').input_value() == other_door7
+            page.locator('#qimen-audit-clear').click()
+            page.locator('#qimen-audit-undo').wait_for(timeout=30000)
+            assert page.evaluate('qimenAuditDraft.prefill') is None and page.locator('.qr-field.is-prefill').count() == 0
             assert page.evaluate("UI_EXTRA['参考盘：'][0]") == 'Reference: ' and page.evaluate("UI_EXTRA['将比较 1 项'][0]") == 'Will compare 1 item'
             page.screenshot(path=str(screenshot_dir / '23-qimen-audit.png'), full_page=True)
             page.locator('[data-tab="ziwei"]').click()
@@ -2380,10 +2494,13 @@ def main() -> None:
             page.locator('[data-tab="pair"]').click()
             page.evaluate("() => { pairDraft.year = 2026; }")  # the device year would make the luck section vary
             page.locator('#pair_gender').select_option('female')
-            # Before the first comparison the page lists what the result will hold over a still outline, which
-            # shimmers once the button has a request out and gives way to the result.
-            assert page.locator('.xs-empty .xs-empty-list li').count() == 7 and page.locator('.xs-empty .xs-ghosts[aria-hidden="true"]').count() == 1
-            assert page.evaluate("() => {document.getElementById('pair-run').click(); return document.querySelector('.xs-empty').classList.contains('is-busy');}")
+            # Before the first comparison the page lists what the result will hold, with an idle line and no
+            # placeholder; a placeholder (hidden from screen readers) shimmers only once the button has a request out,
+            # and gives way to the result.
+            assert page.locator('.xs-empty .xs-empty-list li').count() == 7 and page.locator('.xs-empty .xs-ghosts').count() == 0
+            assert page.locator('.xs-empty .xs-empty-idle').is_visible()
+            assert page.evaluate('''() => {document.getElementById('pair-run').click(); const box = document.querySelector('.xs-empty');
+              return box.classList.contains('is-busy') && box.querySelectorAll('.xs-ghosts[aria-hidden="true"]').length === 1 && box.querySelector('.xs-empty-idle').hidden;}''')
             page.locator('#ziwei-pair-grid tbody tr').first.wait_for(timeout=30000)
             assert page.locator('.xs-empty').count() == 0
             # A comparison this long lists its sections under the title too.
@@ -2552,6 +2669,34 @@ def main() -> None:
             assert page.evaluate('currentInput.gender') != 'unspecified'
             page.locator('#dayun-table').wait_for(timeout=30000)
             assert page.locator('#dayun-table tbody tr').count() == 10 and page.locator('#dayun-table tr.is-current').count() == 1
+            # Each row is headed by its sequence (th scope=row, kept at the left edge while the table scrolls), and the
+            # decade today falls in is marked now; the years of the decade shown are headed and marked the same way.
+            assert page.locator('#dayun-table tbody tr > th[scope="row"]:first-child').count() == 10 and page.locator('#dayun-table tr.is-now').count() == 1
+            assert page.locator('#dayun-years tbody tr > th[scope="row"]:first-child').count() == page.locator('#dayun-years tbody tr').count()
+            assert page.locator('#dayun-years tr.is-now').count() == page.locator('#dayun-years tr.is-current').count() <= 1
+            assert page.evaluate("[...document.querySelectorAll('#dayun-table:not(.is-stacked) tbody th, #dayun-years:not(.is-stacked) tbody th')].every(th => getComputedStyle(th).position === 'sticky')")
+            # The page's rules and limitations fold into one section at its foot: closed, it counts them and previews
+            # the first; opened, it lists them and stays open over a redraw; printing opens it and closes it again.
+            fold = page.locator('#notes-fold-dayun')
+            assert fold.count() == 1 and not fold.evaluate('d => d.open') and page.locator('#result > p.disclaimer').count() == 0
+            assert fold.locator('.disclaimer').count() >= 3 and fold.locator('.notes-fold-count').inner_text() == str(fold.locator('.disclaimer').count())
+            assert fold.locator('.notes-fold-lead').is_visible() and fold.locator('.notes-fold-lead').get_attribute('aria-hidden') == 'true'
+            assert fold.locator('.notes-fold-lead').inner_text() == fold.locator('.disclaimer').first.text_content()
+            fold.locator('summary').click()
+            page.evaluate('render()')
+            assert page.locator('#notes-fold-dayun').evaluate('d => d.open') and page.locator('#notes-fold-dayun .disclaimer').last.is_visible()
+            assert not page.locator('#notes-fold-dayun .notes-fold-lead').is_visible()
+            page.locator('#notes-fold-dayun > summary').click()
+            page.evaluate("dispatchEvent(new Event('beforeprint'))")
+            assert page.locator('#notes-fold-dayun').evaluate('d => d.open')
+            page.evaluate("dispatchEvent(new Event('afterprint'))")
+            assert not page.locator('#notes-fold-dayun').evaluate('d => d.open')
+            # A note about the input in use (an hour not known, a rule that could not be applied) stays in sight in
+            # front of the section; a single note is not folded.
+            assert page.evaluate('''() => {const box = elt('div'), one = elt('div');
+              note(box, '甲'); note(box, '出生时辰不详的一方不参与时柱的比较。'); note(box, '乙'); note(box, '丙', true); foldNotes(box);
+              note(one, '甲'); foldNotes(one);
+              return [[...box.children].map(n => n.tagName + (n.classList.contains('is-current') ? '!' : '')), box.querySelectorAll('details .disclaimer').length, one.firstChild.tagName];}''') == [['P!', 'P!', 'DETAILS'], 2, 'P']
             page.locator('#dayun-periods').fill('8')
             page.locator('#dayun-run').click()
             page.wait_for_function("() => document.querySelectorAll('#dayun-table tbody tr').length === 8", timeout=30000)
@@ -2872,6 +3017,9 @@ def main() -> None:
                 wrap.style.maxWidth = ''; return wrap.scrollWidth > 320 ? gap : null;
             }""")
             assert gap is not None and gap >= -1, gap
+            # The browser's own scrolling keeps clear of that column too: the grid's scroll padding is as wide as it.
+            # Measured again when the column changes width (here: the grid back to its own width after the test above).
+            page.wait_for_function("Math.abs(parseFloat(getComputedStyle(document.querySelector('.yt-wrap')).scrollPaddingInlineStart) - document.querySelector('#timeline-matrix .yt-corner').offsetWidth) <= 1", timeout=5000)
             # Print leaves the grid out (it cannot fit a page) and carries every year as the list.
             page.emulate_media(media='print')
             assert not page.locator('#timeline-matrix').is_visible() and page.locator('.yt-print-list tbody tr').count() == 10
@@ -3233,9 +3381,43 @@ def main() -> None:
             page.screenshot(path=str(screenshot_dir / '20-qimen-mobile.png'), full_page=True)
             page.locator('[data-tab="bazi"]').click()
             page.screenshot(path=str(screenshot_dir / '08-mobile-bazi.png'), full_page=True)
+            # On a phone the contents row stays under the title: the header is the only bar over the text.
+            assert page.evaluate("getComputedStyle(document.getElementById('page-index')).position") == 'static'
             page.locator('[data-tab="ziwei"]').click()
             page.screenshot(path=str(screenshot_dir / '09-mobile-ziwei.png'), full_page=True)
-            # The board scrolls sideways on a phone; arrow keys bring the newly selected palace into view.
+            # On a phone the board is compact and fits the screen: no palace overflows, the minor stars stay out unless
+            # they carry a transformation, and the selected palace is drawn in full under the board.
+            compact = '''() => {const wrap = document.querySelector('.ziwei-wrap'), board = document.getElementById('ziwei-board');
+              const shown = el => getComputedStyle(el).display !== 'none';
+              const minor = [...board.querySelectorAll('.star-secondary .star')];
+              return {fits: wrap.scrollWidth <= wrap.clientWidth + 1 && board.getBoundingClientRect().right <= wrap.getBoundingClientRect().right + 1,
+                over: [...board.querySelectorAll('.palace')].filter(p => p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1).map(p => p.id),
+                minor: minor.filter(shown).every(el => el.classList.contains('has-hua')) && minor.some(el => !shown(el)),
+                cycles: [...board.querySelectorAll('.palace-cycles')].some(shown), zoom: shown(document.getElementById('ziwei-zoom')),
+                zoomCycles: !!document.querySelector('#ziwei-zoom .palace-cycles'), head: document.querySelector('#ziwei-zoom .palace-head b').textContent,
+                zoomMinor: [...document.querySelectorAll('#ziwei-zoom .star-secondary .star')].filter(shown).length,
+                minorCount: current.ziwei.palaces.find(p => p.name === selectedPalace).auxiliary_stars.length};}'''
+            state = page.evaluate(compact)
+            assert state['fits'] and not state['over'] and state['minor'] and not state['cycles'] and state['zoom'] and state['zoomCycles'], state
+            assert state['zoomMinor'] == state['minorCount'] > 0, state
+            assert page.locator('#ziwei-view-toggle').get_attribute('aria-pressed') == 'false' and page.locator('.ziwei-compact-hint').is_visible()
+            # A tap selects a palace and fills the zoom; the arrow keys still move between palaces.
+            page.locator('#palace-9').click()
+            assert page.evaluate(compact)['head'] == page.evaluate("current.ziwei.palaces[9].name.replace('宫', '')")
+            assert page.locator('#palace-9').get_attribute('aria-pressed') == 'true'
+            page.locator('#palace-9').focus()
+            page.keyboard.press('ArrowUp')
+            page.wait_for_function("() => document.activeElement.id === 'palace-8' && document.activeElement.getAttribute('aria-pressed') === 'true'", timeout=10000)
+            assert page.evaluate(compact)['head'] == page.evaluate("current.ziwei.palaces[8].name.replace('宫', '')")
+            # The zoom's button leads to the palace's flying transformations and notes.
+            page.locator('#ziwei-zoom-more').click()
+            page.wait_for_function("() => document.activeElement === document.querySelector('.palace-panel h4')", timeout=5000)
+            # The full board is one press away; it scrolls sideways and the arrow keys bring the newly selected palace into view.
+            page.locator('#ziwei-view-toggle').click()
+            page.wait_for_function("() => document.querySelector('.ziwei-wrap.is-full') && document.activeElement.id === 'ziwei-view-toggle'", timeout=5000)
+            assert page.locator('#ziwei-view-toggle').get_attribute('aria-pressed') == 'true' and not page.locator('#ziwei-zoom').is_visible()
+            assert page.locator('.ziwei-scroll-hint').is_visible() and page.evaluate("document.getElementById('ziwei-board').offsetWidth") >= 580
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
             in_view = '''() => {const el = document.activeElement, r = el.getBoundingClientRect(), wrap = el.closest('.ziwei-wrap').getBoundingClientRect();
               return el.classList.contains('palace') && r.left >= wrap.left - 1 && r.right <= wrap.right + 1;}'''
             page.locator('#ziwei-board .palace[tabindex="0"]').focus()
@@ -3243,6 +3425,9 @@ def main() -> None:
                 for _ in range(3):
                     page.keyboard.press(key)
                 assert page.evaluate(in_view), key
+            page.locator('#ziwei-view-toggle').click()
+            page.wait_for_function("() => !document.querySelector('.ziwei-wrap.is-full')", timeout=5000)
+            assert page.evaluate(compact)['fits']
             page.locator('#ziwei-board .palace[aria-label*="命宫"]').click()
             page.locator('[data-tab="deep"]').click()
             assert page.locator('#deep-run').is_visible()

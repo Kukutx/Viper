@@ -481,7 +481,7 @@ function renderTimeAudit() {
     texts(others, '23:00 换日、闰月分界等其他规则的影响见「规则差异对照」。', ' ');
     const open = append(others, 'button', 'tiny-button', '打开规则差异对照'); open.type = 'button'; open.id = 'time-open-rules';
     open.addEventListener('click', () => cwOpenPage('rule-matrix', '规则差异对照'));
-    timeResult.warnings.forEach(t=>note(result,t));
+    timeResult.warnings.forEach(t=>note(result,t,true));
   } else append(result,'p','info-inline','不会自动保存出生资料或经度；审计结果包含具体时差与命盘差异。');
   renderBirthWindowSection();
 }

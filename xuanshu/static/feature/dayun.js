@@ -54,7 +54,8 @@ function renderDayun() {
   const body=append(table,'tbody');
   d.periods.forEach((x,i)=>{
     const n=settledInteractions(x.natal_interactions, o);
-    const tr=append(body,'tr',i===live?'is-current':null);append(tr,'td','dy-seq',String(x.sequence));
+    // The sequence heads its row; the decade today falls in is marked as now (is-now; is-current kept for older styles).
+    const tr=append(body,'tr',i===live?'is-current is-now':null);const seq=append(tr,'th','dy-seq',String(x.sequence));seq.scope='row';
     if(i===live)tr.setAttribute('aria-current','date');
     const cell=append(tr,'td'),pillar=append(cell,'span','pillar-cell');append(pillar,'span',stemClass(x.pillar[0]),x.pillar[0]);append(pillar,'span',branchClass(x.pillar[1]),x.pillar[1]);
     if(i===live)append(cell,'span','dayun-now','约当前');
@@ -231,7 +232,7 @@ function dayunDetail(d, x, isNow, o, now) {
   ['流年', '干支', ...(o.day ? [] : ['十神']), '虚龄', ...(o.day ? [] : ['星运']), '与原局', '神煞'].forEach(t => {append(th, 'th', null, t).scope = 'col';});
   const tbody = append(table, 'tbody');
   x.years.forEach(y => {
-    const tr = append(tbody, 'tr', y.year === thisYear ? 'is-current' : null);
+    const tr = append(tbody, 'tr', y.year === thisYear ? 'is-current is-now' : null);
     if (y.year === thisYear) tr.setAttribute('aria-current', 'date');
     const first = append(tr, 'th'); first.scope = 'row';
     if (y.year > FLOW_MONTH_LAST_YEAR) first.textContent = String(y.year);
@@ -395,7 +396,7 @@ function dayunMonthTable(box, m, o) {
   const loading = dayunDaysLoad && dayunDaysLoad.key === dayunKey && dayunDaysLoad.year === m.year ? dayunDaysLoad : null;
   m.months.forEach(month => {
     const live = Date.parse(month.start_local) <= at && at < Date.parse(month.end_local_exclusive);
-    const tr = append(tbody, 'tr', live ? 'is-current' : null);
+    const tr = append(tbody, 'tr', live ? 'is-current is-now' : null);
     if (live) tr.setAttribute('aria-current', 'date');
     const first = append(tr, 'th'); first.scope = 'row';
     const open = append(first, 'button', 'dy-year-toggle dy-month-toggle'); open.type = 'button'; open.id = 'dayun-month-' + month.month;
@@ -577,7 +578,7 @@ function dayunHourTable(box, h, o, day) {
   const minutes = text => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
   h.hours.forEach(hour => {
     const live = minutes(hour.start) <= minute && minute < minutes(hour.end);
-    const tr = append(tbody, 'tr', live ? 'is-current' : null);
+    const tr = append(tbody, 'tr', live ? 'is-current is-now' : null);
     if (live) tr.setAttribute('aria-current', 'time');
     const first = append(tr, 'th', 'dy-hour-name'); first.scope = 'row';
     append(first, 'span', null, SHICHEN_NAMES['子丑寅卯辰巳午未申酉戌亥'.indexOf(hour.branch)]);
@@ -720,9 +721,6 @@ function renderBirthBoundaries(){
   });
   d.limitations.forEach(x=>note(result,x));
 }
-// Printing opens the collapsed field sections (print CSS cannot open a closed <details>) and closes them afterwards.
-addEventListener('beforeprint', () => document.querySelectorAll('details.ev-more:not([open])').forEach(d => {d.open = true; d.dataset.printOpened = '';}));
-addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
 // The integration page asks the running server over MCP itself, so the connection check, the tool catalogue and every
 // example are what an agent connecting now would get; nothing on it is written into the page by hand.
 registerFeature('dayun', {
