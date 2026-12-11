@@ -163,8 +163,3 @@ async function postJSON(path, body, signal) {
   }
   return data;
 }
-const browserZone = () => {try {return Intl.DateTimeFormat().resolvedOptions().timeZone || '';} catch (_) {return '';}};
-function localMinute(date = new Date()) {
-  const pad = n => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}

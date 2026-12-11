@@ -49,7 +49,6 @@ function noteInput(parent, value, label, onInput) {
 }
 const GROUP_LINKS = [['all', '全部'], ['combine', '天干五合'], ['六合', '六合'], ['六冲', '六冲'], ['六害', '六害'], ['相刑', '相刑'], ['同支', '同支']];
 const LINK_CLASS = {'六合': 'harmony', '六冲': 'clash', '六害': 'harm', '相刑': 'punish', '同支': 'same', combine: 'combine'};
-const GENDER_TEXT = {male: '男', female: '女'};
 const BIRTH_KEYS = ['birth_datetime', 'timezone', 'gender', 'late_zi_day_rollover', 'leap_month_second_half_as_next', 'time_mode', 'longitude'];
 function birthOf(data) {
   const birth = {};
@@ -136,7 +135,7 @@ function luckText(l) {
 function groupYearText(v, prefix) {
   const gap = '　', lines = ['【' + v.year + ' ' + v.year_pillar + '年 · 大运流年】十神以各人日主看天干'];
   v.members.forEach(m => {
-    const who = asName(m.label) + '（' + (GENDER_TEXT[m.gender] || '性别未填') + (m.status === 'born' ? '，' + m.age + ' 岁' : '') + '）';
+    const who = asName(m.label) + '（' + (GENDER_NAMES[m.gender] || '性别未填') + (m.status === 'born' ? '，' + m.age + ' 岁' : '') + '）';
     if (m.status === 'not_born') {lines.push(who + gap + '这一年尚未出生'); return;}
     const l = m.luck;
     const luck = l.status === 'needs_gender' ? '未填性别，不排大运' : l.status === 'uncertain_pillars' ? '月柱不定，大运无法确定'
@@ -234,7 +233,7 @@ function renderGroup() {
     const row = append(picker, 'div', 'group-extra');
     append(row, 'span', 'user-text', x.label);
     append(row, 'small', 'muted', x.birth_datetime.replace('T', ' ') + ' · ' + x.timezone);
-    if (GENDER_TEXT[x.gender]) append(row, 'small', 'muted', GENDER_TEXT[x.gender]);
+    if (GENDER_NAMES[x.gender]) append(row, 'small', 'muted', GENDER_NAMES[x.gender]);
     if (x.hour_unknown) append(row, 'small', 'muted', '时辰不详');
     noteInput(row, x.note || '', x.label, value => {x.note = value;}).id = 'group-extra-note-' + index;
     const remove = append(row, 'button', 'tiny-button', '移除'); remove.type = 'button';
@@ -251,7 +250,7 @@ function renderGroup() {
   copyZones(zone, draft.timezone);
   const genderLabel = append(add, 'label', null, '性别（排大运用）');
   const gender = append(genderLabel, 'select'); gender.id = 'group-extra-gender';
-  [['unspecified', '未填'], ['male', '男'], ['female', '女']].forEach(([value, text]) => {append(gender, 'option', null, text).value = value;});
+  [['unspecified', '未填'], ...Object.entries(GENDER_NAMES)].forEach(([value, text]) => {append(gender, 'option', null, text).value = value;});
   gender.value = draft.gender;
   const unknownRow = append(add, 'label', 'check-line');
   const unknown = append(unknownRow, 'input'); unknown.type = 'checkbox'; unknown.id = 'group-extra-unknown'; unknown.checked = draft.hour_unknown;
@@ -315,7 +314,7 @@ function chatBirthLine(label, birth, hourUnknown, note) {
   if (birth.leap_month_second_half_as_next === false) rules.push(tr('闰月整月按本月'));
   if (birth.time_mode === 'mean_solar') rules.push(tr('平太阳时') + ' ' + tr('经度') + ' ' + birth.longitude);
   if (birth.time_mode === 'apparent_solar') rules.push(tr('真太阳时') + ' ' + tr('经度') + ' ' + birth.longitude);
-  const gender = GENDER_TEXT[birth.gender];
+  const gender = GENDER_NAMES[birth.gender];
   return ['- ' + label, birth.birth_datetime.slice(0, 10) + ' ' + (hourUnknown ? tr('时辰不详') : birth.birth_datetime.slice(11, 16)),
     birth.timezone, ...(gender ? [tr(gender)] : []), ...rules, ...(note ? [tr('备注：') + note] : [])].join(' · ');
 }
@@ -736,7 +735,7 @@ function luckYearSection(v, {prefix, year: shownYear, pending, error, people, ch
     append(top, 'span', 'group-dot ' + (member.day_master ? 'bg-' + ELEMENT_CLASS[member.day_master_element] : 'dot-unknown'));
     append(top, 'strong', 'user-text', m.label);
     const sub = append(top, 'small', 'muted');
-    texts(sub, GENDER_TEXT[m.gender] || '性别未填');
+    texts(sub, GENDER_NAMES[m.gender] || '性别未填');
     if (m.status === 'not_born') {append(card, 'p', 'muted', '这一年尚未出生'); return;}
     texts(sub, ' · ', '年龄', ' ' + m.age);
     const l = m.luck;
@@ -899,7 +898,7 @@ function renderPair() {
   copyZones(zone, pairDraft.timezone);
   const genderLabel = append(row, 'label', null, 'B · 性别（排大运用）');
   const gender = append(genderLabel, 'select'); gender.id = 'pair_gender';
-  [['unspecified', '未填'], ['male', '男'], ['female', '女']].forEach(([value, text]) => {append(gender, 'option', null, text).value = value;});
+  [['unspecified', '未填'], ...Object.entries(GENDER_NAMES)].forEach(([value, text]) => {append(gender, 'option', null, text).value = value;});
   gender.value = pairDraft.gender || 'unspecified';
   const unknownRow = append(row, 'label', 'check-line');
   const unknown = append(unknownRow, 'input'); unknown.type = 'checkbox'; unknown.id = 'pair_hour_unknown'; unknown.checked = !!pairDraft.hour_unknown;

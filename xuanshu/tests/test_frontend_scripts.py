@@ -21,7 +21,7 @@ WORKBENCH_ORDER = [
     'feature/audits.js', 'feature/report.js', 'feature/dayun.js', 'feature/integration.js', 'feature/share.js',
     'app/view.js', 'app/form.js', 'app/init.js',
 ]
-PAGE_ORDER = ['theme.js', 'markdown.js', 'chat.js', *WORKBENCH_ORDER, 'vault.js', 'cities.js', 'tips.js', 'datepicker.js',
+PAGE_ORDER = ['theme.js', 'common.js', 'markdown.js', 'chat.js', *WORKBENCH_ORDER, 'vault.js', 'cities.js', 'tips.js', 'datepicker.js',
               'i18n.js']
 # i18n.js adds these to the same page when a language needs them.
 LANGUAGE_TABLES = ['zh-tw-map.js', 'i18n-extra.js']

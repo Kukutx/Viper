@@ -132,25 +132,11 @@
     button.dataset.label = label;
     return button;
   }
-  function copyText(text, button) {
-    const label = button.dataset.label;
-    const done = ok => {
-      button.textContent = ok ? '已复制' : '复制失败';
-      setTimeout(() => {button.textContent = label;}, 1600);
-    };
-    if (navigator.clipboard && window.isSecureContext) {navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); return;}
-    // Plain-HTTP pages on another machine have no Clipboard API.
-    const scratch = el('textarea');
-    scratch.value = text;
-    scratch.setAttribute('readonly', '');
-    scratch.className = 'visually-hidden';
-    document.body.append(scratch);
-    scratch.select();
-    let ok = false;
-    try {ok = document.execCommand('copy');} catch (_) {ok = false;}
-    scratch.remove();
-    button.focus();
-    done(ok);
+  // The shared helper (common.js) also copies on a plain-http page on another machine, which has no Clipboard API.
+  async function copyText(text, button) {
+    const label = button.dataset.label, ok = await copyToClipboard(text);
+    button.textContent = ok ? '已复制' : '复制失败';
+    setTimeout(() => {button.textContent = label;}, 1600);
   }
   const shellQuote = text => "'" + text.replace(/'/g, "'\\''") + "'";
   function paramExample(param) {

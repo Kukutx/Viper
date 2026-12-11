@@ -175,11 +175,7 @@ function agentSetup(origin) {
 }
 function agCopyButton(parent, label, text, id) {
   const button = append(parent, 'button', 'tiny-button', label); button.type = 'button'; if (id) button.id = id;
-  button.addEventListener('click', async () => {
-    try {await navigator.clipboard.writeText(text()); button.textContent = '已复制';}
-    catch (e) {button.textContent = '无法自动复制，请手动选中';}
-    setTimeout(() => {if (button.isConnected) button.textContent = label;}, 1800);
-  });
+  button.addEventListener('click', () => copyWithFeedback(button, text, {failed: '无法自动复制，请手动选中', idle: label, reset: 1800}));
   return button;
 }
 function agParams(parent, tool) {
@@ -730,9 +726,7 @@ function cwObservation(list, o) {
     texts(ev, ' · ', '证据', ' ' + o.evidence_paths.length, ' 项');
     tip(ev, o.evidence_paths.map((path, i) => path + '  sha256 ' + ((o.evidence_hashes || [])[i] || '').slice(0, 16)).join('\n'));
   }
-  (o.method_references || []).forEach(href => {
-    const a = append(src, 'a', 'cw-ref', '方法出处 ↗'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
-  });
+  (o.method_references || []).forEach(href => {if (!externalLink(src, 'cw-ref', '方法出处 ↗', href)) append(src, 'code', null, href);});
 }
 function renderConsultationResult(c) {
   const v = c.verification || {}, [statusText, statusClass] = CW_STATUS[c.status] || [c.status, ''];
@@ -766,12 +760,9 @@ function renderConsultationResult(c) {
   append(badges, 'span', 'cw-chip', '服务器不保存本次资料');
   const tools = append(head, 'div', 'cw-tools');
   const copyBtn = append(tools, 'button', 'tiny-button', '复制咨询报告 Markdown'); copyBtn.type = 'button'; copyBtn.id = 'consult-copy-markdown';
-  copyBtn.addEventListener('click', async () => {
-    try {await navigator.clipboard.writeText(c.markdown); copyBtn.textContent = '已复制报告';}
-    catch (_) {copyBtn.textContent = '复制失败，请使用旁边的下载功能';}
-  });
+  copyBtn.addEventListener('click', () => copyWithFeedback(copyBtn, c.markdown, {done: '已复制报告', failed: '复制失败，请使用旁边的下载功能', idle: '复制咨询报告 Markdown', reset: 0}));
   const exportBtn = append(tools, 'button', 'tiny-button', '导出咨询报告 Markdown ↓'); exportBtn.type = 'button'; exportBtn.id = 'consult-export-markdown';
-  exportBtn.addEventListener('click', () => {const blob = new Blob([c.markdown], {type: 'text/markdown;charset=utf-8'}); const url = URL.createObjectURL(blob); const a = elt('a'); a.href = url; a.download = 'xuanshu-consultation.md'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);});
+  exportBtn.addEventListener('click', () => downloadText(c.markdown, 'xuanshu-consultation.md', 'text/markdown;charset=utf-8'));
 
   if (c.missing_inputs.length) {
     append(result, 'h4', 'subheading', '需要补充');
@@ -903,25 +894,14 @@ let jsonFilter = '', jsonView = 'tree', jsonDrawnStale = false;
 const jvBytes = value => new Blob([JSON.stringify(value, null, 2)]).size;
 const jvSize = bytes => bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(bytes < 10240 ? 1 : 0) + ' KB';
 const jvPath = (path, key, array) => array ? path + '[' + key + ']' : /^[A-Za-z_$][\w$]*$/.test(key) ? path + '.' + key : path + '[' + JSON.stringify(key) + ']';
-// Copy with the clipboard, or select the text for Ctrl+C where there is none (a plain-http address); either way it is
-// announced and the label returns after a moment.
-async function jvCopy(button, text) {
-  if (!button.dataset.idle) button.dataset.idle = button.textContent;
-  try {await navigator.clipboard.writeText(text()); button.textContent = '已复制'; announce('已复制');}
-  catch (_) {
+// Copy, or where the browser refuses, show the text selected below the button for Ctrl+C; either way it is announced
+// and the label returns after a moment.
+function jvCopy(button, text, idle) {
+  return copyWithFeedback(button, text, {idle, select: () => {
     const pre = elt('pre', 'jv-copy-fallback', text()); button.after(pre);
-    const range = document.createRange(); range.selectNodeContents(pre);
-    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    button.textContent = '已选中文字，请按 Ctrl+C 复制'; announce('已选中文字，请按 Ctrl+C 复制');
     setTimeout(() => pre.remove(), 15000);
-  }
-  clearTimeout(button.xsReset);
-  button.xsReset = setTimeout(() => {if (button.isConnected) button.textContent = button.dataset.idle;}, 2500);
-}
-function jvSave(name, value) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: 'application/json;charset=utf-8'}));
-  const a = elt('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return pre;
+  }});
 }
 // Paths whose key or value contains the query. found.total counts every match; only as many as the shared budget
 // allows (JV_LIMIT across all cards) are kept to draw, and found.cut says some were left out.
@@ -991,7 +971,7 @@ function renderJson() {
   if (data.birth_hour_unknown) texts(facts, ' · ', '时辰不详');
   const tools = append(head, 'div', 'jv-tools');
   const copyAll = append(tools, 'button', 'tiny-button', '复制全部 JSON'); copyAll.type = 'button'; copyAll.id = 'json-copy';
-  copyAll.addEventListener('click', () => jvCopy(copyAll, () => JSON.stringify(jsonData(), null, 2)));
+  copyAll.addEventListener('click', () => jvCopy(copyAll, () => JSON.stringify(jsonData(), null, 2), '复制全部 JSON'));
   const saveAll = append(tools, 'button', 'tiny-button', '下载全部 JSON ↓'); saveAll.type = 'button'; saveAll.id = 'json-download';
   saveAll.disabled = !current || stale;
   saveAll.addEventListener('click', () => $('#download-json').click());
@@ -1050,13 +1030,13 @@ function renderJson() {
       const copy = append(actions, 'button', 'tiny-button', '复制本节'); copy.type = 'button';
       // Source text, so the label follows a later language switch.
       copy.setAttribute('aria-label', '复制本节 ' + (JV_SECTIONS[key] || key));
-      copy.addEventListener('click', () => jvCopy(copy, () => JSON.stringify({[key]: value}, null, 2)));
+      copy.addEventListener('click', () => jvCopy(copy, () => JSON.stringify({[key]: value}, null, 2), '复制本节'));
       const save = append(actions, 'button', 'tiny-button', '下载本节 ↓'); save.type = 'button';
       save.setAttribute('aria-label', '下载本节 ' + (JV_SECTIONS[key] || key));
       save.disabled = stale;
       save.addEventListener('click', () => {
         if ($('#download-json').disabled) {render(); return;}
-        jvSave('xuanshu-' + key.replace(/_/g, '-') + '.json', {[key]: value});
+        downloadJSON({[key]: value}, 'xuanshu-' + key.replace(/_/g, '-') + '.json');
       });
       const tree = append(card, 'div', 'jv-tree'); tree.dataset.noI18n = '';  // keys and values are data, not interface text
       if (value === null || typeof value !== 'object') jvNode(tree, null, value, key, 0, null, hits);

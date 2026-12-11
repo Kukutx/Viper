@@ -424,8 +424,7 @@ function dayunMonthTable(box, m, o) {
   else if (days) dayunDayGrid(panel, days, o);
 }
 // A day's weekday, short; the interface language translates it like any other text.
-const SHORT_WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-const shortWeekday = iso => SHORT_WEEKDAYS[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7];
+const shortWeekday = iso => WEEKDAYS.short[weekdayIndex(iso)];
 // The days of a month as cards: date and weekday, the day pillar, its ten god and short marks against the natal chart;
 // the full relations and stars in the card's hint. Today and the day of the jie stand out.
 function dayunDayGrid(panel, d, o) {

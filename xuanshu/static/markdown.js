@@ -3,7 +3,8 @@
 // (never innerHTML), so text from the model can only ever become text.
 // Supported: headings, paragraphs, bullet / numbered lists (two levels),
 // block quotes, fenced code, pipe tables, horizontal rules, **bold**, *italic*,
-// `code` and http(s) links.
+// `code` and links. Only an https link becomes clickable (common.js safeExternalHref), with its site shown beside it
+// when it leads off this site; any other address stays text.
 (function () {
   const INLINE = /(\*\*([^*]+?)\*\*|__([^_]+?)__|`([^`]+?)`|\[([^\]]+?)\]\((https?:\/\/[^\s)]+)\)|(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])|(?<![\w_])_([^_\s][^_]*?)_(?![\w_]))/;
 
@@ -22,10 +23,20 @@
         code.textContent = match[4];
         parent.append(code);
       } else if (match[5]) {
-        const link = document.createElement('a');
-        link.href = match[6]; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow';
-        link.textContent = match[5];
-        parent.append(link);
+        const href = typeof safeExternalHref === 'function' ? safeExternalHref(match[6]) : '';
+        if (!href) parent.append(match[5] + ' (' + match[6] + ')');
+        else {
+          const link = document.createElement('a');
+          link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow';
+          link.textContent = match[5];
+          parent.append(link);
+          const host = linkHost(href);
+          if (host && host !== location.host) {
+            const site = document.createElement('small');
+            site.className = 'md-host'; site.textContent = ' (' + host + ')';
+            parent.append(site);
+          }
+        }
       } else {
         const em = document.createElement('em');
         inline(em, match[7] || match[8]);
@@ -40,7 +51,7 @@
   const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
   const listItem = line => /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/.exec(line);
 
-  function render(source, container) {
+  function renderMarkdown(source, container) {
     const root = container || document.createElement('div');
     root.replaceChildren();
     const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
@@ -92,7 +103,7 @@
         const quote = [];
         while (i < lines.length && /^\s{0,3}>/.test(lines[i])) quote.push(lines[i++].replace(/^\s{0,3}>\s?/, ''));
         const block = document.createElement('blockquote');
-        render(quote.join('\n'), block);
+        renderMarkdown(quote.join('\n'), block);
         root.append(block); continue;
       }
       const item = listItem(line);
@@ -132,6 +143,42 @@
     return root;
   }
 
-  // Plain text for clipboard and exports.
-  window.XuanShuMarkdown = {render};
+  // The length of the part of a growing text whose blocks are finished: everything up to the last blank line outside a
+  // code fence. Every block ends at a blank line (a paragraph, list, table or quote), so that part draws the same on its
+  // own as within the whole text. The last line may still be growing and never counts.
+  function finishedLength(text) {
+    const lines = text.split('\n');
+    let fence = null, at = 0, done = 0;
+    for (let i = 0; i < lines.length - 1; i++) {
+      const line = lines[i], opens = /^\s*(```|~~~)/.exec(line);
+      if (fence) {if (line.trim().startsWith(fence)) fence = null;}
+      else if (opens) fence = opens[1];
+      else if (!line.trim()) done = at + line.length + 1;
+      at += line.length + 1;
+    }
+    return done;
+  }
+  // An answer as it streams in: finished blocks are drawn once and stay (a selection in them survives), and only the
+  // last, still growing block is drawn again. A text that does not continue the one drawn is drawn afresh.
+  function renderStreaming(source, container) {
+    const text = String(source || '').replace(/\r\n?/g, '\n');
+    let state = container.xsStream;
+    if (state && state.text === text) return container;
+    if (!state || !text.startsWith(state.text.slice(0, state.done))) {
+      container.replaceChildren();
+      state = container.xsStream = {text: '', done: 0, tail: []};
+    }
+    state.tail.forEach(node => node.remove());
+    const done = finishedLength(text);
+    if (done > state.done) {
+      container.append(...renderMarkdown(text.slice(state.done, done), document.createElement('div')).childNodes);
+      state.done = done;
+    }
+    state.tail = [...renderMarkdown(text.slice(done), document.createElement('div')).childNodes];
+    container.append(...state.tail);
+    state.text = text;
+    return container;
+  }
+
+  window.XuanShuMarkdown = {render: renderMarkdown, renderStreaming};
 })();

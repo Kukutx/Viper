@@ -140,11 +140,8 @@ form.addEventListener('submit', async event => {
 });
 $('#download-json').addEventListener('click', () => {
   if (!current || (currentInput && JSON.stringify(readInput()) !== JSON.stringify(currentInput))) return;
-  const blob = new Blob([JSON.stringify(jsonData(), null, 2)], {type: 'application/json;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const anchor = elt('a'); anchor.href = url; anchor.download = 'xuanshu-' + currentInput.birth_datetime.slice(0,10) + '.json';
-  document.body.append(anchor); anchor.click(); anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  // The file name never carries the birth date: a downloads folder or a shared file list would show it.
+  downloadJSON(jsonData(), 'xuanshu-chart.json');
 });
 function loadProfiles() {
   try {
@@ -288,7 +285,7 @@ function updateGeoControls(){
   const panel=$('#advanced-rules');
   panel.classList.toggle('solar-active',mode!=='clock');
   if(mode!=='clock')panel.open=true;
-  const parts=[{clock:'当地钟表时间',mean_solar:'平太阳时',apparent_solar:'真太阳时'}[mode]];
+  const parts=[mode==='clock'?'当地钟表时间':TIME_MODE_NAMES[mode]];
   if($('#late_zi_day_rollover').checked)parts.push('23:00 换日');
   parts.push($('#leap_month_second_half_as_next').checked?'闰月顺延':'闰月不顺延');
   $('#advanced-rules-summary').textContent=parts.join(' · ');
@@ -297,16 +294,15 @@ function updateGeoControls(){
 for(const id of ['#time_mode','#late_zi_day_rollover','#leap_month_second_half_as_next'])$(id).addEventListener('change',updateGeoControls);
 // The form folds into a one-line summary: on a small screen after each cast so the workspace is reachable, on a wide
 // screen when the user folds it, and the workspace then takes the full width.
-const genderLabels={male:'男',female:'女',unspecified:'不指定顺逆'};
 function updateBirthSummary(){
   const input=readInput(), pieces=[];
   pieces.push($('#hour_unknown').checked?[input.birth_datetime.slice(0,10),'时辰不详']:[input.birth_datetime.replace('T',' ')]);
   // The city's own (Chinese) name, so the translator renders it in whatever language is chosen now.
   if($('#birth_city').value)pieces.push([$('#birth_city').value]);
-  pieces.push([input.timezone],[genderLabels[input.gender]||input.gender]);
+  pieces.push([input.timezone],[GENDER_NAMES[input.gender]||'不指定顺逆']);
   // A rule that differs from the defaults (clock time, no 23:00 rollover, leap month follows on) changes the chart.
   const mode=$('#time_mode').value;
-  if(mode!=='clock')pieces.push([{mean_solar:'平太阳时',apparent_solar:'真太阳时'}[mode]]);
+  if(mode!=='clock')pieces.push([TIME_MODE_NAMES[mode]]);
   if($('#late_zi_day_rollover').checked)pieces.push(['23:00 换日']);
   if(!$('#leap_month_second_half_as_next').checked)pieces.push(['闰月不顺延']);
   const box=$('#birth-summary-text');box.replaceChildren();

@@ -43,6 +43,34 @@ function rules(parent, items) {
   });
   return container;
 }
+// A link to another site, from an API result: drawn only for an https address (common.js safeExternalHref); for any
+// other address nothing is drawn and null comes back, so the caller can show the address as text instead.
+function externalLink(parent, cls, text, href) {
+  const safe = safeExternalHref(href);
+  if (!safe) return null;
+  const link = append(parent, 'a', cls, text);
+  link.href = safe; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  return link;
+}
+// A copy button's feedback. It copies (common.js copyToClipboard), then says so on ``label`` (the button, or the span
+// inside it that holds its text) and to screen readers. Where the browser refuses, ``select`` (a node, or a function
+// that returns one) gets its text selected for Ctrl+C. The label returns to ``idle``, its source text, so that the
+// translator renders it again in whatever language is chosen by then.
+const COPY_SELECTED = '已选中文字，请按 Ctrl+C 复制';
+async function copyWithFeedback(button, text, {done = '已复制', failed = COPY_SELECTED, select = null, label = button, idle = null, reset = 2500} = {}) {
+  if (!label.dataset.idle) label.dataset.idle = idle || label.textContent;
+  const copied = await copyToClipboard(typeof text === 'function' ? text() : text);
+  let said = done;
+  if (!copied) {
+    const node = typeof select === 'function' ? select() : select;
+    if (node) {const fold = node.closest && node.closest('details'); if (fold) fold.open = true; selectText(node);}
+    said = node ? COPY_SELECTED : failed;
+  }
+  label.textContent = said; announce(calT(said));
+  clearTimeout(button.xsReset);
+  if (reset) button.xsReset = setTimeout(() => {if (label.isConnected) label.textContent = label.dataset.idle;}, reset);
+  return copied;
+}
 // Time zones: the common ones first, then every IANA zone the browser knows, by region, each with its offset today.
 // A zone still missing (a profile saved in another browser, a search result) is added rather than dropped: a select
 // set to a value it does not list goes blank, and the chart then fails with an unknown time zone.

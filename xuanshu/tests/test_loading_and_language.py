@@ -65,7 +65,7 @@ def test_english_punctuation_ages_and_the_calendar_export():
     assert "if (uiLang === 'ja') source = source.replace(/(\\d+) ?岁 ?(\\d+) ?个?月/g, '$1歳 $2か月')" in I18N
     assert '`起运约 ${parts.years}岁 ${parts.months}个月`' in APP
     # The month calendar's text and CSV exports use the interface's words; day pillars stay as characters.
-    assert "const WEEKDAY_WORDS = {en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" in APP
+    assert "en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}};" in APP and "weekdayCell('一二三四五六日'.indexOf(cell), uiLang)" in APP
     assert "lines.push(...textColumns(calendarExportRows(calendarRows(data)), exportLang() === 'en'));" in APP
     assert "() => calendarExportRows(calendarRows(data, '节气（中国标准时间）', true))" in APP
     assert "function textColumns(rows, plain = false)" in APP

@@ -152,13 +152,6 @@
   // The list separator and the closing clause are pieces of their own, so each piece translates whole.
   const tally = (records, memory, history) => [records.length, ' 份档案', '、', count(memory, 'memory'), ' 条记忆', '、',
     count(memory, 'life_events'), ' 件人生事件', '、', Object.keys(history).length, ' 段已保存的对话', '；'];
-  function downloadText(filename, contents){
-    const blob=new Blob([contents],{type:'application/json;charset=utf-8'});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');a.href=url;a.download=filename;
-    document.body.append(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1500);
-  }
   function password(){
     if(!window.isSecureContext || !crypto.subtle) throw new Error('加密功能仅支持 localhost 或 HTTPS 安全上下文');
     const value=q('vault-password').value;
@@ -170,7 +163,7 @@
     try {
       const records=loadProfiles();if(!records.length) throw new Error('尚无已保存的本地档案');
       const blob=await encryptedArchive(records,password());
-      downloadText('xuanshu-encrypted-'+new Date().toISOString().slice(0,10)+'.astro',blob);
+      downloadText(blob,'xuanshu-encrypted-'+new Date().toISOString().slice(0,10)+'.astro','application/json;charset=utf-8');
       const {memory, history} = companions(records);
       inform('已生成 AES-256-GCM 加密备份：', ...tally(records, memory, history), '口令不会保存，也不会上传服务器。');
     }catch(e){inform('加密导出失败：', e.message);}finally{button.disabled=false;q('vault-password').value='';}

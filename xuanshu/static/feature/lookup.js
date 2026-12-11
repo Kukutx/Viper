@@ -169,7 +169,7 @@ function renderPillarSearch() {
       texts(append(head, 'span', 'ps-index'), i + 1);
       const day = m.start.slice(0, 10), endDay = m.end_exclusive.slice(0, 10);
       append(head, 'b', 'ps-date', day).id = 'pillar-date-' + i;
-      append(head, 'span', 'ps-weekday', WEEKDAY_NAMES[weekdayOf(day)]);
+      append(head, 'span', 'ps-weekday', WEEKDAYS.full[weekdayIndex(day)]);
       const age = ageOn(day, today);
       if (age === null) append(head, 'span', 'ps-age is-future', '未来日期');
       else texts(append(head, 'span', 'ps-age'), age, ' ', '周岁');
@@ -187,7 +187,7 @@ function renderPillarSearch() {
       const facts = append(card, 'div', 'ps-facts');
       const fact = (label, ...parts) => texts(append(append(facts, 'p'), 'span', 'muted', label).parentElement, ' ', ...parts);
       durationText(fact('时长'), m.duration_minutes);
-      const lunar = append(fact('农历'), 'span', null, lunarYearPillar(m.lunar_date.year) + ' · ' + lunarDateText(m.lunar_date));
+      const lunar = append(fact('农历'), 'span', null, yearPillarOf(m.lunar_date.year) + ' · ' + lunarDateText(m.lunar_date));
       lunar.dataset.noI18n = '';
       if (m.effective_start) fact(r.rules.time_mode === 'apparent_solar' ? '真太阳时' : '平太阳时', m.effective_start.slice(0, 19).replace('T', ' '));
       if (!m.suggested_local) {append(card, 'p', 'field-help', '整段落在夏令时重复或跳过的钟点，请手动填写'); return;}
@@ -407,9 +407,9 @@ function renderLunarInverseSection() {
   const found = lunarInverseResult.gregorian_date, lunar = lunarInverseResult.lunar_date;
   const box = append(result, 'div', 'feature-note lunar-inverse-result'); box.id = 'lunar-inverse-result';
   texts(box, '农历', ' ');
-  append(box, 'span', null, lunarYearPillar(lunar.year) + ' · ' + lunarDateText(lunar)).dataset.noI18n = '';
+  append(box, 'span', null, yearPillarOf(lunar.year) + ' · ' + lunarDateText(lunar)).dataset.noI18n = '';
   box.append(' → ');
-  texts(box, '公历', ' ' + found + ' ', WEEKDAY_NAMES[(new Date(found + 'T00:00:00Z').getUTCDay() + 6) % 7]);
+  texts(box, '公历', ' ' + found + ' ', WEEKDAYS.full[weekdayIndex(found)]);
   if (calendarSelected === found) {
     box.append(' ');
     const show = append(box, 'button', 'tiny-button', '在月历中查看'); show.type = 'button'; show.id = 'lunar-inverse-show';

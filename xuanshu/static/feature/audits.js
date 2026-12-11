@@ -427,7 +427,7 @@ function renderTimeAudit() {
     if (timeRun && timeRun.ownLongitude) append(where, 'span', null, '仅用于本页');
     texts(append(where, 'span'), '时区', ' ' + used.timezone);
     const clock = timeResult.choices.find(t => t.mode === 'clock') || timeResult.choices[0];
-    const names = {clock: '钟表时间', mean_solar: '平太阳时', apparent_solar: '真太阳时'};
+    const names = TIME_MODE_NAMES;
     const grid = append(result, 'div', 'tb-grid'); grid.id = 'time-cards';
     timeResult.choices.forEach(t => {
       const card = append(grid, 'section', 'tb-card' + (t.mode === timeResult.original_time_mode ? ' is-used' : '')); card.id = 'time-' + t.mode;
@@ -562,7 +562,7 @@ function renderQualityAudit() {
     append(head, 'span', 'qa-chip', f.severity === 'review' ? '需要复核' : '背景信息');
     append(head, 'code', 'qa-code', f.code);
     append(entry, 'p', null, f.detail);
-    if(f.reference){const a=append(entry,'a',null,'打开参考来源 ↗');a.href=f.reference;a.target='_blank';a.rel='noopener noreferrer';}
+    if(f.reference && !externalLink(entry,null,'打开参考来源 ↗',f.reference)) append(entry,'code',null,f.reference);
   });
   q.limitations.forEach(x=>note(result,x));
 }
@@ -573,7 +573,7 @@ function renderDeep() {
   const bar=append(result,'div','inline-control');
   const palaceLabel=append(bar,'label',null,'关注宫位');
   const palace=append(palaceLabel,'select');palace.id='deep-palace';
-  ['命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫'].forEach(name=>{
+  PALACE_NAMES.forEach(name=>{
     const opt=append(palace,'option',null,name);opt.value=name;
   });palace.value=deepDraft.focus_palace;
   const year=createInput('可选农历年份','number',deepDraft.lunar_year,bar);year.id='deep-year';year.min='1901';year.max='2099';
@@ -612,7 +612,6 @@ function renderDeep() {
   const evidenceOf = (f, path) => (f.evidence.find(x => x.path === path) || {}).value;
   // With the hour unknown, the pillars the hour could change are the 12:00 placeholder's, so they are not shown as known.
   const open = current && current.bazi ? unsettledPillars(current.bazi) : new Set();
-  const TIME_MODES = {clock: '钟表时间', mean_solar: '平太阳时', apparent_solar: '真太阳时'};
   const pillarsOf = value => {
     const row = elt('div', 'ev-pillars');
     PILLAR_KEYS.forEach(k => {
@@ -629,7 +628,7 @@ function renderDeep() {
       const value = evidenceOf(f, 'bazi.pillars'), mode = evidenceOf(f, 'bazi.time_basis');
       if (!value) return null;
       const box = elt('div', 'ev-hua'); box.append(pillarsOf(value));
-      if (mode) texts(append(box, 'p', 'ev-basis'), '计算时制', ' ', TIME_MODES[mode] || mode);
+      if (mode) texts(append(box, 'p', 'ev-basis'), '计算时制', ' ', TIME_MODE_NAMES[mode] || mode);
       return box;
     },
     'bazi-hidden': f => {
@@ -671,7 +670,7 @@ function renderDeep() {
       const line = (label, items) => {
         const row = append(box, 'p', 'ev-hua-row'); append(row, 'span', 'ev-hua-label', label);
         items.forEach(t => {
-          const chip = append(row, 'span', 'reading-chip reading-hua-' + {化禄: 'lu', 化权: 'quan', 化科: 'ke', 化忌: 'ji'}[t.type]); append(chip, 'b', null, t.star); append(chip, 'span', null, t.type); append(chip, 'small', null, t.palace_name);
+          const chip = append(row, 'span', 'reading-chip reading-hua-' + HUA_CLASS[t.type]); append(chip, 'b', null, t.star); append(chip, 'span', null, t.type); append(chip, 'small', null, t.palace_name);
           if (t.self) append(chip, 'small', 'ev-self', '自化');
         });
       };
@@ -718,17 +717,11 @@ function renderDeep() {
     append(tr, 'td', null, ref.title);
     // On phones the rows stack, so each stacked cell carries its column name (hidden on wide screens).
     const source = append(tr, 'td'); append(source, 'small', 'ev-cell-label', '来源');
-    if(ref.reference.startsWith('https://')){
-      const a=append(source,'a',null,'查看公开方法文档 ↗');a.href=ref.reference;a.target='_blank';a.rel='noopener noreferrer';
-    } else append(source,'code',null,ref.reference);
+    if(!externalLink(source,null,'查看公开方法文档 ↗',ref.reference)) append(source,'code',null,ref.reference);
     const scope = append(tr, 'td'); append(scope, 'small', 'ev-cell-label', '适用范围'); append(scope, 'span', null, ref.scope);
   });
   const save=append(result,'button','tiny-button','导出带证据的 Markdown ↓');save.type='button';save.id='deep-download';
-  save.addEventListener('click',()=>{
-    const blob=new Blob([deepResult.markdown],{type:'text/markdown;charset=utf-8'});
-    const url=URL.createObjectURL(blob);const a=elt('a');a.href=url;a.download='xuanshu-evidence.md';
-    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
-  });
+  save.addEventListener('click',()=>downloadText(deepResult.markdown,'xuanshu-evidence.md','text/markdown;charset=utf-8'));
   deepResult.limitations.forEach(text=>note(result,text));
 }
 

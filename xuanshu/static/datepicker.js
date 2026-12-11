@@ -186,7 +186,7 @@
     table.setAttribute('role', 'grid');
     table.setAttribute('aria-label', fmt(iso(year, month, 1), {year: 'numeric', month: 'long'}));
     const headRow = table.appendChild(el('thead')).appendChild(el('tr'));
-    const short = locale === 'en' ? CAL_WEEKDAYS_EN : (CAL_WEEKDAYS[locale] || CAL_WEEKDAYS['zh-CN']);
+    const short = WEEKDAYS.cell[locale] || WEEKDAYS.cell['zh-CN'];
     short.forEach((name, i) => {
       const th = headRow.appendChild(el('th', i > 4 ? 'is-weekend' : null, name));
       th.scope = 'col';

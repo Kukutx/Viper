@@ -75,10 +75,18 @@ function tenGodOf(dayStem, stem) {
   const delta = (PHASES.indexOf(STEM_ELEMENTS[o]) - PHASES.indexOf(STEM_ELEMENTS[d]) + 5) % 5;
   return TEN_GODS[delta][d % 2 === o % 2 ? 0 : 1];
 }
+// The stem-branch of a year number: the solar year from 立春, or the lunar year from its new year.
 const yearPillarOf = year => {const i = ((year - 1984) % 60 + 60) % 60; return STEM_ORDER[i % 10] + BRANCH_ORDER[i % 12];};
 const stemClass = stem => elementClass(STEM_ELEMENTS[STEM_ORDER.indexOf(stem)]);
 const branchClass = branch => elementClass(BRANCH_ELEMENTS[BRANCH_ORDER.indexOf(branch)]);
 const STEM_ORDER = '甲乙丙丁戊己庚辛壬癸', BRANCH_ORDER = '子丑寅卯辰巳午未申酉戌亥';
+// One set of names per idea, for every page: the twelve palaces from 命宫, the four transformations and the badge
+// class of each (禄 / 权 / 科 / 忌; the colours live in style.css), the time bases, and gender.
+const PALACE_NAMES = ['命宫', '兄弟宫', '夫妻宫', '子女宫', '财帛宫', '疾厄宫', '迁移宫', '仆役宫', '官禄宫', '田宅宫', '福德宫', '父母宫'];
+const HUA_TYPES = ['化禄', '化权', '化科', '化忌'];
+const HUA_CLASS = {'化禄': 'lu', '化权': 'quan', '化科': 'ke', '化忌': 'ji'};
+const TIME_MODE_NAMES = {clock: '钟表时间', mean_solar: '平太阳时', apparent_solar: '真太阳时'};
+const GENDER_NAMES = {male: '男', female: '女'};
 // Today's lunar year comes from the calendar engine, so the default 流年 changes on the real Chinese New Year.
 const FLOW_NAMES = {decade: ['运魁', '运钺', '运昌', '运曲', '运禄', '运羊', '运陀', '运马', '运鸾', '运喜'],
   year: ['流魁', '流钺', '流昌', '流曲', '流禄', '流羊', '流陀', '流马', '流鸾', '流喜']};
@@ -115,9 +123,7 @@ async function downloadIcs(year, moon, message, festivals = false) {
   try {
     const reply = await fetch(icsHref(year, moon, festivals), {headers: token ? {'Authorization': 'Bearer ' + token} : {}});
     if (!reply.ok) throw new Error('HTTP ' + reply.status);
-    const url = URL.createObjectURL(await reply.blob());
-    const link = elt('a'); link.href = url; link.download = 'solar-terms' + (moon ? '-moon' : '') + (festivals ? '-festivals' : '') + '-' + year + '.ics';
-    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    downloadBlob(await reply.blob(), 'solar-terms' + (moon ? '-moon' : '') + (festivals ? '-festivals' : '') + '-' + year + '.ics');
   } catch (e) {message.textContent = '下载失败：' + e.message;}
 }
 // Month calendar: one civil month at a time from /api/calendar (a month fits its 31-day range), kept per month so
@@ -176,7 +182,6 @@ const lunarDayText = lunar => calT(LUNAR_DAYS[lunar.day - 1]);
 const lunarDateText = lunar => lunarMonthText(lunar) + (calLang() === 'en' ? ', ' : '') + lunarDayText(lunar);
 // In a day cell English drops the pinyin after a term name: Frost's Descent rather than Frost's Descent (Shuangjiang).
 const termText = (name, short) => {const text = calT(name); return short ? text.replace(/\s*\([^)]*\)$/, '') : text;};
-const lunarYearPillar = year => STEM_ORDER[((year - 4) % 10 + 10) % 10] + BRANCH_ORDER[((year - 4) % 12 + 12) % 12];
 // Festivals, 三伏 and 数九 (each mark from the server names the rule that places it). A day cell has room for about
 // two short lines, so marks go by their everyday short names there; the detail below the grid gives the full one.
 // The two 小年 keep their region, since they fall on neighbouring days.
@@ -216,8 +221,12 @@ function calendarCellText(d) {
   if (d.lunar.day === 1) return {text: calLang() === 'en' && d.lunar.is_leap_month ? 'Leap ' + d.lunar.month : lunarMonthText(d.lunar), kind: 'month'};
   return {text: lunarDayText(d.lunar), kind: 'day'};
 }
-const CAL_WEEKDAYS = {'zh-CN': [...'一二三四五六日'], 'zh-TW': [...'一二三四五六日'], ja: ['月', '火', '水', '木', '金', '土', '日']};
-const CAL_WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// Weekdays, Monday first: the full and the short name (translated like any other text), and the short header each
+// interface language uses in a calendar grid or a text export, which the translator leaves alone.
+const WEEKDAYS = {full: ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'], short: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+  cell: {'zh-CN': [...'一二三四五六日'], 'zh-TW': [...'一二三四五六日'], ja: ['月', '火', '水', '木', '金', '土', '日'], en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}};
+const weekdayIndex = iso => (new Date(iso.slice(0, 10) + 'T00:00:00Z').getUTCDay() + 6) % 7;
+const weekdayCell = (i, lang = calLang()) => (WEEKDAYS.cell[lang] || WEEKDAYS.cell['zh-CN'])[i];
 // The month before and after the one shown are fetched while the page is idle, so paging shows them at once.
 const whenIdle = typeof requestIdleCallback === 'function' ? fn => requestIdleCallback(fn, {timeout: 2000}) : fn => setTimeout(fn, 300);
 function calendarMonthTitle(year, month) {
@@ -247,11 +256,11 @@ const calendarRows = (data, termHead = '节气', withRules = false) => [['公历
       [...new Set(marksOf(d).map(m => m.caution).filter(Boolean))].join('；') || '—'] : [])])];
 // In English and Japanese the calendar's export uses the interface's words, the same the month grid shows (the chart
 // exports keep the usual Chinese chart notation). Day pillars stay as characters, as on the grid.
-const WEEKDAY_WORDS = {en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ja: ['月', '火', '水', '木', '金', '土', '日']};
-const exportLang = () => typeof uiLang !== 'undefined' && WEEKDAY_WORDS[uiLang] ? uiLang : null;
+// English and Japanese text exports write their own words; Chinese ones (and 繁體, converted whole) keep the source.
+const exportLang = () => typeof uiLang !== 'undefined' && (uiLang === 'en' || uiLang === 'ja') ? uiLang : null;
 const calendarWords = text => exportLang() ? calT(String(text)) : text;
 const calendarExportRows = rows => !exportLang() ? rows : rows.map((row, r) => row.map((cell, i) =>
-  r && i === 1 && cell.length === 1 && '一二三四五六日'.includes(cell) ? WEEKDAY_WORDS[uiLang]['一二三四五六日'.indexOf(cell)] : i === 3 && r ? cell : calendarWords(cell)));
+  r && i === 1 && cell.length === 1 && '一二三四五六日'.includes(cell) ? weekdayCell('一二三四五六日'.indexOf(cell), uiLang) : i === 3 && r ? cell : calendarWords(cell)));
 function calendarText(year, month, data) {
   const lines = [calendarWords('玄枢 · ' + year + '-' + String(month).padStart(2, '0') + ' 农历、日柱、节气与传统节令（中国标准时间）'), ''];
   lines.push(...textColumns(calendarExportRows(calendarRows(data)), exportLang() === 'en'));
@@ -279,19 +288,12 @@ function finishText(lines) {
     .map(part => part.startsWith(NAME_OPEN) ? part.slice(1, -1) : traditional ? toTraditional(part) : part).join('');
 }
 const TEXT_FOOTER = ['传统文化符号，未经科学预测效力验证，不作医疗、投资、法律等决策依据。', 'XuanShu · 开源 · 确定性计算，可复现'];
-function downloadBlob(blob, name) {
-  const url = URL.createObjectURL(blob); const a = elt('a'); a.href = url; a.download = name;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-// Copy a preview's text. Without clipboard access the preview opens with its text selected for a keyboard copy.
+// Copy a preview's text. Where the browser refuses, the preview opens with its text selected for a keyboard copy.
 async function copyPre(pre, button, done) {
-  try {await navigator.clipboard.writeText(pre.textContent); button.textContent = done;}
-  catch (_) {
-    const fold = pre.closest('details'); if (fold) fold.open = true;
-    const range = document.createRange(); range.selectNodeContents(pre);
-    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    button.textContent = '已选中文字，请按 Ctrl+C 复制';
-  }
+  if (await copyToClipboard(pre.textContent)) {button.textContent = done; return;}
+  const fold = pre.closest('details'); if (fold) fold.open = true;
+  selectText(pre);
+  button.textContent = COPY_SELECTED;
 }
 // A table for spreadsheets (RFC 4180). The byte-order mark makes Excel read the UTF-8 text as such, and a cell a
 // spreadsheet would run as a formula is kept as text.
@@ -332,14 +334,6 @@ document.addEventListener('xuanshu-language', () => document.querySelectorAll('.
 // A labelled branch link across two charts: 年申—年巳 六合、相刑 (the first person's pillar first).
 const JIAZI = Array.from({length: 60}, (_, i) => STEM_ORDER[i % 10] + BRANCH_ORDER[i % 12]);
 let pillarDraft = null, pillarResult = null;
-// Today card: calendar facts for this moment on the device clock; with a chart, the traditional labels against it.
-const deviceZone = () => {try {return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';} catch (_) {return 'Asia/Shanghai';}};
-// The device reading with its UTC offset, so a repeated daylight-saving hour still names one instant.
-function localMoment() {
-  const n = new Date(), pad = x => String(x).padStart(2, '0'), off = -n.getTimezoneOffset();
-  const zone = (off < 0 ? '-' : '+') + pad(Math.floor(Math.abs(off) / 60)) + ':' + pad(Math.abs(off) % 60);
-  return localToday() + 'T' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + zone;
-}
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // The 太极 emblem drawn in the theme's gold: the ☯ character comes from whatever font a system has, often a coarse bitmap.
 function taijiMark(parent, cls) {
@@ -375,7 +369,6 @@ function moonIcon(parent, moon, size = 56) {
   return svg;
 }
 const clockOf = iso => iso.slice(5, 10).replace('-', '/') + ' ' + iso.slice(11, 16);
-const WEEKDAY_NAMES = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
 const ANIMAL_YEARS = ['鼠年', '牛年', '虎年', '兔年', '龙年', '蛇年', '马年', '羊年', '猴年', '鸡年', '狗年', '猪年'];
 // Numbers sit in their own text node so the units around them translate as whole entries.
 function texts(parent, ...parts) {parts.forEach(part => parent.append(String(part))); return parent;}

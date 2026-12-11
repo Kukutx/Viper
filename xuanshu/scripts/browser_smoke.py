@@ -271,7 +271,9 @@ def slow_network_start(browser, client: TestClient, errors: list[str]) -> None:
             time.sleep(0.05)  # handlers run one at a time, so the scripts arrive 50 ms apart
             arrived.append(path)
         if request.method == 'POST':
-            response = client.post(path, content=request.post_data_buffer or b'', headers=request.headers)
+            # The made-up origin is not one the server accepts requests from; the page's own requests go as same-origin.
+            response = client.post(path, content=request.post_data_buffer or b'',
+                                   headers={k: v for k, v in request.headers.items() if k.lower() != 'origin'})
         else:
             response = client.get(path)
         keep = ('content-type', 'content-security-policy', 'x-content-type-options', 'referrer-policy')
@@ -287,6 +289,82 @@ def slow_network_start(browser, client: TestClient, errors: list[str]) -> None:
     for tab in page.locator('.tab').evaluate_all('tabs => tabs.map(t => t.dataset.tab)'):
         page.evaluate("tab => activateTab(tabs.find(t => t.dataset.tab === tab), false)", tab)
     page.wait_for_timeout(300)
+    page.close()
+
+
+def routed_page(browser, client: TestClient, errors: list[str], label: str, delays: dict | None = None):
+    """The real page from the real app over a routed connection. ``delays`` maps a path prefix to seconds a reply
+    waits, so a test can hold one request back while another overtakes it."""
+    page = browser.new_page(viewport={'width': 1280, 'height': 900})
+    page.on('pageerror', lambda error: errors.append(label + ': ' + str(error)))
+    held = delays if delays is not None else {}
+
+    def serve(route):
+        request = route.request
+        path = urlsplit(request.url).path
+        body = request.post_data_buffer or b''
+        wait = next((seconds for prefix, seconds in held.items() if path.startswith(prefix) and (
+            not isinstance(seconds, tuple) or seconds[1].encode() in body)), 0)
+        if wait:
+            time.sleep(wait[0] if isinstance(wait, tuple) else wait)
+        if request.method == 'POST':
+            response = client.post(path, content=body, headers={k: v for k, v in request.headers.items() if k.lower() != 'origin'})
+        else:
+            response = client.get(path)
+        keep = ('content-type', 'content-security-policy')
+        route.fulfill(status=response.status_code, body=response.content,
+                      headers={k: v for k, v in response.headers.items() if k.lower() in keep})
+
+    page.route('http://xuanshu.test/**', serve)
+    page.goto('http://xuanshu.test/')
+    page.wait_for_function("() => typeof uiLang === 'string' && document.querySelector('.tab.active')", timeout=30000)
+    return page
+
+
+def workbench_regressions(browser, client: TestClient, errors: list[str], screenshot_dir: Path) -> None:
+    """Behaviour fixed after the frontend audit: shared copy, download and link helpers, the chat's streaming answer."""
+    page = routed_page(browser, client, errors, 'regressions')
+    # An answer's links: only https becomes a link, with its site beside it; other addresses stay text.
+    found = page.evaluate('''() => {
+      chatMessages = [{role: 'user', content: 'q'}, {role: 'assistant', content: '见 [文档](https://example.org/a)、[坏](javascript:alert(1)) 与 [旧](http://plain.example/x)。'}];
+      activateTab(tabs.find(t => t.dataset.tab === 'chat'), false);
+      const answer = document.querySelector('#result .chat-msg.assistant .chat-md');
+      return {links: [...answer.querySelectorAll('a')].map(a => a.href), hosts: [...answer.querySelectorAll('.md-host')].map(s => s.textContent),
+              text: answer.textContent};
+    }''')
+    assert found['links'] == ['https://example.org/a'] and found['hosts'] == [' (example.org)'], found
+    assert 'http://plain.example/x' in found['text'] and 'javascript:' in found['text'], found
+    # Copy on a plain-http address, where the Clipboard API is missing: the copy command copies instead of a crash.
+    page.evaluate('''() => {Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined});
+      window.copied = null; document.execCommand = cmd => {window.copied = cmd === 'copy' ? document.activeElement.value : null; return true;};}''')
+    page.locator('#result .chat-msg.assistant .chat-msg-actions button').first.click()
+    page.wait_for_function("() => window.copied !== null", timeout=5000)
+    assert page.evaluate('window.copied').startswith('见 [文档](https://example.org/a)')
+    page.wait_for_function("() => document.querySelector('#result .chat-msg.assistant .chat-msg-actions button').textContent === '已复制'", timeout=5000)
+    # A streaming answer draws its finished blocks once: the first paragraph is the same node as text keeps arriving.
+    streamed = page.evaluate('''() => {
+      chatLive = {text: '第一段\\n\\n第二', stage: null, steps: [], charts: [], started: Date.now()};
+      const bubble = document.createElement('div'); bubble.id = 'chat-live-bubble'; result.append(bubble);
+      fillLiveBubble(bubble);
+      const first = bubble.querySelector('.chat-md p');
+      chatLive.text += '段继续\\n\\n```\\ncode\\n\\nmore'; fillLiveBubble(bubble);
+      const blocks = [...bubble.querySelectorAll('.chat-md > *')].map(n => n.tagName + ':' + n.textContent);
+      const same = bubble.querySelector('.chat-md p') === first;
+      chatLive.steps.push({key: 'a', tool: 'bazi_chart', running: true}); fillLiveBubble(bubble);
+      const steps = bubble.querySelectorAll('.chat-live-step').length;
+      chatLive = null; bubble.remove();
+      return {same, blocks, steps};
+    }''')
+    assert streamed == {'same': True, 'blocks': ['P:第一段', 'P:第二段继续', 'PRE:code\n\nmore'], 'steps': 2}, streamed
+    # History sent to the model is cut between whole characters as a reader sees them, never inside an emoji.
+    assert page.evaluate("() => [clipText('ab👨‍👩‍👧', 4), clipText('a😀b', 2)]") == ['ab', 'a😀']
+    page.evaluate("() => {chatMessages = []; render();}")
+    # The JSON export's file name never carries the birth date.
+    page.locator('#run-btn').click()
+    page.wait_for_function("() => current && !$('#download-json').disabled", timeout=30000)
+    with page.expect_download() as saved:
+        page.locator('#download-json').click()
+    assert saved.value.suggested_filename == 'xuanshu-chart.json', saved.value.suggested_filename
     page.close()
 
 
@@ -314,12 +392,8 @@ def main() -> None:
     html = re.sub(r'<script\s+src="/static/.*?"(\s+defer)?></script>', '', html)
     html = re.sub(r'<link\s+rel="stylesheet"\s+href="/static/style.css"\s*/>', '', html)
     css = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-    theme_js = (ROOT / 'static/theme.js').read_text(encoding='utf-8')
     zh_tw_js = (ROOT / 'static/zh-tw-map.js').read_text(encoding='utf-8')
-    i18n_js = (ROOT / 'static/i18n.js').read_text(encoding='utf-8')
     i18n_extra_js = (ROOT / 'static/i18n-extra.js').read_text(encoding='utf-8')
-    api_js = (ROOT / 'static/api.js').read_text(encoding='utf-8')
-    tips_js = (ROOT / 'static/tips.js').read_text(encoding='utf-8')
     client = TestClient(app)
     counts = {'requests': 0}
     group_bodies: list[str] = []
@@ -3319,6 +3393,7 @@ def main() -> None:
             # The API reference at /docs is the project's own page (Swagger's CDN scripts are blocked by the CSP):
             # groups, field tables, and a "try it" request that really runs, on a phone-width screen.
             api_html = (ROOT / 'static/api.html').read_text(encoding='utf-8')
+            api_scripts = re.findall(r'<script\s+src="/static/([\w./-]+)"(?:\s+defer)?></script>', api_html)
             api_html = re.sub(r'<script\s+src="/static/.*?"(\s+defer)?></script>', '', api_html)
             api_html = re.sub(r'<link\s+rel="stylesheet"\s+href="/static/style.css"\s*/>', '', api_html)
             docs = browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=1)
@@ -3336,8 +3411,9 @@ def main() -> None:
                         headers:{get:name=>name.toLowerCase()==='content-type'?result.type:null}};
               };
             }''')
-            for script in (theme_js, i18n_extra_js, api_js, tips_js, i18n_js):
-                docs.add_script_tag(content=script)
+            docs.add_script_tag(content=i18n_extra_js)
+            for name in api_scripts:
+                docs.add_script_tag(content=(ROOT / 'static' / name).read_text(encoding='utf-8'))
             docs.locator('.api-op').first.wait_for(timeout=10000)
             # The theme button's hint shows for keyboard focus too, in the page's own style.
             docs.focus('#ui-language'); docs.keyboard.press('Tab')
@@ -3396,6 +3472,7 @@ def main() -> None:
             docs.screenshot(path=str(screenshot_dir / '43-api-docs-mobile-english.png'), full_page=True)
             docs.close()
             slow_network_start(browser, client, errors)
+            workbench_regressions(browser, client, errors, screenshot_dir)
             if errors:
                 raise AssertionError(f'Chromium page errors: {errors}')
             if counts['requests'] < 15:

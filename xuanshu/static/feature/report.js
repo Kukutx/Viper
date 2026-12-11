@@ -8,17 +8,8 @@ function reportMarkdownSection(markdown, heading) {
   const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   return lines.slice(start, end < 0 ? undefined : end).join('\n').trim();
 }
-// A copy that the browser refuses (no clipboard on a plain-http address, say) selects the text instead.
-async function reportCopy(button, label, text, region, done) {
-  try {await navigator.clipboard.writeText(text); label.textContent = done; announce(calT(done));}
-  catch (_) {
-    const range = document.createRange(); range.selectNodeContents(region);
-    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    label.textContent = '已选中文字，请按 Ctrl+C 复制'; announce(calT('已选中文字，请按 Ctrl+C 复制'));
-  }
-  clearTimeout(button.xsReset);
-  button.xsReset = setTimeout(() => {if (label.isConnected) label.textContent = label.dataset.idle;}, 2500);
-}
+// A copy that the browser refuses selects the text of the part instead.
+const reportCopy = (button, label, text, region, done) => copyWithFeedback(button, text, {done, select: region, label});
 // With the hour unknown the report stands on the 12:00 placeholder, so the copies say so first.
 const REPORT_HOUR_NOTE = '命盘时辰不详：本报告按 12:00 占位时辰计算，时柱、命宫、身宫与紫微十二宫都不可靠。';
 const reportMarkdown = r => (r.xsHourUnknown ? '> ' + REPORT_HOUR_NOTE + '\n\n' : '') + r.markdown;

@@ -34,10 +34,17 @@ let hourCandidates = null;       // {key, rows}: the same birth day cast at each
 let qimenMoment = {mode: 'now', custom: '', zone: '', basis: null, lateZi: null, scan: false, birthKey: null};
 let professionalResult = null;
 let referenceAuditResult = null;
-const localToday = () => {
-  const now = new Date();
-  return [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
-};
+// The device's clock and time zone: the one source of "today" and "now" for every page.
+const pad2 = n => String(n).padStart(2, '0');
+const localToday = (date = new Date()) => date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+const localMinute = (date = new Date()) => localToday(date) + 'T' + pad2(date.getHours()) + ':' + pad2(date.getMinutes());
+// The device reading with its UTC offset, so a repeated daylight-saving hour still names one instant.
+function localMoment(date = new Date()) {
+  const off = -date.getTimezoneOffset();
+  return localMinute(date) + (off < 0 ? '-' : '+') + pad2(Math.floor(Math.abs(off) / 60)) + ':' + pad2(Math.abs(off) % 60);
+}
+// The device's IANA time zone, or '' where the browser does not say (callers then use the birth form's zone).
+const deviceZone = () => {try {return Intl.DateTimeFormat().resolvedOptions().timeZone || '';} catch (_) {return '';}};
 let professionalTargetDraft = localToday();
 let currentInput = null;
 let selectedPalace = '命宫';

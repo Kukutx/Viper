@@ -7,7 +7,6 @@ let shareView = 'image', shareRefresh = null;
 // A language whose table was still loading when the dialog opened redraws the card and the text chart.
 document.addEventListener('xuanshu-language', () => {const dialog = $('#share-dialog'); if (dialog && dialog.open && shareRefresh) shareRefresh();});
 const GENDER_CHART = {male: '乾造', female: '坤造'};
-const PALACE_ORDER = ['命宫', '兄弟宫', '夫妻宫', '子女宫', '财帛宫', '疾厄宫', '迁移宫', '仆役宫', '官禄宫', '田宅宫', '福德宫', '父母宫'];
 // The text chart uses the notation other chart software prints (labelled pillars, 命宫在…,
 // 宫名：主星亮度), so it pastes into notes and chats and back into 外部命盘导入核对.
 function shareChartText() {
@@ -69,7 +68,7 @@ function shareChartText() {
       '命主' + z.ming_master, '身主' + z.shen_master].join('，'));
     lines.push('生年四化：' + z.birth_year_transformations.map(t => t.star + t.type).join(gap));
     const graded = (p, stars) => stars.map(s => s + ((p.star_brightness || {})[s] || '')).join(' ');
-    PALACE_ORDER.map(name => z.palaces.find(p => p.name === name)).filter(Boolean).forEach(p => {
+    PALACE_NAMES.map(name => z.palaces.find(p => p.name === name)).filter(Boolean).forEach(p => {
       let line = p.name + '（' + [p.stem + p.branch].concat(p.is_shen ? ['身宫'] : []).join('，') + '）：' + (graded(p, p.main_stars) || '空宫');
       if (p.auxiliary_stars.length) line += '｜' + graded(p, p.auxiliary_stars);
       // Decade direction follows gender, so the ages are listed only when gender is shown.
@@ -79,7 +78,7 @@ function shareChartText() {
     // The copied text leaves the page, so it carries the engine's limits with it.
     lines.push('注：紫微为部分排盘，含十四主星与选定的辅星、杂曜，不是全流派专业盘；四化表与亮度表因流派而异。');
   }
-  const modes = {clock: '钟表时间', mean_solar: '平太阳时', apparent_solar: '真太阳时'};
+  const modes = TIME_MODE_NAMES;
   lines.push('', '排盘规则：' + [currentInput.late_zi_day_rollover ? '23:00 换日' : '00:00 换日',
     currentInput.leap_month_second_half_as_next ? '闰月后半月按下月' : '闰月整月按本月',
     modes[currentInput.time_mode] || modes.clock].join(gap));

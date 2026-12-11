@@ -149,20 +149,32 @@ async function fetchChatStatus() {
   } catch (_) {chatStatus = {enabled:false, reason:'无法连接对话服务'};}
   if (active === 'chat') render();
 }
+// At most ``limit`` characters as the server counts them (code points), cut only between whole characters as a reader
+// sees them: an emoji, a flag or a family of people (several code points each) is kept whole or left out whole.
+function clipText(text, limit) {
+  if (text.length <= limit) return text;
+  const pieces = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? Array.from(new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text), part => part.segment) : Array.from(text);
+  let out = '', count = 0;
+  for (const piece of pieces) {
+    const size = Array.from(piece).length;
+    if (count + size > limit) break;
+    out += piece; count += size;
+  }
+  return out;
+}
 // The turns sent to the model: failed exchanges are left out, so the model never
 // reads the interface's own error text as if it had written it.
 function chatTurns(messages) {
-  return completeExchanges(messages).map(m => ({role: m.role, content: m.content.slice(0, 4000)}));
+  return completeExchanges(messages).map(m => ({role: m.role, content: clipText(m.content, 4000)}));
 }
 // Send the most recent turns that fit under the server body limit.
 function chatPayload(messages = chatMessages) {
   const profile = chatProfile();
-  const now = new Date();
-  const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-  const payload = {language: chatLanguage, messages: [], partner_authorized: chatPartnerOK, today, verify: chatVerify, mode: chatMode};
+  const payload = {language: chatLanguage, messages: [], partner_authorized: chatPartnerOK, today: localToday(), verify: chatVerify, mode: chatMode};
   if (profile || chatUseBirth) {
     const stored = profile ? profileMemory(profile.id) : {memory:[], life_events:[]};
-    payload.profile = {label: profile ? profile.label.slice(0, 50) : '当前参数', memory: stored.memory,
+    payload.profile = {label: profile ? clipText(profile.label, 50) : '当前参数', memory: stored.memory,
       life_events: stored.life_events.map(e => ({date:e.date, title:e.title, note:e.note || ''})),
       birth_time_uncertainty_minutes: chatUncertainty};
     if (chatUseBirth) {
@@ -234,22 +246,38 @@ function onChatEvent(event) {
   if (!chatLiveFrame) chatLiveFrame = requestAnimationFrame(() => {chatLiveFrame = 0; updateLiveBubble();});
 }
 const STAGE_LABELS = {specialists: '各流派专家正在分别排盘…', synthesis: '综合者正在汇总各流派意见…', verifying: '正在独立核验回答…'};
+// The answer being written. The bubble is built once per answer and then only changed where something changed: the
+// seconds, a step that finished, a chart card that arrived (each drawn once) and the last block of the text, so that
+// a long answer costs no more per frame than a short one and a selection in its finished part survives.
+// Sets a text only when its source changed: the translator may have replaced what is shown since.
+function liveText(node, text) {if (node.xsText !== text) {node.xsText = text; node.textContent = text;}}
 function fillLiveBubble(bubble) {
-  bubble.replaceChildren();
-  append(bubble, 'small', null, '玄枢 · 正在回答');
   const live = chatLive;
-  const steps = append(bubble, 'div', 'chat-live');
-  const seconds = Math.round((Date.now() - live.started) / 1000);
-  append(steps, 'div', 'chat-live-step running', (STAGE_LABELS[live.stage] || (live.text ? '正在写回答…' : '正在调用工具和模型…')) + ' · ' + seconds + ' 秒');
-  live.steps.forEach(s => {
-    append(steps, 'div', 'chat-live-step' + (s.running ? ' running' : s.ok === false ? ' failed' : ''),
-      s.label || ((s.agent ? agentLabel(s.agent) + ' · ' : '') + toolLabel(s.tool) + (s.running ? '…' : s.ok === false ? '：失败 ' + (s.summary || '') : ' ✓')));
-  });
-  live.charts.forEach(c => renderChartCard(bubble, c));
-  if (live.text) {
-    const text = append(bubble, 'div', 'chat-text chat-md chat-cursor');
-    window.XuanShuMarkdown ? window.XuanShuMarkdown.render(live.text, text) : (text.textContent = live.text);
+  let parts = bubble.xsLive;
+  if (!parts || parts.live !== live) {
+    bubble.replaceChildren();
+    append(bubble, 'small', null, '玄枢 · 正在回答');
+    const steps = append(bubble, 'div', 'chat-live'), stage = append(steps, 'div', 'chat-live-step running');
+    parts = bubble.xsLive = {live, steps, stageLabel: append(stage, 'span'), seconds: null, stepNodes: [], charts: 0, text: null};
+    // The count and its unit are texts of their own, so that the translator turns 秒 into its word once.
+    stage.append(' · '); parts.seconds = append(stage, 'span'); stage.append(' 秒');
   }
+  liveText(parts.stageLabel, STAGE_LABELS[live.stage] || (live.text ? '正在写回答…' : '正在调用工具和模型…'));
+  liveText(parts.seconds, String(Math.round((Date.now() - live.started) / 1000)));
+  live.steps.forEach((s, i) => {
+    const node = parts.stepNodes[i] || (parts.stepNodes[i] = append(parts.steps, 'div'));
+    const cls = 'chat-live-step' + (s.running ? ' running' : s.ok === false ? ' failed' : '');
+    if (node.className !== cls) node.className = cls;
+    liveText(node, s.label || ((s.agent ? agentLabel(s.agent) + ' · ' : '') + toolLabel(s.tool) + (s.running ? '…' : s.ok === false ? '：失败 ' + (s.summary || '') : ' ✓')));
+  });
+  // Chart cards go above the text, in the order they arrived.
+  while (parts.charts < live.charts.length) {
+    const card = renderChartCard(bubble, live.charts[parts.charts++]);
+    if (parts.text && card) bubble.insertBefore(card, parts.text);
+  }
+  if (!live.text) {if (parts.text) {parts.text.remove(); parts.text = null;} return;}
+  if (!parts.text) parts.text = append(bubble, 'div', 'chat-text chat-md chat-cursor');
+  if (window.XuanShuMarkdown) window.XuanShuMarkdown.renderStreaming(live.text, parts.text); else liveText(parts.text, live.text);
 }
 function updateLiveBubble() {
   const bubble = $('#chat-live-bubble');
@@ -348,11 +376,10 @@ function editLast() {
   persistChatHistory(); render();
   const box = $('#chat-input'); if (box) {box.focus(); box.setSelectionRange(box.value.length, box.value.length);}
 }
-function copyText(button, text) {
-  const original = button.textContent;
-  navigator.clipboard.writeText(text)
-    .then(() => {button.textContent = '已复制';}).catch(() => {button.textContent = '复制失败';})
-    .finally(() => setTimeout(() => {button.textContent = original;}, 1800));
+// The copy helper works on a plain-http address too (common.js); where the browser refuses, the answer's text is
+// selected for Ctrl+C.
+function copyText(button, text, select = null) {
+  return copyWithFeedback(button, text, {failed: '复制失败', select, idle: '复制', reset: 1800});
 }
 function exportChatMarkdown() {
   const profile = chatProfile();
@@ -369,9 +396,7 @@ function exportChatMarkdown() {
     }
   });
   lines.push('> 传统术数未经科学预测效力验证，不作医疗、投资、法律等决策依据。');
-  const blob = new Blob([lines.join('\n')], {type:'text/markdown;charset=utf-8'});
-  const url = URL.createObjectURL(blob); const a = elt('a'); a.href = url; a.download = 'xuanshu-chat.md';
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  downloadText(lines.join('\n'), 'xuanshu-chat.md', 'text/markdown;charset=utf-8');
 }
 function markdownInto(parent, text) {
   const node = append(parent, 'div', 'chat-text chat-md');
@@ -432,6 +457,7 @@ function renderChartCard(parent, chart) {
   else if (chart.tool === 'ziwei_chart') miniZiwei(card, r);
   else if (chart.tool === 'qimen_hour_chart') miniQimen(card, r);
   else if (chart.tool === 'combined_chart') {if (r.bazi) miniBazi(card, r.bazi); if (r.ziwei) miniZiwei(card, r.ziwei);}
+  return card;
 }
 function renderTrace(parent, trace) {
   if (!trace || !trace.length) return;
@@ -688,16 +714,17 @@ function renderComposer(area, enabled) {
 function renderMessage(log, message, index) {
   const bubble = append(log, 'div', 'chat-msg ' + message.role + (message.error ? ' error' : ''));
   append(bubble, 'small', null, message.role === 'user' ? '我' : '玄枢' + (message.model ? ' · ' + message.model : ''));
-  if (message.role === 'user') append(bubble, 'div', 'chat-text user-text', message.content);
+  let text;
+  if (message.role === 'user') text = append(bubble, 'div', 'chat-text user-text', message.content);
   else {
     (message.charts || []).forEach(c => renderChartCard(bubble, c));
-    markdownInto(bubble, message.content);
+    text = markdownInto(bubble, message.content);
     renderPanel(bubble, message.panel); renderTrace(bubble, message.trace); renderConfidence(bubble, message); renderMemorySuggestions(bubble, message);
   }
   const last = index === chatMessages.length - 1;
   const actions = append(bubble, 'div', 'chat-msg-actions');
   const copy = append(actions, 'button', 'tiny-button', '复制'); copy.type = 'button';
-  copy.addEventListener('click', () => copyText(copy, message.content));
+  copy.addEventListener('click', () => copyText(copy, message.content, text));
   if (last && !chatBusy && chatStatus && chatStatus.enabled) {
     if (message.role === 'assistant') {
       const again = append(actions, 'button', 'tiny-button', message.error ? '重试' : '重新回答'); again.type = 'button'; again.id = 'chat-regenerate';

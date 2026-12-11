@@ -2,7 +2,7 @@
 // 今日: today's calendar card and its refresh.
 let todayData = null, todayKey = null, todayPending = false, todayError = '', todayBirthSkipped = false;
 function todayRequest() {
-  const body = {moment: localMoment(), timezone: deviceZone()};
+  const body = {moment: localMoment(), timezone: deviceZone() || readInput().timezone};
   if (current && currentInput) body.birth = currentInput;
   return body;
 }
@@ -32,7 +32,7 @@ async function fetchAlmanac(body, zoneFallback) {
 // that does not exist there (a skipped daylight-saving hour) is reported rather than moved to China time.
 let todayPick = null, pickData = null, pickKey = null, pickPending = false, pickError = '', pickBirthSkipped = false;
 function pickRequest() {
-  const body = {moment: todayPick.date + 'T' + todayPick.time, timezone: todayData ? todayData.timezone : deviceZone()};
+  const body = {moment: todayPick.date + 'T' + todayPick.time, timezone: todayData ? todayData.timezone : deviceZone() || readInput().timezone};
   if (current && currentInput) body.birth = currentInput;
   return body;
 }
@@ -108,7 +108,7 @@ function renderToday() {
   const day = todayPick ? '当天' : '今天';
   const hero = append(result, 'section', 'today-hero');
   const date = append(hero, 'div', 'today-date');
-  texts(append(date, 'small'), t.date.replace(/-/g, '/'), ' · ', WEEKDAY_NAMES['一二三四五六日'.indexOf(t.weekday)]);
+  texts(append(date, 'small'), t.date.replace(/-/g, '/'), ' · ', WEEKDAYS.full['一二三四五六日'.indexOf(t.weekday)]);
   append(date, 'strong', 'today-lunar', t.lunar.label);
   texts(append(date, 'span', 'today-year'), t.pillars.year, ' · ', ANIMAL_YEARS[BRANCH_ORDER.indexOf(t.pillars.year[1])]);
   const grid = append(hero, 'div', 'today-pillars');

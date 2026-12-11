@@ -18,8 +18,8 @@ function calendarSkeleton(year, month, today) {
   ['9em', '9em'].forEach(width => bar(append(chips, 'span', 'cal-term-chip'), width));
   const table = append(ghost, 'table', 'cal-grid');
   const hr = append(append(table, 'thead'), 'tr'), lang = calLang();
-  WEEKDAY_NAMES.forEach((full, i) => {
-    append(append(hr, 'th', i > 4 ? 'is-weekend' : null), 'abbr', null, lang === 'en' ? CAL_WEEKDAYS_EN[i] : (CAL_WEEKDAYS[lang] || CAL_WEEKDAYS['zh-CN'])[i]).dataset.noI18n = '';
+  WEEKDAYS.full.forEach((full, i) => {
+    append(append(hr, 'th', i > 4 ? 'is-weekend' : null), 'abbr', null, weekdayCell(i, lang)).dataset.noI18n = '';
   });
   const body = append(table, 'tbody'), lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7, days = monthLength(year, month);
   let row = append(body, 'tr');
@@ -124,7 +124,7 @@ function renderCalendar() {
   const first = data.days[0].lunar, last = data.days[data.days.length - 1].lunar;
   const span = append(head, 'p', 'cal-span');
   texts(span, '农历', ' ');
-  append(span, 'span', null, lunarYearPillar(first.year) + (first.year !== last.year ? '–' + lunarYearPillar(last.year) : '') + ' · '
+  append(span, 'span', null, yearPillarOf(first.year) + (first.year !== last.year ? '–' + yearPillarOf(last.year) : '') + ' · '
     + lunarDateText(first) + ' – ' + lunarDateText(last)).dataset.noI18n = '';
   const terms = append(head, 'div', 'cal-terms'); terms.id = 'calendar-terms';
   data.days.forEach(d => d.solar_terms.forEach(t => {
@@ -151,9 +151,9 @@ function renderCalendar() {
   table.setAttribute('role', 'grid'); table.setAttribute('aria-labelledby', 'calendar-title');
   const hr = append(append(table, 'thead'), 'tr');
   const lang = calLang();
-  WEEKDAY_NAMES.forEach((full, i) => {
+  WEEKDAYS.full.forEach((full, i) => {
     const th = append(hr, 'th', i > 4 ? 'is-weekend' : null); th.scope = 'col'; tip(th, full);
-    const short = append(th, 'abbr', null, lang === 'en' ? CAL_WEEKDAYS_EN[i] : (CAL_WEEKDAYS[lang] || CAL_WEEKDAYS['zh-CN'])[i]);
+    const short = append(th, 'abbr', null, weekdayCell(i, lang));
     short.dataset.noI18n = ''; tip(short, calT(full));
   });
   const body = append(table, 'tbody');
@@ -205,7 +205,7 @@ function renderCalendar() {
   const facts = append(detail, 'div', 'cal-detail-facts');
   const lunar = append(facts, 'p');
   texts(lunar, '农历', ' ');
-  append(lunar, 'span', null, lunarYearPillar(d.lunar.year) + ' · ' + lunarDateText(d.lunar)).dataset.noI18n = '';
+  append(lunar, 'span', null, yearPillarOf(d.lunar.year) + ' · ' + lunarDateText(d.lunar)).dataset.noI18n = '';
   const pillar = append(facts, 'p');
   texts(pillar, '日柱', ' ');
   const big = append(pillar, 'b', 'cal-detail-gz'); big.dataset.noI18n = '';
@@ -262,13 +262,12 @@ function officerJieText(parent, d, compact) {
   if (jie.after) swap.append(jie.time + ' → ', other); else swap.append(other, ' → ' + jie.time);
   officerJieText(append(parent, 'span', 'visually-hidden'), d, false);
 }
-const weekdayOf = date => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
 // Monday-first weekday headers shared by the week calendars.
 function weekHeader(table) {
   const head = append(append(table, 'thead'), 'tr'), lang = calLang();
-  WEEKDAY_NAMES.forEach((full, i) => {
+  WEEKDAYS.full.forEach((full, i) => {
     const th = append(head, 'th', i > 4 ? 'is-weekend' : null); th.scope = 'col';
-    const short = append(th, 'abbr', null, lang === 'en' ? CAL_WEEKDAYS_EN[i] : (CAL_WEEKDAYS[lang] || CAL_WEEKDAYS['zh-CN'])[i]);
+    const short = append(th, 'abbr', null, weekdayCell(i, lang));
     short.dataset.noI18n = ''; tip(short, calT(full));
   });
 }
@@ -344,14 +343,14 @@ function renderDayOfficers() {
     weekHeader(table);
     const body = append(table, 'tbody');
     let tr = null;
-    const cells = Array(weekdayOf(first.date)).fill(null).concat(days);
+    const cells = Array(weekdayIndex(first.date)).fill(null).concat(days);
     while (cells.length % 7) cells.push(null);
     cells.forEach((d, i) => {
       if (i % 7 === 0) tr = append(body, 'tr');
       if (!d) {append(tr, 'td', 'of-blank'); return;}
       const td = append(tr, 'td', 'of-day' + (d.date === today ? ' is-today' : '') + (d.jie_on_date ? ' is-jie' : '') + markClass(d));
       td.id = 'officer-day-' + d.date;
-      weekDateLabel(td, d.date, i === weekdayOf(first.date));
+      weekDateLabel(td, d.date, i === weekdayIndex(first.date));
       if (d.date === today) {td.setAttribute('aria-current', 'date'); append(td, 'span', 'visually-hidden', '今天');}
       const gz = append(td, 'b', 'of-gz'); gz.dataset.noI18n = '';
       append(gz, 'span', stemClass(d.day_pillar[0]), d.day_pillar[0]); append(gz, 'span', branchClass(d.day_pillar[1]), d.day_pillar[1]);
@@ -455,7 +454,7 @@ function renderDateScanResult(r) {
     button.addEventListener('click', () => {dateScanView = key; render();});
   });
   // The lunar year by its pillar and the month and day in the interface language, as on the calendar page.
-  const lunarText = (parent, c) => {append(parent, 'span', null, lunarYearPillar(c.lunar_date.year) + ' · ' + lunarDateText(c.lunar_date)).dataset.noI18n = '';};
+  const lunarText = (parent, c) => {append(parent, 'span', null, yearPillarOf(c.lunar_date.year) + ' · ' + lunarDateText(c.lunar_date)).dataset.noI18n = '';};
   const clashText = c => c.natal_clashes.map(x => x.day_branch + '冲' + x.natal_branch).join('、');
   const chartLine = h => `${h.dun}${h.bureau}局`;
   if (dateScanView === 'grid') {
@@ -466,13 +465,13 @@ function renderDateScanResult(r) {
     weekHeader(table);
     const body = append(table, 'tbody'), today = localToday();
     const dates = Array.from({length: r.requested_days}, (_, i) => shiftDate(r.range_start, i));
-    const cells = Array(weekdayOf(r.range_start)).fill(null).concat(dates);
+    const cells = Array(weekdayIndex(r.range_start)).fill(null).concat(dates);
     while (cells.length % 7) cells.push(null);
     let tr = null;
     cells.forEach((date, i) => {
       if (i % 7 === 0) tr = append(body, 'tr');
       if (!date) {append(tr, 'td', 'of-blank'); return;}
-      const entry = byDate.get(date), first = i === weekdayOf(r.range_start);
+      const entry = byDate.get(date), first = i === weekdayIndex(r.range_start);
       const td = append(tr, 'td', 'of-day ds-day' + (date === today ? ' is-today' : '') + (entry && entry.pick ? ' is-pick' : ' is-dim') + (entry && entry.d.jie_on_date ? ' is-jie' : ''));
       td.id = 'scan-day-' + date;
       if (date === today) td.setAttribute('aria-current', 'date');
@@ -531,7 +530,7 @@ function renderDateScanResult(r) {
 // opened on the Qimen page at the same moment and time zone.
 function renderDateScanDetail(c, r, lunarText, clashText, chartLine) {
   const panel = append(result, 'section', 'cal-detail ds-detail'); panel.id = 'scan-detail';
-  texts(append(panel, 'h4', 'cal-detail-date'), c.date, ' · ', WEEKDAY_NAMES[weekdayOf(c.date)]);
+  texts(append(panel, 'h4', 'cal-detail-date'), c.date, ' · ', WEEKDAYS.full[weekdayIndex(c.date)]);
   const facts = append(panel, 'div', 'cal-detail-facts');
   const fact = (label, ...parts) => texts(append(facts, 'p'), label, ' ', ...parts);
   lunarText(fact('农历'), c);

@@ -60,7 +60,7 @@ def test_mcp_onboarding_snippet_is_copyable_and_portable():
     js=workbench_js()
     assert "'integration-copy'" in js
     assert "'C:\\\\path\\\\to\\\\xuanshu'" in js
-    assert "navigator.clipboard.writeText(text())" in js
+    assert "copyWithFeedback(button, text, {failed: '无法自动复制，请手动选中'" in js
     assert "'/path/to/xuanshu'" in js
 
 
@@ -114,7 +114,17 @@ def test_editing_birth_disables_old_chart_export_without_discarding_it():
 def test_report_markdown_can_be_copied_without_downloading():
     js=workbench_js()
     assert "copyBtn.id = 'consult-copy-markdown'" in js
-    assert "navigator.clipboard.writeText(c.markdown)" in js
+    assert "copyWithFeedback(copyBtn, c.markdown," in js
+
+
+def test_one_copy_helper_works_without_a_secure_context():
+    """Every copy goes through common.js: the Clipboard API where it exists, else the copy command (plain http)."""
+    common = (ROOT / 'static/common.js').read_text(encoding='utf-8')
+    assert "document.execCommand('copy')" in common and 'function copyToClipboard(text)' in common
+    for path in (ROOT / 'static').rglob('*.js'):
+        if path.name != 'common.js':
+            assert 'navigator.clipboard' not in path.read_text(encoding='utf-8'), path.name
+            assert 'createObjectURL' not in path.read_text(encoding='utf-8'), path.name
 
 
 def test_professional_page_install_advice_matches_the_optional_dependency():

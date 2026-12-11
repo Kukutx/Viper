@@ -7,7 +7,7 @@ function qimenMomentInput() {
   const when = qimenMoment.mode === 'custom' && qimenMoment.custom ? qimenMoment.custom : localMinute();
   const basis = qimenMoment.mode === 'custom' && qimenMoment.basis || {time_mode: 'clock', longitude: null};
   const lateZi = qimenMoment.mode === 'custom' && typeof qimenMoment.lateZi === 'boolean' ? {late_zi_day_rollover: qimenMoment.lateZi} : {};
-  return {...base, birth_datetime: when, timezone: (qimenMoment.mode === 'custom' && qimenMoment.zone) || browserZone() || base.timezone, ...basis, ...lateZi};
+  return {...base, birth_datetime: when, timezone: (qimenMoment.mode === 'custom' && qimenMoment.zone) || deviceZone() || base.timezone, ...basis, ...lateZi};
 }
 function renderQimen() {
   if (qimenResult && qimenFingerprint && qimenFingerprint !== JSON.stringify(readInput())) qimenResult = null;
@@ -34,7 +34,7 @@ function renderQimen() {
   const basis = qimenMoment.mode === 'custom' && qimenMoment.basis;
   if (basis) texts(append(result, 'small', 'field-help'), {mean_solar: '沿用出生资料的平太阳时起局，时区', apparent_solar: '沿用出生资料的真太阳时起局，时区'}[basis.time_mode], ' ', zone);
   else append(result, 'small', 'field-help', qimenMoment.mode === 'birth' ? '沿用出生资料里的时区、真太阳时和换日规则。'
-    : (zone ? (scan ? '按择日扫描所用时区 ' : '按时区 ') + zone : '按本机时区 ' + (browserZone() || readInput().timezone)) + ' 的钟表时间起局。');
+    : (zone ? (scan ? '按择日扫描所用时区 ' : '按时区 ') + zone : '按本机时区 ' + (deviceZone() || readInput().timezone)) + ' 的钟表时间起局。');
   if (scan) append(result, 'small', 'field-help', '与择日扫描一致，按 00:00 换日。');
   if (qimenMoment.mode === 'birth' && $('#hour_unknown').checked) append(result, 'p', 'inline-msg', '出生时辰不详：12:00 只是占位，用它起出的奇门盘没有意义。');
   const message = append(result, 'p', 'inline-msg'); message.id = 'qimen-message';
@@ -197,7 +197,6 @@ function qimenAuditMoment(d) {
   return {birth_datetime: d.custom, timezone: d.zone, gender: 'unspecified', late_zi_day_rollover: d.lateZi,
     leap_month_second_half_as_next: false, time_mode: 'clock', longitude: null};
 }
-const QA_TIME_MODE = {clock: '钟表时间', mean_solar: '平太阳时', apparent_solar: '真太阳时'};
 // Field names the server accepts; anything else is refused when JSON is loaded, before the request.
 const QA_ROOT_KEYS = new Set([...QA_ROOT.map(([key]) => key), 'zhi_fu_origin', 'zhi_shi_raw_palace']);
 const QA_PALACE_KEYS = new Set([...QA_CELL.map(([key]) => key), 'trigram', 'direction', 'center_lodged_here']);
@@ -246,7 +245,7 @@ function qaExtras(parent, fields, keys, cls) {
 function renderQimenAudit() {
   if (!qimenAuditDraft) {
     const inp = readInput();
-    qimenAuditDraft = {mode: 'custom', custom: localMinute(), zone: browserZone() || inp.timezone, lateZi: !!inp.late_zi_day_rollover,
+    qimenAuditDraft = {mode: 'custom', custom: localMinute(), zone: deviceZone() || inp.timezone, lateZi: !!inp.late_zi_day_rollover,
       source: '', school: '', root: {}, palaces: {}};
   }
   const d = qimenAuditDraft;
@@ -428,7 +427,7 @@ function renderQimenAuditResult(a, chart) {
   // The moment checked, with its zone, day-change rule and time system, so a printed result says what it describes.
   const m = a.moment || {};
   const when = texts(append(facts, 'p', 'qr-moment'), '起局时刻：', (m.birth_datetime || '').replace('T', ' ').slice(0, 16), ' · ', m.timezone || '', ' · ', m.late_zi_day_rollover ? '23:00 换日' : '00:00 换日');
-  if (m.time_mode && m.time_mode !== 'clock') texts(when, ' · ', QA_TIME_MODE[m.time_mode] || m.time_mode);
+  if (m.time_mode && m.time_mode !== 'clock') texts(when, ' · ', TIME_MODE_NAMES[m.time_mode] || m.time_mode);
   if (chart) texts(append(facts, 'p'), chart.solar_term, ' · ', chart.dun + chart.bureau + '局', ' · ', chart.yuan);
   const wrong = new Set(a.mismatches.map(x => x.field));
   // The plate follows from the bureau: a different dun or bureau explains most palace differences that follow.

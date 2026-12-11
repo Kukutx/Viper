@@ -7,7 +7,7 @@ const PF_STEM = {jia: '甲', yi: '乙', bing: '丙', ding: '丁', wu: '戊', ji:
 const PF_INSTALL = 'python -m pip install "iztro-py>=0.1,<1"', PF_INSTALL_SOURCE = 'python -m pip install ".[professional]"';
 const PF_LAYERS = [['decadal', '大限'], ['age', '小限'], ['yearly', '流年'], ['monthly', '流月'], ['daily', '流日'], ['hourly', '流时']];
 // 禄权科忌 as single characters; they stay characters in every language, like the transformation badges.
-const PF_HUA = ['化禄', '化权', '化科', '化忌'].map(t => t.slice(1)), PF_HUA_CLASS = ['lu', 'quan', 'ke', 'ji'];
+const PF_HUA = HUA_TYPES.map(t => t.slice(1)), PF_HUA_CLASS = HUA_TYPES.map(t => HUA_CLASS[t]);
 const pfGet = (o, ...keys) => {if (!o || typeof o !== 'object') return undefined; for (const k of keys) if (o[k] !== undefined && o[k] !== null) return o[k]; return undefined;};
 const pfText = v => typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 const pfBranch = v => {const s = pfText(v); return BRANCH_ORDER.includes(s) && s.length === 1 ? s : PF_BRANCH[s.replace(/Earthly$/, '')] || '';};
@@ -331,13 +331,9 @@ function renderProfessionalResult(r) {
   append(raw, 'summary', null, '原始数据（iztro-py 原样输出）');
   const tools = append(raw, 'div', 'pf-raw-tools');
   const copy = append(tools, 'button', 'tiny-button', '复制 JSON'); copy.type = 'button'; copy.id = 'professional-copy-json';
-  copy.addEventListener('click', async () => {
-    let done = '已复制';
-    try {await navigator.clipboard.writeText(JSON.stringify(r, null, 2));} catch (_) {done = '浏览器不让复制，请用「下载 JSON」';}
-    copy.textContent = calT(done); announce(calT(done));
-  });
+  copy.addEventListener('click', () => copyWithFeedback(copy, () => JSON.stringify(r, null, 2), {failed: '浏览器不让复制，请用「下载 JSON」', idle: '复制 JSON'}));
   const save = append(tools, 'button', 'tiny-button', '下载 JSON ↓'); save.type = 'button'; save.id = 'professional-download-json';
-  save.addEventListener('click', () => jvSave('xuanshu-ziwei-professional.json', r));
+  save.addEventListener('click', () => downloadJSON(r, 'xuanshu-ziwei-professional.json'));
   const tree = append(raw, 'div', 'jv-tree'); tree.dataset.noI18n = '';
   raw.addEventListener('toggle', () => {if (raw.open && !tree.childNodes.length) jvNode(tree, null, r, '$', 0, null, null);});
   (r.notes || []).forEach(x => note(result, x));
@@ -408,8 +404,6 @@ function renderPalacePanel(parent, palace, layer, interactive = false) {
     append(block, 'p', null, '三方四正：' + link.trine.map(x => `${x.palace}·${x.branch}`).join('、') + '；对宫 ' + link.opposite.palace + '·' + link.opposite.branch);
   }
 }
-// Birth-year transformation → badge class (禄 / 权 / 科 / 忌).
-const HUA_CLASS = {'化禄':'lu','化权':'quan','化科':'ke','化忌':'ji'};
 const LAYER_NAMES = {decade: '大限', small_limit: '小限', year: '流年', month: '流月', day: '流日'};
 // Layer transformations get an outlined badge with a 限 / 年 prefix, so they are
 // told apart from birth-year ones by shape and text, not by colour alone.
@@ -710,8 +704,7 @@ function renderLayerTable(z, live) {
     const lines = [['宫干支'].concat(columns.map(c => c.label))].concat(rows.map(index => [z.palaces[index].stem + z.palaces[index].branch]
       .concat(columns.map(c => [c.name(index)].concat(cellHua(c, index).map(t => t.star + t.type)).join(' ')))));
     const tsv = lines.map(cells => cells.map(T).join('\t')).join('\n');
-    try {await navigator.clipboard.writeText(tsv); copy.textContent = '已复制表格';}
-    catch (_) {copy.textContent = '复制失败，请手动选中表格';}
+    copy.textContent = await copyToClipboard(tsv) ? '已复制表格' : '复制失败，请手动选中表格';
   });
 }
 function setZiweiLayer(z, change) {
@@ -924,7 +917,6 @@ function renderZiwei(z) {
 // 宫干飞化 for the whole chart: each palace's stem and where its four transformations land, as a palace-per-row table
 // or as a palace × palace matrix with 自化 on the diagonal. A palace picked in either shows its detail below.
 let transformView = 'table';
-const HUA_TYPES = ['化禄', '化权', '化科', '化忌'];
 function renderTransform(z) {
   title(result, '生年四化 / 宫干飞化', '《全书》系公开十干四化表 · 流派差异需核对');
   // Near the lunar new year an unknown hour can change the year stem itself, and with it every palace stem (五虎遁).
@@ -941,7 +933,7 @@ function renderTransform(z) {
     append(box, 'div', 'transform-star', item.star);
     append(box, 'div', 'transform-palace', item.palace_name + ' · ' + item.palace);
   });
-  const order = PALACE_ORDER.map(name => z.palaces.find(p => p.name === name)).filter(Boolean);
+  const order = PALACE_NAMES.map(name => z.palaces.find(p => p.name === name)).filter(Boolean);
   const selected = findPalace(z, selectedPalace).name;
   append(result, 'h4', 'subheading', '十二宫宫干四化总表');
   const tags = append(result, 'div', 'meta-tags');
@@ -1070,7 +1062,7 @@ function renderReading(reading) {
       return;
     }
     z.birth_year_transformations.forEach(t => {
-      const chip = append(value, 'span', 'reading-chip reading-hua-' + {化禄: 'lu', 化权: 'quan', 化科: 'ke', 化忌: 'ji'}[t.type]);
+      const chip = append(value, 'span', 'reading-chip reading-hua-' + HUA_CLASS[t.type]);
       append(chip, 'b', null, t.star); append(chip, 'span', null, t.type);
       if (withPalace) append(chip, 'small', null, t.palace_name);
     });
