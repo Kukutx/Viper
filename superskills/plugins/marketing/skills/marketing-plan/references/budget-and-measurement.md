@@ -13,7 +13,7 @@ Blended acquisition cost counts everything spent to win customers in the period:
 
 ## Unit economics table
 
-Revenue per customer per month, blended acquisition cost, annual retention, rough lifetime value (monthly revenue × 12 ÷ annual churn) and their ratio. Any unknown among them is the first open question of the plan. State the current marketing spend as a share of revenue, and which stage of funding the business is in.
+Revenue per customer per month, blended acquisition cost, annual retention, rough lifetime value (monthly revenue × gross margin × 12 ÷ annual churn) and their ratio. Any unknown among them is the first open question of the plan. State the current marketing spend as a share of revenue, and which stage of funding the business is in.
 
 Every recommendation is tied to what the current budget can pay for: an action is either executable now or marked as future with the condition that unlocks it. When the user underestimates what an action needs, say so; when there is more money than the funnel can use, do not invent spending.
 
@@ -21,7 +21,7 @@ Every recommendation is tied to what the current budget can pay for: an action i
 
 The annual target and the budget are commitments; a month-by-month forecast is an illustration. Write annual goals, quarterly indicators and kill conditions, and adjust at the quarterly review; a monthly miss is not a failure.
 
-Growth is linear stretches joined by steps, each step caused by something deliberate: a new segment, a major product extension, a new channel. A percentage growth rate falls as the base grows; that is arithmetic. Channels mature differently: search takes months to build and then lasts, paid works fast with diminishing returns, content compounds slowly, partnerships pay off in bursts, outbound is predictable and limited by people, press produces spikes of awareness. Start the next channel before the current one flattens.
+Growth is linear stretches joined by steps, each step caused by something deliberate: a new segment, a major product extension, a new channel. A percentage growth rate falls as the base grows; that is arithmetic. Channels mature differently: search takes months to build and then lasts, paid works fast with diminishing returns, content compounds slowly, partnerships pay off in bursts, outbound is predictable and limited by people, press produces spikes of awareness.
 
 ## What to measure
 

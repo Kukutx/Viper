@@ -64,7 +64,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | App Store or Play Store listing copy | `writing/app-store-copy` |
 | create, tailor, rewrite or audit a resume/CV | `writing/resume-writing` |
 | complete Chinese novel of 10 to 50 chapters, with outline, continuity memory and hooks | `writing/chinese-novel-writing` |
-| generic release readiness and go/no-go gate | `operations/release-checklist` |
+| generic release readiness and go/no-go gate; an app's first production go-live (hosting, DNS, auth, payments) | `operations/release-checklist` |
 | ship a site change end to end through branches, checks, preview, CI and live verification | `operations/site-release` |
 | repeated process or SOP | `operations/sop-builder` |
 | scheduled daily brief across mail, repos, calendar and job sources | `planning/daily-brief` |
@@ -95,7 +95,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | page, signup flow, popup or lead offer that does not convert | `marketing/conversion-review` |
 | plan or review ad campaigns, budget moves and one account's claimed conversions | `marketing/paid-ads` |
 | judge which marketing drove revenue, across conflicting channel claims | `marketing/marketing-attribution` |
-| competitor profiles, comparison tables and battlecards | `marketing/competitor-analysis` |
+| competitor profiles, prices and pricing changes, comparison tables and battlecards | `marketing/competitor-analysis` |
 | creator, influencer, affiliate or co-marketing deals | `marketing/creator-partnerships` |
 | landing page, ad, blog, newsletter or press release copy | `writing/marketing-copy` |
 | derive, write or enforce a brand voice or tone-of-voice guide | `writing/brand-voice-guide` |
@@ -105,7 +105,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | production incident triage, status updates and postmortem | `operations/incident-response` |
 | public crisis statement, apology and who hears first | `operations/crisis-communications` |
 | change request, risk register, rollback and process optimization | `operations/change-management` |
-| evaluate or compare vendors and tools on cost and risk | `operations/vendor-evaluation` |
+| evaluate or compare vendors, tools and paid plans (including AI subscriptions) on cost and risk | `operations/vendor-evaluation` |
 | status report, stakeholder update or release announcement | `operations/status-report` |
 | analyze a dataset or check an analysis before sharing | `data/data-analysis` |
 | KPI report, metrics review or business health check | `data/metrics-review` |
@@ -230,7 +230,7 @@ Keep symbolic divination, historical cohort evidence and observed psychology pat
 
 ### Resume vs adjacent job tasks
 
-Resume facts, structure, bullets and role tailoring belong to resume-writing. Job discovery is a research/discovery task; application or outreach email belongs to business-email. Do not invent experience or metrics to make a resume sound stronger. Keeping the same fact consistent across resume, LinkedIn, GitHub and the website belongs to career-surfaces; writing the resume alone belongs to resume-writing.
+Resume facts, structure, bullets and role tailoring belong to resume-writing. Finding job postings belongs to web-discovery; application or outreach email belongs to business-email. Do not invent experience or metrics to make a resume sound stronger. Keeping the same fact consistent across resume, LinkedIn, GitHub and the website belongs to career-surfaces; writing the resume alone belongs to resume-writing.
 
 ### Messages to customers and prospects
 
@@ -249,9 +249,9 @@ a pile of messages to sort -> inbox-and-task-digest
 ### Numbers
 
 ```text
-explore or verify a dataset or an analysis -> data-analysis
+explore or verify a dataset or an analysis, or find what drove a dip in a series -> data-analysis
 recurring KPI review or business health check -> metrics-review
-why actuals differ from budget or last period -> variance-analysis
+why actuals differ from budget or last period, as a bridge with commentary -> variance-analysis
 entries, reconciliation and close -> books-close-and-reconciliation
 build or audit the spreadsheet model -> financial-modeling
 what a company is worth -> company-valuation

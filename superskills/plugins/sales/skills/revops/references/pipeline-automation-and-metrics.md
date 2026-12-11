@@ -65,3 +65,8 @@ Document every exception and count which ones are requested most: an exception e
 Published benchmarks for these rates vary widely by motion and deal size and rarely state their source; compare the user's figures with their own earlier periods. CAC and LTV are computed in `finance/unit-economics`.
 
 Dashboards: a marketing view (lead volume, MQL rate, source, cost per MQL), a sales view (pipeline value, stage conversion, velocity, forecast accuracy), and an executive view (revenue against target, coverage, CAC and LTV from finance).
+
+## Output
+
+- **Pipeline configuration**: stages, required fields and automation triggers.
+- **Metrics dashboard spec**: metrics, source system, period and comparison baseline.

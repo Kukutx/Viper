@@ -2,6 +2,8 @@
 
 Read when the deliverable is a growth plan for the next 90 days to 12 months. A campaign brief or an ideas shortlist does not need it.
 
+Inputs beyond the objective, audience and timeline: current spend, revenue per customer, retention, who does the work and how many hours they have, which channels already exist and how they perform, what has been tried, and the stage the product is in.
+
 ## Order of work
 
 Sequence the plan so that each layer makes the next one worth paying for; pouring traffic into a leaking funnel wastes it.
@@ -26,3 +28,7 @@ Watch each channel weekly for: growth flat on the same or more effort, acquisiti
 - Work the team has already done is acknowledged; drafted-but-not-launched items each get the reason they are blocked and an owner.
 - Open questions are ordered by impact, each saying what it blocks; an unknown or disputed acquisition cost comes first.
 - The 90-day roadmap has an owner on every line and runs in four sprints: unblock, build foundations, accelerate, compound.
+
+## Contents of the plan
+
+Summary; the market-quality verdict and open questions; current state; actions grouped by stage with mechanism and leading indicator; the 90-day sequence; the 12-month outlook as direction, not dates; budget and split; the measurement plan.

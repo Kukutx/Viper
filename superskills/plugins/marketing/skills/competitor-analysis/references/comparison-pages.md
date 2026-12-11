@@ -7,6 +7,8 @@
 | "You vs [Competitor]" | someone choosing between the two |
 | "[Competitor A] vs [Competitor B]" | someone comparing two others, with your product introduced alongside |
 
+The page is delivered with a title, meta description, sections, comparison table and call to action.
+
 - Open with a summary of two or three sentences on the real difference: what the competitor is good at and where it struggles, what the user's product was built for, and "choose them if…, choose us if…". A table alone is not enough: each dimension gets a paragraph on when each product fits better, and the section on who should choose the competitor is written as seriously as the one on who should choose the user's product.
 - What each format contains: the plural "alternatives" page gives a short paragraph per option, a feature table, pricing and who each suits; the singular "alternative" page explains why people leave, where the user's product is better for that audience, and how to migrate; a "you vs them" page gives both overviews, the comparison by feature, pricing, pros and cons of both and the migration path; a page comparing two other products stays even-handed and recommends by scenario.
 - **Pricing** is compared tier by tier with what each includes, then as a total for the reader's situation (the yearly cost for a stated team size, with add-ons and setup), dated, and marked where a figure is the published price and where it is derived.

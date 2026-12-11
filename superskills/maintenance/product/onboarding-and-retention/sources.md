@@ -5,7 +5,7 @@ Maintenance-only. Do not load for normal tasks.
 ## Policy
 
 - Each row is a page that was opened and read when the Skill was written or last reviewed. The Skill states only what the page said; anything the page did not confirm is written in the Skill as something to check.
-- Laws, store mechanics and thresholds change. On review, re-open each page and change the Skill only where the page changed. The market table in `references/cancel-and-payment-recovery.md` and the facts in `references/store-billed-subscriptions.md` carry the review month in their text; update it with the rows below.
+- Laws, store mechanics and thresholds change. On review, re-open each page and change the Skill only where the page changed. The market table in `references/cancellation-rules.md` and the facts in `references/store-billed-subscriptions.md` carry the review month in their text; update it with the rows below.
 - Secondary sources (law-firm alerts) are used only where the primary text could not be opened, and are marked as such.
 
 ## Source register

@@ -18,16 +18,16 @@ This prepares wording and sequence. It does not decide what the company may lega
 
 What is confirmed, as opposed to suspected; who is affected and how many; what has already been said, by whom and where; who can approve a statement. A statement is built only from confirmed facts: cause, scope and the number of people affected stay out until they are confirmed, because a figure taken back later becomes the story.
 
-## Tier it first
+## Rate the level first
 
-| Tier | Example | Response |
+| Level | Example | Response |
 | --- | --- | --- |
-| 1 contained | a bug in one feature, an isolated complaint | support answers directly; no public statement |
-| 2 visible | degraded service, complaints gathering, a claim called out | public acknowledgement on the status page or social account, owned by the support or marketing lead |
-| 3 significant | a full outage, a widespread billing error, a customer's story spreading widely | a formal statement reviewed by leadership, with one named spokesperson |
-| 4 severe | a data breach or security incident, misconduct by a leader, a safety problem, a regulator's inquiry | a statement reviewed by a lawyer, an executive spokesperson, a dedicated incident page, and possibly a legal duty to notify |
+| contained | a bug in one feature, an isolated complaint | support answers directly; no public statement |
+| visible | degraded service, complaints gathering, a claim called out | public acknowledgement on the status page or social account, owned by the support or marketing lead |
+| significant | a full outage, a widespread billing error, a customer's story spreading widely | a formal statement reviewed by leadership, with one named spokesperson |
+| severe | a data breach or security incident, misconduct by a leader, a safety problem, a regulator's inquiry | a statement reviewed by a lawyer, an executive spokesperson, a dedicated incident page, and possibly a legal duty to notify |
 
-When unsure between two tiers, take the higher: under-reacting to a tier 3 looks worse than over-reacting to a tier 2.
+Levels are named, not numbered, because incident and support severities count the other way (SEV1 and P1 are the worst). When unsure between two levels, take the higher: under-reacting to a significant crisis looks worse than over-reacting to a visible one.
 
 ## Who hears, in what order
 
@@ -62,11 +62,11 @@ The press never learns before affected customers do. Getting the order wrong cre
 
 ## Afterwards
 
-Tier 3 and 4 get a public review: what happened, the root cause, and specific changes that can be checked; "we take this seriously" says nothing. The internal review is a separate document. Every repair, credit or policy change promised in a statement is tracked and reported back when done. Watch the conversation for another week or two, since a new detail can start a second wave.
+Significant and severe crises get a public review: what happened, the root cause, and specific changes that can be checked; "we take this seriously" says nothing. The internal review is a separate document. Every repair, credit or policy change promised in a statement is tracked and reported back when done. Watch the conversation for another week or two, since a new detail can start a second wave.
 
 ## Output
 
-The tier with its reason; the order of audiences with who sends what; the holding statement; the full statement and its short social version; the questions that must be answered before the next update; and the list of promises to track.
+The level with its reason; the order of audiences with who sends what; the holding statement; the full statement and its short social version; the questions that must be answered before the next update; and the list of promises to track.
 
 ## Constraints
 

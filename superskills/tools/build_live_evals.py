@@ -16,7 +16,22 @@ negative   Primary is `none`: the bare utterance must not make the host invoke a
 
 Authored cases under maintenance/<category>/<skill>/evals/<case>/ (prompt.md plus
 graders/) are copied as they are, for behavior that needs its own rubric, a
-multi-line prompt or a with/without-Skill baseline.
+multi-line prompt or a with/without-Skill baseline. Generated cases also carry the
+`table` tag, so `--tag table` selects them apart from authored cases.
+
+--affected-since REF builds only the cases that the changes between REF and the
+working tree can affect (REF... means the merge base of REF and HEAD):
+
+description  route, negative and authored cases that name a Skill whose frontmatter
+             description was added, edited or removed (Primary, Secondary and Must
+             avoid of a table row; the graders of an authored case). Behavior and
+             reference prompts name their Skill, so a description cannot change
+             which Skill runs for them.
+reference    reference cases whose reference file changed, or whose owner's SKILL.md
+             lines that point at it changed.
+catalog      route and negative cases from the Router's table, when the Router's
+             `## Catalog` changed.
+edited       cases whose own table row or authored case files are new or edited.
 """
 
 from __future__ import annotations
@@ -33,10 +48,34 @@ from typing import Sequence
 
 if __package__:
     from .export_behavioral_evals import EvalExportError, export_cases
-    from .layout import ROUTER_ROUTE, authored_eval_dirs, skill_dirs
+    from .git_snapshot import GitError, GitSnapshot, normalize
+    from .layout import (
+        ENTRYPOINT,
+        EVAL_GRADERS,
+        EVALS_DIR,
+        MAINTENANCE_DIR,
+        PLUGINS_DIR,
+        ROUTER_ROUTE,
+        SKILLS_DIR,
+        authored_eval_dirs,
+        skill_dirs,
+    )
+    from .validator_markdown import catalog_section, frontmatter, routing_cases_from_text
 else:
     from export_behavioral_evals import EvalExportError, export_cases
-    from layout import ROUTER_ROUTE, authored_eval_dirs, skill_dirs
+    from git_snapshot import GitError, GitSnapshot, normalize
+    from layout import (
+        ENTRYPOINT,
+        EVAL_GRADERS,
+        EVALS_DIR,
+        MAINTENANCE_DIR,
+        PLUGINS_DIR,
+        ROUTER_ROUTE,
+        SKILLS_DIR,
+        authored_eval_dirs,
+        skill_dirs,
+    )
+    from validator_markdown import catalog_section, frontmatter, routing_cases_from_text
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = Path("dist/live-evals")
@@ -52,6 +91,20 @@ ALLOWED_TOOLS = "[Skill, Read, Glob, Grep]"
 WEB_CATEGORY = "research"
 WEB_TOOLS = "[Skill, Read, Glob, Grep, WebSearch, WebFetch]"
 WEB_MAX_TURNS = 4
+TABLE_TAG = "table"
+KINDS = ("route", "behavior", "reference", "negative", "authored")
+# Only these prompts leave the choice of Skill to the host; behavior and reference prompts name it.
+DESCRIPTION_KINDS = frozenset({"route", "negative", "authored"})
+ROUTER_KINDS = frozenset({"route", "negative"})
+REASONS = {
+    "description": "descriptions",
+    "reference": "reference boundaries",
+    "catalog": "the Router Catalog",
+    "edited": "new or edited cases",
+}
+SKILL_FILE_RE = re.compile(rf"^{PLUGINS_DIR}/[^/]+/{SKILLS_DIR}/([^/]+)/{re.escape(ENTRYPOINT)}$")
+EVAL_TABLE_RE = re.compile(rf"^{MAINTENANCE_DIR}/([^/]+/[^/]+)/behavioral-evals\.md$")
+AUTHORED_FILE_RE = re.compile(rf"^({MAINTENANCE_DIR}/[^/]+/[^/]+/{EVALS_DIR}/[^/]+)/(.+)$")
 
 
 class LiveEvalError(ValueError):
@@ -99,6 +152,11 @@ def named(owner: str, utterance: str) -> str:
     return f"使用 {owner} Skill 处理这个任务：{utterance}"
 
 
+def named_skills(text: str, names: Sequence[str]) -> list[str]:
+    """The Skill names that appear in text as whole words, in the given order."""
+    return [name for name in names if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)]
+
+
 def live_cases(records: Sequence[dict[str, object]], skill_names: Sequence[str]) -> list[LiveCase]:
     cases: list[LiveCase] = []
     for record in records:
@@ -111,9 +169,7 @@ def live_cases(records: Sequence[dict[str, object]], skill_names: Sequence[str])
         owner = source.split("/", 1)[1]
         avoided = str(record["must_avoid"])
         route = ROUTE_RE.fullmatch(primary)
-        named_in_avoid = [
-            name for name in skill_names if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", avoided)
-        ]
+        named_in_avoid = named_skills(avoided, skill_names)
         if primary == NO_SKILL:
             if named_in_avoid:
                 graders = {f"avoid-{name}": skill_grader(name, forbidden=True) for name in named_in_avoid}
@@ -135,19 +191,179 @@ def live_cases(records: Sequence[dict[str, object]], skill_names: Sequence[str])
     return cases
 
 
-def build(
-    root: Path | str = DEFAULT_ROOT,
-    output: Path | str = DEFAULT_OUTPUT,
-    only: Sequence[str] = (),
-) -> list[LiveCase]:
+def suite(root: Path) -> tuple[list[dict[str, object]], list[LiveCase], list[Path]]:
+    """Exported table rows, the replayable cases built from them, and the authored case folders."""
+    records = export_cases(root)
+    cases = live_cases(records, [path.name for path in skill_dirs(root)])
+    authored = authored_eval_dirs(root)
+    clashes = sorted({case.case_id for case in cases} & {path.name for path in authored})
+    if clashes:
+        raise LiveEvalError(f"authored eval cases reuse behavioral eval table IDs: {clashes}")
+    return records, cases, authored
+
+
+# --- --affected-since ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Affected:
+    """Replayable cases that the changes since a git ref can affect, and what changed."""
+
+    ref: str
+    commit: str
+    reasons: dict[str, tuple[str, ...]]
+    descriptions: tuple[str, ...]
+    references: tuple[str, ...]
+    catalog: bool
+    edited: tuple[str, ...]
+
+    @property
+    def case_ids(self) -> list[str]:
+        return sorted(self.reasons)
+
+
+def _description(text: str | None) -> str | None:
+    return None if text is None else frontmatter(normalize(text))[0].get("description")
+
+
+def _pointer_lines(text: str | None, reference: str) -> list[str]:
+    """Lines of a SKILL.md that mention a reference file: its boundary as seen by the model."""
+    if text is None:
+        return []
+    pattern = re.compile(rf"(?<![\w-]){re.escape(reference)}")
+    return [line.strip() for line in normalize(text).splitlines() if pattern.search(line)]
+
+
+def _read(path: Path) -> str | None:
+    return normalize(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else None
+
+
+def _case_files(folder: Path) -> dict[str, str]:
+    return {
+        path.relative_to(folder).as_posix(): normalize(path.read_text(encoding="utf-8", errors="replace"))
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+def affected_since(root: Path | str, ref: str) -> Affected:
     root = Path(root).resolve()
+    snapshot = GitSnapshot.open(root, ref)
+    records, cases, authored = suite(root)
+    by_id = {str(record["id"]): record for record in records}
+
+    def reference_path(case: LiveCase) -> str:
+        category, owner = str(by_id[case.case_id]["source_skill"]).split("/", 1)
+        return f"{PLUGINS_DIR}/{category}/{SKILLS_DIR}/{owner}/references/{by_id[case.case_id]['primary']}"
+
+    references = {case.case_id: reference_path(case) for case in cases if case.kind == "reference"}
+    tracked = [
+        path
+        for path in snapshot.files(PLUGINS_DIR, MAINTENANCE_DIR)
+        if SKILL_FILE_RE.match(path) or EVAL_TABLE_RE.match(path) or AUTHORED_FILE_RE.match(path)
+    ]
+    old = snapshot.read(sorted(set(tracked) | set(references.values())))
+
+    old_skills = {
+        match.group(1): text for path, text in old.items() if (match := SKILL_FILE_RE.match(path)) and text is not None
+    }
+    new_skills = {path.name: normalize((path / ENTRYPOINT).read_text(encoding="utf-8")) for path in skill_dirs(root)}
+    names = sorted(set(old_skills) | set(new_skills))
+    changed = {name for name in names if _description(old_skills.get(name)) != _description(new_skills.get(name))}
+    router = ROUTER_ROUTE.split("/", 1)[1]
+    catalog = catalog_section(old_skills.get(router, "")) != catalog_section(new_skills.get(router, ""))
+
+    old_rows: dict[str, tuple[str, ...]] = {}
+    old_authored: dict[str, dict[str, str]] = {}
+    for path, text in old.items():
+        if text is None:
+            continue
+        if table := EVAL_TABLE_RE.match(path):
+            for row in routing_cases_from_text(text):
+                if row.case_id:
+                    old_rows[row.case_id] = (table.group(1), row.prompt, row.primary, row.secondary, row.must_avoid)
+        elif case_file := AUTHORED_FILE_RE.match(path):
+            old_authored.setdefault(case_file.group(1), {})[case_file.group(2)] = text
+
+    reasons: dict[str, tuple[str, ...]] = {}
+    changed_references: set[str] = set()
+    edited: list[str] = []
+    for case in cases:
+        record = by_id[case.case_id]
+        why: list[str] = []
+        if case.kind in DESCRIPTION_KINDS:
+            route = ROUTE_RE.fullmatch(str(record["primary"]))
+            mentioned = set(named_skills(f"{record['secondary']}\n{record['must_avoid']}", names))
+            if route:
+                mentioned.add(route.group(1))
+            if mentioned & changed:
+                why.append("description")
+        if case.kind == "reference":
+            path = references[case.case_id]
+            owner, primary = str(record["source_skill"]).split("/", 1)[1], str(record["primary"])
+            pointers = _pointer_lines(old_skills.get(owner), primary) != _pointer_lines(new_skills.get(owner), primary)
+            if pointers or old.get(path) != _read(root / path):
+                why.append("reference")
+                changed_references.add(path.removeprefix(f"{PLUGINS_DIR}/").replace(f"/{SKILLS_DIR}/", "/", 1))
+        if catalog and case.kind in ROUTER_KINDS and record["source_skill"] == ROUTER_ROUTE:
+            why.append("catalog")
+        row = (record["source_skill"], record["prompt"], record["primary"], record["secondary"], record["must_avoid"])
+        if old_rows.get(case.case_id) != tuple(str(value) for value in row):
+            why.append("edited")
+            edited.append(case.case_id)
+        if why:
+            reasons[case.case_id] = tuple(why)
+    for folder in authored:
+        files = _case_files(folder)
+        graders = "\n".join(text for name, text in files.items() if name.startswith(f"{EVAL_GRADERS}/"))
+        why = ["description"] if set(named_skills(graders, names)) & changed else []
+        if old_authored.get(folder.relative_to(root).as_posix()) != files:
+            why.append("edited")
+            edited.append(folder.name)
+        if why:
+            reasons[folder.name] = tuple(why)
+    return Affected(
+        ref=ref,
+        commit=snapshot.commit,
+        reasons=reasons,
+        descriptions=tuple(sorted(changed)),
+        references=tuple(sorted(changed_references)),
+        catalog=catalog,
+        edited=tuple(sorted(edited)),
+    )
+
+
+def describe(affected: Affected) -> str:
+    def listed(values: Sequence[str]) -> str:
+        return ", ".join(values) if values else "none"
+
+    counts = {reason: sum(reason in why for why in affected.reasons.values()) for reason in REASONS}
+    selected = ", ".join(f"{count} for {REASONS[reason]}" for reason, count in counts.items())
+    return "\n".join(
+        [
+            f"changes since {affected.ref} ({affected.commit[:12]}):",
+            f"  descriptions changed: {listed(affected.descriptions)}",
+            f"  reference boundaries changed: {listed(affected.references)}",
+            f"  Router Catalog changed: {'yes' if affected.catalog else 'no'}",
+            f"  new or edited cases: {len(affected.edited)}",
+            f"affected cases: {len(affected.reasons)} ({selected})",
+        ]
+    )
+
+
+# --- building --------------------------------------------------------------------------------
+
+
+def output_dir(root: Path, output: Path | str) -> Path:
+    """The suite directory, which may only ever be a generated directory.
+
+    It is rebuilt in place, so it must be under dist/ (the build output) or under the system
+    temp directory (for smoke tests that must not dirty the working tree), never elsewhere.
+    """
     output_path = Path(output)
     if not output_path.is_absolute():
         output_path = root / output_path
     output_path = output_path.resolve()
-    # The output is rebuilt in place, so it may only ever be a generated directory:
-    # under dist/ (the build output) or under the system temp directory (for smoke
-    # tests that must not dirty the working tree) — never elsewhere in the repo.
     temp_root = Path(tempfile.gettempdir()).resolve()
     under_dist = root / "dist" in output_path.parents
     under_temp = temp_root in output_path.parents
@@ -157,13 +373,31 @@ def build(
             "output must be a directory under dist/, such as dist/live-evals, "
             "or under the system temp directory (outside the repository)"
         )
+    return output_path
 
+
+def clear(root: Path | str = DEFAULT_ROOT, output: Path | str = DEFAULT_OUTPUT) -> Path:
+    """Remove the generated suite but keep evals/results, where earlier run reports live."""
+    output_path = output_dir(Path(root).resolve(), output)
+    evals_path = output_path / "evals"
+    stale = [output_path / "skills", output_path / ".claude-plugin"]
+    if evals_path.is_dir():
+        stale += [path for path in evals_path.iterdir() if path.name != "results"]
+    for path in stale:
+        if path.is_dir():
+            shutil.rmtree(path)
+    return output_path
+
+
+def build(
+    root: Path | str = DEFAULT_ROOT,
+    output: Path | str = DEFAULT_OUTPUT,
+    only: Sequence[str] = (),
+) -> list[LiveCase]:
+    root = Path(root).resolve()
+    output_dir(root, output)
     sources = skill_dirs(root)
-    cases = live_cases(export_cases(root), [path.name for path in sources])
-    authored = authored_eval_dirs(root)
-    clashes = sorted({case.case_id for case in cases} & {path.name for path in authored})
-    if clashes:
-        raise LiveEvalError(f"authored eval cases reuse behavioral eval table IDs: {clashes}")
+    _, cases, authored = suite(root)
     if only:
         unknown = sorted(set(only) - {case.case_id for case in cases} - {path.name for path in authored})
         if unknown:
@@ -173,14 +407,7 @@ def build(
     if not cases and not authored:
         raise LiveEvalError("no replayable behavioral eval cases found")
 
-    # Replace the generated suite but keep evals/results, where earlier run reports live.
-    evals_path = output_path / "evals"
-    stale = [output_path / "skills", output_path / ".claude-plugin"]
-    if evals_path.is_dir():
-        stale += [path for path in evals_path.iterdir() if path.name != "results"]
-    for path in stale:
-        if path.is_dir():
-            shutil.rmtree(path)
+    output_path = clear(root, output)
     for source in sources:
         shutil.copytree(source, output_path / "skills" / source.name)
     manifest = {
@@ -196,7 +423,9 @@ def build(
         case_dir = output_path / "evals" / case.case_id
         (case_dir / "graders").mkdir(parents=True)
         turns, tools, tags = (
-            (WEB_MAX_TURNS, WEB_TOOLS, f"{case.kind}, web") if case.web else (MAX_TURNS, ALLOWED_TOOLS, case.kind)
+            (WEB_MAX_TURNS, WEB_TOOLS, f"{case.kind}, web, {TABLE_TAG}")
+            if case.web
+            else (MAX_TURNS, ALLOWED_TOOLS, f"{case.kind}, {TABLE_TAG}")
         )
         (case_dir / "prompt.md").write_text(
             f"---\nmax_turns: {turns}\nallowed_tools: {tools}\ntags: [{tags}]\n---\n\n{case.prompt}\n",
@@ -210,25 +439,78 @@ def build(
     return cases
 
 
+def summary(cases: Sequence[LiveCase], shown: str) -> str:
+    counts = ", ".join(f"{sum(case.kind == kind for case in cases)} {kind}" for kind in KINDS)
+    web = sum(case.web for case in cases)
+    return f"live evals built: {counts} cases{f' ({web} web)' if web else ''} -> {shown}"
+
+
+def replay_commands(cases: Sequence[LiveCase], shown: str) -> list[str]:
+    """The `claude plugin eval` runs that replay exactly this suite.
+
+    Table cases run once each without a baseline; authored cases keep their own runs and the
+    with/without-Skill baseline, and `--case` takes one glob, so each gets its own command.
+    """
+    commands: list[str] = []
+    table = [case for case in cases if case.kind != "authored"]
+    if table:
+        command = f"claude plugin eval {shown} --ablation none --runs 1 --max-cost-usd 2 --no-publish --tag {TABLE_TAG}"
+        if any(case.web for case in table):
+            command += " --allow-tools WebSearch WebFetch"
+        commands.append(command)
+    commands += [
+        f'claude plugin eval {shown} --judge-model sonnet --max-cost-usd 2 --no-publish --case "{case.case_id}"'
+        for case in cases
+        if case.kind == "authored"
+    ]
+    return commands
+
+
+def shown_path(root: Path, output: Path) -> str:
+    """The output as a maintainer types it: relative to the current folder when it is inside it."""
+    path = output if output.is_absolute() else root.resolve() / output
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--only", action="append", default=[], help="Build only this case ID; repeat as needed.")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only", action="append", default=[], help="Build only this case ID; repeat as needed.")
+    selection.add_argument(
+        "--affected-since",
+        metavar="REF",
+        help="Build only the cases affected by changes between this git ref and the working tree "
+        "(REF... uses the merge base of REF and HEAD), and print how to replay them.",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    shown = shown_path(args.root, args.output)
+    only: Sequence[str] = args.only
     try:
-        cases = build(args.root, args.output, args.only)
-    except (LiveEvalError, EvalExportError) as exc:
+        if args.affected_since is not None:
+            affected = affected_since(args.root, args.affected_since)
+            print(describe(affected))
+            if not affected.reasons:
+                clear(args.root, args.output)
+                print(f"nothing to replay: no replayable case is affected since {args.affected_since} ({shown} cleared)")
+                return 0
+            only = affected.case_ids
+        cases = build(args.root, args.output, only)
+    except (LiveEvalError, EvalExportError, GitError) as exc:
         print(f"live eval build failed: {exc}", file=sys.stderr)
         return 1
-    kinds = ("route", "behavior", "reference", "negative", "authored")
-    counts = {kind: sum(case.kind == kind for case in cases) for kind in kinds}
-    summary = ", ".join(f"{count} {kind}" for kind, count in counts.items())
-    print(f"live evals built: {summary} cases -> {args.output.as_posix()}")
+    print(summary(cases, shown))
+    if only:
+        print("replay with:")
+        print("\n".join(f"  {command}" for command in replay_commands(cases, shown)))
     return 0
 
 

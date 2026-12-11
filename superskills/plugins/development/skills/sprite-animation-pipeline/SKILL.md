@@ -1,6 +1,6 @@
 ---
 name: sprite-animation-pipeline
-description: Produce game-ready 2D or pixel sprite animation assets by planning strips, slicing, normalizing, packing and timing metadata. Use for asset files, not engine gameplay or runtime animation.
+description: Produce game-ready 2D or pixel sprite animation assets by planning strips, slicing, normalizing, packing and timing metadata. Use for asset files, not engine import settings or gameplay.
 license: MIT
 ---
 

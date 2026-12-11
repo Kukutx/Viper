@@ -1,4 +1,4 @@
-# Product Launch sources
+# Release Checklist sources
 
 Maintenance-only.
 

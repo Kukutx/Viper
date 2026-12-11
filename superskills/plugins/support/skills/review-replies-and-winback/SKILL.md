@@ -10,7 +10,7 @@ license: MIT
 
 Use when the question is what customers are saying in public and who has silently left: summarising reviews into themes, drafting replies to good, bad, mixed or false reviews, explaining a falling rating, finding customers who stopped ordering, and writing the messages that invite them back.
 
-A ticket, complaint or question sent directly to the business belongs to `support/customer-support-replies`. Cancel flows and save offers for a subscription belong to `product/onboarding-and-retention`; an automated win-back email series with timing and branching belongs to `marketing/email-sequences`.
+A ticket, complaint or question sent directly to the business belongs to `support/customer-support-replies`. Cancel flows and save offers for a subscription belong to `product/onboarding-and-retention`; an automated win-back email series with timing and branching belongs to `marketing/email-sequences`. Reviews mined alongside interviews or surveys for product research belong to `research/user-research`.
 
 ## Domain inputs and blockers
 

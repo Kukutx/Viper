@@ -1,6 +1,6 @@
 ---
 name: variance-analysis
-description: Explain budget versus actual or period-over-period differences with price, volume and mix drivers, commentary and a bridge that ties out. Use for why numbers moved, not to build a budget.
+description: Explain budget versus actual or period-over-period differences with price, volume and mix drivers and a bridge that ties out. Use for variance commentary, not exploring a trend or budgeting.
 license: MIT
 ---
 
@@ -10,7 +10,7 @@ license: MIT
 
 Use when two sets of numbers differ and someone needs to know why: actual against budget or forecast, this month against last, this year against the same period last year. The deliverable is the decomposition and the commentary.
 
-Getting the books themselves right belongs to `finance/books-close-and-reconciliation`. A recurring KPI report belongs to `data/metrics-review`. Checking whether an analysis of raw data holds belongs to `data/data-analysis`.
+Getting the books themselves right belongs to `finance/books-close-and-reconciliation`. A recurring KPI report belongs to `data/metrics-review`. Exploring a metric series to find what drove a dip, when no budget comparison or bridge is asked for, and checking whether an analysis of raw data holds, belong to `data/data-analysis`.
 
 ## Domain inputs and blockers
 

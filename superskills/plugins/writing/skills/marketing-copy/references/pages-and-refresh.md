@@ -1,12 +1,15 @@
 # Page structure and refreshing old content
 
-Read when building a whole page section by section, or when deciding whether an old page is refreshed or rewritten.
+Read when writing a whole page or deciding what each page type needs, when running the editing passes beyond the five in the entry, or when deciding whether an old page is refreshed or rewritten.
 
 ## Tests for a headline or a benefit line
 
 - **"Now you can…"** Put those words in front of the line. If the result is both attractive and true, keep it. A description ("Powerful analytics platform") and an unfalsifiable promise ("Streamline your workflow") fail; a specific true statement ("See which companies visit your site") passes. It is a filter, not a formula: draft first, then test each line.
-- **Clear beats clever.** If the reader has to stop and work out what is meant, the line has lost.
 - **The same benefit reads differently by segment.** "Ship in a weekend" tells a startup "fast" and an enterprise "immature"; "enterprise-grade security" tells the enterprise "safe" and the startup "bloated"; "trusted by the Fortune 500" tells a small team "not for me". When one page must serve two kinds of reader, do not average them into one vague message: split the traffic by page or by role, and write each version.
+
+## By page type
+
+A home page serves several audiences and starts from the broadest value; a landing page carries one message and one action and its headline echoes the ad or link that brought the reader; a pricing page makes the recommended plan obvious and answers "which one is for me"; a feature page runs feature, then benefit, then outcome; an about page still ends in an action.
 
 ## The top of the page
 

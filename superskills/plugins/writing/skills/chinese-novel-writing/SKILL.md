@@ -21,8 +21,10 @@ Not this Skill:
 - a short story that fits in one chapter (短篇, 微小说): write it directly,
   without the pipeline;
 - business, marketing or UX copy -> `writing/marketing-copy`;
-- a screenplay or video script -> `creative/knowledge-video` or
-  `creative/promo-video` for the video form.
+- a screenplay or stage play: write it directly in that format, without
+  the novel pipeline;
+- a short-video script -> `writing/social-content`, or
+  `creative/promo-video` for a product video.
 
 ## Three golden rules
 

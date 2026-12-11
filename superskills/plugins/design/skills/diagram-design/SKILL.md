@@ -6,18 +6,17 @@ license: MIT. LICENSE.txt has the upstream notices
 
 # Diagram Design
 
-Create diagrams as self-contained HTML files with inline SVG and an editorial
-design system. The diagram is the deliverable: one figure a reader can
-understand without the surrounding prose.
+The diagram is the deliverable: one figure, in an editorial design system, that
+a reader can understand without the surrounding prose.
 
 ## Use
 
-Use for architecture, flowchart, sequence, state machine, ER/data model and
+Architecture, flowchart, sequence, state machine, ER/data model and
 schema, steps, timeline, git graph, swimlane, quadrant, tree, org chart, layer
 stack, Venn, pyramid/funnel, Sankey, fishbone, Wardley map, kanban, user journey,
 service blueprint, deployment, dependency graph, UML class, story map, Gantt and
-schedule network diagrams, when a reader will learn more from the visual than
-from prose, a table or a list.
+schedule network diagrams, drawn only when a reader will learn more from the
+visual than from a well-written paragraph, a table or a list.
 
 Not this Skill:
 
@@ -27,9 +26,6 @@ Not this Skill:
   choosing which chart fits a dataset -> `data/data-visualization`;
 - reviewing a UI screen -> `design/design-review`;
 - a whole landing or marketing page -> `design/landing-page-design`.
-
-Before drawing, ask: would the reader learn more from this than from a
-well-written paragraph? If no, do not draw.
 
 ## Philosophy
 
@@ -41,11 +37,9 @@ The highest-quality move is usually deletion.
   layout, remove the line.
 - The accent color is editorial, not a flag: 1–2 focal nodes per diagram.
   Accenting five nodes erases the signal.
-- The diagram is not done when everything is added. It is done when nothing can
-  be removed.
 
 Target density is about 4 out of 10: enough to be technically complete, not so
-dense it needs a guide. Above 9 nodes, it is probably two diagrams.
+dense it needs a guide.
 
 ## Workflow
 
@@ -123,18 +117,16 @@ by the file slug.
 
 ## Importing an existing diagram
 
-For `.drawio`, Mermaid, `.excalidraw` or PlantUML input, load [references/importing.md](references/importing.md): extract the content, then redraw rather than convert, set the four output dials first, and report a fidelity ledger.
+For `.drawio`, Mermaid, `.excalidraw` or PlantUML input, load
+[references/importing.md](references/importing.md) before drawing: an import
+redraws the source's content under its own node limits.
 
-## Pre-output checklist
+## Pre-output check
 
-- [ ] The right visual type for the layout, and a table or paragraph would not
-  do the same job?
-- [ ] Can any node, arrow or label be removed without losing meaning?
-- [ ] Accent on 2 elements at most? Legend covers every type used, nothing extra?
-- [ ] Within the complexity budget? All six connector rules hold?
-- [ ] Layout rules hold (4px grid, arrows before boxes, labels on opaque masks,
-  bottom legend strip)?
-- [ ] Accessible SVG contract holds (role, title first, slug-prefixed IDs)?
+On the rendered preview, every rule above holds: the type fits and a table or
+paragraph would not do the same job; no node, arrow or label can be removed
+without losing meaning; the budget, the six connector rules, the layout rules
+and the accessible SVG contract hold.
 
 ## Output
 

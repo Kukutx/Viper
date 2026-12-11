@@ -10,7 +10,7 @@ license: MIT
 
 Use when visitors arrive and do not act: a landing, pricing or product page that does not convert, a signup or registration flow people abandon, a checkout, an email-capture popup or banner, and the offer behind a lead form (a checklist, template or free tool given in exchange for an email address).
 
-A usability and accessibility critique of a screen belongs to `design/design-review`. Designing the experiment that settles a disputed change belongs to `marketing/ab-testing`. What happens after signup (activation, retention, cancel flows) belongs to `product/onboarding-and-retention`. Rewriting the whole page belongs to `writing/marketing-copy`; search visibility to `marketing/seo-audit`.
+A usability and accessibility critique of a screen belongs to `design/design-review`. Designing the experiment that settles a disputed change belongs to `marketing/ab-testing`. What happens after signup (activation, retention, cancel flows) belongs to `product/onboarding-and-retention`. Rewriting the whole page belongs to `writing/marketing-copy`; search visibility to `marketing/seo-audit`; whether the prices themselves are right to `product/pricing-and-paywall`.
 
 ## Domain inputs and blockers
 

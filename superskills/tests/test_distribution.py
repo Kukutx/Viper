@@ -7,7 +7,15 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from tools.build_manifests import ManifestError, set_version, stale_manifests, stale_readme, write_manifests
+from tools.build_manifests import (
+    ManifestError,
+    set_version,
+    stale_documents,
+    stale_manifests,
+    stale_readme,
+    stale_skill_index,
+    write_manifests,
+)
 from tools.package_web_skills import PackageError, package
 
 
@@ -105,6 +113,59 @@ class DistributionTestCase(unittest.TestCase):
         self.write("README.md", "# Title\n")
         with self.assertRaises(ManifestError):
             stale_readme(self.root)
+
+    SKILL_INDEX = (
+        "# Skills\n\nGenerated; see the Router Catalog.\n\n"
+        "<!-- BEGIN GENERATED: skill index (tools/build_manifests.py) -->\nold\n"
+        "<!-- END GENERATED: skill index -->\n"
+    )
+
+    def test_skill_index_lists_every_skill_per_plugin_from_frontmatter(self) -> None:
+        self.write("docs/skills.md", self.SKILL_INDEX)
+        self.assertEqual(["docs/skills.md"], stale_skill_index(self.root))
+        write_manifests(self.root)
+        text = (self.root / "docs/skills.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Skills\n\nGenerated; see the Router Catalog.\n"))
+        self.assertTrue(text.endswith("\n<!-- END GENERATED: skill index -->\n"))
+        self.assertIn("共 2 个插件、2 个 Skill。标 † 的 1 个改编自其他项目", text)
+        self.assertIn("[development](#development) · [writing](#writing)", text)
+        self.assertIn("## development\n\n`superskills-development` · 1 个 Skill · Test development.", text)
+        self.assertIn(
+            "| [`foo`](../plugins/development/skills/foo/) [†](../plugins/development/skills/foo/LICENSE.txt) "
+            "| Foo | Test. |",
+            text,
+        )
+        self.assertIn("| [`resume-writing`](../plugins/writing/skills/resume-writing/) | Resume | Test. |", text)
+        self.assertLess(text.index("## development"), text.index("## writing"))
+        self.assertEqual([], stale_skill_index(self.root))
+        self.assertEqual([], stale_documents(self.root))
+
+    def test_skill_index_escapes_table_cells_and_falls_back_to_the_name(self) -> None:
+        self.write("docs/skills.md", self.SKILL_INDEX)
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: CVs | resumes.\n---\n\nNo heading.\n")
+        write_manifests(self.root)
+        text = (self.root / "docs/skills.md").read_text(encoding="utf-8")
+        self.assertIn("| Resume Writing | CVs \\| resumes. |", text)
+
+    def test_skill_index_goes_stale_when_a_description_title_or_license_changes(self) -> None:
+        self.write("docs/skills.md", self.SKILL_INDEX)
+        write_manifests(self.root)
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: Changed.\nlicense: MIT\n---\n\n# Resume\n")
+        self.assertEqual(["docs/skills.md"], stale_skill_index(self.root))
+        write_manifests(self.root)
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: Changed.\nlicense: MIT\n---\n\n# Resumes\n")
+        self.assertEqual(["docs/skills.md"], stale_documents(self.root))
+        write_manifests(self.root)
+        (self.root / "plugins/development/skills/foo/LICENSE.txt").unlink()
+        self.assertEqual(["docs/skills.md"], stale_skill_index(self.root))
+
+    def test_skill_index_is_optional_but_needs_its_markers(self) -> None:
+        self.assertEqual([], stale_skill_index(self.root))
+        write_manifests(self.root)
+        self.assertFalse((self.root / "docs/skills.md").exists())
+        self.write("docs/skills.md", "# Skills\n")
+        with self.assertRaisesRegex(ManifestError, "docs/skills.md"):
+            stale_skill_index(self.root)
 
     def test_set_version_updates_every_plugin(self) -> None:
         set_version(self.root, "1.2.0")

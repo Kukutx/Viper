@@ -4,8 +4,7 @@ Read when the App Store or Google Play bills the subscription. The store owns th
 
 ## Who bills, purchase by purchase
 
-- A purchase made inside the app through the store's billing is store-billed. A purchase made on the user's own website is billed by the user, even when the customer only ever uses the app, and the self-billed cancel flow and retry rules apply to it.
-- Apps on the App Store's United States storefront may link to purchases outside the app (App Review Guidelines 3.1.1(a) and 3.1.3); other storefronts allow it only with region-specific entitlements. Google Play has not required its own billing for apps serving users in the United States since 29 October 2025, through programs whose fees it is still phasing in. Where both paths exist, subscribers are segmented by the path they bought through, because each segment gets a different flow.
+A purchase made inside the app through the store's billing is store-billed; a purchase made on the user's own website is billed by the user, even when the customer only ever uses the app, and the self-billed cancel flow and retry rules apply to it. Which storefronts allow a web checkout is pricing work (`product/pricing-and-paywall`). Where both paths exist, subscribers are segmented by the path they bought through, because each segment gets a different flow.
 
 ## Cancellation
 

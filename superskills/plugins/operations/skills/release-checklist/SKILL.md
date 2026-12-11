@@ -1,14 +1,14 @@
 ---
 name: release-checklist
-description: Build a go/no-go release gate with blocking checks, a smoke path, rollback and post-release monitoring. Use when a release has no project or domain workflow, not for shipping a site change.
-license: MIT
+description: Build a go/no-go release gate (blocking checks, smoke path, rollback, monitoring) or an app's first go-live. Use when no project workflow owns the release, not for shipping a site change.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Release Checklist
 
 ## Use
 
-Use for the go/no-go decision on one release when no project or domain workflow already owns it. A project's own release process, or a domain Skill's (a Godot export, a Shopify theme, an Expo store build), comes first; this Skill fills only what it lacks. Taking a site change through branches, preview, CI and live verification belongs to `operations/site-release`; a change to how people work, with its communication plan, belongs to `operations/change-management`.
+Use for the go/no-go decision on one release when no project or domain workflow already owns it. A project's own release process, or a domain Skill's (a Godot export, a Shopify theme, an Expo store build), comes first; this Skill fills only what it lacks. An app going live for the first time on the user's own accounts (hosting, database, domain and DNS, email, auth, payments) also needs the wiring in [references/go-live-checklist.md](references/go-live-checklist.md). Taking a site change through branches, preview, CI and live verification belongs to `operations/site-release`; a change to how people work, with its communication plan, belongs to `operations/change-management`.
 
 ## Gate rules
 

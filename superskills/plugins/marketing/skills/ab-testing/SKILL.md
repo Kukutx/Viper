@@ -29,7 +29,8 @@ This Skill owns the design of the experiment and the decision taken from it. Rec
 6. **Allocation**: 50/50 by default; 90/10 or 80/20 when a bad variant could do real harm; a gradual ramp when the risk is technical. A returning user keeps the version they saw first.
 7. **When the duration is impractical**, say so before launch and offer: a bolder change; a larger minimum effect; a step higher in the funnel with more traffic; pooling similar pages; fewer variants; or deciding from qualitative evidence without a test. Lowering the confidence level is a risk written into the plan, not a default. An underpowered test produces noise that gets read as a result.
 8. **More than two variants** multiplies comparisons and false positives: correct for multiple comparisons (or use a tool that does) and cut variants before adding traffic. A multivariate test multiplies cells (two headlines × two images × two buttons is eight); when traffic cannot carry it, run the tests one after another.
-9. **Before launch**: tracking verified for every variant, every variant checked by hand, the analysis date fixed, the planned segments written down, and the action for a non-significant result decided.
+9. **Ranking candidates**: with several candidate tests, rank them by the average of impact, confidence and ease (each 1 to 10); for price tests or anything costly to get wrong, add the risk of being wrong.
+10. **Before launch**: tracking verified for every variant, every variant checked by hand, the analysis date fixed, the planned segments written down, and the action for a non-significant result decided.
 
 ## While it runs
 
@@ -37,34 +38,14 @@ Do not stop early because one version is ahead, and do not look at the result to
 
 ## Reading the result
 
-In order; a later check does not rescue an earlier failure:
-
-1. **Planned sample reached?** If not, there is no result yet.
-2. **Significant at the threshold set in advance?** A p-value under 0.05 is the conventional cut-off. It is not the probability that the result came from chance; do not describe it that way. When the tool reports a Bayesian "probability to beat control", apply the decision threshold written in the plan and do not translate it into a p-value.
-3. **Effect at least the minimum worth detecting?** Report it with its confidence interval, not the percentage alone.
-4. **Secondary metrics consistent?**
-5. **Every guardrail held?**
-6. **Segments differ?** Only segments named in the plan count; one found afterwards is a hypothesis for the next test.
-
-| Result | Decision |
-| --- | --- |
-| significant winner, guardrails intact | ship it; record the pattern and where else it could apply |
-| significant loser | keep the control; work out why the hypothesis was wrong |
-| no significant difference | the change was too small or the traffic too thin; say which, and read no direction into it |
-| mixed signals | check the planned segments, then design a narrower follow-up |
-| guardrail significantly worse | stop, whatever the primary metric shows |
-
-A test that confirms the current version is a result, not a failure. With several candidate tests, rank them by the average of impact, confidence and ease (each 1 to 10); for price tests or anything costly to get wrong, add the risk of being wrong.
+Before interpreting or reporting any result, read [references/reading-results.md](references/reading-results.md) for the ordered checks, decisions, readout and log entry.
 
 ## Output
 
 - **Test plan**: hypothesis; control and variant described precisely; primary, secondary and guardrail metrics; sample size with calculator inputs; duration; allocation; stop conditions; the action for each possible result.
-- **Result readout**: the six checks with numbers, each variant's sample as a share of plan, outside factors (a promotion, a holiday, a traffic change), the decision from the table, what was learned.
-- **Log entry**: date, hypothesis, sample per variant, result with confidence interval and p-value (or the Bayesian figure the tool gave), guardrails, segment differences, why it worked or not, the reusable pattern, status.
 
 ## Constraints
 
 - A winner is declared only after the planned sample is reached, however large the gap looks.
 - Every sample size, significance figure and interval comes from a tool or the user, with its origin named.
-- "No significant difference" is reported as such, never as "the versions perform the same".
 - A price test or a test on a regulated claim has consequences beyond conversion; flag that the user checks their platform's terms and the consumer law that applies before running it.

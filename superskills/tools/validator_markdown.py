@@ -16,6 +16,7 @@ CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 TABLE_SEPARATOR_CELL_RE = re.compile(r"^:?-{3,}:?$")
 CANONICAL_ROUTING_HEADERS = ("id", "prompt", "primary", "secondary", "must avoid")
+CATALOG_SECTION_RE = re.compile(r"(?ms)^## Catalog\s*$\n(.*?)(?=^##\s|\Z)")
 
 
 @dataclass(frozen=True)
@@ -155,14 +156,18 @@ def routing_cases_from_text(text: str) -> list[RoutingCase]:
     return cases
 
 
+def catalog_section(router_text: str) -> str | None:
+    """Body of the Router's `## Catalog` section without HTML comments, or None when it has none."""
+    section = CATALOG_SECTION_RE.search(strip_html_comments(router_text))
+    return section.group(1) if section else None
+
+
 def extract_catalog_routes(router_text: str) -> tuple[list[str], list[str]]:
     """Read routes only from the first Skill table under the Router Catalog section."""
-    section = re.search(
-        r"(?ms)^## Catalog\s*$\n(.*?)(?=^##\s|\Z)", strip_html_comments(router_text)
-    )
-    if not section:
+    section = catalog_section(router_text)
+    if section is None:
         return [], ["skill-router: missing '## Catalog' section"]
-    table = next((table for table in parse_markdown_tables(section.group(1)) if "skill" in table.headers), None)
+    table = next((table for table in parse_markdown_tables(section) if "skill" in table.headers), None)
     if table is None:
         return [], ["skill-router: Catalog section has no table with a Skill column"]
 

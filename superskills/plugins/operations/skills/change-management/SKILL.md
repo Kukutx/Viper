@@ -10,7 +10,7 @@ license: MIT
 
 Use when something that people or systems depend on is about to change and the change needs to be assessed, approved, communicated and reversible: a migration, a new tool, a price or policy change, a reorganized process. Also use for a risk register on its own, and for finding what makes an existing process slow.
 
-The checklist on the day of a software release belongs to `operations/release-checklist`. A document for a procedure that already runs the same way each time belongs to `operations/sop-builder`. A schedule across workstreams belongs to `planning/project-planner`.
+The checklist on the day of a software release belongs to `operations/release-checklist`. A document for a procedure that already runs the same way each time belongs to `operations/sop-builder`. A schedule across workstreams belongs to `planning/project-planner`. Setting the new price itself belongs to `product/pricing-and-paywall`; this Skill plans how the change is approved, announced and reversed.
 
 ## Domain inputs and blockers
 

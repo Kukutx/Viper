@@ -71,4 +71,4 @@ Six parts, in this order:
 - A purchased list, an email opt-in or an existing customer relationship is not consent for marketing texts.
 - A legal requirement for a country or state that was not checked on an official page in this conversation is written as a question to confirm.
 - Carrier fees, throughput limits and message prices change and are the provider's to quote.
-- Every draft names the sender, carries the way to stop, and is timed inside the recipient's quiet hours.
+- Every draft names the sender, carries the way to stop, and is timed outside the recipient's quiet hours.

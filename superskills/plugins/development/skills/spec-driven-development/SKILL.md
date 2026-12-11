@@ -1,6 +1,6 @@
 ---
 name: spec-driven-development
-description: Write a project constitution and a clarified feature spec in the Spec Kit style, with a specify then clarify gate. Use when direction is open, not for task breakdown or a PRD with MVP scope.
+description: Write a project constitution and a clarified feature spec in the Spec Kit style, with a specify then clarify gate. Use when what to build is open, not for task breakdown or MVP PRDs.
 license: MIT. LICENSE.txt has the upstream notices
 ---
 

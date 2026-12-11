@@ -1,6 +1,6 @@
 ---
 name: data-analysis
-description: Analyze a dataset, CSV, metric trend or A/B result and check the numbers before they are shared. Use to explore data or explain a change, not for SQL, charts or recurring KPI reports.
+description: Analyze a dataset, CSV, metric trend or raw experiment export and check the numbers before sharing. Use to explore data or explain a change, not for SQL, charts or recurring KPI reports.
 license: MIT
 ---
 
@@ -10,7 +10,7 @@ license: MIT
 
 Use when the question is what the data says or whether a conclusion drawn from it holds: profiling a file, explaining a metric movement, comparing groups, reading an experiment, or reviewing an analysis before it goes to someone else.
 
-Writing the query belongs to `data/sql-query-writing`; choosing and building the chart belongs to `data/data-visualization`; a recurring KPI report or business health check belongs to `data/metrics-review`. Checking a claim against outside sources belongs to `research/research-brief`.
+Writing the query belongs to `data/sql-query-writing`; choosing and building the chart belongs to `data/data-visualization`; a recurring KPI report or business health check belongs to `data/metrics-review`. Checking a claim against outside sources belongs to `research/research-brief`. Designing an experiment and deciding what to do with its result belongs to `marketing/ab-testing`; this Skill recomputes or checks the numbers behind it.
 
 ## Domain inputs and blockers
 

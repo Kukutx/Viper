@@ -1,8 +1,8 @@
 name: variance-analysis
 title: Variance Analysis
-description: Explain budget versus actual or period-over-period differences with price, volume and mix drivers, commentary and a bridge that ties out. Use for why numbers moved, not to build a budget.
+description: Explain budget versus actual or period-over-period differences with price, volume and mix drivers and a bridge that ties out. Use for variance commentary, not exploring a trend or budgeting.
 category: finance
 include_in_prompt: false
 triggers:
 - variance analysis
-- why numbers moved
+- variance commentary

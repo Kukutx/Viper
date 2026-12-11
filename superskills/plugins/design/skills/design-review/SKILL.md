@@ -10,7 +10,7 @@ license: MIT. LICENSE.txt has the upstream notices
 
 Use when the user shows an interface (screenshot, mockup, live page or a description of one) and wants to know what is wrong with it or whether it is accessible.
 
-A generated or illustrated image judged against its purpose belongs to `design/image-review-refiner`. Store screenshots as marketing assets belong to `design/app-store-assets`.
+A generated or illustrated image judged against its purpose belongs to `design/image-review-refiner`. Store screenshots as marketing assets belong to `design/app-store-assets`. Why a page or checkout does not convert belongs to `marketing/conversion-review`.
 
 ## Domain inputs and blockers
 

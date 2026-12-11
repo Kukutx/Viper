@@ -34,7 +34,7 @@ Strategy before visuals.
    | Classic hero + sections | the product reads from one hero screenshot (most common) |
    | Long-form story | visitors need education and skepticism handled |
    | Minimal conversion | high-intent traffic or a short offer (download, waitlist) |
-   | Comparison | search intent is "X vs Y" or "best for" |
+   | Comparison | search intent is "X vs Y" or "best for"; dated claims about named rivals come from `marketing/competitor-analysis` |
 
 3. **Outline before code**: section order; hero copy (headline, subheadline, CTA, proof line); 3–5 benefits; how it works in 3 steps; 6–12 FAQ; index or noindex with title and meta; the layout choice.
 4. **Build section by section**: hero, benefits, how it works, proof, FAQ, final CTA. Do not rebuild the whole page on every iteration.

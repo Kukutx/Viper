@@ -1,6 +1,6 @@
 ---
 name: godot-2d-game-development
-description: Godot 4 2D runtime work such as CharacterBody2D movement, Camera2D, TileMapLayer worlds, 2D combat, animation, VFX and navigation. Use when 2D semantics matter, not for shared UI or save.
+description: Godot 4 2D runtime work such as CharacterBody2D movement, Camera2D, TileMapLayer, combat, animation, VFX, navigation, pixel-art import. Use when 2D semantics matter, not shared UI or save.
 license: MIT
 ---
 

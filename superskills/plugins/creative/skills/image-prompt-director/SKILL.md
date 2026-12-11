@@ -10,7 +10,7 @@ license: MIT
 
 Use for illustration, product visuals, characters, marketing imagery, mockup direction, visual concepts and image-generation prompts.
 
-An existing image to critique or refine belongs to `design/image-review-refiner`. When another domain owns the production constraints, that Skill stays primary and this one only writes the prompt: laser engraving (`creative/xtool-f1-engraving`), product-listing sets with in-image copy (`ecommerce/ecommerce-visual-copywriting`), store screenshots (`design/app-store-assets`), sprite sheets for games.
+An existing image to critique or refine belongs to `design/image-review-refiner`. When another domain owns the production constraints, that Skill stays primary and this one only writes the prompt: laser engraving (`creative/xtool-f1-engraving`), product-listing sets with in-image copy (`ecommerce/ecommerce-visual-copywriting`), store screenshots (`design/app-store-assets`), sprite sheets for games (`development/sprite-animation-pipeline`).
 
 ## Workflow
 
