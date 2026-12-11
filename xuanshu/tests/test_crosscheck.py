@@ -91,6 +91,9 @@ def test_committed_report_matches_its_data():
     assert all(shensha['results']['natal.' + name]['checked'] + shensha['not_compared'][name] == shensha['charts'] for name in ('红艳', '太极贵人'))
     assert not {'太极贵人', '金舆', '红艳', '学堂', '词馆'} & set(shensha['reference_only'])
     assert all(item['mismatches'] == 0 for item in shensha['results'].values())
+    # Every star occurs in the sample: the hour and the luck pillar move against the day pillar, so a star read from the
+    # day and the hour pillar (金神) or from a luck pillar (孤辰) is not compared on charts that never carry it.
+    assert all(item['positives'] > 0 for item in shensha['results'].values())
     assert shensha['results']['natal.天乙贵人']['checked'] == shensha['charts'] and 'fortune.魁罡' not in shensha['results']
     assert 'fortune.阴差阳错' not in shensha['results'] and shensha['results']['natal.天厨贵人']['checked'] == shensha['charts']
     # The five stars from the transcribed 三命通会 and 渊海子平 against @lunisolar/plugin-char8ex: no difference; 孤鸾 and
@@ -99,7 +102,9 @@ def test_committed_report_matches_its_data():
     assert set(char8ex['results']) == {'natal.' + n for n in ('天厨贵人', '十恶大败', '阴差阳错', '孤鸾', '金神')}
     assert all(item['mismatches'] == 0 for item in char8ex['results'].values()) and set(char8ex['not_compared']) == {'孤鸾', '金神'}
     assert all(char8ex['results']['natal.' + n]['checked'] + char8ex['not_compared'].get(n, 0) == shensha['charts'] for n in ('孤鸾', '金神', '十恶大败'))
-    assert '### 后加五种神煞对照 @lunisolar/plugin-char8ex' in readme and '| 十恶大败 | 72,684 | 0 | 0 |' in readme
+    assert all(item['positives'] > 0 for item in char8ex['results'].values()) and char8ex['results']['natal.金神']['positives'] > 1000
+    ten = char8ex['results']['natal.十恶大败']
+    assert '### 后加五种神煞对照 @lunisolar/plugin-char8ex' in readme and f"| 十恶大败 | 72,684 | {ten['positives']:,} | 0 | 0 |" in readme
     assert shensha['results']['natal.羊刃']['checked'] + shensha['not_compared']['羊刃'] == shensha['charts']
     # A section re-run on its own (--only-shensha) carries its own date into the page summary and the report.
     assert ('generated' in page['shensha']) == ('generated' in shensha) and page['shensha'].get('generated') == shensha.get('generated')
@@ -107,7 +112,8 @@ def test_committed_report_matches_its_data():
     assert {k: v for k, v in page['shensha'].items() if k != 'generated'} == {'charts': shensha['charts'], 'stars': 21, 'natal': {'checked': sum(v['checked'] for k, v in shensha['results'].items() if k.startswith('natal.')), 'mismatches': 0},
                                                                               'fortune': {'checked': sum(v['checked'] for k, v in shensha['results'].items() if k.startswith('fortune.')), 'mismatches': 0},
                                                                               'char8ex': {'stars': 5, 'natal': {'checked': sum(v['checked'] for v in char8ex['results'].values()), 'mismatches': 0}}}
-    assert '## 八字神煞对照 @soul-atelier/bazi' in readme and '| 天乙贵人 | 72,684 | 0 | 72,684 | 0 |' in readme
+    noble = (shensha['results']['natal.天乙贵人']['positives'], shensha['results']['fortune.天乙贵人']['positives'])
+    assert '## 八字神煞对照 @soul-atelier/bazi' in readme and f"| 天乙贵人 | 72,684 | {noble[0]:,} | 0 | 72,684 | {noble[1]:,} | 0 |" in readme
     assert '## 紫微运限对照 iztro' in readme and '| 流年流曜（流魁至流喜、年解） | 1,000 | 0 |' in readme
     app_js = workbench_js()
     assert "fetch('/static/crosscheck-summary.json')" in app_js and 'id="crosscheck-open"' in (ROOT / 'static/index.html').read_text(encoding='utf-8')
