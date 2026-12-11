@@ -1222,6 +1222,23 @@ html:not(:lang(zh),:lang(ja),:lang(ko)) :is(.star-primary,.star-secondary) .brig
 .palace-panel{margin-top:16px;padding:16px;background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius-sm)}
 .palace-panel h4{margin:0 0 7px;font-size:.875rem;color:var(--gold2);font-weight:600}
 .palace-panel p{margin:6px 0;color:var(--text2);font-size:.75rem}
+/* 星曜说明 (static/feature/starnotes.js): one collapsed block under the palace panel; quotes keep the book's characters. */
+.sn-notes{margin-top:10px;border-top:1px solid var(--border);padding-top:8px}
+.sn-summary{cursor:pointer;font-size:.75rem;font-weight:600;color:var(--gold2)}
+.sn-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.sn-star{padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel);min-width:0}
+.sn-name{margin:0 0 4px;font-size:.8125rem;font-weight:600;color:var(--text)}
+.sn-facts{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;font-size:.75rem}
+.sn-fact{display:flex;gap:6px;min-width:0}
+.sn-fact dt{color:var(--muted)}
+.sn-fact dd{margin:0;color:var(--text2);overflow-wrap:anywhere}
+.sn-quote{margin:6px 0 0}
+.sn-quote blockquote{margin:0;padding:2px 10px;border-left:2px solid var(--accent-line);color:var(--text2);font-size:.75rem;overflow-wrap:anywhere}
+.sn-quote figcaption{padding-left:12px;color:var(--muted);font-size:.6875rem}
+p.sn-diff,p.sn-remark,p.sn-empty{margin:4px 0 0;color:var(--muted);font-size:.6875rem}
+p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size:.6875rem}
+.sn-label{font-weight:600}
+.sn-error{margin-left:6px;overflow-wrap:anywhere}
 .transform-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .transform-card{background:var(--panel2);padding:16px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);text-align:center;border-top:3px solid var(--gold)}
 .transform-card.hua-card-lu{border-top-color:var(--lu)}.transform-card.hua-card-quan{border-top-color:var(--quan)}.transform-card.hua-card-ke{border-top-color:var(--ke)}.transform-card.hua-card-ji{border-top-color:var(--ji)}

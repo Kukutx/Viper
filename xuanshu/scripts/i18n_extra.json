@@ -2075,6 +2075,10 @@
   "Five public samples have been checked for key ju numbers and nine-palace hidden stems; the heaven plate, doors/stars/deities and other dates still lack complete palace-by-palace acceptance against independent sources.",
   "公開サンプル5件で主要な局数と九宮の暗干を照合済みです。天盤、門・星・神およびその他の日付は、異なる出典による宮ごとの完全な検収がまだありません。"
  ],
+ "五行": [
+  "Five phase",
+  "五行"
+ ],
  "五行分布": [
   "Five-phase distribution",
   "五行の分布"
@@ -3922,6 +3926,10 @@
  "化桃花杀": [
   "Peach Blossom Killer",
   "化桃花殺"
+ ],
+ "化气": [
+  "Transformed nature",
+  "化気"
  ],
  "化禄": [
   "Hua Lu (Prosperity)",
@@ -7611,6 +7619,10 @@
   "or",
   "または"
  ],
+ "所主": [
+  "Governs",
+  "主るもの"
+ ],
  "所列四支两两配对未命中当前实现的合冲刑害表。": [
   "None of the pairwise combinations of the four listed branches matched the currently implemented combination/clash/punishment/harm tables.",
   "列挙した4支の組み合わせは、現在実装されている合・冲・刑・害の表のいずれにも該当しませんでした。"
@@ -7622,6 +7634,10 @@
  "所在": [
   "Where",
   "所在"
+ ],
+ "所属斗": [
+  "Dipper",
+  "属する斗"
  ],
  "所有数值来自用户输入的主观评分与权重；排序不是客观真理、概率或现实结果预测。": [
   "All values come from the user's subjective scores and weights; the ranking is not objective truth, a probability, or a prediction of real-world outcomes.",
@@ -9035,9 +9051,17 @@
   "Star coverage: ",
   "星曜カバー範囲："
  ],
+ "星曜说明暂时取不到": [
+  "The star notes could not be loaded",
+  "星曜の説明を取得できませんでした"
+ ],
  "星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主，附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶": [
   "The star notes give what the Zi Wei Dou Shu Quan Shu writes of each star in vol. 2 (On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases): its phase, dipper, transformed nature and what it governs, with what vol. 1 (Questions and Answers on the Stars) says and where it differs. Quotations keep the characters of a public online transcription that names no edition. Neither chapter gives a yin-yang polarity, so none is listed. This is a comparison of texts only, with no good-or-bad reading",
   "星曜の説明は『紫微斗数全書』巻二〈論諸星分属南北斗化吉凶并分属五行〉に書かれた五行・南北斗・化気・主るものをそのまま示し、巻一〈諸星問答論〉の記述と異なる点を添えます。引用はネット上で公開されている翻刻（底本の記載なし）の字のままです。両章とも陰陽を書いていないので、ここでも示しません。文献の対照にすぎず、吉凶は判断しません"
+ ],
+ "星曜说明（《紫微斗数全书》）": [
+  "Star notes (Zi Wei Dou Shu Quan Shu)",
+  "星曜の説明（『紫微斗数全書』）"
  ],
  "星期": [
   "Weekday",
@@ -9070,6 +9094,10 @@
  "星期日": [
   "Sunday",
   "日曜日"
+ ],
+ "星类": [
+  "Star class",
+  "星の種別"
  ],
  "星运": [
   "Growth stage",
@@ -9615,6 +9643,10 @@
   "A palace, the two palaces in its three-harmony group four branches away on either side, and the opposite palace six branches away.",
   "本宮、四支離れた二つの三合宮、そして六支離れた対宮。"
  ],
+ "本宫的星曜在《紫微斗数全书》卷二、卷一里没有可列的说明。": [
+  "The Zi Wei Dou Shu Quan Shu, vols. 1 and 2, gives nothing to list for the stars in this palace.",
+  "この宮の星曜について、『紫微斗数全書』巻一・巻二に示せる記述はありません。"
+ ],
  "本工具只标记数据与计算边界，不替代权威历书或完整紫微流派审查。": [
   "This tool only flags data and calculation boundaries; it does not replace an authoritative almanac or a full Zi Wei school review.",
   "本ツールはデータと計算の境界を示すのみで、権威ある暦書や紫微の流派の完全な審査に代わるものではありません。"
@@ -10122,6 +10154,10 @@
  "正在读取接口说明…": [
   "Loading the API description…",
   "API 説明を読み込み中…"
+ ],
+ "正在读取星曜说明…": [
+  "Loading the star notes…",
+  "星曜の説明を読み込んでいます…"
  ],
  "正在读取评测结果…": [
   "Loading the evaluation…",

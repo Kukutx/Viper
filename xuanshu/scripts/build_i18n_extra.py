@@ -53,7 +53,7 @@ def scannable(path: Path) -> str:
 def source_strings() -> set[str]:
     """Plain string literals with Chinese text: static scripts, the pages, and the engines."""
     found: set[str] = set()
-    for path in [*ROOT.glob('static/*.js'), *ROOT.glob('static/feature/*.js'), *ROOT.glob('app/*.py')]:
+    for path in [*ROOT.glob('static/**/*.js'), *ROOT.glob('app/*.py')]:
         if path.name in ('i18n.js', 'i18n-extra.js', 'zh-tw-map.js'):
             continue
         text = scannable(path)
@@ -73,7 +73,7 @@ def source_strings() -> set[str]:
 def template_fragments() -> set[str]:
     """Literal pieces (two or more Chinese characters) of Python f-strings and JS template literals."""
     found: set[str] = set()
-    for path in [*ROOT.glob('static/*.js'), *ROOT.glob('static/feature/*.js'), *ROOT.glob('app/*.py')]:
+    for path in [*ROOT.glob('static/**/*.js'), *ROOT.glob('app/*.py')]:
         if path.name in ('i18n.js', 'i18n-extra.js', 'zh-tw-map.js'):
             continue
         text = scannable(path)
