@@ -3153,8 +3153,9 @@ def main() -> None:
             assert page.locator('#boundary-segment-3 .bt-pillar.is-changed').count() == 3  # year, month and hour differ from the birth's
             assert '1 小时 10 分' in page.locator('#boundary-segment-1 .bt-card-head').inner_text()
             page.screenshot(path=str(screenshot_dir / '18-boundaries-desktop.png'), full_page=True)
-            # An older reply landing after a newer run of the same tool is dropped: hold the ±60 reply back,
-            # redraw (which brings back an enabled button), run ±8, then let the ±60 reply arrive.
+            # A redraw while a run is out keeps that run: the button stays disabled with its progress written, so a
+            # press cannot abort it and send it again, and the reply draws when it lands. (A reply overtaken by a newer
+            # run of the same tool is dropped: request_races checks the slot itself.)
             page.evaluate("""() => {
               const real = window.fetch; window.heldBack = null;
               window.fetch = (path, opt) => path === '/api/birth-boundaries' && JSON.parse(opt.body).uncertainty_minutes === 60
@@ -3165,12 +3166,10 @@ def main() -> None:
             page.locator('#boundary-run').click()
             page.wait_for_function('() => window.heldBack !== null')
             page.evaluate('() => render()')
-            page.locator('#boundary-radius').fill('8')
-            page.locator('#boundary-run').click()
-            page.get_by_text('±8分钟', exact=False).first.wait_for(timeout=30000)
+            assert page.locator('#boundary-run').is_disabled() and page.locator('#result .inline-msg.progress').inner_text() == '正在查询…'
             page.evaluate('() => window.heldBack()')
-            page.wait_for_timeout(500)
-            assert '±8分钟' in page.locator('#result').inner_text() and '±60分钟' not in page.locator('#result').inner_text()
+            page.get_by_text('±60分钟', exact=False).first.wait_for(timeout=30000)
+            assert page.locator('#boundary-run').is_enabled() and page.locator('#result .inline-msg.progress').count() == 0
             page.evaluate('() => window.restoreFetch()')
 
             # All three independently implemented 开发阶段 workflows must work from visible controls.
