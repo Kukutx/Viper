@@ -26,7 +26,9 @@
 | 不支持的协议版本 | 400 | JSON-RPC 错误，附支持的版本 |
 | 新版请求的方法不存在（`-32601`） | 404 | JSON-RPC 错误 |
 | 新版请求的参数无效（`-32600`、`-32602`） | 400 | JSON-RPC 错误 |
+| `Host` 不在允许列表（本机模式为回环名加 `ASTRO_ALLOWED_HOSTS`） | 400 | `Forbidden Host` |
 | 设置了令牌或 OAuth 而请求未带有效 `Authorization: Bearer …` | 401 | 附 `WWW-Authenticate` |
+| 本机模式下连接不是来自回环地址 | 403 | 写明需要公网模式 |
 | 浏览器 `Origin` 不被允许 | 403 | `Forbidden Origin` |
 | 请求体超过 64 KiB | 413 | |
 | `DEPLOYMENT_MODE=public` 而配置不完整 | 503 | 写明缺少什么 |
@@ -132,17 +134,17 @@ curl http://127.0.0.1:8000/mcp \
 
 支持 ChatGPT 对 MCP SEP-2640 的有界静态 Skills 导入：`initialize` 和 `server/discover` 声明 `capabilities.extensions.io.modelcontextprotocol/skills`，提供 `skills/list`（每页两个条目，用 `nextCursor` 翻页）、`skills/get` 与 `resources/read` 原文，并由返回的 UTF-8 内容生成 SHA-256 摘要。由于 ChatGPT 单次 Scan Tools 最多接收五个 Skills，线上导入目录固定为五个高优先级工作流（`bazi-analysis`、`ziwei-analysis`、`qimen-hour-chabu`、`calculation-quality-audit`、`structured-dossier`）；项目完整 Skills 共十八个，在 `skills/`。
 
-`python scripts/build_plugin.py` 导出包含十八个 `skills/` 的可移植私有 Plugin 归档，**不创建虚构的远程 MCP URL**。私有插件已在 ChatGPT 创建，但它目前只有 Skills、不能直接执行联网命理计算；要启用计算工具，仍需授权公网 HTTPS MCP 服务并在 ChatGPT/Claude 中实际连接。
+`python scripts/build_plugin.py` 导出包含十八个 `skills/` 的可移植 Plugin 归档，可以作为私有插件导入 ChatGPT；归档里不写远程 MCP 地址。这样的插件只有 Skills，不能执行计算；要让 ChatGPT 或 Claude 调用计算工具，需要部署带鉴权的公网 HTTPS MCP 服务，并在客户端里连接。
 
 ## 带证据引用的深度分析工具
 
-`deep_evidence_review` MCP 工具接受 `birth`（与 `BirthInput` 相同）、`focus_palace`（十二宫）、可选 `lunar_year` 和 `include_quality`。对应 REST 为 `POST /api/deep-review`，CLI 为 `xuanshu deep-review`；规则资源为 `astro://rules/evidence`，提示模板为 `deep-evidence-review`。
+`deep_evidence_review` MCP 工具接受 `birth`（与 `BirthInput` 相同）、`focus_palace`（十二宫，默认命宫）、可选 `lunar_year`（1901–2099）、`include_quality`（默认 `true`）和可选 `question`（研究问题，最多 200 字，原样写进结果和 Markdown 报告，不参与计算）。对应 REST 为 `POST /api/deep-review`，CLI 为 `xuanshu deep-review`；规则资源为 `astro://rules/evidence`，提示模板为 `deep-evidence-review`。
 
 Agent **必须**逐条保留 `findings[].evidence` 的字段路径及 SHA-256、`rule_ids`、`limit`，并引用返回的 `references` 的适用范围；**禁止**把方法 URL 当成该用户盘的独立验算或预测准确率。项目当前共 34 Tools / 18 Resources / 15 Prompts / 18 Skills（固定版本 `v.0.1.0`）。
 
 ## 可执行咨询 Agent 的 MCP 入口
 
-通过 `tools/call` 使用 `consultation_execute`，参数例如 `{"question":"2027年工作方向","birth":{"birth_datetime":"2000-08-16T04:00","timezone":"Asia/Shanghai"}}`。返回真实执行的 `tool_trace`、证据结构 `observations`（含来源路径与校验摘要）、`verification` 和缺失信息。下轮可提交 `continuation` 和本轮必要出生参数。规则资源 `astro://rules/consultation`。
+通过 `tools/call` 使用 `consultation_execute`，参数例如 `{"question":"2027年工作方向","birth":{"birth_datetime":"2000-08-16T04:00","timezone":"Asia/Shanghai"}}`。返回实际执行的 `tool_trace`、证据结构 `observations`（含来源路径与校验摘要）、`verification` 和缺失信息。下轮可提交 `continuation` 和本轮必要出生参数。规则资源 `astro://rules/consultation`。
 
 **限制：** 无 LLM 自主推理、无服务端记忆、无公网 HTTPS/OAuth 客户端授权；私人 Skills 包不是已连通远程计算的插件。
 
