@@ -52,14 +52,15 @@ class DailyAlmanacRequest(BaseModel):
     def real_moment_and_birth_before_it(self):
         if self.moment is not None:
             raw = datetime.fromisoformat(self.moment)
+            # The range first: converting a reading in year 1 or 9999 to UTC can leave the datetime range.
+            if not 1901 <= self.instant().year <= 2099:
+                raise ValueError('moment must fall between 1901 and 2099')
             # Same checks as birth times: a skipped or repeated daylight-saving reading has no single instant.
             issue = local_time_issue(raw, ZoneInfo(self.timezone)) if raw.tzinfo is None else None
             if issue == 'skipped':
                 raise ValueError('moment falls in a skipped daylight-saving hour; give a time that exists in timezone')
             if issue == 'repeated':
                 raise ValueError('moment is a repeated daylight-saving hour; add its UTC offset, e.g. 2026-10-25T02:30+02:00')
-            if not 1901 <= self.instant().year <= 2099:
-                raise ValueError('moment must fall between 1901 and 2099')
         if self.birth is not None and normalized_dt(self.birth) > self.instant():
             raise ValueError('birth must not be after the moment')
         return self
