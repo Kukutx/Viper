@@ -265,7 +265,7 @@ CONFIRMATION_TTL_SECONDS=90
 
 `DEFAULT_TRADING_ENV` 只在用户没有明确指定 Demo / Live 时生效。
 
-`MAX_ORDER_NOTIONAL` 按账户货币计算。其他货币的订单按持仓推算出的汇率折算；没有任何持仓用到的货币，改用行情源的汇率；便士（GBX）按 100 便士兑 1 英镑。如果完全拿不到汇率，开启上限时这笔订单会被拦下，而不会拿外币金额直接和上限比较：可以传入 `fxRate`（1 单位账户货币折合多少标的货币）和 `fxRateAt`，或者设 `MAX_ORDER_NOTIONAL=0`。
+`MAX_ORDER_NOTIONAL` 按账户货币计算。其他货币的订单按持仓推算出的汇率折算；没有任何持仓用到的货币，改用行情源的汇率；便士（GBX）按 100 便士兑 1 英镑。如果完全拿不到汇率，开启上限时这笔订单会被拦下，而不会拿外币金额直接和上限比较：可以传入 `fxRate`（1 单位账户货币折合多少标的货币）和 `fxRateAt`，或者设 `MAX_ORDER_NOTIONAL=0`。如果行情源也有这种货币的汇率，就按两者中折算金额更大的那个计算，所以传入的汇率只能让检查更严，不会更松。
 
 把 `MAX_ORDER_NOTIONAL=0` 或 `MAX_ORDER_QUANTITY=0` 可以关闭对应的 TradePilot 应用层限制。Trading 212 自身的账户/标的限制以及最终人工确认仍然保留。
 
@@ -330,6 +330,8 @@ pnpm dev
 ```text
 http://localhost:8000/mcp
 ```
+
+Node 服务（`pnpm dev`、`pnpm start`）在 `PUBLIC_BASE_URL` 是本机回环地址时只监听 127.0.0.1，否则监听所有网卡。`HOST` 可以指定监听地址，比如反向代理在同一台机器上时设 `HOST=127.0.0.1`。Docker 镜像设置了 `HOST=0.0.0.0`，并以无特权的 `node` 用户运行，`/app/.data` 归它所有；挂载到那里的卷必须让这个用户（uid 1000）可写：如果卷是旧版镜像创建的，对它运行一次 `chown -R 1000:1000`。
 
 本地开发时临时接入 ChatGPT：
 

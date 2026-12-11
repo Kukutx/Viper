@@ -21,7 +21,7 @@ if (loginPassword === "change-this-password") {
 }
 
 console.log("Starting secure Cloudflare quick tunnel…");
-const tunnel = spawn("cloudflared", ["tunnel", "--url", `http://localhost:${port}`, "--no-autoupdate"], {
+const tunnel = spawn("cloudflared", ["tunnel", "--url", `http://127.0.0.1:${port}`, "--no-autoupdate"], {
   cwd: root,
   stdio: ["ignore", "pipe", "pipe"],
   shell: false,
@@ -52,6 +52,8 @@ function maybeStartServer(chunk) {
     env: {
       ...process.env,
       PORT: port,
+      // The tunnel reaches the server on this machine, so it need not listen on the network.
+      HOST: process.env.HOST || "127.0.0.1",
       PUBLIC_BASE_URL: publicBaseUrl,
       APP_LOGIN_PASSWORD: loginPassword,
       AUTH_SIGNING_SECRET: signingSecret,

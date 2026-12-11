@@ -69,6 +69,19 @@ describe("the headless MCP server", () => {
   });
 });
 
+describe("what the instructions promise about the client's own form", () => {
+  it("promises a form on stdio, and over HTTP says that none is shown and Live is refused", async () => {
+    const stdio = (await connect({ writeEnvironments: ["demo", "live"], liveNeedsHostForm: true })).instructions;
+    expect(stdio).toMatch(/A host that can show forms asks the user in its own form/);
+    expect(stdio).not.toMatch(/cannot ask/);
+    const http = (await connect({ writeEnvironments: ["demo", "live"], liveNeedsHostForm: true, hostForms: false })).instructions;
+    expect(http).not.toMatch(/A host that can show forms asks/);
+    expect(http).toMatch(/cannot ask the user in the host's own form/);
+    expect(http).toMatch(/every Live write is refused \(CONFIRMATION_UNAVAILABLE\)/);
+    expect(http).not.toMatch(/widget/i);
+  });
+});
+
 describe("Live only after the client's own form", () => {
   const describeAs = (environment: "demo" | "live") => async (): Promise<PendingDescription> => ({ kind: "order", environment, drafts: [{ ...leg, environment } as never] });
   const host = (capabilities: Record<string, unknown> | undefined) => ({ server: { getClientCapabilities: () => capabilities } }) as unknown as Parameters<typeof confirmInHost>[0];

@@ -349,6 +349,9 @@ const page = await fs.readFile(path.join(here, "page.html"), "utf8");
 // Only this page may call tools: it carries a per-run token that other sites cannot read.
 const token = crypto.randomBytes(16).toString("hex");
 const origins = new Set([`http://${host}:${port}`, `http://localhost:${port}`]);
+// Only this computer's own names: a page that points a name of its own at 127.0.0.1 (DNS rebinding) would otherwise be
+// served the page, its token and the account it shows.
+const hosts = new Set([`${host}:${port}`, `localhost:${port}`]);
 
 function send(response: http.ServerResponse, status: number, type: string, body: string): void {
   response.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" });
@@ -366,6 +369,7 @@ async function readJson(request: http.IncomingMessage): Promise<unknown> {
 
 const httpServer = http.createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${host}:${port}`);
+  if (!hosts.has((request.headers.host ?? "").toLowerCase())) return send(response, 421, "text/plain", "Misdirected request: open the preview at its own address.");
   try {
     if (request.method === "GET" && url.pathname === "/") {
       const boot = { token, mode: demo ? "demo" : "sample", scenarios: views };

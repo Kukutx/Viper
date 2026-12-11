@@ -90,8 +90,10 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 
 ```bash
 pnpm install
-pnpm stdio            # reads .env.local, writes are disabled
+TRADEPILOT_ROOT=. pnpm stdio   # reads this clone's .env.local, writes are disabled
 ```
+
+服务先读启动时的环境变量，再读 `.env.local` 和 `.env`：设置了 `TRADEPILOT_ROOT` 时读那里的，否则读数据目录里的。它从不读取启动时所在的目录，因为宿主会在当前打开的项目里启动它，那里的 `.env` 否则就能把它指向别的服务器、打开下单工具或放宽下单规则。插件把 `TRADEPILOT_ROOT` 设为它的数据目录。
 
 多个客户端（例如 Claude Desktop 和 Claude Code）可以同时在同一个数据目录上运行服务。每次修改都会锁定状态文件，其他进程写过后会重新加载，所以计划、提醒、联动订单和确认令牌保持一致，一个到期计划也只会由其中一个发送。
 
@@ -115,8 +117,9 @@ pnpm stdio            # reads .env.local, writes are disabled
 
 | 变量 | 默认值 | 含义 |
 |---|---|---|
-| `TRADEPILOT_ALLOW_WRITES` | `false` | 注册订单检查工具和执行工具 |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 确认状态和 `audit.jsonl` |
+| `TRADEPILOT_ALLOW_WRITES` | `false` | 注册订单检查工具和执行工具，并允许 `manage_backup` 导入备份 |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 确认状态和 `audit.jsonl`，只有你自己可读；没有设置 `TRADEPILOT_ROOT` 时从这里读 `.env.local` 和 `.env` |
+| `TRADEPILOT_ROOT` | — | 改从这个目录读取 `.env.local` 和 `.env` |
 | `TRADEPILOT_WIDGET_HTML` | 打包的 `plugin/widget.html` | 替换界面文件 |
 | `TRADEPILOT_SAMPLE_DATA` | `false` | 用模拟的样例账户代替 Trading 212；Live 关闭 |
 

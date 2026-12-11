@@ -25,7 +25,7 @@ if (!fs.existsSync(target)) {
   let text = fs.readFileSync(example, "utf8");
   text = setValue(text, "APP_LOGIN_PASSWORD", `tp-${randomSecret(18)}`);
   text = setValue(text, "AUTH_SIGNING_SECRET", randomSecret(48));
-  fs.writeFileSync(target, text, { encoding: "utf8", flag: "wx" });
+  fs.writeFileSync(target, text, { encoding: "utf8", flag: "wx", mode: 0o600 });
   console.log("Created .env.local with secure OAuth secrets.");
 } else {
   let text = fs.readFileSync(target, "utf8");
@@ -41,7 +41,7 @@ if (!fs.existsSync(target)) {
     changed = true;
   }
   if (changed) {
-    fs.writeFileSync(target, text, "utf8");
+    fs.writeFileSync(target, text, { encoding: "utf8", mode: 0o600 }); fs.chmodSync(target, 0o600);
     console.log("Updated weak/missing OAuth secrets in .env.local.");
   } else {
     console.log("Existing .env.local kept unchanged.");

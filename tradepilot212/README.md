@@ -257,7 +257,7 @@ CONFIRMATION_TTL_SECONDS=90
 
 `DEFAULT_TRADING_ENV` applies only when a request does not explicitly select Demo or Live.
 
-`MAX_ORDER_NOTIONAL` is in the account currency. An order in another currency is converted at the rate implied by your holdings, or, for a currency none of them is priced in, at the quote source's rate; pence (GBX) count at 100 to the pound. When no rate is known at all, the order is blocked while the cap is on instead of being compared in its own currency: pass `fxRate` (instrument-currency units per 1 account-currency unit) with `fxRateAt`, or set `MAX_ORDER_NOTIONAL=0`.
+`MAX_ORDER_NOTIONAL` is in the account currency. An order in another currency is converted at the rate implied by your holdings, or, for a currency none of them is priced in, at the quote source's rate; pence (GBX) count at 100 to the pound. When no rate is known at all, the order is blocked while the cap is on instead of being compared in its own currency: pass `fxRate` (instrument-currency units per 1 account-currency unit) with `fxRateAt`, or set `MAX_ORDER_NOTIONAL=0`. When the quote source also has a rate for that currency, the order is valued at whichever of the two gives the larger amount, so a passed rate can make the check stricter but never looser.
 
 Set `MAX_ORDER_NOTIONAL=0` or `MAX_ORDER_QUANTITY=0` to disable the corresponding TradePilot application-level cap. Trading 212 account/instrument rules and explicit confirmation still apply.
 
@@ -322,6 +322,8 @@ Local MCP endpoint:
 ```text
 http://localhost:8000/mcp
 ```
+
+The Node server (`pnpm dev`, `pnpm start`) listens on 127.0.0.1 only while `PUBLIC_BASE_URL` is a loopback address, and on every interface otherwise. `HOST` sets the address to listen on, such as `HOST=127.0.0.1` behind a reverse proxy on the same machine. The Docker image sets `HOST=0.0.0.0` and runs as the unprivileged `node` user, which owns `/app/.data`; a volume mounted there must be writable by that user (uid 1000): for a volume made by an earlier image, run `chown -R 1000:1000` on it once.
 
 For temporary ChatGPT testing from a local Node process:
 

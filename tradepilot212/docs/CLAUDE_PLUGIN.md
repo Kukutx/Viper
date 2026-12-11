@@ -84,8 +84,10 @@ From a clone:
 
 ```bash
 pnpm install
-pnpm stdio            # reads .env.local, writes are disabled
+TRADEPILOT_ROOT=. pnpm stdio   # reads this clone's .env.local, writes are disabled
 ```
+
+The server reads its settings from the environment it is started with, then from `.env.local` and `.env` in `TRADEPILOT_ROOT` when that is set, else in the data directory. It never reads the folder it is started in, because hosts start it in whatever project is open and a `.env` there could otherwise point it at another server, turn order tools on or loosen the policy. The plugin sets `TRADEPILOT_ROOT` to its data directory.
 
 Several clients (for example Claude Desktop and Claude Code) can run the server on the same data directory at once. The state file is locked for every change and reloaded when another process wrote it, so plans, alerts, linked orders and confirmation tokens stay consistent and a due plan is sent by only one of them.
 
@@ -109,8 +111,9 @@ Any MCP client config can point at the bundled file:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TRADEPILOT_ALLOW_WRITES` | `false` | Register the order-review and execution tools |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Confirmation state and `audit.jsonl` |
+| `TRADEPILOT_ALLOW_WRITES` | `false` | Register the order-review and execution tools, and allow `manage_backup` to import a backup |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Confirmation state and `audit.jsonl`, readable by you alone; `.env.local` and `.env` are read here unless `TRADEPILOT_ROOT` is set |
+| `TRADEPILOT_ROOT` | — | Read `.env.local` and `.env` from this folder instead |
 | `TRADEPILOT_WIDGET_HTML` | bundled `plugin/widget.html` | Override the UI file |
 | `TRADEPILOT_SAMPLE_DATA` | `false` | Serve the simulated sample account instead of Trading 212; Live is off |
 

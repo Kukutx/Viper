@@ -44,6 +44,20 @@ function normalizePosition(position: Position): Position {
   if (!instrument || instrument.currencyCode || typeof instrument.currency !== "string") return position;
   return { ...position, instrument: { ...instrument, currencyCode: instrument.currency } as Instrument };
 }
+/**
+ * An order id as it goes into a path: Trading 212's ids are digits, so anything else is refused before a request is
+ * made. Unchecked, "." or ".." would name another endpoint once the URL is resolved (DELETE /equity/orders/ for ".").
+ */
+export function orderIdPath(id: string): string {
+  const trimmed = String(id).trim();
+  if (!/^\d{1,20}$/.test(trimmed)) throw new Error("A Trading 212 order id must be digits only");
+  return trimmed;
+}
+/** A pie id as it goes into a path: a positive whole number. */
+function pieIdPath(id: number): string {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("A Trading 212 pie id must be a positive whole number");
+  return String(id);
+}
 /** `nextPagePath` may include the `/api/v0` prefix; the client's base URL already ends with it. */
 export function relativeApiPath(pagePath: string): string {
   const path = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
@@ -256,7 +270,7 @@ export class Trading212Client {
   async getAccountSummary(options: { fresh?: boolean } = {}) { return { ...await this.request<AccountSummary>("GET", "/equity/account/summary", undefined, options.fresh) }; }
   async getPositions(options: { fresh?: boolean } = {}) { return unwrapArray<Position>(await this.request("GET", "/equity/positions", undefined, options.fresh)).map(normalizePosition); }
   async getOrders(options: { fresh?: boolean } = {}) { return [...unwrapArray<PendingOrder>(await this.request("GET", "/equity/orders", undefined, options.fresh))]; }
-  getOrder(id: string, options: { fresh?: boolean } = {}) { return this.request<PendingOrder>("GET", `/equity/orders/${encodeURIComponent(id)}`, undefined, options.fresh); }
+  async getOrder(id: string, options: { fresh?: boolean } = {}) { return this.request<PendingOrder>("GET", `/equity/orders/${orderIdPath(id)}`, undefined, options.fresh); }
   async getInstruments() { return unwrapArray<Instrument>(await this.request("GET", "/equity/metadata/instruments")); }
   placeOrder(draft: OrderDraft): Promise<unknown> {
     const quantity = draft.side === "buy" ? draft.quantity : -draft.quantity;
@@ -266,7 +280,7 @@ export class Trading212Client {
     if (draft.type === "stop") return this.request("POST", "/equity/orders/stop", { ticker: draft.ticker, quantity, stopPrice: draft.stopPrice, timeValidity });
     return this.request("POST", "/equity/orders/stop_limit", { ticker: draft.ticker, quantity, limitPrice: draft.limitPrice, stopPrice: draft.stopPrice, timeValidity });
   }
-  cancelOrder(id: string) { return this.request<unknown>("DELETE", `/equity/orders/${encodeURIComponent(id)}`); }
+  async cancelOrder(id: string) { return this.request<unknown>("DELETE", `/equity/orders/${orderIdPath(id)}`); }
 
   async getExchanges() { return unwrapArray<Exchange>(await this.request("GET", "/equity/metadata/exchanges")); }
 
@@ -287,9 +301,9 @@ export class Trading212Client {
 
   // Pies. Trading 212 marks these endpoints deprecated but still serves them; they need the pies scopes.
   async getPies() { return unwrapArray<PieSummary>(await this.request("GET", "/equity/pies")); }
-  getPie(id: number) { return this.request<PieDetail>("GET", `/equity/pies/${id}`); }
+  async getPie(id: number) { return this.request<PieDetail>("GET", `/equity/pies/${pieIdPath(id)}`); }
   createPie(body: PieRequest) { return this.request<PieDetail>("POST", "/equity/pies", body); }
-  updatePie(id: number, body: PieRequest) { return this.request<PieDetail>("POST", `/equity/pies/${id}`, body); }
-  deletePie(id: number) { return this.request<unknown>("DELETE", `/equity/pies/${id}`); }
-  duplicatePie(id: number, body: { name?: string; icon?: string }) { return this.request<PieDetail>("POST", `/equity/pies/${id}/duplicate`, body); }
+  async updatePie(id: number, body: PieRequest) { return this.request<PieDetail>("POST", `/equity/pies/${pieIdPath(id)}`, body); }
+  async deletePie(id: number) { return this.request<unknown>("DELETE", `/equity/pies/${pieIdPath(id)}`); }
+  async duplicatePie(id: number, body: { name?: string; icon?: string }) { return this.request<PieDetail>("POST", `/equity/pies/${pieIdPath(id)}/duplicate`, body); }
 }

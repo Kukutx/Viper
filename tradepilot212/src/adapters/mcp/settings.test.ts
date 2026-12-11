@@ -27,4 +27,9 @@ describe("the headless MCP server's settings", () => {
     expect(() => headlessSettings({ TRADEPILOT_MCP_TOKEN: token, TRADEPILOT_MCP_HOST: "0.0.0.0" }, ["--http"])).toThrow(/ALLOW_REMOTE/);
     expect(headlessSettings({ TRADEPILOT_MCP_TOKEN: token, TRADEPILOT_MCP_HOST: "0.0.0.0", TRADEPILOT_MCP_ALLOW_REMOTE: "true" }, ["--http"]).http?.host).toBe("0.0.0.0");
   });
+
+  it("asks in the client's own form only on stdio: a server made for one HTTP request never can", () => {
+    expect(headlessSettings({ TRADEPILOT_WRITES: "live" }).options.hostForms).toBeUndefined();
+    expect(headlessSettings({ TRADEPILOT_WRITES: "live", TRADEPILOT_MCP_TOKEN: token }, ["--http"]).options).toMatchObject({ hostForms: false, liveNeedsHostForm: true });
+  });
 });

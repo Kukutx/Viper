@@ -39,5 +39,6 @@ export function headlessSettings(env: Record<string, string | undefined>, argv: 
   // Another machine may reach it only when asked for by name, and then only with the token.
   if (!LOOPBACK.has(host) && !/^(1|true|yes)$/i.test(env.TRADEPILOT_MCP_ALLOW_REMOTE ?? ""))
     throw new Error(`TRADEPILOT_MCP_HOST=${host} listens beyond this computer; set TRADEPILOT_MCP_ALLOW_REMOTE=true as well, behind HTTPS`);
-  return { ...settings, http: { host, port, token } };
+  // Each HTTP request gets a server of its own, which never sees the client's initialize: it cannot ask in a form.
+  return { ...settings, options: { ...settings.options, hostForms: false }, http: { host, port, token } };
 }
