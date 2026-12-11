@@ -154,11 +154,15 @@ def test_compact_boards_break_english_between_words_and_keep_badges_inside():
 
 
 def test_page_controls_show_icons_from_the_sprite_not_arrow_characters():
-    sources = {path.name: path.read_text(encoding='utf-8') for path in (STATIC / 'feature').glob('*.js')}
-    # No control text ends in ↗ / ↓ or steps with ‹ ›; the icon is decoration and the text stays the name.
+    paths = [*(STATIC / 'feature').glob('*.js'), STATIC / 'chat.js']
+    sources = {path.name: path.read_text(encoding='utf-8') for path in paths}
+    # No control text ends in ↗ ↓ → or steps with ‹ › ←; the icon is decoration and the text stays the name.
+    # (A → between two values, as in 甲 → 乙, is notation, not a control label.)
     for name, source in sources.items():
         for literal in re.findall(r"'([^'\\\n]*(?:\\.[^'\\\n]*)*)'", source):
-            assert not re.search(r' [↗↓]$|^‹ | ›$', literal), (name, literal)
+            if re.fullmatch(r'← .+ →', literal):
+                continue  # a swipe hint pointing both ways (左右滑动…), a paragraph rather than a control
+            assert not re.search(r' [↗↓→]$|^[‹←] | ›$', literal), (name, literal)
     symbols = read('core/symbols.js')
     assert "function withIcon(el, name, before = false)" in symbols
     assert "icon(name, 'icon-sm icon-lead')" in symbols and "icon(name, 'icon-sm icon-trail')" in symbols
@@ -173,3 +177,25 @@ def test_page_controls_show_icons_from_the_sprite_not_arrow_characters():
     for label in ('下载 JSON', '下载 Markdown 报告', '下载全部 JSON', '导出咨询报告 Markdown', '导出带证据的 Markdown',
                   '完整报告与重跑方法', '打开参考来源', '方法出处', '早五年', '晚五年', '本宫飞化与古籍注解'):
         assert f"['{label}', '" in ui, label
+
+
+def test_review_three_follow_ups():
+    """Second review: term times off their listed day, drafts typed before the first chart, a prefill for another moment."""
+    symbols, calendar = read('core/symbols.js'), read('feature/calendar.js')
+    # A 1912–1928 term just before the Beijing-meridian midnight carries the next UTC+8 date: every place that shows a
+    # term time on its day goes through one helper, which then writes the date as well.
+    assert 'const termClock = (iso, day) => iso.slice(0, 10) === day ?' in symbols
+    # (The month's term chips always write the date, so they read the instant as it is.)
+    assert "term.append(' ' + termClock(t.time_china, d.date) + ' ');" in calendar  # the day's detail
+    assert "termText(t.name) + ' ' + termClock(t.time_china, d.date)" in calendar  # the day cell's name for screen readers
+    assert "time: termClock(j.time_china, d.date)" in calendar  # the officer calendar's jie line
+    assert "t.name + ' ' + termClock(t.time_china, d.date)" in symbols  # the text and spreadsheet export
+    # A draft written before the first chart is kept for it; only another person clears it.
+    for name in ('feature/integration.js', 'feature/dayun.js', 'feature/report.js'):
+        assert 'previous && !samePerson(previous, currentInput)' in read(name), name
+    # The Qimen prefill belongs to the moment it was cast for; another moment makes its values the reference's again.
+    qimen = read('feature/qimen.js')
+    assert "d.prefill = {...prefill, moment: JSON.stringify(moment)}" in qimen
+    assert "d.prefill.moment === JSON.stringify(qimenAuditMoment(d))" in qimen
+    assert "const now = qaPrefillNow(d), pre = now && (number === null ? now.root : now.palaces[number]);" in qimen
+    assert "confirmPre.id = 'qimen-audit-prefill-confirm'" in qimen and "stalePre.id = 'qimen-audit-prefill-stale'" in qimen

@@ -267,6 +267,6 @@ function stackStars(tr, text) {
 registerFeature('report', {
   pages: {report: renderReport},
   // A luck direction picked by hand is a choice about one person.
-  reset(previous) {reportResult = null; if (!samePerson(previous, currentInput)) reportDraft.dayun_direction_override = '';},
+  reset(previous) {reportResult = null; if (previous && !samePerson(previous, currentInput)) reportDraft.dayun_direction_override = '';},
   exports: {report: ['综合报告', () => reportResult]},
 });

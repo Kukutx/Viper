@@ -1082,10 +1082,11 @@ registerFeature('consult', {
   pages: {consult: renderConsultation},
   // A run still out belongs to the chart before, as does where the conversation had got to (its cursor, sent as the
   // next run's continuation). Leave to use the birth data, the second person and the real-world facts are about one
-  // person: another person starts without them; the question and the scenario stay.
+  // person: another person starts without them; the question and the scenario stay. What was filled in before the
+  // first chart is kept for that chart.
   reset(previous) {
     consultTicket++; consultPending = false; consultResult = null; consultCursor = null; consultRunKey = null;
-    if (!samePerson(previous, currentInput)) consultDraft = {...consultDraft, useBirth: false, usePartner: false, partnerDate: '', facts: ''};
+    if (previous && !samePerson(previous, currentInput)) consultDraft = {...consultDraft, useBirth: false, usePartner: false, partnerDate: '', facts: ''};
   },
   exports: {consultation: ['AI 咨询工作流', () => consultResult]},
 });

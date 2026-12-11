@@ -730,7 +730,7 @@ registerFeature('dayun', {
   reset(previous) {
     // A request still out was for the chart before: its reply is dropped and the new chart's goes out at once.
     dayunResult = null; dayunKey = null; dayunError = ''; dayunTicket++; dayunPending = false;
-    if (!samePerson(previous, currentInput)) {dayunDraft.direction_override = ''; delete typedValues['dayun-direction'];}
+    if (previous && !samePerson(previous, currentInput)) {dayunDraft.direction_override = ''; delete typedValues['dayun-direction'];}
   },
   exports: {bazi_dayun: ['大运干支', () => dayunResult]},
 });

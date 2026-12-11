@@ -49,7 +49,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 
 - `chat.py`: conversation over `mcp.call_tool` with the Anthropic SDK or an OpenAI-compatible endpoint. The model never computes charts itself; every call is traced. The browser-held profile (label, birth, memory, life events) goes into the first user message as a JSON `<user_profile_data>` block, never into the system prompt. No server persistence.
 - `llm_router.py`: the operator's Anthropic keys in turn, then Claude on Vertex AI. `chat_verify.py`: chart stability under the stated birth-time uncertainty and the separate verifier call.
-- `main.py` runs chats on their own pool of `XUANSHU_CHAT_CONCURRENCY` (default 4, 1–64) workers; a request beyond it gets 429. Errors map to 422 (bad request), 499 (stopped), 503 (no model or SDK), 502 (provider or network failure: the anthropic/openai SDK errors, httpx errors, timeouts and connection errors, with a fixed reason built from the error type and HTTP status) and 500 (anything else, detail `Internal server error`); the exception text is only logged with its traceback, never sent to the client.
+- `main.py` runs chats on their own pool of `XUANSHU_CHAT_CONCURRENCY` (default 4, 1–64) workers; a request beyond it gets 429. Errors map to 422 (bad request), 499 (stopped), 503 (no model or SDK), 502 (provider or network failure: the anthropic/openai SDK errors, httpx errors, timeouts and connection errors, with a fixed reason built from the error type and HTTP status) and 500 (anything else, detail `Internal server error`); for 502 and 500 the exception text is only logged with its traceback, never sent to the client (422 and 503 carry their own message, such as which setting is missing).
 
 ## Adding a tool
 

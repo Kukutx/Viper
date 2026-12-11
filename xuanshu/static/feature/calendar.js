@@ -53,7 +53,7 @@ function calendarDetail(d, today) {
     const term = append(facts, 'p');
     texts(term, '节气', ' ');
     append(term, 'b', null, t.name);
-    term.append(' ' + t.time_china.slice(11, 16) + ' ');
+    term.append(' ' + termClock(t.time_china, d.date) + ' ');
     texts(term, '（北京时间）');
     const opens = jieMonthPillar(t.name, d.date);
     if (opens) {term.append(' · '); texts(term, '月柱换为', ' ', opens);}
@@ -226,7 +226,7 @@ function renderCalendar() {
     cell.setAttribute('aria-selected', String(d.date === calendarSelected));
     if (d.date === today) button.setAttribute('aria-current', 'date');
     button.setAttribute('aria-label', [d.date, calT('星期' + d.weekday), calT('农历') + ' ' + lunarDateText(d.lunar), calT('日柱') + ' ' + d.day_pillar,
-      ...d.solar_terms.map(t => termText(t.name) + ' ' + t.time_china.slice(11, 16)), ...marksOf(d).map(markText)].join(' · '));
+      ...d.solar_terms.map(t => termText(t.name) + ' ' + termClock(t.time_china, d.date)), ...marksOf(d).map(markText)].join(' · '));
     append(button, 'span', 'cal-num', String(Number(d.date.slice(8))));
     append(button, 'span', 'cal-lunar', words.text).dataset.noI18n = '';
     if (words.also) append(button, 'span', 'cal-also', words.also).dataset.noI18n = '';
@@ -264,10 +264,8 @@ const DAY_OFFICER_ORDER = [...'建除满平定执破危成收开闭'];
 // The noon officer is one of the two on a jie day: the one before the term when it falls after noon, the one after it
 // when it falls before. The other one is what the day adds.
 function officerJie(d) {
-  const j = d.jie_on_date, after = d.officer === j.officer_before, t = j.time_china;
-  // time_china is UTC+8 while 1912–1928 days follow the Beijing meridian: a term just before that midnight reads as the next day.
-  const time = t.slice(0, 10) === d.date ? t.slice(11, 16) : t.slice(5, 10).replace('-', '/') + ' ' + t.slice(11, 16);
-  return {name: j.name, time, after, other: after ? j.officer_after : j.officer_before};
+  const j = d.jie_on_date, after = d.officer === j.officer_before;
+  return {name: j.name, time: termClock(j.time_china, d.date), after, other: after ? j.officer_after : j.officer_before};
 }
 // English officer names are a pinyin and a gloss, Po (Destruction); a day cell keeps the pinyin.
 const officerShort = o => calLang() === 'en' ? calT(o).replace(/\s*\([^)]*\)$/, '') : o;

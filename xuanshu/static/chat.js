@@ -668,7 +668,7 @@ function renderChatDisabled(area) {
   const card = append(area, 'div', 'chat-disabled');
   append(card, 'h4', null, 'AI 对话尚未启用');
   append(card, 'p', null, '排盘、择日、报告等全部工具都能直接使用，不需要语言模型。AI 对话需要运行这个服务的人配置一个语言模型。');
-  const go = append(card, 'button', 'tiny-button', '先看我的四柱八字 →'); go.type = 'button'; go.id = 'chat-go-chart';
+  const go = withIcon(append(card, 'button', 'tiny-button', '先看我的四柱八字'), 'chevron-right'); go.type = 'button'; go.id = 'chat-go-chart';
   go.addEventListener('click', () => {
     const tab = tabs.find(t => t.dataset.tab === 'bazi');
     if (!current) form.requestSubmit();

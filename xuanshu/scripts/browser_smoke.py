@@ -214,10 +214,10 @@ SPACING = '* {line-height:1.5 !important; letter-spacing:0.12em !important; word
 # The browser's own text size at its largest common setting (Chrome's 'Very large', 24 px for 16): the page's sizes
 # are in rem, so all its text grows by half; nothing may run out of its box or be cut off.
 LARGER = 'html{font-size:150% !important}'
-# A control whose text carries an arrow character (↗ ↓ ‹ ›) instead of an icon from the sprite, which a screen reader
-# would read out with the name.
+# A control whose text carries an arrow character (↗ ↓ ‹ ›, or a leading ← and trailing →) instead of an icon from the
+# sprite, which a screen reader would read out with the name. A → between two values is notation and allowed.
 ARROW_TEXT = """() => [...document.querySelectorAll('body :is(button, a)')].filter(el => el.checkVisibility()
-  && [...el.childNodes].some(n => n.nodeType === 3 && /[↗↓‹›]/.test(n.data))).map(el => 'arrow in text: ' + el.textContent.trim().slice(0, 30))"""
+  && ([...el.childNodes].some(n => n.nodeType === 3 && /[↗↓‹›]/.test(n.data)) || /^←\\s|\\s→$/.test(el.textContent.trim()))).map(el => 'arrow in text: ' + el.textContent.trim().slice(0, 30))"""
 # An English word broken inside it at a line end (Childre/n) in the compact Zi Wei board or a Qimen palace.
 MIDWORD = """() => {
   const found = [];

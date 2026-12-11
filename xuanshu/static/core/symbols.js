@@ -255,13 +255,16 @@ function calendarRuleLines(data) {
   }));
   return [...names].map(([rule, list]) => list.join('、') + '：' + rule);
 }
+// A term instant (time_china, UTC+8) as a clock time on the day it is listed under. 1912–1928 days follow the Beijing
+// meridian, so a term in the last quarter hour before that midnight carries the next UTC+8 date: then the date is written too.
+const termClock = (iso, day) => iso.slice(0, 10) === day ? iso.slice(11, 16) : iso.slice(5, 10).replace('-', '/') + ' ' + iso.slice(11, 16);
 // One row a day, for the text export and the spreadsheet file alike.
 // The file has no title line, so its term column says which clock the times are on, and it has no rule list at the
 // end either, so each day carries the rule of its marks and any doubt about them (a 冬至 close to midnight) itself.
 const calendarRows = (data, termHead = '节气', withRules = false) => [['公历', '星期', '农历', '日柱', termHead, '节令', ...(withRules ? ['节令推算规则', '节令提醒'] : [])],
   ...data.days.map(d => [d.date, d.weekday,
     lunarMonthName(d.lunar) + LUNAR_DAYS[d.lunar.day - 1], d.day_pillar,
-    d.solar_terms.map(t => t.name + ' ' + t.time_china.slice(11, 16)).join('、') || '—',
+    d.solar_terms.map(t => t.name + ' ' + termClock(t.time_china, d.date)).join('、') || '—',
     marksOf(d).map(m => m.name + (m.day !== undefined ? ' ' + fillDay(SEASON_DAY.zh, m) : '')).join('、') || '—',
     ...(withRules ? [marksOf(d).map(m => m.name + '：' + m.rule).join('；') || '—',
       [...new Set(marksOf(d).map(m => m.caution).filter(Boolean))].join('；') || '—'] : [])])];

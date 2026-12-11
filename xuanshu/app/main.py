@@ -285,7 +285,10 @@ def _provider_failure(exc: BaseException) -> str | None:
         status = getattr(exc, 'status_code', None)  # the SDKs; httpx keeps it on the response
         if status is None:
             status = getattr(getattr(exc, 'response', None), 'status_code', None)
-        return f'{name}: the model provider answered HTTP {status}' if isinstance(status, int) else f'{name}: the model provider refused the request'
+        if isinstance(status, int) and status >= 400:
+            return f'{name}: the model provider answered HTTP {status}'
+        # An error event inside a streamed answer arrives on a 200 response: the status says nothing then.
+        return f'{name}: the model provider reported an error' if isinstance(status, int) else f'{name}: the model provider refused the request'
     if isinstance(exc, unreachable):
         return f'{name}: the model provider could not be reached'
     if isinstance(exc, other):

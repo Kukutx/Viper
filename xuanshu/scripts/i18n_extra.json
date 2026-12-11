@@ -943,13 +943,9 @@
   "“＝” means the same as the current settings; highlighted cells are results that change under that rule. Apply writes the rule into the birth details and recalculates. Removing daylight saving time changes how the birth time itself is read, so it cannot be applied directly; once you have confirmed the record used summer time, edit the birth time by hand.",
   "「＝」は現在の設定と同じ、色付きのセルはその規則で変わる結果です。「適用」は規則を出生情報に書き込んで再計算します。夏時間を差し引く規則は出生時刻そのものの読み方を変えるため直接適用できません。記録が夏時間だったと確認できたら、出生時刻を手動で修正してください。"
  ],
- "← 前一天": [
-  "← Previous day",
-  "← 前日"
- ],
- "← 前一年": [
-  "← Previous year",
-  "← 前年"
+ "前一年": [
+  "Previous year",
+  "前年"
  ],
  "← 左右滑动查看完整十二宫 →": [
   "← Swipe sideways to see all twelve palaces →",
@@ -2687,9 +2683,9 @@
   "First check the birth information, time zone and school configuration, then call chart_quality_audit; if the date falls within a future uncertain new-moon interval published by the Hong Kong Observatory, the difference must be disclosed, and adjusting the date without confirmation is prohibited.",
   "まず出生情報、タイムゾーン、流派設定を確認してから chart_quality_audit を呼び出してください。香港天文台が公表している将来の不確実な新月区間に該当する場合は差異を必ず開示し、確認なしに日付を調整することは禁止です。"
  ],
- "先看我的四柱八字 →": [
-  "Show my BaZi chart first →",
-  "まず四柱八字を見る →"
+ "先看我的四柱八字": [
+  "Show my BaZi chart first",
+  "まず四柱八字を見る"
  ],
  "先确认出生信息和大运顺逆（性别未指定时要求显式方向），调用 bazi_dayun，核对本命月柱、十二节交接、三日一岁折算，清楚标明公历投影仅为近似，不能预测事件。": [
   "First confirm the birth information and Luck Pillar direction (an explicit direction is required when gender is not specified), call bazi_dayun, check the natal month pillar, the twelve Jie transitions and the three-days-per-year conversion, clearly state that the Gregorian projection is only approximate, and do not predict events.",
@@ -4635,13 +4631,9 @@
   "Next day",
   "翌日"
  ],
- "后一天 →": [
-  "Next day →",
-  "翌日 →"
- ],
- "后一年 →": [
-  "Next year →",
-  "翌年 →"
+ "后一年": [
+  "Next year",
+  "翌年"
  ],
  "后辈、教养与创造性表达": [
   "Juniors, upbringing and creative expression",
@@ -14474,10 +14466,6 @@
  "用玄枢当前盘预填": [
   "Prefill from XuanShu's chart",
   "玄枢の盤で事前入力"
- ],
- "按第 1 步的时刻用玄枢起局，把空着的格子都填上，再只改与参考盘不同的格子。没改的格子当作与参考盘相同参与比较；参考盘没有或看不清的项目请改回「—」。": [
-  "Casts XuanShu's chart for the moment in step 1 and fills every empty cell; then change only the cells where the reference differs. Cells left unchanged count as matching the reference; set anything the reference lacks or you cannot read back to “—”.",
-  "手順 1 の時刻で玄枢が盤を作り、空欄をすべて埋めます。参照盤と違うところだけを直してください。直さなかった欄は参照盤と同じとして比較されます。参照盤にない項目や読めない項目は「—」に戻してください。"
  ],
  "正在用玄枢起局…": [
   "Casting XuanShu's chart…",

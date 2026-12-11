@@ -18,10 +18,10 @@ function renderAnnual() {
   if (!current) {append(result, 'p', 'info-inline', '请先生成出生盘。'); return;}
   ensureTodayLunarYear();
   const row = append(result, 'div', 'inline-control ay-control');
-  const prev = append(row, 'button', 'tiny-button', '← 前一年'); prev.type = 'button'; prev.id = 'annual-prev';
+  const prev = withIcon(append(row, 'button', 'tiny-button', '前一年'), 'chevron-left', true); prev.type = 'button'; prev.id = 'annual-prev';
   const year = createInput('目标农历纪年（1901–2099）', 'number', String(annualDraft ?? defaultLunarYear()), row);
   year.min = '1901'; year.max = '2099'; year.id = 'annual-year'; keepTyped(year);
-  const next = append(row, 'button', 'tiny-button', '后一年 →'); next.type = 'button'; next.id = 'annual-next';
+  const next = withIcon(append(row, 'button', 'tiny-button', '后一年'), 'chevron-right'); next.type = 'button'; next.id = 'annual-next';
   const button = append(row, 'button', null, '查询年干四化'); button.type = 'button'; button.id = 'annual-run';
   const nowYear = todayLunarYear;
   let now = null;

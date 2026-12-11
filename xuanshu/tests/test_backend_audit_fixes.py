@@ -223,6 +223,8 @@ def test_sdk_errors_are_502_with_a_fixed_reason(monkeypatch, module, base):
     body = "Error code: 429 - {'error': {'message': 'key sk-secret over quota'}}"
     cases = [
         (sdk.RateLimitError(body, 429), 'RateLimitError: the model provider answered HTTP 429'),
+        # An error event inside a streamed answer (overloaded_error) arrives on the 200 response.
+        (sdk.APIStatusError('overloaded_error sk-secret', 200), 'APIStatusError: the model provider reported an error'),
         (sdk.APITimeoutError('timed out reading https://internal.example/v1'), 'APITimeoutError: the model provider could not be reached'),
         (sdk.APIConnectionError('connection refused sk-secret'), 'APIConnectionError: the model provider could not be reached'),
         (sdk.APIResponseValidationError('unexpected body sk-secret'), 'APIResponseValidationError: the model provider request failed'),
