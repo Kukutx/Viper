@@ -1,6 +1,6 @@
 name: marketing-attribution
 title: Marketing Attribution
-description: Judge which marketing drove revenue with attribution models, MMM, incrementality tests and self-reported attribution. Use when channels disagree on credit, not for paid-ads reconciliation.
+description: Judge which marketing drove revenue with attribution models, MMM, incrementality tests and self-reported attribution. Use when channels disagree on credit, not for one ad account's review.
 category: marketing
 include_in_prompt: false
 triggers:

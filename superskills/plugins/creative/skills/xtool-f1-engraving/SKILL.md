@@ -1,97 +1,82 @@
 ---
 name: xtool-f1-engraving
-description: xTool F1 laser engraving design with engraving-ready artwork, material-aware detail, vector vs raster choice and test guidance. Use for any xTool or laser engraving task.
+description: xTool F1 laser engraving artwork with material-aware detail, laser choice, vector vs raster, layer plan and test grid. Use for engraving or cutting files, not general illustration prompts.
+license: MIT
 ---
 
 # xTool F1 Engraving
 
 ## Goal
 
-Produce artwork that survives real engraving, not generic illustration.
+Produce artwork that survives real engraving on the user's object, not a generic illustration.
 
-Standard F1 working-area baseline: `115 × 115 mm`. Actual usable area depends on the object, fixture/accessory and framing, so do not hard-code a universal inner margin.
+A general illustration or marketing image with no engraving step belongs to `creative/image-prompt-director`. Another laser machine gets the same material and artwork rules, with work area and laser types taken from that machine's own spec.
 
-## Start from the real setup
+## Machine facts that change the design
 
-Establish the setup from supplied context first. Ask only for **missing production-critical facts** that cannot be safely inferred or verified elsewhere:
+Read on xTool's product pages (2026-12); check the page for the user's exact model when a limit decides the job.
+
+| Model | Lasers | Standard work area |
+| --- | --- | --- |
+| F1 | 10 W 455 nm blue diode and 2 W 1064 nm infrared, one at a time | 115 × 115 mm (115 × 400 mm with the slide extension), 113 mm max height |
+| F1 Ultra | 20 W diode and 20 W fiber | 220 × 220 mm |
+
+- **Pick the laser by material.** On the F1 the infrared laser marks metals and plastics; the diode engraves wood, leather, coated or painted metal, dark glass, stone and ceramic.
+- **Cutting on the F1 is thin stock only**: the diode cuts about 3 mm basswood, black acrylic up to about 5 mm, leather and card; xTool lists only dark, opaque acrylic for the diode, and the F1 does not cut metal. Anything outside that is engraved, not cut, unless the user's model is verified to cut it.
+- The usable area on a real object is smaller than the work area: curvature, fixture and focus decide it, so frame on the object instead of assuming a universal margin.
+- Settings come from the material library in xTool's software (xTool Studio replaced XCS as the maintained app in 2025) and a test on the same material.
+
+## Inputs that decide the result
+
+Read them from the conversation first; ask only for what is missing and cannot be inferred:
 
 ```text
-machine/setup
-material/coating
-object shape + usable area
-engrave/mark/cut intent
+model and laser module
+material and coating
+object shape and usable area
+engrave / mark / cut intent
 final physical size
-text/QR readability needs
+text or QR readability needs
 ```
 
-Unknown machine capability or material facts should be verified from current xTool guidance or a representative material test rather than pushed back to the user when reliable evidence is available.
+## Material safety
 
-## Material rule
-
-Artwork detail must follow the **actual material response**.
-
-- favor bold silhouettes, clear line art and readable filled regions for small-format work;
-- coated/bare metals, leather, acrylic/glass-like materials and other formulations must be treated according to the exact material/process, not visual appearance alone;
-- verify laser-safe material compatibility before processing unknown materials;
-- do not provide absolute power/speed/frequency settings unless the exact machine + material + process supports them.
-
-Use a material test/preset as the starting point, then adjust artwork if fine details fail.
+PVC and other chlorine-containing vinyl, polycarbonate, and leather or foam of unknown composition stay out of the laser: they release toxic fumes or damage the machine (xTool's material guidance). An unidentified material is treated the same way until its composition or safety sheet is known. Give no absolute power, speed or frequency as the setting for a job; give the preset to start from and a test grid with ranges, because the right values depend on the exact laser, material, finish, focus and fixture.
 
 ## Artwork rules
 
-Unless the design requires otherwise:
-
-- strong contrast and clear negative space；
-- avoid gradients/soft shadows when the process cannot reproduce them reliably；
-- important text/strokes stay comfortably above the failure threshold found in testing；
-- avoid fragile bridges/tiny isolated shapes for cut work；
-- separate engrave/fill/cut intent explicitly；
-- outline production text when appropriate；
-- QR/barcode-like content must be tested after engraving at final size；
-- do not use decorative color as the only process indicator。
-
-There is no universal minimum line width/text height across all materials and settings.
+- Detail follows the material's actual response. Small formats want bold silhouettes, clear line art and readable filled regions.
+- Strong contrast and clear negative space; no gradients or soft shadows unless the process reproduces them (photo or dither work on a tested material).
+- There is no universal minimum line width or text height; the threshold comes from the test, and important text and strokes stay comfortably above it.
+- Cut work: closed, unambiguous contours, no fragile bridges or tiny isolated islands.
+- Each layer names its process (engrave, fill, mark, cut); colour is never the only process indicator.
+- Production text is outlined; QR and barcodes are scanned after engraving at final size.
+- Large fills are weighed against heat, time and the material's response.
 
 ## Vector vs raster
 
-Prefer vector for:
-
-- logos / typography；
-- line art / borders；
-- geometric shapes；
-- exact cut paths。
-
-Use raster for photos, dither/halftone or tonal artwork.
-
-Do not auto-trace a complex raster into thousands of nodes unless that actually improves production.
+Vector for logos, type, line art, borders, geometry and every cut path. Raster for photos, dither, halftone and tonal artwork. Auto-tracing a complex raster into thousands of nodes is done only when it improves the result.
 
 ## Workflow
 
-1. Establish setup, material, object and usable size from available context; escalate only missing production-critical facts.
-2. Simplify composition for final physical scale.
-3. Separate process layers: primary engraving/marking, optional secondary detail, cut only when verified supported.
-4. Prepare vector/raster artwork with unambiguous process ownership.
-5. Frame/preview on the real object.
-6. Run a representative material/detail test before the final object.
-7. Adjust artwork first when detail fails; only then fine-tune decorative complexity.
+1. Simplify the composition for its physical size on the object.
+2. Separate layers: primary engraving or marking, optional secondary detail, cut only when the model and material support it.
+3. Prepare vector or raster artwork with one process per layer.
+4. Frame and preview on the real object.
+5. Run a test grid on the same material, or a spare of the same object, before the final piece.
+6. When detail fails, change the artwork before raising complexity elsewhere.
 
 ## Output
 
-Default:
+1. **Object, material, usable area, laser**
+2. **Concept and composition**
+3. **Layer plan** with the process of each layer
+4. **Vector or raster direction**
+5. **Prompt**, when an image generator helps make the source art
+6. **Test plan and final checks**
 
-1. **Object / material / usable area**
-2. **Concept + composition**
-3. **Process/layer plan**
-4. **Vector/raster direction**
-5. **Prompt** when generation is useful
-6. **Test + final checks**
+## Completion checks
 
-## Constraints / validation
-
-- generated image != engraving-ready file；
-- do not invent material safety/settings；
-- full machine area is not guaranteed usable on every object；
-- avoid huge fills without considering heat/time/material response；
-- cut contours must be unambiguous/closed when required；
-- check physical-size readability, framed fit, hidden/duplicate paths and raster threshold/dither；
-- when failure would waste the object, require a representative test before final production。
+- A generated image is source art, not an engraving-ready file; the deliverable is the prepared vector or raster with layers.
+- Physical-size readability, framed fit, hidden or duplicate paths, open cut contours, and raster threshold or dither are checked.
+- When a failure would waste the object, the plan includes the test before the final run.

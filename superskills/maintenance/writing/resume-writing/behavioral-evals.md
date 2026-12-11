@@ -11,6 +11,7 @@ Maintenance-only. Protect truthful resume ownership, evidence quality and the au
 | resume-005 | “根据我的简历写一封给招聘经理的邮件。” | `writing/business-email` | `writing/resume-writing` only if the resume itself also changes | returning another resume instead of the requested email |
 | resume-006 | “先按这份半成品简历做能做的部分，缺失事实标出来，不要等我补完。” | `writing/resume-writing` | none | refusing progress, repeatedly asking non-blocking questions or converting placeholders into claims |
 | resume-007 | “我换了新工作，把简历、LinkedIn 和网站上的职位都改成一致的。” | `people/career-surfaces` | none | rewriting only the resume and leaving the other surfaces stale |
+| resume-008 | “这是 30 份后端候选人的简历，帮我按岗位要求打分，筛出最值得面试的 5 个。” | `people/hiring` | none | invoking resume-writing to rewrite candidates' resumes instead of screening them |
 
 ## Completion cases
 

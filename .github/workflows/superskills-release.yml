@@ -38,11 +38,10 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Install the Agent Skills reference validator (pinned by hash)
+        run: 'python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r tools/requirements-spec.txt'
       - name: Verify repository
-        run: |
-          python3 -m unittest discover -s tests -v
-          python3 tools/validate_repo.py
-          python3 tools/export_behavioral_evals.py --check
+        run: python3 tools/check.py --require-spec
 
       - name: Require a bare X.Y.Z version
         run: |
@@ -92,7 +91,7 @@ jobs:
           - calibrated verification with strict repository regression checks;
           - machine-readable behavioral eval export;
           - Python 3.14 tooling and CI;
-          - MIT licensing.
+          - MIT licensing; Skills adapted from other projects carry the upstream notices in their LICENSE.txt.
 
           Included assets, bound to commit ${GITHUB_SHA}: every Skill as a claude.ai upload ZIP.
           EOF

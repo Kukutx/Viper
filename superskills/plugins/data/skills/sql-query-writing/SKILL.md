@@ -1,6 +1,7 @@
 ---
 name: sql-query-writing
 description: Write, fix or speed up SQL for Postgres, MySQL, BigQuery, Snowflake, Redshift or Databricks — CTEs, window functions, cohorts, funnels. Use for the query itself, not for reading results.
+license: MIT
 ---
 
 # SQL Query Writing
@@ -34,10 +35,12 @@ Interpreting what the result means, or checking whether an analysis holds, belon
 - **Snowflake** has clustering keys rather than indexes; semi-structured data is read as `col:key::TYPE`.
 - **Redshift** performance depends on distribution and sort keys; a query that redistributes or broadcasts a large table is the first suspect.
 - Unquoted identifiers are folded to lower case in Postgres and to upper case in Snowflake, so a quoted mixed-case column must be quoted everywhere.
+- **MySQL** has CTEs and window functions only from 8.0; on 5.7 and earlier, rewrite with derived tables and variables or joins, and ask for the server version when the shape depends on it.
+- `QUALIFY` filters on a window function's result in BigQuery, Snowflake, Databricks and Redshift; Postgres and MySQL need the window in a CTE or subquery filtered outside.
 
 ## Common shapes
 
-- **Latest row per entity or de-duplication**: `ROW_NUMBER()` partitioned by the entity, ordered by recency, keep 1.
+- **Latest row per entity or de-duplication**: `ROW_NUMBER()` partitioned by the entity, ordered by recency with a tie-breaker column, keep 1.
 - **Running totals and period-over-period**: window functions with an explicit frame, not self-joins.
 - **Funnel**: one row per user with the first timestamp of each step, each step required to follow the previous one.
 - **Cohort retention**: assign each user to the period of first activity, then count activity by periods since that start; divide by the cohort size, not by the active users of the period.

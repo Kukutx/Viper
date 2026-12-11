@@ -1,6 +1,7 @@
 ---
 name: variance-analysis
-description: Explain budget versus actual or period-over-period differences by splitting them into price, volume and mix drivers, with commentary and a bridge that ties out. Not for building the budget.
+description: Explain budget versus actual or period-over-period differences with price, volume and mix drivers, commentary and a bridge that ties out. Use for why numbers moved, not to build a budget.
+license: MIT
 ---
 
 # Variance Analysis

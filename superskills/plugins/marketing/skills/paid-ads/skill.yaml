@@ -1,7 +1,8 @@
 name: paid-ads
 title: Paid Ads
-description: Plan and review paid ad campaigns on Google, Meta or TikTok, judge spend, cost per result and ROAS, and reconcile conflicting attribution numbers. Not for writing ad copy or organic content.
+description: Plan and review Google, Meta or TikTok ad campaigns, judge spend, cost per result and ROAS, and check claimed conversions. Use for ad accounts, not ad copy or cross-channel attribution.
 category: marketing
 include_in_prompt: false
 triggers:
 - paid ads
+- ad accounts

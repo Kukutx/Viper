@@ -1,10 +1,8 @@
 # Accessibility Craft
 
-Craft rules for accessible interfaces, adapted and rewritten from `jakubkrehel/skills` better-accessibility (MIT). The review-level checks (contrast table, WCAG criteria) stay in the design-review entrypoint; this file is the build-side detail.
+Craft rules for accessible interfaces. The review-level checks (contrast table, WCAG criteria) stay in the design-review entrypoint; this file is the build-side detail.
 
-## Criteria, not conventions
-
-Judge against WCAG criteria, not against habit. An automated scan finds only a minority of accessibility problems; a keyboard-only pass and a screen-reader pass on the real build are still needed.
+Judge against WCAG criteria, not against habit.
 
 ## Native elements first
 
@@ -13,13 +11,14 @@ Use the native element before building a custom one: a button for an action, a l
 ## Keyboard and focus
 
 - Every function is operable by keyboard, with no trap: a user can tab in and tab out of every component.
-- Focus order follows the visual order, and the focus indicator is always visible. Never remove a focus ring without replacing it with an equally visible one.
+- Focus order follows the visual order, and the focus indicator is always visible: a removed focus ring is replaced by an equally visible one, and sticky headers, cookie banners and chat widgets leave the focused element in view (scroll padding helps).
 - Modal dialogs trap focus while open and restore it to the trigger on close.
 - Skip links, landmarks and heading structure are navigation: a screen-reader user moves through them the way a sighted user scans the page.
 
 ## Targets and labels
 
-- Minimum hit area 24×24 CSS pixels (44×44 is the enhanced level). Adjacent targets never overlap.
+- Minimum hit area 24×24 CSS pixels (44×44 is the enhanced level). Adjacent targets never overlap. A drag interaction (slider, sortable list, map pan) also has a tap or click alternative.
+- Sign-in accepts paste and password managers, and a one-time code field allows paste.
 - Label and type every control: inputs have visible labels, buttons have accessible names, icons that act alone have names. A placeholder is not a label.
 - Errors are identified in text, described in text, and announced; an error shown only by colour is invisible to many users. Announce dynamic content (toasts, live counts, validation results) through a live region.
 - Alt text follows purpose: a meaningful image gets a text alternative describing its content, a decorative image gets an empty alt, and a functional image gets the action it performs.
@@ -52,10 +51,4 @@ Use the native element before building a custom one: a button for an action, a l
 
 ## Verification
 
-A review from a picture is a starting point. A keyboard-only pass and a screen-reader pass on the real build are still needed, and the report says so. An automated scan finds only a minority of accessibility problems; the checks above are the manual complement.
-
-Walk the keyboard path yourself: tab from the top of the page to the primary action without a mouse, open every menu and dialog, submit the form with an error, and confirm that focus is always visible and never lost. Then run a screen reader through the same path and confirm that every control announces its name and its state, and that dynamic changes are announced rather than silently appearing.
-
-## Source
-
-Adapted and rewritten from `jakubkrehel/skills` skills/better-accessibility/SKILL.md, https://github.com/jakubkrehel/skills (MIT).
+An automated scan finds only a minority of accessibility problems; the checks above are the manual complement. Walk the keyboard path yourself: tab from the top of the page to the primary action without a mouse, open every menu and dialog, submit the form with an error, and confirm that focus is always visible and never lost. Then run a screen reader through the same path and confirm that every control announces its name and its state, and that dynamic changes are announced rather than silently appearing.

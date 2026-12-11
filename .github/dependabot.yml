@@ -115,3 +115,17 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # Superskills: the Agent Skills reference validator CI installs from tools/requirements-spec.txt (hash-pinned).
+  - package-ecosystem: pip
+    directory: /superskills/tools
+    target-branch: main
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    groups:
+      superskills-pip:
+        patterns:
+          - "*"

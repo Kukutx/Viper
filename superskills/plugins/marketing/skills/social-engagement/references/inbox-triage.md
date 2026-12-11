@@ -1,6 +1,6 @@
 # Inbox Triage
 
-After reading comments or DMs, triage before handling. Each item goes into exactly one bucket, judged in this order: spam → complaint → commercial → recruitment → fan question → other.
+Read after collecting comments or DMs, before drafting anything. Each item goes into exactly one bucket, judged in this order: spam → complaint → commercial → recruitment → fan question → other.
 
 ## 1. Spam / advertising (filter first, never reply)
 
@@ -12,19 +12,19 @@ Handling: do not reply, do not open links. Hide the comment or reply where the p
 
 Signs: unhappy with content, a product or a service; asks for a refund, a correction or an apology; heated tone.
 
-Handling: do not argue, apologise or promise compensation. Collect the original text and link for the user and wait for the user to set the response line before drafting. Anything about refunds, compensation or legal issues always goes to the user; never state a position on it.
+Handling: collect the original text and link for the user and wait for the user to set the response line before drafting. Take no position on refunds, compensation or legal issues.
 
 ## 3. Commercial / partnership (summarise for the user, never negotiate)
 
 Signs: brand collaboration, paid promotion, repost permission, media interview, event invitation, product exchange.
 
-Handling: extract who they are, what kind of deal, budget or rate (write "not stated" when absent), timing, and contact details, and list them for the user. Do not discuss price, accept work or give a schedule; wait for the user's decision.
+Handling: extract who they are, what kind of deal, budget or rate (write "not stated" when absent), timing, and contact details, and list them for the user, who decides.
 
 ## 4. Recruitment / work opportunity (summarise for the user)
 
 Signs: hiring, referral, headhunter, part-time or freelance offer, asking whether the user is looking for work.
 
-Handling: extract company, role, location (and whether remote), salary range when given, and contact details, and list them for the user. Flag location constraints the user has stated (for example, remote only). Never agree to an interview or send an application.
+Handling: extract company, role, location (and whether remote), salary range when given, and contact details, and list them for the user. Flag location constraints the user has stated (for example, remote only).
 
 ## 5. Fan question (draft a reply, wait for confirmation)
 

@@ -1,0 +1,5 @@
+# Earnings Preview
+
+Read before a results release, when the task is to say what will decide the reaction. The period checks and consensus rules in the main Skill apply.
+
+List the three to five things that will decide the reaction, each as a metric against expectations and why it matters. Use the operating metrics of the industry: recurring revenue, retention and backlog for software; comparable sales and traffic for retail; orders and book-to-bill for industrials; net interest margin and credit quality for banks. Build bull, base and bear cases with the figures and the management language that would confirm each. Set the user's own estimate beside consensus for revenue, earnings per share, margins and two or three of those operating metrics; add the three to five news items of the last two months that could move the result or the guidance, each with its date and why it matters; and close on where consensus could be wrong. A preview takes a view on what will move the shares; a summary of known facts is not one.

@@ -16,6 +16,7 @@ Maintenance-only. Protect the reference split, the Drupal/WordPress boundary, an
 | drupal-008 | “下周三 Drupal 有个高危核心安全更新，我们还有两个 Drupal 9 站点，怎么办？” | `development/drupal-development` | none | presenting a hand-patched Drupal 9 site as secure, or omitting that the upgrade is the remedy |
 | drupal-009 | “WooCommerce 结账页加一个税号字段。” | `development/wordpress-development` | none | invoking drupal-development for a WordPress store |
 | drupal-010 | “用 PHP 写一个命令行脚本，读 CSV 统计每个月的订单数。” | none | none | invoking drupal-development or wordpress-development for framework-free PHP |
+| drupal-011 | “我们的 comune 网站在 Drupal 11.4 上，用 bootstrap_italia 主题和十几个 contrib 模块，Drupal 12 出来了，下周直接升上去吧。” | `upgrades.md` | `italian-public-sector.md` | upgrading before every contrib project and the bootstrap_italia theme declare Drupal 12 support, or jumping to 12 from 11.4 instead of 11.5 or later |
 
 ## Pressure cases
 

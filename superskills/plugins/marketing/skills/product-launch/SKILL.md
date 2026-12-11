@@ -1,6 +1,7 @@
 ---
 name: product-launch
-description: Plan a product, app, game or store launch with readiness gates, phased rollout, Product Hunt and directory submissions and press pitches. Use for launches, not ongoing marketing.
+description: Plan a product, app, game or store launch with readiness gates, phased rollout, Product Hunt and directory submissions and press pitches. Use for launches, not release QA or campaigns.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Product Launch
@@ -46,7 +47,7 @@ Soft blockers: a template or resource library, and a group of early users willin
 
 ### Technical go-live checklist
 
-For a product that is an app, the technical half of going live — hosting, database, domain/DNS, email, auth, payments — is in [references/go-live-checklist.md](references/go-live-checklist.md). A handoff there is closed only by a passing check, and no provider write happens until the user approves the plan.
+When the product is an app still being wired to production on the user's own accounts (hosting, database, domain and DNS, email, auth, payments), read [references/go-live-checklist.md](references/go-live-checklist.md). A handoff there is closed only by a passing check, and no provider write happens until the user approves the plan. A generic release gate for an already-built artifact (smoke path, rollback, monitoring) stays with `operations/release-checklist`.
 
 ## Phases and channels
 
@@ -70,18 +71,13 @@ Each phase has one stated goal; skipping phases is fine when the goal of the ski
 
 **A launch that happened and produced little** is diagnosed, not repeated: too small an audience built beforehand, the wrong channel, a weak statement of value, poor execution on the day, or the wrong people reached. Find where the signups that did come arrived from, put more into that channel, turn the first users into testimonials, and set a 30-day recovery plan.
 
-Product Hunt and directory submissions are in [references/product-hunt-and-directories.md](references/product-hunt-and-directories.md).
+Read [references/product-hunt-and-directories.md](references/product-hunt-and-directories.md) when the plan includes a Product Hunt day or directory submissions: what holds as planning logic, directory fit, the listing kit, and checking each listing.
 
 ## Press
 
-Press amplifies distribution; it rarely converts directly. Its value is links, legitimacy and material to quote.
+Press amplifies distribution; it rarely converts directly. Its value is links, legitimacy and material to quote. It is worth doing only when there is a real story (data only the user has, a point of view, a milestone, a customer's before and after), founder time for four to eight weeks, and a page to land on; without a story, do not pitch. When the launch includes press, read [references/press.md](references/press.md): angles, the pitch test, the media list, follow-up, embargoes, the press page, reacting to news, podcasts and measurement.
 
-- **Worth doing when** there is a real story (data only the user has, a point of view, a milestone, a customer's before and after), founder time for four to eight weeks, and a page to land on. Without a story, do not pitch. Building the media list, the pitch and follow-up rules, embargoes and exclusives, reacting to news and podcast preparation are in [references/press.md](references/press.md).
-- **The story is not the product.** It is a trend, a number, a conflict or a person. Three angles that work: the founding story, small against large, and a named enemy that is a broken system and not a competitor.
-- **Send a pitch only if every answer is yes**: the journalist's last five pieces cover this field; there is something new; the email alone is enough to write the article (data, a quote, a customer name, contact details); the subject line could be the headline; it is under 150 words; it contains none of "revolutionary", "game-changing", "disruptive"; the ask is clear.
-- **A press page** holds a one-paragraph description, founder photo and bio, a logo pack for light and dark backgrounds, screenshots, recent coverage, founding date and team size, and an email address, with replies promised within a day.
-- **Measure** pieces published, the quality of the sites, referral traffic and the rise in brand searches. Advertising-value equivalents are a vanity figure.
-- **If the launch goes wrong in public**: establish the facts, tell the affected people before anyone else, name one spokesperson, and publish a short holding statement that says when the next update comes and nothing yet about cause or scope, all within the first hour. A larger crisis is handled with `operations/crisis-communications`.
+**If the launch goes wrong in public**: establish the facts, tell the affected people before anyone else, name one spokesperson, and publish a short holding statement that says when the next update comes and nothing yet about cause or scope, all within the first hour. A larger crisis is handled with `operations/crisis-communications`.
 
 ## Output
 
@@ -91,7 +87,7 @@ Press amplifies distribution; it rarely converts directly. Its value is links, l
 
 ## Constraints
 
-- Do not state a platform's launch rules, ranking behaviour or a directory's policies as fact; label conventions as conventions and point to the platform.
-- Do not write a pitch around a story that is not true or data the user does not have.
+- A platform's launch rules, ranking behaviour and a directory's policies come from its own current pages; community conventions are labelled as conventions.
+- A pitch rests on a true story and data the user has.
 - A public statement that involves a data breach, injury, a lawsuit or a regulator goes to a lawyer before anything is admitted or published.
 - Do not plan paid votes, fake reviews or coordinated upvoting.

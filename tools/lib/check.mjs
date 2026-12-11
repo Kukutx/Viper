@@ -32,7 +32,7 @@ const MANIFESTS = [
   ['package.json', 'npm'],
   ['uv.lock', 'uv'],
   ['pyproject.toml', 'pip'],
-  ['requirements.txt', 'pip'],
+  [/^requirements[^/]*\.txt$/, 'pip'],
   ['setup.py', 'pip'],
   ['Dockerfile', 'docker'],
   ['Cargo.toml', 'cargo'],
@@ -71,7 +71,7 @@ export function runChecks(root, { fix = false } = {}) {
   checkReadme(root, registry, report, fix, fixed);
   checkProjectWorkflows(root, registry, report);
   checkRouting(root, registry, report);
-  checkDependabot(root, registry, rootFiles, report);
+  checkDependabot(root, registry, files, rootFiles, report);
   checkIssueTemplates(root, registry, report);
   checkMarketplaces(root, registry, report);
   checkWorkflowHygiene(root, files, report);
@@ -282,8 +282,8 @@ function checkRouting(root, registry, report) {
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {string[]} rootFiles @param {Function} report */
-function checkDependabot(root, registry, rootFiles, report) {
+/** @param {string} root @param {Registry} registry @param {string[]} files @param {string[]} rootFiles @param {Function} report */
+function checkDependabot(root, registry, files, rootFiles, report) {
   const file = '.github/dependabot.yml';
   let config;
   try {
@@ -301,33 +301,62 @@ function checkDependabot(root, registry, rootFiles, report) {
         [...list(update.directory), ...list(update.directories)].includes(directory),
     );
 
-  for (const project of registry.projects) {
-    const found = new Set();
-    for (const [manifest, ecosystem] of MANIFESTS) {
-      if (exists(root, `${project.id}/${manifest}`)) found.add(ecosystem);
-    }
+  /** File names by folder, to find the manifests that sit directly in one. */
+  const namesIn = new Map();
+  for (const name of files) {
+    const directory = path.posix.dirname(name);
+    if (!namesIn.has(directory)) namesIn.set(directory, []);
+    namesIn.get(directory).push(path.posix.basename(name));
+  }
+  /** Ecosystems with a manifest directly in a folder; uv replaces pip when a lockfile is there. */
+  const ecosystemsIn = (directory) => {
+    const names = namesIn.get(directory) ?? [];
+    const found = new Set(
+      MANIFESTS.filter(([pattern]) => names.some((name) => (typeof pattern === 'string' ? name === pattern : pattern.test(name)))).map(
+        ([, ecosystem]) => ecosystem,
+      ),
+    );
     if (found.has('uv')) found.delete('pip');
-    for (const ecosystem of found) {
+    return found;
+  };
+  /** Directories of the updates for one ecosystem, without the leading slash. */
+  const directoriesOf = (ecosystem) =>
+    updates
+      .filter((update) => update['package-ecosystem'] === ecosystem)
+      .flatMap((update) => [...list(update.directory), ...list(update.directories)])
+      .map((directory) => String(directory).replace(/^\/+|\/+$/g, ''));
+
+  for (const project of registry.projects) {
+    // Manifests at the project root must be listed and updated there.
+    for (const ecosystem of ecosystemsIn(project.id)) {
       if (!project.dependabot.includes(ecosystem)) {
         report(REGISTRY_PATH, `${project.id} has a ${ecosystem} manifest; add "${ecosystem}" to its dependabot list`);
-      }
-    }
-    for (const ecosystem of project.dependabot) {
-      if (!found.has(ecosystem)) {
-        report(REGISTRY_PATH, `${project.id} lists ${ecosystem} for Dependabot but has no ${ecosystem} manifest`);
-      }
-      if (!covered(ecosystem, `/${project.id}`)) {
+      } else if (!covered(ecosystem, `/${project.id}`)) {
         report(file, `has no ${ecosystem} update for /${project.id}`);
       }
     }
+    // Every listed ecosystem is updated somewhere in the project, and only where it has a manifest.
+    for (const ecosystem of project.dependabot) {
+      const inside = directoriesOf(ecosystem).filter((directory) => directory === project.id || directory.startsWith(`${project.id}/`));
+      if (!inside.length) report(file, `has no ${ecosystem} update for /${project.id} or a folder inside it`);
+      for (const directory of inside) {
+        if (!ecosystemsIn(directory).has(ecosystem)) {
+          report(file, `the ${ecosystem} update for /${directory} finds no ${ecosystem} manifest there`);
+        }
+      }
+    }
+    for (const ecosystem of ['npm', 'pip', 'uv', 'docker', 'cargo', 'gomod', 'composer', 'bundler']) {
+      if (project.dependabot.includes(ecosystem)) continue;
+      const stray = directoriesOf(ecosystem).find((directory) => directory === project.id || directory.startsWith(`${project.id}/`));
+      if (stray) report(REGISTRY_PATH, `.github/dependabot.yml updates ${ecosystem} in /${stray}; add "${ecosystem}" to the dependabot list of ${project.id}`);
+    }
   }
   // The repository's own tooling and the project templates.
-  const manifestNames = new Map(MANIFESTS);
-  for (const manifest of rootFiles.filter((name) => name.startsWith('tools/') && manifestNames.has(path.posix.basename(name)))) {
-    const directory = path.posix.dirname(manifest);
-    let ecosystem = manifestNames.get(path.posix.basename(manifest));
-    if (ecosystem === 'pip' && rootFiles.includes(`${directory}/uv.lock`)) ecosystem = 'uv';
-    if (!covered(ecosystem, `/${directory}`)) report(file, `has no ${ecosystem} update for /${directory}`);
+  const toolDirectories = new Set(rootFiles.filter((name) => name.startsWith('tools/')).map((name) => path.posix.dirname(name)));
+  for (const directory of toolDirectories) {
+    for (const ecosystem of ecosystemsIn(directory)) {
+      if (!covered(ecosystem, `/${directory}`)) report(file, `has no ${ecosystem} update for /${directory}`);
+    }
   }
   if (!covered('github-actions', '/')) report(file, 'has no github-actions update for /');
 

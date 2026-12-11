@@ -10,7 +10,7 @@ One repository for my plugin and MCP projects: MCP servers, apps, editor plugins
 | --- | --- | --- | --- | --- |
 | [`devmate/`](devmate) | **DevMate**: a local-first MCP runtime that lets ChatGPT, Claude and any MCP client work on your own computer (files, search, Git, commands, editor diagnostics, local coding agents), as a VS Code extension, an Obsidian plugin and a command line | Node.js | MIT | [![devmate](https://github.com/Kukutx/Viper/actions/workflows/devmate.yml/badge.svg?branch=main&event=push)](https://github.com/Kukutx/Viper/actions/workflows/devmate.yml?query=branch%3Amain) |
 | [`tradepilot212/`](tradepilot212) | **TradePilot 212**: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order; also a headless MCP server (`mcp/server.mjs`) with the same tools for any MCP host | TypeScript, Cloudflare Workers | MIT | [![tradepilot212](https://github.com/Kukutx/Viper/actions/workflows/tradepilot212.yml/badge.svg?branch=main&event=push)](https://github.com/Kukutx/Viper/actions/workflows/tradepilot212.yml?query=branch%3Amain) |
-| [`superskills/`](superskills) | **Superskills**: my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router, behavioral evals and a ChatGPT Project bundle | Markdown, Python tooling | MIT | [![superskills](https://github.com/Kukutx/Viper/actions/workflows/superskills.yml/badge.svg?branch=main&event=push)](https://github.com/Kukutx/Viper/actions/workflows/superskills.yml?query=branch%3Amain) |
+| [`superskills/`](superskills) | **Superskills**: my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router for hosts without a Skill registry, behavioral evals and per-Skill claude.ai ZIPs | Markdown, Python tooling | MIT | [![superskills](https://github.com/Kukutx/Viper/actions/workflows/superskills.yml/badge.svg?branch=main&event=push)](https://github.com/Kukutx/Viper/actions/workflows/superskills.yml?query=branch%3Amain) |
 | [`xuanshu/`](xuanshu) | **玄枢 XuanShu**: an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server | Python, vanilla JS | AGPL-3.0-only | [![xuanshu](https://github.com/Kukutx/Viper/actions/workflows/xuanshu.yml/badge.svg?branch=main&event=push)](https://github.com/Kukutx/Viper/actions/workflows/xuanshu.yml?query=branch%3Amain) |
 <!-- projects:end -->
 
@@ -23,8 +23,8 @@ Open the project's folder and follow its own README. Commands, lockfiles and set
 ```text
 cd devmate       && npm ci && npm run check && npm run test:unit
 cd tradepilot212 && pnpm install && pnpm check
-cd superskills   && python -m unittest discover -s tests && python tools/validate_repo.py
 cd xuanshu       && python -m pytest -q
+cd superskills   && python tools/check.py
 ```
 
 Changes outside the project folders (workflows, this README, the registry) are checked by the root tooling, which needs Node.js 22.18 or later:
@@ -37,7 +37,7 @@ cd tools && npm ci && npm test && node viper.mjs check
 
 - **DevMate**: VS Code Marketplace, Obsidian (Settings → Community plugins → DevMate) or the files of a [release](../../releases). Its releases are tagged with the bare version (`X.Y.Z`, no prefix), because that is how Obsidian finds them; other projects tag `<folder>/v<version>`.
 - **TradePilot 212** in Claude Code: `/plugin marketplace add Kukutx/Viper`, then `/plugin install tradepilot212@viper`. Other clients use the `/mcp` URL of your own deployment; see [tradepilot212/README.md](tradepilot212/README.md). Any MCP host can also run the headless server, `node tradepilot212/mcp/server.mjs`, with no install; see [tradepilot212/docs/MCP_SERVER.md](tradepilot212/docs/MCP_SERVER.md).
-- **Superskills**: on claude.ai, Customize → Plugins → Add marketplace `https://github.com/Kukutx/Viper`, then install the `superskills-<category>` plugins you need. In Claude Code: `/plugin marketplace add Kukutx/Viper`, then `/plugin install superskills-<category>@viper`. Codex, the `skills` installer and ChatGPT Projects: see [superskills/README.md](superskills/README.md).
+- **Superskills**: on claude.ai, Customize → Plugins → Add marketplace `https://github.com/Kukutx/Viper`, then install the `superskills-<category>` plugins you need. In Claude Code: `/plugin marketplace add Kukutx/Viper`, then `/plugin install superskills-<category>@viper`. Single-Skill ZIPs, Codex, ChatGPT and the `skills` installer: see [superskills/README.md](superskills/README.md).
 - **XuanShu**: see [xuanshu/README.md](xuanshu/README.md).
 
 ## How changes are checked

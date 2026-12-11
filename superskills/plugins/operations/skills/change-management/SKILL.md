@@ -1,6 +1,7 @@
 ---
 name: change-management
-description: Write a change request or rollout plan with impact analysis, a risk register, communication plan and rollback triggers, or optimize a slow process. Not for a release go/no-go check.
+description: Write a change request or rollout plan with impact, risk register, communication and rollback triggers, or fix a slow process. Use before a change people rely on, not release go/no-go.
+license: MIT
 ---
 
 # Change Management
@@ -13,7 +14,7 @@ The checklist on the day of a software release belongs to `operations/release-ch
 
 ## Domain inputs and blockers
 
-What is changing, who and what it touches, when, and who must approve. An approver that is not known is left as pending in the document, not guessed.
+What is changing, who and what it touches, when, and who must approve. Approvers, dates, user counts and measured durations come from the user or their material; an unknown one is written as pending, because a guessed approver or count turns the document into a false record.
 
 ## Impact
 
@@ -41,7 +42,7 @@ Every change has one, however confident the author is, and it is agreed before t
 - the **steps**;
 - how to **verify** that the rollback worked.
 
-A change that cannot be rolled back says so explicitly, so the approver knows what they are accepting.
+A change that cannot be rolled back (a deleted dataset, a sent announcement, a contract signed) says so explicitly, so the approver knows what they are accepting. Its protection moves forward: a pilot group or staged rollout first, a backup or export taken and restored once before the change, and a go/no-go checkpoint between stages with the same observable triggers.
 
 ## Communication
 
@@ -66,6 +67,5 @@ Design the future state by removing steps, automating, reducing hand-offs, runni
 
 ## Constraints
 
-- Do not invent approvers, dates, user counts or measured durations; unknowns are marked.
-- Do not present a change as low risk because its rollback is untested.
+- A rollback that has never been tested does not lower the risk rating; say it is untested.
 - Estimated savings are labelled as estimates with their basis.

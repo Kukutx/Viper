@@ -1,6 +1,7 @@
 ---
 name: performance-review
 description: Write a self-assessment, a manager's performance review or calibration notes with specific evidence, behaviour-based feedback and a development plan. Use for review cycles, not for hiring.
+license: MIT
 ---
 
 # Performance Review
@@ -49,7 +50,7 @@ The document for the mode requested, ready to paste into the organization's form
 
 ## Constraints
 
-- Do not invent accomplishments, incidents, metrics or quotations.
-- Nothing about health, family, age, leave taken or any protected characteristic belongs in a review.
+- Accomplishments, incidents, metrics and quotations come only from the material supplied; a gap is a question, not a plausible example.
+- Nothing about health, family, age, leave taken or any protected characteristic belongs in a review: it is irrelevant to performance and, in many places, unlawful to weigh.
 - A review that supports a pay cut, demotion or dismissal is checked with HR or an employment lawyer before it is delivered.
 - Pay figures stay inside the conversation's output and are not repeated in text meant for wider sharing.

@@ -48,6 +48,23 @@ test('each kind of drift is reported against the file to change', () => {
   }
 });
 
+test('Dependabot updates in a project sub-folder are tied to the registry and to a manifest', () => {
+  const copy = copyRepository();
+  try {
+    edit(copy.root, 'tools/projects.json', (text) => text.replace(/("id": "superskills"[\s\S]*?"dependabot": )\[[^\]]*\]/, '$1[]'));
+    edit(copy.root, '.github/dependabot.yml', (text) => text.replace('directory: /tradepilot212\n', 'directory: /tradepilot212/mcp\n'));
+    const found = messages(copy.root);
+    for (const expected of [
+      'tools/projects.json: .github/dependabot.yml updates pip in /superskills/tools; add "pip" to the dependabot list of superskills',
+      '.github/dependabot.yml: has no npm update for /tradepilot212',
+    ]) {
+      assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
+    }
+  } finally {
+    copy.remove();
+  }
+});
+
 test('--fix rewrites the generated README table and nothing else', () => {
   const copy = copyRepository();
   try {

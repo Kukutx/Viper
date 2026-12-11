@@ -1,6 +1,7 @@
 ---
 name: status-report
-description: Write a weekly or monthly status report, stakeholder update or release announcement with honest status, risks and decisions needed, for executives, team or customers. Not for KPI analysis.
+description: Write a status report, stakeholder update or release announcement with honest green, yellow or red status, risks and asks. Use when progress must be reported, not for KPI analysis.
+license: MIT
 ---
 
 # Status Report
@@ -51,6 +52,6 @@ A release announcement for customers: what changed and why it matters to them, h
 
 ## Constraints
 
-- Do not choose a brighter colour than the facts support, and do not soften a risk the user stated.
-- Do not announce a date, a feature or a number the user has not confirmed.
-- Confidential figures and internal names stay out of any version meant for outside readers.
+- The colour is the one the facts support, and a risk the user stated keeps its weight; a brighter colour now is paid back at the next report.
+- Dates, features and numbers appear only once the user has confirmed them.
+- A version for outside readers carries no confidential figures or internal names.

@@ -1,6 +1,7 @@
 ---
 name: user-research
-description: Plan user research and turn interviews, surveys, usability tests, reviews or support tickets into themes, segments and ranked recommendations. Use for research about users, not facts.
+description: Plan user research and synthesize interviews, surveys, usability tests, reviews or tickets into themes, segments and ranked recommendations. Use for learning from users, not market facts.
+license: MIT
 ---
 
 # User Research
@@ -9,7 +10,7 @@ description: Plan user research and turn interviews, surveys, usability tests, r
 
 Use for two jobs: planning a study (what method, how many people, which questions) and synthesizing what came back (transcripts, survey exports, usability notes, app reviews, support tickets, NPS comments).
 
-Establishing external facts belongs to `research/research-brief`. Turning the findings into a specification belongs to `product/prd-builder`.
+Establishing external facts (market size, competitor prices, policies) belongs to `research/research-brief`. Turning the findings into a specification belongs to `product/prd-builder`.
 
 ## Planning a study
 
@@ -20,7 +21,7 @@ Choose the method from the question:
 | why people do something, what they need | interviews | 5–8 people |
 | whether people can use this design | usability test | 5–8 people |
 | how common something is | survey | 100 or more responses |
-| how people group and name things | card sort | 15–30 people |
+| how people group and name things | card sort | 15–30 people (15 is the usual minimum) |
 | how behaviour unfolds over time | diary study | 10–15 people |
 | which version performs better | A/B test | enough traffic for a significant result |
 
@@ -32,7 +33,7 @@ An interview guide for about 50 minutes runs: warm-up 5, background 10, the core
 
 Before asking anything, read where the audience already talks (forums, reviews, comment threads) and collect four things: pains including home-made workarounds, the exact words they use, what they tell each other to buy or avoid, and how they see themselves and the problem. It shows what to ask and in whose words. A question that contains the answer ("Would it help if…") is rewritten.
 
-Synthesizing findings is in [references/synthesizing.md](references/synthesizing.md).
+When synthesizing material that came back, read [references/synthesizing.md](references/synthesizing.md): prevalence, evidence, source bias, confidence and ranking rules.
 
 ## Output
 
@@ -42,6 +43,6 @@ For a synthesis: a summary of three or four sentences; the themes with prevalenc
 
 ## Constraints
 
-- Do not invent quotations, participants or counts.
-- Do not generalize from a handful of interviews to all users; qualitative findings say what exists, not how often.
-- Keep participants unidentifiable in anything meant to be shared.
+- Every quotation, participant and count comes from the material; a missing number is marked as not stated.
+- Qualitative findings say what exists, not how often: a handful of interviews is never generalized to all users.
+- Participants stay unidentifiable in anything meant to be shared.

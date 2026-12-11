@@ -5,9 +5,8 @@ repository to live production on the user's own accounts. The launch plan
 itself (readiness gates, phases, channels, press) stays in the Product Launch
 entrypoint; this file covers only the technical wiring.
 
-Distilled from `mikehasa/golive-skill` (MIT). The upstream ships a CLI that
-runs the checks; this repo keeps only the checklist and the rules — no script
-is bundled, and nothing here executes provider operations.
+This file is a checklist: no script is bundled, and nothing here runs provider
+operations on the user's accounts.
 
 ## What to wire
 

@@ -43,7 +43,7 @@
     {
       "id": "superskills",
       "name": "Superskills",
-      "summary": "my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router, behavioral evals and a ChatGPT Project bundle",
+      "summary": "my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router for hosts without a Skill registry, behavioral evals and per-Skill claude.ai ZIPs",
       "stack": "Markdown, Python tooling",
       "license": "MIT",
       "workflow": "superskills.yml",
@@ -53,7 +53,7 @@
         ".agents/**",
         ".github/workflows/superskills*.yml"
       ],
-      "dependabot": []
+      "dependabot": ["pip"]
     },
     {
       "id": "xuanshu",

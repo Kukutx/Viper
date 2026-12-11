@@ -4,9 +4,8 @@ How to tell whether a Skill is good, and how to improve one with evidence
 instead of taste. The Skill Builder entrypoint owns creating and restructuring
 Skills; this file owns measuring them.
 
-Method distilled from `alibaba/skill-up` (Apache-2.0). The upstream ships an
-evaluation CLI; this repo keeps only the method — no tool is bundled, and the
-existing behavioral-eval tables plus live replay are the evaluation harness.
+No evaluation tool is bundled: the behavioral-eval tables plus live replay are
+the evaluation harness.
 
 ## What to measure
 
@@ -53,6 +52,6 @@ in the record.
 ## When not to iterate
 
 Do not evaluate a Skill into existence for a one-off task, and do not add eval
-cases for keywords the Skill already routes correctly. The Growth rule in the
-README decides whether the Skill deserves to exist at all; evaluation decides
-whether it works.
+cases for keywords the Skill already routes correctly. The first decision in
+the Skill Builder entrypoint settles whether the Skill deserves to exist at all; evaluation
+decides whether it works.

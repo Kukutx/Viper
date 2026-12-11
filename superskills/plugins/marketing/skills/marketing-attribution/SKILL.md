@@ -1,6 +1,7 @@
 ---
 name: marketing-attribution
-description: Judge which marketing drove revenue with attribution models, MMM, incrementality tests and self-reported attribution. Use when channels disagree on credit, not for paid-ads reconciliation.
+description: Judge which marketing drove revenue with attribution models, MMM, incrementality tests and self-reported attribution. Use when channels disagree on credit, not for one ad account's review.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Marketing Attribution
@@ -9,7 +10,7 @@ description: Judge which marketing drove revenue with attribution models, MMM, i
 
 Use when the question is which marketing actually caused a conversion or revenue: which channel deserves the credit, whether a channel is really working, which numbers to trust when platforms disagree, how to credit podcasts and dark social, or whether to cut or grow a budget line.
 
-Reconciling one paid-ads account's spend against its own reported results belongs to `marketing/paid-ads`. Designing an experiment on a page or product belongs to `marketing/ab-testing`. Checking whether a metric is computed correctly belongs to `data/metrics-review`. Tracking setup (events, UTMs, pixels) is a precondition, not this Skill.
+Reviewing one ad account (budget, pause and scale decisions, and reconciling that account's claimed conversions with the user's own records) belongs to `marketing/paid-ads`. Designing an experiment on a page or product belongs to `marketing/ab-testing`. A recurring KPI report belongs to `data/metrics-review`. This Skill names the tracking an attribution read needs (UTMs, the identify join below, a survey question); building pixels and tags in the user's stack is separate work.
 
 ## First rule
 
@@ -32,8 +33,8 @@ Every model is an opinion about whose story to believe. Say so when you pick one
 Rules of thumb:
 
 - Never report a single model in isolation for a long sales cycle. Show first-touch and last-touch side by side; the gap between them is the insight.
-- Data-driven attribution needs volume. Below roughly 200 conversions and 2,000 ad interactions in 30 days it often collapses toward last-click priors, noise dressed as science. When thin, prefer last-click, or compute position-based or first-plus-last side by side on first-party or CRM data.
-- Google Ads and GA4 no longer offer first-click, linear, time-decay or position-based as selectable reporting models. Teach the full table as concepts you can compute on your own event path, CRM or warehouse, not as dropdown options.
+- Data-driven attribution needs conversion volume; on thin data it adds noise dressed as science. Take the platform's current data requirement from its help page rather than from memory. When volume is thin, prefer last-click, or compute position-based or first-plus-last side by side on first-party or CRM data.
+- Google Ads now supports only last-click and data-driven attribution; first-click, linear, time-decay and position-based are no longer offered there. Check the current options before naming a model in any other platform. Treat the full table as concepts to compute on the user's own event path, CRM or warehouse, not as dropdown options.
 - The model matters far less than being consistent and pairing it with an out-of-model sanity check.
 
 ## The three measurement paradigms
@@ -92,15 +93,9 @@ When direct and branded search dominate, the most common explanation is a top of
 - **B2B SaaS, long cycle, sales-assisted.** Journeys span weeks to months and several people, so single-touch models mislead badly. Anchor on the CRM as source of truth, use first-touch and position-based side by side, lean hard on self-reported attribution at demo or signup, and treat pipeline and revenue attribution as the real scoreboard.
 - **E-commerce and DTC, short cycle, self-serve.** Fast journeys, high volume, spend concentrated in paid social and search. Anchor on platform ROAS but distrust it, validate with MMM once spend is material and geo-holdouts on the biggest channels, and use a post-purchase survey to catch what pixels miss. Last-touch is defensible for quick-turn SKUs; MMM plus incrementality is how the real budget gets allocated.
 
-## First-party attribution, in brief
+## First-party attribution
 
-When the user controls the site or app and wants to own attribution instead of renting platform numbers, the whole idea is one join: anonymous browsing joined to the eventual conversion.
-
-1. Analytics assigns an anonymous id at first visit and stamps first-touch properties on events.
-2. At conversion (signup, booking, purchase), `identify()` with a stable id (email or user UUID) merges the anonymous history into a known person, so first-touch survives to the conversion.
-3. Every conversion event can now be broken down by first-touch channel, and joined to revenue.
-
-Two failure modes to check first: nothing ever calls `identify()`, so conversions never join to browsing history; and redirects overwrite the true first touch, so exclude OAuth and checkout referrers, own subdomains and dev hosts from referrer classification. A conversion that completes on a domain the user does not control (a booking tool, a hosted checkout) needs the anonymous id passed through that tool's metadata passthrough and returned in its webhook, then merged on receipt. Only ever pass the anonymous id, never an email or UUID, into a third-party URL.
+When the user controls the site or app and wants attribution from their own data, the whole idea is one join: anonymous browsing joined to the eventual conversion. Read [references/first-party-attribution.md](references/first-party-attribution.md) for the join, its two common failures and conversions that complete on a third-party domain.
 
 ## Output
 
@@ -115,12 +110,6 @@ An attribution readout, not a data dump:
 
 ## Constraints
 
-- Do not present a single model's output as the truth.
-- Do not sum conversion counts across platforms.
-- Do not turn a platform-versus-analytics gap into a multiplier.
-- Do not claim a channel is failing when the evidence is consistent with an attribution blind spot; say which reading the evidence supports.
-- Do not set up tracking, pixels or UTMs here; that work belongs to the analytics and conversion-tracking owners.
-
-## Source
-
-Adapted and rewritten from `coreyhaines31/marketingskills` skills/attribution, https://github.com/coreyhaines31/marketingskills (MIT).
+- Every model's output is reported as one view among several, with its bias named.
+- Conversion counts are de-duplicated against the source of truth, never summed across platforms, and a platform-versus-analytics gap is never turned into a multiplier.
+- A channel is called failing only when the evidence rules out an attribution blind spot; otherwise say which reading the evidence supports.

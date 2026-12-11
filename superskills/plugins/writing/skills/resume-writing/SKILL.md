@@ -1,75 +1,53 @@
 ---
 name: resume-writing
-description: Create, tailor, rewrite or audit a resume or CV for a role with evidence-based, ATS-safe bullets, never inventing experience, dates or metrics. Not for job search or surface consistency.
+description: Create, tailor, rewrite or audit a resume or CV with evidence-based, ATS-safe bullets and no invented experience or metrics. Use for your own resume, not job search, hiring or profile sync.
+license: MIT
 ---
 
 # Resume Writing
 
 ## Use
 
-Use when the main deliverable is a resume/CV or a concrete resume improvement:
+Use when the deliverable is the user's own resume or CV, or a concrete improvement to it:
 
-- create a resume from verified career facts;
-- tailor an existing resume to a real role or job description;
+- create one from verified career facts;
+- tailor an existing one to a real role or job description;
 - rewrite weak summaries, skills or experience bullets;
 - audit relevance, credibility, consistency and ATS readability;
-- translate or localize a resume without changing factual meaning.
+- translate or localize one without changing its factual meaning.
 
-Use `writing/business-email` for application, referral or outreach emails. Use the appropriate research/discovery workflow when the main task is finding jobs or verifying current market facts.
+Application, referral or outreach emails belong to `writing/business-email`. Finding jobs is a discovery task (`research/web-discovery`). Screening other people's resumes belongs to `people/hiring`. Carrying a changed fact across LinkedIn, GitHub and a website belongs to `people/career-surfaces`.
 
-## Facts and escalation
+## Facts
 
-Inspect the user's existing resume, job description, portfolio and prior context before asking anything.
+A resume is a factual claim made to an employer, so every line must be one the user can defend in an interview. Read the existing resume, job description, portfolio and earlier context before asking anything.
 
-Truth-critical inputs include:
+Truth-critical inputs: target role, market and language; employers, titles, dates and responsibilities; skills and tools the user can honestly claim; results, scale and measurable evidence; seniority, and length or format when it matters.
 
-```text
-target role + market + language
-actual employers, titles, dates and responsibilities
-skills/tools the user can honestly claim
-results, scale and measurable evidence
-seniority and preferred resume length/format when materially relevant
-```
+- Supplied or discoverable → use it; do not ask again.
+- A presentation choice (section order, tense, date format) → take the conventional default and continue.
+- A useful but unverified detail → leave it out or write an empty placeholder such as `[X%]`.
+- A core fact only the user knows → ask one grouped question, but only when no truthful, useful draft is possible without it.
 
-Handle gaps by type:
+With enough verified material, deliver the draft and mark the few remaining gaps. With almost no career facts, ask the grouped factual questions instead of producing a resume made of placeholders or fiction.
 
-- **already supplied or discoverable context** -> extract it; do not ask again;
-- **safe presentation choice** -> use the smallest conventional default and keep moving;
-- **useful but unverified detail** -> omit it or mark an explicit placeholder;
-- **core fact only the user can know** -> ask a compact grouped question when a truthful useful draft cannot proceed without it.
+## Writing
 
-Do not wait for perfect completeness. If enough verified material exists for a useful draft, produce the draft and clearly mark the few truth-critical gaps that remain. If almost all core career facts are absent, asking grouped factual questions is better than emitting a mostly fictional or placeholder resume.
-
-Never convert an assumption into a claim.
-
-## Workflow
-
-1. **Define the target** — infer it from the request/JD/context when available; ask only if the missing target would materially change positioning.
-2. **Build a fact inventory** — separate verified facts, unsupported claims and useful missing evidence.
-3. **Prioritize relevance** — lead with experience and skills that prove fit for the target role; remove unrelated detail before adding more text.
-4. **Write evidence-based bullets** — prefer `action + scope + method + result`. Use numbers only when the user can support them; truthful qualitative impact is better than fabricated precision.
-5. **Use credible keywords** — mirror relevant terminology from the target role naturally, without keyword stuffing or claiming tools the user has not used.
-6. **Keep structure scannable** — clear headings, consistent dates, concise bullets and reverse chronology unless another format is explicitly justified.
-7. **Check ATS safety** — default to simple text hierarchy; avoid meaning carried only by icons, charts, text boxes, headers/footers or complex tables unless a visual resume is specifically requested.
-8. **Validate the final document** — dates, titles, tense, language, contact details, repeated claims, page length and every factual assertion.
+1. **Target first.** Infer the role from the request or job description; ask only when it would change the positioning.
+2. **Relevance over volume.** Lead with the experience and skills that prove fit; cut unrelated detail before adding text.
+3. **Evidence-based bullets**: action + scope + method + result. Numbers only when the user can support them; truthful qualitative impact beats invented precision.
+4. **Ownership is exact**: contributed, led, owned and supported mean different things.
+5. **Keywords** from the target role are mirrored naturally, never stuffed, and never for tools the user has not used.
+6. **Scannable structure**: clear headings, consistent dates, concise bullets, reverse chronology unless another format is justified. Length follows experience and market convention; one page is not forced.
+7. **ATS-safe by default**: a simple text hierarchy; no meaning carried only by icons, charts, text boxes, headers or footers or complex tables, unless a visual resume is requested.
+8. **Personal data** such as photo, date of birth, marital status or nationality appears only when the target market expects it; when the convention is unknown, leave it out.
+9. Gaps and inconsistencies are presented plainly with verified facts, not hidden behind wording.
+10. Technical evidence stays concrete; rewriting it into vague corporate language removes the proof.
 
 ## Output
 
-When enough verified information exists, provide the finished resume content first. Add only what helps the user act:
+The finished resume content first. Then only what helps the user act: the material changes when revising, the remaining placeholders or questions, and alternatives only when they are genuinely different positioning. Verified content, recommendations and placeholders are visibly separate.
 
-- a short list of material changes when revising an existing resume;
-- unresolved truth-critical placeholders or questions that still need user input;
-- role-specific alternatives only when they represent genuinely different positioning.
+## Done when
 
-When core facts are too sparse for a truthful useful draft, ask the smallest grouped factual set. Do not produce polished fictional content merely to avoid asking.
-
-## Constraints
-
-- Never invent employers, projects, education, certifications, dates, seniority, technologies, achievements or metrics.
-- Do not exaggerate ownership: distinguish contributed, led, owned and supported accurately.
-- Do not hide employment gaps or inconsistencies with deceptive wording; present verified facts clearly.
-- Do not add sensitive personal data that the target market does not require.
-- Do not force a one-page limit when the user's experience or market convention justifies more.
-- Do not rewrite technical content into vague corporate language that removes evidence.
-- Separate verified content, recommendations and placeholders visibly.
-- Keep placeholders empty, such as `[X%]`; never seed them, or "for example" advice, with plausible figures or outcomes (such as `[50万+]` or "零停机") the user has not confirmed.
+Every employer, title, date, project, education entry, certification, technology, achievement and metric traces to the user's material, and every placeholder is empty: no plausible figure or outcome (such as `[50万+]` or "零停机") seeded into a placeholder or into "for example" advice. Dates, titles, tense, language, contact details and page length have been checked.

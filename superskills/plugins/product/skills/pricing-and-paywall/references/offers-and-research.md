@@ -1,6 +1,6 @@
 # Offers, Models and Price Research
 
-Read when choosing a charging model, designing a guarantee or bonuses, running price research or reviewing a pricing page in detail.
+Read when choosing a charging model, diagnosing or strengthening an offer, designing a guarantee or bonuses, running price research or reviewing a pricing page.
 
 ## Charging models
 
@@ -20,6 +20,12 @@ Let the value metric choose the main model, and add a second only when one model
 Two tiers suit a clean split between small and large customers; three is the norm; four or more only across a very wide range of customer sizes. Before adding a tier, ask whether it serves a real under-served group or only adds a choice. Tiers differ by feature, usage limit, support level, or access and customization.
 
 **Free plan or trial.** A free plan fits when free users bring value (content, data, referrals), the market is large, serving a user costs little and there is a clear upgrade trigger; the risks are users who never convert and a product that looks cheap. A trial fits when value takes time to show and the price is higher: long enough for the value to appear, with full access rather than a cut-down version. A reverse trial gives full access first and drops to the free plan at the end.
+
+## Offer diagnosis
+
+- **Value rises with** the outcome the buyer wants and how likely they believe it is, **and falls with** the time until they get it and the effort it costs them. Many requests to lower the price are better answered by raising one of the first two or lowering one of the last two.
+- **A complete offer has six parts**: the core deliverable, bonuses, a guarantee, a real limit on time or quantity, a name, and the price with its payment structure. Weak offers usually lack bonuses, a guarantee or a limit.
+- **Diagnosis**: write the current offer down; score the four value levers from 1 to 10; the lowest is the constraint; change one lever per round and measure before changing another. Promise no uplift figure; a claim that one change multiplies conversion is not credible.
 
 ## Strengthening an offer
 
@@ -61,7 +67,7 @@ To decide what goes in which tier, have respondents pick the most and least impo
 
 ## Pricing page review
 
-Rate ten points as pass, partial or gap, then give the fixes ordered by effect against cost and the one to do first. No total score.
+Rate ten points as pass, partial or gap, then give the fixes ordered by effect against cost and the one to do first. No total score. A quick machine-reader test: paste the page's rendered text into an assistant and ask which plans and prices exist; a price that lives in an image or behind "contact us" is invisible to that reader.
 
 - **For the human buyer**: the value stated above the fold in the buyer's words; who each plan is for and how they differ; whether a choice can be made in half a minute (many tiers or unexplained terms are a gap); trust signals beside the button; a recommended plan and consistent price endings; real prices with no hidden overage, not "contact us" on every tier.
 - **For a machine reader**: real numbers in the page text, not in an image or loaded only by script; an FAQ covering what it can do, the limits, cancellation and trials; inclusions and limits in words, not only ticks; structured data and a page crawlers are allowed to read.

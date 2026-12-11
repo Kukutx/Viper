@@ -10,7 +10,9 @@ when there is none). They are shared with the other projects of the repository: 
 entries named superskills-*, keeps every other entry and the file's own header, and writes plugin sources
 relative to the repository root.
 
-Each plugin.json is the only authored copy of a plugin's name, version and description.
+Each plugin.json is the only authored copy of a plugin's name, version and description. The same data
+also fills the category table in README.md between the generated-block markers, so the README never
+drifts from the plugins it describes (the Router Catalog stays the only list of individual Skills).
 """
 
 from __future__ import annotations
@@ -23,9 +25,9 @@ from pathlib import Path
 from typing import Sequence
 
 if __package__:
-    from .layout import PLUGIN_MANIFEST, PLUGIN_PREFIX, PLUGINS_DIR, categories
+    from .layout import PLUGIN_MANIFEST, PLUGIN_PREFIX, PLUGINS_DIR, categories, skill_dirs
 else:
-    from layout import PLUGIN_MANIFEST, PLUGIN_PREFIX, PLUGINS_DIR, categories
+    from layout import PLUGIN_MANIFEST, PLUGIN_PREFIX, PLUGINS_DIR, categories, skill_dirs
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 CLAUDE_MARKETPLACE = Path(".claude-plugin") / "marketplace.json"
@@ -35,6 +37,9 @@ MARKETPLACE_DESCRIPTION = "Plugins and Agent Skills from Kukutx/Viper."
 OWNER = {"name": "Kukutx", "url": "https://github.com/Kukutx"}
 CODING_CATEGORIES = {"development", "ecommerce", "meta"}
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+README = Path("README.md")
+README_BEGIN = "<!-- BEGIN GENERATED: plugin table (tools/build_manifests.py) -->"
+README_END = "<!-- END GENERATED: plugin table -->"
 
 
 class ManifestError(ValueError):
@@ -121,6 +126,49 @@ def expected_manifests(root: Path) -> dict[Path, str]:
     }
 
 
+def render_plugin_table(root: Path) -> str:
+    """Markdown table of every category plugin: install name, Skill count and description."""
+    counts: dict[str, int] = {}
+    for folder in skill_dirs(root):
+        category = folder.parent.parent.name
+        counts[category] = counts.get(category, 0) + 1
+    plugins = read_plugins(root)
+    rows = [
+        f"| `{category}` | `{manifest['name']}` | {counts.get(category, 0)} | "
+        f"{str(manifest['description']).replace('|', '\\|')} |"
+        for category, manifest in plugins
+    ]
+    total = sum(counts.values())
+    return "\n".join(
+        [
+            "| 分类 | 插件 | Skill 数 | 内容 |",
+            "| --- | --- | ---: | --- |",
+            *rows,
+            "",
+            f"共 {len(plugins)} 个插件、{total} 个 Skill，版本 {plugins[0][1].get('version', '?')}。",
+        ]
+    )
+
+
+def expected_readme(root: Path) -> str | None:
+    """README.md with its generated block refreshed, or None when the README has no such block."""
+    path = root / README
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    start, end = text.find(README_BEGIN), text.find(README_END)
+    if start < 0 or end < start:
+        raise ManifestError(f"{README}: generated plugin table markers are missing or out of order")
+    return text[: start + len(README_BEGIN)] + "\n" + render_plugin_table(root) + "\n" + text[end:]
+
+
+def stale_readme(root: Path) -> list[str]:
+    expected = expected_readme(root)
+    if expected is None or (root / README).read_text(encoding="utf-8") == expected:
+        return []
+    return [README.as_posix()]
+
+
 def stale_manifests(root: Path) -> list[str]:
     stale: list[str] = []
     repo = marketplace_root(root)
@@ -145,6 +193,9 @@ def write_manifests(root: Path) -> None:
         path = repo / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+    readme = expected_readme(root)
+    if readme is not None:
+        (root / README).write_text(readme, encoding="utf-8")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -160,11 +211,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     root = args.root.resolve()
     try:
         if args.check:
-            stale = stale_manifests(root)
+            stale = stale_manifests(root) + stale_readme(root)
             if stale:
                 print(f"marketplace manifests are out of date: {stale}; run python tools/build_manifests.py", file=sys.stderr)
                 return 1
-            print("marketplace manifests are up to date")
+            print("marketplace manifests and the README plugin table are up to date")
             return 0
         if args.version:
             set_version(root, args.version)

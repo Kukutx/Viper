@@ -5,10 +5,6 @@ in parallel — one agent per independent problem domain — instead of working
 through them one by one. Sequential work wastes the time the independent work
 could have run in.
 
-Distilled from `obra/superpowers` skill `dispatching-parallel-agents` (MIT).
-Only the division pattern is adopted here; the rest of that collection
-overlaps existing Skills and was not imported.
-
 ## When to divide
 
 Use when there are 2 or more independent problems: different test files failing
@@ -24,9 +20,11 @@ shared state. Related failures are investigated as one problem.
    one subsystem, one bug. A group that mixes two root causes is two groups.
 2. **Give each agent a focused task.** The task names the failure, the files
    and commands it may use, the expected output (root cause plus evidence, or
-   the fix plus its test), and what it must not touch. Agents never inherit
-   the lead session's context; they get exactly the context their task needs.
-   That also preserves the lead's context for coordination.
+   the fix plus its test), and what it must not touch. It also says the
+   agent is already a subagent and works the task itself, without invoking
+   this Skill again or spawning further agents. Agents do not inherit the
+   lead session's context; they get exactly the context their task needs,
+   which also preserves the lead's context for coordination.
 3. **Keep shared work with the lead.** The blocking integration, the merge of
    results, and the final verification pass stay with the lead — they are not
    delegated.

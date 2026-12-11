@@ -1,6 +1,7 @@
 ---
 name: diagram-design
-description: Design an editorial diagram as a self-contained HTML and SVG figure, one focal accent inside a complexity budget. Use when a reader learns more from a visual than prose, not for a table.
+description: Design an editorial diagram as a self-contained HTML and SVG figure, one focal accent inside a complexity budget. Use when a visual teaches more than prose, not for data charts or tables.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Diagram Design
@@ -9,24 +10,21 @@ Create diagrams as self-contained HTML files with inline SVG and an editorial
 design system. The diagram is the deliverable: one figure a reader can
 understand without the surrounding prose.
 
-Adapted from `cathrynlavery/diagram-design` (MIT); see `maintenance` `sources.md`
-for attribution and what was left out.
-
 ## Use
 
-Use for architecture, flowchart, sequence, state machine, ER/data model, steps,
-timeline, git graph, swimlane, quadrant, radar, tree, org chart, layer stack,
-Venn, pyramid/funnel, treemap, heatmap, bar, waterfall, line, Gantt, scatter,
-Sankey, fishbone, Wardley map, kanban, user journey, service blueprint,
-deployment, dependency graph, UML class, story map, database schema,
-requirement traceability, event modeling and schedule network diagrams, when a
-reader will learn more from the visual than from prose, a table or a list.
+Use for architecture, flowchart, sequence, state machine, ER/data model and
+schema, steps, timeline, git graph, swimlane, quadrant, tree, org chart, layer
+stack, Venn, pyramid/funnel, Sankey, fishbone, Wardley map, kanban, user journey,
+service blueprint, deployment, dependency graph, UML class, story map, Gantt and
+schedule network diagrams, when a reader will learn more from the visual than
+from prose, a table or a list.
 
 Not this Skill:
 
 - a list of things, or an attribute-only before/after -> a table or bullets;
 - a one-shape "diagram" -> write the sentence;
-- choosing which chart fits a dataset -> `data/data-visualization`;
+- a chart of measured data (bar, line, scatter, heatmap, waterfall, treemap) or
+  choosing which chart fits a dataset -> `data/data-visualization`;
 - reviewing a UI screen -> `design/design-review`;
 - a whole landing or marketing page -> `design/landing-page-design`.
 
@@ -51,23 +49,22 @@ dense it needs a guide. Above 9 nodes, it is probably two diagrams.
 
 ## Workflow
 
-1. **Style first.** If the project has a brand or design system, take its colors
-   and typography from there; if it has none and this is the first diagram, ask
-   the user once whether to customize the style (website URL, local design
-   system, pasted tokens, or keep the default) before drawing. Do not silently
-   ship default styling into a branded project.
+1. **Style first.** Take colors and typography from the project's brand or
+   design system when one is supplied or discoverable (tokens, CSS, site). With
+   none, use the default roles below and say in the delivery line that the
+   palette is default and swappable through the semantic roles.
 2. **Pick the type by what is shown.** Components and connections -> architecture;
    decision logic -> flowchart; messages over time -> sequence; states and
    transitions -> state machine; entities and relationships -> ER/data model;
    a short ordered method -> steps; events in time -> timeline; cross-functional
-   handoffs -> swimlane; part-of-whole -> treemap; a quantity splitting and
+   handoffs -> swimlane; a quantity splitting and
    merging across stages -> Sankey; causes of one effect -> fishbone; work by
    state -> kanban. If two types seem useful, pick the dominant axis; do not
    combine two layout grammars.
-3. **State the plan in one short message** before drawing: the chosen visual
-   type, the size preset, and anything the complexity budget will force out.
-   Let the user redirect before you draw, unless the request already pins type,
-   size and content exactly.
+3. **Fix type, size and cuts before drawing.** Size is the width the figure
+   is read at (inline in a document unless the user names a slide, poster or
+   page). Anything the complexity budget forces out is listed, not silently
+   dropped.
 4. **Draw a single self-contained `.html` file**: embedded CSS, inline SVG, no
    external images; static by default, minimal inline JavaScript only for
    explicit animation controls. Motion never changes the static meaning.
@@ -115,6 +112,10 @@ URLs in mono; the page title in a serif font. Mono is for technical content
 only, never as a blanket "dev" font. No shadows; borders only; corner radius
 6–10px at most.
 
+Layout: node origins, sizes, gaps and padding sit on a 4px grid; arrows are
+drawn before boxes so boxes cover stray stroke ends; the legend is a horizontal
+strip at the bottom and lists only the types used.
+
 Every diagram is an accessible figure: the `<svg>` carries `role="img"` and
 `aria-labelledby` naming its `<title>` (first child, under 60 characters) and
 `<desc>` (one sentence about the content, not the geometry), with IDs prefixed
@@ -131,13 +132,13 @@ For `.drawio`, Mermaid, `.excalidraw` or PlantUML input, load [references/import
 - [ ] Can any node, arrow or label be removed without losing meaning?
 - [ ] Accent on 2 elements at most? Legend covers every type used, nothing extra?
 - [ ] Within the complexity budget? All six connector rules hold?
-- [ ] Arrows drawn before boxes, every arrow label on an opaque mask, legend as
-  a horizontal bottom strip?
-- [ ] Node origins, dimensions, gaps and padding on a 4px grid?
+- [ ] Layout rules hold (4px grid, arrows before boxes, labels on opaque masks,
+  bottom legend strip)?
 - [ ] Accessible SVG contract holds (role, title first, slug-prefixed IDs)?
 
 ## Output
 
-One self-contained `.html` file per diagram, plus one line naming the type, size
-preset and any content the budget forced out. Export to PNG/SVG only when the
+One self-contained `.html` file per diagram, plus one line naming the type, size,
+whether the style is the project's or the default, and any content the budget
+forced out. Export to PNG/SVG only when the
 user asks for it; the render preview is not an export.

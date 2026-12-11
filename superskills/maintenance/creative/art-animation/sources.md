@@ -4,7 +4,7 @@ Maintenance-only.
 
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
-| alchaincyf/huashu-art-motion | https://github.com/alchaincyf/huashu-art-motion | Art styles, narration-animation grammars, shot-list template, camera rules, six failure modes, delivery checklist | 2026-11 |
+| alchaincyf/huashu-art-motion | https://github.com/alchaincyf/huashu-art-motion | Art styles (cards not bundled; README counts 35 in the overview plus a 36th), nine narration-animation grammars, shot-list template, camera rules, six failure modes, delivery checklist | 2026-12 |
 
 Upstream license (applies to the adapted portions): MIT; see the upstream repository for the full license text.
 

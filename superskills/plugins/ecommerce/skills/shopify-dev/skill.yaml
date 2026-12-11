@@ -1,8 +1,8 @@
 name: shopify-dev
 title: Shopify Development
-description: Shopify theme, Liquid, admin configuration, app integration and store implementation with native-first, minimal, reversible changes. Use for any Shopify store or theme task.
+description: Shopify themes, Liquid, sections, store settings, checkout and discount customization and app integration, native-first. Use for Shopify stores, not WooCommerce or product images.
 category: ecommerce
 include_in_prompt: false
 triggers:
 - shopify dev
-- any Shopify store or theme task
+- Shopify stores

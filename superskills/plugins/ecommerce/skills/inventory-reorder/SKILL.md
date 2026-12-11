@@ -1,6 +1,7 @@
 ---
 name: inventory-reorder
-description: Decide what stock to reorder and how much from sales and inventory data, with days of cover, lead time, dead-stock flags and a draft purchase order. Not for storefront or theme development.
+description: Decide what stock to reorder and how much from sales and inventory data, with days of cover, lead time, dead-stock flags and draft purchase orders. Use for restocking, not storefront work.
+license: MIT
 ---
 
 # Inventory Reorder

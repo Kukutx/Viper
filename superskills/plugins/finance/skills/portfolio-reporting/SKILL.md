@@ -1,6 +1,7 @@
 ---
 name: portfolio-reporting
 description: Write a periodic portfolio report with returns after fees against an agreed benchmark, attribution, allocation drift and commentary. Use for family or client reports, not stock research.
+license: MIT
 ---
 
 # Portfolio Reporting
@@ -16,7 +17,7 @@ This arranges and explains numbers the user supplies. It gives no advice on what
 ## Domain inputs and blockers
 
 - Holdings and values at the start and end of the period, cash in and out with dates, income, fees and transactions.
-- **The returns, or the method.** Returns can be calculated in more than one way and the choice changes the figure when money moved in or out. Use the returns the user's platform reports and state the method it names; if they must be computed, ask which method is wanted and show the working. Never present a return without saying how it was calculated.
+- **The returns, or the method.** Returns can be calculated in more than one way and the choice changes the figure when money moved in or out. Use the returns the user's platform reports and state the method it names. If they must be computed, default to a time-weighted return, which the GIPS standards require except where the manager controls the cash flows, use a money-weighted return when the reader asks for one, and show the working. Every return shown says how it was calculated.
 - **The benchmark agreed in advance**, from the investment policy or the original plan, and the target allocation with its tolerance.
 - Who will read it, since that decides the vocabulary.
 
@@ -28,7 +29,7 @@ Prices, index levels and benchmark returns are market data: they come from the u
 2. **The benchmark is the one set beforehand.** Choosing afterwards whichever index looks kindest is the commonest way a report misleads.
 3. **The same periods every time**: the quarter, year to date, one year, and three years, five years and since inception as annualized figures, for the portfolio, the benchmark and the difference. A period shorter than a year is not annualized.
 4. **Attribution**: which asset classes or holdings drove the result, the three largest contributors and the three largest detractors, and whether one position is doing too much of the work.
-5. **Allocation**: target, current and drift. Action is flagged only when the drift passes the agreed tolerance; a few percentage points is the usual band.
+5. **Allocation**: target, current and drift. Action is flagged only when the drift passes the agreed tolerance; with none agreed, use a stated working band of a few percentage points and label it as yours.
 6. **Poor performance is stated plainly and early.** A weak period explained up front keeps trust; one found in a table loses it.
 7. **Commentary** in two parts: what happened in the markets in two or three sentences, then what it meant for this portfolio and how it is positioned. Written at the reader's level, with no jargon for a non-specialist.
 8. **Activity**: purchases and sales, money in and out, income received, fees charged, rebalancing.

@@ -4,10 +4,6 @@ Evidence before claims, always. If the verification command has not been run
 in this session, the claim cannot be made — not from a previous run, not from
 "should pass", not from a clean linter, not from an agent's report of success.
 
-Distilled from `obra/superpowers` skill `verification-before-completion`
-(MIT). Only the completion gate is adopted here; the rest of that collection
-overlaps existing Skills and was not imported.
-
 ## The gate
 
 Before claiming any status or expressing satisfaction:
@@ -41,6 +37,5 @@ Skipping any step is not verifying.
   output.
 - Relying on partial verification, or thinking "just this once".
 
-A review finding is reported the same way: the finding stands only with its
-evidence (file and line, or the quoted requirement) attached. A finding whose
-evidence was not re-opened before reporting is dropped, not softened.
+Review findings follow the evidence bar in the entrypoint; this gate covers
+status and completion claims.

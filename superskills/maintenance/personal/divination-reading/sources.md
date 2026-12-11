@@ -2,36 +2,31 @@
 
 Maintenance-only. These sources support historical/calendrical/method boundaries and exact chart inputs. They do **not** establish the predictive validity of divination or astrology.
 
-## High-trust reference anchors
+## Register
 
-- Hong Kong Observatory Almanac / calendar resources — traditional Chinese calendar, 24 solar terms, time zones, solar transit and apparent-solar-time concepts.
-  - https://www.hko.gov.hk/en/gts/astron2026/almanac2026_index.htm
-  - https://www.hko.gov.hk/en/gts/time/24solarterms.htm
-- Stanford Encyclopedia of Philosophy, “Chinese Philosophy of Change (Yijing)” — history, 64-hexagram divination context and philosophical interpretation.
+| Source | Canonical URL | Used for | Last reviewed |
+| --- | --- | --- | --- |
+| Hong Kong Observatory, solar terms | https://www.hko.gov.hk/en/gts/astronomy/Solar_Term.htm | 24 solar terms as the month boundaries of 八字; existence confirmed by search, page not re-read | 2026-12 |
+| Hong Kong Observatory Almanac (one page per year; 2027 and 2028 already published) | https://www.hko.gov.hk/en/gts/astron2027/almanac2027_index.htm | Traditional calendar, solar terms, time zone and apparent-solar-time concepts for a given year; replace the year in the path for other years | 2026-12 |
+| Hong Kong Observatory Gregorian–lunar conversion tables | https://www.hko.gov.hk/en/gts/time/calendar/text/files/T2027e.txt | Year-by-year conversion table for checking a lunar birthday before charting | 2026-12 |
+| lunar-python (PyPI) | https://pypi.org/project/lunar-python/ | Calculation candidate for solar/lunar conversion, 干支, 节气 and 八字 data; MIT, version 1.5.0 released 2026-12-10, source at github.com/6tail/lunar-python | 2026-12 |
+| sxtwl (PyPI) | https://pypi.org/project/sxtwl/ | Astronomical Chinese calendar candidate with true-solar-time related support; BSD per PyPI, version 2.0.7 from 2024-09, source listed as github.com/yuangu/sxtwl_cpp (the earlier `skydancep/sxtwl` link was replaced by the URL PyPI publishes) | 2026-12 |
+| pyswisseph (PyPI) | https://pypi.org/project/pyswisseph/ | Python binding to the Swiss Ephemeris for verified planetary positions; AGPL-3.0 classifier, version 2.10.3.2 from 2023-06 | 2026-12 |
+
+## Not re-checked in 2026-12
+
+These hosts were not reachable from the review session; the rows stay as they were and are due for review.
+
+- Swiss Ephemeris / Astrodienst — high-precision planetary and lunar ephemeris behind most astrology software; dual licensing, AGPL or the Swiss Ephemeris Professional License. Re-check the official terms before integrating or distributing software that uses it.
+  - https://www.astro.com/swisseph/
+- Stanford Encyclopedia of Philosophy, "Chinese Philosophy of Change (Yijing)" — history, 64-hexagram divination context and philosophical interpretation.
   - https://plato.stanford.edu/entries/chinese-change/
-- Metropolitan Museum of Art, Tarot history/structure — historical deck structure and later occult/divinatory use.
+- Metropolitan Museum of Art, Tarot history and structure — historical deck structure and later occult or divinatory use.
   - https://www.metmuseum.org/perspectives/tarot-2
-- Oxford Bibliographies in Hinduism, “Astrology” by Martin Gansten — scholarly overview of Jyotiṣa and branches such as jātaka, muhūrta and praśna.
+- Oxford Bibliographies in Hinduism, "Astrology" by Martin Gansten — scholarly overview of Jyotiṣa and branches such as jātaka, muhūrta and praśna.
   - https://academic.oup.com/reference/62357/reference-article-abstract/554513393
 
-## Calculation-tool candidates
-
-These are **optional implementation candidates**, not runtime dependencies and not authorities for interpretation.
-
-### Planetary astrology
-
-- **Swiss Ephemeris / Astrodienst** — mature high-precision planetary/lunar ephemeris used widely by astrology software. Suitable for verified planetary positions and sidereal/tropical calculations when correctly configured.
-  - https://www.astro.com/swisseph/
-  - Licensing is dual-model: **GNU Affero General Public License (AGPL)** or the **Swiss Ephemeris Professional License**. Re-check the official terms before integrating or distributing software/services that use it.
-
-### Chinese calendar / BaZi inputs
-
-- **6tail/lunar-python** — MIT-licensed Python library with solar/lunar conversion, 干支、节气、八字、五行、十神 and related calendar data. Useful as a practical implementation candidate; still cross-check boundary-sensitive calculations before treating output as canonical.
-  - https://github.com/6tail/lunar-python
-- **sxtwl** — astronomical Chinese calendar implementation with solar/lunar conversion, stem-branch data, broad historical range and true-solar-time-related support. More implementation-heavy than a simple Python-only library but useful when astronomical calendrical control matters.
-  - https://github.com/skydancep/sxtwl
-
-Do not auto-install any of these simply because the Skill is used. Adopt a calculator only when exact chart computation is an actual requirement.
+Calculation candidates are optional implementation choices, not runtime dependencies and not authorities for interpretation. The runtime Skill names no library: with code execution it computes the chart with "an established calendar or ephemeris library" and states which one. Nothing is auto-installed because the Skill is used; cross-check boundary-sensitive output (solar-term and hour boundaries) before treating it as canonical.
 
 ## Traditional text families
 
