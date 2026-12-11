@@ -1,9 +1,10 @@
 # Root tooling
 
-The repository's own tools: the project registry, the checks of everything outside the project folders, the routing of pull requests to project checks, and the templates for new projects. Node.js 22.18 or later; `yaml` is the only dependency.
+The repository's own tools: the project registry, the checks of everything outside the project folders, the routing of pull requests to project checks, local verification of projects, and the templates for new projects. Node.js 22.18 or later; `yaml` is the only runtime dependency, and TypeScript type-checks the JavaScript through its JSDoc comments.
 
 ```bash
 cd tools && npm ci
+npm run typecheck && npm test && node viper.mjs check
 ```
 
 ## Commands
@@ -12,12 +13,13 @@ Run them from anywhere: `node tools/viper.mjs <command>`, or `node viper.mjs <co
 
 | Command | What it does |
 | --- | --- |
-| `list` | The registered projects. |
+| `list [--json]` | The registered projects. |
 | `check [--fix]` | Fails, naming the file to change, wherever the repository disagrees with `projects.json` or with the conventions in [CONTRIBUTING.md](../CONTRIBUTING.md). `--fix` rewrites what is generated instead of failing on it. |
 | `changed --files <file>` | For a list of changed files (one per line, `-` for standard input), prints `<project>=true` or `false` for every project. `viper.yml` uses it to decide which project checks a pull request needs. |
-| `readme [--write]` | Prints the README project table, or writes it between the markers in the root README.md. |
+| `verify [<folder>...]` | Runs a project's local checks (its `verify` commands) in its folder. Without folders it picks the projects your branch changed since `--base` (default `origin/main`), including uncommitted and new files; `--all` runs every project, `--dry-run` only prints the commands. A project stops at its first failing command; the others still run, and a summary follows. |
+| `readme [--write]` | Prints the generated README sections (the project table and the commands that check each project), or writes them between their markers in the root README.md. |
 | `templates` | The templates `new` can use. |
-| `new <folder>` | Creates a project from a template and wires it in. Options: `--template`, `--name`, `--description`, `--marketplace`. |
+| `new [<folder>]` | Creates a project from a template and wires it in. Options: `--template`, `--name`, `--description`, `--marketplace`. In a terminal it asks for whatever the options leave out, then shows the result and asks before writing anything; `--yes` asks nothing and takes the defaults. |
 
 `--root <dir>` runs a command against another checkout.
 
@@ -31,7 +33,8 @@ Run them from anywhere: `node tools/viper.mjs <command>`, or `node viper.mjs <co
 | `name`, `summary`, `stack`, `license` | The README table. `license` is an SPDX identifier, checked against the folder's LICENSE and package manifest. |
 | `workflow` | Its checks in `.github/workflows/`. |
 | `paths` | The `on.push.paths` of that workflow, and the patterns that route a pull request to it. `<id>/**` plus any root file the project reads. |
-| `dependabot` | The Dependabot ecosystems of its manifests (`npm`, `pip`, `docker`, ...). |
+| `dependabot` | The Dependabot ecosystems updated in the folder or a folder inside it (`npm`, `pip`, `docker`, ...). A manifest at the top of the folder must be listed; an update in a sub-folder must find a manifest there. |
+| `verify` | Shell commands, run in the folder one after another, that check the project locally. The README shows them and `verify` runs them. |
 
 `shared` lists the paths whose change runs every project's checks.
 
@@ -42,9 +45,10 @@ Run them from anywhere: `node tools/viper.mjs <command>`, or `node viper.mjs <co
 | `viper.mjs` | The command line. |
 | `lib/registry.mjs` | Reading and validating `projects.json`. |
 | `lib/glob.mjs`, `lib/changed.mjs` | GitHub's path filter patterns, and routing changed files to projects. |
-| `lib/readme.mjs` | The README project table. |
+| `lib/readme.mjs` | The generated README sections. |
 | `lib/check.mjs` | `check`. |
-| `lib/scaffold.mjs` | `new`. |
+| `lib/scaffold.mjs`, `lib/prompt.mjs` | `new`, and its questions in a terminal. |
+| `lib/verify.mjs` | `verify`. |
 | `templates/` | Project templates; see [templates/README.md](templates/README.md). |
 | `test/` | Tests (`npm test`), and `templates.mjs`, which CI uses to build a project from every template. |
 | `obsidian-manifest.mjs` | Keeps the root `manifest.json` and `versions.json` equal to DevMate's. |

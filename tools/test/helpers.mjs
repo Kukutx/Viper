@@ -15,16 +15,17 @@ export function copyRepository() {
   const projects = new Set(readRegistry().projects.map((project) => project.id));
   const updated = new Set(
     (parse(fs.readFileSync(path.join(DEFAULT_ROOT, '.github/dependabot.yml'), 'utf8')).updates ?? [])
-      .flatMap((update) => [update.directory, ...(update.directories ?? [])])
+      .flatMap((/** @type {{ directory?: string, directories?: string[] }} */ update) => [update.directory, ...(update.directories ?? [])])
       .filter(Boolean)
-      .map((directory) => String(directory).replace(/^\/+|\/+$/g, '')),
+      .map((/** @type {string} */ directory) => String(directory).replace(/^\/+|\/+$/g, '')),
   );
   const skip = new Set(['.git', 'node_modules', 'dist', '.venv', '__pycache__', '.pytest_cache', '.ruff_cache', '.mypy_cache']);
+  /** @param {string} relative */
   const walk = (relative) => {
     for (const entry of fs.readdirSync(path.join(DEFAULT_ROOT, relative), { withFileTypes: true })) {
       if (skip.has(entry.name)) continue;
       const child = relative ? `${relative}/${entry.name}` : entry.name;
-      const [top] = child.split('/');
+      const [top = ''] = child.split('/');
       const inProject = projects.has(top);
       if (entry.isDirectory()) {
         walk(child);

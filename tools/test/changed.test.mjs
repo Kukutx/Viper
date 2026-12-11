@@ -4,6 +4,7 @@ import { changedProjects, parseFileList } from '../lib/changed.mjs';
 import { readRegistry } from '../lib/registry.mjs';
 
 const registry = readRegistry();
+/** @param {string[]} files */
 const touched = (...files) => [...changedProjects(registry, files)].filter(([, changed]) => changed).map(([id]) => id);
 
 test('a file inside a project runs only that project', () => {

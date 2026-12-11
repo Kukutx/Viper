@@ -18,19 +18,23 @@ The table is generated from [`tools/projects.json`](tools/projects.json), the on
 
 ## Working on a project
 
-Open the project's folder and follow its own README. Commands, lockfiles and settings are per project.
+Open the project's folder and follow its own README. Commands, lockfiles and settings are per project. These commands check each one locally:
 
+<!-- commands:start (generated from tools/projects.json by `node tools/viper.mjs readme --write`) -->
 ```text
 cd devmate       && npm ci && npm run check && npm run test:unit
 cd tradepilot212 && pnpm install && pnpm check
-cd xuanshu       && python -m pytest -q
 cd superskills   && python tools/check.py
+cd xuanshu       && python -m pytest -q
 ```
+<!-- commands:end -->
+
+`node tools/viper.mjs verify` runs them for the projects your branch changed (`verify <folder>` or `verify --all` to choose).
 
 Changes outside the project folders (workflows, this README, the registry) are checked by the root tooling, which needs Node.js 22.18 or later:
 
 ```text
-cd tools && npm ci && npm test && node viper.mjs check
+cd tools && npm ci && npm run typecheck && npm test && node viper.mjs check
 ```
 
 ## Installing

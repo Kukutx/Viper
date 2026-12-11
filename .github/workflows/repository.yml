@@ -41,6 +41,8 @@ jobs:
           cache: npm
           cache-dependency-path: tools/package-lock.json
       - run: npm ci
+      - name: Type-check the root tooling
+        run: npm run typecheck
       - name: Test the root tooling
         run: npm test
       - name: The repository agrees with tools/projects.json

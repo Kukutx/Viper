@@ -5,14 +5,15 @@ import { test } from 'node:test';
 import YAML from 'yaml';
 import { changedProjects } from '../lib/changed.mjs';
 import { runChecks } from '../lib/check.mjs';
-import { readRegistry } from '../lib/registry.mjs';
+import { DEFAULT_ROOT, readRegistry } from '../lib/registry.mjs';
 import { actionPins, listTemplates, scaffold } from '../lib/scaffold.mjs';
 import { copyRepository } from './helpers.mjs';
 
+/** @param {string} root @param {string} file */
 const read = (root, file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('the templates are listed', () => {
-  assert.ok(listTemplates(copyRepository().root).includes('mcp-server'));
+  assert.ok(listTemplates(DEFAULT_ROOT).includes('mcp-server'));
 });
 
 test('a new project is wired into everything the repository checks', () => {
@@ -35,8 +36,11 @@ test('a new project is wired into everything the repository checks', () => {
 
     const registry = readRegistry(root);
     const project = registry.projects.at(-1);
+    assert.ok(project);
     assert.equal(project.name, 'Weather Mcp');
     assert.equal(project.summary, 'Forecasts for any city over MCP.');
+    assert.deepEqual(project.verify, ['npm ci', 'npm run check', 'npm test', 'npm run build', 'npm run smoke']);
+    assert.ok(read(root, 'README.md').includes('cd weather-mcp   && npm ci && npm run check'));
     assert.deepEqual(changedProjects(registry, ['weather-mcp/src/server.ts']).get('weather-mcp'), true);
     assert.deepEqual(changedProjects(registry, ['xuanshu/app.py']).get('weather-mcp'), false);
 
@@ -47,8 +51,8 @@ test('a new project is wired into everything the repository checks', () => {
     assert.ok(read(root, 'weather-mcp/LICENSE').includes(`Copyright (c) ${new Date().getFullYear()}`));
     assert.equal(JSON.parse(read(root, 'weather-mcp/package-lock.json')).name, 'weather-mcp');
 
-    const marketplace = JSON.parse(read(root, '.claude-plugin/marketplace.json')).plugins.map((plugin) => plugin.name);
-    assert.ok(marketplace.indexOf('weather-mcp') < marketplace.findIndex((name) => name.startsWith('superskills-')));
+    const marketplace = JSON.parse(read(root, '.claude-plugin/marketplace.json')).plugins.map((/** @type {{ name: string }} */ plugin) => plugin.name);
+    assert.ok(marketplace.indexOf('weather-mcp') < marketplace.findIndex((/** @type {string} */ name) => name.startsWith('superskills-')));
 
     const pins = actionPins(root);
     const workflow = read(root, '.github/workflows/weather-mcp.yml');
@@ -74,7 +78,7 @@ test('the Python template renames its package folder and module after the projec
     assert.match(pyproject, /^notes-mcp = "notes_mcp.__main__:main"$/m);
     assert.match(read(root, 'notes-mcp/uv.lock'), /^name = "notes-mcp"$/m);
     assert.ok(read(root, 'notes-mcp/src/notes_mcp/__main__.py').includes('from notes_mcp.server import create_server'));
-    assert.deepEqual(readRegistry(root).projects.at(-1).dependabot, ['uv']);
+    assert.deepEqual(readRegistry(root).projects.at(-1)?.dependabot, ['uv']);
     assert.deepEqual(runChecks(root).problems, []);
   } finally {
     remove();

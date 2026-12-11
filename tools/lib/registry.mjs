@@ -19,7 +19,7 @@ export const ECOSYSTEMS = new Set([
 ]);
 
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const FIELDS = ['id', 'name', 'summary', 'stack', 'license', 'workflow', 'paths', 'dependabot'];
+const FIELDS = ['id', 'name', 'summary', 'stack', 'license', 'workflow', 'paths', 'dependabot', 'verify'];
 
 /**
  * @typedef {object} Project
@@ -31,6 +31,8 @@ const FIELDS = ['id', 'name', 'summary', 'stack', 'license', 'workflow', 'paths'
  * @property {string} workflow   file name of its checks in .github/workflows
  * @property {string[]} paths    the `on.push.paths` of that workflow; the same patterns route pull requests to it
  * @property {string[]} dependabot package ecosystems Dependabot keeps up to date in the folder
+ * @property {string[]} verify   shell commands, run in the folder one after another, that check the project locally;
+ *   the README's "Working on a project" block and `node tools/viper.mjs verify` use them
  *
  * @typedef {object} Registry
  * @property {string} repository owner/name on GitHub
@@ -52,6 +54,7 @@ export function readRegistry(root = DEFAULT_ROOT) {
 
 /** @param {any} registry @returns {string[]} */
 export function validateRegistry(registry) {
+  /** @type {string[]} */
   const problems = [];
   if (!registry || typeof registry !== 'object') return ['the registry must be a JSON object'];
   if (typeof registry.repository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(registry.repository)) {
@@ -119,6 +122,15 @@ export function validateRegistry(registry) {
       }
       if (new Set(project.dependabot).size !== project.dependabot.length) {
         problems.push(`${where} dependabot lists an ecosystem twice`);
+      }
+    }
+    if (!Array.isArray(project?.verify) || project.verify.length === 0) {
+      problems.push(`${where} verify must be a non-empty list of commands`);
+    } else {
+      for (const command of project.verify) {
+        if (typeof command !== 'string' || !command.trim() || /[\n\r]/.test(command)) {
+          problems.push(`${where} verify commands must be one-line, non-empty strings`);
+        }
       }
     }
   }

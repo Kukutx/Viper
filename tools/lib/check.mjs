@@ -6,16 +6,17 @@ import { execFileSync } from 'node:child_process';
 import YAML from 'yaml';
 import { matchesAny } from './glob.mjs';
 import { readRegistry, ROOT_FOLDERS, REGISTRY_PATH } from './registry.mjs';
-import { withTable } from './readme.mjs';
+import { SECTIONS, withGenerated } from './readme.mjs';
 
 /** @typedef {{ file: string, message: string }} Problem */
 /** @typedef {import('./registry.mjs').Registry} Registry */
+/** @typedef {(file: string, message: string) => void} Report */
 
 const WORKFLOWS = '.github/workflows';
 const ISSUE_TEMPLATES = '.github/ISSUE_TEMPLATE';
 const PINNED = /@[0-9a-f]{40}$/;
 
-/** Text a LICENSE file starts with, by SPDX identifier. Identifiers not listed here are not checked. */
+/** Text a LICENSE file starts with, by SPDX identifier. Identifiers not listed here are not checked. @type {[RegExp, RegExp][]} */
 const LICENSE_TEXT = [
   [/^MIT$/, /^\s*MIT License/],
   [/^AGPL-3\.0/, /GNU AFFERO GENERAL PUBLIC LICENSE/],
@@ -27,7 +28,7 @@ const LICENSE_TEXT = [
   [/^ISC$/, /^\s*ISC License/],
 ];
 
-/** Manifests at the top of a folder, and the Dependabot ecosystem that keeps each up to date. */
+/** Manifests at the top of a folder, and the Dependabot ecosystem that keeps each up to date. @type {[string | RegExp, string][]} */
 const MANIFESTS = [
   ['package.json', 'npm'],
   ['uv.lock', 'uv'],
@@ -55,7 +56,10 @@ export function runChecks(root, { fix = false } = {}) {
   const problems = [];
   /** @type {string[]} */
   const fixed = [];
-  const report = (file, message) => problems.push({ file, message });
+  /** @type {Report} */
+  const report = (file, message) => {
+    problems.push({ file, message });
+  };
 
   let registry;
   try {
@@ -93,7 +97,9 @@ export function listFiles(root) {
     });
     return output.split('\0').filter((file) => file && fs.existsSync(path.join(root, file)));
   } catch {
+    /** @type {string[]} */
     const result = [];
+    /** @param {string} dir */
     const walk = (dir) => {
       for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
         if (['.git', 'node_modules', 'dist', '.venv', '__pycache__'].includes(entry.name)) continue;
@@ -111,7 +117,8 @@ export function listFiles(root) {
 function readYaml(root, file) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   const document = YAML.parseDocument(text, { uniqueKeys: true });
-  if (document.errors.length) throw new Error(document.errors[0].message);
+  const [first] = document.errors;
+  if (first) throw new Error(first.message);
   return document.toJS();
 }
 
@@ -120,7 +127,10 @@ function exists(root, file) {
   return fs.existsSync(path.join(root, file));
 }
 
-/** @param {unknown} value */
+/** @param {unknown} error */
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
+/** @param {unknown} value @returns {any[]} */
 const list = (value) => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]);
 
 /** `${{ expr }}` or `expr`, without the braces and surrounding spaces. @param {unknown} value */
@@ -179,24 +189,25 @@ function checkFolders(root, registry, report) {
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {Function} report @param {boolean} fix @param {string[]} fixed */
+/** @param {string} root @param {Registry} registry @param {Report} report @param {boolean} fix @param {string[]} fixed */
 function checkReadme(root, registry, report, fix, fixed) {
   const file = 'README.md';
   const readme = fs.readFileSync(path.join(root, file), 'utf8');
-  const updated = withTable(readme, registry);
-  if (updated === null) {
-    report(file, 'the project table markers are missing (<!-- projects:start ... --> and <!-- projects:end -->)');
-  } else if (updated !== readme) {
-    if (fix) {
-      fs.writeFileSync(path.join(root, file), updated);
-      fixed.push(`${file}: regenerated the project table`);
-    } else {
-      report(file, 'the project table is out of date; run node tools/viper.mjs readme --write');
-    }
+  const { text, missing, changed } = withGenerated(readme, registry);
+  for (const name of missing) {
+    const section = SECTIONS.find((candidate) => candidate.name === name);
+    report(file, `the ${name} markers are missing (${section?.start.replace(/ \(.*/, ' ... -->')} and ${section?.end})`);
+  }
+  if (changed.length === 0) return;
+  if (fix) {
+    fs.writeFileSync(path.join(root, file), text);
+    fixed.push(`${file}: regenerated the ${changed.join(' and ')}`);
+  } else {
+    for (const name of changed) report(file, `the ${name} is out of date; run node tools/viper.mjs readme --write`);
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {Function} report */
+/** @param {string} root @param {Registry} registry @param {Report} report */
 function checkProjectWorkflows(root, registry, report) {
   for (const project of registry.projects) {
     const file = `${WORKFLOWS}/${project.workflow}`;
@@ -208,7 +219,7 @@ function checkProjectWorkflows(root, registry, report) {
     try {
       workflow = readYaml(root, file);
     } catch (error) {
-      report(file, `is not valid YAML: ${error.message}`);
+      report(file, `is not valid YAML: ${messageOf(error)}`);
       continue;
     }
     const on = workflow?.on ?? {};
@@ -232,14 +243,14 @@ function checkProjectWorkflows(root, registry, report) {
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {Function} report */
+/** @param {string} root @param {Registry} registry @param {Report} report */
 function checkRouting(root, registry, report) {
   const file = `${WORKFLOWS}/viper.yml`;
   let workflow;
   try {
     workflow = readYaml(root, file);
   } catch (error) {
-    report(file, `cannot be read: ${error.message}`);
+    report(file, `cannot be read: ${messageOf(error)}`);
     return;
   }
   if (!workflow?.on || !('pull_request' in workflow.on)) report(file, 'must run on pull requests');
@@ -282,14 +293,14 @@ function checkRouting(root, registry, report) {
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {string[]} files @param {string[]} rootFiles @param {Function} report */
+/** @param {string} root @param {Registry} registry @param {string[]} files @param {string[]} rootFiles @param {Report} report */
 function checkDependabot(root, registry, files, rootFiles, report) {
   const file = '.github/dependabot.yml';
   let config;
   try {
     config = readYaml(root, file);
   } catch (error) {
-    report(file, `cannot be read: ${error.message}`);
+    report(file, `cannot be read: ${messageOf(error)}`);
     return;
   }
   const updates = list(config?.updates);
@@ -302,14 +313,17 @@ function checkDependabot(root, registry, files, rootFiles, report) {
     );
 
   /** File names by folder, to find the manifests that sit directly in one. */
+  /** @type {Map<string, string[]>} */
   const namesIn = new Map();
   for (const name of files) {
     const directory = path.posix.dirname(name);
-    if (!namesIn.has(directory)) namesIn.set(directory, []);
-    namesIn.get(directory).push(path.posix.basename(name));
+    const names = namesIn.get(directory) ?? [];
+    names.push(path.posix.basename(name));
+    namesIn.set(directory, names);
   }
-  /** Ecosystems with a manifest directly in a folder; uv replaces pip when a lockfile is there. */
+  /** Ecosystems with a manifest directly in a folder; uv replaces pip when a lockfile is there. @param {string} directory */
   const ecosystemsIn = (directory) => {
+    /** @type {string[]} */
     const names = namesIn.get(directory) ?? [];
     const found = new Set(
       MANIFESTS.filter(([pattern]) => names.some((name) => (typeof pattern === 'string' ? name === pattern : pattern.test(name)))).map(
@@ -319,7 +333,7 @@ function checkDependabot(root, registry, files, rootFiles, report) {
     if (found.has('uv')) found.delete('pip');
     return found;
   };
-  /** Directories of the updates for one ecosystem, without the leading slash. */
+  /** Directories of the updates for one ecosystem, without the leading slash. @param {string} ecosystem @returns {string[]} */
   const directoriesOf = (ecosystem) =>
     updates
       .filter((update) => update['package-ecosystem'] === ecosystem)
@@ -376,7 +390,7 @@ function checkDependabot(root, registry, files, rootFiles, report) {
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {Function} report */
+/** @param {string} root @param {Registry} registry @param {Report} report */
 function checkIssueTemplates(root, registry, report) {
   if (!exists(root, ISSUE_TEMPLATES)) {
     report(ISSUE_TEMPLATES, 'is missing');
@@ -396,21 +410,25 @@ function checkIssueTemplates(root, registry, report) {
     try {
       form = readYaml(root, file);
     } catch (error) {
-      report(file, `is not valid YAML: ${error.message}`);
+      report(file, `is not valid YAML: ${messageOf(error)}`);
       continue;
     }
     if (name === 'config.yml') continue;
     const owner = /^(.+)-(bug|feature|request)\.ya?ml$/.exec(name)?.[1];
-    if (owner && !ids.has(owner)) report(file, `belongs to ${owner}, which is not a registered project`);
+    if (owner && !ids.has(owner) && owner !== 'repository') {
+      report(file, `belongs to ${owner}, which is not a registered project (repository-* forms are for the root)`);
+    }
     for (const field of ['name', 'description', 'body']) {
       if (!form?.[field]) report(file, `has no ${field}`);
     }
   }
 }
 
-/** @param {string} root @param {Registry} registry @param {Function} report */
+/** @param {string} root @param {Registry} registry @param {Report} report */
 function checkMarketplaces(root, registry, report) {
+  /** @param {string} source */
   const owner = (source) => registry.projects.find((project) => source.startsWith(`${project.id}/`) || source === project.id);
+  /** @type {[string, (plugin: any) => unknown][]} */
   const marketplaces = [
     ['.claude-plugin/marketplace.json', (plugin) => plugin.source],
     ['.agents/plugins/marketplace.json', (plugin) => plugin.source?.path],
@@ -421,7 +439,7 @@ function checkMarketplaces(root, registry, report) {
     try {
       marketplace = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
     } catch (error) {
-      report(file, `is not valid JSON: ${error.message}`);
+      report(file, `is not valid JSON: ${messageOf(error)}`);
       continue;
     }
     const seen = new Set();
@@ -452,7 +470,7 @@ function checkMarketplaces(root, registry, report) {
   }
 }
 
-/** @param {string} root @param {string[]} files @param {Function} report */
+/** @param {string} root @param {string[]} files @param {Report} report */
 function checkWorkflowHygiene(root, files, report) {
   const workflows = files.filter((file) => file.startsWith(`${WORKFLOWS}/`) && /\.ya?ml$/.test(file));
   for (const file of workflows) {
@@ -460,7 +478,7 @@ function checkWorkflowHygiene(root, files, report) {
     try {
       workflow = readYaml(root, file);
     } catch (error) {
-      report(file, `is not valid YAML: ${error.message}`);
+      report(file, `is not valid YAML: ${messageOf(error)}`);
       continue;
     }
     if (workflow?.permissions === undefined) {
@@ -479,7 +497,7 @@ function checkWorkflowHygiene(root, files, report) {
   }
 }
 
-/** @param {string} root @param {string[]} rootFiles @param {Function} report */
+/** @param {string} root @param {string[]} rootFiles @param {Report} report */
 function checkTextHygiene(root, rootFiles, report) {
   for (const file of rootFiles) {
     const base = path.posix.basename(file);
@@ -502,7 +520,7 @@ function checkTextHygiene(root, rootFiles, report) {
   }
 }
 
-/** @param {string} root @param {string[]} rootFiles @param {Function} report */
+/** @param {string} root @param {string[]} rootFiles @param {Report} report */
 function checkMarkdownLinks(root, rootFiles, report) {
   const realRoot = path.resolve(root);
   for (const file of rootFiles.filter((name) => name.endsWith('.md'))) {
@@ -511,7 +529,7 @@ function checkMarkdownLinks(root, rootFiles, report) {
       .replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
       .replace(/`[^`\n]*`/g, '');
     for (const match of text.matchAll(/!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
-      const target = match[1];
+      const target = match[1] ?? '';
       if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#')) continue;
       const clean = decodeURIComponent(target.replace(/[?#].*$/, ''));
       if (!clean) continue;
