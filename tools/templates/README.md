@@ -5,14 +5,14 @@
 | File | Contents |
 | --- | --- |
 | `<name>/` | A complete, working project. It builds and passes its tests where it is, so Dependabot can keep its dependencies current. |
-| `<name>.template.json` | What `new` needs to know: the description, stack, license and Dependabot ecosystems of a project made from it, the placeholder strings to replace, the commands that verify a new project, and the next steps to print. |
+| `<name>.template.json` | What `new` needs to know: the description, stack, license and Dependabot ecosystems of a project made from it, the placeholder strings to replace, the commands that verify a new project, and the next steps to print. [`template.schema.json`](template.schema.json) defines the fields. |
 | `<name>.workflow.yml` | The project's CI workflow, written to `.github/workflows/<folder>.yml`. Its action pins are replaced by the ones the repository's workflows use at the time. |
 
 `issue-bug.yml` and `issue-feature.yml` are the issue forms every new project gets.
 
 Placeholders are literal strings, so the template stays a valid project: `new` replaces the template's folder name (such as `mcp-server-template`), display name, description, module name (for Python) and copyright year in every file it copies, and in file and folder names.
 
-CI builds a project from every template on every pull request (`tools/test/templates.mjs` in `repository.yml`), runs the template's verification commands in it and then `node tools/viper.mjs check`, so a template that no longer works fails the pull request that broke it.
+`node tools/viper.mjs check` validates every manifest against the schema, and fails when a template's folder or workflow is missing, when this README does not list it, or when a placeholder no longer occurs in its files. CI builds a project from every template on every pull request (`tools/test/templates.mjs` in `repository.yml`), runs the template's verification commands in it and then `node tools/viper.mjs check`, so a template that no longer works fails the pull request that broke it.
 
 ## Templates
 

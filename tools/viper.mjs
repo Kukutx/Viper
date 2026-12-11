@@ -19,6 +19,8 @@ Commands
       --all                    Every project.
       --base <ref>             Where the branch started (default: origin/main).
       --dry-run                Print the commands without running them.
+  doctor [<folder>...]         Check that this machine has the tools the projects need (default: every project), in
+                               the versions their manifests ask for.
   changed --files <file|->     For files changed by a pull request, one path per line, print <project>=true|false
                                for every project, in the format of $GITHUB_OUTPUT.
   readme [--write]             Print the generated README sections, or write them into README.md.
@@ -135,6 +137,21 @@ async function main() {
       if (values['dry-run']) return;
       console.log(`\n${summarize(outcomes)}`);
       if (outcomes.some((outcome) => !outcome.ok)) process.exitCode = 1;
+      return;
+    }
+    case 'doctor': {
+      const { collectRequirements, diagnose, formatReport } = await import('./lib/doctor.mjs');
+      const registry = readRegistry(root);
+      const unknown = rest.filter((id) => !registry.projects.some((project) => project.id === id));
+      if (unknown.length) fail(`Not a registered project: ${unknown.join(', ')}.`);
+      const ids = rest.length ? rest : registry.projects.map((project) => project.id);
+      const rows = diagnose(collectRequirements(root, registry, ids));
+      if (values.json) {
+        console.log(JSON.stringify(rows, null, 2));
+      } else {
+        console.log(formatReport(rows));
+      }
+      if (rows.some((row) => !row.ok)) process.exitCode = 1;
       return;
     }
     case 'templates': {

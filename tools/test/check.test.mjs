@@ -67,6 +67,30 @@ test('Dependabot updates in a project sub-folder are tied to the registry and to
   }
 });
 
+test('templates are checked against their schema, their files and the templates README', () => {
+  const copy = copyRepository();
+  try {
+    edit(copy.root, 'tools/templates/mcp-server.template.json', (text) =>
+      text.replace('"stack": "TypeScript, Node.js"', '"stack": ""').replace('"verify": [', '"colour": "green",\n  "verify": ['));
+    edit(copy.root, 'tools/templates/mcp-app.template.json', (text) => text.replace(/"name": "[^"]+"/, '"name": "No Such Name"'));
+    edit(copy.root, 'tools/templates/README.md', (text) => text.replace('[`mcp-server-python`](mcp-server-python/README.md)', '`mcp-server-python`'));
+    fs.mkdirSync(path.join(copy.root, 'tools/templates/stray'));
+    fs.writeFileSync(path.join(copy.root, 'tools/templates/stray/README.md'), '# Stray\n');
+    const found = messages(copy.root);
+    for (const expected of [
+      'tools/templates/mcp-server.template.json: stack must not be empty',
+      'tools/templates/mcp-server.template.json: the file has an unknown field colour',
+      'tools/templates/mcp-app.template.json: placeholders.name "No Such Name" occurs nowhere in tools/templates/mcp-app/',
+      'tools/templates/README.md: does not list the mcp-server-python template',
+      'tools/templates/stray: has no stray.template.json, so new cannot use it',
+    ]) {
+      assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
+    }
+  } finally {
+    copy.remove();
+  }
+});
+
 test('--fix rewrites the generated README table and nothing else', () => {
   const copy = copyRepository();
   try {

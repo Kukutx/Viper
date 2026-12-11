@@ -6,11 +6,14 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { readRegistry, serializeRegistry, validateRegistry, ROOT_FOLDERS, REGISTRY_PATH } from './registry.mjs';
 import { withGenerated } from './readme.mjs';
+import { validate } from './schema.mjs';
 
 export const TEMPLATES = 'tools/templates';
+export const TEMPLATE_SCHEMA = `${TEMPLATES}/template.schema.json`;
 const BINARY = /\.(png|jpe?g|gif|ico|webp|woff2?|zip|gz|vsix)$/i;
 
 /**
+ * The manifest <name>.template.json; tools/templates/template.schema.json describes it and is what is enforced.
  * @typedef {object} TemplateManifest
  * @property {string} description
  * @property {string} stack
@@ -21,7 +24,7 @@ const BINARY = /\.(png|jpe?g|gif|ico|webp|woff2?|zip|gz|vsix)$/i;
  *   module name (the folder name with _ for -, for languages whose identifiers cannot hold -) and copyright year
  * @property {string[]} [exclude] names that are never copied
  * @property {boolean} [claudePlugin] whether the template holds .claude-plugin/plugin.json
- * @property {string[]} [verify] commands, run in the new folder, that prove a project made from it works
+ * @property {string[]} verify commands, run in the new folder, that prove a project made from it works
  * @property {string[]} [next] what to do after `new`, printed for the user; {{id}} is the folder
  */
 
@@ -42,7 +45,15 @@ export function readTemplate(root, template) {
   if (!fs.existsSync(file)) {
     throw new Error(`There is no template ${template}. Templates: ${listTemplates(root).join(', ') || 'none'}.`);
   }
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const problems = validateTemplate(root, manifest);
+  if (problems.length) throw new Error(`${TEMPLATES}/${template}.template.json is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+  return manifest;
+}
+
+/** Why a template manifest breaks tools/templates/template.schema.json; empty when it does not. @param {string} root @param {unknown} manifest */
+export function validateTemplate(root, manifest) {
+  return validate(path.join(root, TEMPLATE_SCHEMA), manifest);
 }
 
 /**
@@ -140,7 +151,7 @@ export function scaffold(root, { id, template, name, description, marketplace = 
     workflow: `${id}.yml`,
     paths: [`${id}/**`, workflow],
     dependabot: [...manifest.dependabot],
-    verify: [...(manifest.verify ?? [])],
+    verify: [...manifest.verify],
   });
   const invalid = validateRegistry(registry);
   if (invalid.length) throw new Error(`The new registry entry is not valid:\n${invalid.join('\n')}`);

@@ -17,6 +17,7 @@ Run them from anywhere: `node tools/viper.mjs <command>`, or `node viper.mjs <co
 | `check [--fix]` | Fails, naming the file to change, wherever the repository disagrees with `projects.json` or with the conventions in [CONTRIBUTING.md](../CONTRIBUTING.md). `--fix` rewrites what is generated instead of failing on it. |
 | `changed --files <file>` | For a list of changed files (one per line, `-` for standard input), prints `<project>=true` or `false` for every project. `viper.yml` uses it to decide which project checks a pull request needs. |
 | `verify [<folder>...]` | Runs a project's local checks (its `verify` commands) in its folder. Without folders it picks the projects your branch changed since `--base` (default `origin/main`), including uncommitted and new files; `--all` runs every project, `--dry-run` only prints the commands. A project stops at its first failing command; the others still run, and a summary follows. |
+| `doctor [<folder>...]` | Whether this machine has the tools the projects need, in the versions they ask for: Node.js against `engines.node`, npm or pnpm against `packageManager`, Python against `requires-python`, uv when there is a `uv.lock`, Docker when there is a Dockerfile, and the first word of every `verify` command. Prints what to install for each problem and exits with 1 when something required is missing. Without folders it covers every project. |
 | `readme [--write]` | Prints the generated README sections (the project table and the commands that check each project), or writes them between their markers in the root README.md. |
 | `templates` | The templates `new` can use. |
 | `new [<folder>]` | Creates a project from a template and wires it in. Options: `--template`, `--name`, `--description`, `--marketplace`. In a terminal it asks for whatever the options leave out, then shows the result and asks before writing anything; `--yes` asks nothing and takes the defaults. |
@@ -25,7 +26,7 @@ Run them from anywhere: `node tools/viper.mjs <command>`, or `node viper.mjs <co
 
 ## The registry
 
-[`projects.json`](projects.json) has one entry per project folder ([schema](projects.schema.json)):
+[`projects.json`](projects.json) has one entry per project folder. Its [schema](projects.schema.json) is the definition: editors use it for completion, `check` validates the file against it, and the tools read the list of fields and Dependabot ecosystems from it.
 
 | Field | Meaning |
 | --- | --- |
@@ -44,11 +45,13 @@ Run them from anywhere: `node tools/viper.mjs <command>`, or `node viper.mjs <co
 | --- | --- |
 | `viper.mjs` | The command line. |
 | `lib/registry.mjs` | Reading and validating `projects.json`. |
+| `lib/schema.mjs` | The JSON Schema subset that `projects.schema.json` and `templates/template.schema.json` use, so the tools enforce the schemas editors read. |
 | `lib/glob.mjs`, `lib/changed.mjs` | GitHub's path filter patterns, and routing changed files to projects. |
 | `lib/readme.mjs` | The generated README sections. |
 | `lib/check.mjs` | `check`. |
 | `lib/scaffold.mjs`, `lib/prompt.mjs` | `new`, and its questions in a terminal. |
 | `lib/verify.mjs` | `verify`. |
+| `lib/doctor.mjs` | `doctor`. |
 | `templates/` | Project templates; see [templates/README.md](templates/README.md). |
 | `test/` | Tests (`npm test`), and `templates.mjs`, which CI uses to build a project from every template. |
 | `obsidian-manifest.mjs` | Keeps the root `manifest.json` and `versions.json` equal to DevMate's. |

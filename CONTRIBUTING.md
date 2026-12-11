@@ -5,7 +5,7 @@ Viper holds independent projects, one per folder. This guide covers what they sh
 ## How a change gets to main
 
 1. Branch from `main`. Keep one pull request about one thing; a pull request may touch several projects when the change belongs together.
-2. Run the checks of each project you touched: `node tools/viper.mjs verify` runs the local checks of every project your branch changed, as `tools/projects.json` lists them. If you changed anything outside the project folders, run the root checks too (below).
+2. Run the checks of each project you touched: `node tools/viper.mjs verify` runs the local checks of every project your branch changed, as `tools/projects.json` lists them. `node tools/viper.mjs doctor <folder>` says what your machine is missing for them. If you changed anything outside the project folders, run the root checks too (below).
 3. Open a pull request. `viper.yml` lists the changed files, runs the checks of the projects they belong to, runs the repository checks, and reports one **Validation Gate**. Branch protection requires that check, and resolved review threads.
 4. Merge when the gate is green.
 

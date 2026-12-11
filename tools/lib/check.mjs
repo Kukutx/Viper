@@ -5,8 +5,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import YAML from 'yaml';
 import { matchesAny } from './glob.mjs';
-import { readRegistry, ROOT_FOLDERS, REGISTRY_PATH } from './registry.mjs';
+import { readRegistry, ROOT_FOLDERS, REGISTRY_PATH, REGISTRY_SCHEMA } from './registry.mjs';
 import { SECTIONS, withGenerated } from './readme.mjs';
+import { listTemplates, validateTemplate, TEMPLATES } from './scaffold.mjs';
+import { validate } from './schema.mjs';
 
 /** @typedef {{ file: string, message: string }} Problem */
 /** @typedef {import('./registry.mjs').Registry} Registry */
@@ -71,7 +73,9 @@ export function runChecks(root, { fix = false } = {}) {
   const files = listFiles(root);
   const rootFiles = files.filter((file) => !registry.projects.some((project) => file.startsWith(`${project.id}/`)));
 
+  for (const problem of validate(path.join(root, REGISTRY_SCHEMA), registry)) report(REGISTRY_PATH, problem);
   checkFolders(root, registry, report);
+  checkTemplates(root, rootFiles, report);
   checkReadme(root, registry, report, fix, fixed);
   checkProjectWorkflows(root, registry, report);
   checkRouting(root, registry, report);
@@ -186,6 +190,47 @@ function checkFolders(root, registry, report) {
         report(pyproject, `license is ${license}, tools/projects.json says ${project.license}`);
       }
     }
+  }
+}
+
+/**
+ * Every template has its manifest, folder and workflow, and is listed in the templates README; its manifest follows
+ * template.schema.json, and each placeholder still occurs in the template, so `new` replaces something.
+ * @param {string} root @param {string[]} rootFiles @param {Report} report
+ */
+function checkTemplates(root, rootFiles, report) {
+  const index = `${TEMPLATES}/README.md`;
+  const readme = exists(root, index) ? fs.readFileSync(path.join(root, index), 'utf8') : '';
+  const names = listTemplates(root);
+  for (const name of names) {
+    const file = `${TEMPLATES}/${name}.template.json`;
+    /** @type {any} */
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+    } catch (error) {
+      report(file, `is not valid JSON: ${messageOf(error)}`);
+      continue;
+    }
+    const problems = validateTemplate(root, manifest);
+    for (const problem of problems) report(file, problem);
+    const own = rootFiles.filter((other) => other.startsWith(`${TEMPLATES}/${name}/`));
+    if (!own.length) report(file, `has no template folder ${TEMPLATES}/${name}/`);
+    if (!exists(root, `${TEMPLATES}/${name}.workflow.yml`)) report(file, `has no workflow ${TEMPLATES}/${name}.workflow.yml`);
+    if (manifest?.claudePlugin && !own.includes(`${TEMPLATES}/${name}/.claude-plugin/plugin.json`)) {
+      report(file, `says claudePlugin, but ${TEMPLATES}/${name}/.claude-plugin/plugin.json is missing`);
+    }
+    if (!readme.includes(`[\`${name}\`](${name}/README.md)`)) report(index, `does not list the ${name} template`);
+    if (problems.length || !own.length) continue;
+    const texts = own.filter((other) => TEXT_FILE.test(path.posix.basename(other))).map((other) => `${other}\n${fs.readFileSync(path.join(root, other), 'utf8')}`);
+    for (const [key, value] of Object.entries(manifest.placeholders)) {
+      const needle = key === 'year' ? `Copyright (c) ${value}` : String(value);
+      if (!texts.some((text) => text.includes(needle))) report(file, `placeholders.${key} "${needle}" occurs nowhere in ${TEMPLATES}/${name}/`);
+    }
+  }
+  const folders = new Set(rootFiles.filter((other) => other.split('/').length > 3 && other.startsWith(`${TEMPLATES}/`)).map((other) => other.split('/')[2]));
+  for (const folder of folders) {
+    if (folder && !names.includes(folder)) report(`${TEMPLATES}/${folder}`, `has no ${folder}.template.json, so new cannot use it`);
   }
 }
 

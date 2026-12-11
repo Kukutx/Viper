@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Kukutx/Viper/blob/main/tools/templates/template.schema.json",
+  "title": "Viper project template",
+  "description": "What node tools/viper.mjs new needs to know about a template in tools/templates/<name>/. node tools/viper.mjs check validates every <name>.template.json.",
+  "type": "object",
+  "required": ["description", "stack", "license", "dependabot", "placeholders", "verify"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "description": "One line, shown by node tools/viper.mjs templates and used as the default description.", "type": "string", "pattern": "^[^|\\n]+$" },
+    "stack": { "description": "The stack column of the README table for a project made from it.", "type": "string", "minLength": 1 },
+    "license": { "description": "SPDX identifier of the template's LICENSE.", "type": "string", "minLength": 1 },
+    "dependabot": {
+      "description": "Dependabot ecosystems of a project made from it.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "../projects.schema.json#/properties/projects/items/properties/dependabot/items" }
+    },
+    "claudePlugin": { "description": "Whether the template holds .claude-plugin/plugin.json, so a project can join the marketplace.", "type": "boolean" },
+    "placeholders": {
+      "description": "Literal strings in the template's files and paths that become the new project's values.",
+      "type": "object",
+      "required": ["id", "name", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "The template's folder and package name; becomes the new folder name.", "type": "string", "minLength": 1 },
+        "name": { "description": "The display name.", "type": "string", "minLength": 1 },
+        "description": { "description": "The description.", "type": "string", "minLength": 1 },
+        "module": { "description": "The module name, for languages whose identifiers cannot hold -.", "type": "string", "minLength": 1 },
+        "year": { "description": "The year in \"Copyright (c) <year>\", which becomes the current year.", "type": "string", "pattern": "^\\d{4}$" }
+      }
+    },
+    "exclude": { "description": "Names never copied.", "type": "array", "items": { "type": "string" } },
+    "verify": {
+      "description": "Commands, run in a new project, that prove it works. CI runs them for every template; they become the project's verify list.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[^\\n\\r]+$" }
+    },
+    "next": { "description": "What to do after new, printed for the person; {{id}} is the folder.", "type": "array", "items": { "type": "string" } }
+  }
+}

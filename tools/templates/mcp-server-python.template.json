@@ -1,4 +1,5 @@
 {
+  "$schema": "./template.schema.json",
   "description": "Python MCP server over stdio on the official SDK v2, run with uv and packaged as a Claude Code plugin",
   "stack": "Python",
   "license": "MIT",
