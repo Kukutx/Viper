@@ -403,6 +403,7 @@ const ESTIMATE_MISSING: Record<ValueEstimateMissing, MessageKey> = {
   check: "estimateMissingUnchecked",
   unchecked: "estimateMissingUnchecked",
   range: "estimateMissingRange",
+  opened: "estimateMissingOpened",
 };
 
 /** What the estimates of the days before recording began found: how they were checked, or why there are none. */

@@ -512,7 +512,9 @@ export function createMcpServer(
             { ...(account === undefined ? {} : { account }), summary, estimates });
           valueEstimate = read.estimate;
           return read.points;
-        }, (read) => { history = read; });
+        }, (read) => { history = read; },
+        // Shares transferred in or out, valued on their day: money in or out for the time-weighted return, not a gain.
+        (orders, account, summary) => valueEstimates.transferFlows(environment, orders, { ...(account === undefined ? {} : { account }), summary }));
         const [compared, attributed] = await Promise.all([
           compareWithBenchmark({ config, trading, watchlist, priceHistory }, environment, summary, benchmark),
           // Gains by instrument are optional: a read that fails leaves them out and says why.

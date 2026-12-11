@@ -27,7 +27,7 @@ export { parseYearStart, validTimeZone } from "../shared/time-zone.js";
 import { calendarReturns } from "../shared/returns.js";
 import { riskOf } from "../shared/risk.js";
 import { resultSplit } from "../shared/result-split.js";
-import { fillRule, historyActionFill, type DayClose } from "../shared/corporate-actions.js";
+import { fillRule, historyActionFill, scripDividendEntries, type CloseOn } from "../shared/corporate-actions.js";
 import { isTradeFill } from "../shared/splits.js";
 import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStart, type PaidDividend } from "./dividends.js";
 import { ukShareMatching } from "./uk-matching.js";
@@ -307,6 +307,13 @@ export function summarizePerformance(input: {
   values?: ValuePoint[];
   /** Whether the transactions stopped at the page limit; `truncated` covers every data set. */
   transactionsTruncated?: boolean;
+  /**
+   * Shares transferred in (above 0) or out (below 0) from outside the account, at their value on the day
+   * (value-backfill.ts): money in or out for the time-weighted return, as a deposit or a withdrawal is.
+   */
+  shareFlows?: Array<{ at: number; amount: number }>;
+  /** Transfers of shares that could not be valued, so the time-weighted return counts them as a gain or a loss. */
+  unvaluedTransfers?: number;
 }): PerformanceSummary {
   const { window } = input;
   const fills = input.orders.filter((item) => item.fill && inWindow(item.fill.filledAt ?? item.order?.createdAt, window));
@@ -413,8 +420,11 @@ export function summarizePerformance(input: {
         if (!Number.isFinite(at)) return [];
         return DEPOSIT.has(type) ? [{ at, amount }] : WITHDRAW.has(type) ? [{ at, amount: -amount }] : type === "TRANSFER" && item.amount ? [{ at, amount: item.amount }] : [];
       });
-      timeWeighted = timeWeightedReturn(input.values, flows, input.now);
+      // Shares moved in or out from another broker or account are money in or out too, at their value on the day.
+      const shares = (input.shareFlows ?? []).filter((flow) => Number.isFinite(flow.at) && Number.isFinite(flow.amount) && flow.amount !== 0);
+      timeWeighted = timeWeightedReturn(input.values, [...flows, ...shares], input.now);
       if (!timeWeighted) notes.push("timeWeighted is omitted because a stretch between recorded days began with nothing invested.");
+      else if (input.unvaluedTransfers) notes.push(`${input.unvaluedTransfers} transfer(s) of shares in or out could not be valued (no close or exchange rate for the day), so timeWeighted counts them as a gain or a loss.`);
     }
   }
 
@@ -701,7 +711,7 @@ export interface UkHistory {
   complete: boolean;
   holdings?: Array<{ ticker: string; isin?: string; quantity: number }>;
   /** The first close on or after a day, to split a spin-off's cost by. */
-  closeOn?: (ticker: string, day: string) => DayClose | undefined;
+  closeOn?: CloseOn;
 }
 
 /** The UK matching of a year, on the UK tax year's own days; said so when the summary counts days in another zone. */
@@ -774,8 +784,15 @@ export function summarizeTaxYear(input: {
     if (!read || !(read.quantity > 0)) continue;
     if (read.value === undefined) scripUnknown++; else scrip += read.value;
   }
-  let dividends = 0, interest = 0;
-  for (const item of input.dividends) if (inWindow(item.paidOn, window)) dividends += item.amount ?? 0;
+  // A dividend entry that is a scrip dividend's own record (same instrument and day, the same amount) is counted once,
+  // as the scrip dividend, not again as cash paid.
+  const scripEntries = scrip > 0 ? scripDividendEntries(input.dividends, input.orders) : new Set<HistoryDividendItem>();
+  let dividends = 0, interest = 0, scripListed = 0;
+  for (const item of input.dividends) {
+    if (!inWindow(item.paidOn, window)) continue;
+    if (scripEntries.has(item)) { scripListed++; continue; }
+    dividends += item.amount ?? 0;
+  }
   for (const item of input.transactions) {
     if (!inWindow(item.dateTime, window)) continue;
     const type = (item.type ?? "").toUpperCase();
@@ -789,6 +806,7 @@ export function summarizeTaxYear(input: {
     "Dividends are the amounts paid into the account, after any tax withheld at source. The Trading 212 annual statement and CSV export (manage_history_export) give the detail a return may need.",
   ];
   if (scrip > 0) notes.push(`Shares taken in place of cash dividends (scrip dividends) are worth ${round(scrip)}, the cash dividends given up (income.scripDividends); they are not in the dividends paid in cash. Many tax systems, the UK's among them, count them as dividend income.`);
+  if (scripListed) notes.push(`${scripListed} dividend entr${scripListed === 1 ? "y" : "ies"} matched a scrip dividend (same instrument and day, same amount) and ${scripListed === 1 ? "is" : "are"} counted once, as the scrip dividend, not again in the dividends paid in cash.`);
   if (scripUnknown) notes.push(`${scripUnknown} scrip dividend(s) came without a cash amount TradePilot can read; they are left out of income.scripDividends.`);
   if (!ended) notes.push("This tax year is still running; the figures cover it up to now.");
   if (timeZone === "UTC") notes.push("Days are counted in UTC. Pass timeZone (for example Europe/London) so trades just after local midnight fall in the right year.");

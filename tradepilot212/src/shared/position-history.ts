@@ -6,7 +6,7 @@
 import { isTradeType } from "./corporate-actions.js";
 import type { HoldingDetail } from "./holding.js";
 import type { PricePoint } from "./prices.js";
-import { adjustCloses, splitFactor } from "./splits.js";
+import { adjustCloses, freeShareSplits, freeSplitEvents, splitFactor } from "./splits.js";
 
 /**
  * How a fill that was not a trade counts in the net put in (shared/corporate-actions.ts): "free" shares at no cost (a
@@ -146,7 +146,7 @@ export function holdingPositionHistory(data: HoldingDetail): PositionHistory | P
     const factor = splitFactor(history.splits, Date.parse(at));
     return { at, quantity: quantity * factor, price: price / factor, ...(kind ? { kind } : {}) };
   };
-  const fills: PositionFill[] = [
+  const read: PositionFill[] = [
     ...traded.flatMap((fill) => {
       if (!fill.filledAt || !fill.price || !fill.quantity) return [];
       const sell = String(fill.side ?? "").toUpperCase() === "SELL" || fill.quantity < 0;
@@ -161,18 +161,33 @@ export function holdingPositionHistory(data: HoldingDetail): PositionHistory | P
       return [today(action.at, action.quantity, 0, "close")];
     }),
   ];
+  // Free shares on a holding whose closes are restated for them are read as a split (shared/splits.ts): the shares and
+  // prices before them in today's units, and the free shares not added again.
+  const changes = read.map((fill) => ({ fill, time: Date.parse(fill.at), quantity: fill.quantity, free: fill.kind === "free" }));
+  const freeRead = freeShareSplits(changes, position?.quantity ?? 0, data.prices.points);
+  const freeSplits = freeSplitEvents(freeRead);
+  const restated = new Set([...freeRead.keys()].map((change) => change.fill));
+  const fills = freeSplits.length
+    ? read.flatMap((fill) => {
+      if (restated.has(fill)) return [];
+      const factor = splitFactor(freeSplits, Date.parse(fill.at));
+      return [factor === 1 ? fill : { ...fill, quantity: fill.quantity * factor, price: fill.price / factor }];
+    })
+    : read;
   let closes = adjustCloses(data.prices.points, history.splits);
   const shortened = history.fillsTruncated || history.fills.length + (history.olderFills?.length ?? 0) >= MAX_READ_FILLS;
   if (shortened) {
-    if (!fills.length) return "fills";
-    const oldest = fills.reduce((day, fill) => (fill.at.slice(0, 10) < day ? fill.at.slice(0, 10) : day), fills[0]!.at.slice(0, 10));
+    if (!read.length) return "fills";
+    const oldest = read.reduce((day, fill) => (fill.at.slice(0, 10) < day ? fill.at.slice(0, 10) : day), read[0]!.at.slice(0, 10));
     closes = closes.filter((point) => point.date >= oldest);
   }
   const drawn = positionHistory({ closes, fills, quantity: position?.quantity ?? 0, rate });
   if (!drawn || typeof drawn !== "object") return drawn;
   // A spin-off's parent keeps its shares; the value its new line took shows as a fall.
   const parent = closes.length > 0 && actions.some((action) => action.rule === "spinOff" && action.role === "parent" && action.at.slice(0, 10) > closes[0]!.date);
-  const counted = [...(drawn.counted ?? []), ...(parent ? ["parent" as const] : [])];
+  // Free shares read as a split still came at nothing: the note names their rule.
+  const freeInside = closes.length > 0 && [...restated].some((fill) => fill.at.slice(0, 10) > closes[0]!.date);
+  const counted = [...new Set([...(drawn.counted ?? []), ...(freeInside ? ["free" as const] : []), ...(parent ? ["parent" as const] : [])])];
   const { counted: _counted, ...rest } = drawn;
   return { ...rest, ...(shortened ? { shortened: true as const } : {}), ...(fillRates ? { fillRates: true as const } : {}), ...(counted.length ? { counted } : {}) };
 }

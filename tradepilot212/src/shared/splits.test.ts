@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryOrderItem } from "./history.js";
-import { adjustCloses, chartFactor, closesAdjusted, restateSplits, splitFactor } from "./splits.js";
+import { adjustCloses, chartFactor, closesAdjusted, freeShareSplits, freeSplitEvents, restateSplits, splitFactor } from "./splits.js";
 
 const fill = (ticker: string, side: "BUY" | "SELL", quantity: number, price: number, filledAt: string, type?: string): HistoryOrderItem => ({
   order: { ticker, side },
@@ -107,5 +107,29 @@ describe("splits", () => {
     expect(closesAdjusted([{ date: "2024-06-07", close: 1200 }, { date: "2024-06-10", close: 121 }], evening)).toBe(false);
     // A 5-for-4 is within a day's move: taken as adjusted.
     expect(closesAdjusted([{ date: "2024-06-07", close: 125 }, { date: "2024-06-10", close: 100 }], { at: "2024-06-10T08:00:00.000Z", ratio: 1.25 })).toBe(true);
+  });
+});
+
+describe("free shares read as a split", () => {
+  const time = (at: string) => Date.parse(at);
+  it("takes the ratio from the shares held before them, and reads them as a split only where the closes are restated", () => {
+    // 10 held, then 5 bought, then 15 free in two fills (one issue), then 5 sold: 25 now.
+    const changes = [
+      { time: time("2026-03-01T10:00:00Z"), quantity: 5 },
+      { time: time("2026-03-05T07:00:00Z"), quantity: 10, free: true },
+      { time: time("2026-03-05T07:00:01Z"), quantity: 5, free: true },
+      { time: time("2026-03-10T10:00:00Z"), quantity: -5 },
+    ];
+    // Restated closes (no fall on the day): 15 held before, 1 for 1 more, so 2 for 1.
+    const restated = freeShareSplits(changes, 25, [{ date: "2026-03-04", close: 50 }, { date: "2026-03-05", close: 51 }]);
+    expect(freeSplitEvents(restated)).toEqual([{ at: "2026-03-05T07:00:00.000Z", ratio: 2 }]);
+    expect(restated.size).toBe(2);
+    // The buy before it counts twice over in today's units; the sale after it as it was.
+    expect(splitFactor(freeSplitEvents(restated), changes[0]!.time)).toBe(2);
+    expect(splitFactor(freeSplitEvents(restated), changes[3]!.time)).toBe(1);
+    // Closes as quoted halve on the day: the free shares are shares added.
+    expect(freeShareSplits(changes, 25, [{ date: "2026-03-04", close: 100 }, { date: "2026-03-05", close: 50 }]).size).toBe(0);
+    // None held before (a demerger's shares): added, whatever the closes.
+    expect(freeShareSplits([{ time: time("2026-03-05T07:00:00Z"), quantity: 10, free: true }], 10, []).size).toBe(0);
   });
 });

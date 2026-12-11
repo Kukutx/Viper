@@ -145,7 +145,8 @@ export function createServices(input: ServiceDependencies) {
   const reports = new PeriodicReports({
     config: deps.config, store: deps.store, trading,
     performance: (environment, window) => insights.performance(environment, window, undefined, (account) =>
-      values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString(), withStart: true, ...(account === undefined ? {} : { account }) })),
+      values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString(), withStart: true, ...(account === undefined ? {} : { account }) }),
+    undefined, (orders, account, summary) => estimates.transferFlows(environment, orders, { ...(account === undefined ? {} : { account }), summary })),
     goal: (environment) => goals.get(environment),
     lastValue: async (environment, window) => (await values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() })).at(-1)?.totalValue,
     ...(notify ? { notify } : {}),

@@ -118,8 +118,9 @@ describe("gain attribution", () => {
     const series = new Map<string, PricePoint[]>([["AAPL_US_EQ", [{ date: "2026-09-25", close: 210 }]], ["KID_US_EQ", [{ date: "2026-09-30", close: 19 }, { date: "2026-10-01", close: 20 }]]]);
     const result = attributeGains({ from, to, positions, flows, closes, currencies: new Map(), rates: { EUR: 1, USD: 1.1 }, series });
     const gain = (ticker: string) => result.holdings.find((holding) => holding.ticker === ticker)!;
-    // 25 KO at the start; the free share's value is part of the gain.
-    expect(gain("KO_US_EQ")).toMatchObject({ startQuantity: 25, startValue: 1250, gain: 168.18 });
+    // 25 KO at the start. One free share on 25 is too small to tell from a day's move, so the closes are taken as
+    // restated for it, as providers restate them: the 25 then are 26 of today's at the close before the start.
+    expect(gain("KO_US_EQ")).toMatchObject({ startQuantity: 26, startValue: 1300, gain: 118.18 });
     // 10 AAPL at the start; the 3 moved in count as bought at 210 dollars.
     expect(gain("AAPL_US_EQ")).toMatchObject({ startQuantity: 10, bought: 572.73, gain: 209.09 });
     // 25 new shares at 20 dollars: 454.55 euros out of the parent and into the new line.
@@ -134,6 +135,25 @@ describe("gain attribution", () => {
     const rights = holdingFlows([action("KO_US_EQ", 1, "2026-09-20", "EQUITY_RIGHTS")], [], from, to);
     const named = attributeGains({ from, to, positions: positions.slice(0, 1), flows: rights, closes, currencies: new Map(), rates: { EUR: 1, USD: 1.1 } });
     expect(named.missing).toEqual([{ ticker: "KO_US_EQ", reason: "quantity", problem: expect.stringMatching(/a rights issue, 1 fill\(s\) that were not trades/) }]);
+  });
+
+  it("reads free shares as a split where the closes are restated for them, so they are not a gain twice over", () => {
+    const from = at("2026-09-12");
+    const to = at("2026-10-12");
+    // A bonus issue of 1 for 2 on the 20th: 10 held then, 15 now at 80 dollars.
+    const flows = holdingFlows([{ order: { ticker: "BON", side: "BUY" }, fill: { filledAt: "2026-09-20T08:00:00Z", price: 0, quantity: 5, type: "STOCK_DISTRIBUTION", walletImpact: { netValue: 0 } } }], [], from, to);
+    const positions = [position("BON", "USD", 15, 80, 1090.91)];
+    const read = (start: number, series: PricePoint[]) => attributeGains({ from, to, positions, flows, closes: new Map([["BON", { date: "2026-09-11", close: start }]]), currencies: new Map(), rates: { USD: 1.1 }, series: new Map([["BON", series]]) }).holdings[0]!;
+    // Closes as quoted fall by the ratio on the day: 10 at the start at 120, and the price did nothing.
+    expect(read(120, [{ date: "2026-09-11", close: 120 }, { date: "2026-09-18", close: 120 }, { date: "2026-09-21", close: 80 }])).toMatchObject({ startQuantity: 10, startValue: 1090.91, gain: 0 });
+    // Closes restated for it (80 throughout): the 10 then are 15 of today's, and the gain is still nothing.
+    expect(read(80, [{ date: "2026-09-11", close: 80 }, { date: "2026-09-18", close: 80 }, { date: "2026-09-21", close: 80 }])).toMatchObject({ startQuantity: 15, startValue: 1090.91, gain: 0 });
+  });
+
+  it("does not count again a dividend entry that is a scrip dividend's own record", () => {
+    const scrip: HistoryOrderItem = { order: { ticker: "KO_US_EQ", side: "BUY" }, fill: { filledAt: "2026-09-20T09:00:00Z", price: 60, quantity: 0.2, type: "SCRIP_STOCK_DIVIDENDS", walletImpact: { netValue: 10.91 } } };
+    const flows = holdingFlows([scrip], [{ ticker: "KO_US_EQ", amount: 10.91, paidOn: "2026-09-20T08:00:00Z" }, dividend("KO_US_EQ", 5, "2026-09-25")], at("2026-09-12"), at("2026-10-12"));
+    expect(flows.get("KO_US_EQ")).toMatchObject({ dividends: 5, otherQuantity: 0.2 });
   });
 
   it("over all history, adds Trading 212's realised and unrealised P/L and the dividends", () => {

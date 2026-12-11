@@ -6,7 +6,8 @@ import { timeWeightedReturn } from "./analytics.js";
 import { createConfig, type RuntimeEnv } from "./config.js";
 import { MemoryStateStore } from "./state-store.js";
 import { describePayload } from "./text-summary.js";
-import { checkEstimates, estimatesDue, estimateValues, everyDay, fillRate, onOrBefore, rateSeries, type EstimateInput, type EstimateRun } from "./value-backfill.js";
+import type { Position } from "../shared/contracts.js";
+import { checkEstimates, estimatesDue, estimateValues, everyDay, fillRate, onOrBefore, rateSeries, ValueBackfill, type EstimateInput, type EstimateRun, type ValueBackfillDeps } from "./value-backfill.js";
 
 const trade = (ticker: string, side: "BUY" | "SELL", quantity: number, price: number, filledAt: string, netValue?: number, fxRate?: number): HistoryOrderItem => ({
   order: { ticker, side, filledQuantity: quantity },
@@ -164,6 +165,148 @@ describe("rebuilding earlier days from the history", () => {
   });
 });
 
+describe("transfers, free shares and the account's start in the estimates", () => {
+  const action = (ticker: string, quantity: number, filledAt: string, type: string): HistoryOrderItem => ({
+    order: { ticker, side: quantity < 0 ? "SELL" : "BUY", filledQuantity: Math.abs(quantity) },
+    fill: { filledAt, quantity, price: 0, type, walletImpact: { netValue: 0 } },
+  });
+  const asPoints = (result: ReturnType<typeof estimateValues>): ValuePoint[] => result.days.map((day) => ({ date: day.date, totalValue: day.totalValue, at: `${day.date}T23:59:59.000Z`, estimated: true as const }));
+
+  it("values shares transferred in as money paid in, so the return does not count them as a gain", () => {
+    // 1,000 in cash, and 30 shares at 100 transferred in on the 5th.
+    const base = { holdings: new Map([["X", 30]]), cash: 1000, orders: [action("X", 30, "2026-06-05T10:00:00Z", "FOP")], currencies: new Map([["X", "EUR"]]) };
+    const result = estimateValues(input({ ...base, closes: new Map([["X", closes("2026-05-25", "2026-06-10", () => 100)]]) }));
+    expect(valueOn(result, "2026-06-04")?.totalValue).toBe(1000);
+    expect(valueOn(result, "2026-06-05")?.totalValue).toBe(4000);
+    expect(result.flows).toEqual([{ at: "2026-06-05T10:00:00.000Z", amount: 3000, ticker: "X" }]);
+    const flows = result.flows.map((flow) => ({ at: Date.parse(flow.at), amount: flow.amount }));
+    expect(timeWeightedReturn(asPoints(result), flows, new Date(NOW))?.return).toBeCloseTo(0, 6);
+    // Without it, the 3,000 read as a gain of 300%.
+    expect(timeWeightedReturn(asPoints(result), [], new Date(NOW))?.return).toBeCloseTo(3, 6);
+    // A transfer that cannot be valued (no close on or just before its day) stops the estimates before it...
+    const unpriced = estimateValues(input({ ...base, closes: new Map([["X", closes("2026-06-06", "2026-06-10", () => 100)]]) }));
+    expect(unpriced.stop).toMatchObject({ through: "2026-06-04", reason: "split" });
+    expect(unpriced.stop?.problem).toContain("X's transfer on 2026-06-05 cannot be valued");
+    expect(unpriced.flows).toEqual([]);
+    // ...unless it came after recording began: it then falls between recorded days.
+    const recorded = estimateValues(input({ ...base, closes: new Map([["X", closes("2026-06-06", "2026-06-10", () => 100)]]), recordedFrom: Date.parse("2026-06-03T21:00:00Z") }));
+    expect(recorded.stop).toBeUndefined();
+    expect(valueOn(recorded, "2026-06-02")?.totalValue).toBe(1000);
+  });
+
+  it("leaves out the days before the account held anything, and stops where the cash would be below nothing", () => {
+    // Opened with a deposit on the 4th; 5 shares bought on the 6th.
+    const young = estimateValues(input({
+      holdings: new Map([["X", 5]]), cash: 500,
+      orders: [trade("X", "BUY", 5, 100, "2026-06-06T14:00:00Z", -500)],
+      transactions: [{ type: "DEPOSIT", amount: 1000, dateTime: "2026-06-04T09:00:00Z" }],
+      closes: new Map([["X", closes("2026-05-25", "2026-06-10", () => 100)]]), currencies: new Map([["X", "EUR"]]),
+    }));
+    expect(young.days[0]).toEqual({ date: "2026-06-04", totalValue: 1000, invested: 0, cash: 1000 });
+    expect(young.opened).toBe("2026-06-04");
+    expect(young.stop).toBeUndefined();
+    // A sale whose withdrawal is not in the history: before it, the cash rebuilt is 1,000 below nothing.
+    const missing = estimateValues(input({
+      holdings: new Map([["Y", 1]]), cash: 0,
+      orders: [trade("X", "SELL", 10, 100, "2026-06-05T14:00:00Z", 1000)],
+      closes: new Map([["X", closes("2026-05-25", "2026-06-10", () => 100)], ["Y", closes("2026-05-25", "2026-06-10", () => 100)]]),
+      currencies: new Map([["X", "EUR"], ["Y", "EUR"]]),
+    }));
+    expect(missing.days.map((day) => day.date)).toEqual(["2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09"]);
+    expect(missing.stop).toMatchObject({ through: "2026-06-04", reason: "history" });
+    expect(missing.stop?.problem).toMatch(/-1000 EUR of cash .* less than nothing/);
+  });
+
+  it("reads free shares the closes are restated for as a split, and adds them as shares where the closes fall instead", () => {
+    // A bonus issue of one for one on the 5th: 10 held then, 20 now.
+    const base = { holdings: new Map([["X", 20]]), cash: 0, orders: [action("X", 10, "2026-06-05T07:00:00Z", "STOCK_DISTRIBUTION")], currencies: new Map([["X", "EUR"]]) };
+    // Closes restated for it (50 throughout): the 10 held before are 20 of today's.
+    const restated = estimateValues(input({ ...base, closes: new Map([["X", closes("2026-05-25", "2026-06-10", () => 50)]]) }));
+    expect(new Set(restated.days.map((day) => day.totalValue))).toEqual(new Set([1000]));
+    // Closes as they were quoted (100 before, 50 after): 10 shares before, 10 added.
+    const quoted = estimateValues(input({ ...base, closes: new Map([["X", closes("2026-05-25", "2026-06-10", (date) => (date < "2026-06-05" ? 100 : 50))]]) }));
+    expect(new Set(quoted.days.map((day) => day.totalValue))).toEqual(new Set([1000]));
+  });
+});
+
+describe("a run of the estimates", () => {
+  const NOW_DATE = new Date("2026-06-10T12:00:00Z");
+  const yesterday = "2026-06-09";
+  const position = { instrument: { ticker: "X", currencyCode: "EUR" }, quantity: 10, currentPrice: 110, walletImpact: { currentValue: 1100 } } as unknown as Position;
+  const make = (options: { totalValue?: number; recorded?: ValuePoint[]; fx?: () => Promise<PricePoint[] | undefined>; currency?: string; limited?: string[]; orders?: HistoryOrderItem[] } = {}) => {
+    const store = new MemoryStateStore();
+    const replaced: ValuePoint[][] = [];
+    const reads: string[] = [];
+    const currency = options.currency ?? "EUR";
+    const deps: ValueBackfillDeps = {
+      config: createConfig({} as RuntimeEnv),
+      store,
+      trading: {
+        accountSummary: async () => ({ id: 1, currency: "EUR", totalValue: options.totalValue ?? 1000, investments: { currentValue: options.totalValue ?? 1000 } }),
+        positions: async () => [{ ...position, instrument: { ...position.instrument, currencyCode: currency } }],
+        instruments: async () => [],
+        externalQuote: async () => undefined,
+      } as unknown as ValueBackfillDeps["trading"],
+      insights: { collect: async (_environment: unknown, kind: string) => ({ items: kind === "orders" ? options.orders ?? [] : [], truncated: false, ...(options.limited?.includes(kind) ? { limited: true as const } : {}) }) } as unknown as ValueBackfillDeps["insights"],
+      values: {
+        points: async () => options.recorded ?? [],
+        replaceEstimates: async (_environment: unknown, _account: unknown, points: ValuePoint[]) => { replaced.push(points); },
+        series: () => "demo",
+      },
+      priceHistory: async (request) => { reads.push(request.instrument.ticker); return { prices: { source: "test", points: closes("2025-06-01", "2026-06-10", () => 100) } }; },
+      ...(options.fx ? { quotes: { fxHistory: options.fx } } : {}),
+    };
+    return { backfill: new ValueBackfill(deps), store, replaced, reads };
+  };
+
+  it("checks against the recorded days alone once there are any, not today's live value against the last close", async () => {
+    // Up 10% today: the provider's last close values the holding at 1,000, Trading 212 at 1,100 now.
+    const recorded = [{ date: yesterday, totalValue: 1000, at: `${yesterday}T21:00:00.000Z` }];
+    const { backfill } = make({ totalValue: 1100, recorded });
+    const run = await backfill.run("demo", { budgetMs: 1000, now: NOW_DATE });
+    expect(run).toMatchObject({ status: "used", check: { days: 1, medianError: 0 } });
+    // With nothing recorded, today is all there is to compare.
+    const { backfill: fresh } = make({ totalValue: 1100 });
+    expect(await fresh.run("demo", { budgetMs: 1000, now: NOW_DATE })).toMatchObject({ status: "rejected", check: { days: 1 } });
+  });
+
+  it("is late, and keeps the last estimates used, when exchange rates do not come in time or the history read is cut short", async () => {
+    const used: EstimateRun = { ranAt: "2026-06-09T12:00:00.000Z", status: "used", account: 1, from: "2025-06-10", to: "2026-06-08", days: 364, check: { days: 1, medianError: 0.001 } };
+    // The provider's daily rates never come: asked for beside the closes, they are waited for within the budget.
+    const slow = make({ currency: "USD", fx: () => new Promise<PricePoint[] | undefined>(() => {}) });
+    await slow.store.put("value-estimate:demo", used);
+    const started = Date.now();
+    const run = await slow.backfill.run("demo", { budgetMs: 50, now: NOW_DATE });
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(run).toMatchObject({ status: "used", late: true, from: "2025-06-10", days: 364 });
+    expect(slow.replaced).toEqual([]);
+    // Without an earlier run to keep, it says why it is late.
+    const alone = make({ currency: "USD", fx: () => new Promise<PricePoint[] | undefined>(() => {}) });
+    const first = await alone.backfill.run("demo", { budgetMs: 50, now: NOW_DATE });
+    expect(first).toMatchObject({ late: true, missing: "later" });
+    expect(first.problem).toContain("The daily EUR/USD rates did not come in time.");
+    // A history read the rate limit cut short is not the history's end.
+    const limited = make({ limited: ["transactions"] });
+    await limited.store.put("value-estimate:demo", used);
+    expect(await limited.backfill.run("demo", { budgetMs: 1000, now: NOW_DATE })).toMatchObject({ status: "used", late: true, from: "2025-06-10" });
+    expect(limited.replaced).toEqual([]);
+  });
+
+  it("values the transfers between recorded days, and keeps the ones a run valued", async () => {
+    const transfer: HistoryOrderItem = { order: { ticker: "X", side: "BUY", filledQuantity: 5 }, fill: { filledAt: "2026-06-08T10:00:00Z", quantity: 5, price: 0, type: "FOP" } };
+    const fresh = make({});
+    expect(await fresh.backfill.transferFlows("demo", [transfer], { now: NOW_DATE })).toEqual({ flows: [{ at: "2026-06-08T10:00:00.000Z", amount: 500, ticker: "X" }], unvalued: 0 });
+    expect(fresh.reads).toEqual(["X"]);
+    // Valued by the last run: nothing is read again.
+    const known = make({});
+    await known.store.put("value-estimate:demo", { ranAt: "2026-06-09T12:00:00.000Z", status: "used", account: 1, flows: [{ at: "2026-06-08T10:00:00.000Z", amount: 480, ticker: "X" }] } satisfies EstimateRun);
+    expect(await known.backfill.transferFlows("demo", [transfer], { account: 1, now: NOW_DATE })).toEqual({ flows: [{ at: "2026-06-08T10:00:00.000Z", amount: 480, ticker: "X" }], unvalued: 0 });
+    expect(known.reads).toEqual([]);
+    // No transfer, nothing read.
+    expect(await fresh.backfill.transferFlows("demo", [trade("X", "BUY", 1, 100, "2026-06-08T10:00:00Z", -100)], { now: NOW_DATE })).toEqual({ flows: [], unvalued: 0 });
+  });
+});
+
 describe("exchange rates for the estimates", () => {
   it("reads a fill's own rate whichever way round it is given, when its amounts bear it out", () => {
     // 2 shares at 150 USD for 240 EUR: 1.25 dollars a euro.
@@ -267,7 +410,7 @@ describe("estimated days in the value history and the returns", () => {
     for (const point of recent) await values.record("demo", { date: point.date, totalValue: Math.round(point.totalValue * 1.003), at: `${point.date}T21:00:00.000Z`, ...(typeof account.id === "number" ? { account: account.id } : {}) });
     const again = await estimates.run("demo", { budgetMs: 30_000 });
     expect(again).toMatchObject({ status: "used", to: points[points.length - 21]!.date });
-    expect(again.check?.days).toBe(21);
+    expect(again.check?.days).toBe(20);
     const merged = await values.points("demo", { estimated: true });
     expect(merged.filter((point) => point.estimated).at(-1)!.date < recent[0]!.date).toBe(true);
     expect(merged.filter((point) => !point.estimated)).toHaveLength(20);
@@ -288,7 +431,7 @@ describe("estimated days in the value history and the returns", () => {
     expect((await values.points("demo", { estimated: true })).every((point) => !point.estimated)).toBe(true);
     const window = { from: new Date(Date.now() - 300 * 86_400_000).toISOString(), to: new Date().toISOString() };
     const read = await estimates.forWindow("demo", window);
-    expect(read.estimate).toMatchObject({ status: "rejected", check: { days: 11, limit: 0.02 } });
+    expect(read.estimate).toMatchObject({ status: "rejected", check: { days: 10, limit: 0.02 } });
     expect(read.points.some((point) => point.estimated)).toBe(false);
     const off = await estimates.forWindow("demo", window, { estimates: false });
     expect(off.estimate).toEqual({ status: "off" });

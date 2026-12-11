@@ -239,6 +239,8 @@ describe("the performance view's estimated days", () => {
     // Without a value chart, the reason stands in its place.
     const none = render({ ...recordedOnly, valueHistory: [], valueEstimate: { status: "unavailable", missing: "provider" } } as PerformanceSummary);
     expect(none).toContain("Earlier days cannot be estimated: no quote provider gives daily closes for the holdings.");
+    // An account that held nothing before the recorded days has nothing to estimate, which is not a period too old.
+    expect(render({ ...recordedOnly, valueHistory: [], valueEstimate: { status: "unavailable", missing: "opened" } } as PerformanceSummary)).toContain("the account held nothing before the days TradePilot recorded");
     // A host without the switch shows the note alone.
     expect(render({ ...recordedOnly, valueEstimate: { status: "off" } } as PerformanceSummary, "en", null)).not.toContain("Estimate earlier days");
   });

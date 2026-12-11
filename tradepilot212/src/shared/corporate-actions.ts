@@ -171,6 +171,39 @@ export function historyActionFill(item: HistoryOrderItem, key: (ticker: string) 
   return { key: key(ticker), ticker, time: Date.parse(item.fill.filledAt ?? ""), quantity, type: item.fill.type, ...(value === undefined ? {} : { value }) };
 }
 
+/** A dividend entry as the scrip check reads it. */
+interface DividendEntry { ticker?: string; instrument?: { ticker?: string }; amount?: number; paidOn?: string }
+
+/**
+ * The dividend entries that are a scrip dividend's own record: on the same instrument, within a day of the scrip
+ * dividend's fills, for the cash dividend its shares were taken for (within 1%, or a cent). Trading 212 does not say
+ * whether a dividend taken in shares is also listed among the cash dividends; if it is, it is counted once, as the
+ * scrip dividend, and not again as cash paid. Each scrip dividend accounts for one entry at most.
+ */
+export function scripDividendEntries<D extends DividendEntry>(dividends: readonly D[], orders: readonly HistoryOrderItem[]): Set<D> {
+  const found = new Set<D>();
+  const scrips: Array<{ ticker: string; time: number; value: number; used: boolean }> = [];
+  for (const item of orders) {
+    if (fillRule(item.fill?.type) !== "scrip") continue;
+    const read = historyActionFill(item);
+    if (!read || !(read.quantity > 0) || read.value === undefined || !Number.isFinite(read.time)) continue;
+    // One scrip dividend's fills within a day add up.
+    const same = scrips.find((scrip) => scrip.ticker === read.ticker && Math.abs(scrip.time - read.time) <= EVENT_MS);
+    if (same) { same.value += read.value; same.time = Math.min(same.time, read.time); } else scrips.push({ ticker: read.ticker, time: read.time, value: read.value, used: false });
+  }
+  if (!scrips.length) return found;
+  for (const dividend of dividends) {
+    const ticker = dividend.ticker ?? dividend.instrument?.ticker;
+    const time = Date.parse(dividend.paidOn ?? "");
+    const amount = dividend.amount;
+    if (!ticker || !Number.isFinite(time) || typeof amount !== "number" || !(amount > 0)) continue;
+    const scrip = scrips.find((candidate) => !candidate.used && candidate.ticker === ticker && Math.abs(candidate.time - time) <= EVENT_MS
+      && Math.abs(candidate.value - amount) <= Math.max(0.01, candidate.value * 0.01));
+    if (scrip) { scrip.used = true; found.add(dividend); }
+  }
+  return found;
+}
+
 /** A fill as the reading needs it. */
 export interface ActionFill {
   key: string;
@@ -185,6 +218,12 @@ export interface ActionFill {
 
 /** A close for a spin-off's first day, in the instrument's own unit and currency. */
 export interface DayClose { close: number; currency?: string }
+
+/**
+ * The first close of an instrument on or after a day, within a week (`side` "from", the default), or with "before" its
+ * last close before the day, within a week: what a spin-off's cost is split by.
+ */
+export type CloseOn = (ticker: string, day: string, side?: "from" | "before") => DayClose | undefined;
 
 export interface CorporateActionsRead<T> {
   /** Every event, oldest first. */
@@ -206,13 +245,13 @@ function comparable(point: DayClose): { value: number; currency?: string } {
 /**
  * The corporate actions among fills: each instrument's fills of one kind within a day are one event, with its rule
  * and side. Spin-offs and share exchanges are paired across instruments within a day. `closeOn(ticker, day)` gives the
- * first close on or after a day, to split a spin-off's cost by market values; `held(key, time)` the shares held just
+ * first close on or after a day (and the last before it), to split a spin-off's cost by market values; `held(key, time)` the shares held just
  * before a time, for a parent listed without its own shares.
  */
 export function readCorporateActions<T>(
   fills: readonly T[],
   read: (fill: T) => ActionFill | undefined,
-  options: { closeOn?: (ticker: string, day: string) => DayClose | undefined; held?: (key: string, time: number) => number | undefined } = {},
+  options: { closeOn?: CloseOn; held?: (key: string, time: number) => number | undefined } = {},
 ): CorporateActionsRead<T> {
   const groups = new Map<string, Array<{ fill: T; row: ActionFill }>>();
   for (const fill of fills) {
@@ -319,25 +358,41 @@ function link(event: CorporateAction, others: CorporateAction[]): void {
 
 /**
  * A spin-off's cost split, as HMRC apportions it: each new line takes the share of the parent's cost that its value
- * is of the parent's and the new lines' together, at the first closes on or after the day. Without them, or with
- * closes in currencies that do not compare, the parent and its new lines are marked "closes".
+ * is of the parent's and the new lines' together, at the first closes on or after the day. Its first fill may be
+ * stamped the evening before its first day, as a split's can, so the closes from its day and from the next are both
+ * tried, and the ones that keep the value of the parent's shares before the day best (the parent's and the new lines'
+ * together against the parent's last close before it) are taken; without a close before it, those from its day.
+ * Without closes, or with closes in currencies that do not compare, the parent and its new lines are marked "closes".
  */
-function splitCost(parent: CorporateAction, children: CorporateAction[], options: { closeOn?: (ticker: string, day: string) => DayClose | undefined; held?: (key: string, time: number) => number | undefined }): void {
+function splitCost(parent: CorporateAction, children: CorporateAction[], options: { closeOn?: CloseOn; held?: (key: string, time: number) => number | undefined }): void {
   const mark = () => { for (const event of [parent, ...children]) event.problem ??= "closes"; };
   if (!options.closeOn) return mark();
+  const closeOn = options.closeOn;
   const shares = parent.opened > EPSILON ? parent.opened : options.held?.(parent.key, Date.parse(parent.at));
-  const parentClose = options.closeOn(parent.ticker, parent.at.slice(0, 10));
-  if (!shares || !(shares > EPSILON) || !parentClose || !(parentClose.close > 0)) return mark();
-  const base = comparable(parentClose);
-  const values: number[] = [];
-  for (const child of children) {
-    const close = options.closeOn(child.ticker, child.at.slice(0, 10));
-    if (!close || !(close.close > 0)) return mark();
-    const own = comparable(close);
-    if (own.currency && base.currency && own.currency !== base.currency) return mark();
-    values.push(child.quantity * own.value);
+  if (!shares || !(shares > EPSILON)) return mark();
+  let best: { parent: number; values: number[]; gap: number } | undefined;
+  for (const offset of [0, 1]) {
+    const dayOf = (event: CorporateAction) => new Date(Date.parse(`${event.at.slice(0, 10)}T00:00:00Z`) + offset * EVENT_MS).toISOString().slice(0, 10);
+    const parentClose = closeOn(parent.ticker, dayOf(parent));
+    if (!parentClose || !(parentClose.close > 0)) continue;
+    const base = comparable(parentClose);
+    const values: number[] = [];
+    for (const child of children) {
+      const close = closeOn(child.ticker, dayOf(child));
+      if (!close || !(close.close > 0)) break;
+      const own = comparable(close);
+      if (own.currency && base.currency && own.currency !== base.currency) break;
+      values.push(child.quantity * own.value);
+    }
+    if (values.length < children.length) continue;
+    const after = shares * base.value + values.reduce((sum, value) => sum + value, 0);
+    const before = closeOn(parent.ticker, dayOf(parent), "before");
+    const gap = before && before.close > 0 ? Math.abs(Math.log(after / (shares * comparable(before).value))) : Infinity;
+    if (!best || gap < best.gap) best = { parent: shares * base.value, values, gap };
   }
-  const total = shares * base.value + values.reduce((sum, value) => sum + value, 0);
+  if (!best) return mark();
+  const { values } = best;
+  const total = best.parent + values.reduce((sum, value) => sum + value, 0);
   children.forEach((child, index) => { child.costShare = Math.round((values[index]! / total) * 1e6) / 1e6; });
   parent.costShare = Math.round(children.reduce((sum, child) => sum + (child.costShare ?? 0), 0) * 1e6) / 1e6;
 }

@@ -408,9 +408,10 @@ export interface ValuePoint {
  * Why there are no estimated values, or why they stop where they do: no quote provider with a year of daily closes,
  * closes or an exchange rate missing for something held, history not read back far enough, a split or another
  * corporate action whose units cannot be told, closes still being read, a read that failed, estimates that did not
- * match the recorded days (`check`), no day to check them against, or a period before the year they reach.
+ * match the recorded days (`check`), no day to check them against, a period before the year they reach, or an
+ * account that held nothing before the days recorded (`opened`).
  */
-export type ValueEstimateMissing = "provider" | "closes" | "rate" | "history" | "split" | "later" | "data" | "check" | "unchecked" | "range";
+export type ValueEstimateMissing = "provider" | "closes" | "rate" | "history" | "split" | "later" | "data" | "check" | "unchecked" | "range" | "opened";
 
 /** The largest median gap between estimated and recorded values at which estimates are still used: 2%. */
 export const ESTIMATE_CHECK_LIMIT = 0.02;

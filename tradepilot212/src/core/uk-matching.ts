@@ -11,7 +11,7 @@
 // is matched as a trade and marks only its instrument. Transfers and shares bought before the history read are found
 // by setting each instrument's fills against the shares held now.
 
-import { fillKind, historyActionFill, readCorporateActions, type CorporateAction, type CorporateActionProblem, type CorporateActionsRead, type DayClose } from "../shared/corporate-actions.js";
+import { fillKind, historyActionFill, readCorporateActions, type CorporateAction, type CorporateActionProblem, type CorporateActionsRead, type CloseOn } from "../shared/corporate-actions.js";
 import type { HistoryOrderItem, UkCorporateAction, UkMatching, UkMatchingTicker } from "../shared/history.js";
 import { restateSplits, signedFillQuantity } from "../shared/splits.js";
 import { localDay } from "../shared/time-zone.js";
@@ -32,6 +32,11 @@ interface Day {
   matched: { sameDay: number; thirtyDay: number; pool: number; cost: number };
   /** A sale without an account-currency value, or one matched with a buy without one: its gain is not known. */
   unvalued: boolean;
+  /**
+   * A sale matched with a pool whose cost a corporate action that could not be counted in full left unsure (free shares
+   * with none held, a spin-off whose cost was not split): its gain is counted, and its instrument marked.
+   */
+  flagged: boolean;
   /** A buy of the day had no account-currency value. */
   buyUnvalued: boolean;
   /** When the day's sales filled, to tell whether they fall in the tax year, and Trading 212's realised P/L for them. */
@@ -43,9 +48,13 @@ interface Day {
    * that leave it at its average cost (a transfer out, shares given in an exchange), and cost that leaves it for a
    * spin-off's new lines.
    */
-  poolIn: Array<{ id: string; quantity: number; cost?: number; carried?: string; free?: true }>;
-  poolOut: Array<{ id: string; quantity: number; carryTo?: string }>;
-  costOut: Array<{ id: string; moves: Array<{ id: string; share: number }> }>;
+  poolIn: Array<{ id: string; quantity: number; cost?: number; carried?: string; free?: true; transfer?: true }>;
+  /** `correction`: a transfer correction (FOP_CORRECTION) out, which takes back shares transferred in first. */
+  poolOut: Array<{ id: string; quantity: number; carryTo?: string; correction?: true }>;
+  /** A spin-off's cost moves, with the shares the parent held then when they are known. */
+  costOut: Array<{ id: string; moves: Array<{ id: string; share: number }>; shares?: number }>;
+  /** Corporate actions of the day that leave the pool's cost unsure from then on: a spin-off whose cost could not be split. */
+  taint: string[];
 }
 
 /** One instrument's fills: its UK days, the shares its fills add up to, fills matched as trades that were not, and its corporate actions. */
@@ -90,7 +99,7 @@ function keysBy(orders: HistoryOrderItem[], holdings: Array<{ ticker: string; is
   return (ticker) => { const isin = isins.get(ticker); return isin ? `isin:${isin}` : `ticker:${ticker}`; };
 }
 
-const newDay = (day: string): Day => ({ day, bought: 0, cost: 0, sold: 0, soldTotal: 0, proceeds: 0, matched: { sameDay: 0, thirtyDay: 0, pool: 0, cost: 0 }, unvalued: false, buyUnvalued: false, saleTimes: [], realised: 0, poolIn: [], poolOut: [], costOut: [] });
+const newDay = (day: string): Day => ({ day, bought: 0, cost: 0, sold: 0, soldTotal: 0, proceeds: 0, matched: { sameDay: 0, thirtyDay: 0, pool: 0, cost: 0 }, unvalued: false, flagged: false, buyUnvalued: false, saleTimes: [], realised: 0, poolIn: [], poolOut: [], costOut: [], taint: [] });
 
 function dayOf(instrument: Instrument, time: number): Day {
   const day = localDay(time, UK_ZONE);
@@ -106,7 +115,7 @@ const counted = (event: CorporateAction | undefined): event is CorporateAction =
  * Each instrument's fills by UK day, and its corporate actions as pool entries. Fills without an instrument are
  * counted, not matched; a corporate action no rule fits is matched as a trade, as is a split whose ratio is unknown.
  */
-function byInstrument(orders: HistoryOrderItem[], keyOf: KeyOf, actions: CorporateActionsRead<HistoryOrderItem>): { instruments: Map<string, Instrument>; unnamed: number } {
+function byInstrument(orders: HistoryOrderItem[], keyOf: KeyOf, actions: CorporateActionsRead<HistoryOrderItem>, heldBefore?: (key: string, time: number) => number): { instruments: Map<string, Instrument>; unnamed: number } {
   const instruments = new Map<string, Instrument>();
   const instrumentOf = (key: string, ticker: string) => {
     let instrument = instruments.get(key);
@@ -164,14 +173,15 @@ function byInstrument(orders: HistoryOrderItem[], keyOf: KeyOf, actions: Corpora
         if (event.value === undefined) day.buyUnvalued = true;
         break;
       case "transfer":
-        if (event.role === "in") day.poolIn.push({ id: event.id, quantity: event.quantity });
-        else if (event.role === "out") day.poolOut.push({ id: event.id, quantity: -event.quantity });
+        if (event.role === "in") day.poolIn.push({ id: event.id, quantity: event.quantity, transfer: true });
+        else if (event.role === "out") day.poolOut.push({ id: event.id, quantity: -event.quantity, ...(event.type === "FOP_CORRECTION" ? { correction: true as const } : {}) });
         break;
       case "spinOff":
         if (event.role === "child") day.poolIn.push({ id: event.id, quantity: event.quantity, ...(known ? { carried: event.id } : {}) });
         else if (event.role === "parent" && known && event.counterparts?.length) {
-          day.costOut.push({ id: event.id, moves: event.counterparts.map((child) => ({ id: child.id, share: byId.get(child.id)?.costShare ?? 0 })) });
-        }
+          const held = event.opened > EPSILON ? event.opened : heldBefore?.(event.key, Date.parse(event.at));
+          day.costOut.push({ id: event.id, moves: event.counterparts.map((child) => ({ id: child.id, share: byId.get(child.id)?.costShare ?? 0 })), ...(held !== undefined && held > EPSILON ? { shares: held } : {}) });
+        } else if (event.role === "parent") day.taint.push(event.id);
         break;
       case "exchange":
         if (event.role === "to") day.poolIn.push({ id: event.id, quantity: event.quantity, ...(known ? { carried: event.id } : {}) });
@@ -225,8 +235,9 @@ function take(day: Day, quantity: number, sale: Day): number {
 
 /**
  * Match one instrument's sales (its days oldest first): same day, then the next 30 days, then the pool. Unmatched
- * shares are left in `sold`. The pool takes in and gives out the day's corporate actions as it goes: shares that join
- * it before the day's sales are matched with it, and shares and cost that leave it after.
+ * shares are left in `sold`. The pool takes in and gives out the day's corporate actions as it goes: a spin-off's cost
+ * leaves it as the day begins, shares that join it before the day's sales are matched with it, and shares that leave
+ * it after.
  */
 function matchDays(days: Day[], ledger: Ledger): void {
   for (const day of days) {
@@ -250,19 +261,47 @@ function matchDays(days: Day[], ledger: Ledger): void {
       day.sold -= quantity;
     }
   }
-  let pool = 0, poolCost = 0, poolUnvalued = false;
-  const emptied = () => { if (pool < EPSILON) { pool = 0; poolCost = 0; poolUnvalued = false; } };
+  // The pool: its shares and cost; whether part of its cost is not known (a buy without a value, a cost carried in
+  // that was not known), and the shares in it transferred in at a cost not known; whether a corporate action that
+  // could not be counted in full left its cost unsure. All of it goes when the pool empties.
+  let pool = 0, poolCost = 0, poolUnvalued = false, transferred = 0, poolFlagged = false;
+  const emptied = () => { if (pool < EPSILON) { pool = 0; poolCost = 0; poolUnvalued = false; transferred = 0; poolFlagged = false; } };
+  const unknown = () => poolUnvalued || transferred > EPSILON;
+  /** Shares leaving at the average cost take their part of the shares transferred in with them. */
+  const leave = (quantity: number) => { if (pool > EPSILON) transferred = Math.max(0, transferred * (1 - Math.min(1, quantity / pool))); };
   for (const day of days) {
+    // A spin-off takes effect as its day begins, before the day's sales and buys: its new lines take their part of the
+    // cost of the pool as it stood. A pool with fewer shares than the parent held (none, or shares bought before the
+    // history read) has no full cost to share: the parent is marked, and the new lines' cost is not known.
+    for (const entry of day.costOut) {
+      const short = pool <= EPSILON || (entry.shares !== undefined && pool < entry.shares - Math.max(1e-6, entry.shares * 1e-6));
+      if (short) {
+        ledger.problems.set(entry.id, "notHeld");
+        if (pool > EPSILON) poolFlagged = true;
+      }
+      let moved = 0;
+      for (const target of entry.moves) {
+        const cost = poolCost * target.share;
+        ledger.carried.set(target.id, { cost, unvalued: unknown() || short });
+        if (short) ledger.problems.set(target.id, "cost");
+        moved += cost;
+      }
+      poolCost -= moved;
+      ledger.costs.set(entry.id, -moved);
+    }
+    if (day.taint.length && pool > EPSILON) poolFlagged = true;
     // What a day's buys leave over joins the pool; a day with sales still unmatched has none left over.
     if (day.bought > EPSILON && day.buyUnvalued) poolUnvalued = true;
     pool += day.bought;
     poolCost += day.cost;
     for (const entry of day.poolIn) {
-      if (entry.free && pool <= EPSILON) ledger.problems.set(entry.id, "notHeld");
+      // Free shares with none held may be a demerger's, whose cost comes from another holding: the pool's cost is unsure.
+      if (entry.free && pool <= EPSILON) { ledger.problems.set(entry.id, "notHeld"); poolFlagged = true; }
       const carried = entry.carried ? ledger.carried.get(entry.carried) : undefined;
       if (entry.carried && !carried) ledger.problems.set(entry.id, "counterpart");
       const cost = entry.cost ?? carried?.cost;
-      if (cost === undefined || carried?.unvalued) poolUnvalued = true;
+      if (entry.transfer) transferred += entry.quantity;
+      else if (cost === undefined || carried?.unvalued) poolUnvalued = true;
       if (cost !== undefined) ledger.costs.set(entry.id, cost);
       pool += entry.quantity;
       poolCost += cost ?? 0;
@@ -270,10 +309,12 @@ function matchDays(days: Day[], ledger: Ledger): void {
     const quantity = Math.min(day.sold, pool);
     if (quantity > EPSILON) {
       const cost = poolCost * (quantity / pool);
-      if (poolUnvalued) day.unvalued = true;
+      if (unknown()) day.unvalued = true;
+      if (poolFlagged) day.flagged = true;
       day.matched.cost += cost;
       day.matched.pool += quantity;
       day.sold -= quantity;
+      leave(quantity);
       pool -= quantity;
       poolCost -= cost;
       emptied();
@@ -281,22 +322,18 @@ function matchDays(days: Day[], ledger: Ledger): void {
     for (const entry of day.poolOut) {
       const moved = Math.min(entry.quantity, pool);
       if (entry.quantity - moved > Math.max(1e-6, entry.quantity * 1e-6)) ledger.problems.set(entry.id, "notHeld");
-      const cost = pool > EPSILON ? poolCost * (moved / pool) : 0;
-      if (entry.carryTo) ledger.carried.set(entry.carryTo, { cost, unvalued: poolUnvalued || moved < entry.quantity - 1e-6 });
-      ledger.costs.set(entry.id, -cost);
+      // A correction takes back shares transferred in first: they never came, and had no cost in the pool.
+      const back = entry.correction ? Math.min(moved, transferred) : 0;
+      const rest = moved - back;
+      const valued = pool - transferred;
+      const cost = rest > EPSILON ? (back > 0 ? (valued > EPSILON ? poolCost * (rest / valued) : 0) : poolCost * (rest / pool)) : 0;
+      if (entry.carryTo) ledger.carried.set(entry.carryTo, { cost, unvalued: unknown() || moved < entry.quantity - 1e-6 });
+      ledger.costs.set(entry.id, cost ? -cost : 0);
+      transferred -= back;
+      if (rest > EPSILON) leave(rest);
       pool -= moved;
       poolCost -= cost;
       emptied();
-    }
-    for (const entry of day.costOut) {
-      let moved = 0;
-      for (const target of entry.moves) {
-        const cost = poolCost * target.share;
-        ledger.carried.set(target.id, { cost, unvalued: poolUnvalued });
-        moved += cost;
-      }
-      poolCost -= moved;
-      ledger.costs.set(entry.id, -moved);
     }
   }
 }
@@ -334,7 +371,7 @@ export function ukShareMatching(input: {
   currency: string;
   complete: boolean;
   holdings?: Array<{ ticker: string; isin?: string; quantity: number }>;
-  closeOn?: (ticker: string, day: string) => DayClose | undefined;
+  closeOn?: CloseOn;
   now?: Date;
 }): UkMatching {
   const now = input.now ?? new Date();
@@ -361,7 +398,7 @@ export function ukShareMatching(input: {
   }
   const heldBefore = (key: string, time: number) => (timeline.get(key) ?? []).reduce((sum, fill) => sum + (fill.time < time ? fill.quantity : 0), 0);
   const actions = readCorporateActions(restated.items, (item) => historyActionFill(item, keyOf), { ...(input.closeOn ? { closeOn: input.closeOn } : {}), held: heldBefore });
-  const { instruments, unnamed } = byInstrument(restated.items, keyOf, actions);
+  const { instruments, unnamed } = byInstrument(restated.items, keyOf, actions, heldBefore);
   const ledger: Ledger = { carried: new Map(), costs: new Map(), problems: new Map() };
   const matched = new Map<string, Day[]>();
   for (const key of inCostOrder(instruments)) {
@@ -377,8 +414,9 @@ export function ukShareMatching(input: {
     const sales = days.filter((day) => day.saleTimes.some((time) => time >= input.from.getTime() && time <= input.to.getTime()));
     if (!sales.length) continue;
     const row: UkMatchingTicker = { ticker: instrument.ticker, disposals: 0, quantity: 0, proceeds: 0, cost: 0, gain: 0, sameDay: 0, thirtyDay: 0, pool: 0, unmatched: 0, realizedProfitLoss: 0 };
-    let rowUnvalued = false;
+    let rowUnvalued = false, rowFlagged = false;
     for (const day of sales) {
+      if (day.flagged) rowFlagged = true;
       row.disposals += day.saleTimes.length;
       row.quantity += day.soldTotal;
       row.sameDay += day.matched.sameDay;
@@ -404,14 +442,13 @@ export function ukShareMatching(input: {
     if (instrument.notTrades) notTrades++;
     const splits = splitsOf.get(key);
     if (splits) split++;
-    // The instrument's corporate actions up to the year's end; one that could not be counted in full matters to the
-    // year's sales when it came before the last of them.
-    const lastSale = sales.at(-1)!.day;
+    // The instrument's corporate actions up to the year's end. One that could not be counted in full matters to the
+    // year's sales only through the pool they were matched with: a cost not known (unvalued) or left unsure (flagged)
+    // until that pool empties, so an old one whose pool emptied since, or a transfer in taken back, marks nothing.
     const listed = instrument.actions.filter((event) => localDay(Date.parse(event.at), UK_ZONE) <= yearEnd)
       .map((event) => actionRow(event, ledger, event.problem ?? ledger.problems.get(event.id)));
     if (listed.length) actioned++;
-    const actionGap = listed.some((event) => event.problem && event.on <= lastSale);
-    const incomplete = rowUnvalued || row.unmatched > EPSILON || !!off || instrument.notTrades > 0 || actionGap;
+    const incomplete = rowUnvalued || rowFlagged || row.unmatched > EPSILON || !!off || instrument.notTrades > 0;
     rows.push({
       ...row,
       quantity: shares(row.quantity), sameDay: shares(row.sameDay), thirtyDay: shares(row.thirtyDay), pool: shares(row.pool), unmatched: shares(row.unmatched),

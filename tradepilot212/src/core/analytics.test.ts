@@ -231,6 +231,12 @@ describe("time-weighted return", () => {
     expect(summarizePerformance({ ...base, transactions: [transfer], truncated: false }).timeWeighted?.return).toBeCloseTo(complete.timeWeighted!.return, 9);
     // Only the orders were cut off.
     expect(summarizePerformance({ ...base, transactions: [deposit], truncated: true, transactionsTruncated: false }).timeWeighted).toBeDefined();
+    // Shares transferred in, at their value on the day, are money paid in as the deposit is, not a gain.
+    const shares = summarizePerformance({ ...base, transactions: [], truncated: false, shareFlows: [{ at: Date.parse("2026-09-15T11:00:00Z"), amount: 500 }] });
+    expect(shares.timeWeighted?.return).toBeCloseTo(complete.timeWeighted!.return, 9);
+    expect(shares.timeWeighted?.netFlows).toBe(500);
+    const unvalued = summarizePerformance({ ...base, transactions: [deposit], truncated: false, unvaluedTransfers: 1 });
+    expect(unvalued.notes.join(" ")).toMatch(/1 transfer\(s\) of shares in or out could not be valued/);
   });
 });
 
@@ -257,6 +263,15 @@ describe("tax year summary", () => {
     expect(result.income).toEqual({ dividends: 3.2, interest: 1.5 });
     expect(result.costs.total).toBeCloseTo(3.38);
     expect(result.notes.join(" ")).toMatch(/still running/);
+  });
+
+  it("counts a scrip dividend once when Trading 212 also lists it among the dividends", () => {
+    const yearStart = parseYearStart("04-06");
+    const scrip: HistoryOrderItem = { order: { ticker: "KO_US_EQ", side: "BUY", currency: "USD" }, fill: { filledAt: "2026-06-02T09:00:00Z", quantity: 0.2, price: 60, type: "SCRIP_STOCK_DIVIDENDS", walletImpact: { currency: "GBP", netValue: 9.6 } } };
+    const listed: HistoryDividendItem = { ticker: "KO_US_EQ", amount: 9.6, paidOn: "2026-06-02T08:00:00Z" };
+    const result = summarizeTaxYear({ environment: "demo", accountCurrency: "GBP", orders: [...orders, scrip], dividends: [...dividends, listed], transactions, year: 2026, yearStart, truncated: false, now: new Date("2026-10-01T00:00:00Z") });
+    expect(result.income).toEqual({ dividends: 3.2, interest: 1.5, scripDividends: 9.6 });
+    expect(result.notes.join(" ")).toMatch(/1 dividend entry matched a scrip dividend/);
   });
 
   it("counts the shares a split took away as no disposal", () => {
