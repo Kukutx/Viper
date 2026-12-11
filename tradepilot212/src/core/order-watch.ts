@@ -55,7 +55,7 @@ type Outcome = Pick<OrderWatchReport, "result" | "message"> & { outcome?: OrderO
 const ORDER_TYPES: Record<string, OrderType> = { MARKET: "market", LIMIT: "limit", STOP: "stop", STOP_LIMIT: "stop_limit" };
 const amount = (value: number) => String(Math.round(value * 1e8) / 1e8);
 
-export function watchedOrder(order: PendingOrder): WatchedOrder | undefined {
+function watchedOrder(order: PendingOrder): WatchedOrder | undefined {
   if (order.id === undefined || order.id === null || !order.ticker) return undefined;
   const quantity = typeof order.quantity === "number" && Number.isFinite(order.quantity) ? order.quantity : undefined;
   const value = typeof order.value === "number" && Number.isFinite(order.value) ? order.value : undefined;

@@ -41,7 +41,7 @@ export interface ConnectionDeps {
 }
 
 /** An answer this recent is taken as the check's own, unless it is asked to be fresh. */
-export const KNOWN_FOR_MS = 15 * 60_000;
+const KNOWN_FOR_MS = 15 * 60_000;
 /** The account summary the check takes when one was read in the last minute. */
 const SUMMARY_REUSE_MS = 60_000;
 

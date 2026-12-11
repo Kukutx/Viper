@@ -71,7 +71,7 @@ export function isSellStop(order: PendingOrder): boolean {
  * Whether a sell stop can sell on the way down. A stop-limit whose limit is above its stop places a sell
  * above the price that triggered it, so it fills only if the price climbs back: it does not protect.
  */
-export function sellsOnFall(order: PendingOrder): boolean {
+function sellsOnFall(order: PendingOrder): boolean {
   return !(typeof order.limitPrice === "number" && typeof order.stopPrice === "number" && order.limitPrice > order.stopPrice);
 }
 

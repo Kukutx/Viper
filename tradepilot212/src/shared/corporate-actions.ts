@@ -403,6 +403,3 @@ export function spinOffCloseDays(events: readonly CorporateAction[]): Array<{ ti
   return events.filter((event) => event.rule === "spinOff" && event.counterparts?.length && (event.role === "parent" || event.role === "child"))
     .map((event) => ({ ticker: event.ticker, day: event.at.slice(0, 10) }));
 }
-
-/** Whether an event's figures are incomplete: its rule could not be applied in full. */
-export const actionIncomplete = (event: Pick<CorporateAction, "problem">): boolean => event.problem !== undefined;

@@ -38,7 +38,7 @@ const codes = (values: string[] | undefined, field: string) => {
 };
 
 /** Instruments Trading 212 dates in the window ending at `now` (and up to a day ahead of it). */
-export function recentlyDated(instruments: Instrument[], now: Date, days = LISTING_WATCH_DAYS): Instrument[] {
+function recentlyDated(instruments: Instrument[], now: Date, days = LISTING_WATCH_DAYS): Instrument[] {
   const start = now.getTime() - days * DAY_MS;
   return instruments.filter((item) => {
     const at = item.addedOn ? Date.parse(item.addedOn) : Number.NaN;

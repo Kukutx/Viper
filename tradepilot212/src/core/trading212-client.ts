@@ -47,13 +47,13 @@ function normalizePosition(position: Position): Position {
   return { ...position, instrument: { ...instrument, currencyCode: instrument.currency } as Instrument };
 }
 /** `nextPagePath` may include the `/api/v0` prefix; the client's base URL already ends with it. */
-export function relativeApiPath(pagePath: string): string {
+function relativeApiPath(pagePath: string): string {
   const path = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
   if (!path.startsWith("/")) throw new Error("Unexpected Trading 212 page path");
   return path.replace(/^\/api\/v0(?=\/)/, "");
 }
 
-export function retryDelayMs(response: Response, attempt: number, now = Date.now()): number {
+function retryDelayMs(response: Response, attempt: number, now = Date.now()): number {
   const retryAfter = response.headers.get("retry-after");
   if (retryAfter) {
     const seconds = Number(retryAfter); if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000 + 100, 60_000);

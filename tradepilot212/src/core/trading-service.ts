@@ -205,7 +205,7 @@ export function basketNotes(plan: Pick<RebalancePlan, "notes" | "skipped">): str
 }
 
 /** How well an instrument matches an upper-case query, lower is better; undefined when it does not. */
-export function searchRank(item: Instrument, q: string): number | undefined {
+function searchRank(item: Instrument, q: string): number | undefined {
   const ticker = item.ticker.toUpperCase();
   const symbol = (item.shortName ?? "").toUpperCase();
   const name = (item.name ?? "").toUpperCase();
@@ -415,7 +415,7 @@ function riskShown(notices: OrderNotice[]): { risk?: RiskShown } {
  * larger loss the preview named. A price under the stop-loss the preview did not show stops it too. Either
  * way nothing is sent, and a new review shows the order at the new price.
  */
-export function assertRiskAsShown(notices: OrderNotice[], shown: RiskShown | undefined) {
+function assertRiskAsShown(notices: OrderNotice[], shown: RiskShown | undefined) {
   for (const notice of notices) {
     if (notice.code === "RISK_STOP_ABOVE_PRICE" && !shown?.stopAbove)
       fail("RISK_CHANGED", `${notice.message} The price moved after the review; review the order again.`, notice.details ?? {});

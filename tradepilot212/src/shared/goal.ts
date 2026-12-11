@@ -58,7 +58,7 @@ export interface InvestmentGoal {
 }
 
 /** The share of the target, in %, at which the scheduler says how far the account has come. */
-export const GOAL_MILESTONES = [25, 50, 75, 100] as const;
+const GOAL_MILESTONES = [25, 50, 75, 100] as const;
 
 /** The highest milestone a value has reached against a target: 0 below the first. */
 export function goalMilestone(value: number, target: number): number {

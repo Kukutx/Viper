@@ -508,7 +508,7 @@ function mixOf(measured: WeeklyInput[], weights: number[], common: number[], dat
 }
 
 /** The market falls the holdings' betas are read against: 5%, 10% and 20%. */
-export const MARKET_FALLS = [-0.05, -0.1, -0.2] as const;
+const MARKET_FALLS = [-0.05, -0.1, -0.2] as const;
 
 /** What a fall in the benchmark would take, by the holdings' betas: as a share of them, in money, and of the account. */
 export interface MarketScenario {

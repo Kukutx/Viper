@@ -12,7 +12,7 @@ import { DAY_MS } from "../shared/day.js";
 import { isSell } from "../shared/side.js";
 
 /** Trades listed, newest first; the counts and tags cover them all. */
-export const MAX_REVIEW_TRADES = 50;
+const MAX_REVIEW_TRADES = 50;
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
 

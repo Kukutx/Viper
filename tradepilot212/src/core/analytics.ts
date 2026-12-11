@@ -272,7 +272,7 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
  * Marks what of a time-weighted return rests on estimated days: a stretch between two readings is estimated when
  * either end is, and a figure includes estimates when any stretch it runs over is one.
  */
-export function withEstimates(returns: TimeWeightedReturn, estimated: ReadonlySet<string>): TimeWeightedReturn {
+function withEstimates(returns: TimeWeightedReturn, estimated: ReadonlySet<string>): TimeWeightedReturn {
   const { series } = returns;
   const flagged = series.filter((point) => estimated.has(point.date));
   if (!flagged.length) return returns;

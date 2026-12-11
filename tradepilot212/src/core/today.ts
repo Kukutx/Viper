@@ -179,7 +179,7 @@ export interface DayInput {
   fills: DayFill[];
 }
 
-export function dayIdentity(input: DayInput) {
+function dayIdentity(input: DayInput) {
   const { ticker, instrument, position, session } = input;
   const currency = (instrument?.currencyCode ?? (position?.instrument as { currency?: string } | undefined)?.currency)?.toUpperCase();
   const price = position?.currentPrice && position.currentPrice > 0 ? position.currentPrice : input.price && input.price > 0 ? input.price : undefined;

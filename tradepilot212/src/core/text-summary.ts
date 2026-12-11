@@ -628,7 +628,7 @@ const POSITION_RULE_TEXT = {
 } as const;
 
 /** A corporate action other than a split as the text lists it, with the rule it is counted by (shared/corporate-actions.ts). */
-export function corporateActionText(action: HoldingAction, currency: string | undefined): string {
+function corporateActionText(action: HoldingAction, currency: string | undefined): string {
   // A spin-off's parent can keep its shares: then only its cost moves.
   const shares = action.quantity === 0 ? "shares unchanged" : `${action.quantity < 0 ? "-" : "+"}${num(Math.abs(action.quantity), 8)}`;
   const rule = action.rule === "free" ? "free shares at no cost"
@@ -1112,7 +1112,7 @@ function accessLine(row: ConnectionAccess): string {
 }
 
 /** An account's connection: the key, the permissions missing and what to do, then every permission. */
-export function connectionLines(item: ConnectionEnvironment): string[] {
+function connectionLines(item: ConnectionEnvironment): string[] {
   const account = `${env(item.environment)}${item.sample ? " (sample account, not Trading 212)" : ""}`;
   const head = {
     ok: `${account}: Trading 212 accepts the API key and every read permission works.`,

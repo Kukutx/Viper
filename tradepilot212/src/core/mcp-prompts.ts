@@ -13,7 +13,7 @@ import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 const ENVIRONMENTS = TRADING_ENVIRONMENTS;
 /** At most this many instruments are offered while one is typed. */
-export const MAX_COMPLETIONS = 20;
+const MAX_COMPLETIONS = 20;
 
 const TITLES: Record<string, string> = {
   "daily-brief": "Daily brief",

@@ -26,14 +26,14 @@ export interface ActionClosesDeps {
 }
 
 /** The first close on or after `day` within a week, from closes oldest first. */
-export function firstCloseFrom(points: readonly PricePoint[], day: string): PricePoint | undefined {
+function firstCloseFrom(points: readonly PricePoint[], day: string): PricePoint | undefined {
   const found = points.find((point) => point.date >= day && point.close > 0);
   if (!found) return undefined;
   return startOfDay(found.date) - startOfDay(day) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
 }
 
 /** The last close before `day` within a week, from closes oldest first. */
-export function lastCloseBefore(points: readonly PricePoint[], day: string): PricePoint | undefined {
+function lastCloseBefore(points: readonly PricePoint[], day: string): PricePoint | undefined {
   const found = points.filter((point) => point.date < day && point.close > 0).at(-1);
   if (!found) return undefined;
   return startOfDay(day) - startOfDay(found.date) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;

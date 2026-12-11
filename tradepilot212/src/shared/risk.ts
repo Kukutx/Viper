@@ -8,9 +8,9 @@ import type { BenchmarkRisk, DailyMove, ReturnPoint, Risk } from "./history.js";
 import { DAY_MS, isoDay, startOfDay } from "./day.js";
 
 /** Fewer stretches than this say too little to read a volatility from. */
-export const MIN_STRETCHES = 20;
+const MIN_STRETCHES = 20;
 /** A beta and a correlation are noisier than a volatility: fewer stretches than this say too little for them. */
-export const MIN_BETA_STRETCHES = 60;
+const MIN_BETA_STRETCHES = 60;
 /** A shorter span gives no return a year, as for the money-weighted return. */
 const MIN_ANNUAL_DAYS = 365;
 /** Below this volatility a year the account (or benchmark) is as good as cash: a ratio or beta over it says nothing. */

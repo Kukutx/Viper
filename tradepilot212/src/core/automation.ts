@@ -68,7 +68,7 @@ const RUN_LOCK_MS = 10 * 60_000;
 export const planKey = (id: string) => `plan:${id}`;
 const floorTo = (value: number, digits: number) => Math.floor(value * 10 ** digits + 1e-9) / 10 ** digits;
 /** Target splits below this, in the account currency, are left in cash rather than sent as a tiny order. */
-export const MIN_TARGET_LEG = 1;
+const MIN_TARGET_LEG = 1;
 
 function validateTargetAmount(amount: number) {
   if (!Number.isFinite(amount) || amount <= 0) fail("INVALID_INPUT", "targetAmount must be a positive amount in the account currency", { field: "targetAmount" });

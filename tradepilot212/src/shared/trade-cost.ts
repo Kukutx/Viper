@@ -87,7 +87,7 @@ export interface WeightMove {
  * Changes of share below this are the rounding of a target to the 0.01% it is kept to, not a move wanted; the
  * estimates leave them out.
  */
-export const ROUNDING_SHARE = 0.00005;
+const ROUNDING_SHARE = 0.00005;
 
 /**
  * The trades that move each holding or target from its share today to the one wanted, by value: the change in share

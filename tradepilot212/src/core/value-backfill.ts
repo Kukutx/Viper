@@ -33,12 +33,12 @@ import { addDays, DAY_MS, isoDay, startOfDay } from "../shared/day.js";
 import { currencyOfAccount, unitsPerMajor } from "../shared/currency.js";
 
 /** Estimates reach back a year from the start of today (UTC), as the holding page's closes do: one cached read. */
-export const ESTIMATE_DAYS = 365;
+const ESTIMATE_DAYS = 365;
 /**
  * A close or an exchange rate stands for the days after it up to this many: a weekend and a holiday, when markets
  * and currency dealing are shut, so the last close is the price. Further, the day is left empty.
  */
-export const STALE_DAYS = 4;
+const STALE_DAYS = 4;
 /** Fewer shares than this are none. */
 const NO_SHARES = 1e-6;
 /** A fill's own exchange rate is used when its amounts bear it out within this (they include fees). */
@@ -51,8 +51,8 @@ const CONCURRENCY = 4;
 const MIN_DAYS = 300;
 const LIST_WAIT_MS = 3000;
 /** New reads of closes start for this long when the performance view asks, and when the scheduler does. */
-export const REQUEST_BUDGET_MS = 4000;
-export const SCHEDULED_BUDGET_MS = 15_000;
+const REQUEST_BUDGET_MS = 4000;
+const SCHEDULED_BUDGET_MS = 15_000;
 /** A run that ran out of time, or failed, is tried again after this. */
 const RETRY_MS = { request: 30_000, scheduled: 30 * 60_000 } as const;
 /** Recorded days that begin within this of a period's start cover it. */
@@ -282,7 +282,7 @@ const isTransfer = (fill: MarketFill) => fillRule(fill.item.fill?.type) === "tra
  * Each transfer's value at its day's close and exchange rate (ShareFlow), oldest first, and the transfers that could not
  * be valued, with why: what the time-weighted return takes in and out beside the deposits and withdrawals.
  */
-export function valueTransfers(input: MarketInput & { now: number }): { flows: ShareFlow[]; unvalued: Array<{ ticker: string; at: string; reason: "closes" | "rate"; problem: string }> } {
+function valueTransfers(input: MarketInput & { now: number }): { flows: ShareFlow[]; unvalued: Array<{ ticker: string; at: string; reason: "closes" | "rate"; problem: string }> } {
   const market = prepareMarket(input);
   const flows: ShareFlow[] = [];
   const unvalued: Array<{ ticker: string; at: string; reason: "closes" | "rate"; problem: string }> = [];

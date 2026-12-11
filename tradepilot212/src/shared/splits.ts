@@ -8,7 +8,6 @@ import { fillRule, isTradeType, signedQuantity } from "./corporate-actions.js";
 import type { HistoryOrderItem } from "./history.js";
 import { addDays, DAY_MS } from "./day.js";
 
-export const SPLIT_FILL = "STOCK_SPLIT";
 /** One split's fills are listed within this of each other. */
 const EVENT_MS = DAY_MS;
 const EPSILON = 1e-9;

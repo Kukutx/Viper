@@ -90,7 +90,7 @@ export function unitReference(last: number | undefined, levels: number[], fills:
 }
 
 /** Whether a provider's price is far enough from the reference to be in another unit. */
-export const offUnit = (price: number, reference: UnitReference) => price / reference.price >= reference.ratio || reference.price / price >= reference.ratio;
+const offUnit = (price: number, reference: UnitReference) => price / reference.price >= reference.ratio || reference.price / price >= reference.ratio;
 
 /**
  * Why the provider's quote of an instrument not held looks like another unit, when it does: it comes from the same

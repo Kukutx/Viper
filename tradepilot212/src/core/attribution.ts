@@ -145,7 +145,7 @@ export function closeBefore(points: PricePoint[], day: string): PricePoint | und
 export type StartClose = PricePoint | { missing: GainAttribution["missing"][number]["reason"]; problem: string };
 
 /** The first close on or after `day`, within a week: what shares moved in or out that day are valued at. */
-export function closeFrom(points: PricePoint[], day: string): PricePoint | undefined {
+function closeFrom(points: PricePoint[], day: string): PricePoint | undefined {
   const found = points.find((point) => point.date >= day && point.close > 0);
   if (!found) return undefined;
   return startOfDay(found.date) - startOfDay(day) <= 7 * DAY_MS ? found : undefined;

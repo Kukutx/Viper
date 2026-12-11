@@ -27,6 +27,7 @@
     "check:api": "vitest run src/core/api-spec.test.ts",
     "smoke": "node scripts/smoke.mjs",
     "smoke:mcp": "node scripts/smoke-mcp.mjs",
+    "smoke:stdio": "node scripts/smoke-stdio.mjs",
     "audit:ui": "pnpm build:widget && node scripts/ui-audit.mjs",
     "cf:types": "wrangler types",
     "build:node": "tsc -p tsconfig.node.json",

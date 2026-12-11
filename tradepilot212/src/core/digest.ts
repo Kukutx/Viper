@@ -91,7 +91,7 @@ export function dividendsSince(mark: DividendMark | undefined, now: Date): { sin
 }
 
 /** The mark to keep after a digest named the dividends of `dividends`: every payment dated in the few days before `now` was seen. */
-export function dividendMark(dividends: HistoryDividendItem[], now: Date): DividendMark {
+function dividendMark(dividends: HistoryDividendItem[], now: Date): DividendMark {
   const from = now.getTime() - LATE_DIVIDEND_MS;
   const seen = dividends.filter((item) => {
     const at = Date.parse(item.paidOn ?? "");

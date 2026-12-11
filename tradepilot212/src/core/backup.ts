@@ -744,7 +744,7 @@ export class Backups {
 }
 
 /** Each kind in words, for the model and the command line. */
-export const BACKUP_KIND_WORDS: Record<BackupKind, string> = {
+const BACKUP_KIND_WORDS: Record<BackupKind, string> = {
   journal: "journal notes", targets: "target weights", goal: "goal", watchlist: "watchlist instruments", plans: "investment plans",
   priceAlerts: "price alerts", accountAlerts: "account alerts", listingAlert: "listing alert", valueHistory: "days of account value",
 };
