@@ -118,20 +118,29 @@ export function collectStatus(registry, api, ids = []) {
     pulls.push({ number: pull.number, title: pull.title, draft: Boolean(pull.draft), author: pull.user?.login ?? '', url: pull.html_url, projects: touched });
   }
 
-  /** @type {Map<string, number> | null} */
-  let alertsBy = new Map();
-  try {
-    /** @type {string[]} */
-    const paths = [
-      ...all(api, `repos/${repo}/dependabot/alerts?state=open`).map((alert) => alert.dependency?.manifest_path ?? ''),
-      ...all(api, `repos/${repo}/code-scanning/alerts?state=open`).map((alert) => alert.most_recent_instance?.location?.path ?? ''),
-    ];
-    for (const project of projects) alertsBy.set(project.id, paths.filter((file) => matchesAny(project.paths, file)).length);
-  } catch (error) {
-    if (!(error instanceof ApiError) || ![403, 404].includes(error.status)) throw error;
-    alertsBy = null;
-    warnings.push('Security alerts are not shown: this GitHub token may not read them (gh auth refresh -s security_events).');
+  // Each kind of alert is read on its own: code scanning answers 404 where it was never set up, which says nothing
+  // about Dependabot alerts.
+  /** @type {string[]} */
+  const alertPaths = [];
+  let alertsReadable = false;
+  for (const [kind, endpoint, pathOf] of /** @type {[string, string, (alert: any) => string][]} */ ([
+    ['Dependabot', `repos/${repo}/dependabot/alerts?state=open`, (alert) => alert.dependency?.manifest_path ?? ''],
+    ['code scanning', `repos/${repo}/code-scanning/alerts?state=open`, (alert) => alert.most_recent_instance?.location?.path ?? ''],
+  ])) {
+    try {
+      alertPaths.push(...all(api, endpoint).map(pathOf));
+      alertsReadable = true;
+    } catch (error) {
+      if (!(error instanceof ApiError) || ![403, 404].includes(error.status)) throw error;
+      warnings.push(
+        error.status === 404
+          ? `${kind} alerts are not counted: they are not enabled for this repository.`
+          : `${kind} alerts are not counted: this GitHub token may not read them (gh auth refresh -s security_events).`,
+      );
+    }
   }
+  /** @type {Map<string, number> | null} */
+  const alertsBy = alertsReadable ? new Map(projects.map((project) => [project.id, alertPaths.filter((file) => matchesAny(project.paths, file)).length])) : null;
 
   return {
     warnings,

@@ -84,7 +84,7 @@ export function runChecks(root, { fix = false } = {}) {
   checkMarketplaces(root, registry, report);
   checkWorkflowHygiene(root, files, report);
   checkTextHygiene(root, rootFiles, report);
-  checkMarkdownLinks(root, rootFiles, report);
+  checkMarkdownLinks(root, registry, rootFiles, report);
   return { problems, fixed };
 }
 
@@ -252,6 +252,19 @@ function checkReadme(root, registry, report, fix, fixed) {
   }
 }
 
+/**
+ * A workflow's triggers as an object keyed by event, whichever form `on:` takes: `push`, `[push, workflow_call]`
+ * or a map.
+ * @param {any} workflow
+ * @returns {Record<string, any>}
+ */
+function triggers(workflow) {
+  const on = workflow?.on;
+  if (typeof on === 'string') return { [on]: null };
+  if (Array.isArray(on)) return Object.fromEntries(on.map((event) => [String(event), null]));
+  return on && typeof on === 'object' ? on : {};
+}
+
 /** @param {string} root @param {Registry} registry @param {Report} report */
 function checkProjectWorkflows(root, registry, report) {
   for (const project of registry.projects) {
@@ -267,8 +280,8 @@ function checkProjectWorkflows(root, registry, report) {
       report(file, `is not valid YAML: ${messageOf(error)}`);
       continue;
     }
-    const on = workflow?.on ?? {};
-    if (!on.workflow_call && !('workflow_call' in on)) {
+    const on = triggers(workflow);
+    if (!('workflow_call' in on)) {
       report(file, 'needs a workflow_call trigger: viper.yml calls it for pull requests');
     }
     if ('pull_request' in on) {
@@ -298,7 +311,7 @@ function checkRouting(root, registry, report) {
     report(file, `cannot be read: ${messageOf(error)}`);
     return;
   }
-  if (!workflow?.on || !('pull_request' in workflow.on)) report(file, 'must run on pull requests');
+  if (!('pull_request' in triggers(workflow))) report(file, 'must run on pull requests');
   const jobs = workflow?.jobs ?? {};
   const ids = registry.projects.map((project) => project.id);
   const outputs = Object.keys(jobs.changes?.outputs ?? {});
@@ -565,9 +578,44 @@ function checkTextHygiene(root, rootFiles, report) {
   }
 }
 
-/** @param {string} root @param {string[]} rootFiles @param {Report} report */
-function checkMarkdownLinks(root, rootFiles, report) {
+/**
+ * Relative links in root Markdown files, and links to this repository's own files on github.com, in those files and
+ * in the issue forms' contact links, point at files that exist and at headings those files have.
+ * @param {string} root @param {Registry} registry @param {string[]} rootFiles @param {Report} report
+ */
+function checkMarkdownLinks(root, registry, rootFiles, report) {
+  const check = linkChecker(root, registry);
+  for (const file of rootFiles.filter((name) => name.endsWith('.md'))) {
+    const text = withoutCode(fs.readFileSync(path.join(root, file), 'utf8'));
+    for (const match of text.matchAll(/!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
+      const problem = check(file, match[1] ?? '');
+      if (problem) report(file, problem);
+    }
+  }
+  const config = `${ISSUE_TEMPLATES}/config.yml`;
+  if (!exists(root, config)) return;
+  let links = [];
+  try {
+    links = readYaml(root, config)?.contact_links ?? [];
+  } catch {
+    return; // checkIssueTemplates reports the YAML error.
+  }
+  for (const link of Array.isArray(links) ? links : []) {
+    if (typeof link?.url !== 'string') continue;
+    const problem = check(config, link.url);
+    if (problem) report(config, problem);
+  }
+}
+
+/**
+ * Why a link from a file is broken, or null. Links elsewhere on the web are not followed; a link to this repository
+ * on github.com (https://github.com/<owner>/<name>/blob/main/<path> or /tree/main/<path>) is checked like a relative one.
+ * @param {string} root @param {Registry} registry
+ * @returns {(from: string, target: string) => string | null}
+ */
+function linkChecker(root, registry) {
   const realRoot = path.resolve(root);
+  const ownPages = new RegExp(`^https://github\\.com/${registry.repository.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(?:blob|tree)/main/`, 'i');
   /** @type {Map<string, Set<string>>} */
   const anchorsOf = new Map();
   /** @param {string} file absolute path of a Markdown file */
@@ -576,31 +624,34 @@ function checkMarkdownLinks(root, rootFiles, report) {
     if (!found) anchorsOf.set(file, (found = markdownAnchors(fs.readFileSync(file, 'utf8'))));
     return found;
   };
-  for (const file of rootFiles.filter((name) => name.endsWith('.md'))) {
-    const text = withoutCode(fs.readFileSync(path.join(root, file), 'utf8'));
-    for (const match of text.matchAll(/!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
-      const target = match[1] ?? '';
-      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-      const [address = '', fragment] = target.split('#');
-      const clean = decodeURIComponent(address.replace(/\?.*$/, ''));
-      let resolved = path.join(realRoot, file);
-      if (clean) {
-        resolved = clean.startsWith('/') ? path.join(realRoot, clean) : path.resolve(realRoot, path.dirname(file), clean);
-        // Links such as ../../releases leave the repository on purpose: GitHub resolves them against its own pages.
-        if (!resolved.startsWith(realRoot + path.sep) && resolved !== realRoot) continue;
-        if (!fs.existsSync(resolved)) {
-          report(file, `links to ${target}, which does not exist`);
-          continue;
-        }
-      }
-      if (!fragment) continue;
-      // GitHub shows a folder's README.md, so a fragment on a folder link points into it.
-      if (fs.statSync(resolved).isDirectory()) resolved = path.join(resolved, 'README.md');
-      if (!resolved.endsWith('.md') || !fs.existsSync(resolved)) continue;
-      if (!anchors(resolved).has(decodeURIComponent(fragment).toLowerCase())) {
-        report(file, `links to ${target}, but ${path.relative(realRoot, resolved).split(path.sep).join('/')} has no heading or anchor #${fragment}`);
-      }
+  return (from, target) => {
+    const own = ownPages.exec(target);
+    const local = own ? `/${target.slice(own[0].length)}` : target;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(local)) return null;
+    const [address = '', fragment] = local.split('#');
+    const clean = decoded(address.replace(/\?.*$/, ''));
+    let resolved = path.join(realRoot, from);
+    if (clean) {
+      resolved = clean.startsWith('/') ? path.join(realRoot, clean) : path.resolve(realRoot, path.dirname(from), clean);
+      // Links such as ../../releases leave the repository on purpose: GitHub resolves them against its own pages.
+      if (!resolved.startsWith(realRoot + path.sep) && resolved !== realRoot) return null;
+      if (!fs.existsSync(resolved)) return `links to ${target}, which does not exist`;
     }
+    if (!fragment) return null;
+    // GitHub shows a folder's README.md, so a fragment on a folder link points into it.
+    if (fs.statSync(resolved).isDirectory()) resolved = path.join(resolved, 'README.md');
+    if (!resolved.endsWith('.md') || !fs.existsSync(resolved)) return null;
+    if (anchors(resolved).has(decoded(fragment).toLowerCase())) return null;
+    return `links to ${target}, but ${path.relative(realRoot, resolved).split(path.sep).join('/')} has no heading or anchor #${fragment}`;
+  };
+}
+
+/** A percent-encoded part of a link, or the text as written when it is not valid encoding (50%.md). @param {string} text */
+function decoded(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
   }
 }
 

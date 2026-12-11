@@ -63,16 +63,21 @@ test('changed files include commits since the merge base, uncommitted edits and 
     git('config', 'user.name', 'Test');
     git('config', 'commit.gpgsign', 'false');
     fs.writeFileSync(path.join(root, 'base.txt'), 'base\n');
+    fs.mkdirSync(path.join(root, 'superskills'));
+    fs.writeFileSync(path.join(root, 'superskills', 'moved.py'), 'a module long enough for Git to see the move\n'.repeat(5));
     git('add', '.');
     git('commit', '-q', '-m', 'base');
     git('switch', '-q', '-c', 'work');
     fs.mkdirSync(path.join(root, 'xuanshu'));
     fs.writeFileSync(path.join(root, 'xuanshu', 'committed.py'), '\n');
+    git('mv', 'superskills/moved.py', 'xuanshu/moved.py');
     git('add', '.');
     git('commit', '-q', '-m', 'work');
     fs.writeFileSync(path.join(root, 'base.txt'), 'edited\n');
     fs.writeFileSync(path.join(root, 'new.txt'), 'new\n');
-    assert.deepEqual(changedFiles(root, 'main'), ['base.txt', 'new.txt', 'xuanshu/committed.py']);
+    fs.writeFileSync(path.join(root, 'xuanshu', '玄枢.md'), '# 玄枢\n');
+    // Both sides of a move, and a name Git would otherwise quote.
+    assert.deepEqual(changedFiles(root, 'main'), ['base.txt', 'new.txt', 'superskills/moved.py', 'xuanshu/committed.py', 'xuanshu/moved.py', 'xuanshu/玄枢.md']);
     assert.throws(() => changedFiles(root, 'origin/nowhere'), /Git cannot find origin\/nowhere/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

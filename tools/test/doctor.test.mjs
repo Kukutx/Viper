@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { collectRequirements, diagnose, formatReport, parseVersion, satisfies } from '../lib/doctor.mjs';
 import { DEFAULT_ROOT, readRegistry } from '../lib/registry.mjs';
@@ -68,6 +71,28 @@ test("each project's needs come from what it declares", () => {
   }
   const docker = byTool.get('docker');
   if (docker) assert.equal(docker.optional, true, 'a Dockerfile asks for Docker only to build images');
+  // xuanshu declares requires-python and its verify list calls python: both are kept.
+  const xuanshu = registry.projects.find((project) => project.id === 'xuanshu');
+  if (xuanshu?.verify.some((command) => command.startsWith('python '))) {
+    assert.ok(byTool.get('python')?.needs.get('xuanshu')?.range, 'the requires-python range');
+    assert.equal(byTool.get('python')?.callsPython, true, 'a verify command calls python');
+  }
+});
+
+test('a packageManager with corepack\'s hash is read as its version', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'viper-doctor-'));
+  try {
+    fs.mkdirSync(path.join(root, 'app'));
+    fs.writeFileSync(path.join(root, 'app/package.json'), JSON.stringify({ packageManager: 'pnpm@11.7.0+sha512.0123abcd' }));
+    /** @type {import('../lib/registry.mjs').Registry} */
+    const registry = { repository: 'o/r', shared: [], projects: [{ id: 'app', name: 'App', summary: 's', stack: 's', license: 'MIT', workflow: 'app.yml', paths: ['app/**'], dependabot: [], verify: ['pnpm check'] }] };
+    const pnpm = collectRequirements(root, registry, ['app']).find((requirement) => requirement.tool === 'pnpm');
+    assert.equal(pnpm?.needs.get('app')?.range, '^11.7.0');
+    const [row] = diagnose(pnpm ? [pnpm] : [], (tool) => ({ tool, version: '11.8.1', command: tool }));
+    assert.equal(row?.ok, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('the report names what is missing or too old, and how to fix it', () => {
@@ -75,7 +100,7 @@ test('the report names what is missing or too old, and how to fix it', () => {
     { tool: 'node', optional: false, needs: new Map([['tools', { range: '>=22.18', dialect: 'npm', source: 'tools/package.json engines.node' }], ['app', { range: '>=24', dialect: 'npm', source: 'app/package.json engines.node' }]]) },
     { tool: 'uv', optional: false, needs: new Map([['py', { source: 'py/uv.lock' }]]) },
     { tool: 'docker', optional: true, needs: new Map([['app', { source: 'app/Dockerfile' }]]) },
-    { tool: 'python', optional: false, needs: new Map([['py', { source: 'verify: python -m pytest' }]]) },
+    { tool: 'python', optional: false, callsPython: true, needs: new Map([['py', { range: '>=3.12', dialect: 'pep440', source: 'py/pyproject.toml requires-python' }]]) },
   ];
   const found = { node: '22.20.0', python: '3.12.1' };
   const rows = diagnose(/** @type {any} */ (requirements), (tool) => ({

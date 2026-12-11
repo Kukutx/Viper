@@ -51,3 +51,27 @@ test('requests for another host or from another website are refused, localhost o
   const elsewhere = await fetch(running.url.replace('/mcp', '/other'));
   assert.equal(elsewhere.status, 404);
 });
+
+test('a client that hangs up mid-request is not reported as a server error', async () => {
+  const errors: Error[] = [];
+  const server = await serveHttp(() => createServer(), { port: 0, onerror: (error) => errors.push(error) });
+  try {
+    const { request } = await import('node:http');
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'analyze_text', arguments: { text: 'word '.repeat(50_000) } } });
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await new Promise<void>((resolve) => {
+        const req = request(server.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
+        req.on('error', () => resolve());
+        req.write(body.slice(0, body.length / 2));
+        setTimeout(() => {
+          req.destroy();
+          resolve();
+        }, 10);
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.deepEqual(errors.map((error) => error.message), []);
+  } finally {
+    await server.close();
+  }
+});

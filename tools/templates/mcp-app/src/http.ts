@@ -34,14 +34,21 @@ export async function serveHttp(factory: () => McpServer, { port, onerror }: Htt
   const origins = localhostAllowedOrigins();
 
   const server = http.createServer((req, res) => {
-    handle(req, res).catch((error: unknown) => {
+    // A client that goes away, such as a host closing its event stream, is not a server error: the request is
+    // cancelled so the MCP handler stops writing, and what that throws is not reported.
+    const disconnected = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) disconnected.abort();
+    });
+    handle(req, res, disconnected.signal).catch((error: unknown) => {
+      if (disconnected.signal.aborted || res.destroyed) return;
       onerror?.(error instanceof Error ? error : new Error(String(error)));
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain' });
       res.end('Internal server error');
     });
   });
 
-  async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse, signal: AbortSignal): Promise<void> {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
     const origin = req.headers.origin;
     const cors: Record<string, string> = origin
@@ -63,6 +70,7 @@ export async function serveHttp(factory: () => McpServer, { port, onerror }: Htt
       headers,
       body: hasBody ? (Readable.toWeb(req) as ReadableStream<Uint8Array>) : undefined,
       duplex: 'half',
+      signal,
     } as RequestInit);
 
     const rejected = hostHeaderValidationResponse(request, hostnames) ?? originValidationResponse(request, origins);

@@ -17,6 +17,7 @@ The tooling in [`tools/`](tools/README.md) needs Node.js 22.18 or later and one 
 
 ```bash
 cd tools && npm ci
+npm run all                    # all three below, one after another (works in every shell, Windows PowerShell 5.1 too)
 npm run typecheck              # TypeScript checks the tooling through its JSDoc types
 npm test                       # tests of the tooling itself
 node viper.mjs check           # the repository agrees with tools/projects.json and the conventions below
@@ -25,7 +26,7 @@ node viper.mjs doctor          # whether this machine has the tools and versions
 node viper.mjs status          # each project on GitHub: checks on main, latest release, open pull requests, alerts
 ```
 
-`check` reports each problem against the file to change. It covers the registry and its schema, the project templates, the generated README sections, every project's workflow and its job in `viper.yml`, Dependabot coverage of every manifest, the issue forms, the plugin marketplaces, workflow hygiene, root text files, and the links in root Markdown files down to the heading they point at.
+`check` reports each problem against the file to change. It covers the registry and its schema, the project templates, the generated README sections, every project's workflow and its job in `viper.yml`, Dependabot coverage of every manifest, the issue forms, the plugin marketplaces, workflow hygiene, root text files, and the links in root Markdown files and the issue forms' contact links, down to the heading they point at (links to this repository on github.com included).
 
 ## Adding a project
 

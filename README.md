@@ -5,6 +5,8 @@
 
 One repository for my plugin and MCP projects: MCP servers, apps, editor plugins and Agent Skills that give ChatGPT, Claude and other clients new abilities. Each project lives in its own folder with its own toolchain, dependencies, license and CI workflow, which runs only when that folder changes. Every folder keeps its full Git history, so `git log -- <folder>` and `git blame` go back to its first commit.
 
+New here? [GETTING_STARTED.md](GETTING_STARTED.md) shows how to add a project to your AI client, set up your machine, make a change and start a new MCP project.
+
 <!-- projects:start (generated from tools/projects.json by `node tools/viper.mjs readme --write`) -->
 | Folder | Project | Stack | License | Checks on main |
 | --- | --- | --- | --- | --- |
@@ -31,10 +33,13 @@ cd xuanshu       && python -m pytest -q
 
 `node tools/viper.mjs verify` runs them for the projects your branch changed (`verify <folder>` or `verify --all` to choose). `node tools/viper.mjs doctor` first tells you whether this machine has the tools and versions they need, and what to install if not. `node tools/viper.mjs status` shows, from GitHub, each project's last checks on `main`, latest release, open pull requests and security alerts.
 
-Changes outside the project folders (workflows, this README, the registry) are checked by the root tooling, which needs Node.js 22.18 or later:
+The `&&` chains work in bash, zsh, cmd and PowerShell 7. In Windows PowerShell 5.1, which has no `&&`, run `node tools/viper.mjs verify <folder>`: it runs the same commands one after another.
+
+Changes outside the project folders (workflows, this README, the registry) are checked by the root tooling, which needs Node.js 22.18 or later. These two commands work in every shell:
 
 ```text
-cd tools && npm ci && npm run typecheck && npm test && node viper.mjs check
+npm ci --prefix tools
+npm run all --prefix tools
 ```
 
 ## Installing
@@ -60,7 +65,7 @@ flowchart LR
 
 - **Project checks** run only for the projects whose paths the pull request touches. A change to `viper.yml` runs them all.
 - **Repository checks** run on every pull request: the registry and everything that must agree with it, [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh) on the workflows, a [gitleaks](https://github.com/gitleaks/gitleaks) scan of the whole history, GitHub's dependency review, and a real build of a project made from every template. The tooling and the templates are tested on Linux and on Windows.
-- **Dependabot** proposes updates weekly, seven days after a release. Updates that are not a new major version merge by themselves once the gate passes; DevMate's wait for a person.
+- **Dependabot** proposes updates weekly, seven days after a release. Updates that are not a new major version merge by themselves once the gate passes; updates of DevMate's dependencies wait for a person.
 
 ## Repository layout
 
@@ -82,7 +87,7 @@ flowchart LR
 ## Adding a project
 
 ```bash
-cd tools && npm ci && cd ..
+npm ci --prefix tools
 node tools/viper.mjs new weather-mcp --description "Weather forecasts for any city, over MCP."
 ```
 
@@ -90,4 +95,4 @@ This creates `weather-mcp/` from the `mcp-server` template (a TypeScript MCP ser
 
 ## Contributing and security
 
-[CONTRIBUTING.md](CONTRIBUTING.md) describes the conventions. Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains.
+[GETTING_STARTED.md](GETTING_STARTED.md) is the way in; [CONTRIBUTING.md](CONTRIBUTING.md) describes the conventions. Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains.

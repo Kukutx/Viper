@@ -2,7 +2,7 @@
 // for the projects a branch changed or for the ones named. The same commands appear in the root README.
 import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { changedProjects, parseFileList } from './changed.mjs';
+import { changedProjects } from './changed.mjs';
 
 /** @typedef {import('./registry.mjs').Registry} Registry */
 /** @typedef {import('./registry.mjs').Project} Project */
@@ -24,9 +24,13 @@ export function changedFiles(root, base) {
   } catch {
     throw new Error(`Git cannot find ${base}. Fetch it first (git fetch origin main), or pass --base <ref>.`);
   }
+  // -z keeps names as they are (no quoting of non-ASCII names); --no-renames lists both sides of a move, as the pull
+  // request routing does with previous_filename.
+  /** @param {string} output */
+  const names = (output) => output.split('\0').filter(Boolean);
   const files = new Set([
-    ...parseFileList(git(root, ['diff', '--name-only', mergeBase])),
-    ...parseFileList(git(root, ['ls-files', '--others', '--exclude-standard'])),
+    ...names(git(root, ['diff', '--name-only', '--no-renames', '-z', mergeBase])),
+    ...names(git(root, ['ls-files', '--others', '--exclude-standard', '-z'])),
   ]);
   return [...files].sort();
 }

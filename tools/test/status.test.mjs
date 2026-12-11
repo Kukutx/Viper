@@ -64,10 +64,17 @@ test('status groups pull requests by the projects whose own paths they change, a
 });
 
 test('alerts the token may not read are reported as unavailable, not as zero', () => {
-  const { projects, warnings } = collectStatus(registry, fakeApi(responses, new Set(['repos/owner/repo/dependabot'])));
+  const refused = new Set(['repos/owner/repo/dependabot', 'repos/owner/repo/code-scanning']);
+  const { projects, warnings } = collectStatus(registry, fakeApi(responses, refused));
   assert.deepEqual(projects.map((project) => project.alerts), [null, null]);
-  assert.equal(warnings.length, 1);
+  assert.equal(warnings.length, 2);
   assert.match(formatStatus(projects, []), /n\/a/);
+});
+
+test('one kind of alert that cannot be read leaves the other counted', () => {
+  const { projects, warnings } = collectStatus(registry, fakeApi(responses, new Set(['repos/owner/repo/code-scanning'])));
+  assert.deepEqual(projects.map((project) => project.alerts), [1, 0]);
+  assert.deepEqual(warnings, ['code scanning alerts are not counted: this GitHub token may not read them (gh auth refresh -s security_events).']);
 });
 
 test('ago uses the largest whole unit', () => {
