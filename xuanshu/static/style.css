@@ -2134,7 +2134,8 @@ html[lang="en"] .qr-root{grid-template-columns:repeat(auto-fill,minmax(180px,1fr
 .qr-extra-remove{min-width:24px;min-height:24px;padding:0 4px;border:0;background:none;color:var(--muted);cursor:pointer}
 .qr-extra-remove:hover{color:var(--red)}
 .qr-cell-head{padding:0 4px;font-size:.78125rem;font-weight:600;color:var(--gold2);overflow-wrap:anywhere}
-.qr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+/* Two fields a row where the palace has room for them, one where it does not (the side panel back, a phone). */
+.qr-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr));gap:6px 8px}
 .qr-extra{display:block;margin-top:6px;font-size:.6875rem;color:var(--muted)}
 .qr-json summary{cursor:pointer;font-size:.8125rem;color:var(--text2)}
 .qr-json[open] summary{margin-bottom:6px}
@@ -2178,7 +2179,6 @@ html[lang="en"] .qr-value{grid-template-columns:6.6em minmax(0,1fr)}
 .qr-value dt{font-size:.75rem;color:var(--muted)}
 .qr-value dd{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;color:var(--text);overflow-wrap:anywhere}
 .qr-value:not(.is-ok):not(.is-diff) .qr-ours{color:var(--text2)}
-@media(max-width:860px){.qr-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.qr-step .inline-control>label:not(.check-line){flex:1 1 100%}.qr-step .inline-control input:not([type=checkbox]),.qr-step .inline-control select{width:100%}.qr-step{padding:10px}.qr-board{gap:4px}.qr-cell{padding:4px 6px 8px}.qr-field{font-size:.6875rem}.qr-field select{padding-left:4px;padding-right:2px;font-size:.8125rem}.qr-cell-head{font-size:.6875rem;padding:0 2px}.qr-value{grid-template-columns:2.3em minmax(0,1fr);gap:4px}html[lang="en"] .qr-value{grid-template-columns:minmax(0,1fr);gap:0}.qr-value dt{font-size:.65625rem}.qr-value dd{font-size:.78125rem}.qr-board-result .qr-cell{padding:6px}.qr-summary{grid-template-columns:1fr}.qr-big{grid-row:auto}.qr-facts{grid-column:auto}}
 
 /* Theme toggle icon drawn in CSS so it never depends on a font having the glyph. */
@@ -2283,6 +2283,9 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   .rule-bar{grid-template-columns:1fr}
   .inline-control input{width:100%}
   .inline-control>label{flex:1;min-width:110px}
+  /* A label holding a select starts from the select's own width (its widest option, measured by app.js, or the chosen
+     one at the current text size), so a long choice takes a row of its own instead of being cut off. */
+  .inline-control>label:has(>select){flex:1 1 auto;max-width:100%}
   #result .inline-control input[type=number]{min-width:0;max-width:none}
   .inline-control>label>select{width:100%;min-width:0}
   /* A date and time, or a time zone, needs the whole row to be read in full. */
@@ -2543,9 +2546,11 @@ details:not(.form-section,.jv-node,.ag-doc)[open]>summary::before{transform:rota
 /* Where the browser can draw the open list itself (Chromium 135+), it follows the theme too. */
 @supports (appearance:base-select){
   select:not([multiple]):not([size]),::picker(select){appearance:base-select}
-  /* The chosen option's text is clipped at the content edge, so the chevron (the background one used without
-     base-select) stays in the right padding however long the option is; a ::picker-icon would be pushed out. */
-  select:not([multiple]):not([size]){white-space:nowrap;overflow:hidden}
+  /* The chosen option's text stays inside the content box, so the chevron (the background one used without
+     base-select) keeps the right padding however long the option is; a ::picker-icon would be pushed out. Text wider
+     than the field (a larger browser text size, a reader's wider letter spacing on a phone) wraps onto a second line
+     and the field grows, rather than being cut off. */
+  select:not([multiple]):not([size]){white-space:normal;overflow-wrap:anywhere;overflow:hidden}
   select::picker-icon{display:none}
   select:not([multiple]):not([size]):open{background-image:linear-gradient(135deg,transparent 50%,var(--gold) 50%),linear-gradient(45deg,var(--gold) 50%,transparent 50%)}
   ::picker(select){margin-top:4px;padding:4px;border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--panel);color:var(--text);box-shadow:var(--shadow)}

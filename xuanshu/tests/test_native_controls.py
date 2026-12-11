@@ -16,10 +16,13 @@ def test_the_text_box_grip_and_field_hints_follow_the_theme():
     assert '::placeholder{color:var(--faint);opacity:1}' in CSS
 
 
-def test_selects_keep_their_arrow_and_clip_long_labels():
+def test_selects_keep_their_arrow_and_wrap_long_labels():
     # Chromium's own picker icon is pushed out by a long label, so it is hidden and the theme's chevron drawn instead.
     assert 'select::picker-icon{display:none}' in CSS
-    assert 'select:not([multiple]):not([size]){white-space:nowrap;overflow:hidden}' in CSS
+    # A label wider than its field (larger browser text, wider letter spacing) wraps and the field grows; nothing is cut.
+    assert 'select:not([multiple]):not([size]){white-space:normal;overflow-wrap:anywhere;overflow:hidden}' in CSS
+    # On a phone a field holding a select starts from the select's own width, so a long choice takes its own row.
+    assert '.inline-control>label:has(>select){flex:1 1 auto;max-width:100%}' in CSS
 
 
 def test_buttons_share_one_hover_and_disabled_look():
