@@ -1,53 +1,50 @@
 ---
 name: skill-name
-description: What this Skill does, with the user's own keywords first. Use when <the tasks that need it>, not for <the nearest task it must not take>.
+description: What this Skill does, with the user's own keywords first. Use when [the tasks that need it], not for [the nearest task it must not take].
+license: MIT
 ---
 
 # Skill Name
 
+<!--
+Shape from docs/authoring-guide.md ("Minimal SKILL.md"). Keep a section only when it changes what
+the agent decides, does or checks; delete these comments and every section that would be empty.
+Frontmatter: name = folder name; description <= 200 characters, plain text, no ": ", " #", "<" or ">";
+license is MIT, or "MIT. LICENSE.txt has the upstream notices" when the folder ships LICENSE.txt.
+-->
+
 ## Use
 
-Use for:
+Owns: [the task family this Skill is responsible for, in the words users use].
 
-- ...
+Hands off: [the nearest neighbouring task] goes to [the capability or Skill that owns it].
 
-Do not use for:
+## Decision rules
 
-- ...
+<!-- Durable domain invariants and the reason for each, written as the target behaviour.
+A rule that only restates what a capable model already does by default does not belong here. -->
 
-## Domain inputs and blockers
+- [What a correct result always does] because [what goes wrong otherwise].
 
-List only domain-specific facts whose absence could materially change correctness, safety or final direction.
+## Inputs and blockers
 
-Before asking the user:
+<!-- Only facts whose absence changes correctness, safety or direction. Everything that can be
+read from supplied material or found with available tools is found, not asked for. -->
 
-- inspect supplied files and context;
-- obtain discoverable facts with available tools;
-- use the smallest convention-aligned default for harmless, reversible choices;
-- escalate only user-only decisions, truth-critical missing facts or consequential actions that are not already authorized.
+- [Fact only the user knows]: ask when [the condition under which it blocks a correct result].
+- [Fact that can be discovered]: read it from [where it usually lives].
+- [Irreversible or outward-facing step]: prepare the finished result first; the user approves at that step.
 
-## Workflow
+## References
 
-1. Inspect the relevant context and existing conventions.
-2. Identify the smallest decision or implementation path that solves the requested task.
-3. Load task-dependent references only when their decision boundary is reached.
-4. Execute or produce all safe, reversible work already authorized by the request.
-5. Validate at the level required by the completion claim and self-correct from failures.
-6. Stop only at a true blocker or consequential final boundary that requires user input.
-7. End with an explicit stop rule: stop when further checks are unlikely to change the conclusion.
+<!-- Only for task-dependent depth. One level, each file linked from here with the branch that needs it. -->
 
-## Output
+- [references/topic.md](references/topic.md): read when [the branch that needs it].
 
-Default to the smallest useful structure for this domain. Put the requested result first and do not emit empty sections merely to satisfy a template.
+## Done when
 
-## Constraints
+<!-- A decidable completion condition with enough force to make the work thorough, plus what to
+report as unverified. Verification grows with risk, not with habit. -->
 
-- Do not invent missing facts or turn placeholders into claims.
-- Do not ask for information already present in supplied material or connected context.
-- Do not add unrelated alternatives or architecture.
-- Do not stop at a plan when the user asked for execution and this Skill owns the work.
-- Do not add generic permission, confirmation or tool-use rules that belong in project instructions.
-
-## Validation
-
-State what was actually checked. Distinguish static confidence from runtime, visual, external or production verification when relevant. Keep verification proportional to the change; broaden it only when failures or unresolved risk justify it.
+- [Every X has been Y], checked by [the evidence that proves it].
+- Anything not checked is reported as unverified, with the reason.
