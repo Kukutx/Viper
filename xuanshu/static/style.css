@@ -689,10 +689,11 @@ button:disabled{cursor:not-allowed}
 .consult-shortcuts>button.scan-run{min-height:var(--control-h);color:var(--on-gold);background:var(--gold);border:0;border-radius:var(--radius-sm);padding:9px 16px;font-weight:600;cursor:pointer}
 .consult-shortcuts>button.scan-run:disabled{opacity:.6}
 /* The decade, year, month and hour tables and the 神煞 table: each row's head (th scope=row) keeps to the left edge
-   while a wide table scrolls sideways, and the row today falls in (is-now) is tinted with an opaque colour, so the
-   sticky head does not show the cells sliding under it. */
+   while a wide table scrolls sideways (opaque only then, so the cells sliding under it do not show through), and the
+   row today falls in (is-now) is tinted with an opaque colour. */
 .dayun-table tr.is-now>*,.dy-years tr.is-now>*{background:color-mix(in srgb,var(--gold) 9%,var(--panel))}
-:is(.dayun-table,.dy-years,.shensha-table):not(.is-stacked) tbody th[scope=row]{position:sticky;left:0;z-index:1;background:var(--panel)}
+:is(.dayun-table,.dy-years,.shensha-table):not(.is-stacked) tbody th[scope=row]{position:sticky;left:0;z-index:1}
+.xs-hscroll>:is(.dayun-table,.dy-years,.shensha-table):not(.is-stacked) tbody th[scope=row]{background:var(--panel)}
 .xs-hscroll:not(.at-start)>:is(.dayun-table,.dy-years,.shensha-table) tbody th[scope=row]{box-shadow:inset -1px 0 0 var(--border-strong)}
 :is(.dayun-table,.dy-years):not(.is-stacked) tbody tr.is-now>th[scope=row]{background:color-mix(in srgb,var(--gold) 9%,var(--panel))}
 .dayun-table tbody th.dy-seq{color:var(--muted);font-variant-numeric:tabular-nums}
