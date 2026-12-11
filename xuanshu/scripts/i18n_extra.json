@@ -14538,5 +14538,13 @@
  "空亡地支所在宫（虚线框）": [
   "Palace of a void branch (dashed frame)",
   "空亡の地支がある宮（破線枠）"
+ ],
+ "这个场景要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
+  "This scenario uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
+  "この場面では出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
+ ],
+ "完整技术报告要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
+  "The full technical report uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
+  "完全な技術レポートには出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
  ]
 }

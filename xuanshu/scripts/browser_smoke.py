@@ -764,6 +764,20 @@ def main() -> None:
             assert page.locator('.tab').count() == 29
             # Question-first consultation keeps its opt-in birth input.
             assert page.locator('#consult-question').count() == 1
+            # The leave to use the birth data sits beside the run button. A scenario that reads the birth data (本命概览
+            # picks 本命分析) asks for it there before anything is sent, instead of a run that comes back asking.
+            assert page.evaluate("document.getElementById('consult-use-birth').closest('.consult-run-row') === document.getElementById('consult-run').parentElement")
+            page.locator('.consult-shortcuts button', has_text='本命概览').click()
+            assert page.locator('#consult-intent').input_value() == 'natal' and not page.locator('#consult-use-birth').is_checked()
+            sent = page.evaluate('consultTicket')
+            page.locator('#consult-run').click()
+            assert page.evaluate('consultTicket') == sent and not page.locator('#consult-run').is_disabled()
+            assert '勾选旁边' in page.locator('#consult-feedback').inner_text() and page.evaluate('document.activeElement.id') == 'consult-use-birth'
+            assert 'is-needed' in page.locator('.consult-consent').get_attribute('class')
+            page.locator('#consult-use-birth').check()
+            assert 'is-needed' not in page.locator('.consult-consent').get_attribute('class') and page.locator('#consult-feedback').inner_text() == ''
+            page.locator('#consult-use-birth').uncheck()
+            page.locator('#consult-intent').select_option('auto')
             page.locator('#consult-question').fill('2027年职业选择')
             page.locator('#consult-run').click()
             page.get_by_text('需要补充', exact=False).first.wait_for(timeout=30000)

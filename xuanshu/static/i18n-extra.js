@@ -6294,6 +6294,10 @@ const UI_EXTRA = {
 "done · ",
 "完了 · "
 ],
+"完整技术报告要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
+"The full technical report uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
+"完全な技術レポートには出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
+],
 "完整报告与重跑方法 ↗": [
 "Full report and how to rerun ↗",
 "完全なレポートと再実行方法 ↗"
@@ -13497,6 +13501,10 @@ const UI_EXTRA = {
 "这一项需要填写": [
 "This field is required",
 "この項目は必須です"
+],
+"这个场景要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
+"This scenario uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
+"この場面では出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
 ],
 "这个月暂时算不出来：": [
 "This month cannot be computed right now: ",

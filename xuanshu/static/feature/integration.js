@@ -601,8 +601,6 @@ function renderConsultation() {
   [['auto','自动识别'],['natal','本命分析'],['career','事业/年度'],['relationship','双人关系'],['timing','多时刻查询'],['decision','方案比较'],['rules','规则分歧']].forEach(([value,text])=>{const opt=append(intent,'option',null,text);opt.value=value;});
   intent.value=consultDraft.intent;
   const year=createInput('农历年（选填）','number',consultDraft.lunarYear,controls);year.id='consult-year';year.min='1901';year.max='2099';
-  const bl=append(controls,'label',null,'本次允许使用出生资料');
-  const birthCheck=append(bl,'input');birthCheck.type='checkbox';birthCheck.id='consult-use-birth';birthCheck.checked=consultDraft.useBirth;
   const advanced=append(area,'details','consult-advanced');advanced.id='consult-advanced';advanced.open=consultAdvancedOpen;
   append(advanced,'summary',null,'更多咨询选项：合盘、候选日期、现实条件和完整报告');
   advanced.addEventListener('toggle',()=>{consultAdvancedOpen=advanced.open;});
@@ -616,6 +614,12 @@ function renderConsultation() {
   const facts=append(factLabel,'textarea');facts.rows=3;facts.id='consult-real-world-facts';facts.value=consultDraft.facts;
   const fullLabel=append(advancedControls,'label',null,'同时生成完整技术报告');
   const full=append(fullLabel,'input');full.type='checkbox';full.id='consult-full-report';full.checked=consultDraft.includeReport;
+  // Leave to use the birth data sits beside the run button, where it is decided.
+  const runRow=append(area,'div','consult-run-row');
+  const consent=append(runRow,'label','check-line consult-consent');
+  const birthCheck=append(consent,'input');birthCheck.type='checkbox';birthCheck.id='consult-use-birth';birthCheck.checked=consultDraft.useBirth;
+  consent.append('本次允许使用出生资料');
+  birthCheck.addEventListener('change',()=>{if(birthCheck.checked&&consent.classList.contains('is-needed')){consent.classList.remove('is-needed');const box=$('#consult-feedback');if(box)box.textContent='';}});
   // Preserve unsent edits while switching tools; only in-memory, never uploaded.
   const preserveDraft=()=>{
     consultDraft={
@@ -629,11 +633,18 @@ function renderConsultation() {
     control.addEventListener('input',preserveDraft);
     control.addEventListener('change',preserveDraft);
   });
-  const launch=append(area,'button','primary-btn','执行咨询工作流');launch.type='button';launch.id='consult-run';
+  const launch=append(runRow,'button','primary-btn','执行咨询工作流');launch.type='button';launch.id='consult-run';
   const feedback=append(area,'p','inline-msg');feedback.id='consult-feedback';
   launch.addEventListener('click', async()=>{
     consultDraft={question:question.value,intent:intent.value,useBirth:birthCheck.checked,usePartner:partnerCheck.checked,partnerDate:partnerDate.value,lunarYear:year.value,candidateDates:candidates.value,facts:facts.value,includeReport:full.checked};
     if(!question.value.trim()){feedback.textContent='请输入具体问题';return;}
+    // A scenario that needs the birth data is not sent without leave to use it: the box beside the button says so
+    // before anything runs, instead of a run that comes back asking for it.
+    if(!birthCheck.checked&&(CW_NEEDS_BIRTH.has(intent.value)||full.checked)){
+      consent.classList.add('is-needed');feedback.className='inline-msg';
+      feedback.textContent=full.checked&&!CW_NEEDS_BIRTH.has(intent.value)?'完整技术报告要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。':'这个场景要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。';
+      announce(calT(feedback.textContent));birthCheck.focus();return;
+    }
     const payload={question:question.value,intent:intent.value};
     if(birthCheck.checked)payload.birth=readInput();
     if(partnerCheck.checked){if(!birthCheck.checked||!partnerDate.value){feedback.textContent='合盘需要勾选使用出生资料，并填写第二人的当地出生时间';return;}
@@ -671,6 +682,8 @@ function renderConsultation() {
 // The consultation as it ran: what it was taken to be about and why, each tool it called with what came out and the
 // observations drawn from it, what is still missing with a way to supply it, and how a follow-up carries on.
 const CW_INTENTS = {natal: '本命分析', career: '事业/年度', relationship: '双人关系', timing: '多时刻查询', decision: '方案比较', rules: '规则分歧'};
+// The scenarios that read the birth data (app/consultation.py asks for it for these); 自动识别 is left to the server.
+const CW_NEEDS_BIRTH = new Set(['natal', 'career', 'relationship', 'rules']);
 const CW_STATUS = {completed: ['已完成', 'is-done'], partial: ['部分完成，还缺输入', 'is-partial'], needs_input: ['需要补充输入', 'is-missing']};
 // The workbench page of each tool; a page is offered only for tools whose page shows the chart the consultation used.
 const CW_TOOLS = {chart_quality_audit: ['排盘质量审计', 'quality'], deep_evidence_review: ['深度证据', 'deep'],

@@ -836,6 +836,11 @@ button:disabled{cursor:not-allowed}
 .consult-shortcuts{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:8px 0 16px}
 .consult-shortcuts .small-text{font-size:var(--fs-sm);color:var(--muted);width:100%}
 .consult-shortcuts button{white-space:normal;text-align:left}
+/* The run button with the leave to use the birth data beside it; a run that needs that leave marks the box. */
+.consult-run-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-2)}
+.consult-consent{min-height:var(--control-h);padding:0 var(--sp-3);border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel2);font-size:var(--fs-md);color:var(--text2);cursor:pointer}
+.consult-consent:has(input:checked){border-color:var(--gold);color:var(--text)}
+.consult-consent.is-needed{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-soft);color:var(--text)}
 .consult-advanced{margin:14px 0 18px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel2);padding:10px 14px}
 .consult-advanced summary{cursor:pointer;color:var(--gold2);font-size:var(--fs-sm);font-weight:600}
 .consult-advanced .inline-control{padding-top:12px}
