@@ -1,7 +1,8 @@
 import { SAMPLE_BASE_URL } from "./sample-broker.js";
 import type { CredentialStatus, TradingEnvironment } from "../shared/contracts.js";
 import type { TradingPolicy } from "../shared/automation.js";
-import { parseSymbolMap, QUOTE_PROVIDERS, type QuoteProviderName } from "./quotes.js";
+import { parseSymbolMap } from "./quotes.js";
+import { DEFAULT_QUOTE_PROVIDER, QUOTE_PROVIDERS, type QuoteProviderName } from "../shared/quote-providers.js";
 import { fail } from "./errors.js";
 import { MAX_RECORDS } from "./history-ledger.js";
 import { DEFAULT_FX_FEE_RATE, MAX_FX_FEE_RATE } from "../shared/trade-cost.js";
@@ -26,6 +27,8 @@ export interface RuntimeConfig {
   maxOrderQuantity: number;
   defaultTradingEnvironment: TradingEnvironment;
   policy: Record<TradingEnvironment, TradingPolicy>;
+  /** The accounts the POLICY_* rules bind (POLICY_APPLY_TO, default live); the others keep only the built-in checks. */
+  policyAppliesTo: PolicyScope;
   /** Lets due Demo plans and Demo trailing stops place orders without a person (L3). Live never does. */
   demoAutomationEnabled: boolean;
   /** Cancel the other half of a stop-loss / take-profit pair once one fills (default on). */
@@ -72,7 +75,7 @@ export interface RuntimeConfig {
   oauthRedirectHosts: string[];
   /** Trading 212's currency conversion fee, for the estimates of what a rebalance converts (FX_FEE_RATE, default 0.0015). */
   fxFeeRate: number;
-  /** History records kept of each kind (HISTORY_MAX_RECORDS, default 50,000); 0 keeps every one. */
+  /** History records kept of each kind (HISTORY_MAX_RECORDS, default MAX_RECORDS in history-ledger.ts: 25,000); 0 keeps every one. */
   historyMaxRecords: number;
   trading212: Record<TradingEnvironment, { baseUrl: string; apiKey: string; apiSecret: string }>;
 }
@@ -84,21 +87,34 @@ export interface SampleScenario {
   piesRetired: boolean;
 }
 
-export type RuntimeEnv = Partial<Record<
-  | "PUBLIC_BASE_URL" | "APP_LOGIN_PASSWORD" | "AUTH_SIGNING_SECRET"
-  | "ACCESS_TOKEN_TTL_SECONDS" | "REFRESH_TOKEN_TTL_SECONDS" | "CONFIRMATION_TTL_SECONDS"
-  | "MAX_ORDER_NOTIONAL" | "MAX_ORDER_QUANTITY" | "DEFAULT_TRADING_ENV"
-  | "T212_DEMO_API_KEY" | "T212_DEMO_API_SECRET" | "T212_LIVE_API_KEY" | "T212_LIVE_API_SECRET"
-  | "POLICY_MAX_POSITION_WEIGHT" | "POLICY_DAILY_ORDER_LIMIT" | "POLICY_DAILY_NOTIONAL_LIMIT"
-  | "POLICY_ALLOWED_TICKERS" | "POLICY_BLOCKED_TICKERS" | "POLICY_ALLOWED_TYPES"
-  | "POLICY_MARKET_ORDERS_WHEN_CLOSED" | "POLICY_MAX_REFERENCE_AGE_SECONDS" | "POLICY_APPLY_TO"
-  | "AUTOMATION_DEMO_ENABLED" | "PROTECTIVE_OCO" | "ORDER_WATCH"
-  | "NOTIFY_WEBHOOK_URL" | "NOTIFY_WEBHOOK_SECRET" | "NOTIFY_EVENTS" | "NOTIFY_LOCALE" | "NOTIFY_QUIET_HOURS" | "REPORTS"
-  | "QUOTE_PROVIDER" | "QUOTE_API_KEY" | "QUOTE_SYMBOLS" | "BENCHMARK" | "DIGEST_HOUR_UTC" | "TRADEPILOT_SAMPLE_DATA"
-  | "OAUTH_REDIRECT_HOSTS" | "FX_FEE_RATE" | "HISTORY_MAX_RECORDS" | "TIMEZONE" | "TAX_YEAR_START" | "DIGEST_HOUR" | "T212_DEMO_BASE_URL" | "T212_LIVE_BASE_URL"
-  | "TRADEPILOT_SAMPLE_MISSING_SCOPES" | "TRADEPILOT_SAMPLE_PIES_RETIRED",
-  string
->>;
+/**
+ * Every setting the server reads from its environment, the one list: `RuntimeEnv` is typed from it, `pnpm deploy`
+ * copies the Worker's settings from it (scripts/deploy-settings.ts) and tests check that `.env.example` and
+ * `.dev.vars.example` name each one.
+ */
+export const RUNTIME_ENV_NAMES = [
+  "PUBLIC_BASE_URL", "APP_LOGIN_PASSWORD", "AUTH_SIGNING_SECRET",
+  "ACCESS_TOKEN_TTL_SECONDS", "REFRESH_TOKEN_TTL_SECONDS", "CONFIRMATION_TTL_SECONDS",
+  "MAX_ORDER_NOTIONAL", "MAX_ORDER_QUANTITY", "DEFAULT_TRADING_ENV",
+  "T212_DEMO_API_KEY", "T212_DEMO_API_SECRET", "T212_LIVE_API_KEY", "T212_LIVE_API_SECRET",
+  "POLICY_MAX_POSITION_WEIGHT", "POLICY_DAILY_ORDER_LIMIT", "POLICY_DAILY_NOTIONAL_LIMIT",
+  "POLICY_ALLOWED_TICKERS", "POLICY_BLOCKED_TICKERS", "POLICY_ALLOWED_TYPES",
+  "POLICY_MARKET_ORDERS_WHEN_CLOSED", "POLICY_MAX_REFERENCE_AGE_SECONDS", "POLICY_APPLY_TO",
+  "AUTOMATION_DEMO_ENABLED", "PROTECTIVE_OCO", "ORDER_WATCH",
+  "NOTIFY_WEBHOOK_URL", "NOTIFY_WEBHOOK_SECRET", "NOTIFY_EVENTS", "NOTIFY_LOCALE", "NOTIFY_QUIET_HOURS", "REPORTS",
+  "QUOTE_PROVIDER", "QUOTE_API_KEY", "QUOTE_SYMBOLS", "BENCHMARK", "DIGEST_HOUR_UTC", "TRADEPILOT_SAMPLE_DATA",
+  "OAUTH_REDIRECT_HOSTS", "FX_FEE_RATE", "HISTORY_MAX_RECORDS", "TIMEZONE", "TAX_YEAR_START", "DIGEST_HOUR", "T212_DEMO_BASE_URL", "T212_LIVE_BASE_URL",
+  "TRADEPILOT_SAMPLE_MISSING_SCOPES", "TRADEPILOT_SAMPLE_PIES_RETIRED",
+] as const;
+
+export type RuntimeEnvName = (typeof RUNTIME_ENV_NAMES)[number];
+
+export type RuntimeEnv = Partial<Record<RuntimeEnvName, string>>;
+
+/** The one reading of an on/off setting: 1, true, yes or on (any case) is on; anything else, or nothing, is off. */
+export function flag(value: string | undefined): boolean {
+  return /^(1|true|yes|on)$/i.test(value ?? "");
+}
 
 /**
  * The S&P 500 by default: SPY maps to every quote provider without QUOTE_SYMBOLS. The sample account compares
@@ -149,14 +165,10 @@ function list(env: RuntimeEnv, name: keyof RuntimeEnv): string[] {
   return (env[name] ?? "").split(/[\s,]+/).map((item) => item.trim().toUpperCase()).filter(Boolean);
 }
 
-function flag(env: RuntimeEnv, name: keyof RuntimeEnv): boolean {
-  return /^(1|true|yes|on)$/i.test(env[name] ?? "");
-}
-
 /** The sample account's misbehaviour, when any is asked for; ignored without sample data. */
 function sampleScenario(env: RuntimeEnv): SampleScenario | undefined {
   const missingScopes = parseScopeList(env.TRADEPILOT_SAMPLE_MISSING_SCOPES ?? "");
-  const piesRetired = flag(env, "TRADEPILOT_SAMPLE_PIES_RETIRED");
+  const piesRetired = flag(env.TRADEPILOT_SAMPLE_PIES_RETIRED);
   return missingScopes.length || piesRetired ? { missingScopes, piesRetired } : undefined;
 }
 
@@ -166,11 +178,21 @@ function weight(env: RuntimeEnv, name: keyof RuntimeEnv, fallback: number): numb
   return value;
 }
 
+/** The accounts POLICY_APPLY_TO can bind the policy rules to. */
+export const POLICY_SCOPES = ["live", "demo", "both", "none"] as const;
+export type PolicyScope = (typeof POLICY_SCOPES)[number];
+
+function policyScope(env: RuntimeEnv): PolicyScope {
+  const value = (env.POLICY_APPLY_TO || "live").trim().toLowerCase() as PolicyScope;
+  if (!POLICY_SCOPES.includes(value)) throw new Error("POLICY_APPLY_TO must be live, demo, both, or none");
+  return value;
+}
+
 /**
  * Policy rules come from POLICY_* variables. POLICY_APPLY_TO chooses which environments they
  * bind (default "live"); the other environment keeps only the built-in safety checks.
  */
-function createPolicy(env: RuntimeEnv): Record<TradingEnvironment, TradingPolicy> {
+function createPolicy(env: RuntimeEnv, applyTo: PolicyScope): Record<TradingEnvironment, TradingPolicy> {
   const configured: TradingPolicy = {
     maxPositionWeight: weight(env, "POLICY_MAX_POSITION_WEIGHT", 0.25),
     dailyOrderLimit: Math.floor(nonNegative(env, "POLICY_DAILY_ORDER_LIMIT", 20)),
@@ -178,12 +200,10 @@ function createPolicy(env: RuntimeEnv): Record<TradingEnvironment, TradingPolicy
     allowedTickers: list(env, "POLICY_ALLOWED_TICKERS"),
     blockedTickers: list(env, "POLICY_BLOCKED_TICKERS"),
     allowedTypes: list(env, "POLICY_ALLOWED_TYPES"),
-    marketOrdersWhenClosed: env.POLICY_MARKET_ORDERS_WHEN_CLOSED ? flag(env, "POLICY_MARKET_ORDERS_WHEN_CLOSED") : false,
+    marketOrdersWhenClosed: flag(env.POLICY_MARKET_ORDERS_WHEN_CLOSED),
     maxReferenceAgeSeconds: Math.floor(nonNegative(env, "POLICY_MAX_REFERENCE_AGE_SECONDS", 0)),
   };
   const relaxed: TradingPolicy = { ...configured, maxPositionWeight: 0, dailyOrderLimit: 0, dailyNotionalLimit: 0, allowedTickers: [], blockedTickers: [], allowedTypes: [], marketOrdersWhenClosed: true, maxReferenceAgeSeconds: 0 };
-  const applyTo = (env.POLICY_APPLY_TO || "live").trim().toLowerCase();
-  if (!["live", "demo", "both", "none"].includes(applyTo)) throw new Error("POLICY_APPLY_TO must be live, demo, both, or none");
   return {
     demo: applyTo === "demo" || applyTo === "both" ? configured : relaxed,
     live: applyTo === "live" || applyTo === "both" ? configured : relaxed,
@@ -252,15 +272,16 @@ function tradingBaseUrl(env: RuntimeEnv, name: "T212_DEMO_BASE_URL" | "T212_LIVE
 }
 
 function quoteProvider(env: RuntimeEnv): QuoteProviderName {
-  const value = (env.QUOTE_PROVIDER || "stooq").trim().toLowerCase() as QuoteProviderName;
+  const value = (env.QUOTE_PROVIDER || DEFAULT_QUOTE_PROVIDER).trim().toLowerCase() as QuoteProviderName;
   if (!QUOTE_PROVIDERS.includes(value)) throw new Error(`QUOTE_PROVIDER must be one of ${QUOTE_PROVIDERS.join(", ")}`);
   return value;
 }
 
 export function createConfig(env: RuntimeEnv, requestOrigin?: string): RuntimeConfig {
   const publicBaseUrl = (env.PUBLIC_BASE_URL || requestOrigin || "http://localhost:8000").replace(/\/+$/, "");
-  const policy = createPolicy(env);
-  const sampleData = flag(env, "TRADEPILOT_SAMPLE_DATA");
+  const policyAppliesTo = policyScope(env);
+  const policy = createPolicy(env, policyAppliesTo);
+  const sampleData = flag(env.TRADEPILOT_SAMPLE_DATA);
   return {
     publicBaseUrl,
     loginPassword: env.APP_LOGIN_PASSWORD ?? "",
@@ -272,9 +293,10 @@ export function createConfig(env: RuntimeEnv, requestOrigin?: string): RuntimeCo
     maxOrderQuantity: nonNegative(env, "MAX_ORDER_QUANTITY", 100000),
     defaultTradingEnvironment: sampleData ? "demo" : tradingEnvironment(env),
     policy,
-    demoAutomationEnabled: flag(env, "AUTOMATION_DEMO_ENABLED"),
-    protectiveLinking: env.PROTECTIVE_OCO ? flag(env, "PROTECTIVE_OCO") : true,
-    orderWatch: env.ORDER_WATCH ? flag(env, "ORDER_WATCH") : true,
+    policyAppliesTo,
+    demoAutomationEnabled: flag(env.AUTOMATION_DEMO_ENABLED),
+    protectiveLinking: env.PROTECTIVE_OCO ? flag(env.PROTECTIVE_OCO) : true,
+    orderWatch: env.ORDER_WATCH ? flag(env.ORDER_WATCH) : true,
     notifyTargets: parseNotifyTargets(env.NOTIFY_WEBHOOK_URL ?? "", isLoopbackHost),
     notifyLocale: parseNotifyLocale(env.NOTIFY_LOCALE),
     ...(parseQuietHours(env.NOTIFY_QUIET_HOURS) ? { notifyQuietHours: parseQuietHours(env.NOTIFY_QUIET_HOURS)! } : {}),
@@ -320,11 +342,30 @@ export function requireCredentials(config: RuntimeConfig, environment: TradingEn
   if (!status[environment]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment.toUpperCase()} credentials are not configured`, { environment, demo: status.demo, live: status.live });
 }
 
+/** The shortest login password and signing secret the server takes (`pnpm setup` makes longer ones). */
+export const MIN_SECRET_LENGTH = { APP_LOGIN_PASSWORD: 16, AUTH_SIGNING_SECRET: 32 } as const;
+
+/** The examples' stand-ins, never a real secret: `.env.example`'s change-this-… and `.dev.vars.example`'s replace-with-… values. */
+export function isPlaceholderSecret(value: string): boolean {
+  return value.startsWith("change-this") || value.startsWith("replace-with");
+}
+
+/**
+ * Why the login password or the signing secret would be refused, or undefined when it is fine. The one rule for the
+ * server, `pnpm setup`, `pnpm doctor` and `pnpm deploy`.
+ */
+export function secretProblem(name: keyof typeof MIN_SECRET_LENGTH, value: string): string | undefined {
+  if (!value) return "missing";
+  if (isPlaceholderSecret(value)) return "still the example placeholder";
+  if (value.length < MIN_SECRET_LENGTH[name]) return `shorter than ${MIN_SECRET_LENGTH[name]} characters`;
+  return undefined;
+}
+
 export function assertAuthConfigured(config: RuntimeConfig): void {
-  if (!config.loginPassword || config.loginPassword === "change-this-password" || config.loginPassword.length < 16)
-    throw new Error("APP_LOGIN_PASSWORD must be a non-placeholder value with at least 16 characters");
-  if (config.signingSecret.length < 32 || config.signingSecret.startsWith("change-this-"))
-    throw new Error("AUTH_SIGNING_SECRET must be a non-placeholder value with at least 32 characters");
+  if (secretProblem("APP_LOGIN_PASSWORD", config.loginPassword))
+    throw new Error(`APP_LOGIN_PASSWORD must be a non-placeholder value with at least ${MIN_SECRET_LENGTH.APP_LOGIN_PASSWORD} characters`);
+  if (secretProblem("AUTH_SIGNING_SECRET", config.signingSecret))
+    throw new Error(`AUTH_SIGNING_SECRET must be a non-placeholder value with at least ${MIN_SECRET_LENGTH.AUTH_SIGNING_SECRET} characters`);
   const url = new URL(config.publicBaseUrl);
   if (!isLoopbackHost(url.hostname) && url.protocol !== "https:") throw new Error("PUBLIC_BASE_URL must use HTTPS outside localhost");
   if (url.username || url.password || url.search || url.hash || !["", "/"].includes(url.pathname))

@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Self-hosted Trading 212 MCP app for ChatGPT with portfolio dashboards, flexible order sizing, OAuth/PKCE, Demo/Live separation, and human-confirmed execution.",
   "scripts": {
-    "setup": "node scripts/setup.mjs",
+    "setup": "tsx scripts/setup.mjs",
     "doctor": "tsx scripts/doctor.ts",
-    "deploy": "node scripts/deploy-selfhost.mjs",
+    "deploy": "tsx scripts/deploy-selfhost.mjs",
     "dev": "pnpm build:widget && tsx watch src/adapters/node/index.ts",
     "dev:chatgpt": "node scripts/dev-chatgpt.mjs",
     "start": "node dist/node/adapters/node/index.js",
@@ -32,7 +32,7 @@
     "build:node": "tsc -p tsconfig.node.json",
     "build:plugin": "pnpm build:prompts && pnpm build:widget && node scripts/build-plugin.mjs",
     "build:prompts": "tsx scripts/build-prompts.ts",
-    "release:check": "node scripts/release-check.mjs"
+    "release:check": "tsx scripts/release-check.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

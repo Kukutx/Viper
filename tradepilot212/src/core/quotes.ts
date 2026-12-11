@@ -8,10 +8,9 @@
 
 import type { Instrument } from "../shared/contracts.js";
 import type { PriceHistory, PricePoint } from "../shared/prices.js";
+import { KEYED_QUOTE_PROVIDERS, QUOTE_PROVIDER_LABELS, type QuoteProviderName } from "../shared/quote-providers.js";
 import type { RuntimeConfig } from "./config.js";
 
-export type QuoteProviderName = "stooq" | "finnhub" | "twelvedata" | "alphavantage" | "none";
-export const QUOTE_PROVIDERS: QuoteProviderName[] = ["stooq", "finnhub", "twelvedata", "alphavantage", "none"];
 /** Where a price came from: a configured provider, or the sample account's simulated prices. */
 export type QuoteSource = QuoteProviderName | "sample";
 
@@ -116,7 +115,7 @@ function providerFetcher(name: Exclude<QuoteProviderName, "none">, key: string, 
       return async (symbol) => {
         // CSV: Symbol,Date,Time,Close. "N/D" means no data for the symbol.
         const response = await fetcher(`https://stooq.com/q/l/?s=${encodeURIComponent(symbol.toLowerCase())}&f=sd2t2c&h&e=csv`, { signal: AbortSignal.timeout(8000) });
-        if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
+        if (!response.ok) throw new Error(`${QUOTE_PROVIDER_LABELS.stooq} returned ${response.status}`);
         const [, row] = (await response.text()).trim().split(/\r?\n/);
         const [, date, time, close] = (row ?? "").split(",");
         const price = positive(close);
@@ -176,18 +175,18 @@ function historyFetcher(name: Exclude<QuoteProviderName, "none">, key: string, f
         // CSV: Date,Open,High,Low,Close,Volume. "No data" is an unknown symbol; other text (a daily limit) is said.
         const range = `d1=${isoDay(from).replaceAll("-", "")}&d2=${isoDay(new Date()).replaceAll("-", "")}`;
         const response = await fetcher(`https://stooq.com/q/d/l/?s=${encodeURIComponent(symbol.toLowerCase())}&${range}&i=d`, { signal: AbortSignal.timeout(8000) });
-        if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
+        if (!response.ok) throw new Error(`${QUOTE_PROVIDER_LABELS.stooq} returned ${response.status}`);
         const [header = "", ...rows] = (await response.text()).trim().split(/\r?\n/);
         const columns = header.split(",");
         const close = columns.indexOf("Close");
         if (/^no data/i.test(header)) return [];
-        if (columns[0] !== "Date" || close < 0) throw providerSays("Stooq", key, /^\s*</.test(header) ? "answered with a web page instead of prices" : header);
+        if (columns[0] !== "Date" || close < 0) throw providerSays(QUOTE_PROVIDER_LABELS.stooq, key, /^\s*</.test(header) ? "answered with a web page instead of prices" : header);
         return closes(rows.map((row) => { const cells = row.split(","); return { date: cells[0], close: cells[close] }; }));
       };
     case "twelvedata":
       return async (symbol, from) => {
         const body = await getJson(fetcher, `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=1day&start_date=${isoDay(from)}&outputsize=5000&apikey=${encodeURIComponent(key)}`) as { status?: string; message?: string; values?: Array<{ datetime?: string; close?: string }> };
-        if (body?.status === "error") throw providerSays("Twelve Data", key, body.message ?? "error");
+        if (body?.status === "error") throw providerSays(QUOTE_PROVIDER_LABELS.twelvedata, key, body.message ?? "error");
         return closes((body.values ?? []).map((row) => ({ date: row.datetime?.slice(0, 10), close: row.close })));
       };
     case "alphavantage":
@@ -195,7 +194,7 @@ function historyFetcher(name: Exclude<QuoteProviderName, "none">, key: string, f
         // The free plan gives the latest 100 trading days.
         const body = await getJson(fetcher, `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(symbol)}&outputsize=compact&apikey=${encodeURIComponent(key)}`) as Record<string, unknown> & { "Time Series (Daily)"?: Record<string, Record<string, string>> };
         const said = body?.Note ?? body?.Information ?? body?.["Error Message"];
-        if (said !== undefined) throw providerSays("Alpha Vantage", key, said);
+        if (said !== undefined) throw providerSays(QUOTE_PROVIDER_LABELS.alphavantage, key, said);
         return closes(Object.entries(body["Time Series (Daily)"] ?? {}).map(([date, row]) => ({ date, close: row["4. close"] })));
       };
     case "finnhub":
@@ -230,7 +229,7 @@ function fxFetcher(name: Exclude<QuoteProviderName, "none">, key: string, fetche
 export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (input, init) => globalThis.fetch(input, init)): QuoteProvider | undefined {
   const name = config.quoteProvider;
   if (name === "none") return undefined;
-  if (name !== "stooq" && !config.quoteApiKey) return undefined;
+  if (KEYED_QUOTE_PROVIDERS.includes(name) && !config.quoteApiKey) return undefined;
   const fetchQuote = providerFetcher(name, config.quoteApiKey, fetcher);
   const fetchFx = fxFetcher(name, config.quoteApiKey, fetcher);
   const fetchHistory = historyFetcher(name, config.quoteApiKey, fetcher);

@@ -159,7 +159,7 @@ pnpm deploy
 
 1. 检查本地配置与项目状态；
 2. 必要时打开 Cloudflare 登录；
-3. 把实例配置同步到 Worker Secrets；
+3. 把实例配置同步到 Worker Secrets：服务器读取的每一项设置（`src/core/config.ts` 中的 `RUNTIME_ENV_NAMES`），`PUBLIC_BASE_URL` 除外，Worker 从每个请求取得地址；`.env.local` 中已删除的设置也会从 Worker 删除，从而回到默认值；
 4. 构建应用；
 5. 部署 Worker；
 6. 输出 App 和 MCP 地址。

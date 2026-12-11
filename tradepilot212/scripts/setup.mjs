@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { secretProblem } from "../src/core/config.js";
 
 const root = process.cwd();
 const target = path.join(root, ".env.local");
@@ -32,11 +33,11 @@ if (!fs.existsSync(target)) {
   let changed = false;
   const password = /^APP_LOGIN_PASSWORD=(.*)$/m.exec(text)?.[1]?.trim() ?? "";
   const signing = /^AUTH_SIGNING_SECRET=(.*)$/m.exec(text)?.[1]?.trim() ?? "";
-  if (!password || password === "change-this-password" || password.length < 16) {
+  if (secretProblem("APP_LOGIN_PASSWORD", password)) {
     text = setValue(text, "APP_LOGIN_PASSWORD", `tp-${randomSecret(18)}`);
     changed = true;
   }
-  if (!signing || signing.startsWith("change-this-") || signing.length < 32) {
+  if (secretProblem("AUTH_SIGNING_SECRET", signing)) {
     text = setValue(text, "AUTH_SIGNING_SECRET", randomSecret(48));
     changed = true;
   }
