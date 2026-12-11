@@ -62,7 +62,8 @@
 /* ---- base ---- */
 *{box-sizing:border-box}
 /* Whatever is scrolled to or reached with Tab stops clear of the sticky header and the tool strip under it. */
-html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + 14px)}
+/* Everything that sticks at the top (core/dom.js): header, tool strip and, on a long page, the contents bar. */
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + var(--page-index-h, 0px) + 14px)}
 body{margin:0;background:var(--bg);color:var(--text);font:.875rem/1.65 var(--sans);transition:background .25s,color .25s;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 ::selection{background:var(--ring);color:var(--text)}
 /* Names and notes people type can be one long run with no space (an e-mail-like handle, a name in Latin letters):
@@ -254,7 +255,7 @@ body.has-chart .hero-hide{position:static}
 .tiny-button:disabled{opacity:.5;cursor:not-allowed}
 
 /* ---- workspace ---- */
-.workspace{min-width:0;min-height:700px;overflow:hidden;overflow:clip;scroll-margin-top:calc(-1 * var(--strip-h, 0px))}
+.workspace{min-width:0;min-height:700px;overflow:hidden;overflow:clip;scroll-margin-top:calc(-1 * (var(--strip-h, 0px) + var(--page-index-h, 0px)))}
 /* The header bar: the open tool under its group, the chart its results belong to, the search and the page actions. */
 .ws-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:16px 20px 14px 26px}
 .ws-heading{display:flex;flex-direction:column;min-width:0}
@@ -406,11 +407,11 @@ kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--
 .page-index-link[aria-current]{color:var(--text);border-color:var(--gold);background:var(--accent-soft);font-weight:600}
 @media (forced-colors:active){.page-index-link[aria-current]{border-color:Highlight;border-width:2px}}
 @media(min-width:861px){
-  /* One row: links that do not fit scroll sideways, the last one cut at the edge, and the marked one kept in view. */
-  .page-index{position:sticky;top:calc(var(--header-h) + var(--strip-h, 0px));z-index:6;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-6px -26px 16px;padding:8px 26px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 6px 10px -10px rgba(0,0,0,.35)}
-  .page-index::-webkit-scrollbar{display:none}
+  /* Links that do not fit one row wrap to a second, every one in reach; a bar that would need more rows stays under
+     the title (is-tall, core/dom.js). Its height joins the page's scroll padding while it sticks. */
+  .page-index{position:sticky;top:calc(var(--header-h) + var(--strip-h, 0px));z-index:6;gap:4px 6px;margin:-6px -26px 16px;padding:6px 26px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 6px 10px -10px rgba(0,0,0,.35)}
+  .page-index.is-tall{position:static;margin:-6px 0 16px;padding:0;background:none;border-bottom:0;box-shadow:none}
   .page-index-link{flex:none}
-  #result:has(>.page-index) h4.subheading{scroll-margin-top:calc(var(--page-index-h, 0px) + 4px)}
 }
 h4.subheading[tabindex="-1"]:focus{outline:none}
 h4.subheading[tabindex="-1"]:focus-visible{outline:2px solid var(--gold2);outline-offset:4px;border-radius:4px}
@@ -715,7 +716,7 @@ html[lang="en"] .reading-row{grid-template-columns:11em minmax(0,1fr)}
    row; a shorter table, and every table on a phone or on paper, is left as it is. (The palace matrices keep their own
    sticky first column instead: a header cell both sticky and focusable is not scrolled into view by the keyboard.) */
 @media screen and (min-width:861px){
-  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - var(--strip-h, 0px) - 40px);max-height:calc(100dvh - var(--header-h) - var(--strip-h, 0px) - 40px);overflow:auto}
+  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - var(--strip-h, 0px) - var(--page-index-h, 0px) - 40px);max-height:calc(100dvh - var(--header-h) - var(--strip-h, 0px) - var(--page-index-h, 0px) - 40px);overflow:auto}
   .table-wrap>.data-table>thead th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:inset 0 -1px 0 var(--border)}
 }
 .inline-control{display:flex;align-items:end;gap:var(--sp-2) 10px;flex-wrap:wrap;margin:0 0 var(--sp-4)}

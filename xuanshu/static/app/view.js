@@ -30,6 +30,8 @@ function render() {
   renderView();
   fitStacks();
   pageIndex();
+  // A page drawn without a contents bar leaves nothing of the last one's height in the scroll padding (core/dom.js).
+  if (!document.getElementById('page-index')) setPageIndexHeight(0);
   result.querySelectorAll('details').forEach(d => {const key = detailKey(d); if (openState.has(key)) d.open = openState.get(key);});
   if (focusId && !result.contains(document.activeElement)) {
     let again = document.getElementById(focusId);

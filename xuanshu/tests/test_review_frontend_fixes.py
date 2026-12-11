@@ -62,3 +62,30 @@ def test_qimen_audit_keeps_unchanged_prefill_out_of_the_check():
 
 def test_workbench_still_builds_dom_nodes_only():
     assert not re.search(r'\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write', workbench_js())
+
+
+def test_one_sticky_offset_for_focus_jumps_and_the_result_reveal():
+    css, dom = read('style.css'), read('core/dom.js')
+    # The root's scroll padding adds every bar that sticks: header, tool strip and the contents bar while it sticks.
+    assert 'html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + var(--page-index-h, 0px) + 14px)}' in css
+    # The bar's height goes on the root element (not on #result), so focus moves and scrollIntoView see it.
+    assert "document.documentElement.style.setProperty('--page-index-h', px + 'px')" in dom
+    assert "result.style.setProperty('--page-index-h'" not in dom
+    # No second offset on headings only: the root padding covers every element.
+    assert 'h4.subheading{scroll-margin-top:calc(var(--page-index-h' not in css
+    # The workspace still lands right under the header, and a tall table still fits under every bar.
+    assert 'scroll-margin-top:calc(-1 * (var(--strip-h, 0px) + var(--page-index-h, 0px)))' in css
+    assert 'max-height:calc(100vh - var(--header-h) - var(--strip-h, 0px) - var(--page-index-h, 0px) - 40px)' in css
+    # A page without a contents bar leaves no height behind.
+    assert "if (!document.getElementById('page-index')) setPageIndexHeight(0);" in read('app/view.js')
+
+
+def test_contents_bar_links_wrap_within_reach():
+    css, dom = read('style.css'), read('core/dom.js')
+    sticky = css[css.index('.page-index{position:sticky'):]
+    sticky = sticky[:sticky.index('}')]
+    # No hidden sideways scrolling: links wrap, every one in reach of a pointer.
+    assert 'overflow-x:auto' not in sticky and 'scrollbar-width:none' not in sticky and 'nowrap' not in sticky
+    # Past two rows the bar stays under the title instead of covering the page.
+    assert '.page-index.is-tall{position:static;' in css
+    assert 'const PAGE_INDEX_ROWS = 2;' in dom and "nav.classList.toggle('is-tall', rows > PAGE_INDEX_ROWS);" in dom

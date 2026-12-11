@@ -78,33 +78,39 @@ addEventListener('afterprint', () => document.querySelectorAll('details[data-pri
 // that line, and another when the end of the page comes into view (the last sections may be too short to reach the line).
 // A click marks its link at once. Set up again after each draw, and when the bar's height or position changes.
 let pageIndexWatch = null, pageIndexLine = null;
-// The line sits a little below where a jump puts a heading: the page's scroll padding (under the header) plus, while the
-// bar is sticky, the bar (the heading's scroll margin).
+// What sticks at the top of the page is one sum, kept in variables on the root element: the header (--header-h), the
+// tool strip under it (--strip-h, feature/navigation.js) and, on a long page while it sticks, the contents bar
+// (--page-index-h, set here). html's scroll-padding-top (style.css) adds them up, so a field reached with Tab or
+// Shift+Tab, a jump to a section and the result reveal after a run (app/view.js) all stop below every bar.
+const setPageIndexHeight = px => document.documentElement.style.setProperty('--page-index-h', px + 'px');
+// The bar's links wrap; past two rows a sticky bar would cover too much of the page, so it stays under the title instead
+// (as on a phone). Both forms have the same width for the links, so the count of rows does not change between them.
+const PAGE_INDEX_ROWS = 2;
+function fitPageIndex(nav) {
+  const rows = new Set([...nav.querySelectorAll('.page-index-link')].map(link => Math.round(link.getBoundingClientRect().top))).size;
+  nav.classList.toggle('is-tall', rows > PAGE_INDEX_ROWS);
+}
+// The line sits a little below where a jump puts a heading: under the header, the strip and, while it sticks, the bar.
 function pageIndexGeometry(nav) {
+  fitPageIndex(nav);
   const stuck = getComputedStyle(nav).position === 'sticky', root = getComputedStyle(document.documentElement);
-  const padding = parseFloat(root.scrollPaddingTop) || (parseFloat(root.getPropertyValue('--header-h')) || 0) + 14;
   const height = stuck ? nav.offsetHeight : 0;
-  return {height, line: Math.round(padding + (stuck ? height + 4 : 0) + 10)};
+  const above = ['--header-h', '--strip-h'].reduce((sum, name) => sum + (parseFloat(root.getPropertyValue(name)) || 0), 0);
+  return {height, line: Math.round(above + height + 28)};
 }
 function watchPageIndex() {
   if (pageIndexWatch) pageIndexWatch.forEach(o => o.disconnect());
   pageIndexWatch = pageIndexLine = null;
   const nav = document.getElementById('page-index');
-  if (!nav || typeof IntersectionObserver !== 'function') return;
+  if (!nav) {setPageIndexHeight(0); return;}
+  const {height, line} = pageIndexGeometry(nav);
+  setPageIndexHeight(height);
+  if (typeof IntersectionObserver !== 'function') return;
   const links = [...nav.querySelectorAll('.page-index-link')];
   const heads = links.map(link => document.getElementById(link.getAttribute('aria-controls')));
   if (!heads.length || heads.some(head => !head)) return;
-  const {height, line} = pageIndexGeometry(nav);
   pageIndexLine = line;
-  // Jumping to a section leaves it under the bar's lower edge, not behind it.
-  result.style.setProperty('--page-index-h', height + 'px');
-  // A sticky bar is one row that scrolls sideways when its links do not fit: the marked link is brought into view.
-  const mark = index => {
-    links.forEach((link, i) => {if (i === index) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');});
-    const link = links[index];
-    if (link && (link.offsetLeft < nav.scrollLeft || link.offsetLeft + link.offsetWidth > nav.scrollLeft + nav.clientWidth))
-      nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
-  };
+  const mark = index => links.forEach((link, i) => {if (i === index) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');});
   const update = () => {
     let index = -1;
     heads.forEach((head, i) => {if (head.getBoundingClientRect().top < line + 1) index = i;});
