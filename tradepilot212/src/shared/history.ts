@@ -6,6 +6,8 @@ import type { InvestmentGoal } from "./goal.js";
 import type { Preferences, TradingEnvironment } from "./contracts.js";
 import type { PricesMissing } from "./prices.js";
 import type { TradeTotals } from "./trade-cost.js";
+import { isTradeType } from "./corporate-actions.js";
+import { isSell } from "./side.js";
 
 /** The shortcut windows a history read takes, each ending now. */
 export const HISTORY_PERIODS = ["1w", "1m", "3m", "ytd", "1y", "all"] as const;
@@ -798,6 +800,30 @@ export interface FillTotals {
   realised: number;
   costs: number;
   currency?: string;
+}
+
+/** What one fill adds to its window's totals: the fields of a TradeFill they are added up from. */
+export type FillFacts = Pick<TradeFill, "side" | "quantity" | "fillType" | "netValue" | "realisedProfitLoss" | "accountCurrency" | "initiatedFrom"> & { costs?: number };
+
+/**
+ * A window's totals over its fills, in the account currency. A sell is told by its side or by the shares it took
+ * away; a split or another corporate action moved shares without a trade, so it is neither bought nor sold, though
+ * its money and costs still count.
+ */
+export function fillTotals(fills: Iterable<FillFacts>): FillTotals {
+  const totals: FillTotals = { buys: 0, sells: 0, bought: 0, sold: 0, realised: 0, costs: 0 };
+  for (const fill of fills) {
+    const value = Math.abs(fill.netValue ?? 0);
+    const trade = isTradeType(fill.fillType);
+    if (trade && isSell(fill.side, fill.quantity)) { totals.sells += 1; totals.sold += value; } else if (trade) { totals.buys += 1; totals.bought += value; }
+    const placed = trade ? tradeSource(fill.initiatedFrom) : undefined;
+    if (placed) (totals.bySource ??= {})[placed] = (totals.bySource[placed] ?? 0) + 1;
+    totals.realised += fill.realisedProfitLoss ?? 0;
+    totals.costs += fill.costs ?? 0;
+    totals.currency ??= fill.accountCurrency;
+  }
+  for (const key of ["bought", "sold", "realised", "costs"] as const) totals[key] = Math.round(totals[key] * 100) / 100;
+  return totals;
 }
 
 export interface TaxYearSummary {

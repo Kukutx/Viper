@@ -9,6 +9,7 @@ import { DEFAULT_HISTORY_PAGES, type InsightsService } from "./insights-service.
 import type { TradeJournal } from "./journal.js";
 import type { TradingService } from "./trading-service.js";
 import { DAY_MS } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
 
 /** Trades listed, newest first; the counts and tags cover them all. */
 export const MAX_REVIEW_TRADES = 50;
@@ -16,8 +17,7 @@ export const MAX_REVIEW_TRADES = 50;
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 function orderSide(item: HistoryOrderItem): "buy" | "sell" {
-  const side = (item.order?.side ?? "").toUpperCase();
-  return side === "SELL" || (item.fill?.quantity ?? 0) < 0 ? "sell" : "buy";
+  return isSell(item.order?.side, item.fill?.quantity) ? "sell" : "buy";
 }
 
 function stats(trades: JournalTrade[], tag?: string): JournalTagStats {

@@ -16,12 +16,11 @@ import type {
   PerformanceSummary,
   TaxYearSummary,
   TradeHistory,
-  FillTotals,
   TradeSource,
   ValuePoint,
   HistoryPeriod,
 } from "../shared/history.js";
-import { tradeSource } from "../shared/history.js";
+import { fillTotals, tradeSource } from "../shared/history.js";
 import {
   analyzeAllocation, currentTaxYear, DEFAULT_ALLOCATION_LIMITS, marketStatus, parseYearStart, summarizeIncome, summarizePerformance, summarizeTaxYear,
   taxYearWindow, validTimeZone, type AllocationLimits, type HistoryWindow,
@@ -629,22 +628,16 @@ export class InsightsService {
         costs: (item.fill?.walletImpact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0),
         ...(item.fill?.walletImpact?.taxes?.length ? { costItems: item.fill.walletImpact.taxes.map((tax) => ({ name: tax.name ?? "fee", amount: Math.abs(tax.quantity ?? 0), ...(tax.currency ? { currency: tax.currency } : {}) })) } : {}),
       }));
-    const totals: FillTotals = { buys: 0, sells: 0, bought: 0, sold: 0, realised: 0, costs: 0 };
-    for (const item of filled) {
-      const impact = item.fill?.walletImpact;
-      const value = Math.abs(impact?.netValue ?? 0);
-      // A sell is told by its side, or by the shares it took away, as everywhere else. A split or another corporate
-      // action moved shares without a trade: neither bought nor sold.
-      const trade = isTradeType(item.fill?.type);
-      const sell = String(item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0;
-      if (trade && sell) { totals.sells += 1; totals.sold += value; } else if (trade) { totals.buys += 1; totals.bought += value; }
-      const placed = trade ? tradeSource(item.order?.initiatedFrom) : undefined;
-      if (placed) (totals.bySource ??= {})[placed] = (totals.bySource[placed] ?? 0) + 1;
-      totals.realised += impact?.realisedProfitLoss ?? 0;
-      totals.costs += (impact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0);
-      totals.currency ??= impact?.currency;
-    }
-    for (const key of ["bought", "sold", "realised", "costs"] as const) totals[key] = Math.round(totals[key] * 100) / 100;
+    const totals = fillTotals(filled.map((item) => ({
+      side: item.order?.side,
+      quantity: item.fill?.quantity,
+      fillType: item.fill?.type,
+      netValue: item.fill?.walletImpact?.netValue,
+      realisedProfitLoss: item.fill?.walletImpact?.realisedProfitLoss,
+      costs: (item.fill?.walletImpact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0),
+      accountCurrency: item.fill?.walletImpact?.currency,
+      initiatedFrom: item.order?.initiatedFrom,
+    })));
     const filter = ticker?.trim() || source ? { filter: { ...(ticker?.trim() ? { ticker: exact ?? ticker.trim() } : {}), ...(source ? { source } : {}) } } : {};
     return {
       kind: "trade_history" as const, environment, period: periodOfWindow(window), fills, count: filled.length, limit: max, ...(offset ? { offset } : {}), ...(maxPages ? { maxPages } : {}), totals, ...(unfilled ? { unfilled } : {}), ...filter,

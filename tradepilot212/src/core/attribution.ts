@@ -16,6 +16,7 @@ import type { InsightsService } from "./insights-service.js";
 import { eachLimited, settleWithin, type PriceAnchor, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import type { TradingService } from "./trading-service.js";
 import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
 
 /** Instruments whose closes are read at once; each read is cached by the price history. */
 const CONCURRENCY = 4;
@@ -106,7 +107,7 @@ export function holdingFlows(orders: HistoryOrderItem[], dividends: HistoryDivid
     const ticker = (item.order?.ticker ?? item.order?.instrument?.ticker)!;
     const quantity = Math.abs(fill.quantity ?? item.order?.filledQuantity ?? 0);
     if (!(quantity > 0)) continue;
-    const sell = (item.order?.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0;
+    const sell = isSell(item.order?.side, fill.quantity);
     const entry = of(ticker);
     if (actions.eventOf.has(item)) continue;
     if (!isTradeFill(item)) { unread(entry, fillRule(fill.type) === "split" ? "STOCK_SPLIT" : String(fill.type ?? "")); continue; }

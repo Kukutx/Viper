@@ -30,6 +30,7 @@ import type { ValueHistory } from "./value-history.js";
 import { minOf } from "../shared/numbers.js";
 import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 import { addDays, DAY_MS, isoDay, startOfDay } from "../shared/day.js";
+import { currencyOfAccount, unitsPerMajor } from "../shared/currency.js";
 
 /** Estimates reach back a year from the start of today (UTC), as the holding page's closes do: one cached read. */
 export const ESTIMATE_DAYS = 365;
@@ -64,8 +65,7 @@ const percent = (value: number) => `${round(value * 100, 1)}%`;
 
 /** A currency's major unit and how many of its own units make one: pence are hundredths of a pound. */
 function major(currency: string): { code: string; scale: number } {
-  const code = currency.toUpperCase();
-  return code === "GBX" ? { code: "GBP", scale: 100 } : { code, scale: 1 };
+  return { code: currencyOfAccount(currency), scale: unitsPerMajor(currency) };
 }
 
 /**

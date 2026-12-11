@@ -3,7 +3,8 @@
 // fee at most. Estimates at the review's prices; nothing here reads anything or changes the order.
 
 import type { AccountSummary, OrderImpact, OrderSide, Position } from "./contracts.js";
-import { currencyOfAccount, knownCurrency } from "./trade-cost.js";
+import { currencyOfAccount } from "./currency.js";
+import { knownCurrency } from "./trade-cost.js";
 
 export interface OrderImpactInput {
   side: OrderSide;

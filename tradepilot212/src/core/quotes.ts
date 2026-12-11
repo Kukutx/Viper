@@ -12,6 +12,7 @@ import { KEYED_QUOTE_PROVIDERS, QUOTE_PROVIDER_LABELS, type QuoteProviderName } 
 import type { RuntimeConfig } from "./config.js";
 import { TtlCache } from "./ttl-cache.js";
 import { isoDay } from "../shared/day.js";
+import { currencyOfAccount, unitsPerMajor } from "../shared/currency.js";
 
 /** Where a price came from: a configured provider, or the sample account's simulated prices. */
 export type QuoteSource = QuoteProviderName | "sample";
@@ -346,9 +347,9 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
       const target = to.toUpperCase();
       if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return undefined;
       // Pence are quoted as pounds: 1 GBP = 100 GBX.
-      const base = source === "GBX" ? "GBP" : source;
-      const quote = target === "GBX" ? "GBP" : target;
-      const scale = (target === "GBX" ? 100 : 1) / (source === "GBX" ? 100 : 1);
+      const base = currencyOfAccount(from);
+      const quote = currencyOfAccount(to);
+      const scale = unitsPerMajor(to) / unitsPerMajor(from);
       if (base === quote) return { from: source, to: target, rate: scale, asOf: new Date().toISOString(), source: name };
       const rate = await pairRate(base, quote, !!options?.fresh);
       return rate ? { ...rate, from: source, to: target, rate: rate.rate * scale } : undefined;

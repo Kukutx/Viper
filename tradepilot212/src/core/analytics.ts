@@ -33,6 +33,8 @@ import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStar
 import { ukShareMatching } from "./uk-matching.js";
 import { maxOf, minOf } from "../shared/numbers.js";
 import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
+import { currencyOfAccount } from "../shared/currency.js";
 
 const UK_ZONE = "Europe/London";
 
@@ -111,7 +113,7 @@ export function analyzeAllocation(
   const group = (key: (item: (typeof holdings)[number]) => string) =>
     sumBy(holdings, key, (item) => item.value).map(({ key: k, amount }) => ({ k, value: amount, weight: ratio(amount, totalValue) }));
   // Pence and pounds are one currency. Exposure includes cash, held in the account currency.
-  const holdingCurrencies = group((item) => item.currency === "GBX" ? "GBP" : item.currency);
+  const holdingCurrencies = group((item) => currencyOfAccount(item.currency));
   const accountCurrency = (account.currency ?? "").toUpperCase();
   const exposure = new Map(holdingCurrencies.map((item) => [item.k, item.value]));
   if (cash > 0 && accountCurrency) exposure.set(accountCurrency, (exposure.get(accountCurrency) ?? 0) + cash);
@@ -347,12 +349,11 @@ export function summarizePerformance(input: {
     const pnl = wallet?.realisedProfitLoss ?? 0;
     realized += pnl;
     tickerRow(ticker).realizedProfitLoss += pnl;
-    const side = (item.order?.side ?? "").toUpperCase();
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
     // A split or another corporate action moved shares without a trade: neither a buy, a sell nor turnover.
     if (isTradeFill(item)) {
       turnover += Math.abs(wallet?.netValue ?? (item.fill?.price ?? 0) * (item.fill?.quantity ?? 0));
-      if (side === "SELL" || quantity < 0) sells++; else buys++;
+      if (isSell(item.order?.side, quantity)) sells++; else buys++;
     }
     for (const tax of wallet?.taxes ?? []) {
       const amount = Math.abs(tax.quantity ?? 0);
@@ -763,7 +764,7 @@ export function summarizeTaxYear(input: {
     for (const tax of wallet?.taxes ?? []) costs.push({ key: tax.name ?? "OTHER", amount: Math.abs(tax.quantity ?? 0) });
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
     // The shares a split or another corporate action took away were not sold: no disposal.
-    if (((item.order?.side ?? "").toUpperCase() !== "SELL" && quantity >= 0) || !isTradeFill(item)) continue;
+    if (!isSell(item.order?.side, quantity) || !isTradeFill(item)) continue;
     const pnl = wallet?.realisedProfitLoss ?? 0;
     // Only Trading 212's account-currency value counts; price × quantity would be in the instrument's currency.
     const value = wallet?.netValue === undefined ? 0 : Math.abs(wallet.netValue);

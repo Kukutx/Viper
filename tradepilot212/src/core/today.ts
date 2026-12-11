@@ -12,6 +12,7 @@ import { knownFxRates, toAccountCurrency, type FxRates } from "./fx.js";
 import { eachLimited, settleWithin, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import type { TradingService } from "./trading-service.js";
 import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
 
 /** Holdings read at once: each asks the quote provider for at most a year of closes, cached. */
 const CONCURRENCY = 4;
@@ -153,7 +154,7 @@ export function sessionFinder(exchanges: Exchange[], now: Date) {
 /** When the day's fills start: the previous session's close, else the start of the day (UTC). */
 const fillsFrom = (session: Session) => session.previousClose ?? startOfDay(session.day);
 
-const sideOf = (fill: { side?: string; quantity?: number }): "buy" | "sell" => (String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "sell" : "buy");
+const sideOf = (fill: { side?: string; quantity?: number }): "buy" | "sell" => (isSell(fill.side, fill.quantity) ? "sell" : "buy");
 
 /** What one instrument's day is read against. */
 export interface DayContext {

@@ -16,6 +16,7 @@ import { sessionFinder } from "./today.js";
 import { resolveInstrumentFromList, type TradingService } from "./trading-service.js";
 import { maxOf, minOf } from "../shared/numbers.js";
 import { DAY_MS } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
 
 /** Rows read at once: each asks the quote provider for at most a price and a year of closes, both cached. */
 const CONCURRENCY = 4;
@@ -128,7 +129,7 @@ export function watchLevels(ticker: string, orders: PendingOrder[], alerts: Pric
     const stop = typeof order.stopPrice === "number" && order.stopPrice > 0 ? order.stopPrice : undefined;
     const price = stop ?? (typeof order.limitPrice === "number" && order.limitPrice > 0 ? order.limitPrice : undefined);
     if (price === undefined) continue;
-    const sell = String(order.side ?? "").toUpperCase() === "SELL" || (typeof order.quantity === "number" && order.quantity < 0);
+    const sell = isSell(order.side, order.quantity);
     levels.push({ kind: stop ? "stop" : "limit", side: sell ? "sell" : "buy", price });
   }
   for (const alert of alerts) {

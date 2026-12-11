@@ -6,7 +6,8 @@ import type { RebalanceNote, RebalancePlan, RebalanceTarget, RebalanceTrade } fr
 import { fail } from "./errors.js";
 import { knownFxRates } from "./fx.js";
 import type { ExternalFxRate } from "./quotes.js";
-import { currencyOfAccount, DEFAULT_FX_FEE_RATE, tradeTotals } from "../shared/trade-cost.js";
+import { currencyOfAccount } from "../shared/currency.js";
+import { DEFAULT_FX_FEE_RATE, tradeTotals } from "../shared/trade-cost.js";
 
 export interface RebalanceOptions {
   /** Share of total value to keep as cash after rebalancing (0 to 1). */

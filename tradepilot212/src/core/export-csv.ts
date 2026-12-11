@@ -5,6 +5,7 @@
 // file is read by its header.
 
 import type { ExportSummary, ExportTotals as Totals, WithholdingByCountry } from "../shared/history.js";
+import { currencyOfAccount, isPence } from "../shared/currency.js";
 export type { ExportSummary, Totals };
 
 /** The rows of a CSV file, as text: quoted fields, doubled quotes, CRLF and a byte-order mark are handled. */
@@ -119,10 +120,10 @@ export function summarizeExport(text: string): { summary: ExportSummary; records
     const quantity = Number(cell(row, shares)), perShare = Number(cell(row, priceColumn?.index ?? -1)), rate = Number(cell(row, exchangeRate));
     const value = total ? Number(cell(row, total.index)) : NaN;
     const priceCode = priceColumn ? currencyOf(priceColumn, row) : "", totalCode = total ? currencyOf(total, row) : "";
-    if (!(quantity > 0) || !(perShare > 0) || !(rate > 0) || !(value > 0) || !priceCode || !totalCode || pounds(priceCode) === pounds(totalCode) || Math.abs(rate - 1) < 0.02) return;
+    if (!(quantity > 0) || !(perShare > 0) || !(rate > 0) || !(value > 0) || !priceCode || !totalCode || currencyOfAccount(priceCode) === currencyOfAccount(totalCode) || Math.abs(rate - 1) < 0.02) return;
     // A price in pence may be quoted at a rate per pound or per pence: whichever fits, each way.
-    const worths = pence(priceCode) ? [quantity * perShare / 100, quantity * perShare] : [quantity * perShare];
-    const inTotal = value / (pence(totalCode) ? 100 : 1);
+    const worths = isPence(priceCode) ? [quantity * perShare / 100, quantity * perShare] : [quantity * perShare];
+    const inTotal = value / (isPence(totalCode) ? 100 : 1);
     const off = (of: (worth: number) => number) => Math.min(...worths.map((worth) => Math.abs(of(worth) - inTotal) / inTotal));
     // Capped, so one odd row cannot outweigh the rest.
     quoted.times += Math.min(1, off((worth) => worth * rate));
@@ -136,20 +137,20 @@ export function summarizeExport(text: string): { summary: ExportSummary; records
     const withheld = withheldText ? Number(withheldText) : 0;
     const priceCode = currencyOf(priceColumn!, row), withheldCode = withheldText ? currencyOf(withheldColumn!, row) : priceCode;
     // A figure missing, or the tax in another currency (or none named): left out, and counted as such.
-    if (!(quantity > 0) || !(perShare > 0) || !Number.isFinite(withheld) || !priceCode || !withheldCode || pounds(priceCode) !== pounds(withheldCode)) { unreadable += 1; return; }
+    if (!(quantity > 0) || !(perShare > 0) || !Number.isFinite(withheld) || !priceCode || !withheldCode || currencyOfAccount(priceCode) !== currencyOfAccount(withheldCode)) { unreadable += 1; return; }
     const ticker = cell(row, tickerColumn);
     const totalValue = total ? Number(cell(row, total.index)) : NaN, totalCode = total ? currencyOf(total, row) : "";
     const rate = Number(cell(row, exchangeRate));
     paidRows.push({
       country: /^[A-Z]{2}/i.test(cell(row, isin)) ? cell(row, isin).slice(0, 2).toUpperCase() : "?",
-      currency: pounds(priceCode), ...(ticker ? { ticker } : {}),
-      paid: quantity * perShare / (pence(priceCode) ? 100 : 1),
-      withheld: withheld / (pence(withheldCode) ? 100 : 1),
+      currency: currencyOfAccount(priceCode), ...(ticker ? { ticker } : {}),
+      paid: quantity * perShare / (isPence(priceCode) ? 100 : 1),
+      withheld: withheld / (isPence(withheldCode) ? 100 : 1),
       // The net in the paying currency, both ways the exchange rate could be quoted (paying currency = Total ÷ rate, or ×);
       // for a payment in pence, the rate may be per pence, so each way also has its result counted as pence.
       ...(Number.isFinite(totalValue) && totalValue > 0 && totalCode
-        ? pounds(totalCode) === pounds(priceCode) ? { nets: [[totalValue / (pence(totalCode) ? 100 : 1)]] }
-          : rate > 0 ? { nets: [totalValue / rate, totalValue * rate].map((net) => (pence(priceCode) ? [net, net / 100] : [net])) } : {}
+        ? currencyOfAccount(totalCode) === currencyOfAccount(priceCode) ? { nets: [[totalValue / (isPence(totalCode) ? 100 : 1)]] }
+          : rate > 0 ? { nets: [totalValue / rate, totalValue * rate].map((net) => (isPence(priceCode) ? [net, net / 100] : [net])) } : {}
         : {}),
     });
   }
@@ -158,8 +159,6 @@ export function summarizeExport(text: string): { summary: ExportSummary; records
 }
 
 const round = (value: number) => Math.round(value * 1e8) / 1e8;
-const pence = (code: string) => /^GBX$/i.test(code) || code === "GBp";
-const pounds = (code: string) => (pence(code) ? "GBP" : code.toUpperCase());
 
 interface PaidRow { country: string; currency: string; ticker?: string; paid: number; withheld: number; nets?: number[][] }
 
