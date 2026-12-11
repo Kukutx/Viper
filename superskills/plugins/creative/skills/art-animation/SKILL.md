@@ -8,7 +8,7 @@ license: MIT. LICENSE.txt has the upstream notices
 
 ## Use
 
-Use when the picture itself must move: an art-history or explainer video rendered in a recognisable art style, a narration-driven animation built from a voiceover script, a breakdown and code recreation of an existing animation, or a scene that passes through several art styles.
+The picture itself must move: an art-history or explainer video rendered in a recognisable art style, a narration-driven animation built from a voiceover script, a breakdown and code recreation of an existing animation, or a scene that passes through several art styles.
 
 A script package with no rendered film, or a sourced knowledge short whose look is secondary, belongs to `creative/knowledge-video`. A marketing video belongs to `creative/promo-video`. A still image or a prompt for one belongs to `creative/image-prompt-director`.
 
@@ -23,15 +23,14 @@ One film, one art style, one colour palette, from the first frame to the last. A
 - **Characters.** Either AI-generated frames that pass a quality check, or hands and backs of heads only. Generic code-drawn cartoon people and faces on objects (a coin, a ball, an ion) read as cheap and are not used; a flat-cartoon style may use original semantic SVG characters when that style is explicitly chosen.
 - **Real material first.** Screenshots, photos, footage and source documents go full-frame; code explains, labels and moves the camera. Only a section with genuinely no material is drawn entirely in code or AI-generated.
 - **Three directions first.** A new character interpretation or style direction is shown as three options with different compositions, not three recolourings, and the user picks before production.
+- **A deliberate pass through styles** ("one scene in many styles", "one character walking through painting after painting") is a long scroll: one segment per world, the character walking left to right, the style changing at each boundary, the crossing itself made into the character's action. Style changes for decoration are not.
 
 ## Shot list
 
-Write the shot list before building. One row per shot:
+Write the shot list before building, one row per shot:
 
 | Time | What is on screen (nouns) | What it does (verbs) | Camera | On-screen text (8 words or fewer) | How it is made |
 | --- | --- | --- | --- | --- | --- |
-
-Rules for the list:
 
 - The first three seconds are a concrete small scene (a pair of hands, one object doing one relevant thing), not a title card.
 - One concrete example runs through the whole film.
@@ -51,33 +50,13 @@ The camera is punctuation, not decoration for every line. Before moving it, answ
 - **Still does not mean empty.** A rejected cut was described as "background too plain, nothing to watch". Something must always be happening: an object moving, material moving, something new being revealed, the camera guiding the eye.
 - **Art-style footage is always alive.** One main action per scene plus two repeating motifs, camera allowed to drift slowly. A film that is only still images with transitions between them is not a finished film.
 
-## Nine narration-animation grammars
+## Narration grammar and style study
 
-Pick the grammar by what must be explained, not by what looks impressive:
-
-| Grammar | For |
-| --- | --- |
-| Whiteboard | Mechanisms and derivations |
-| 3b1b-style | Mathematical explanation |
-| Storytime | Experience and personal narrative |
-| Finance charts | Numbers and trends |
-| Vox-style investigation desk | Evidence, documents, real material |
-| Kurzgesagt-style | Big ideas with a consistent visual system |
-| Art-style scenes | Art and eras |
-| Presenter explainer | A host-led explanation |
-| Release and keynote | Announcements and product reveals |
-
-At most two segment grammars per film, and every segment uses the same theme and palette. For a new style or a style seen for the first time, study several original works, extract the visual language (brushwork, colour, light, form, space) and validate it on the new subject before building; do not treat a studio name as a single filter.
-
-## Art styles
-
-The per-style cards (parameters and known pitfalls for about 35 styles) live in the upstream repository and are not bundled; use them when the user has it installed. A style card is a starting point, not the only way to paint: the same room rendered in many styles is a mechanism demonstration, not a composition. Compose for the new subject, and when a card records a shortcoming, beat it first.
-
-When the task is "one scene in many styles" or "one character walking through painting after painting", the mechanism is a long scroll: one segment per world, the character walking left to right, the style changing at each boundary, the crossing itself made into the character's action.
+Pick the narration grammar by what must be explained, not by what looks impressive; at most two segment grammars per film, all on the same theme and palette. Read [references/grammars-and-styles.md](references/grammars-and-styles.md) when choosing a grammar or building an art style that is new to the film.
 
 ## Delivery checklist
 
-1. **Shot list written and locked** — one style, one palette, first three seconds a concrete scene, every row with an object and an action.
+1. **Shot list written and locked** against the look and list rules above.
 2. **Stills check** — pull frames at two or three timestamps per shot and lay them in a row against the shot list. Any frame that looks borrowed from another film is remade in the film's style.
 3. **Normal-speed watch** — watch the whole film at normal speed. Camera smoothness cannot be judged from stills.
 4. **Six failure modes, checked before delivery:**

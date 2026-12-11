@@ -42,7 +42,7 @@ plugins/<category>/skills/<skill>/skill.yaml           # Muse 导入（tools/gen
 改了 `SKILL.md` 或 `plugin.json` 之后只跑一个命令：
 
 ```bash
-python3 tools/sync_adapters.py            # 重新生成 skill.yaml、agents/openai.yaml、两份 marketplace 清单和 README 插件表
+python3 tools/sync_adapters.py            # 重新生成 skill.yaml、agents/openai.yaml、两份 marketplace 清单、README 插件表和 docs/skills.md
 python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 ```
 
@@ -60,7 +60,7 @@ python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 
 格式由 validator 强制：不超过 200 字符（超过 190 字符给非阻塞 advisory）、纯文本、不出现 `: ` 和 ` #`、不出现 `<` 和 `>`（claude.ai 拒绝 XML 标签，Claude Code 把尖括号显示成 `&lt;` / `&gt;`；占位符用方括号），且缺少 `not for` 类排除措辞时给出 advisory。关键词前置：宿主把所有 Skill 的描述放进一份有预算的清单，超了就先缩短或丢弃描述。Codex 默认用上下文的 2%（窗口未知时 8,000 字符）；Claude Code 用上下文的 1%，每条最多 1,536 字符，超预算时先丢最少被调用的 Skill 的描述（Claude Code Skills 文档，2026-12-11 核对）。被截掉的应是排除条件而不是能力本身。写触发边界，不写正文里的工作方式，不堆同义词，也不写“任何相关任务都必须使用”；根据没触发的例子改 description 时，把它们归纳成意图类别，改写和验收的例子分开；每条排除都对照这个 Skill 本来该服务的任务检查一遍，相邻的两个 Skill 排除要两边对称地写；中文场景的 Skill 可以直接写用户会说的中文词。
 
-改了 `description` 就回放受影响的 `route` 用例（见 Behavioral evals）；没有回放时，只能说结构通过，不能说触发行为已验证。
+改了 `description` 就用 `python3 tools/build_live_evals.py --affected-since <ref>` 构建并回放受影响的用例（见 Behavioral evals）；没有回放时，只能说结构通过，不能说触发行为已验证。
 
 ## Distribution
 
@@ -140,11 +140,13 @@ step-by-step prose that a capable agent can infer
 
 ## Routing
 
-唯一完整 Skill catalog：
+唯一手写的 Skill catalog，也是唯一用于路由的：
 
 ```text
 plugins/meta/skills/skill-router/SKILL.md
 ```
+
+[docs/skills.md](skills.md) 列出全部 Skill 的标题和 `description`，但它由 `tools/build_manifests.py` 从 frontmatter 生成，只给人浏览，不是第二份 catalog，也不手改。
 
 Router 服务于没有原生注册表的宿主（ChatGPT Project）。有注册表的宿主靠每个 Skill 的 `description` 自行触发，所以路由边界必须同时体现在相关 Skill 的 `description` 里，而不只写在 Router。
 
@@ -264,7 +266,7 @@ python3 tools/export_behavioral_evals.py --output dist/behavioral-evals.jsonl
 
 这些文件仍是人工/Agent review fixtures，CI 只验证结构、路径和可导出性；它不等于真实模型已经通过语义评测。
 
-真实回放用 `python3 tools/build_live_evals.py` 生成 `dist/live-evals/`，再运行 `claude plugin eval dist/live-evals --ablation none --runs 1 --case "<glob>"`。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分三类：
+真实回放用 `python3 tools/build_live_evals.py` 生成 `dist/live-evals/`，再交给 `claude plugin eval`；平时只构建受影响的用例（见本节末尾的 `--affected-since`）。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分四类，并且都带 `table` tag（手写用例没有），`--tag table` 能把两类分开：
 
 ```text
 route      Router 表格里的行，或 Primary 是另一个 Skill
@@ -273,9 +275,6 @@ behavior   Primary 就是该表格所属的 Skill
            -> 提示里点名 Skill；评审模型按 Must avoid 判定回答
 reference  Primary 是 reference 文件名
            -> 提示里点名 Skill；预期 reference 被读取
-```
-
-```text
 negative   Primary 写 none
            -> 只给原话；Must avoid 点名的 Skill 都不应被调用
 ```
@@ -325,7 +324,23 @@ claude plugin eval dist/live-evals --judge-model sonnet --case "<case>"
 
 Primary 属于 `research` 分类的 `route` 用例会带 `web` tag 和联网工具，回放时加 `--allow-tools WebSearch WebFetch`；没有搜索能力的会话不会把“找东西”交给调研类 Skill，那种结果不能算作路由失败。
 
-每个用例是一次真实模型会话，消耗运行者自己的用量。改了 `description`、路由或 reference 边界后只回放受影响的用例，把模型、宿主和结果分开记录；一次已观测到的失败不因为重跑通过而抹掉。
+每个用例是一次真实模型会话，消耗运行者自己的用量。改了 `description`、路由或 reference 边界后只回放受影响的用例，不靠人去挑：
+
+```bash
+python3 tools/build_live_evals.py --affected-since origin/main...   # 分支的改动：REF... 取 REF 与 HEAD 的合并基点
+python3 tools/build_live_evals.py --affected-since HEAD             # 只看未提交的改动
+```
+
+它把该提交和工作区（含未提交、未跟踪的文件）逐项比较，只把受影响的用例写进 `dist/live-evals/`，打印 `description` 变了的 Skill、各 tag 的用例数，以及原样回放这批用例的 `claude plugin eval` 命令（表格用例一条 `--tag table` 的命令，每个手写用例一条 `--case` 命令）；没有受影响的用例时清空套件并说明无需回放。规则：
+
+| 原因 | 选中的用例 |
+| --- | --- |
+| `description` | frontmatter `description` 新增、修改或删除的 Skill，被表格行的 Primary、Secondary 或 `Must avoid` 点名的 `route`、`negative` 用例（包括预期 Skill 没变、只是 `Must avoid` 里的相邻 Skill 变了的），以及 graders 点名它的手写用例。`behavior` 和 `reference` 用例在提示里点名了 Skill，描述改变不了调用哪个 Skill，所以不因描述选中 |
+| `reference` | `reference` 用例点名的 reference 文件变了，或所属 `SKILL.md` 里提到这个文件的行变了 |
+| `catalog` | Router 的 `## Catalog` 变了：Router 表格里的全部 `route` 和 `negative` 用例 |
+| `edited` | 用例自己的表格行或手写用例目录是新增或改过的 |
+
+只改正文其他部分不会选中用例；这类改动若改变了边界，先按本节开头更新对应的用例，用例随之被选中；也可以用 `--only <ID>`（可重复）直接指定。把模型、宿主和结果分开记录；一次已观测到的失败不因为重跑通过而抹掉。
 
 优先测试：
 
@@ -392,7 +407,7 @@ python3 tools/check.py
 
 它依次运行 `sync_adapters.py --check`、单元测试、`validate_repo.py`、`export_behavioral_evals.py --check`、Agent Skills 参考校验器（`tools/check_spec.py`）以及 claude.ai ZIP 和实时评测套件的试构建，遇到第一个失败就停。参考校验器版本和哈希固定在 `tools/requirements-spec.txt`，用 `python3 -m pip install --require-hashes -r tools/requirements-spec.txt` 安装；本地没装时跳过并提示，CI 用 `--require-spec` 强制。
 
-Validator 负责的完整规则以 `tools/validator_repo.py` 为准（入口/frontmatter、license 与 `LICENSE.txt`、目录形状、marketplace 和 README 插件表的时效、Router Catalog、behavioral eval 格式、手写用例、adapter 一致性、编码与 BOM 等），包括 `description` 超过 190 字符的非阻塞 advisory。结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
+Validator 负责的完整规则以 `tools/validator_repo.py` 为准（入口/frontmatter、license 与 `LICENSE.txt`、目录形状、marketplace、README 插件表和 `docs/skills.md` 的时效、Router Catalog、behavioral eval 格式、手写用例、adapter 一致性、编码与 BOM 等），包括 `description` 超过 190 字符的非阻塞 advisory。结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
 
 ## Runtime bundle
 

@@ -8,7 +8,7 @@ license: MIT. LICENSE.txt has the upstream notices
 
 ## Use
 
-Use when the work is the revenue system itself: lifecycle stages, MQL and SQL definitions, lead scoring, routing and the marketing-to-sales handoff, pipeline stages, CRM automation, deal-desk rules, or the metrics that show where revenue leaks.
+The revenue system itself: lifecycle stages, MQL and SQL definitions, lead scoring, routing and the marketing-to-sales handoff, pipeline stages, CRM automation, deal-desk rules, or the metrics that show where revenue leaks.
 
 Writing outbound emails belongs to `sales/sales-outreach`. Reviewing the health of an existing pipeline belongs to `sales/sales-pipeline-review`. A marketing plan belongs to `marketing/marketing-plan`. Which marketing drove revenue belongs to `marketing/marketing-attribution`. LTV, CAC and payback arithmetic belongs to `finance/unit-economics`.
 
@@ -59,34 +59,14 @@ Building the model:
 4. Freeze the rule and test it on a later, fully observed holdout against the current routing; report precision, recall, missed wins, false positives and the workload it creates for reps.
 5. Pilot with monitoring and a rollback; tune on development cohorts and keep an untouched holdout for each promotion. Recalibrate at least quarterly, because buyer behaviour drifts.
 
-## Lead routing
+## References
 
-| Method | How it works | Best for |
-| --- | --- | --- |
-| Round-robin | Distributed evenly across reps | Equal territories, similar deal sizes |
-| Territory-based | Assigned by geography, vertical or segment | Regional teams, industry specialists |
-| Account-based | Named accounts go to named reps | Account-based motions, strategic accounts |
-| Skill-based | Routed by deal complexity, product line or language | Diverse product lines, global teams |
-
-- Route to the most specific match first, then fall back to general.
-- Every rule has a fallback owner; an unassigned lead goes cold while nobody notices.
-- Round-robin accounts for rep capacity and availability (time off, quota attainment).
-- Log every routing decision so it can be audited and tuned.
-- Design for minutes, not hours, on inbound demo and pricing requests: interest fades quickly, so the alert is immediate and a missed SLA escalates to the manager.
-
-## Pipeline, automation, deal desk and metrics
-
-Pipeline stage definitions and hygiene rules, CRM automations, the deal-desk approval matrix, data hygiene and the RevOps metrics and dashboards are in [references/pipeline-automation-and-metrics.md](references/pipeline-automation-and-metrics.md). Read it when the task goes past lead definitions, scoring and routing.
+- [references/lead-routing.md](references/lead-routing.md): assigning leads to reps (routing methods, fallbacks, speed rules).
+- [references/pipeline-automation-and-metrics.md](references/pipeline-automation-and-metrics.md): pipeline stages and hygiene, CRM automations, deal-desk approvals, data hygiene, RevOps metrics and dashboards.
 
 ## Output
 
-Standalone documents the user can implement directly, as the task requires:
-
-1. **Lifecycle stage document**: definitions with entry and exit criteria, owners and SLAs.
-2. **Scoring specification**: fit, engagement and negative attributes with point values, the threshold and the holdout result or the test still to run.
-3. **Routing rules**: decision tree with assignment logic and fallbacks.
-4. **Pipeline configuration**: stages, required fields and automation triggers.
-5. **Metrics dashboard spec**: metrics, source system, period and comparison baseline.
+Standalone documents the user can implement directly, as the task requires: a **lifecycle stage document** (definitions with entry and exit criteria, owners and SLAs) and a **scoring specification** (fit, engagement and negative attributes with point values, the threshold and the holdout result or the test still to run); routing, pipeline and dashboard outputs are defined in their references.
 
 ## Constraints
 

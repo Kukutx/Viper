@@ -4,7 +4,7 @@ Read when writing a batch of ads, hooks for video ads, a creative plan, or a rev
 
 ## A concept, and what ranks it
 
-A concept is segment × motivation × angle × format, with evidence. "User-style video for mums" is not a concept. Decide three to five angles before writing a line: pain, outcome, social proof, curiosity, comparison, urgency, identity, contrarian.
+A concept is segment × motivation × angle × format, with evidence. "User-style video for mums" is not a concept. Variants differ by angle, segment, motivation and format; three headlines that change one word teach nothing after the money is spent. Decide three to five angles before writing a line: pain, outcome, social proof, curiosity, comparison, urgency, identity, contrarian.
 
 Rank concepts by the strength of their evidence:
 
@@ -68,4 +68,4 @@ Writing for several platforms at once, start from the strictest format and expan
 
 ## Showing concepts for approval
 
-Two to four concepts; ten is a menu nobody finishes. Name each frame of a carousel by its job in the story (hook, problem, mechanism, result, context, ask), not by what it shows. Each concept states what in it is real: which test, which review, which footage. Proof that does not exist yet is labelled "illustrative"; invented figures and stock images are never passed off as the brand's own.
+Two to four concepts; ten is a menu nobody finishes. This is for choosing a direction: producing dozens of variations of approved concepts for testing is the volume batch in `marketing/paid-ads`. Name each frame of a carousel by its job in the story (hook, problem, mechanism, result, context, ask), not by what it shows. Each concept states what in it is real: which test, which review, which footage. Proof that does not exist yet is labelled "illustrative"; invented figures and stock images are never passed off as the brand's own.

@@ -1,6 +1,6 @@
 ---
 name: vendor-evaluation
-description: Compare vendors, SaaS tools or suppliers on total cost of ownership, risk and fit, and decide to buy, renew, negotiate or walk away. Use when choosing a supplier, not for contract wording.
+description: Compare vendors, SaaS tools, paid plans or suppliers on total cost, risk and fit, then decide to buy, renew, negotiate or walk away. Use when choosing what to buy, not for contract wording.
 license: MIT
 ---
 

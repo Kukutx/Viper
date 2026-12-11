@@ -10,7 +10,7 @@ license: MIT
 
 Use when the user is trying to start or advance a sale: deciding who to approach, researching a company or person before contacting them, writing the first message or a short sequence, prioritizing inbound leads, or responding to pushback.
 
-Preparing or recapping a call belongs to `sales/sales-call-prep-and-recap`. Judging a deal already in progress belongs to `sales/deal-review`. An email with no sales motion belongs to `writing/business-email`. An inbound customer problem belongs to `support/customer-support-replies`.
+Preparing or recapping a call belongs to `sales/sales-call-prep-and-recap`. Judging a deal already in progress belongs to `sales/deal-review`. An email with no sales motion belongs to `writing/business-email`; an automated marketing series (welcome, nurture, win-back) to `marketing/email-sequences`. An inbound customer problem belongs to `support/customer-support-replies`.
 
 ## Domain inputs and blockers
 

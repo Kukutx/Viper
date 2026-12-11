@@ -10,3 +10,5 @@
 - A support-led community turns frequent questions into a searchable knowledge base, recognizes members who help, and says publicly when feedback changed the product. Peer help is valued as help, not used as the company's way out of supporting customers.
 - A health check ends in an honest verdict: revive with a few rituals, restart around a different identity, or let it go.
 - **Health** is read from the share of members active in a month who are active on a given day (about 20% is a working threshold for healthy), the share of newcomers who post within seven days, the reply rate, and the share of posts written by non-staff. Warning signs: most posts come from the team, questions sit unanswered for a day, the same five people write most of the content, newcomers go silent after introducing themselves.
+
+**Community plan**: platform and why, the shared identity, the weekly core action, the newcomer path, rituals, the first 90 days, and the health figures to watch.

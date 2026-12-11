@@ -10,7 +10,7 @@ license: MIT
 
 Use when a solved problem, a repeated question or an ongoing incident should become an article that customers read on their own.
 
-An internal procedure for the people doing the work belongs to `operations/sop-builder`. A reply to one customer belongs to `support/customer-support-replies`. Text shown inside the product (error messages, empty states, tooltips) belongs to `writing/ux-copy`.
+An internal procedure for the people doing the work belongs to `operations/sop-builder`. A reply to one customer belongs to `support/customer-support-replies`. Text shown inside the product (error messages, empty states, tooltips) belongs to `writing/ux-copy`. Running a live incident and its status updates belongs to `operations/incident-response`; this Skill writes the known-issue article customers find by search.
 
 ## Domain inputs and blockers
 

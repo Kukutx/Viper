@@ -1,9 +1,8 @@
 # Go-live checklist
 
-Technical half of a product launch: taking an agent-written app from a
-repository to live production on the user's own accounts. The launch plan
-itself (readiness gates, phases, channels, press) stays in the Product Launch
-entrypoint; this file covers only the technical wiring.
+Taking an app, often agent-written, from a repository to live production on
+the user's own accounts for the first time. The launch plan (phases, channels,
+press) is marketing work; this file covers only the technical wiring.
 
 This file is a checklist: no script is bundled, and nothing here runs provider
 operations on the user's accounts.

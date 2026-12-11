@@ -10,7 +10,7 @@ license: MIT
 
 Use when the deliverable is a chart, a set of charts or a dashboard, in any form: a description of what to draw, plotting code, or a single HTML page.
 
-What the numbers mean and whether they are right belongs to `data/data-analysis`. A conceptual diagram (architecture, flow, sequence, timeline) with no measured data belongs to `design/diagram-design`.
+What the numbers mean and whether they are right belongs to `data/data-analysis`. A conceptual diagram (architecture, flow, sequence, timeline) with no measured data belongs to `design/diagram-design`. Which metrics a recurring KPI report tracks and what they say belongs to `data/metrics-review`; this Skill draws them.
 
 When the host provides its own charting or design system, follow its components and palette; the rules below still decide which chart to draw and whether it is honest.
 

@@ -10,7 +10,7 @@ license: MIT
 
 Use when the user hands over a pile of messages, notes or a to-do list and wants to know what actually needs them: catching up after time away, a daily or weekly digest, pulling commitments out of a meeting, cleaning up a stale task list, or keeping a personal glossary of people and shorthand.
 
-Writing one considered email belongs to `writing/business-email`. Answering a customer's problem belongs to `support/customer-support-replies`. Scheduling a multi-month project belongs to `planning/project-planner`. A scheduled run that fetches mail, calendars and repositories itself is `planning/daily-brief`; this Skill works only from what is handed over.
+Writing one considered email belongs to `writing/business-email`. Answering a customer's problem belongs to `support/customer-support-replies`. The notes or transcript of one customer or sales call belong to `sales/sales-call-prep-and-recap`. Scheduling a multi-month project belongs to `planning/project-planner`. A scheduled run that fetches mail, calendars and repositories itself is `planning/daily-brief`; this Skill works only from what is handed over.
 
 ## Domain inputs and blockers
 

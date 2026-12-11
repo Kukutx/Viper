@@ -1,6 +1,6 @@
 # B2B, Search and Measurement
 
-Read for a business that sells through leads and a sales process, for a search campaign's structure, for fatigue thresholds by campaign type, or for an incrementality test on an ad channel. The thresholds are practitioner starting points: recalibrate them on the account's own first 30 days.
+Read for a business that sells through leads and a sales process, for a search campaign (brand and non-brand, structure, bidding, negatives), for fatigue thresholds by campaign type, or for an incrementality test on an ad channel. The thresholds are practitioner starting points: recalibrate them on the account's own first 30 days.
 
 ## Break-even and kill rules
 
@@ -33,12 +33,12 @@ When spend will not grow although cost per result is stable, look at unique reac
 ## Search campaigns
 
 - **Intent ladder**, opened one rung at a time and only after the rung below has produced pipeline: brand, high-intent non-brand, competitor terms, problem-aware terms, demand generation.
-- Brand, non-brand, competitor and retargeting each have their own budget; a shared budget is swallowed by brand, the cheapest and best converting. Whether brand needs paying for at all is settled by pausing it and watching total brand conversions, paid and organic together.
+- Brand, non-brand, competitor and retargeting are separate campaigns with their own budget; a shared budget is swallowed by brand, the cheapest and best converting. Brand search is demand that already existed, so a low brand cost is not a win: report the blended return, but set targets on non-brand. Whether brand needs paying for at all is settled by pausing it and watching total brand conversions, paid and organic together.
 - Ad groups by theme: five to fifteen keywords of one intent with two or three responsive ads. Campaigns too small to gather conversions are merged.
 - Start with phrase and exact match and mine the search terms weekly. Broad match waits for steady conversion volume, automated bidding and a strict negative list.
 - Bidding follows monthly conversion volume: manual or untargeted while it is low, a target cost only once volume is stable, a target return only with real revenue sent back. Change a target by small steps and wait one to two weeks.
 - Impression share lost to budget and impression share lost to rank are different problems: money, or the quality of the ad and page.
-- **Negatives.** A broad-match negative needs every word present, so negating "free trial" does not block "free" alone; a phrase negative blocks the words in order; an exact negative blocks only that query. Weekly, three passes: waste (several clicks, no conversion), winners (converting terms not yet keywords), drift (close in wording, wrong in meaning). Negate only what is plainly wrong; ambiguous terms gather data first. A starter list of generic negatives is for building a new campaign and is labelled as a starter, not as evidence.
+- **Negatives.** A broad-match negative needs every word present, so negating "free trial" does not block "free" alone; a phrase negative blocks the words in order; an exact negative blocks only that query. Weekly, three passes: waste (several clicks, no conversion), winners (converting terms not yet keywords), drift (close in wording, wrong in meaning). Negatives come from the search-terms report, never invented without it (disclosure and break-even checks are in [reading-ad-data.md](reading-ad-data.md)). Negate only what is plainly wrong; ambiguous terms gather data first. A starter list of generic negatives is for building a new campaign and is labelled as a starter, not as evidence.
 
 ## Named-account campaigns
 

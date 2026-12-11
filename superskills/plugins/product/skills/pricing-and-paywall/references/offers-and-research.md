@@ -26,10 +26,9 @@ Two tiers suit a clean split between small and large customers; three is the nor
 - **Value rises with** the outcome the buyer wants and how likely they believe it is, **and falls with** the time until they get it and the effort it costs them. Many requests to lower the price are better answered by raising one of the first two or lowering one of the last two.
 - **A complete offer has six parts**: the core deliverable, bonuses, a guarantee, a real limit on time or quantity, a name, and the price with its payment structure. Weak offers usually lack bonuses, a guarantee or a limit.
 - **Diagnosis**: write the current offer down; score the four value levers from 1 to 10; the lowest is the constraint; change one lever per round and measure before changing another. Promise no uplift figure; a claim that one change multiplies conversion is not credible.
+- **Output**: the six parts as they stand, the four lever scores, the one change to make first and how to tell whether it worked.
 
 ## Strengthening an offer
-
-How to pull each lever:
 
 - **Outcome**: state the result behind the surface request, specifically.
 - **Believability**: named cases, a named method, a guarantee, proof from people like the buyer, and what happens when it does not work. A stuck offer usually lacks proof, not features.
@@ -48,7 +47,7 @@ Find the real objections before diagnosing: read the refund requests and sales c
 
 **Bonuses** answer objections: no time (the first week done for them), which tools (a vetted list), what if I get stuck (a way to ask), my team will not agree (material for convincing them), I tried this before (a case in the same situation). Three to five, each named and with a price that could be defended; something that would never be sold on its own gets no price. Bonuses sit on top of a complete core; a weak core with strong bonuses produces angry refunds. Audit each: which objection it closes, when the buyer receives it, whether a competitor could offer the same, and whether it would sell without the core, which would mean the core is the weak part.
 
-**Scarcity** comes last, after the outcome, the proof, the speed and the effort, and only from a real limit: capacity, a cohort date, a founding price that really rises, stock, a season, a bonus that is really withdrawn. Not needed for a subscription that can be cancelled any time, a small impulse purchase, a premium brand or an audience that already trusts the seller. If no real limit exists, use none; "last chance" is said once.
+**Scarcity** comes last, after the outcome, the proof, the speed and the effort, and only from a real limit: capacity, a cohort date, a founding price that really rises, stock, a season, a bonus that is really withdrawn. Not needed for a subscription that can be cancelled any time, a small impulse purchase, a premium brand or an audience that already trusts the seller. "Last chance" is said once.
 
 ## Price research
 

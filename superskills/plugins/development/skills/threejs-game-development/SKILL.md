@@ -23,8 +23,8 @@ Not this Skill:
   `development/godot-3d-game-development`, `development/godot-project-systems`;
 - sprite asset production -> `development/sprite-animation-pipeline`;
 - a landing or marketing page with a 3D hero -> `design/landing-page-design`;
-- a diagram or data visualization in 3D -> `design/diagram-design`,
-  `data/data-visualization`.
+- a concept diagram -> `design/diagram-design`; a chart of measured data,
+  even in 3D -> `data/data-visualization`.
 
 A narrow edit to a premium game remains a narrow edit; do not rebuild the game
 around it.

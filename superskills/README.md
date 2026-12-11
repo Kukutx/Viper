@@ -6,7 +6,7 @@
 
 ## 插件一览
 
-分类是安装单位，每个分类是一个插件。下表由 `tools/build_manifests.py` 从各分类的 `plugin.json` 生成，不要手改；单个 Skill 的完整清单只在 Router 的 `## Catalog`（`plugins/meta/skills/skill-router/SKILL.md`）。
+分类是安装单位，每个分类是一个插件。下表由 `tools/build_manifests.py` 从各分类的 `plugin.json` 生成，不要手改。每个 Skill 的标题、描述和文件夹见 [docs/skills.md](docs/skills.md)，同样从 frontmatter 生成；唯一手写、也是唯一用于路由的 Skill 目录是 Router 的 `## Catalog`（`plugins/meta/skills/skill-router/SKILL.md`）。
 
 <!-- BEGIN GENERATED: plugin table (tools/build_manifests.py) -->
 | 分类 | 插件 | Skill 数 | 内容 |
@@ -89,7 +89,7 @@ superskills/
 │       ├── agents/openai.yaml       # 生成：Codex 和 ChatGPT 的显示名与调用策略
 │       └── skill.yaml               # 生成：Muse 导入
 ├── maintenance/<category>/<skill>/  # 可选：behavioral-evals.md、sources.md、decisions.md、evals/<case>/，不分发
-├── docs/                            # 写作指南、多宿主说明、退役跟踪、clone/reverse 政策
+├── docs/                            # 写作指南、多宿主说明、退役跟踪、clone/reverse 政策、生成的 Skill 一览
 ├── templates/skill-template.md      # 新 Skill 的起点
 ├── tools/                           # 生成器、校验器、打包和评测工具
 └── tests/                           # 工具的单元测试
@@ -110,7 +110,7 @@ superskills/
 写或改 Skill 之前读 [docs/authoring-guide.md](docs/authoring-guide.md)；新 Skill 从 [templates/skill-template.md](templates/skill-template.md) 开始。改完之后在 `superskills/` 目录运行：
 
 ```bash
-python3 tools/sync_adapters.py     # 改了 SKILL.md 或 plugin.json 后：重新生成 skill.yaml、agents/openai.yaml、两份 marketplace 和上面的插件表
+python3 tools/sync_adapters.py     # 改了 SKILL.md 或 plugin.json 后：重新生成 skill.yaml、agents/openai.yaml、两份 marketplace、上面的插件表和 docs/skills.md
 python3 tools/check.py             # 全部检查，遇到第一个失败就停
 ```
 
@@ -124,14 +124,23 @@ python3 -m pip install --require-hashes -r tools/requirements-spec.txt
 
 ## 实时回放
 
-上面的检查只证明结构。要看真实模型的行为，把 behavioral eval 表格构建成可回放套件，再交给 Claude Code 自带的 eval 运行：
+上面的检查只证明结构。要看真实模型的行为，把 behavioral eval 表格构建成可回放套件，再交给 Claude Code 自带的 eval 运行。改了 `description`、路由或 reference 边界之后，只构建受影响的用例：
 
 ```bash
-python3 tools/build_live_evals.py
-claude plugin eval dist/live-evals --ablation none --runs 1 --max-cost-usd 2 --no-publish --case "<glob>"
+python3 tools/build_live_evals.py --affected-since origin/main...   # 本分支改了什么（REF... 取与 HEAD 的合并基点）
+python3 tools/build_live_evals.py --affected-since HEAD             # 只看还没提交的改动
 ```
 
-`dist/live-evals/` 是生成物：全部 Skill 组成的一个插件，加上每个可回放用例。只有 Prompt 是单句引号原话的行会生成用例：
+它把那个提交和工作区（含未提交、未跟踪的文件）比较，只把受影响的用例写进 `dist/live-evals/`，并打印 `description` 变了的 Skill、各 tag 的用例数和原样回放这批用例的命令，照着运行即可，例如：
+
+```bash
+claude plugin eval dist/live-evals --ablation none --runs 1 --max-cost-usd 2 --no-publish --tag table
+claude plugin eval dist/live-evals --judge-model sonnet --max-cost-usd 2 --no-publish --case "<手写用例>"
+```
+
+选中规则：`description` 变了的 Skill 被点名的 `route`、`negative` 和手写用例（含只有 `Must avoid` 里的相邻 Skill 变了的），reference 文件或指向它的行变了的 `reference` 用例，Router `## Catalog` 变了时 Router 表格的 `route` 和 `negative` 用例，以及新增或改过的用例；细节见 [docs/authoring-guide.md](docs/authoring-guide.md) 的 Behavioral evals。没有受影响的用例时它清空套件并说明无需回放；要手动指定用例用 `--only <ID>`（可重复），不带参数则构建全部用例。
+
+`dist/live-evals/` 是生成物：全部 Skill 组成的一个插件，加上选中的可回放用例。只有 Prompt 是单句引号原话的行会生成用例，它们都带 `table` tag：
 
 | tag | 来源 | 断言 |
 | --- | --- | --- |
@@ -146,9 +155,9 @@ claude plugin eval dist/live-evals --ablation none --runs 1 --max-cost-usd 2 --n
 claude plugin eval dist/live-evals --judge-model sonnet --max-cost-usd 2 --no-publish --case "<case>"
 ```
 
-分差长期为 0 说明当前模型不需要这条规则，可以精简；只为普通模型容易做错、Skill 规则能纠正的行为写手写用例。最近一次记录的基线在 `maintenance/meta/skill-builder/decisions.md`。Primary 属于 `research` 分类的 `route` 用例带 `web` tag，回放时要加 `--allow-tools WebSearch WebFetch`，否则结果只能记为未验证。
+分差长期为 0 说明当前模型不需要这条规则，可以精简；只为普通模型容易做错、Skill 规则能纠正的行为写手写用例。最近一次记录的基线在 `maintenance/meta/skill-builder/decisions.md`。Primary 属于 `research` 分类的 `route` 用例带 `web` tag，回放时要加 `--allow-tools WebSearch WebFetch`（`--affected-since` 打印的命令会在需要时带上），否则结果只能记为未验证。
 
-每个用例是一次真实模型会话，消耗运行者自己的 Claude 用量。只回放受改动影响的用例（`--case` 只接受一个 glob，`--tag` 可重复），不要把全量回放当作日常检查。结果按模型和宿主分别记录，一次已观测到的失败不因为重跑通过而抹掉。
+每个用例是一次真实模型会话，消耗运行者自己的 Claude 用量。只回放 `--affected-since` 选出的用例，不要把全量回放当作日常检查。结果按模型和宿主分别记录，一次已观测到的失败不因为重跑通过而抹掉。
 
 ## 来源复查
 

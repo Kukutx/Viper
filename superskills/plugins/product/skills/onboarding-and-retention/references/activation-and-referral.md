@@ -29,7 +29,7 @@ Measure activation rate, time to activate, completion per step, where users drop
 - **When to ask**: at a moment of earned goodwill, right after the first real result, a milestone, a good support experience, a renewal or an upgrade.
 - **Does the product spread by itself?** Products that are collaborative, used for communication or produce something others see do: build the sharing into the product. Back-end tools and anything users would rather not reveal do not; a reward-based referral, content or partners serve better, and referral mechanics are not forced onto them.
 - **Mechanism**: sharing built into the product works better than a personal link, which works better than an email invite, a social post or a code.
-- **Reward**: given when the referred person reaches value, not at signup; a reward for both sides converts better than for one. Ceiling for a reward = customer lifetime value × gross margin − target acquisition cost.
+- **Reward**: given when the referred person reaches value, not at signup; a reward for both sides converts better than for one. Ceiling for a reward = gross-margin lifetime value − target acquisition cost.
 - **Against abuse**: verify the email, pay when the referred person activates, claw back on a refund or chargeback, cap referrals per period, prefer product credit to cash.
 - **Friction**: a link already generated, one tap to share, a message already written, the entry point at the moment of success rather than in settings.
 - **Viral coefficient** = invitations per inviter × the rate at which they convert. Above 1 the product grows by itself; below 1, referrals amplify other acquisition.

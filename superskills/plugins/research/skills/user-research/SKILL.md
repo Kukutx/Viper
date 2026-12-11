@@ -10,7 +10,7 @@ license: MIT
 
 Use for two jobs: planning a study (what method, how many people, which questions) and synthesizing what came back (transcripts, survey exports, usability notes, app reviews, support tickets, NPS comments).
 
-Establishing external facts (market size, competitor prices, policies) belongs to `research/research-brief`. Turning the findings into a specification belongs to `product/prd-builder`.
+Establishing external facts (market size, policies) belongs to `research/research-brief`; competitors' prices, features and messaging to `marketing/competitor-analysis`. Turning the findings into a specification belongs to `product/prd-builder`. Public reviews read for reputation (replies, a falling rating, customers who went quiet) belong to `support/review-replies-and-winback`.
 
 ## Planning a study
 

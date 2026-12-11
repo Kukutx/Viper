@@ -1,6 +1,6 @@
 ---
 name: technical-design
-description: Decide unresolved software architecture such as ownership, data model, interfaces, consistency, failure and migration. Use while direction is open, not for task plans of decided work.
+description: Decide unresolved software architecture such as ownership, data model, interfaces, consistency, failure and migration. Use while the architecture is open, not for task plans of decided work.
 license: MIT
 ---
 

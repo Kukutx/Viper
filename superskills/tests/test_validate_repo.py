@@ -136,6 +136,20 @@ class ValidatorTestCase(unittest.TestCase):
         self.write_plugin("development", description="Changed after generation.")
         self.assertIn("marketplace manifests are out of date", self.error_text())
 
+    def test_stale_generated_documents_fail(self) -> None:
+        self.write("docs/skills.md", "# Skills\n\n<!-- BEGIN GENERATED: skill index (tools/build_manifests.py) -->\n<!-- END GENERATED: skill index -->\n")
+        self.write("README.md", "# Readme\n\n<!-- BEGIN GENERATED: plugin table (tools/build_manifests.py) -->\n<!-- END GENERATED: plugin table -->\n")
+        errors = self.error_text()
+        self.assertIn("docs/skills.md Skill index is out of date", errors)
+        self.assertIn("README.md plugin table is out of date", errors)
+        write_manifests(self.root)
+        errors = self.error_text()
+        self.assertNotIn("is out of date", errors)
+        self.add_skill("development/foo", description="Changed after generation.")
+        errors = self.error_text()
+        self.assertIn("docs/skills.md Skill index is out of date", errors)
+        self.assertNotIn("README.md plugin table is out of date", errors)
+
     def test_unexpected_plugin_entry_fails(self) -> None:
         self.write("plugins/development/notes.md", "# Notes\n")
         self.assertIn("unexpected entries ['notes.md']", self.error_text())

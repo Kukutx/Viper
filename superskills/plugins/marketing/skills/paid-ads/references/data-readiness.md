@@ -5,7 +5,7 @@ Minimum data before a verdict (working defaults; the account's own volume may ju
 | Decision | Minimum |
 | --- | --- |
 | pause a campaign | 30 days or 50 results, whichever comes first |
-| name a winning creative | 1,000 impressions and 15 results per variant |
+| name a winning creative | the per-variant sample a significance calculator gives for the expected difference, and never under about 30 results per variant |
 | call a cost trend | three consecutive weeks in the same direction |
 | judge a new campaign | at least 7 days |
 | move budget between two campaigns | both have run 30 days |

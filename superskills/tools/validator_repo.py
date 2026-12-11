@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from .build_manifests import VERSION_RE, ManifestError, read_plugins, stale_manifests, stale_readme
+    from .build_manifests import VERSION_RE, ManifestError, read_plugins, stale_documents, stale_manifests
     from .generate_openai_yaml import AGENTS_DIR, OPENAI_YAML, openai_yaml_path, render_openai_yaml
     from .generate_skill_yaml import skill_title
     from .layout import (
@@ -41,7 +41,7 @@ if __package__:
         strip_html_comments,
     )
 else:
-    from build_manifests import VERSION_RE, ManifestError, read_plugins, stale_manifests, stale_readme
+    from build_manifests import VERSION_RE, ManifestError, read_plugins, stale_documents, stale_manifests
     from generate_openai_yaml import AGENTS_DIR, OPENAI_YAML, openai_yaml_path, render_openai_yaml
     from generate_skill_yaml import skill_title
     from layout import (
@@ -76,6 +76,7 @@ else:
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_PLUGIN_ENTRIES = {PLUGIN_MANIFEST, SKILLS_DIR}
+GENERATED_DOCUMENTS = {"README.md": "plugin table", "docs/skills.md": "Skill index"}
 ALLOWED_SKILL_ENTRIES = {ENTRYPOINT, "references", "skill.yaml", AGENTS_DIR, SKILL_LICENSE_FILE}
 ALLOWED_FRONTMATTER = {"name", "description", "license"}
 # Each Skill also travels alone (claude.ai ZIP, `npx skills add`, a plugin cache holds one category),
@@ -386,8 +387,9 @@ def _validate_plugin_manifests(root: Path, errors: list[str]) -> None:
     if stale:
         errors.append(f"marketplace manifests are out of date: {stale}; run python tools/build_manifests.py")
     try:
-        if stale_readme(root):
-            errors.append("README.md plugin table is out of date; run python tools/build_manifests.py")
+        for document in stale_documents(root):
+            label = GENERATED_DOCUMENTS.get(document, "generated block")
+            errors.append(f"{document} {label} is out of date; run python tools/sync_adapters.py")
     except ManifestError as error:
         errors.append(str(error))
 

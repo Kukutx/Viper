@@ -38,3 +38,7 @@ Score what is left on timeliness, relevance and originality of the view (double 
 ## Not worth paying for
 
 Paid press-release distribution at an early stage, "as featured in" badge schemes and paid coverage, and networks selling guest-post links.
+
+## Deliverable
+
+The angle, the pitch under 150 words with its subject line, the quality-line check, and the press-page list.

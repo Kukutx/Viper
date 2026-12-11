@@ -10,7 +10,7 @@ license: MIT
 
 Use when the requested output is sequencing, prioritization or a roadmap across several deliverables or workstreams.
 
-A single fix, a request to carry out the work, or a domain task with its own planning owner is not a roadmap: do the work, or use that owner. Unresolved software architecture belongs to `development/technical-design`; a settled software direction that needs files, tasks and tests belongs to `development/implementation-plan`. Whether the idea is worth doing at all belongs to `planning/idea-evaluation`.
+A single fix, a request to carry out the work, or a domain task with its own planning owner is not a roadmap: do the work, or use that owner. Unresolved software architecture belongs to `development/technical-design`; a settled software direction that needs files, tasks and tests belongs to `development/implementation-plan`. Whether the idea is worth doing at all belongs to `planning/idea-evaluation`. Ranking product features into a Now/Next/Later roadmap belongs to `product/roadmap-prioritization`.
 
 ## Planning rules
 
