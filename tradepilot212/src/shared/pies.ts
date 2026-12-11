@@ -124,9 +124,18 @@ export interface PiesPayload {
   totals: { value: number; invested: number; result: number; cash: number };
   /** Account currency of every amount, when known. */
   currency?: string;
+  /** The read's notes in English, for the model. */
   notes: string[];
+  /** The same notes with a code and their values, for the widget to say in its own language. */
+  noteDetails?: PiesNote[];
   timestamp: string;
 }
+
+/** A note on a pies read: no API key, a pie whose details could not be read, or details read for only some pies. */
+export type PiesNote =
+  | { code: "credentials"; message: string }
+  | { code: "detail_unavailable"; message: string; pieId: number; error: StructuredError }
+  | { code: "details_limited"; message: string; read: number; total: number; seconds: number };
 
 export type PieAction = "create" | "update" | "delete" | "duplicate";
 

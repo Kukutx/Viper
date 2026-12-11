@@ -3,7 +3,6 @@ import type { Instrument } from "../../shared/contracts";
 import type { AllocationAnalysis, AllocationDrift, BenchmarkOption, HoldingCovariancePayload, IncomeSummary, PerformanceSummary, ReturnPoint, TimeWeightedReturn, ValueEstimate, ValueEstimateMissing, ValuePoint } from "../../shared/history";
 import type { PricesMissing } from "../../shared/prices";
 import type { MessageKey, SupportedLocale } from "../i18n";
-import { localeTag } from "../i18n";
 import { EmptyState, Metric, SectionHeader, type EmptyAction } from "../components/common";
 import { Select } from "../components/select";
 import { axisMoney, BarList, ColumnChart, decimalsOf, LineChart, type ChartLabels, type Grid } from "../components/charts";
@@ -21,9 +20,9 @@ import { MonthlyReturns } from "../components/monthly-returns";
 import { RangeContext, RangePicker } from "../components/range-picker";
 import { CashPanel, YieldPanel } from "../components/yields";
 import { RiskPanel } from "../components/risk";
-import { dayLabel, money, pct, signedClass } from "../lib/format";
+import { accountCurrency, dateFormat, dayLabel, money, num, numberFormat, pct, signedClass } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { bandPoints, fill, instrumentTypeLabel, sentences, tradeEstimateText, type Translator } from "../lib/messages";
+import { bandPoints, fill, instrumentTypeLabel, listText, plural, sentenceGap, sentences, tradeEstimateText, type Translator } from "../lib/messages";
 import { radioKeys, radioMoveKeys, radioTab, radioTabOf } from "../lib/radio";
 
 export type InsightPeriod = "1m" | "3m" | "ytd" | "1y" | "all";
@@ -118,17 +117,17 @@ function DriftPanel({ drift, spareCash, book, locale, t, onRebalance, onInvestCa
     { key: "CASH", label: instrumentTypeLabel("CASH", t), title: "CASH", ...drift.cash },
   ];
   const scale = Math.max(0.01, ...rows.map((row) => Math.max(row.current, row.target)));
-  const points = new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  const points = numberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
   const share = (value: number) => `${Math.min(100, (value / scale) * 100)}%`;
   const trades = drift.rebalance && tradeEstimateText(drift.rebalance, "drift", t, locale);
   // Only the ones over the threshold, when that trades fewer than a rebalance to every target.
   const over = drift.rebalanceOver;
   const threshold = bandPoints(drift.threshold, locale);
-  const names = (tickers: string[]) => tickers.map((ticker) => instrumentLabel(ticker, book).name).join(locale === "zh-CN" ? "、" : ", ");
-  const overTrades = over && [
+  const names = (tickers: string[]) => listText(tickers.map((ticker) => instrumentLabel(ticker, book).name), locale);
+  const overTrades = over && sentences(locale, [
     tradeEstimateText(over.totals, "over", t, locale, { points: threshold, list: names(over.tickers) }),
     over.cashTo?.length ? fill(t("driftOverCash"), { points: threshold, list: names(over.cashTo) }) : "",
-  ].filter(Boolean).join(locale === "zh-CN" ? "" : " ");
+  ]);
   const rebalanceOver = over && (over.totals.bought > 0 || over.totals.sold > 0) && onRebalance ? () => onRebalance(drift.threshold) : undefined;
   return (
     <section className="dataPanel">
@@ -137,11 +136,11 @@ function DriftPanel({ drift, spareCash, book, locale, t, onRebalance, onInvestCa
         {(onRebalance || investCash || onEdit) && (
           <div className="panelActions">
             {onEdit && <button type="button" className="secondaryButton compactButton" autoFocus={focusEdit} disabled={busy} onClick={onEdit}>{t("targetsEdit")}</button>}
-            {investCash && <button type="button" className="secondaryButton compactButton" disabled={busy} onClick={investCash}>{t("investCashByTargets")}</button>}
+            {investCash && <button type="button" className="secondaryButton compactButton" data-focus-id="invest-cash" disabled={busy} onClick={investCash}>{t("investCashByTargets")}</button>}
             {rebalanceOver && (
-              <button type="button" className="secondaryButton compactButton" disabled={busy} title={fill(t("rebalanceOverTargetsHint"), { count: String(over!.tickers.length), points: threshold })} onClick={rebalanceOver}>{t("rebalanceOverTargets")}</button>
+              <button type="button" className="secondaryButton compactButton" data-focus-id="rebalance-over" disabled={busy} title={fill(t("rebalanceOverTargetsHint"), { count: String(over!.tickers.length), points: threshold })} onClick={rebalanceOver}>{t("rebalanceOverTargets")}</button>
             )}
-            {onRebalance && <button type="button" className="secondaryButton compactButton" disabled={busy} onClick={() => onRebalance()}>{t("rebalanceToTargets")}</button>}
+            {onRebalance && <button type="button" className="secondaryButton compactButton" data-focus-id="rebalance" disabled={busy} onClick={() => onRebalance()}>{t("rebalanceToTargets")}</button>}
           </div>
         )}
       </div>
@@ -149,8 +148,8 @@ function DriftPanel({ drift, spareCash, book, locale, t, onRebalance, onInvestCa
       {drift.volatility && (
         <p className="panelNote driftVolatility">
           {fill(t("driftVolatility"), { at: pct(drift.volatility.atTargets, locale), now: pct(drift.volatility.now, locale) })}
-          {drift.volatility.account && <>{locale === "zh-CN" ? "" : " "}{fill(t("driftVolatilityAccount"), { at: pct(drift.volatility.account.atTargets, locale), now: pct(drift.volatility.account.now, locale) })}</>}
-          {drift.volatility.leftOut?.length ? <>{locale === "zh-CN" ? "" : " "}{fill(t("targetsRiskLeftOut"), { list: drift.volatility.leftOut.map((ticker) => instrumentLabel(ticker, book).name).join(locale === "zh-CN" ? "、" : ", ") })}</> : null}
+          {drift.volatility.account && <>{sentenceGap(locale)}{fill(t("driftVolatilityAccount"), { at: pct(drift.volatility.account.atTargets, locale), now: pct(drift.volatility.account.now, locale) })}</>}
+          {drift.volatility.leftOut?.length ? <>{sentenceGap(locale)}{fill(t("targetsRiskLeftOut"), { list: names(drift.volatility.leftOut) })}</> : null}
         </p>
       )}
       {trades && <p className="panelNote driftTrades">{trades}</p>}
@@ -165,7 +164,7 @@ function DriftPanel({ drift, spareCash, book, locale, t, onRebalance, onInvestCa
                   <strong>{row.label}</strong>
                   {"sublabel" in row && row.sublabel && <small>{row.sublabel}</small>}
                 </span>
-                <span className={`driftValue ${past ? "over" : ""}`} aria-label={`${t("driftPointsHeader")} ${points.format(row.drift * 100)}`}>{points.format(row.drift * 100)}</span>
+                <span className={`driftValue ${past ? "over" : ""}`}><span className="visuallyHidden">{t("driftPointsHeader")} </span>{points.format(row.drift * 100)}</span>
               </div>
               <div className="driftTrack" aria-hidden="true">
                 <span className="driftFill" style={{ width: share(row.current) }} />
@@ -180,7 +179,7 @@ function DriftPanel({ drift, spareCash, book, locale, t, onRebalance, onInvestCa
         })}
       </ul>
       {drift.untargeted.length > 0 && (
-        <p className="panelNote">{fill(t(drift.sellUntargeted ? "driftUntargetedSold" : "driftUntargeted"), { list: drift.untargeted.map((item) => `${instrumentLabel(item.ticker, book).name} ${pct(item.current, locale)}`).join(locale === "zh-CN" ? "、" : ", ") })}</p>
+        <p className="panelNote">{fill(t(drift.sellUntargeted ? "driftUntargetedSold" : "driftUntargeted"), { list: listText(drift.untargeted.map((item) => `${instrumentLabel(item.ticker, book).name} ${pct(item.current, locale)}`), locale) })}</p>
       )}
     </section>
   );
@@ -203,7 +202,7 @@ export function AllocationView({ data, book, locale, t, onRebalance, onInvestCas
   const [editing, setEditing] = useState<TargetPreset | "saved" | null>(null);
   // Closed, the form hands the focus back to the button that opens it.
   const [refocus, setRefocus] = useState(false);
-  const currency = data.accountCurrency || "EUR";
+  const currency = accountCurrency(data.accountCurrency);
   const tableProps = { labels: chartLabels(t), valueHeader: t("weightColumn") };
   // The bars are shares of the total account value, cash included, so the parts add up to 100%.
   // Concentration is measured on invested value, as the checks below are, so a large cash balance does not hide it.
@@ -221,7 +220,7 @@ export function AllocationView({ data, book, locale, t, onRebalance, onInvestCas
           <Metric label={t("cashShare")} value={pct(data.cashWeight, locale)} />
           <Metric label={t("largestHolding")} value={pct(data.concentration.largestWeight, locale)} />
           <Metric label={t("top5Share")} value={pct(data.concentration.top5Weight, locale)} />
-          <Metric label={t("effectiveHoldings")} value={new Intl.NumberFormat(localeTag(locale), { maximumFractionDigits: 1 }).format(data.concentration.effectiveHoldings)} />
+          <Metric label={t("effectiveHoldings")} value={numberFormat(locale, { maximumFractionDigits: 1 }).format(data.concentration.effectiveHoldings)} />
         </div>
       </section>
 
@@ -314,8 +313,8 @@ function BenchmarkNote({ data, locale, t }: { data: PerformanceSummary; locale: 
     <p className="panelNote benchmarkNote">
       <strong className={signedClass(Math.abs(gap) < 0.0005 ? 0 : gap)}>{fill(t(key), { gap: points, name })}</strong>
       {" · "}{fill(t("benchmarkReturn"), { name, value: pct(benchmark.return, locale, 1, { signed: true }) })}
-      {benchmark.currencyCode && major(benchmark.currencyCode) !== major(data.accountCurrency) && <>{" "}{fill(t("benchmarkCurrency"), { name, currency: benchmark.currencyCode, account: data.accountCurrency })}</>}
-      {benchmark.source === "sample" && <>{" "}{t("benchmarkSample")}</>}
+      {benchmark.currencyCode && major(benchmark.currencyCode) !== major(data.accountCurrency) && <>{sentenceGap(locale)}{fill(t("benchmarkCurrency"), { name, currency: benchmark.currencyCode, account: data.accountCurrency })}</>}
+      {benchmark.source === "sample" && <>{sentenceGap(locale)}{t("benchmarkSample")}</>}
     </p>
   );
 }
@@ -348,7 +347,7 @@ export function DrawdownChart({ returns, data, controls, locale, t }: {
   const benchmark = data.benchmark ? new Map(falls(data.benchmark.series).map((point) => [point.date, point.return])) : undefined;
   const display = (value: number) => value === 0 ? t("drawdownAtHighShort") : pct(value, locale, 2);
   return (
-    <LineChart title={t("drawdownTitle")} nameHeader={t("dateColumn")} valueHeader={t("drawdownColumn")} labels={chartLabels(t)} zero flat={0.01} belowZero controls={controls}
+    <LineChart locale={locale} title={t("drawdownTitle")} nameHeader={t("dateColumn")} valueHeader={t("drawdownColumn")} labels={chartLabels(t)} zero flat={0.01} belowZero controls={controls}
       axis={percentAxis} estimate={estimateNames(t)}
       {...(data.benchmark && benchmark ? {
         compare: {
@@ -376,11 +375,11 @@ export function DrawdownNote({ returns, data, locale, t }: { returns: TimeWeight
         <>
           <strong className="negative">{pct(drawdown.max, locale, 1)}</strong>
           {" · "}{fill(t(drawdown.recovered ? "drawdownMadeUp" : "drawdownOpen"), { peak: day(drawdown.peak), trough: day(drawdown.trough), recovered: day(drawdown.recovered) })}
-          {" "}{drawdown.current < 0 ? fill(t("drawdownNow"), { amount: pct(-drawdown.current, locale, 1), date: day(drawdown.currentPeak) }) : t("drawdownAtHigh")}
+          {sentenceGap(locale)}{drawdown.current < 0 ? fill(t("drawdownNow"), { amount: pct(-drawdown.current, locale, 1), date: day(drawdown.currentPeak) }) : t("drawdownAtHigh")}
         </>
       ) : fill(t("drawdownNone"), { days: String(returns.series.length) })}
-      {data.benchmark && fall && <>{" "}{fall.peak ? fill(t("drawdownBenchmark"), { name: benchmarkName(data.benchmark), amount: pct(fall.max, locale, 1) }) : fill(t("drawdownBenchmarkNone"), { name: benchmarkName(data.benchmark) })}</>}
-      {drawdown.estimated && <>{locale === "zh-CN" ? "" : " "}{t("estimateIncludesSentence")}</>}
+      {data.benchmark && fall && <>{sentenceGap(locale)}{fall.peak ? fill(t("drawdownBenchmark"), { name: benchmarkName(data.benchmark), amount: pct(fall.max, locale, 1) }) : fill(t("drawdownBenchmarkNone"), { name: benchmarkName(data.benchmark) })}</>}
+      {drawdown.estimated && <>{sentenceGap(locale)}{t("estimateIncludesSentence")}</>}
     </p>
   );
 }
@@ -409,13 +408,13 @@ const ESTIMATE_MISSING: Record<ValueEstimateMissing, MessageKey> = {
 /** What the estimates of the days before recording began found: how they were checked, or why there are none. */
 export function estimateText(estimate: ValueEstimate, locale: SupportedLocale, t: Translator): string {
   const check = estimate.check;
-  const figures = check ? { days: String(check.days), error: pct(check.medianError, locale, 1), limit: pct(check.limit, locale, 0) } : undefined;
+  const figures = check ? { days: num(check.days, locale), error: pct(check.medianError, locale, 1), limit: pct(check.limit, locale, 0) } : undefined;
   if (estimate.status === "off") return t("estimateOff");
-  if (estimate.status === "rejected" && figures) return fill(t("estimateRejected"), figures);
+  if (estimate.status === "rejected" && check && figures) return plural(check.days, locale, t("estimateRejectedOne"), t("estimateRejected"), figures);
   if (estimate.status === "used") {
     const missing = estimate.missing;
     return sentences(locale, [
-      figures && fill(t("estimateCheck"), figures),
+      check && figures && plural(check.days, locale, t("estimateCheckOne"), t("estimateCheck"), figures),
       (missing === "closes" || missing === "rate" || missing === "provider") && t("estimateGaps"),
       (missing === "history" || missing === "split") && t("estimateStop"),
       missing === "later" && t("estimateMissingLater"),
@@ -447,7 +446,7 @@ function EstimateRow({ estimate, locale, t, busy, onEstimates }: { estimate: Val
  * benchmark's return over the same days beside it; its drawdown view shows the falls from each high.
  */
 function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, onBenchmark, onEstimates }: {
-  points: ValuePoint[]; returns?: TimeWeightedReturn; data: PerformanceSummary; currency: string; locale: SupportedLocale; t: Translator; busy: boolean;
+  points: ValuePoint[]; returns?: TimeWeightedReturn; data: PerformanceSummary; currency: string | undefined; locale: SupportedLocale; t: Translator; busy: boolean;
   onBenchmark?: (choice: string) => void;
   onEstimates?: (on: boolean) => void;
 }) {
@@ -477,7 +476,7 @@ function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, o
       {asDrawdown ? (
         <DrawdownChart returns={returns} data={data} controls={controls} locale={locale} t={t} />
       ) : asReturn ? (
-        <LineChart title={t("returnHistoryTitle")} nameHeader={t("dateColumn")} valueHeader={t("returnColumn")} labels={chartLabels(t)} zero flat={0.01} controls={controls}
+        <LineChart locale={locale} title={t("returnHistoryTitle")} nameHeader={t("dateColumn")} valueHeader={t("returnColumn")} labels={chartLabels(t)} zero flat={0.01} controls={controls}
           axis={percentAxis}
           {...(data.benchmark ? {
             compare: {
@@ -493,7 +492,7 @@ function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, o
           estimate={estimateNames(t)}
           data={returns.series.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.return, display: pct(point.return, locale, 2, { signed: true }), time: time(point.date), estimated: estimated.has(point.date) }))} />
       ) : (
-        <LineChart title={t("valueHistoryTitle")} nameHeader={t("dateColumn")} valueHeader={t("amountColumn")} labels={chartLabels(t)} axis={valueAxis} {...(controls ? { controls } : {})}
+        <LineChart locale={locale} title={t("valueHistoryTitle")} nameHeader={t("dateColumn")} valueHeader={t("amountColumn")} labels={chartLabels(t)} axis={valueAxis} {...(controls ? { controls } : {})}
           estimate={estimateNames(t)}
           data={points.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.totalValue, display: money(point.totalValue, currency, locale), time: time(point.date), estimated: Boolean(point.estimated) }))} />
       )}
@@ -541,7 +540,7 @@ export function PerformanceView({ data, book, locale, t, period, onPeriod, onBen
   /** Turn the estimates of the days before recording began on or off, and read the performance again. */
   onEstimates?: (on: boolean) => void;
 }) {
-  const currency = data.accountCurrency || "EUR";
+  const currency = accountCurrency(data.accountCurrency);
   const m = (value: number | undefined) => money(value, currency, locale);
   const signed = (value: number | undefined) => money(value, currency, locale, { signed: true });
   const contributors = data.byTicker.filter((item) => item.realizedProfitLoss !== 0).sort((a, b) => Math.abs(b.realizedProfitLoss) - Math.abs(a.realizedProfitLoss)).slice(0, 10);
@@ -643,11 +642,11 @@ export function PerformanceView({ data, book, locale, t, period, onPeriod, onBen
 export function IncomeView({ data, book, locale, t, period, onPeriod, busy }: {
   data: IncomeSummary; book?: InstrumentBook; locale: SupportedLocale; t: Translator; period: InsightPeriod | null; onPeriod: (next: InsightPeriod) => void; busy: boolean;
 }) {
-  const currency = data.accountCurrency || "EUR";
+  const currency = accountCurrency(data.accountCurrency);
   const m = (value: number | undefined) => money(value, currency, locale);
   const monthLabel = (key: string) => {
     const date = new Date(`${key}-01T00:00:00Z`);
-    return Number.isNaN(date.getTime()) ? key : new Intl.DateTimeFormat(localeTag(locale), { month: "short", year: "2-digit", timeZone: "UTC" }).format(date);
+    return Number.isNaN(date.getTime()) ? key : dateFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" }).format(date);
   };
   return (
     <main className="contentStack">
@@ -676,7 +675,7 @@ export function IncomeView({ data, book, locale, t, period, onPeriod, busy }: {
       )}
       <section className="dataPanel">
         {data.byMonth.length === 0 ? <EmptyState title={t("incomeByMonth")} text={t("incomeNone")} action={allTimeAction(period, onPeriod, t, busy)} /> : (
-          <ColumnChart title={t("incomeByMonth")} nameHeader={t("monthColumn")} valueHeader={t("amountColumn")} labels={chartLabels(t)}
+          <ColumnChart locale={locale} title={t("incomeByMonth")} nameHeader={t("monthColumn")} valueHeader={t("amountColumn")} labels={chartLabels(t)}
             data={data.byMonth.map((item) => ({ key: item.key, label: monthLabel(item.key), value: item.amount, display: m(item.amount) }))} />
         )}
       </section>

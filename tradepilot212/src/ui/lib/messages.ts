@@ -1,9 +1,9 @@
 import type { AlertCondition, BasketDraftPayload, BasketExecutionResult, BasketLeg, BasketPurpose, PolicyCheck, RebalanceNote, RebalancePlan } from "../../shared/automation";
 import type { ActivityEvent, ExecutionVerificationResult, Instrument, OrderNotice, OrderSizing, OrderType, StructuredError, TimeValidity, TradingEnvironment } from "../../shared/contracts";
-import type { PieChangePreview, PieChangeResult, PieInstrumentIssue } from "../../shared/pies";
+import type { PieChangePreview, PieChangeResult, PieInstrumentIssue, PiesNote } from "../../shared/pies";
 import { isBrokerScope, type BrokerScope } from "../../shared/broker-scopes";
 import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
-import { amount, dateTime, money, num, pct, qty } from "./format";
+import { amount, dateTime, money, num, numberFormat, pct, qty } from "./format";
 import { instrumentLabel, type InstrumentBook } from "./instruments";
 import { STOPS_BASKET_TITLE } from "../../shared/protection";
 import type { TradeTotals } from "../../shared/trade-cost";
@@ -14,15 +14,41 @@ export function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 }
 
+/** What goes between two sentences: a space, or nothing in Chinese, whose full stop closes up to the next. */
+export const sentenceGap = (locale: SupportedLocale): string => (locale === "zh-CN" ? "" : " ");
+
+/** A label and what it names, as an accessible name or a summary: "Income: …", or "收入：…" in Chinese. */
+export const labelled = (label: string, value: string, locale: SupportedLocale): string => `${label}${locale === "zh-CN" ? "：" : ": "}${value}`;
+
+/** Clauses of one summary, after a label: set apart by semicolons, full-width in Chinese. */
+export const clauses = (parts: Array<string | false | undefined | null>, locale: SupportedLocale): string => parts.filter(Boolean).join(locale === "zh-CN" ? "；" : "; ");
+
 /** Sentences one after another, leaving out empty ones: Chinese sets them without a space between. */
-export function sentences(locale: SupportedLocale, parts: Array<string | false | undefined>): string {
-  return parts.filter(Boolean).join(locale === "zh-CN" ? "" : " ");
+export function sentences(locale: SupportedLocale, parts: Array<string | false | undefined | null>): string {
+  return parts.filter(Boolean).join(sentenceGap(locale));
 }
+
+/**
+ * Items in a list, as the language writes one: "Apple, Tesla, Nvidia" in English and "苹果、特斯拉、英伟达" in
+ * Chinese (Intl.ListFormat's short conjunction, with the same marks where a browser lacks it).
+ */
+export function listText(items: readonly string[], locale: SupportedLocale): string {
+  const shown = items.filter((item) => item !== "");
+  let format = LIST_FORMATS.get(locale);
+  if (format === undefined) {
+    try { format = new Intl.ListFormat(localeTag(locale), { type: "conjunction", style: "narrow" }); } catch { format = null; }
+    LIST_FORMATS.set(locale, format);
+  }
+  return format ? format.format(shown) : shown.join(locale === "zh-CN" ? "、" : ", ");
+}
+const LIST_FORMATS = new Map<SupportedLocale, Intl.ListFormat | null>();
+const PLURAL_RULES = new Map<SupportedLocale, Intl.PluralRules>();
 
 /** Picks the singular or plural message for a count with Intl.PluralRules, then fills {count}. */
 export function plural(count: number, locale: SupportedLocale, one: string, other: string, values: Record<string, string> = {}): string {
-  const rule = new Intl.PluralRules(localeTag(locale)).select(count);
-  return fill(rule === "one" ? one : other, { count: num(count, locale), ...values });
+  let rules = PLURAL_RULES.get(locale);
+  if (!rules) { rules = new Intl.PluralRules(localeTag(locale)); PLURAL_RULES.set(locale, rules); }
+  return fill(rules.select(count) === "one" ? one : other, { count: num(count, locale), ...values });
 }
 
 const COUNT_KEYS = {
@@ -112,10 +138,13 @@ export function instrumentTypeLabel(type: string, t: Translator): string {
 
 const PROVIDER_NAMES: Record<string, string> = { stooq: "Stooq", finnhub: "Finnhub", twelvedata: "Twelve Data", alphavantage: "Alpha Vantage" };
 
+/** A quote or price provider's own name ("Twelve Data"), or the id it was given when it is not one of these. */
+export const providerName = (provider: string): string => PROVIDER_NAMES[provider] ?? provider;
+
 export function quoteProviderLabel(provider: string, t: Translator): string {
   if (!provider || provider === "none") return t("quoteNone");
   if (provider === "sample") return t("quoteSample");
-  return PROVIDER_NAMES[provider] ?? provider;
+  return providerName(provider);
 }
 
 const SCOPE_KEYS: Record<BrokerScope | "reports", MessageKey> = {
@@ -142,6 +171,8 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
   const number = (key: string) => typeof details[key] === "number" ? num(details[key] as number, locale) : String(details[key] ?? "—");
   const currency = typeof details.currency === "string" && details.currency ? details.currency : undefined;
   const sum = (key: string) => (typeof details[key] === "number" ? amount(details[key] as number, currency, locale) : "—");
+  // Without the details to say it in the widget's words: the server's own words in English, ours in any other language.
+  const own = (key: MessageKey) => (locale === "en" && problem.message) || t(key);
   switch (problem.code) {
     case "CREDENTIALS_NOT_CONFIGURED": return t("errorCredentials");
     case "INSTRUMENT_NOT_FOUND": return t("errorInstrumentNotFound");
@@ -154,7 +185,7 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
     case "ORDER_QUANTITY_LIMIT": return typeof details.requested === "number" && typeof details.limit === "number" ? `${t("errorQuantityLimit")} ${number("requested")} / ${number("limit")}` : t("errorQuantityLimit");
     case "FX_RATE_REQUIRED": return fill(t("errorFxRate"), { from: String(details.from ?? ""), to: String(details.to ?? "") });
     case "PRICE_OUT_OF_RANGE": {
-      if (typeof details.price !== "number" || typeof details.last !== "number") return problem.message;
+      if (typeof details.price !== "number" || typeof details.last !== "number") return own("errorPriceFar");
       const field = details.field === "stopPrice" ? t("stopPrice") : t("limitPrice");
       const text = fill(t("errorPriceOutOfRange"), { field, price: sum("price"), last: sum("last") });
       return currency === "GBX" ? `${text} ${t("errorPriceOutOfRangeGbx")}` : text;
@@ -181,14 +212,18 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
       const account = typeof details.accountCurrency === "string" ? details.accountCurrency : undefined;
       if (typeof details.loss === "number") return fill(t("errorRiskChangedLoss"), { loss: amount(details.loss, account, locale) });
       if (typeof details.stopLossPrice === "number") return fill(t("errorRiskChangedStop"), { stop: sum("stopLossPrice") });
-      return problem.message;
+      return own("errorRiskChanged");
     }
     case "RISK_CHECK_UNAVAILABLE":
       if (details.missing === "fx_rate") return fill(t("errorRiskRateUnavailable"), { from: String(details.from ?? ""), to: String(details.to ?? "") });
       if (details.missing === "account_currency") return t("errorRiskCurrencyUnavailable");
       if (details.missing === "price") return t("errorRiskPriceUnavailable");
-      return details.missing === "quote" ? t("errorRiskQuoteUnavailable") : problem.message;
-    case "POLICY_BLOCKED": return problem.message ? `${t("errorPolicyBlocked")} ${problem.message}` : t("errorPolicyBlocked");
+      return details.missing === "quote" ? t("errorRiskQuoteUnavailable") : own("errorRiskUnavailable");
+    case "POLICY_BLOCKED": {
+      // The rule that blocked it, in the widget's language; the server's English list of checks only without one.
+      if (typeof details.rule === "string") return `${t("errorPolicyBlocked")} ${policyRuleLabel(details.rule as PolicyCheck["rule"], t)}`;
+      return locale === "en" && problem.message ? `${t("errorPolicyBlocked")} ${problem.message}` : t("errorPolicyBlockedPlain");
+    }
     case "PLAN_NOT_FOUND": return t("errorPlanNotFound");
     case "PIE_NOT_FOUND": return t("errorPieNotFound");
     case "ALERT_NOT_FOUND": return t("errorAlertNotFound");
@@ -199,18 +234,41 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
         case "not_json": return t("errorBackupNotJson");
         case "not_backup": return t("errorBackupNotBackup");
         case "too_large": return typeof details.size === "number" && typeof details.max === "number"
-          ? fill(t("errorBackupTooLarge"), { size: num(Math.round(details.size / 100_000) / 10, locale, 1), max: num(details.max / 1_000_000, locale, 0) }) : problem.message;
+          ? fill(t("errorBackupTooLarge"), { size: num(Math.round(details.size / 100_000) / 10, locale, 1), max: num(details.max / 1_000_000, locale, 0) }) : own("errorBackupUnreadable");
         case "schema_version": return typeof details.found === "number" && typeof details.version === "number" && details.found > details.version
           ? fill(t("errorBackupNewer"), { found, version: String(details.version) }) : fill(t("errorBackupVersion"), { version: String(details.version ?? "") });
-        case "invalid": return typeof details.issue === "string" ? fill(t("errorBackupInvalid"), { issue: details.issue }) : problem.message;
-        default: return problem.message;
+        case "invalid": return typeof details.issue === "string" ? fill(t("errorBackupInvalid"), { issue: details.issue }) : own("errorBackupUnreadable");
+        default: return own("errorBackupUnreadable");
       }
     }
     case "LIVE_ACK_REQUIRED": return t("errorLiveAckRequired");
-    case "INVALID_INPUT": return problem.message;
-    default: return problem.message || t("errorInternal");
+    case "CONFIRMATION_DECLINED": return t("errorConfirmationDeclined");
+    case "CONFIRMATION_UNAVAILABLE": return t("errorConfirmationUnavailable");
+    case "LIVE_WRITES_DISABLED": return fill(t("errorWritesDisabled"), { env: envLabel(details.environment === "demo" ? "demo" : "live", t) });
+    case "INVALID_INPUT": {
+      // An order that can't be changed says why with a reason; other input errors only have the server's words.
+      const key = INPUT_REASON_KEYS[String(details.reason ?? "")];
+      return key ? t(key) : own("errorInvalidInput");
+    }
+    case "INTERNAL_ERROR": return t("errorInternal");
+    default: {
+      // Every code has its words above: a new one fails the type check here until it does.
+      const unknown: never = problem.code;
+      void unknown;
+      return own("errorInternal");
+    }
   }
 }
+
+/** Why an open order can't be changed (order-replace.ts), or why a change has nothing to send. */
+const INPUT_REASON_KEYS: Record<string, MessageKey> = {
+  market: "changeNotChangeableMarket",
+  value: "changeNotChangeableValue",
+  partly_filled: "changeNotChangeablePartly",
+  unknown: "changeNotChangeableUnknown",
+  unchanged: "changeNothing",
+  gone: "changeNotOpen",
+};
 
 export function noticeText(notice: OrderNotice, t: Translator, locale: SupportedLocale): string {
   const details = notice.details ?? {};
@@ -377,7 +435,7 @@ export function policyMessage(check: PolicyCheck, t: Translator, locale: Support
     case "allowed_types": {
       const type = text("type");
       if (type === undefined) return check.message;
-      const allowed = (text("allowed") ?? "").split(/,\s*/).filter(Boolean).map((item) => instrumentTypeLabel(item, t)).join(", ");
+      const allowed = listText((text("allowed") ?? "").split(/,\s*/).filter(Boolean).map((item) => instrumentTypeLabel(item, t)), locale);
       return fill(t(check.status === "pass" ? "policyMsgTypePass" : "policyMsgTypeBlock"), { type: type ? instrumentTypeLabel(type, t) : "—", allowed });
     }
     case "max_position_weight": {
@@ -473,12 +531,12 @@ export function rebalanceNoteText(note: RebalanceNote, t: Translator, locale: Su
 
 /** A fee rate as a percent, to as many as three decimals: 0.0015 is "0.15%", 0.00125 "0.125%". */
 export function feeRateText(rate: number, locale: SupportedLocale): string {
-  return new Intl.NumberFormat(localeTag(locale), { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(rate);
+  return numberFormat(locale, { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(rate);
 }
 
 /** A band or threshold in weight points, to one decimal as the drift panel gives it: 0.05 is "5.0". */
 export function bandPoints(band: number, locale: SupportedLocale): string {
-  return new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(band * 100);
+  return numberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(band * 100);
 }
 
 const TRADE_KEYS = {
@@ -500,7 +558,7 @@ export function tradeEstimateText(totals: TradeTotals, lead: keyof typeof TRADE_
   const parts = [fill(t(totals.bought > 0 && totals.sold > 0 ? keys.both : totals.bought > 0 ? keys.buy : keys.sell), { ...vars, bought: amount(totals.bought, currency, locale), sold: amount(totals.sold, currency, locale) })];
   if (totals.buysScaled !== undefined) parts.push(totals.bought > 0 ? fill(t("tradesScaled"), { percent: pct(Math.floor(totals.buysScaled * 100) / 100, locale, 0) }) : t("tradesNoBuys"));
   if (totals.converted > 0 && totals.fxFeeRate > 0) parts.push(fill(t("tradesFxFee"), { converted: amount(totals.converted, currency, locale), fee: amount(totals.fxFee, currency, locale), rate: feeRateText(totals.fxFeeRate, locale) }));
-  return parts.join(locale === "zh-CN" ? "" : " ");
+  return sentences(locale, parts);
 }
 
 export function rebalanceSkipText(item: RebalancePlan["skipped"][number], t: Translator): string {
@@ -574,11 +632,11 @@ export function basketNoteText(note: string, basket: BasketShape, t: Translator,
     const price = /^A holding that already has a stop gets one at the same price for its uncovered shares; the others start (\d+(?:\.\d+)?)% below the last price\.$/.exec(note);
     if (price) return fill(t("stopsNotePrice"), { percent: num(Number(price[1]), locale, 2) });
     const left = /^(\d+) more holding\(s\) without a full stop were left out; a basket holds at most (\d+) orders\.$/.exec(note);
-    if (left) return fill(t("stopsNoteLeft"), { count: num(Number(left[1]), locale), max: num(Number(left[2]), locale) });
+    if (left) return plural(Number(left[1]), locale, t("stopsNoteLeftOne"), t("stopsNoteLeft"), { max: num(Number(left[2]), locale) });
   }
   if (basket.purpose === "dca") {
-    const legs = (text: string) => [...text.matchAll(/(\d+(?:\.\d+)?) ([A-Z]{3}) ([^\s,]+)/g)]
-      .map(([, value, currency, ticker]) => `${money(Number(value), currency!, locale)} ${instrumentLabel(ticker!, book).name}`).join(locale === "zh-CN" ? "、" : ", ");
+    const legs = (text: string) => listText([...text.matchAll(/(\d+(?:\.\d+)?) ([A-Z]{3}) ([^\s,]+)/g)]
+      .map(([, value, currency, ticker]) => `${money(Number(value), currency!, locale)} ${instrumentLabel(ticker!, book).name}`), locale);
     const sized = /^Sized from each holding's last broker price, or an external quote for legs not held yet; (.+)\.$/.exec(note);
     if (sized) return fill(t("dcaNoteSized"), { legs: legs(sized[1]!) });
     const fx = /^Amounts in (.+?) use (?:the exchange rate your holdings imply or, where none does, (.+?)'s|the exchange rate the broker's valuation of your holdings implies); Trading 212 converts at its own rate and fee\.$/.exec(note);
@@ -617,7 +675,7 @@ export function pieNoticeText(notice: string, preview: PieChangePreview, t: Tran
     const owned = new Map((preview.current?.instruments ?? []).map((item) => [item.ticker, item.ownedQuantity]));
     const removed = preview.changes.filter((change) => change.to === 0 && (owned.get(change.ticker) ?? 0) > 0);
     if (!removed.length) return notice;
-    return fill(t("pieNoticeRemoved"), { names: removed.map((item) => instrumentLabel(item.ticker, book).name).join(locale === "zh-CN" ? "、" : ", ") });
+    return fill(t("pieNoticeRemoved"), { names: listText(removed.map((item) => instrumentLabel(item.ticker, book).name), locale) });
   }
   if (notice.startsWith("New target shares apply to future investments")) return t("pieNoticeUpdate");
   if (notice.startsWith("Creating a pie invests nothing")) return t("pieNoticeCreate");
@@ -625,6 +683,17 @@ export function pieNoticeText(notice: string, preview: PieChangePreview, t: Tran
   if (notice.startsWith("This pie holds nothing")) return t("pieNoticeDeleteEmpty");
   if (notice.startsWith("This pie holds about") && preview.current) return fill(t("pieNoticeDelete"), { value: amount(preview.current.value, preview.current.currency, locale) });
   return notice;
+}
+
+/** A note on the pies read in the widget's language, from its code; a note with none (an older server's) as written. */
+export function piesNoteText(note: PiesNote | string, t: Translator, locale: SupportedLocale): string {
+  if (typeof note === "string") return note;
+  switch (note.code) {
+    case "credentials": return t("errorCredentials");
+    case "detail_unavailable": return fill(t("pieNoteUnavailable"), { id: String(note.pieId), reason: formatProblem(note.error, t, locale) });
+    case "details_limited": return fill(t("pieNoteLimited"), { read: num(note.read, locale), total: num(note.total, locale), seconds: num(note.seconds, locale) });
+    default: return (note as { message: string }).message;
+  }
 }
 
 export function pieResultText(result: PieChangeResult, t: Translator, locale: SupportedLocale): string {

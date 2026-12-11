@@ -6,7 +6,7 @@ import type { GainAttribution } from "../../shared/history";
 import type { SupportedLocale } from "../i18n";
 import { dayLabel, money, pct, signedClass } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, type Translator } from "../lib/messages";
+import { fill, listText, type Translator } from "../lib/messages";
 import { ViewSwitch } from "./charts";
 
 /** Instruments shown before "show all": the largest gains and losses, so a large loss is never the one hidden. */
@@ -14,7 +14,7 @@ const LISTED = 10;
 
 export function GainChart({ attribution, currency, book, locale, t, onOpen, busy }: {
   attribution: GainAttribution;
-  currency: string;
+  currency: string | undefined;
   book?: InstrumentBook;
   locale: SupportedLocale;
   t: Translator;
@@ -99,7 +99,7 @@ export function GainChart({ attribution, currency, book, locale, t, onOpen, busy
         </button>
       )}
       {attribution.missing.length > 0 && (
-        <p className="panelNote gainMissing">{fill(t("gainsMissing"), { names: attribution.missing.map((item) => instrumentLabel(item.ticker, book).name).join(", ") })}</p>
+        <p className="panelNote gainMissing">{fill(t("gainsMissing"), { names: listText(attribution.missing.map((item) => instrumentLabel(item.ticker, book).name), locale) })}</p>
       )}
       <p className="panelNote">{t(attribution.basis === "start" ? "gainsNote" : "gainsNoteAll")}</p>
     </figure>

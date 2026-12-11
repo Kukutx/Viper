@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref, type RefObject } from "react";
 import type { Position } from "../../shared/contracts";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { radioKeys, radioTab } from "../lib/radio";
@@ -212,6 +212,72 @@ export function focusAllowed(): boolean {
 // Options a radio group reaches with the arrow keys (tabindex -1) are not Tab stops, so not the trap's first or last.
 const FOCUSABLE = "a[href], button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), select:not([disabled]):not([tabindex='-1']), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
 
+/** The control that opened a view: the one focused now, else one carrying a data-focus-id focused shortly before. */
+function openerNow(): HTMLElement | null {
+  const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const recent = lastFocus && Date.now() - lastFocus.at < OPENER_WINDOW_MS && lastFocus.element.hasAttribute("data-focus-id") ? lastFocus.element : null;
+  return active ?? recent;
+}
+
+/** Focus the opener again, or the control that replaced it (found by its data-focus-id) when it was drawn again. */
+function focusOpener(opener: HTMLElement | null, openerId: string | null): void {
+  if (opener?.isConnected) { opener.focus(); return; }
+  if (!openerId) return;
+  [...document.querySelectorAll<HTMLElement>("[data-focus-id]")].find((element) => element.getAttribute("data-focus-id") === openerId)?.focus();
+}
+
+/** Whether the focus has nowhere to be: on the page itself, or on a control no longer drawn. */
+const focusLost = () => { const active = document.activeElement; return !active || active === document.body || !active.isConnected; };
+
+// The control that opened the editor on screen, by its data-focus-id: kept while its review is open, so Back to edit
+// and then Cancel still return to it.
+let editorOpener: string | null = null;
+
+/**
+ * Focus for an editor that takes the page's place (an order, a change, a basket, a pie change): its heading as it
+ * opens, and, once it closes, the control that opened it (or that control drawn again, by its data-focus-id). A
+ * review that replaces the editor takes the focus itself, so the editor gives it back only where it fell to the page.
+ */
+export function useEditorFocus(heading: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const opener = openerNow();
+    const found = opener && !opener.closest(".transactionStage") ? opener.getAttribute("data-focus-id") : null;
+    if (found) editorOpener = found;
+    const openerId = editorOpener;
+    if (focusAllowed()) heading.current?.focus({ preventScroll: false });
+    return () => {
+      requestAnimationFrame(() => {
+        // A review open now has the focus, and will give it back to the editor's Review button.
+        if (document.querySelector(".transactionStage [role='dialog']")) return;
+        editorOpener = null;
+        if (focusAllowed() && focusLost()) focusOpener(null, openerId);
+      });
+    };
+  }, [heading]);
+}
+
+/**
+ * Focus the heading of the section a control is in: where the focus goes when that control's row is deleted, so it is
+ * not left on a control about to disappear.
+ */
+export function focusSectionHeading(from: HTMLElement): void {
+  const heading = from.closest("section")?.querySelector<HTMLElement>("h2, h3");
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  heading.focus();
+}
+
+/** Focus the control a view names by its `data-focus-id` once it is drawn, then forget it. */
+export function useFocusAfter(scope: RefObject<HTMLElement | null>, deps: unknown[]) {
+  const [target, setTarget] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!target) return;
+    scope.current?.querySelector<HTMLElement>(`[data-focus-id="${target}"]`)?.focus();
+    setTarget(null);
+  }, [target, ...deps]);
+  return setTarget;
+}
+
 /**
  * Dialog behaviour for the in-flow confirmation panels: focus moves to the heading on open, Tab and
  * Shift+Tab stay inside the panel, and on close focus returns to the control that opened it. When that
@@ -221,12 +287,10 @@ const FOCUSABLE = "a[href], button:not([disabled]):not([tabindex='-1']), input:n
  */
 export function useDialogFocus(panel: RefObject<HTMLElement | null>, heading: RefObject<HTMLElement | null>): void {
   useEffect(() => {
-    const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     // The review button that opens a dialog is usually unmounted in the same render, so focus has already
     // fallen back to the body here. A review button focused shortly before (it carries a data-focus-id)
     // stands in for it; the wait covers the broker check that runs between the click and the dialog.
-    const recent = lastFocus && Date.now() - lastFocus.at < OPENER_WINDOW_MS && lastFocus.element.hasAttribute("data-focus-id") ? lastFocus.element : null;
-    const opener = active ?? recent;
+    const opener = openerNow();
     const openerId = opener?.getAttribute("data-focus-id") ?? null;
     if (focusAllowed()) heading.current?.focus({ preventScroll: false });
 
@@ -248,10 +312,12 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, heading: Re
       requestAnimationFrame(() => {
         // Closed by a result that came back after the press's moment had passed: the frame would refuse it.
         if (!focusAllowed()) return;
-        if (opener?.isConnected) { opener.focus(); return; }
-        if (!openerId) return;
-        const replacement = [...document.querySelectorAll<HTMLElement>("[data-focus-id]")].find((element) => element.getAttribute("data-focus-id") === openerId);
-        replacement?.focus();
+        focusOpener(opener, openerId);
+        // Sent, with no editor to go back to: the control that opened the editor, where it is drawn again.
+        if (focusLost() && editorOpener && !document.querySelector(".transactionStage")) {
+          focusOpener(null, editorOpener);
+          editorOpener = null;
+        }
       });
     };
   }, [panel, heading]);

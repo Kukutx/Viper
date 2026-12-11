@@ -22,6 +22,7 @@ import type {
   PieDetail,
   PieOverview,
   PieRequest,
+  PiesNote,
   PiesPayload,
   PiesRetiredView,
   PiesRetirement,
@@ -311,7 +312,10 @@ export class PiesService {
   async listPies(environment: TradingEnvironment, options: { details?: number; fresh?: boolean } = {}): Promise<PiesPayload> {
     const credentials = credentialStatus(this.deps.config);
     const base = { kind: "pies" as const, environment, credentials, timestamp: new Date().toISOString() };
-    if (!credentials[environment]) return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [`${environment.toUpperCase()} credentials are not configured.`] };
+    if (!credentials[environment]) {
+      const message = `${environment.toUpperCase()} credentials are not configured.`;
+      return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [message], noteDetails: [{ code: "credentials", message }] };
+    }
     try {
       return await this.readPies(base, options);
     } catch (error) {
@@ -327,7 +331,7 @@ export class PiesService {
     const limit = Math.max(0, Math.min(options.details ?? DEFAULT_PIE_DETAILS, summaries.length));
     const ordered = [...summaries].sort((a, b) => b.id - a.id);
     const pies: PieOverview[] = [];
-    const notes: string[] = [];
+    const noteDetails: PiesNote[] = [];
     for (const [index, summary] of ordered.entries()) {
       let detail: PieDetail | undefined;
       if (index < limit) {
@@ -335,12 +339,15 @@ export class PiesService {
           detail = await this.detail(environment, summary.id, options.fresh);
         } catch (error) {
           if (isRetired(error)) throw error;
-          notes.push(`Pie ${summary.id}: details unavailable (${asStructuredError(error).message}).`);
+          const problem = asStructuredError(error);
+          noteDetails.push({ code: "detail_unavailable", message: `Pie ${summary.id}: details unavailable (${problem.message}).`, pieId: summary.id, error: problem });
         }
       }
       pies.push(pieOverview(summary, detail, summary.id));
     }
-    if (limit < summaries.length) notes.push(`Slices were read for ${limit} of ${summaries.length} pies; Trading 212 allows one pie detail read every 5 seconds.`);
+    if (limit < summaries.length) {
+      noteDetails.push({ code: "details_limited", message: `Slices were read for ${limit} of ${summaries.length} pies; Trading 212 allows one pie detail read every 5 seconds.`, read: limit, total: summaries.length, seconds: 5 });
+    }
     const totals = pies.reduce((sum, pie) => ({ value: sum.value + pie.value, invested: sum.invested + pie.invested, result: sum.result + pie.result, cash: sum.cash + pie.cash }), { value: 0, invested: 0, result: 0, cash: 0 });
     const currency = await this.deps.trading.accountCurrency(environment);
     return {
@@ -348,7 +355,8 @@ export class PiesService {
       pies: currency ? pies.map((pie) => ({ ...pie, currency })) : pies,
       totals: { value: round(totals.value), invested: round(totals.invested), result: round(totals.result), cash: round(totals.cash) },
       ...(currency ? { currency } : {}),
-      notes,
+      notes: noteDetails.map((note) => note.message),
+      ...(noteDetails.length ? { noteDetails } : {}),
     };
   }
 

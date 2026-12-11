@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { PieChangeDraftPayload, PieChangePreview, PieChangeResult, PieOverview, PiesPayload, PiesRetiredView } from "../../shared/pies";
 import type { MessageKey, SupportedLocale } from "../i18n";
-import { DetailRow, Icon, InstrumentName, Metric, useDialog } from "../components/common";
+import { DetailRow, Icon, InstrumentName, Metric, useDialog, useEditorFocus } from "../components/common";
 import { amount, dateTime, pct, qty, signedClass, time } from "../lib/format";
 import type { InstrumentBook } from "../lib/instruments";
-import { envLabel, fill, pieIssueText, pieNoticeText, pieResultText, type Translator } from "../lib/messages";
-import { LiveAcknowledgement } from "./OrderViews";
+import { envLabel, fill, pieIssueText, pieNoticeText, pieResultText, piesNoteText, type Translator } from "../lib/messages";
+import { ConfirmFooter, LiveAcknowledgement } from "./OrderViews";
 
 const STATUS_KEY: Record<string, MessageKey> = { AHEAD: "pieAhead", ON_TRACK: "pieOnTrack", BEHIND: "pieBehind" };
 const ACTION_KEY: Record<PieChangePreview["action"], MessageKey> = {
@@ -142,7 +142,9 @@ export function PiesView({ payload, book, locale, t }: { payload: PiesPayload; b
         {payload.pies.length === 0
           ? <div className="emptyState compact">{t("noPies")}</div>
           : payload.pies.map((pie) => <PieCard key={pie.id} pie={pie} currency={pie.currency ?? currency} book={book} locale={locale} t={t} />)}
-        {payload.notes.length > 0 && <div className="basketNotes"><ul>{payload.notes.map((note) => <li key={note}>{note}</li>)}</ul></div>}
+        {payload.notes.length > 0 && (
+          <div className="basketNotes"><ul>{(payload.noteDetails ?? payload.notes).map((note, index) => <li key={index}>{piesNoteText(note, t, locale)}</li>)}</ul></div>
+        )}
       </section>
     </main>
   );
@@ -216,12 +218,11 @@ function PieChangeConfirmation({ payload, preview, title, book, busy, locale, t,
           </div>
         )}
         {preview.notices.map((notice) => <div className="notice warning compactNotice" key={notice}>{pieNoticeText(notice, preview, t, locale, book)}</div>)}
-        <div className="expiryLine">{t("tokenExpires")} · {time(preview.expiresAt, locale)}</div>
+        <div className="expiryLine">{fill(t("tokenExpires"), { time: time(preview.expiresAt, locale) })}</div>
         {live && <LiveAcknowledgement checked={acknowledged} onChange={setAcknowledged} t={t} />}
-        <div className="transactionFooter">
-          <button className="secondaryButton" type="button" onClick={onBack}>{t("backToEdit")}</button>
-          <button className={live || draft.action === "delete" ? "dangerButton" : "primaryButton"} type="button" disabled={busy || (live && !acknowledged)} onClick={() => onConfirm(live && acknowledged)}>{busy ? t("submitting") : t("confirmPieChange")}</button>
-        </div>
+        <ConfirmFooter busy={busy} danger={live || draft.action === "delete"} canConfirm={!live || acknowledged} backLabel={t("backToEdit")} t={t}
+          confirmLabel={t(draft.action === "delete" ? (live ? "confirmPieDeleteLive" : "confirmPieDeleteDemo") : live ? "confirmPieChangeLive" : "confirmPieChangeDemo")}
+          onBack={onBack} onConfirm={() => onConfirm(live && acknowledged)} />
       </section>
     </main>
   );
@@ -255,12 +256,30 @@ export function PieChangeView({
   onClose: () => void;
 }) {
   const draft = payload.draft;
-  const live = draft.environment === "live";
   const title = `${t(ACTION_KEY[draft.action])} · ${draft.name ?? payload.current?.name ?? (draft.pieId ? `#${draft.pieId}` : "")}`;
 
   if (result) return <PieChangeResultPanel payload={payload} result={result} title={title} locale={locale} t={t} onClose={onClose} />;
   if (preview) return <PieChangeConfirmation payload={payload} preview={preview} title={title} book={book} busy={busy} locale={locale} t={t} onBack={onBack} onConfirm={onConfirm} />;
 
+  return <PieChangeEditor payload={payload} title={title} canReview={canReview} busy={busy} book={book} locale={locale} t={t} onReview={onReview} onClose={onClose} />;
+}
+
+/** The pie change before its review: the slices it sets, beside the pie's own, and the review button. */
+function PieChangeEditor({ payload, title, canReview, busy, book, locale, t, onReview, onClose }: {
+  payload: PieChangeDraftPayload;
+  title: string;
+  canReview: boolean;
+  busy: boolean;
+  book?: InstrumentBook;
+  locale: SupportedLocale;
+  t: Translator;
+  onReview: () => void;
+  onClose: () => void;
+}) {
+  const draft = payload.draft;
+  const live = draft.environment === "live";
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEditorFocus(heading);
   const shares = draft.instrumentShares;
   const current = new Map((payload.current?.instruments ?? []).map((slice) => [slice.ticker, slice.targetShare]));
   return (
@@ -270,7 +289,7 @@ export function PieChangeView({
           <div>
             <span className={`environmentTag ${draft.environment}`}>{envLabel(draft.environment, t)}</span>
             <span className="purposeTag">{t("piesTitle")}</span>
-            <h2 id="pie-change-title">{title}</h2>
+            <h2 id="pie-change-title" ref={heading} tabIndex={-1}>{title}</h2>
           </div>
           <button className="closeButton" type="button" onClick={onClose} aria-label={t("close")}><Icon name="close" /></button>
         </div>
@@ -282,10 +301,10 @@ export function PieChangeView({
             ))}</tbody>
           </table>
         )}
-        {!canReview && <div className="notice warning compactNotice">{t("basketReadonlyHint")}</div>}
+        {!canReview && <div className="notice warning compactNotice">{t("pieReadonlyHint")}</div>}
         <div className="transactionFooter">
           <button className="secondaryButton" type="button" onClick={onClose}>{t("cancel")}</button>
-          <button className="primaryButton" type="button" data-focus-id="review-pie" disabled={busy || !canReview} onClick={onReview}>{busy ? t("checking") : t("reviewPieChange")}</button>
+          <button className="primaryButton" type="button" data-focus-id="review-pie" disabled={!canReview} aria-disabled={busy || undefined} onClick={() => { if (!busy) onReview(); }}>{busy ? t("checking") : t("reviewPieChange")}</button>
         </div>
       </section>
     </main>

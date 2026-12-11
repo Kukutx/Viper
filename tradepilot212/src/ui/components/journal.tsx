@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { HoldingFill } from "../../shared/holding";
 import { journalTags, journalText, MAX_JOURNAL_TEXT, type JournalEntry } from "../../shared/journal";
 import type { SupportedLocale } from "../i18n";
 import { amount, dayLabel, qty } from "../lib/format";
 import { fill, orderTypeLabel, type Translator } from "../lib/messages";
-import { Field } from "./common";
+import { Field, focusSectionHeading, useFocusAfter } from "./common";
 
 /** What the journal form sends. For a note that exists, an empty value clears that part. */
 export interface JournalRequest {
@@ -85,6 +85,10 @@ export function JournalNote({ entry, fills, locale, t, busy, onEdit, onDelete }:
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const scope = useRef<HTMLDivElement>(null);
+  const focus = useFocusAfter(scope, [confirming]);
+  // While a change is saved the buttons stay focusable, so the focus is not dropped from the one just pressed.
+  const props = (action: (button: HTMLElement) => void) => ({ "aria-disabled": busy || undefined, onClick: (event: { currentTarget: HTMLElement }) => { if (!busy) action(event.currentTarget); } });
   const order = noteOrder(entry, fills, locale, t);
   return (
     <li className="journalNote">
@@ -97,20 +101,23 @@ export function JournalNote({ entry, fills, locale, t, busy, onEdit, onDelete }:
       {entry.thesis && <div className="journalText"><span>{t("journalWhy")}</span><p>{entry.thesis}</p></div>}
       {entry.review && <div className="journalText review"><span>{t("journalReview")}</span><p>{entry.review}</p></div>}
       {entry.tags?.length ? <div className="journalTags">{entry.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div> : null}
-      {confirming ? (
-        <div className="alertActions" role="group" aria-label={t("journalDeleteConfirm")}>
-          <span className="mutedInline">{t("journalDeleteConfirm")}</span>
-          <button type="button" className="linkButton" disabled={busy} onClick={() => setConfirming(false)}>{t("journalKeep")}</button>
-          <button type="button" className="linkButton danger" disabled={busy} onClick={() => { setConfirming(false); onDelete(); }}>{t("journalDelete")}</button>
-        </div>
-      ) : (
-        <div className="alertActions">
-          {entry.updatedAt && <span className="mutedInline journalEdited">{fill(t("journalEdited"), { date: dayLabel(entry.updatedAt, locale) })}</span>}
-          {!entry.review && <button type="button" className="linkButton" disabled={busy} onClick={() => onEdit("review")}>{t("journalAddReview")}</button>}
-          <button type="button" className="linkButton" disabled={busy} onClick={() => onEdit()}>{t("journalEdit")}</button>
-          <button type="button" className="linkButton danger" disabled={busy} onClick={() => setConfirming(true)}>{t("journalDelete")}</button>
-        </div>
-      )}
+      <div ref={scope} className="alertActions" {...(confirming ? { role: "group", "aria-label": t("journalDeleteConfirm") } : {})}>
+        {confirming ? (
+          <>
+            <span className="mutedInline">{t("journalDeleteConfirm")}</span>
+            <button type="button" className="linkButton" data-focus-id="note-keep" {...props(() => { setConfirming(false); focus("note-delete"); })}>{t("journalKeep")}</button>
+            {/* The note goes once it is deleted: the focus waits on its section's heading. */}
+            <button type="button" className="linkButton danger" {...props((button) => { focusSectionHeading(button); setConfirming(false); onDelete(); })}>{t("journalDelete")}</button>
+          </>
+        ) : (
+          <>
+            {entry.updatedAt && <span className="mutedInline journalEdited">{fill(t("journalEdited"), { date: dayLabel(entry.updatedAt, locale) })}</span>}
+            {!entry.review && <button type="button" className="linkButton" {...props(() => onEdit("review"))}>{t("journalAddReview")}</button>}
+            <button type="button" className="linkButton" {...props(() => onEdit())}>{t("journalEdit")}</button>
+            <button type="button" className="linkButton danger" data-focus-id="note-delete" {...props(() => { setConfirming(true); focus("note-keep"); })}>{t("journalDelete")}</button>
+          </>
+        )}
+      </div>
     </li>
   );
 }

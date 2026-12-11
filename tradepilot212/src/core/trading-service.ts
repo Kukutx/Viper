@@ -713,7 +713,10 @@ export class TradingService {
         credentials,
         account: null,
         timestamp: new Date().toISOString(),
-        candidates: candidates.map((candidate) => ({ ...candidate, resolutionError: `${environment.toUpperCase()} credentials are not configured` })),
+        candidates: candidates.map((candidate) => {
+          const message = `${environment.toUpperCase()} credentials are not configured`;
+          return { ...candidate, resolutionError: message, resolutionProblem: { code: "CREDENTIALS_NOT_CONFIGURED", message, details: { environment } } };
+        }),
       };
     }
     const client = this.client(environment);
@@ -724,7 +727,8 @@ export class TradingService {
         const position = this.positionFor(positions, resolvedInstrument.ticker);
         return { ...candidate, resolvedInstrument, ...(position ? { heldQuantity: position.quantity, availableToSell: position.quantityAvailableForTrading } : {}) };
       } catch (error) {
-        return { ...candidate, resolutionError: error instanceof Error ? error.message : String(error) };
+        // The English words for the model, and the code for the widget to say in its own language.
+        return { ...candidate, resolutionError: error instanceof Error ? error.message : String(error), resolutionProblem: asStructuredError(error) };
       }
     });
     return { kind: "trade_plan", environment, credentials, candidates: enriched, account, timestamp: new Date().toISOString() };

@@ -2,7 +2,9 @@
 // a native tooltip on every mark, and a table fallback so nothing relies on color alone.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { localeTag, type SupportedLocale } from "../i18n";
+import type { SupportedLocale } from "../i18n";
+import { numberFormat } from "../lib/format";
+import { clauses, labelled, listText } from "../lib/messages";
 
 export interface BarDatum { key: string; label: string; value: number; display: string; sublabel?: string; title?: string }
 
@@ -49,9 +51,11 @@ export function BarList({ data, max, title, labels, valueHeader, nameHeader, ton
 }
 
 /** Vertical bars over time (e.g. monthly income). Labels only the latest and the largest bar. */
-export function ColumnChart({ data, title, labels, nameHeader, valueHeader }: {
+export function ColumnChart({ data, title, labels, nameHeader, valueHeader, locale = "en" }: {
   data: BarDatum[];
   title: string;
+  /** The language of the chart's accessible summary. */
+  locale?: SupportedLocale;
   labels: ChartLabels;
   nameHeader: string;
   valueHeader: string;
@@ -67,7 +71,7 @@ export function ColumnChart({ data, title, labels, nameHeader, valueHeader }: {
         <table className="chartTable"><thead><tr><th>{nameHeader}</th><th>{valueHeader}</th></tr></thead>
           <tbody>{data.map((item) => <tr key={item.key}><td>{item.label}</td><td>{item.display}</td></tr>)}</tbody></table>
       ) : (
-        <div className="columnChart" role="img" aria-label={`${title}: ${data.map((item) => `${item.label} ${item.display}`).join(", ")}`}>
+        <div className="columnChart" role="img" aria-label={labelled(title, listText(data.map((item) => `${item.label} ${item.display}`), locale), locale)}>
           {data.map((item) => (
             <div className="column" key={item.key} title={`${item.label}: ${item.display}`}>
               <span className="columnValue">{item === largest || item === latest ? item.display : ""}</span>
@@ -149,11 +153,13 @@ export interface Grid { ticks: number[]; step: number }
  * A gridline value in the account currency: short ("€14K", "€1.025M", "1.425万") when the short form is exact
  * for every gridline, else every one in full with the decimals the step needs, so one axis never mixes the two.
  */
-export function axisMoney(value: number, grid: Grid, currency: string, locale: SupportedLocale): string {
-  const short = (digits: number) => new Intl.NumberFormat(localeTag(locale), { style: "currency", currency, notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: digits });
+export function axisMoney(value: number, grid: Grid, currency: string | undefined, locale: SupportedLocale): string {
+  // With no currency known yet, the axis shows plain numbers, as the amounts do.
+  const style = currency ? { style: "currency", currency } as const : {};
+  const short = (digits: number) => numberFormat(locale, { ...style, notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: digits });
   const exact = (amount: number) => short(3).format(amount) === short(8).format(amount);
   if (grid.ticks.every(exact)) return short(3).format(value);
-  return new Intl.NumberFormat(localeTag(locale), { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: decimalsOf(grid.step) }).format(value);
+  return numberFormat(locale, { ...style, minimumFractionDigits: 0, maximumFractionDigits: decimalsOf(grid.step) }).format(value);
 }
 
 /**
@@ -161,9 +167,11 @@ export function axisMoney(value: number, grid: Grid, currency: string, locale: S
  * and last dates, and a crosshair with a tooltip on hover or arrow keys. A table view lists every point.
  * With `zero`, a line marks zero and the area fills between it and the series, for values that go negative.
  */
-export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, zero, flat = 1, belowZero, controls, compare, estimate }: {
+export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, zero, flat = 1, belowZero, controls, compare, estimate, locale = "en" }: {
   data: LinePoint[];
   title: string;
+  /** The language of the chart's accessible summary. */
+  locale?: SupportedLocale;
   labels: ChartLabels;
   nameHeader: string;
   valueHeader: string;
@@ -269,7 +277,11 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
         <div className="lineChart" ref={box}>
           <svg
             width={width} height={LINE_HEIGHT} role="img" tabIndex={0}
-            aria-label={`${title}: ${first?.label} ${first?.display}, ${latest?.label} ${latest?.display}${compare && latestOther ? `; ${compare.name} ${latestOther.display}` : ""}${estimatedSpan.length ? `; ${estimate!.name} ${estimatedSpan[0]!.label} – ${estimatedSpan[estimatedSpan.length - 1]!.label}` : ""}`}
+            aria-label={labelled(title, clauses([
+              listText([`${first?.label} ${first?.display}`, `${latest?.label} ${latest?.display}`], locale),
+              compare && latestOther && `${compare.name} ${latestOther.display}`,
+              estimatedSpan.length > 0 && `${estimate!.name} ${estimatedSpan[0]!.label} – ${estimatedSpan[estimatedSpan.length - 1]!.label}`,
+            ], locale), locale)}
             onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setActive(null)} onKeyDown={step} onBlur={() => setActive(null)}
           >
             {grid.ticks.map((tick) => (

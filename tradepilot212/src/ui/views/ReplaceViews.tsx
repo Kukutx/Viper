@@ -2,14 +2,14 @@
 // confirmation that shows the order as it is beside the order that replaces it. Trading 212 can't edit an order, so the
 // server cancels it and places the new one only once the cancel shows nothing of it filled; both views say so.
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { PendingOrder, Position, ReplaceChanges, ReplacePreview, TimeValidity, TradingEnvironment } from "../../shared/contracts";
 import type { SupportedLocale } from "../i18n";
-import { Choices, Field, Icon, InstrumentName, useDialog } from "../components/common";
+import { Choices, Field, Icon, InstrumentName, useDialog, useEditorFocus } from "../components/common";
 import { ambiguousComma, amount, dateTime, money, notional, parseAmount, qty, time } from "../lib/format";
 import { orderCurrency, type InstrumentBook } from "../lib/instruments";
 import { envLabel, fill, noticeText, orderTypeLabel, validityLabel, type Translator } from "../lib/messages";
-import { cancelDescription, LiveAcknowledgement, OrderImpactRows, PolicyList } from "./OrderViews";
+import { amountProblem, cancelDescription, ConfirmFooter, LiveAcknowledgement, OrderImpactRows, PolicyList, shownProblem } from "./OrderViews";
 
 /** The open order's own figures, as the editor starts from them. */
 export function openOrderTerms(order: PendingOrder) {
@@ -68,14 +68,16 @@ export function ReplaceEditor({ environment, order, initial, positions, book, lo
   const [stopPrice, setStopPrice] = useState(start.stopPrice === undefined ? "" : String(start.stopPrice));
   const [timeValidity, setTimeValidity] = useState<TimeValidity>(start.timeValidity);
   const [touched, setTouched] = useState(false);
+  const formId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEditorFocus(heading);
   const { changes, invalid } = changesFrom(order, { quantity, limitPrice, stopPrice, timeValidity });
   const unchanged = Object.keys(changes).length === 0;
   const currency = orderCurrency(order, positions, book);
   const ticker = String(order.ticker ?? "");
-  const errorFor = (key: keyof ReplaceChanges, text: string) => {
-    if (!invalid.includes(key) || (!touched && text !== "")) return undefined;
-    return ambiguousComma(text) ? fill(t("amountAmbiguous"), { decimal: text.trim().replace(",", "."), whole: text.trim().replace(",", "") }) : t(key === "quantity" ? "quantityRequired" : "priceRequired");
-  };
+  // Shown when the order editor shows its own: as soon as what is typed doesn't read, an empty field after Review.
+  const errorFor = (key: keyof ReplaceChanges, text: string) =>
+    invalid.includes(key) ? shownProblem(amountProblem(text, t(key === "quantity" ? "quantityRequired" : "priceRequired"), t), text, touched) : undefined;
   const review = () => { setTouched(true); if (!invalid.length && !unchanged && !busy) onReview(changes); };
   const live = environment === "live";
   return (
@@ -84,7 +86,7 @@ export function ReplaceEditor({ environment, order, initial, positions, book, lo
         <div className="transactionHeader">
           <div>
             <span className={`environmentTag ${environment}`}>{envLabel(environment, t)}</span>
-            <h2 id="change-editor-title">{t("changeOrderTitle")}</h2>
+            <h2 id="change-editor-title" ref={heading} tabIndex={-1}>{t("changeOrderTitle")}</h2>
             <InstrumentName ticker={ticker} book={book} className="headerInstrument" />
           </div>
           <button className="closeButton" type="button" onClick={onClose} aria-label={t("close")}><Icon name="close" /></button>
@@ -93,7 +95,7 @@ export function ReplaceEditor({ environment, order, initial, positions, book, lo
           <span>{t("changeOriginal")}</span>
           <strong>{cancelDescription({ orderId: String(order.id ?? ""), order }, t, locale, positions, book)}</strong>
         </div>
-        <form className="formGrid" noValidate onSubmit={(event) => { event.preventDefault(); review(); }}>
+        <form id={formId} className="formGrid" noValidate onSubmit={(event) => { event.preventDefault(); review(); }}>
           <Field label={t("quantity")} error={errorFor("quantity", quantity)}>
             {(props) => <input {...props} inputMode="decimal" autoComplete="off" required value={quantity} onChange={(event) => setQuantity(event.target.value)} />}
           </Field>
@@ -116,7 +118,8 @@ export function ReplaceEditor({ environment, order, initial, positions, book, lo
         {unchanged && touched && <div className="notice warning compactNotice" role="status">{t("changeNothing")}</div>}
         <div className="transactionFooter">
           <button type="button" className="secondaryButton" onClick={onClose}>{t("cancel")}</button>
-          <button type="button" className="primaryButton" data-focus-id="review-change" data-reveals="confirmation" disabled={busy} aria-disabled={invalid.length > 0 || unchanged || undefined} onClick={review}>
+          {/* The form's own submit button, so Enter in a field reviews too; it keeps the focus while the review is checked. */}
+          <button type="submit" form={formId} className="primaryButton" data-focus-id="review-change" data-reveals="confirmation" aria-disabled={busy || invalid.length > 0 || unchanged || undefined}>
             {busy ? t("checking") : t("reviewChange")}
           </button>
         </div>
@@ -187,14 +190,10 @@ export function ReplaceConfirmation({ preview, positions, book, locale, t, busy,
         {preview.impact && <OrderImpactRows impact={preview.impact} locale={locale} t={t} />}
         {(preview.notices ?? []).map((notice) => <div className="notice warning compactNotice" key={notice.code}>{noticeText(notice, t, locale)}</div>)}
         <PolicyList checks={preview.policy} t={t} locale={locale} />
-        <div className="expiryLine">{t("snapshotAsOf")} · {dateTime(preview.snapshotAt, locale)} · {t("tokenExpires")} · {time(preview.expiresAt, locale)}</div>
+        <div className="expiryLine">{t("snapshotAsOf")} · {dateTime(preview.snapshotAt, locale)} · {fill(t("tokenExpires"), { time: time(preview.expiresAt, locale) })}</div>
         {live && <LiveAcknowledgement checked={acknowledged} onChange={setAcknowledged} t={t} />}
-        <div className="transactionFooter">
-          <button type="button" className="secondaryButton" onClick={onBack}>{t("backToEdit")}</button>
-          <button type="button" className={live ? "dangerButton" : "primaryButton"} disabled={busy || (live && !acknowledged) || blocked} onClick={() => onConfirm(live && acknowledged)}>
-            {busy ? t("submitting") : live ? t("confirmChangeLive") : t("confirmChangeDemo")}
-          </button>
-        </div>
+        <ConfirmFooter busy={busy} danger={live} canConfirm={(!live || acknowledged) && !blocked} backLabel={t("backToEdit")} confirmLabel={live ? t("confirmChangeLive") : t("confirmChangeDemo")} t={t}
+          onBack={onBack} onConfirm={() => onConfirm(live && acknowledged)} />
       </section>
     </main>
   );

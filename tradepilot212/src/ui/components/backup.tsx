@@ -94,11 +94,14 @@ export function BackupPanel({ environment, locale, t, busy, onExport, onPreview,
   const [preview, setPreview] = useState<BackupImportReport | null>(null);
   const [allowOther, setAllowOther] = useState(false);
   const [status, setStatus] = useState<BackupStatus | null>(null);
+  // A check that failed keeps the file chosen, so it can be checked again without picking it anew.
+  const [failed, setFailed] = useState(false);
 
-  const reset = () => { setPicked(null); setPreview(null); setAllowOther(false); setMode("merge"); };
+  const reset = () => { setPicked(null); setPreview(null); setAllowOther(false); setMode("merge"); setFailed(false); };
   const look = async (file: Picked, next: BackupMode) => {
+    setFailed(false);
     const report = await onPreview(file.content, next);
-    if (typeof report === "string") { reset(); setStatus({ tone: "error", text: report }); return; }
+    if (typeof report === "string") { setPreview(null); setFailed(true); setStatus({ tone: "error", text: report }); return; }
     setPreview(report);
   };
   const choose = async (file: File | undefined) => {
@@ -152,7 +155,16 @@ export function BackupPanel({ environment, locale, t, busy, onExport, onPreview,
           <div className="noticeCopy"><span>{status.text}</span></div>
         </div>
       )}
-      {picked && !preview && <div className="emptyState compact" role="status">{t("backupReading")}</div>}
+      {picked && !preview && !failed && <div className="emptyState compact" role="status">{t("backupReading")}</div>}
+      {picked && !preview && failed && (
+        <div className="alertForm backupPreview">
+          <h3 className="backupFile">{fill(t("backupPreviewTitle"), { name: picked.name })}</h3>
+          <div className="alertFormActions">
+            <button type="button" className="secondaryButton" onClick={() => { reset(); setStatus(null); }}>{t("cancel")}</button>
+            <button type="button" className="primaryButton" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setStatus(null); void look(picked, mode); } }}>{t("retry")}</button>
+          </div>
+        </div>
+      )}
       {picked && preview && (
         <form className="alertForm backupPreview" noValidate onSubmit={(event) => { event.preventDefault(); void restore(); }}>
           <h3 className="backupFile">{fill(t("backupPreviewTitle"), { name: picked.name })}</h3>

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { PortfolioSnapshot } from "../../shared/contracts";
 import type { CashHistory, TaxYearSummary, TradeHistory } from "../../shared/history";
 import { Menu } from "../components/menu";
-import { canExport, CONTEXT_LIMIT, csvText, exportFile, viewContext } from "./bridge";
+import { describePayload } from "../../core/text-summary";
+import { canExport, carrySummary, CONTEXT_LIMIT, csvText, exportFile, rememberSummary, viewContext } from "./bridge";
 
 const portfolio: PortfolioSnapshot = {
   kind: "portfolio", environment: "demo", credentials: { demo: true, live: false }, account: { id: 21200000, currency: "EUR", totalValue: 1000 }, writeEnabled: true,
@@ -77,15 +78,40 @@ describe("files for the host to save", () => {
 });
 
 describe("what the model is told", () => {
-  it("names the page and the account, with the page's own summary, kept short", () => {
+  /** A tool result as the server writes it: a line on what was done, a blank line, then its summary of the data. */
+  const toolResult = (data: object) => ({ content: [{ type: "text", text: `Rendered the page.\n\n${describePayload(data)}` }], structuredContent: data });
+
+  it("names the page and the account, with the summary the tool result gave, kept short", () => {
+    rememberSummary(toolResult(portfolio));
     const text = viewContext({ page: "Holdings", environment: "demo", sample: true }, portfolio);
-    expect(text).toMatch(/^The user is looking at TradePilot's Holdings page in the widget, for the sample \(simulated\) account\. What the page shows:\n/);
+    expect(text).toBe(`The user is looking at TradePilot's Holdings page in the widget, for the sample (simulated) account. What the page shows:\n${describePayload(portfolio)}`);
     expect(viewContext({ page: "trade review", environment: "live", sample: false, note: "Nothing is placed until the user confirms it in the widget." }, undefined))
       .toBe("The user is looking at TradePilot's trade review page in the widget, for the Live (real money) account. Nothing is placed until the user confirms it in the widget.");
     expect(text.split("\n").length).toBeGreaterThan(1);
-    const long = viewContext({ page: "Holdings", environment: "live", sample: false }, { ...portfolio, positions: Array.from({ length: 400 }, () => portfolio.positions[0]!) });
+    const many = { ...portfolio, positions: Array.from({ length: 400 }, () => portfolio.positions[0]!) };
+    rememberSummary(toolResult(many));
+    const long = viewContext({ page: "Holdings", environment: "live", sample: false }, many);
     expect(long).toContain("Live (real money)");
     expect(long.length).toBeLessThanOrEqual(CONTEXT_LIMIT);
+  });
+
+  it("names only the page for data no tool result summed up", () => {
+    const unknown = { ...portfolio };
+    expect(viewContext({ page: "Holdings", environment: "demo", sample: false }, unknown))
+      .toBe("The user is looking at TradePilot's Holdings page in the widget, for the Demo account.");
+    rememberSummary({ content: [{ type: "text", text: "Dashboard refreshed." }], structuredContent: unknown });
+    expect(viewContext({ page: "Holdings", environment: "demo", sample: false }, unknown)).not.toContain("What the page shows");
+  });
+
+  it("keeps the source's summary for data changed in the widget, with what changed", () => {
+    rememberSummary(toolResult(portfolio));
+    const { goal: _goal, ...withoutGoal } = { ...portfolio, goal: undefined };
+    carrySummary(withoutGoal, portfolio, "The user changed the investment goal in the widget since.");
+    expect(viewContext({ page: "Holdings", environment: "demo", sample: false }, withoutGoal))
+      .toBe(`The user is looking at TradePilot's Holdings page in the widget, for the Demo account. What the page shows:\n${describePayload(portfolio)}\nThe user changed the investment goal in the widget since.`);
+    const copy = { ...portfolio };
+    carrySummary(copy, portfolio);
+    expect(viewContext({ page: "Holdings", environment: "demo", sample: false }, copy)).toBe(viewContext({ page: "Holdings", environment: "demo", sample: false }, portfolio));
   });
 });
 

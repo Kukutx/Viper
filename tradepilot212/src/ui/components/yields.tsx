@@ -16,7 +16,7 @@ function Unknown({ t }: { t: Translator }) {
 
 const rate = (value: number | null, locale: SupportedLocale, t: Translator) => (value === null ? <Unknown t={t} /> : pct(value, locale, 2));
 
-export function YieldPanel({ data, currency, book, locale, t }: { data: IncomeYields; currency: string; book?: InstrumentBook; locale: SupportedLocale; t: Translator }) {
+export function YieldPanel({ data, currency, book, locale, t }: { data: IncomeYields; currency: string | undefined; book?: InstrumentBook; locale: SupportedLocale; t: Translator }) {
   const m = (value: number) => money(value, currency, locale);
   const titleId = useId();
   return (
@@ -53,7 +53,7 @@ export function YieldPanel({ data, currency, book, locale, t }: { data: IncomeYi
   );
 }
 
-export function CashPanel({ data, currency, locale, t }: { data: IdleCash; currency: string; locale: SupportedLocale; t: Translator }) {
+export function CashPanel({ data, currency, locale, t }: { data: IdleCash; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   const m = (value: number) => money(value, currency, locale);
   const titleId = useId();
   return (

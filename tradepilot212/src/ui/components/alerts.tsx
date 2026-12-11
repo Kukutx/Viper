@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { AccountAlert, AlertCondition, PriceAlert } from "../../shared/automation";
 import type { SupportedLocale } from "../i18n";
 import { num, parseAmount } from "../lib/format";
 import { alertConditionLabel, fill, type Translator } from "../lib/messages";
-import { Field } from "./common";
+import { Field, focusSectionHeading, useFocusAfter } from "./common";
 import { fieldSelect, Select } from "./select";
 
 /** What the alert form sends: a price for above/below, a percent otherwise. */
@@ -107,19 +107,25 @@ export function AlertForm({ held, last, currency, locale, t, busy, onSave, onCan
 /** Re-arm (once triggered; a day's move arms itself on the next trading day) and delete for one alert; delete asks once more in place. */
 export function AlertActions({ alert, t, busy, onRearm, onDelete }: { alert: PriceAlert | AccountAlert; t: Translator; busy: boolean; onRearm: (id: string) => void; onDelete: (id: string) => void }) {
   const [confirming, setConfirming] = useState(false);
-  if (confirming) {
-    return (
-      <div className="alertActions" role="group" aria-label={t("deleteAlertConfirm")}>
-        <span className="mutedInline">{t("deleteAlertConfirm")}</span>
-        <button type="button" className="linkButton" disabled={busy} onClick={() => setConfirming(false)}>{t("keepAlert")}</button>
-        <button type="button" className="linkButton danger" disabled={busy} onClick={() => { setConfirming(false); onDelete(alert.id); }}>{t("deleteAlert")}</button>
-      </div>
-    );
-  }
+  const scope = useRef<HTMLDivElement>(null);
+  const focus = useFocusAfter(scope, [confirming]);
+  // While a change is saved the buttons stay focusable, so the focus is not dropped from the one just pressed.
+  const props = (action: (button: HTMLElement) => void) => ({ "aria-disabled": busy || undefined, onClick: (event: { currentTarget: HTMLElement }) => { if (!busy) action(event.currentTarget); } });
   return (
-    <div className="alertActions">
-      {alert.triggeredAt && alert.condition !== "day_move" && <button type="button" className="linkButton" disabled={busy} onClick={() => onRearm(alert.id)}>{t("rearmAlert")}</button>}
-      <button type="button" className="linkButton danger" disabled={busy} onClick={() => setConfirming(true)}>{t("deleteAlert")}</button>
+    <div ref={scope} className="alertActions" {...(confirming ? { role: "group", "aria-label": t("deleteAlertConfirm") } : {})}>
+      {confirming ? (
+        <>
+          <span className="mutedInline">{t("deleteAlertConfirm")}</span>
+          <button type="button" className="linkButton" data-focus-id="alert-keep" {...props(() => { setConfirming(false); focus("alert-delete"); })}>{t("keepAlert")}</button>
+          {/* The alert's row goes once it is deleted: the focus waits on its list's heading. */}
+          <button type="button" className="linkButton danger" {...props((button) => { focusSectionHeading(button); setConfirming(false); onDelete(alert.id); })}>{t("deleteAlert")}</button>
+        </>
+      ) : (
+        <>
+          {alert.triggeredAt && alert.condition !== "day_move" && <button type="button" className="linkButton" {...props(() => onRearm(alert.id))}>{t("rearmAlert")}</button>}
+          <button type="button" className="linkButton danger" data-focus-id="alert-delete" {...props(() => { setConfirming(true); focus("alert-keep"); })}>{t("deleteAlert")}</button>
+        </>
+      )}
     </div>
   );
 }

@@ -3,8 +3,8 @@
 
 import type { DayMissing, DayMove, PortfolioToday } from "../../shared/today";
 import type { MessageKey, SupportedLocale } from "../i18n";
-import { dayLabel, money, num, pct, signedClass, time } from "../lib/format";
-import { fill, type Translator } from "../lib/messages";
+import { dayLabel, money, num, pct, signedClass, whenText } from "../lib/format";
+import { fill, sentences, type Translator } from "../lib/messages";
 
 /** The day's moves as the dashboard holds them: being read, read, or failed (the overview says so; the column goes). */
 export interface TodayState {
@@ -34,13 +34,13 @@ const sessionLabel = (day: string | undefined, timestamp: string, locale: Suppor
   !day || day === timestamp.slice(0, 10) ? t("todayLabel") : fill(t("todayLastSession"), { day: dayLabel(day, locale, { year: false, weekday: true }) });
 
 /** The close a move is measured from, written out. */
-const sinceText = (move: DayMove, currency: string, locale: SupportedLocale, t: Translator) => {
+const sinceText = (move: DayMove, currency: string | undefined, locale: SupportedLocale, t: Translator) => {
   const close = move.previousClose;
   return close ? fill(t("todaySince"), { date: dayLabel(close.date, locale, { year: false, weekday: true }), price: money(close.close, move.currencyCode ?? currency, locale) }) : "";
 };
 
 /** The holdings' move on the day, in the account currency, named "Today's move", or by its day when the latest session is an earlier one. */
-export function DayTotal({ today, currency, locale, t }: { today: TodayState; currency: string; locale: SupportedLocale; t: Translator }) {
+export function DayTotal({ today, currency, locale, t }: { today: TodayState; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   const data = today.data;
   if (!data) {
     if (today.loading) return <div className="dayTotal loading" aria-busy="true"><span>{t("todayLoading")}</span></div>;
@@ -57,11 +57,12 @@ export function DayTotal({ today, currency, locale, t }: { today: TodayState; cu
     ...(days.length > 1 ? [t("todaySessions")] : []),
     ...(data.moves.some((move) => move.bought || move.sold) ? [t("todayTraded")] : []),
     ...(data.fillsProblem ? [t("todayFills")] : []),
-    ...data.moves.filter((move) => move.profitLoss === undefined).map((move) => `${move.shortName ?? move.ticker}: ${dayMissingText(move, t)}.`),
+    ...data.moves.filter((move) => move.profitLoss === undefined).map((move) => fill(t("todayMissingFor"), { name: move.shortName ?? move.ticker, reason: dayMissingText(move, t) })),
     t("todayRates"),
   ];
+  const noteText = sentences(locale, notes);
   return (
-    <div className="dayTotal" title={notes.join(" ")}>
+    <div className="dayTotal" title={noteText}>
       <b className={signedClass(total.profitLoss)}>
         {money(total.profitLoss, currency, locale, { signed: true })}
         {total.change !== undefined && ` (${pct(total.change, locale, 2, { signed: true })})`}
@@ -69,9 +70,9 @@ export function DayTotal({ today, currency, locale, t }: { today: TodayState; cu
       <span>
         {label}
         {total.counted < total.of && ` · ${fill(t("todayPartial"), { counted: num(total.counted, locale), of: num(total.of, locale) })}`}
-        <span className="visuallyHidden"> {notes.join(" ")}</span>
+        <span className="visuallyHidden"> {noteText}</span>
       </span>
-      {today.stale && <small className="dayStale" role="status">{fill(t("todayStale"), { time: time(data.timestamp, locale) })}</small>}
+      {today.stale && <small className="dayStale" role="status">{fill(t("todayStale"), { time: whenText(data.timestamp, locale) })}</small>}
     </div>
   );
 }
@@ -80,7 +81,7 @@ export function DayTotal({ today, currency, locale, t }: { today: TodayState; cu
 export function DayCell({ move, loading, currency, locale, t, layout = "stack" }: {
   move: DayMove | undefined;
   loading: boolean;
-  currency: string;
+  currency: string | undefined;
   locale: SupportedLocale;
   t: Translator;
   /** The change over the amount (the Day column), side by side (under the price), or side by side with the close and any reason written out (the phone card). */
@@ -91,7 +92,7 @@ export function DayCell({ move, loading, currency, locale, t, layout = "stack" }
   const card = layout === "card";
   if (move.change === undefined) return <span className="mutedInline dayMissing" title={move.problem}>{card ? dayMissingText(move, t) : <>—<span className="visuallyHidden"> {dayMissingText(move, t)}</span></>}</span>;
   const since = sinceText(move, currency, locale, t);
-  const title = [since, move.bought || move.sold ? t("todayTraded") : "", move.problem ?? ""].filter(Boolean).join(" ");
+  const title = sentences(locale, [since, move.bought || move.sold ? t("todayTraded") : "", move.problem ?? ""]);
   // The price's change and the amount each take their own sign: shares traded on the day can make them differ.
   return (
     <span className={`dayCell${inline ? " inline" : ""}`} title={title}>
@@ -107,12 +108,12 @@ export function DayCell({ move, loading, currency, locale, t, layout = "stack" }
  * the change alone for one not held, or what its sells made for one sold out on the day, with the close it is
  * measured from.
  */
-export function DayLine({ move, timestamp, currency, locale, t }: { move: DayMove; timestamp: string; currency: string; locale: SupportedLocale; t: Translator }) {
+export function DayLine({ move, timestamp, currency, locale, t }: { move: DayMove; timestamp: string; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   if (move.change === undefined && move.profitLoss === undefined) {
     return <div className="dayTotal" title={move.problem}><span>{fill(t("todayNone"), { reason: dayMissingText(move, t) })}</span></div>;
   }
   const since = sinceText(move, currency, locale, t);
-  const notes = [move.bought || move.sold ? t("todayTraded") : "", move.profitLoss !== undefined ? t("todayRates") : "", move.problem ?? ""].filter(Boolean).join(" ");
+  const notes = sentences(locale, [move.bought || move.sold ? t("todayTraded") : "", move.profitLoss !== undefined ? t("todayRates") : "", move.problem ?? ""]);
   const change = move.change === undefined ? undefined : pct(move.change, locale, 2, { signed: true });
   return (
     <div className="dayTotal dayLine" {...(notes ? { title: notes } : {})}>
