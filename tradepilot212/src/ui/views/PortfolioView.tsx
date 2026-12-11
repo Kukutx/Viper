@@ -228,7 +228,7 @@ export function PortfolioView({
                         {day && <td className="dayColumn"><DayCell move={moves.get(position.instrument.ticker)} loading={day.loading} currency={currency} locale={locale} t={t} /></td>}
                         <td className="optionalColumn">{money(position.averagePricePaid, position.instrument.currencyCode, locale)}</td>
                         <td><Lit moved={moved(`value:${position.instrument.ticker}`)} stamp={stamp}>{money(walletNumber(position, "currentValue"), currency, locale)}</Lit></td>
-                        <td className={signedClass(positionPnl)}>{money(positionPnl, currency, locale, { signed: true })}<FxPart fx={resultSplit(position)?.fx} currency={currency} locale={locale} t={t} /></td>
+                        <td className={`pnlCell ${signedClass(positionPnl)}`}>{money(positionPnl, currency, locale, { signed: true })}<FxPart fx={resultSplit(position)?.fx} currency={currency} locale={locale} t={t} /></td>
                         <td className="optionalColumn stopColumn">{guard ? <span className="stopCell"><strong>{stopGuardText(guard, position, locale, t)}</strong><small>{stopCoverageText(guard, position, locale, t)}</small></span> : <span className="mutedInline"><span aria-hidden="true">—</span><span className="visuallyHidden">{t("noStopLoss")}</span></span>}</td>
                       </tr>
                     );

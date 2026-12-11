@@ -1,5 +1,6 @@
 import type { Position } from "../../shared/contracts";
 import { localeTag, type SupportedLocale } from "../i18n";
+import { isPence } from "../../shared/currency";
 
 // Formatters are slow to build and the widget formats thousands of figures a render, so each one is built once for its
 // locale and options and kept.
@@ -77,7 +78,7 @@ export const amount = money;
  * digits, so it is shown in pounds, which is exact (100 GBX = 1 GBP).
  */
 export function notional(value: number | undefined, currency: string | undefined, locale: SupportedLocale): string {
-  if (currency === "GBX" && value !== undefined) return money(value / 100, "GBP", locale);
+  if (isPence(currency) && value !== undefined) return money(value / 100, "GBP", locale);
   return amount(value, currency, locale);
 }
 

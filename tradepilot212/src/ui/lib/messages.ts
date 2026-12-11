@@ -6,7 +6,9 @@ import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
 import { amount, dateTime, money, num, numberFormat, pct, qty } from "./format";
 import { instrumentLabel, type InstrumentBook } from "./instruments";
 import { STOPS_BASKET_TITLE } from "../../shared/protection";
+import { QUOTE_PROVIDER_LABELS } from "../../shared/quote-providers";
 import type { TradeTotals } from "../../shared/trade-cost";
+import { isPence } from "../../shared/currency";
 
 export type Translator = (key: MessageKey) => string;
 
@@ -136,7 +138,7 @@ export function instrumentTypeLabel(type: string, t: Translator): string {
   return key ? t(key) : type;
 }
 
-const PROVIDER_NAMES: Record<string, string> = { stooq: "Stooq", finnhub: "Finnhub", twelvedata: "Twelve Data", alphavantage: "Alpha Vantage" };
+const PROVIDER_NAMES: Record<string, string> = QUOTE_PROVIDER_LABELS;
 
 /** A quote or price provider's own name ("Twelve Data"), or the id it was given when it is not one of these. */
 export const providerName = (provider: string): string => PROVIDER_NAMES[provider] ?? provider;
@@ -188,7 +190,7 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
       if (typeof details.price !== "number" || typeof details.last !== "number") return own("errorPriceFar");
       const field = details.field === "stopPrice" ? t("stopPrice") : t("limitPrice");
       const text = fill(t("errorPriceOutOfRange"), { field, price: sum("price"), last: sum("last") });
-      return currency === "GBX" ? `${text} ${t("errorPriceOutOfRangeGbx")}` : text;
+      return isPence(currency) ? `${text} ${t("errorPriceOutOfRangeGbx")}` : text;
     }
     case "REFERENCE_PRICE_REQUIRED": return t("errorReferencePrice");
     case "UNSUPPORTED_EXTENDED_HOURS": return t("errorExtendedHours");

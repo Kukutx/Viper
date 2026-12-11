@@ -35613,6 +35613,7 @@ var ExecutionStatusUnknownError = class extends Error {
   causeValue;
 };
 var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var REQUEST_TIMEOUT_MS = 2e4;
 var WRITE_RETRY_MIN_MS = 2100;
 var WRITE_RETRY_MAX_MS = 15e3;
 var READ_PACE_MAX_MS = 6e4;
@@ -35629,8 +35630,14 @@ function unwrapArray(value) {
     for (const key of ["items", "data", "orders", "positions", "instruments"])
       if (Array.isArray(value[key])) return value[key];
   }
-  return [];
+  return void 0;
 }
+var NotJson = class {
+  constructor(text) {
+    this.text = text;
+  }
+  text;
+};
 async function readBody(response) {
   if (response.status === 204) return null;
   const text = await response.text();
@@ -35638,8 +35645,14 @@ async function readBody(response) {
   try {
     return JSON.parse(text);
   } catch {
-    return text;
+    return new NotJson(text);
   }
+}
+function noAnswer(error62) {
+  const name = error62 instanceof Error ? error62.name : "";
+  if (name === "TimeoutError" || name === "AbortError") return `no answer within ${REQUEST_TIMEOUT_MS / 1e3} seconds`;
+  const code = error62?.cause?.code;
+  return `could not connect${typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code) ? ` (${code})` : ""}`;
 }
 function normalizePosition(position) {
   const instrument = position.instrument;
@@ -35669,7 +35682,7 @@ function retryDelayMs(response, attempt, now = Date.now()) {
     if (Number.isFinite(date5)) return Math.min(Math.max(0, date5 - now) + 100, 6e4);
   }
   const reset = Number(response.headers.get("x-ratelimit-reset"));
-  if (Number.isFinite(reset) && reset > 0) return Math.min(Math.max(0, (reset > 1e10 ? reset : reset * 1e3) - now) + 100, 6e4);
+  if (response.status === 429 && Number.isFinite(reset) && reset > 0) return Math.min(Math.max(0, (reset > 1e10 ? reset : reset * 1e3) - now) + 100, 6e4);
   return Math.min(300 * 2 ** Math.max(0, attempt - 1), 5e3);
 }
 var globalFetch = (input2, init) => globalThis.fetch(input2, init);
@@ -35715,6 +35728,20 @@ var Trading212Client = class {
   }
   requestOf(method, path5) {
     return { environment: this.environment, operation: endpointOf(method, path5) };
+  }
+  /**
+   * A read whose answer is not what Trading 212's API gives. Taken as an empty list or account, it would read as no
+   * holdings or no open orders, and the scheduler would act on that (a protective pair dropped as if both orders had
+   * left the book, every open order reported as gone).
+   */
+  malformed(path5, status, what) {
+    return new Trading212ApiError(`Trading 212 GET ${path5} failed: it answered ${status} with ${what}. The answer may have been cut off, or T212_${this.environment.toUpperCase()}_BASE_URL may not be Trading 212's API address.`, status, null, this.requestOf("GET", path5));
+  }
+  /** A read that answers with a list. */
+  async list(path5, fresh) {
+    const items = unwrapArray(await this.request("GET", path5, void 0, fresh));
+    if (!items) throw this.malformed(path5, 200, "something that is not a list");
+    return items;
   }
   /** What Trading 212's answers to this account have said of `subject` (broker-access.ts), if any did. */
   access(subject) {
@@ -35789,10 +35816,10 @@ var Trading212Client = class {
           Accept: "application/json",
           ...body === void 0 ? {} : { "Content-Type": "application/json" }
           // Never followed: a redirect would carry the keys elsewhere, and turns a write into a GET without its body.
-        }, ...body === void 0 ? {} : { body: JSON.stringify(body) }, redirect: "manual", signal: AbortSignal.timeout(2e4) });
+        }, ...body === void 0 ? {} : { body: JSON.stringify(body) }, redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       } catch (error62) {
         if (method !== "GET") throw new ExecutionStatusUnknownError("Trading 212 did not return a response. The order/cancel status is unknown; verify the order list before trying again.", error62);
-        if (attempt === attempts) throw error62;
+        if (attempt === attempts) throw new Trading212ApiError(`Trading 212 GET ${path5} failed: ${noAnswer(error62)}, ${attempts} times.`, 0, null, this.requestOf(method, path5));
         await sleep2(Math.min(300 * 2 ** (attempt - 1), 5e3));
         continue;
       }
@@ -35812,6 +35839,17 @@ var Trading212Client = class {
           continue;
         }
         throw new Trading212ApiError(`Trading 212 ${method} ${path5} failed (${response.status}) and the response could not be read`, response.status, null, this.requestOf(method, path5));
+      }
+      if (parsed instanceof NotJson) {
+        if (response.ok) {
+          if (method !== "GET") throw new ExecutionStatusUnknownError(`Trading 212 answered the write with ${response.status} but not with JSON, so what it did is unclear. The order/cancel status is unknown; verify the order list before trying again, and check T212_${this.environment.toUpperCase()}_BASE_URL.`, null);
+          if (attempt < attempts) {
+            await sleep2(retryDelayMs(response, attempt));
+            continue;
+          }
+          throw this.malformed(path5, response.status, "something that is not JSON");
+        }
+        parsed = parsed.text;
       }
       noteAccess(this.account, endpointOf(method, path5), response.status, parsed);
       if (response.ok) return parsed;
@@ -35836,19 +35874,22 @@ var Trading212Client = class {
   // A read's answer may be shared with other callers (see `reads`), so each gets its own copy of the outer object.
   // `fresh` reads Trading 212 now rather than an answer of the last seconds (see `reads`).
   async getAccountSummary(options = {}) {
-    return { ...await this.request("GET", "/equity/account/summary", void 0, options.fresh) };
+    const path5 = "/equity/account/summary";
+    const account = await this.request("GET", path5, void 0, options.fresh);
+    if (!account || typeof account !== "object" || Array.isArray(account)) throw this.malformed(path5, 200, "something that is not an account");
+    return { ...account };
   }
   async getPositions(options = {}) {
-    return unwrapArray(await this.request("GET", "/equity/positions", void 0, options.fresh)).map(normalizePosition);
+    return (await this.list("/equity/positions", options.fresh)).map(normalizePosition);
   }
   async getOrders(options = {}) {
-    return [...unwrapArray(await this.request("GET", "/equity/orders", void 0, options.fresh))];
+    return [...await this.list("/equity/orders", options.fresh)];
   }
   async getOrder(id2, options = {}) {
     return this.request("GET", `/equity/orders/${orderIdPath(id2)}`, void 0, options.fresh);
   }
   async getInstruments() {
-    return unwrapArray(await this.request("GET", "/equity/metadata/instruments"));
+    return this.list("/equity/metadata/instruments");
   }
   placeOrder(draft) {
     const quantity = draft.side === "buy" ? draft.quantity : -draft.quantity;
@@ -35862,7 +35903,7 @@ var Trading212Client = class {
     return this.request("DELETE", `/equity/orders/${orderIdPath(id2)}`);
   }
   async getExchanges() {
-    return unwrapArray(await this.request("GET", "/equity/metadata/exchanges"));
+    return this.list("/equity/metadata/exchanges");
   }
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
@@ -35871,17 +35912,19 @@ var Trading212Client = class {
     const filter = ticker2 && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker2)}` : "";
     const path5 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(HISTORY_PAGE_SIZE, Math.floor(limit)))}${filter}`;
     const page = await this.request("GET", path5);
-    return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
+    if (Array.isArray(page)) return { items: page, nextPagePath: null };
+    if (!page || typeof page !== "object" || !Array.isArray(page.items)) throw this.malformed(path5, 200, "something that is not a page of history");
+    return { items: page.items, nextPagePath: typeof page.nextPagePath === "string" && page.nextPagePath ? page.nextPagePath : null };
   }
   async listExports() {
-    return [...unwrapArray(await this.request("GET", "/equity/history/exports"))];
+    return [...await this.list("/equity/history/exports")];
   }
   requestExport(body) {
     return this.request("POST", "/equity/history/exports", body);
   }
   // Pies. Trading 212 marks these endpoints deprecated but still serves them; they need the pies scopes.
   async getPies() {
-    return unwrapArray(await this.request("GET", "/equity/pies"));
+    return this.list("/equity/pies");
   }
   async getPie(id2) {
     return this.request("GET", `/equity/pies/${pieIdPath(id2)}`);
@@ -35948,7 +35991,7 @@ function asStructuredError(error62) {
   if (error62 instanceof Trading212ApiError) {
     if (error62.status === 401 || error62.status === 403) return refusal(error62);
     const code = error62.status === 429 ? "BROKER_RATE_LIMITED" : inferredBrokerCode(message);
-    return { code, message, details: { status: error62.status } };
+    return { code, message, ...error62.status ? { details: { status: error62.status } } : {} };
   }
   return { code: inferredCode(message), message };
 }
@@ -36462,9 +36505,9 @@ var LABELS = {
     cancel_status_unknown: "\u64A4\u5355\u7ED3\u679C\u4E0D\u660E\uFF0C\u8BF7\u5230 Trading 212 \u67E5\u770B",
     order_replaced: "\u8BA2\u5355\u5DF2\u4FEE\u6539",
     replace_stopped: "\u4E3A\u6539\u5355\u64A4\u6389\u4E86\u539F\u5355\uFF0C\u4F46\u65B0\u5355\u6CA1\u6709\u4E0B\uFF1A\u8BF7\u5230 Trading 212 \u67E5\u770B",
-    basket_submitted: "\u7BEE\u5B50\u8BA2\u5355\u5DF2\u53D1\u9001",
+    basket_submitted: "\u6279\u91CF\u8BA2\u5355\u5DF2\u53D1\u9001",
     plan_due: "\u5B9A\u6295\u8BA1\u5212\u5DF2\u5230\u671F\uFF0C\u7B49\u4F60\u786E\u8BA4",
-    plan_auto_executed: "\u5B9A\u6295\u8BA1\u5212\u5DF2\u5728\u6A21\u62DF\u8D26\u6237\u6267\u884C",
+    plan_auto_executed: "\u5B9A\u6295\u8BA1\u5212\u5DF2\u5728\u6A21\u62DF\u76D8\u6267\u884C",
     plan_skipped: "\u5B9A\u6295\u8BA1\u5212\u5DF2\u8DF3\u8FC7",
     protective_sibling_cancelled: "\u4FDD\u62A4\u5355\u5DF2\u6210\u4EA4\uFF0C\u53E6\u4E00\u5F20\u5DF2\u64A4\u9500",
     protective_attention: "\u4FDD\u62A4\u5355\u9700\u8981\u4F60\u5904\u7406",
@@ -36493,7 +36536,7 @@ var WORDS = {
     testBody: "TradePilot can reach this endpoint. Nothing was traded."
   },
   "zh-CN": {
-    env: { demo: "\u6A21\u62DF", live: "\u5B9E\u76D8" },
+    env: { demo: "\u6A21\u62DF\u76D8", live: "\u5B9E\u76D8" },
     side: { buy: "\u4E70\u5165", sell: "\u5356\u51FA" },
     shares: (count) => `${count} \u80A1`,
     filled: (count) => `\u6210\u4EA4 ${count} \u80A1`,
@@ -36698,6 +36741,14 @@ var Notifications = class {
     if (!this.deps.store) return;
     await this.deps.store.put(`${PREFIX}${item.event.id}:${item.target}`, item, this.now() + KEEP_MS);
   }
+  /** Kept for a later try; one the store refuses is lost, and the log says so rather than nothing. */
+  async keepOrSay(item) {
+    try {
+      await this.keep(item);
+    } catch (error62) {
+      console.error(JSON.stringify({ message: "TradePilot notification could not be kept for another try and is lost", type: item.event.type, error: error62 instanceof Error ? error62.message : String(error62) }));
+    }
+  }
   send = async (event, options) => {
     if (!options?.force && !this.wanted.has(event.type)) return false;
     const keys = await this.targetKeys();
@@ -36717,8 +36768,7 @@ var Notifications = class {
     const results = await Promise.all(this.targets.map((target) => this.deliver(target, message, text, [event])));
     const accepted = results.some((result2) => result2.ok);
     if (!SCHEDULED_EVENTS.has(event.type) || accepted) {
-      await Promise.all(results.map((result2, index) => result2.ok ? void 0 : this.keep({ event, target: keys[index], attempts: 1, dueAt: now + RETRY_DELAYS_MS[0] }).catch(() => {
-      })));
+      await Promise.all(results.map((result2, index) => result2.ok ? void 0 : this.keepOrSay({ event, target: keys[index], attempts: 1, dueAt: now + RETRY_DELAYS_MS[0] })));
     }
     return accepted;
   };
@@ -36735,10 +36785,15 @@ var Notifications = class {
     const delivered = [];
     for (const [index, target] of this.targets.entries()) {
       const mine = due.filter((item) => item.value.target === keys[index]);
-      const consumed = await Promise.all(mine.map(async (item) => ({ key: item.key, value: await store.consume(item.key) })));
-      const notYet = consumed.filter((item) => item.value && item.value.dueAt > now);
-      await Promise.all(notYet.map((item) => this.keep(item.value).catch(() => {
+      const consumed = await Promise.all(mine.map(async (item) => ({
+        key: item.key,
+        value: await store.consume(item.key).catch((error62) => {
+          console.error(JSON.stringify({ message: "TradePilot notification could not be taken from the store; it is tried at the next flush", type: item.value.event.type, error: error62 instanceof Error ? error62.message : String(error62) }));
+          return void 0;
+        })
       })));
+      const notYet = consumed.filter((item) => item.value && item.value.dueAt > now);
+      await Promise.all(notYet.map((item) => this.keepOrSay(item.value)));
       const taken = consumed.map((item) => item.value).filter((item) => Boolean(item) && item.dueAt <= now);
       const held = taken.filter((item) => item.held).sort((a, b) => a.event.timestamp.localeCompare(b.event.timestamp));
       const batches = [...held.length ? [held] : [], ...taken.filter((item) => !item.held).map((item) => [item])];
@@ -36758,8 +36813,7 @@ var Notifications = class {
             console.error(JSON.stringify({ message: "TradePilot notification given up", type: item.event.type, format: target.format, attempts: item.attempts }));
             continue;
           }
-          await this.keep({ ...item, attempts, dueAt: now + RETRY_DELAYS_MS[attempts - 1] }).catch(() => {
-          });
+          await this.keepOrSay({ ...item, attempts, dueAt: now + RETRY_DELAYS_MS[attempts - 1] });
         }
       }
     }
@@ -37108,13 +37162,13 @@ var TOOL_OUTPUT = {
 var SKILL_PROMPTS = [
   {
     "name": "daily-brief",
-    "description": "Pre-market Trading 212 decision brief that reads the live portfolio, checks market hours, researches fresh news, and renders short/medium/long ideas in the TradePilot trade-plan UI without placing orders. Use for a morning brief, daily check-in, or scheduled analysis.",
+    "description": "Pre-market Trading 212 decision brief that reads the current portfolio, checks market hours, researches fresh news, and renders short/medium/long ideas in the TradePilot trade-plan UI without placing orders. Use for a morning brief, daily check-in, or scheduled analysis.",
     "body": "# Daily brief\n\nThis brief is read-only. Never prepare, confirm or submit an order from it. Scheduled runs must stay read-only.\n\n## Steps\n\n1. Call `get_portfolio_today` to load positions, pending orders and cash with each holding's move since its previous close. Lead the brief with the day's total and the two or three biggest movers, naming the day it covers: before the open it is the last session's move. Say which holdings have no move and why, in a few words. Its text says how far each stop or limit on a holding is from the last price; flag a stop-loss within about 3% of it. When it returns `valueTrend`, give the change in account value since the first recorded day, and say it includes deposits and withdrawals.\n2. Call `get_market_hours` for one representative holding per exchange, so the brief says whether markets are open, in pre-market, or closed, and when they next open.\n3. Call `analyze_portfolio_allocation` and carry its flags into the brief. Call `list_investment_plans` and mention any plan that is due, so the user can confirm it later. Call `list_price_alerts` and mention price and account alerts that triggered since the last brief. If the user holds pies, call `list_pies` and flag a pie whose drift is above 5%. Call `get_watchlist` and mention watched instruments within about 3% of an order or alert on them, or that moved more than 5% since the last close, with the user's note on why they watch it.\n4. Research current, sourced news for the largest holdings, any pending-order tickers and the watched instruments flagged above: earnings dates, guidance, material events. Note each source's date. If you have no web access, say so and skip this step rather than relying on memory.\n5. Build candidates for `show_daily_trade_plan`:\n   - short (\u22641 week), medium (\u22641 month) and long (\u22651 year) horizons;\n   - each with buy, sell or watch, a 0\u2013100 score, a risk level, the rationale, thesis, catalysts, risks, a counter-case, sources, and `analysisAsOf`;\n   - for actionable Market-order ideas, a `referencePrice` and `referencePriceAt` from a dated source.\n\n   Recommending no trade is valid.\n6. Render with `show_daily_trade_plan`. Keep the chat text to a few lines and put the detail in the cards.\n\n## Rules\n\n- Use the broker ticker returned by TradePilot. Resolve ambiguous names with `search_trading212_instruments`.\n- Never present a guess as a current price. Trading 212's API has no quote endpoint, so a price comes from a held position, from `get_quote` (TradePilot's quote source, with the time of the price), or from a dated source.\n- Reply in the user's language."
   },
   {
     "name": "order-followup",
     "description": 'Follow up Trading 212 orders with TradePilot - whether an order filled, what is still pending, and changing or cancelling a pending order after the user confirms it. Use for "did my order go through", "what orders are open", "move my Apple limit to 180", "cancel my Apple limit order".',
-    "body": "# Order follow-up\n\n1. Call `get_portfolio_dashboard` for the environment to list pending orders, with their ids, types, prices and how much has filled. For instruments the user holds, each order's text also says how far its stop or limit is from the last price. For every order and the recent fills of one instrument, call `get_holding_detail` with that instrument.\n2. For one order, call `get_order_status` with its id. For an order that has ended (filled, partly filled, cancelled, rejected or closed), it lists each fill with its price. For an order that is still open, it gives only the filled quantity so far; the individual fills appear once the order ends.\n3. If the user names an instrument rather than an id, match it against the pending orders. If more than one order matches, list them with side, type, price and id, and ask which one they mean before going on. For an order that is no longer pending, call `get_trade_history` for that instrument with `includeUnfilled`.\n4. To cancel, call `review_order_cancel` with the order id. If the order is a stop-loss, say that cancelling it leaves the position unprotected.\n   - Where the TradePilot widget is shown, the user confirms the cancellation there, with a second confirmation on Live.\n   - In a text-only host (a terminal), no widget appears. Show the order from the tool's text. If the user wants it cancelled, call `app_prepare_cancel` (this sends nothing) and show its summary. Call `app_execute_cancel` with that token only after the user explicitly confirms in the conversation. On Live, pass `liveAcknowledged` only after they confirm they understand it is their real account.\n\n5. To change a pending Limit, Stop or Stop-Limit order (its quantity, limit or stop price, or validity), call `review_order_change` with the order id and only the fields that change. Its instrument, side and type stay as they are; for those, cancel it and place a new order. Say that Trading 212 cannot edit an order: confirming cancels it and places the new one only once Trading 212 shows nothing of it filled, and if part of it fills meanwhile, the new order is not placed.\n   - Where the widget is shown, the user can still adjust the change there, then confirms the old and new order side by side, with a second confirmation on Live.\n   - In a text-only host, call `app_prepare_replace` (this sends nothing) and show both orders from its summary. Call `app_execute_replace` only after the user explicitly confirms. If the result's `stage` is `cancelled_not_placed`, say plainly that the old order is cancelled and the new one was not placed, and why; never place it again without the user's word.\n\n## Rules\n\n- Never say an order was cancelled or filled unless a tool result says so. After a cancellation, check it with `get_order_status`.\n- A partly filled order keeps its filled shares when the rest is cancelled.\n- If `review_order_cancel` is not available, order tools are switched off on this instance. Tell the user they can change or cancel the order in the dashboard or the Trading 212 app.\n- Reply in the user's language."
+    "body": "# Order follow-up\n\n1. Call `get_portfolio_dashboard` for the environment to list pending orders, with their ids, types, prices and how much has filled. For instruments the user holds, each order's text also says how far its stop or limit is from the last price. For one instrument's orders and recent fills, call `get_holding_detail` with that instrument.\n2. For one order, call `get_order_status` with its id. For an order that has ended (filled, partly filled, cancelled, rejected or closed), it lists each fill with its price. For an order that is still open, it gives only the filled quantity so far; the individual fills appear once the order ends.\n3. If the user names an instrument rather than an id, match it against the pending orders. If more than one order matches, list them with side, type, price and id, and ask which one they mean before going on. For an order that is no longer pending, call `get_trade_history` for that instrument with `includeUnfilled`.\n4. To cancel, call `review_order_cancel` with the order id. If the order is a stop-loss, say that cancelling it leaves the position unprotected.\n   - Where the TradePilot widget is shown, the user confirms the cancellation there, with a second confirmation on Live.\n   - In a text-only host (a terminal), no widget appears. Show the order from the tool's text. If the user wants it cancelled, call `app_prepare_cancel` (this sends nothing) and show its summary. Call `app_execute_cancel` with that token only after the user explicitly confirms in the conversation. On Live, pass `liveAcknowledged` only after they confirm they understand it is their real account.\n\n5. To change a pending Limit, Stop or Stop-Limit order (its quantity, limit or stop price, or validity), call `review_order_change` with the order id and only the fields that change. Its instrument, side and type stay as they are; for those, cancel it and place a new order. Say that Trading 212 cannot edit an order: confirming cancels it and places the new one only once Trading 212 shows nothing of it filled, and if part of it fills meanwhile, the new order is not placed.\n   - Where the widget is shown, the user can still adjust the change there, then confirms the old and new order side by side, with a second confirmation on Live.\n   - In a text-only host, call `app_prepare_replace` (this sends nothing) and show both orders from its summary. Call `app_execute_replace` only after the user explicitly confirms. If the result's `stage` is `cancelled_not_placed`, say plainly that the old order is cancelled and the new one was not placed, and why; never place it again without the user's word.\n\n## Rules\n\n- Never say an order was cancelled or filled unless a tool result says so. After a cancellation, check it with `get_order_status`.\n- A partly filled order keeps its filled shares when the rest is cancelled.\n- If `review_order_cancel` is not available, order tools are switched off on this instance. Tell the user they can change or cancel the order in the dashboard or the Trading 212 app.\n- Reply in the user's language."
   },
   {
     "name": "portfolio-review",
@@ -37124,7 +37178,7 @@ var SKILL_PROMPTS = [
   {
     "name": "rebalance",
     "description": "Rebalance a Trading 212 portfolio toward target weights with TradePilot, as one basket the user reviews and confirms. Use when the user asks to rebalance, reach a target allocation, trim an overweight holding, or deploy cash across holdings.",
-    "body": "# Rebalance\n\n1. Call `analyze_portfolio_allocation` to show the current weights and cash share. If it returns `drift`, targets are already saved: show each target's drift and ask whether to rebalance to them or change them.\n2. Agree on the targets with the user. If they want each holding to carry the same share of the risk, `analyze_portfolio_allocation` gives the equal-risk weights (`risk.rows[].parity`) and its text the exact `plan_portfolio_rebalance` targets and `cashWeight` that move to them; use those rather than computing your own. Once targets are saved, `drift.volatility` (from `manage_target_allocation` or `analyze_portfolio_allocation`) gives the volatility a year they would give beside today's (targets not held count too, from their own closes, unless named in `leftOut`); tell the user what the change does to risk, as past volatility, not a forecast. Targets are shares of **total account value**, so they plus any cash reserve add up to at most 100%. If the user gives only some holdings, ask whether to leave the others as they are (the default) or sell them (`sellUntargeted`).\n3. Call `get_trading_policy` for the environment. Point out anything that would block the plan, for example a target above `maxPositionWeight` or a closed market while Market orders are blocked.\n4. Call `plan_portfolio_rebalance` with the targets and any `cashWeight`, `minTradeValue` or `wholeSharesOnly` the user wants.\n   - An instrument the user does not hold is priced from TradePilot's quote source when it can be (`get_quote` shows the price and its time). Otherwise pass a current `referencePrice` with `referencePriceAt` from a dated source.\n   - An instrument quoted in another currency is converted at the rate implied by a holding in that currency, else at the quote source's rate (the plan notes which). Pass `fxRates` (instrument-currency units per 1 account-currency unit) only when the plan lists it as skipped for want of a rate.\n   - To rebalance to the saved targets, call it without `targets`; it uses them and their cash weight.\n   - When the user wants fewer trades, or only to fix what drifted, pass `band` (for example the saved `drift.threshold`): only the targets more than that far off their weight trade. `drift.rebalanceOver` says beforehand what that trades beside a full rebalance; offer it when it trades less.\n   - When the user wants to invest cash (a deposit, dividends) without selling anything, pass `buyOnly: true`, or `investAmount` to invest a set amount. Only cash above the reserve is used, most in the targets furthest below.\n5. Explain the result from the tool output: each trade, current \u2192 resulting weight, cash before and after, what the buys and sells come to (`totals`), and every skipped item with its reason. When trades are in another currency than the account's, give the conversion fee from `totals.fxFee`: Trading 212 charges it on the conversion (0.15% by default), none on a trade paid from or into a balance in that currency, so it is at most that. Do not recompute quantities or fees yourself. Before a plan, `drift.rebalance` gives the same totals for a rebalance to the saved targets, its buys fitted to the cash (`buysScaled` when the cash falls short).\n\n6. If the user wants to keep these targets, save them with `manage_target_allocation` (`set`, with `cashWeight` and optionally `driftThreshold`). TradePilot then shows the drift in the Allocation tab and notifies when it grows past the threshold (default 5 points).\n7. To move toward the targets with new money instead of selling, offer a standing plan with `manage_investment_plans` and `targetAmount`: each run puts that amount into the targets furthest below their weight.\n\nThe plan opens as a basket in the TradePilot widget. Nothing is sent until the user reviews it there and confirms. Never claim an order was placed unless the widget reports it. Reply in the user's language."
+    "body": "# Rebalance\n\n1. Call `analyze_portfolio_allocation` to show the current weights and cash share. If it returns `drift`, targets are already saved: show each target's drift and ask whether to rebalance to them or change them.\n2. Agree on the targets with the user. If they want each holding to carry the same share of the risk, `analyze_portfolio_allocation` gives the equal-risk weights (`risk.rows[].parity`) and its text the exact `plan_portfolio_rebalance` targets and `cashWeight` that move to them; use those rather than computing your own. Once targets are saved, `drift.volatility` (from `manage_target_allocation` or `analyze_portfolio_allocation`) gives the volatility a year they would give beside today's (targets not held count too, from their own closes, unless named in `leftOut`); tell the user what the change does to risk, as past volatility, not a forecast. Targets are shares of **total account value**, so they plus any cash reserve add up to at most 100%. If the user gives only some holdings, ask whether to leave the others as they are (the default) or sell them (`sellUntargeted`).\n3. Call `get_trading_policy` for the environment. Point out anything that would block the plan, for example a target above `maxPositionWeight` or a closed market while Market orders are blocked.\n4. Call `plan_portfolio_rebalance` with the targets and any `cashWeight`, `minTradeValue` or `wholeSharesOnly` the user wants.\n   - An instrument the user does not hold is priced from TradePilot's quote source when it can be (`get_quote` shows the price and its time). Otherwise pass a current `referencePrice` with `referencePriceAt` from a dated source.\n   - An instrument quoted in another currency is converted at the rate implied by a holding in that currency, else at the quote source's rate (the plan notes which). Pass `fxRates` (instrument-currency units per 1 account-currency unit) only when the plan lists it as skipped for want of a rate.\n   - To rebalance to the saved targets, call it without `targets`; it uses them and their cash weight.\n   - When the user wants fewer trades, or only to fix what drifted, pass `band` (for example the saved `drift.threshold`): only the targets more than that far off their weight trade. `drift.rebalanceOver` says beforehand what that trades beside a full rebalance; offer it when it trades less.\n   - When the user wants to invest cash (a deposit, dividends) without selling anything, pass `buyOnly: true`, or `investAmount` to invest a set amount. Only cash above the reserve is used, most in the targets furthest below.\n5. Explain the result from the tool output: each trade, current \u2192 resulting weight, cash before and after, what the buys and sells come to (`totals`), and every skipped item with its reason. When trades are in another currency than the account's, give the conversion fee from `totals.fxFee`: Trading 212 charges it on the conversion (0.15% by default), none on a trade paid from or into a balance in that currency, so it is at most that. Do not recompute quantities or fees yourself. Before a plan, `drift.rebalance` gives the same totals for a rebalance to the saved targets, its buys fitted to the cash (`buysScaled` when the cash falls short).\n6. If the user wants to keep these targets, save them with `manage_target_allocation` (`set`, with `cashWeight` and optionally `driftThreshold`). TradePilot then shows the drift in the Allocation tab and notifies when it grows past the threshold (default 5 points).\n7. To move toward the targets with new money instead of selling, offer a standing plan with `manage_investment_plans` and `targetAmount`: each run puts that amount into the targets furthest below their weight.\n\n## Sending the basket\n\n`plan_portfolio_rebalance` sends nothing. With order tools off it only computes the plan; say the user can place the trades in the Trading 212 app.\n\n- Where the TradePilot widget is shown, the plan opens there as a basket; the user reviews and confirms it, with a second confirmation on Live.\n- In a text-only host (a terminal), show the trades from the tool's text. If the user wants them sent, call `app_prepare_basket` with the result's `environment`, `purpose` and `title`, and each `legs[].draft` as `drafts` (this sends nothing), and show its summary with the policy checks. Call `app_execute_basket` with that token only after the user explicitly confirms in the conversation. On Live, pass `liveAcknowledged` only after they confirm they understand real money is used.\n- If a result is unknown, never resend it: check it with `app_verify_unknown_execution`.\n\nNever claim an order was placed unless a tool result says so. Reply in the user's language."
   },
   {
     "name": "risk-check",
@@ -37924,7 +37978,7 @@ function heldBack(order) {
 // src/shared/meta.ts
 var APP_META = {
   name: "TradePilot 212",
-  version: "2.103.0",
+  version: "2.104.0",
   websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212"
 };
 var APP_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e9f6e"/><stop offset=".62" stop-color="#1d6fd8"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M14 44l11-12 8 7 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="21" r="4" fill="#fff"/></svg>';
@@ -41780,7 +41834,7 @@ var InsightsService = class {
         break;
       }
       const result2 = await client.getHistoryPage(kind, next, ticker2).catch((error62) => {
-        if (page > 0 && error62 instanceof Trading212ApiError && error62.status === 429) return void 0;
+        if (page > 0 && error62 instanceof Trading212ApiError && (error62.status === 429 || error62.status === 0 || error62.status >= 200 && error62.status < 300)) return void 0;
         throw error62;
       });
       if (!result2) {
@@ -42851,6 +42905,8 @@ var AutomationService = class {
         reports2.push({ planId: plan2.id, environment: plan2.environment, dueAt: plan2.nextRunAt, mode: "awaiting_confirmation", message });
         continue;
       }
+      const claimKey2 = `plan-send:${plan2.id}:${plan2.nextRunAt}`;
+      let claimed = false;
       let marked = false;
       try {
         const basket = await this.buildBasket(latest, now);
@@ -42864,8 +42920,11 @@ var AutomationService = class {
         if (closed.length) throw new Error(`Market closed or its hours unknown for ${closed.map((leg) => leg.draft.ticker).join(", ")}; the plan stays due until a tick inside the session.`);
         const current = await this.read(plan2.id);
         if (!current || current.paused || current.nextRunAt !== plan2.nextRunAt) continue;
+        if (current.inFlightDueAt === current.nextRunAt) continue;
         if (JSON.stringify(current.legs) !== JSON.stringify(latest.legs) || current.targetAmount !== latest.targetAmount || !current.autoExecute) continue;
         if (current.targetAmount !== void 0 && (await this.deps.targets?.(plan2.environment))?.updatedAt !== basket.targetsSavedAt) continue;
+        if ((await this.deps.store.increment(claimKey2, 40 * DAY_MS, now.getTime())).count > 1) continue;
+        claimed = true;
         await this.deps.store.put(planKey(plan2.id), { ...current, inFlightDueAt: current.nextRunAt, inFlightSince: now.toISOString() });
         marked = true;
         const result2 = await this.deps.trading.executeBasket(preview.token, { unattended: true });
@@ -42877,6 +42936,7 @@ var AutomationService = class {
           const current = await this.read(plan2.id);
           if (current?.inFlightDueAt) await this.deps.store.put(planKey(plan2.id), settled2(current));
         }
+        if (claimed && (!marked || code === "EXECUTION_BUSY" || code === "CONFIRMATION_EXPIRED")) await this.deps.store.delete(claimKey2).catch(() => void 0);
         await this.skip(plan2, now, message, false);
         reports2.push({ planId: plan2.id, environment: plan2.environment, dueAt: plan2.nextRunAt, mode: "skipped", message });
       }
@@ -45145,6 +45205,7 @@ var KEY_FAMILIES = [
   exclude("plan-due:", "Marks that a plan's due date was announced."),
   exclude("plan-lock:", "Locks held while a plan runs."),
   exclude("plan-unclear:", "Marks that a plan's run was cut off."),
+  exclude("plan-send:", "Claims that one scheduler run is sending a plan's due date."),
   exclude("plan-skip:", "Marks that a plan's skipped run was logged."),
   exclude("journal-order:", "Locks held while a note on an order is saved."),
   exclude("goal-milestone:", "The goal's milestone reached: measured again at the next check, without a notice."),
@@ -48050,17 +48111,17 @@ var WORDS2 = {
   "zh-CN": {
     side: { buy: "\u4E70\u5165", sell: "\u5356\u51FA" },
     order: (environment2) => `\u628A\u8FD9\u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\uFF1F`,
-    basket: (environment2, title, count) => `\u628A\u7BEE\u5B50\u300C${title}\u300D\u7684 ${count} \u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\uFF1F`,
+    basket: (environment2, title, count) => `\u628A\u6279\u91CF\u8BA2\u5355\u300C${title}\u300D\u7684 ${count} \u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\uFF1F`,
     cancel: (environment2, orderId) => `\u64A4\u9500\u4F60 Trading 212 ${environment2}\u8D26\u6237\u91CC\u7684\u8BA2\u5355 ${orderId}\uFF1F\u5982\u679C\u5B83\u662F\u6B62\u635F\u5355\uFF0C\u64A4\u9500\u540E\u8FD9\u7B14\u6301\u4ED3\u5C31\u4E0D\u518D\u53D7\u4FDD\u62A4\u3002`,
     replace: (environment2, orderId) => `\u4FEE\u6539\u4F60 Trading 212 ${environment2}\u8D26\u6237\u91CC\u7684\u8BA2\u5355 ${orderId}\uFF1F\u4F1A\u5148\u64A4\u6389\u539F\u5355\uFF0C\u7B49 Trading 212 \u663E\u793A\u539F\u5355\u6CA1\u6709\u4EFB\u4F55\u6210\u4EA4\u540E\u518D\u4E0B\u65B0\u5355\u3002`,
     now: "\u539F\u5355\uFF1A",
     becomes: "\u65B0\u5355\uFF1A",
     pie: (environment2, action, id2, name) => {
       const account = `\u4F60 Trading 212 ${environment2}\u8D26\u6237\u91CC\u7684`;
-      if (action === "create") return `\u5728\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\u91CC\u65B0\u5EFA\u7EC4\u5408\u300C${name ?? ""}\u300D\uFF1F`;
-      if (action === "duplicate") return `\u590D\u5236${account}\u7EC4\u5408 ${id2}${name ? `\uFF0C\u65B0\u7EC4\u5408\u540D\u4E3A\u300C${name}\u300D` : ""}\uFF1F`;
-      if (action === "delete") return `\u5220\u9664${account}\u7EC4\u5408 ${id2}\uFF1F`;
-      return `\u4FEE\u6539${account}\u7EC4\u5408 ${id2}\uFF1F${name ? `\u6539\u540D\u4E3A\u300C${name}\u300D\u3002` : ""}`;
+      if (action === "create") return `\u5728\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\u91CC\u65B0\u5EFA Pie\u300C${name ?? ""}\u300D\uFF1F`;
+      if (action === "duplicate") return `\u590D\u5236${account} Pie ${id2}${name ? `\uFF0C\u65B0 Pie \u540D\u4E3A\u300C${name}\u300D` : ""}\uFF1F`;
+      if (action === "delete") return `\u5220\u9664${account} Pie ${id2}\uFF1F`;
+      return `\u4FEE\u6539${account} Pie ${id2}\uFF1F${name ? `\u6539\u540D\u4E3A\u300C${name}\u300D\u3002` : ""}`;
     },
     shares: "\u5360\u6BD4\uFF1A",
     more: (count) => `\u53E6\u6709 ${count} \u7B14`,
@@ -48071,7 +48132,7 @@ var WORDS2 = {
     send: "\u786E\u8BA4\u53D1\u9001",
     realMoney: "\u6211\u660E\u767D\u8FD9\u4F1A\u4F7F\u7528\u771F\u5B9E\u8D44\u91D1",
     live: "\u5B9E\u76D8",
-    demo: "\u6A21\u62DF",
+    demo: "\u6A21\u62DF\u76D8",
     declined: "\u672A\u53D1\u9001\uFF1A\u786E\u8BA4\u88AB\u62D2\u7EDD\u3002\u4EE4\u724C\u5728\u8FC7\u671F\u524D\u4ECD\u7136\u6709\u6548\u3002",
     unticked: "\u672A\u53D1\u9001\uFF1A\u5B9E\u76D8\u64CD\u4F5C\u9700\u8981\u5728\u786E\u8BA4\u6846\u91CC\u52FE\u9009\u201C\u4F7F\u7528\u771F\u5B9E\u8D44\u91D1\u201D\u3002",
     noForm: "\u672A\u53D1\u9001\uFF1A\u8FD9\u4E2A\u670D\u52A1\u53EA\u5728\u4F60\u4E8E MCP \u5BA2\u6237\u7AEF\u81EA\u5DF1\u7684\u786E\u8BA4\u6846\u91CC\u786E\u8BA4\u540E\u624D\u5411\u5B9E\u76D8\u53D1\u9001\uFF0C\u800C\u5F53\u524D\u5BA2\u6237\u7AEF\u4E0D\u80FD\u5F39\u51FA\u786E\u8BA4\u6846\u3002\u8BF7\u6362\u7528\u652F\u6301\u8868\u5355\uFF08elicitation\uFF09\u7684\u5BA2\u6237\u7AEF\uFF0C\u6216\u4F7F\u7528 TradePilot \u5E94\u7528\u3002"
@@ -48240,7 +48301,7 @@ var candidateSchema = external_exports.object({
   counterCase: external_exports.string().min(1).max(3e3).optional(),
   sources: external_exports.array(external_exports.string().min(1).max(500)).max(12).optional()
 });
-var fxRateSchema = external_exports.number().positive().optional().describe("Instrument-currency units per 1 account-currency unit, with fxRateAt from a dated source. Needed only for an instrument quoted in a currency none of your holdings use, so the order's value can be checked against MAX_ORDER_NOTIONAL.");
+var fxRateSchema = external_exports.number().positive().optional().describe("Instrument-currency units per 1 account-currency unit, with fxRateAt from a dated source. Needed only when no holding uses the instrument's currency, to check the order against MAX_ORDER_NOTIONAL.");
 var orderDraftSchema = external_exports.object({
   environment: environmentEnum,
   ticker: external_exports.string().min(1),
@@ -48257,7 +48318,7 @@ var orderDraftSchema = external_exports.object({
   fxRateAt: external_exports.string().datetime().optional(),
   fxRateQuoted: external_exports.boolean().optional().describe("Set by TradePilot when fxRate came from the quote source; pass it back as returned."),
   riskBudget: external_exports.object({ stopLossPrice: external_exports.number().positive(), budget: external_exports.number().positive() }).optional(),
-  thesis: external_exports.string().max(MAX_JOURNAL_TEXT).optional().describe("Why the user is making this trade, in their words. Never sent to Trading 212: once the order is sent it is saved to the trade journal with its order id.")
+  thesis: external_exports.string().max(MAX_JOURNAL_TEXT).optional().describe("The user's reason for the trade, in their words. Saved to the trade journal with the order id once sent; never sent to Trading 212.")
 });
 var orderSizingSchema = external_exports.discriminatedUnion("mode", [
   external_exports.object({ mode: external_exports.literal("quantity"), quantity: external_exports.number().positive() }),
@@ -48283,7 +48344,7 @@ var windowSchema = {
   period: external_exports.enum(HISTORY_PERIODS).default("all").describe("Shortcut window ending now. Ignored when from is given."),
   from: dateOrDateTime.optional().describe("Start: YYYY-MM-DD (start of that UTC day) or an ISO date-time"),
   to: dateOrDateTime.optional().describe("End: YYYY-MM-DD (end of that UTC day) or an ISO date-time"),
-  maxPages: external_exports.number().int().min(1).max(MAX_HISTORY_PAGES).default(DEFAULT_HISTORY_PAGES).describe(`History pages of ${HISTORY_PAGE_SIZE} records to read per data set. Trading 212 limits history reads per minute; TradePilot paces them to the limit it reports, and a read cut short by it comes back truncated.`)
+  maxPages: external_exports.number().int().min(1).max(MAX_HISTORY_PAGES).default(DEFAULT_HISTORY_PAGES).describe(`History pages of ${HISTORY_PAGE_SIZE} records to read per data set. Reads are paced to Trading 212's per-minute limit; a read it cuts short comes back truncated.`)
 };
 var registerWatchedTool = (ui) => ((server2, name, config3, handler) => {
   if (!ui && UI_ONLY_TOOL.test(name)) return void 0;
@@ -48383,7 +48444,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_portfolio_dashboard",
     {
       title: "Trading 212 Portfolio Dashboard",
-      description: "Read the user's Trading 212 Invest account summary, positions and pending orders and render the interactive dashboard. Each position's walletImpact gives its value, cost and unrealized P/L in the account currency, and fxImpact the part of that P/L the exchange rate made since it was bought; the text splits the account's unrealized P/L into prices and exchange rates. When TradePilot has recorded the account value on two days or more in the last 30 days, valueTrend gives the value per day (it includes deposits and withdrawals). When an investment goal is set, goal gives it (manage_goal projects it). Respect an explicitly requested Demo/Live environment; otherwise use this TradePilot instance's configured default environment.",
+      description: "Read the Trading 212 account summary, positions and pending orders and render the dashboard. Per position, walletImpact gives value, cost and unrealized P/L in the account currency, and fxImpact the part of that P/L the exchange rate made since purchase; the text splits the account's unrealized P/L into price and FX. valueTrend: the recorded account value per day over the last 30 days, deposits and withdrawals included (needs two recorded days). goal: the saved investment goal (manage_goal projects it). Use the Demo/Live environment the user asks for, else the default.",
       inputSchema: external_exports.object({ environment: environmentWithDefault }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -48402,7 +48463,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_portfolio_today",
     {
       title: "Portfolio Today",
-      description: "How the user's Trading 212 holdings moved on the day: each holding's price now against its previous close (the quote provider's last daily close before the trading day the price is from, so over a weekend or before the open it is the last session's move), the day's profit or loss in the account currency at today's exchange rates, with shares bought or sold that day counted from their fill price, and the total with its change. Renders the dashboard with the day's moves. Read-only.",
+      description: "The day's move of each holding: price now against the previous close (the quote provider's last daily close before the price's trading day, so on a weekend or before the open it is the last session's move) and the day's P/L in the account currency at today's FX rates, shares traded that day counted from their fill price; plus the total and its change. Renders the dashboard with the day's moves. Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -48425,7 +48486,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "search_trading212_instruments",
     {
       title: "Search Trading 212 Instruments",
-      description: "Resolve a stock ticker, symbol, company name, or partial name to Trading 212 instruments. Read-only. Use this whenever the user's code/name is ambiguous or you need the broker's exact ticker.",
+      description: "Resolve a ticker, symbol, company name or partial name to Trading 212 instruments. Use it when the user's name or code is ambiguous or the broker's exact ticker is needed. Read-only.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         query: external_exports.string().min(1),
@@ -48452,7 +48513,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "list_new_instruments",
     {
       title: "New On Trading 212",
-      description: `List the instruments Trading 212 added in the last \`days\` (default ${DEFAULT_LISTING_DAYS}, up to ${MAX_LISTING_DAYS}), newest first, from the date its instrument list gives each one (addedOn): name, ticker, type, currency and when it was added, with how many of each type were added in the window. Narrow by \`type\` (as Trading 212 writes it, e.g. STOCK or ETF) and \`currency\` (e.g. USD). Renders the watchlist tab with the new listings open, where each can be added to the watchlist. Read-only: it reads the instrument list (kept ten minutes) and places nothing.`,
+      description: `List the instruments Trading 212 added in the last \`days\` (default ${DEFAULT_LISTING_DAYS}, up to ${MAX_LISTING_DAYS}) by their addedOn date, newest first: name, ticker, type, currency and date, with a count per type. Filter by \`type\` (Trading 212's spelling, e.g. STOCK or ETF) and \`currency\` (e.g. USD). Renders the watchlist tab's new listings, where each can be added to the watchlist. Read-only; the instrument list is cached ten minutes.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         days: external_exports.number().int().min(1).max(MAX_LISTING_DAYS).default(DEFAULT_LISTING_DAYS),
@@ -48498,7 +48559,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "analyze_portfolio_allocation",
     {
       title: "Portfolio Allocation Analysis",
-      description: `Compute exact portfolio weights (each holding with its unrealized P/L and, as fxImpact, the part of it the exchange rate made since it was bought; 0 in the account currency), cash share, currency and asset-type exposure, concentration (largest holding, top 5, Herfindahl, effective number of holdings) and rule-based flags. When target weights are saved (manage_target_allocation), also how far each holding and cash is from its target, drift.rebalance: what a rebalance to them would buy and sell (by weight, in the account currency, the buys fitted to the cash above the cash target and what the sells raise, with buysScaled the share paid for when that falls short) and the currency conversion fee on the part in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; at most that, as a trade paid from a balance in the instrument's currency converts nothing), drift.rebalanceOver: the same for only the targets more than the drift threshold off their weight (plan_portfolio_rebalance with band set to drift.threshold), when that trades fewer, and with risk by holding drift.volatility: the holdings and targets measured, together, today and at the targets (a target not held is measured from its own closes over the same weeks, else named in leftOut), and the whole account's (cash counted as not moving) when every holding and target with a weight is measured and the targets, the holdings kept beside them and the cash target come to no more than the account. With a quote provider, also risk by holding (risk): from a year of weekly closes, each in its instrument's own currency, the holdings' volatility together, each holding's share of it beside its share of value (a holding can bring far more of the swings than of the value), its own volatility and correlation with the rest, a diversification ratio, and the correlations between the ten largest; and risk.mix, what today's holdings at today's weights (kept each week) did over those weeks: the return, a bad week one in 20 (the 5% worst weekly return, a 95% value at risk, with the average of those weeks), the worst and best weeks, and the deepest fall; and each row's parity, its equal-risk weight (each holding measured bringing the same share of their risk), with risk.parityVolatility, their volatility at those weights; the text gives the plan_portfolio_rebalance targets that move to them. With a benchmark (BENCHMARK, the S&P 500 through SPY by default), risk.market gives how the holdings measured move with it over the weeks it has closes too: each one's beta and correlation to it, their beta together (their weights times their betas) and correlation, its volatility, and its worst week with what today's mix did that week; the text turns the beta into what a 5%, 10% and 20% fall in it would take, by the beta alone, not a forecast. Holdings whose closes could not be read are in riskMissing. Use this instead of estimating weights or risk yourself. Read-only.`,
+      description: `Compute exact portfolio weights, cash share, currency and asset-type exposure, concentration (largest holding, top 5, Herfindahl, effective number of holdings) and rule-based flags; each holding carries its unrealized P/L and fxImpact, the part the exchange rate made since purchase. With saved targets (manage_target_allocation): each holding's and cash's distance from target; drift.rebalance, the trades of a rebalance to them (buys fitted to the cash above the cash target plus what the sells raise, buysScaled the share funded when that falls short) with the FX conversion fee on trades in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; none when paid from a balance in the instrument's currency); drift.rebalanceOver, the same for only the targets beyond drift.threshold (as plan_portfolio_rebalance with band), when that trades fewer; drift.volatility, the volatility today and at the targets (a target not held is measured from its own closes, else listed in leftOut), and the whole account's (cash as flat) when everything with a weight is measured. With a quote provider, risk (from a year of weekly closes, each in its instrument's currency): the holdings' combined volatility, each holding's share of it beside its share of value, its own volatility and correlation with the rest, a diversification ratio and the correlations among the ten largest; risk.mix, what today's weights, held each week, did over those weeks: return, a one-in-20 bad week (95% weekly value at risk, with the average of the weeks beyond it), worst and best weeks, deepest fall; each row's parity (equal-risk weight) and risk.parityVolatility, the text giving the plan_portfolio_rebalance targets for them. With a benchmark (BENCHMARK, SPY for the S&P 500 by default), risk.market: each holding's beta and correlation to it, the combined beta (weights times betas) and correlation, its volatility, and its worst week with today's mix that week; the text turns the beta into the effect of a 5%, 10% and 20% fall, by beta alone, not a forecast. riskMissing lists holdings whose closes could not be read. Use this instead of estimating weights or risk yourself. Read-only.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         maxSingleWeight: external_exports.number().gt(0).max(1).optional().describe("Flag a single holding above this share of invested value. Default 0.2."),
@@ -48527,7 +48588,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_portfolio_performance",
     {
       title: "Portfolio Performance",
-      description: `Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most ${percentOf(ESTIMATE_CHECK_LIMIT)}, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.`,
+      description: `Summarize realized and unrealized P/L, deposits and withdrawals, dividend and interest income, costs (commissions, FX fees, stamp duty, other taxes), trade counts and per-ticker contribution from Trading 212 history; all-time windows add a simple return on net contributions. With two or more recorded days of account value in the window: valueHistory, the value per day (deposits and withdrawals included), and timeWeighted, the time-weighted return over those days, which removes deposits and withdrawals and so suits any period, e.g. 1m or 3m. timeWeighted.drawdown: the deepest fall from a high as a negative fraction (max, with the high, low and recovery days) and how far below its high it ends (current); timeWeighted.months and .years: the return per calendar month and year (partial when partly recorded); timeWeighted.risk, from 20 stretches between readings (weekdays, up to yesterday): annual volatility, best and worst days, days up and down, and from a year of readings the annual return and return over volatility. benchmark (with timeWeighted): an index fund's return and drawdown over the same days from the quote provider's closes, in the fund's currency, and in risk its volatility and, from 60 stretches, the beta and correlation to it; SPY for the S&P 500 by default. attribution, largest first: each instrument's gain over the period in the account currency, its value now less its value at the start (shares then at the close before the first day, at today's FX rate), less buys, plus sells and dividends; missing lists those it could not value; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal: the saved investment goal (manage_goal), projected in the text. When the recorded days do not reach the period's start (or a year back), earlier days up to a year back are estimated from trades, cash movements, daily closes and FX rates and added to valueHistory with estimated: true; valueEstimate names those days and their gap to the recorded days (median, at most ${percentOf(ESTIMATE_CHECK_LIMIT)}, else none are used and it says why), and each figure that includes them is marked estimated. Read-only.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         ...windowSchema,
@@ -48580,7 +48641,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_income_summary",
     {
       title: "Dividend and Interest Income",
-      description: "Summarize dividend and cash-interest income by month and by ticker, plus trailing-12-month income, and the dividends expected from the current holdings: while the period ends this month, a calendar of this month and the next 11 (paid so far and expected) and each expected payment with its approximate date, from each holding's usual spacing between payments. For a period that ends now it also gives the holdings' dividend yields (the last 12 months' dividends per share at today's quantity over Trading 212's total cost and over value now, expected over cost, per holding, beside what was actually paid) and the cash not invested (free to trade, in pies and reserved for orders, its share of the account, 12 months' interest on cash with share-lending income apart, and that interest as a yearly rate over the average free cash of the days TradePilot recorded, once it has a month of them). Read-only.",
+      description: "Summarize dividend and cash-interest income by month and ticker, trailing-12-month income, and the dividends expected from current holdings: while the period ends this month, a calendar of this month and the next 11 (paid so far and expected) and each expected payment with its approximate date, from each holding's usual spacing between payments. For a period ending now, also each holding's dividend yields (the last 12 months' dividends per share at today's quantity, over Trading 212's total cost and over value now, and expected over cost, beside what was paid) and the uninvested cash: free, in pies and reserved for orders; its share of the account; 12 months' cash interest, share-lending income apart; and that interest as a yearly rate over the average free cash on recorded days, once a month is recorded. Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault, ...windowSchema }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -48605,7 +48666,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_tax_year_summary",
     {
       title: "Tax Year Summary",
-      description: "Summarize one tax year for preparing a tax return: sales with Trading 212's realised gains and losses kept apart, proceeds, per-instrument results, dividends, interest and costs. The year starts on the server's TAX_YEAR_START (01-01 unless set) unless yearStart says otherwise (UK: 04-06), with days counted in timeZone (UK: Europe/London; default the server's TIMEZONE, else Europe/London for a year from 04-06 and UTC for any other). Figures are Trading 212's average-cost results in the account currency, not a tax calculation. For a UK year (04-06) it also returns ukMatching: the same sales matched by HMRC's same-day, 30-day and section 104 pool rules on UK days from all history, gains and losses per disposal, per instrument beside Trading 212's figure and checked against the shares held now, with corporate actions other than splits counted by fixed rules (corporateActions); an instrument whose sales could not be matched, valued or reconciled is marked incomplete on its own, and complete is false when any is. Scrip dividends come apart as income.scripDividends. An estimate. Read-only.",
+      description: "Summarize one tax year for a tax return: sales with Trading 212's realised gains and losses apart, proceeds, per-instrument results, dividends, interest and costs, from yearStart with days counted in timeZone (UK: 04-06 and Europe/London). Figures are Trading 212's average-cost results in the account currency, not a tax calculation. For a UK year (04-06), ukMatching matches the same sales by HMRC's same-day, 30-day and section 104 rules on UK days from all history: gains and losses per disposal and per instrument, beside Trading 212's figure and checked against the shares held now, with corporate actions other than splits by fixed rules (corporateActions). An instrument that could not be matched, valued or reconciled is marked incomplete, and complete is false when any is. Scrip dividends are in income.scripDividends. An estimate. Read-only.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         year: external_exports.number().int().min(2e3).max(2100).optional().describe("Calendar year the tax year starts in; defaults to the latest tax year that has started"),
@@ -48632,14 +48693,14 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_trade_history",
     {
       title: "Trade History",
-      description: "List executed fills with their order id, price, quantity, net value, realized P/L, FX rate, costs and where the order was placed (app, web, API, auto-invest), newest first, and the trade journal notes on those orders (why each was made, and any review). Optionally filter by ticker, symbol, name or ISIN (filtered by Trading 212, so older trades of one instrument are found), by where the orders were placed (`source`), and include orders that closed without a fill (cancelled, rejected, expired). Read-only.",
+      description: "List executed fills, newest first: order id, price, quantity, net value, realized P/L, FX rate, costs, where the order was placed (app, web, API, auto-invest), and the trade journal notes on those orders (reason and review). Filter by ticker, symbol, name or ISIN (Trading 212 filters, so older trades of one instrument are found) or by `source`; includeUnfilled adds orders closed without a fill. Read-only.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         ticker: external_exports.string().min(1).optional(),
         includeUnfilled: external_exports.boolean().default(false).describe("Also list orders that were cancelled, rejected or expired without a fill"),
         source: external_exports.enum(TRADE_SOURCES).optional().describe("Only orders placed from here: app (Trading 212's iOS or Android app), web, api, autoinvest (a Pie's or the account's auto-invest, or one instrument's recurring buy), system (Trading 212 itself), other. totals.bySource counts the window's trades by source"),
         limit: external_exports.number().int().min(1).max(200).default(50),
-        offset: external_exports.number().int().min(0).max(1e6).default(0).describe("Fills to pass over, newest first, for the next page: the number already listed. Ask for the same window as the first page (its period.from as `from`, its period.to as `to`) and the same maxPages, so the pages count the same fills"),
+        offset: external_exports.number().int().min(0).max(1e6).default(0).describe("Fills to skip for the next page, newest first: the number already listed. Repeat the first page's window (its period.from as `from`, period.to as `to`) and maxPages"),
         ...windowSchema
       }),
       annotations: readOnly,
@@ -48662,13 +48723,13 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_cash_history",
     {
       title: "Dividends and Cash Movements",
-      description: "List dividends, deposits, withdrawals, interest and fees one by one, newest first, with totals per type, from Trading 212 history. Filter by type (DIVIDEND, DEPOSIT, WITHDRAW, INTEREST, FEE \u2026) or by an instrument for its dividends. Use get_income_summary for monthly totals and yields. Read-only.",
+      description: "List dividends, deposits, withdrawals, interest and fees one by one, newest first, with totals per type, from Trading 212 history. Filter by type (DIVIDEND, DEPOSIT, WITHDRAW, INTEREST, FEE \u2026) or by instrument for its dividends. For monthly totals and yields use get_income_summary. Read-only.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         ticker: external_exports.string().min(1).optional().describe("Only dividends of this ticker, symbol, name or ISIN"),
         types: external_exports.array(external_exports.string().min(1).max(30)).max(10).optional(),
         limit: external_exports.number().int().min(1).max(500).default(100),
-        offset: external_exports.number().int().min(0).max(1e6).default(0).describe("Entries to pass over, newest first, for the next page: the number already listed. Ask for the same window as the first page (its period.from as `from`, its period.to as `to`) and the same maxPages, so the pages count the same entries"),
+        offset: external_exports.number().int().min(0).max(1e6).default(0).describe("Entries to skip for the next page, newest first: the number already listed. Repeat the first page's window (its period.from as `from`, period.to as `to`) and maxPages"),
         ...windowSchema
       }),
       annotations: readOnly,
@@ -48726,7 +48787,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_holding_detail",
     {
       title: "Trading 212 Holding Detail",
-      description: "Show one instrument in the account: the position (quantity, average price, last price, value, P/L, share of the account and any saved target weight), its pending orders with how far each stop or limit is from the last price, its price alerts, the market session, the last 12 months of fills, the dividends since the first day of this month a year ago with the next ones expected, and up to 12 months of daily closes from the quote provider (the text gives their dates, the change over them and over each of 1, 3 and 6 months they cover in full, and the high and low). Works for instruments not held too. Renders the holding view with a price chart marking each fill and the average, stop, limit and alert prices; read-only.",
+      description: "One instrument, held or not: the position (quantity, average and last price, value, P/L, share of the account, saved target weight), pending orders with each stop or limit's distance from the last price, price alerts, the market session, the last 12 months of fills, dividends since the first of this month a year ago and the next expected, and up to 12 months of daily closes from the quote provider (the text gives their dates, the change overall and over each fully covered 1, 3 and 6 months, and the high and low). Renders the holding view with a price chart marking the fills and the average, stop, limit and alert prices. Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault, instrument: external_exports.string().min(1).describe("Exact Trading 212 ticker, symbol, ISIN or name") }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -48745,7 +48806,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_history_export",
     {
       title: "Trading 212 CSV Export",
-      description: "Trading 212's CSV history reports (orders, dividends, interest and transactions). `list` gives them with their download links. `request` asks for one of a period; it does not trade, and a report already queued or finished that holds the period (same start or earlier, same end or later, every kind of record) is given instead of a second one. The broker builds it in a minute or so. `read` downloads a finished report (`reportId`, or the newest report) and adds it up: rows and Total per action, the charges the API history does not itemise (currency conversion fees, stamp duty, French transaction tax, withholding tax), interest, dividends (net of withholding) and realised result, per currency; `rows` also returns that many of its newest rows.",
+      description: "Trading 212's CSV history reports (orders, dividends, interest, transactions). `list`: the reports with their download links. `request`: ask for one covering a period (this does not trade); a queued or finished report that already covers it (same or earlier start, same or later end, every kind of record) is returned instead. The broker builds it in about a minute. `read`: download a finished report (`reportId`, else the newest) and total it per currency: rows and Total per action, the charges the API history does not itemise (FX conversion fees, stamp duty, French transaction tax, withholding tax), interest, dividends net of withholding and the realised result; `rows` adds that many of its newest rows.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         action: external_exports.enum(["list", "request", "read"]).default("list"),
@@ -48811,7 +48872,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "show_daily_trade_plan",
     {
       title: "Trading 212 Daily Trade Plan",
-      description: "Render supplied stock candidates as actionable short (<=1 week), medium (<=1 month), and long (>=1 year) cards. This tool never places orders. Include a current referencePrice for actionable Market-order candidates whenever possible, especially when the app-level notional cap is enabled.",
+      description: "Render supplied stock candidates as short (<=1 week), medium (<=1 month) and long (>=1 year) cards. Never places orders. Give a current referencePrice for Market-order candidates when possible, especially while MAX_ORDER_NOTIONAL is set.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         candidates: external_exports.array(candidateSchema).min(1).max(30)
@@ -48837,7 +48898,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       "review_trading212_order_intent",
       {
         title: "Review Flexible Trading 212 Order",
-        description: "Preferred order-entry tool for natural-language requests. Accept a stock ticker, symbol, or company name and resolve it to Trading 212. Supports exact quantity, a target monetary amount, buying with a percentage of available cash, selling a percentage of the total held position (when that quantity is tradable), or selling all currently available shares. This tool is review-only: it reads current account/position data, computes an editable standard quantity order, and opens the confirmation UI; it never submits an order. For notional sizing, provide a current referencePrice. If the requested amount currency differs from the instrument quote currency, also provide fxRateToInstrumentCurrency (instrument-currency units per 1 requested-currency unit). While MAX_ORDER_NOTIONAL is on, an instrument quoted in a currency none of the holdings use needs fxRate (or fxRateToInstrumentCurrency from the account currency) so its value can be checked against the cap. Risk sizing buys as many shares as would lose a given amount, or percent of the account value, if the price fell to a stop-loss; it is capped at the available cash, and the stop itself is a separate order (review_protective_orders once the buy fills). Examples: 'buy about \u20AC100 of NVDA' => notional sizing; 'use 20% of my available cash to buy Apple' => cash_percent 20; 'sell half my Apple' => position_percent 50 of the held position; 'sell all NVDA' => all_available; 'buy Apple risking 1% of my account with a stop at 200' => risk percent 1, stopLossPrice 200.",
+        description: "Preferred order-entry tool for natural-language requests. Resolves a ticker, symbol or company name on Trading 212 and sizes the order by exact quantity, a money amount, a percentage of available cash, a percentage of the held position (when that quantity is tradable), all available shares, or risk. Review-only: it reads account and position data, builds an editable order and opens the confirmation UI; it never submits. Notional sizing needs a current referencePrice, plus fxRateToInstrumentCurrency (instrument-currency units per 1 unit of the amount's currency) when the amount's currency differs from the instrument's. While MAX_ORDER_NOTIONAL is on, an instrument in a currency no holding uses needs fxRate (or fxRateToInstrumentCurrency from the account currency) so its value can be checked against the cap. Risk sizing buys as many shares as would lose the given amount, or percent of the account value, at stopLossPrice, capped at available cash; the stop itself is a separate order (review_protective_orders once the buy fills). Examples: 'buy about \u20AC100 of NVDA' => notional; 'use 20% of my available cash to buy Apple' => cash_percent 20; 'sell half my Apple' => position_percent 50; 'sell all NVDA' => all_available; 'buy Apple risking 1% of my account with a stop at 200' => risk percent 1, stopLossPrice 200.",
         inputSchema: external_exports.object({
           environment: environmentWithDefault,
           instrument: external_exports.string().min(1).describe("Trading 212 ticker, market symbol, company name, or partial name"),
@@ -48892,7 +48953,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       "review_trading212_order",
       {
         title: "Review Exact Trading 212 Order",
-        description: "Advanced exact-order entry. Open an editable order draft when the exact Trading 212 ticker and quantity are already known. This is review-only and never places an order. Prefer review_trading212_order_intent for natural-language sizing such as money amounts, half, percentages, or all shares.",
+        description: "Advanced exact-order entry: open an editable order draft when the exact Trading 212 ticker and quantity are known. Review-only; never places an order. For money amounts, halves, percentages or all shares use review_trading212_order_intent.",
         inputSchema: orderDraftSchema.extend({ environment: environmentWithDefault }),
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -48915,7 +48976,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_trading_policy",
     {
       title: "Trading Policy",
-      description: "Show the trading rules this TradePilot instance enforces for an environment (position-weight cap, daily order and value budgets, ticker and type lists, closed-market Market orders, reference-price age, per-order caps) and how much of today's budget is used (the day counted in the server's TIMEZONE, UTC without one). Read-only.",
+      description: "Show the trading rules this TradePilot enforces for an environment (position-weight cap, daily order and value budgets, ticker and type lists, closed-market Market orders, reference-price age, per-order caps) and how much of today's budget is used (the day in the server's TIMEZONE, else UTC). Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -48935,7 +48996,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "plan_portfolio_rebalance",
     {
       title: "Plan a Rebalance",
-      description: `Compute the sells and buys that move the account toward target weights (shares of total account value), using the broker's position prices, the cash on hand and an optional cash reserve. Leave out targets to use the ones saved with manage_target_allocation (and their cash weight). Sells fund buys; buys are scaled down when cash is short. With buyOnly (or investAmount) nothing is sold and only cash above the cash weight is invested, for example after a deposit. This never places orders: with order tools enabled it opens the trades as one basket for the user to review and confirm. Instruments you do not hold are priced from the external quote provider when it can map them; otherwise pass a referencePrice, because Trading 212 has no quote endpoint. totals gives what the buys and sells come to and the currency conversion fee on the trades in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; none on a trade paid from or into a balance in that currency); the buys leave room for that fee, and cashAfter is net of it. With band, only the targets more than that share of the account off their weight are traded (for example the saved drift threshold, so a rebalance trades only what the drift notice flagged, with fewer trades and fees); cash that would stay more than the band over its target goes to the targets within the band below their weight.`,
+      description: `Compute the sells and buys that move the account toward target weights (shares of total account value) from the broker's position prices, the cash on hand and an optional cash reserve; without targets it uses those saved with manage_target_allocation (and their cash weight). Sells fund buys; buys are scaled down when cash is short. buyOnly or investAmount suits a deposit. Never places orders: with order tools enabled it opens the trades as one basket for the user to review and confirm. Instruments not held are priced by the external quote provider when it can map them; otherwise pass referencePrice (Trading 212 has no quote endpoint). totals: what the buys and sells come to and the FX conversion fee on trades in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; none when paid from or into a balance in that currency); the buys leave room for the fee and cashAfter is net of it. band set to the saved drift threshold trades only what the drift notice flagged, with fewer trades and fees; cash that would stay more than band over its target goes to the targets within the band below their weight.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         targets: external_exports.array(external_exports.object({
@@ -49024,7 +49085,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "list_pies",
     {
       title: "Trading 212 Pies",
-      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly. Trading 212 marks the pies API deprecated: once it stops serving it, the result has `retired` (when, and the HTTP status) with the cash in pies and each holding's shares in pies from the account, no pies, and TradePilot asks again a day later.",
+      description: "List the Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly. Trading 212 has deprecated the pies API: once it stops answering, the result has `retired` (when, and the HTTP status) with the cash and each holding's shares in pies from the account, and no pies; TradePilot asks again a day later.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         details: external_exports.number().int().min(0).max(30).default(10).describe("How many pies to read slices for, newest first"),
@@ -49076,7 +49137,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_automation_overview",
     {
       title: "Automation Overview",
-      description: "Show everything TradePilot runs on its own for an environment, in the widget: investment plans with their next due time and last outcome, price alerts with the last price seen, account alerts (value, cash, day's move) with the last value read, linked stop-loss / take-profit pairs, today's order and value usage against the policy, and which automation settings are on (Demo automation, linking, webhook, daily digest, quote source). Read-only.",
+      description: "Show what TradePilot runs on its own for an environment: investment plans (next due time, last outcome), price alerts (last price seen), account alerts on value, cash and the day's move (last value read), linked stop-loss / take-profit pairs, today's order and value usage against the policy, and which automation settings are on (Demo automation, linking, webhook, daily digest, quote source). Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -49095,7 +49156,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "check_connection",
     {
       title: "Check the Trading 212 Connection",
-      description: "Check each Trading 212 account with an API key (or the one asked for): whether Trading 212 accepts the key, which of its permissions work and which are missing, with the permission to turn on in Trading 212's API key settings, and how many requests each endpoint's limit has left. It reads one cheap endpoint per read permission (account summary, positions, pending orders, one record of each history, the report list, exchanges, the pie list), takes answers of the last minutes instead of reading again, and leaves an endpoint whose limit is used up, so it does not take requests from other reads; fresh reads each endpoint again whose limit allows it. Write permissions (orders:execute, pies:write) are never tested with a write: they are known at the first order or pie change. Use it when a read fails with BROKER_UNAUTHORIZED or BROKER_FORBIDDEN, or the user asks whether the key is set up. Read-only; sends no order.",
+      description: "Check each Trading 212 account that has an API key (or the one asked for): whether Trading 212 accepts the key, which permissions work and which are missing (with the one to turn on in Trading 212's API key settings), and how many requests each endpoint's limit has left. It reads one cheap endpoint per read permission (account summary, positions, pending orders, one record of each history, the report list, exchanges, the pie list), reuses answers of the last minutes and skips an endpoint whose limit is used up, so other reads keep their requests; fresh re-reads every endpoint whose limit allows it. Write permissions (orders:execute, pies:write) are never tested with a write; they show at the first order or pie change. Use it when a read fails with BROKER_UNAUTHORIZED or BROKER_FORBIDDEN, or the user asks whether the key is set up. Read-only; sends no order.",
       inputSchema: external_exports.object({
         environment: environmentEnum.optional().describe("The account to check; both accounts when left out"),
         fresh: external_exports.boolean().default(false).describe("Read every endpoint again whose limit allows it, rather than taking answers of the last 15 minutes")
@@ -49119,7 +49180,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_quote",
     {
       title: "Instrument Price",
-      description: "Get the best available price for a Trading 212 instrument: the broker's last price when it is held, otherwise the configured external quote provider (Stooq by default, free and unofficial; Finnhub, Twelve Data or Alpha Vantage with QUOTE_API_KEY). Use it to fill referencePrice before drafting an order. Read-only.",
+      description: "Get the best available price for a Trading 212 instrument: the broker's last price when held, otherwise the configured external quote provider (Stooq by default, free and unofficial; Finnhub, Twelve Data or Alpha Vantage with QUOTE_API_KEY). Use it to fill referencePrice before drafting an order. Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault, instrument: external_exports.string().min(1) }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: {}
@@ -49139,7 +49200,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_target_allocation",
     {
       title: "Target Allocation",
-      description: `Show, save or clear target weights for an environment. Targets are shares of total account value; cashWeight is the share meant to stay in cash (by default whatever the targets leave over). Once saved, analyze_portfolio_allocation shows how far each holding is from its target, plan_portfolio_rebalance uses them when called without targets, and the scheduler checks about once an hour and notifies (activity log and webhook) at most once a day while any holding or cash is more than driftThreshold (default ${DEFAULT_DRIFT_THRESHOLD}, ${Math.round(DEFAULT_DRIFT_THRESHOLD * 100)} points) from its target; plan_portfolio_rebalance with band set to that threshold trades only the ones over it. With a quote provider, drift.volatility gives the volatility a year the targets would give, beside today's (as analyze_portfolio_allocation). Never places orders.`,
+      description: `Show, save or clear target weights for an environment. Targets are shares of total account value; cashWeight is the share meant for cash (default: what the targets leave). Once saved, analyze_portfolio_allocation shows each holding's distance from its target, plan_portfolio_rebalance uses them when called without targets, and the scheduler checks about hourly and notifies (activity log and webhook) at most once a day while any holding or cash is more than driftThreshold (default ${DEFAULT_DRIFT_THRESHOLD}, ${Math.round(DEFAULT_DRIFT_THRESHOLD * 100)} points) off target; plan_portfolio_rebalance with band set to that threshold trades only those. With a quote provider, drift.volatility gives the annual volatility at the targets beside today's. Never places orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["get", "set", "clear"]),
         environment: environmentWithDefault,
@@ -49225,7 +49286,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       "review_pie_change",
       {
         title: "Review a Pie Change",
-        description: "Draft creating, updating (name, slices, goal, end date, icon, dividend handling), duplicating or deleting a Trading 212 pie, and open it for the user to review and confirm. Never changes anything by itself. Creating a pie invests nothing.",
+        description: "Draft creating, updating (name, slices, goal, end date, icon, dividend handling), duplicating or deleting a Trading 212 pie, and open it for the user to review and confirm. Changes nothing by itself. Creating a pie invests nothing.",
         inputSchema: pieDraftSchema,
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -49249,7 +49310,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       "test_notifications",
       {
         title: "Test Notifications",
-        description: "Send one test message to each notification endpoint set in NOTIFY_WEBHOOK_URL (Slack, Discord, Telegram, ntfy, Bark or plain JSON, each laid out for its service, in NOTIFY_LOCALE's language), now, even in quiet hours, and say what each answered. It names only each endpoint's kind and host, never its address, which can hold a token. Trades nothing and changes nothing.",
+        description: "Send one test message now, even in quiet hours, to each endpoint in NOTIFY_WEBHOOK_URL (Slack, Discord, Telegram, ntfy, Bark or plain JSON, each in its service's layout and NOTIFY_LOCALE's language) and report what each answered. Names only each endpoint's kind and host, never its address, which can hold a token. Trades and changes nothing.",
         inputSchema: external_exports.object({}),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: {}
@@ -49278,7 +49339,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_price_alerts",
     {
       title: "Manage Price Alerts",
-      description: "Create, delete or re-arm a price alert on a holding or any other instrument, such as one on the watchlist. Conditions: above or below a price; trailing_drop (falls a percent from the highest price seen, a trailing-stop style warning); gain_percent or loss_percent against the average cost; day_move (the price is a percent or more above or below its previous close, the day's move as the dashboard shows it; it fires once per trading day and arms itself again on the next, so it needs no rearm (a rearm still counts only from the next trading day); a session that closed before the alert was set does not count). The scheduler checks alerts every minute against the broker's last position price, logs a triggered alert once and sends it to the notification webhook when one is configured. Alerts never place orders. Held instruments use the broker price; others use the external quote provider when one is configured (US tickers automatically, others via QUOTE_SYMBOLS). Gain and loss alerts need a holding.",
+      description: "Create, delete or re-arm a price alert on any instrument, held or not (e.g. one on the watchlist). Conditions: above or below a price; trailing_drop (a percent fall from the highest price seen, a trailing-stop style warning); gain_percent or loss_percent against the average cost (holdings only); day_move (a percent or more above or below the previous close, the day's move as the dashboard shows it; it fires once per trading day and re-arms itself the next, so it needs no rearm, and a rearm counts only from the next trading day; a session that closed before the alert was set does not count). The scheduler checks every minute, holdings against the broker's position price and others against the external quote provider when configured (US tickers automatically, others via QUOTE_SYMBOLS); a triggered alert is logged once and sent to the notification webhook if set. Alerts never place orders.",
       inputSchema: external_exports.object({
         action: external_exports.enum(["create", "delete", "rearm"]),
         alertId: external_exports.string().optional().describe("Required for delete and rearm"),
@@ -49323,7 +49384,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_account_alerts",
     {
       title: "Manage Account Alerts",
-      description: `Create, delete or re-arm an alert on the account as a whole. Conditions: value_above or value_below (the account's total value at or above, or at or below, amount in the account currency); cash_above or cash_below (the free cash, available to trade, likewise: for example to be told when dividends have built up to invest, or when cash runs low before a plan is due); day_move (the holdings' move on their latest trading day is percent or more either way: the moves get_portfolio_today reads for that day, against the holdings' value before them; a holding still on the session before does not count; it fires once per trading day and arms itself again on the next, so it needs no rearm, and a rearm does not make it fire again for the same day; a session that closed before the alert was set does not count). The scheduler checks value and cash every minute from the account summary, and the day's move every ten minutes (it reads every holding's closes and the day's fills); a triggered alert is logged once and sent to the notification webhook when one is configured, and stays triggered until re-armed. At most ${MAX_ACCOUNT_ALERTS}. Alerts never place orders.`,
+      description: `Create, delete or re-arm an alert on the whole account. Conditions: value_above or value_below (total value at or above, or at or below, amount in the account currency); cash_above or cash_below (the free cash, likewise: e.g. dividends built up to invest, or cash low before a plan is due); day_move (the holdings' move on their latest trading day is percent or more either way: get_portfolio_today's moves against the value before them; a holding still on the session before does not count; it fires once per trading day and re-arms itself the next, so it needs no rearm, and a rearm does not make it fire again the same day; a session that closed before the alert was set does not count). The scheduler checks value and cash every minute from the account summary and the day's move every ten minutes (from each holding's closes and the day's fills); a triggered alert is logged once, sent to the notification webhook if set, and stays triggered until re-armed. At most ${MAX_ACCOUNT_ALERTS}. Alerts never place orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["create", "delete", "rearm"]),
         alertId: external_exports.string().optional().describe("Required for delete and rearm"),
@@ -49366,7 +49427,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_goal",
     {
       title: "Investment Goal",
-      description: `Show, set or remove the account's investment goal: an amount (target, in the account currency) to reach by a date (by, YYYY-MM-DD), adding monthly each month. get and set return the account value now and a projection: one point a month (a quarter beyond ten years) with a middle line and a low and high line, the 10th and 90th percentiles of growth at the assumed yearly expectedReturn (default ${DEFAULT_GOAL_RETURN}) and volatility (default ${DEFAULT_GOAL_VOLATILITY}), each a fraction; the chance of reaching the target by the date under those assumptions; and the monthly amount that reaches it on the middle line. With inflation assumed (default ${DEFAULT_GOAL_INFLATION} for a new goal), the target, monthly and projection are in today's money. Once a month has passed since the goal was set (or its target changed), projection.pace says how far the value now is ahead of or behind the middle line from the value then. It is a range from assumptions, not a forecast: it leaves out costs and taxes. A set keeps what it leaves out from the goal saved. Renders the Performance tab with the goal. It places nothing.`,
+      description: `Show, set or remove the account's investment goal: target (account currency) by a date (by, YYYY-MM-DD), adding monthly each month. get and set return the value now and a projection: a point per month (per quarter beyond ten years) with a middle line and low and high lines (10th and 90th percentiles) at the assumed yearly expectedReturn (default ${DEFAULT_GOAL_RETURN}) and volatility (default ${DEFAULT_GOAL_VOLATILITY}); the chance of reaching the target by the date under those assumptions; and the monthly amount that reaches it on the middle line. With inflation (default ${DEFAULT_GOAL_INFLATION} for a new goal), the target, monthly and projection are in today's money. A month after the goal was set or its target changed, projection.pace says how far the value is ahead of or behind the middle line. A range from assumptions, not a forecast: costs and taxes are left out. set keeps the saved fields it leaves out. Renders the Performance tab with the goal. Places nothing.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["get", "set", "remove"]).default("get"),
         environment: environmentWithDefault,
@@ -49432,7 +49493,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_listing_alert",
     {
       title: "Listing Alert",
-      description: `Turn on, change or turn off the account's listing alert: the scheduler reads Trading 212's instrument list at most once an hour and notifies when Trading 212 has added instruments of the chosen \`types\` (as Trading 212 writes them, e.g. STOCK or ETF) and \`currencies\` (e.g. USD); any when left empty. An instrument counts as new when Trading 212 dates it (addedOn) in the last ${LISTING_WATCH_DAYS} days and the alert has not seen it before; what is listed when the alert is turned on counts as seen. Each find is logged once (list_new_instruments shows the alert too) and sent to the notification webhook when one is configured. One alert per account; set again to change it. It never places orders.`,
+      description: `Turn on, change or turn off the account's listing alert: the scheduler reads Trading 212's instrument list at most hourly and notifies when instruments of the chosen \`types\` (Trading 212's spelling, e.g. STOCK or ETF) and \`currencies\` (e.g. USD) are added; empty means any. An instrument is new when its addedOn date is in the last ${LISTING_WATCH_DAYS} days and the alert has not seen it; what is listed when the alert is turned on counts as seen. Each find is logged once (list_new_instruments shows the alert too) and sent to the notification webhook if set. One alert per account; set it again to change it. Never places orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["set", "remove"]),
         environment: environmentWithDefault,
@@ -49468,7 +49529,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_trade_journal",
     {
       title: "Trade Journal",
-      description: "Keep a trade journal: why each trade was made (thesis) and, looking back, what came of it (review), with optional tags. list shows notes newest first, optionally for one instrument or order; add writes one on an instrument, optionally tied to a Trading 212 order id (from get_trade_history or get_order_status; one note per order); update changes a note's thesis, review or tags (an empty value clears it); delete removes it. An order sent with a thesis saves its note by itself. Notes stay in TradePilot and are never sent to Trading 212.",
+      description: "Keep a trade journal: the reason for each trade (thesis), a later review of how it went, and optional tags. list: notes newest first, optionally for one instrument or order; add: a note on an instrument, optionally tied to a Trading 212 order id (from get_trade_history or get_order_status; one note per order); update: change thesis, review or tags (an empty value clears it); delete: remove it. An order sent with a thesis saves its note automatically. Notes stay in TradePilot and are never sent to Trading 212.",
       inputSchema: external_exports.object({
         action: external_exports.enum(["list", "add", "update", "delete"]).default("list"),
         environment: environmentWithDefault,
@@ -49536,7 +49597,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_journal_review",
     {
       title: "Trade Journal Review",
-      description: `Look back over the trade journal: each note on an order filled in the period, next to how that trade has gone since. The fill price is set against the price now (the broker's for holdings, the quote provider's otherwise); the edge is the move in the trade's favour (up for a buy, down for a sell), with FX and costs left out and each trade counting once. Per tag: how many trades went your way and the average edge, plus realised P/L on sells. Also counts the fills without a note and the trades due for a look back (a reason, no review, ${REVIEW_AFTER_DAYS} days or more since the fill). Instruments not held are priced by the quote provider, ${MAX_REVIEW_QUOTES} at most per call. Use manage_trade_journal to save a review. Read-only.`,
+      description: `Review the trade journal: each note on an order filled in the period, beside how the trade has gone since. The fill price is compared with the price now (the broker's for holdings, the quote provider's otherwise); the edge is the move in the trade's favour (up for a buy, down for a sell), FX and costs left out, each trade counted once. Per tag: how many trades went your way, the average edge, and realised P/L on sells. Also counts the fills without a note and the trades due for a review (a thesis, no review, ${REVIEW_AFTER_DAYS} days or more since the fill). Instruments not held are priced by the quote provider, ${MAX_REVIEW_QUOTES} at most per call. Save a review with manage_trade_journal. Read-only.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         ...windowSchema,
@@ -49565,7 +49626,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_watchlist",
     {
       title: "Watchlist",
-      description: "Show the watchlist: the instruments the user follows, held or not, each with its price now (Trading 212's for a holding, the quote provider's otherwise, else the last daily close), its change over 1 day (since the previous close: the last one before the day the price is from), 1, 3 and 12 months, where it sits in its 12-month range (or the range of the closes there are, from rangeFrom), a three-month sparkline, the open orders and armed above/below price alerts on it with how far the price is from each, and the change since it was added. Renders the watchlist tab; tapping a row opens the instrument's page. Change it with manage_watchlist. Read-only.",
+      description: "Show the watchlist, the instruments the user follows, held or not: price now (Trading 212's for a holding, else the quote provider's, else the last daily close); change over 1 day (since the last close before the price's day), 1, 3 and 12 months; where it sits in its 12-month range (or in the closes there are, from rangeFrom); a three-month sparkline; open orders and armed above/below price alerts, with the price's distance from each; and the change since it was added. Renders the watchlist tab; tapping a row opens the instrument. Change it with manage_watchlist. Read-only.",
       inputSchema: external_exports.object({ environment: environmentWithDefault }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -49584,7 +49645,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_watchlist",
     {
       title: "Manage Watchlist",
-      description: `Add an instrument to the watchlist, optionally with a note on why it is watched, change the note of one on it (action "note"; an empty note clears it), or remove one. Adding one already on the list changes its note. An instrument is added at its price now, for "since added". At most ${MAX_WATCHLIST} per account. The watchlist is kept by TradePilot, per account; it is never sent to Trading 212 and places no orders. Set price alerts on a watched instrument with manage_price_alerts.`,
+      description: `Add an instrument to the watchlist, optionally with a note on why, change its note (action "note"; an empty note clears it), or remove it. Adding one already listed changes its note. The price when added is kept for "since added". At most ${MAX_WATCHLIST} per account. Kept by TradePilot per account, never sent to Trading 212; places no orders. For price alerts on a watched instrument use manage_price_alerts.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["add", "note", "remove"]),
         environment: environmentWithDefault,
@@ -49619,7 +49680,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_backup",
     {
       title: "Back Up or Restore TradePilot Data",
-      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now. import needs order tools (trade:write), since it can replace what is saved; export and preview only read.${canWrite ? "" : " This server has no order tools: it can export and preview a backup but not import one."} It places no orders.`,
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these; a lost day of the value record cannot be read again). export: the backup as one JSON document (structuredContent.backup, and the text after the summary) to save as a file; it never holds API keys, sign-ins, tokens, locks or caches. preview: a dry run of import, counting per kind the entries it would add, replace, leave unchanged, leave out or remove; writes nothing. import: restores by mode; recorded days of the account value are always kept, and a day both sides have keeps the later reading. Always preview first and show the user what it would do; import only after they agree. Restoring into the other account than the backup's needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out. Restored plans never run unattended: autoExecute is off until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now. import needs order tools (trade:write); export and preview only read.${canWrite ? "" : " This server has no order tools: it can export and preview a backup but not import one."} It places no orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
@@ -49657,7 +49718,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
       "manage_investment_plans",
       {
         title: "Manage Investment Plans",
-        description: "Create, change, pause, skip a run of, or delete a standing dollar-cost-averaging plan (for example 'buy 100 EUR of VUSA on the 1st of every month'). It runs every weekday, weekly, every other week or monthly (a day of the month, or the last day), at an hour in its own time zone. Saving a plan places no order. When a plan is due, Live plans and ordinary Demo plans wait for the user to confirm the basket (open it with review_investment_plan). Only Demo plans with autoExecute run unattended, and only when the server enables Demo automation. Amounts are in the account currency. Held legs are priced from the broker; legs not held yet from the external quote provider when it can map them. A leg can be a Market buy (default) or a Day Limit buy capped at the last price plus limitOffsetPercent. Instead of legs, targetAmount invests that amount each run across the target weights saved with manage_target_allocation, most to the targets furthest below their weight, as Market buys; nothing is sold.",
+        description: "Create, change, pause, skip a run of, or delete a standing dollar-cost-averaging plan (e.g. 'buy 100 EUR of VUSA on the 1st of every month'), due every weekday, weekly, every other week or monthly at an hour in its own time zone. Saving a plan places no order. When due, Live plans and ordinary Demo plans wait for the user to confirm the basket (open it with review_investment_plan); only Demo plans with autoExecute run unattended, and only when the server enables Demo automation. Amounts are in the account currency. Held legs are priced from the broker, the others from the external quote provider when it can map them. targetAmount, instead of legs, puts most into the saved targets furthest below their weight, as Market buys; nothing is sold.",
         inputSchema: external_exports.object({
           action: external_exports.enum(["create", "update", "skip", "delete"]).describe("skip leaves out the plan's next run (or the run waiting for you): it becomes due on the one after"),
           planId: external_exports.string().optional().describe("Required for update, skip and delete"),
@@ -49777,7 +49838,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
       "review_portfolio_stops",
       {
         title: "Review Stop-Losses for Unprotected Holdings",
-        description: `Draft one Good-Till-Cancel Stop sell for every holding whose shares free to sell no pending sell stop covers yet, as one basket the user confirms once (largest first, up to ${MAX_BASKET_LEGS}). A holding that already has a stop below the price gets the same stop price for its uncovered shares; the others get dropPercent below the last price. Review-only; never places an order. Use review_protective_orders for one holding with a chosen price or a take-profit.`,
+        description: `Draft one Good-Till-Cancel Stop sell for every holding whose free shares no pending sell stop covers yet, as one basket the user confirms once (largest first, up to ${MAX_BASKET_LEGS}). A holding that already has a stop below the price gets the same stop price for its uncovered shares; the others get dropPercent below the last price. Review-only; never places an order. For one holding with a chosen price or a take-profit use review_protective_orders.`,
         inputSchema: external_exports.object({
           environment: environmentWithDefault,
           dropPercent: external_exports.number().min(1).max(50).optional().describe(`Percent below the last price for holdings without a stop (default ${Math.round(SUGGESTED_STOP_DROP * 100)})`),
@@ -49827,7 +49888,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
       "review_order_cancel",
       {
         title: "Review an Order Cancellation",
-        description: "Open a pending order's cancellation for the user to confirm in the widget. Review-only; never cancels. Cancelling a stop-loss leaves the position unprotected, which the confirmation says.",
+        description: "Open a pending order's cancellation for the user to confirm. Review-only; never cancels. Cancelling a stop-loss leaves the position unprotected, which the confirmation says.",
         inputSchema: external_exports.object({ environment: environmentWithDefault, orderId: external_exports.string().min(1).max(24) }),
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -49849,7 +49910,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
       "review_order_change",
       {
         title: "Review an Order Change",
-        description: "Open a change to a pending Limit, Stop or Stop-Limit order (its quantity, limit or stop price, or validity) for the user to review and confirm in the widget. Review-only; never changes anything. Trading 212 cannot edit an order, so the confirmation cancels it and places the new one only once the cancel shows nothing of it filled; if anything filled meanwhile, the new order is not placed. The order's instrument, side and type stay as they are.",
+        description: "Open a change to a pending Limit, Stop or Stop-Limit order (quantity, limit or stop price, or validity) for the user to review and confirm. Review-only; changes nothing. Trading 212 cannot edit an order, so the confirmation cancels it and places the new one only once the cancel shows nothing of it filled; if anything filled meanwhile, the new order is not placed. The instrument, side and type stay as they are.",
         inputSchema: external_exports.object({
           environment: environmentWithDefault,
           orderId: external_exports.string().min(1).max(24),
@@ -50617,8 +50678,8 @@ var DIGEST_WORDS = {
     plans: (list2) => `\u5230\u671F\u8BA1\u5212\uFF1A${list2}`,
     alerts: (count) => `\u8FC7\u53BB\u4E00\u5929\u89E6\u53D1 ${count} \u4E2A\u63D0\u9192`,
     fills: (count) => `\u8FC7\u53BB\u4E00\u5929\u6210\u4EA4 ${count} \u7B14\u8BA2\u5355`,
-    received: (sum, list2) => `\u6536\u5230\u80A1\u606F ${sum}\uFF1A${list2}`,
-    expected: (list2) => `\u672C\u5468\u9884\u8BA1\u80A1\u606F\uFF1A${list2}`,
+    received: (sum, list2) => `\u6536\u5230\u5206\u7EA2 ${sum}\uFF1A${list2}`,
+    expected: (list2) => `\u672C\u5468\u9884\u8BA1\u5206\u7EA2\uFF1A${list2}`,
     due: (on) => `\u5E94\u4E8E ${on} \u5230\u8D26`,
     drift: (points3) => `\u4E0E\u76EE\u6807\u7684\u6700\u5927\u504F\u79BB ${points3} \u4E2A\u767E\u5206\u70B9`,
     uncovered: (list2) => `\u672A\u88AB\u6B62\u635F\u5B8C\u5168\u8986\u76D6\uFF1A${list2}`,
@@ -50779,7 +50840,7 @@ var REPORT_WORDS = {
     value: (end, start, change) => `\u5E02\u503C ${end}\uFF08\u671F\u521D ${start}\uFF0C${change}\uFF09`,
     twr: (value) => `\u65F6\u95F4\u52A0\u6743\u6536\u76CA ${value}`,
     flows: (value) => `\u51C0\u5165\u91D1 ${value}`,
-    income: (dividends, interest) => `\u80A1\u606F ${dividends}${interest ? `\uFF0C\u5229\u606F ${interest}` : ""}`,
+    income: (dividends, interest) => `\u5206\u7EA2 ${dividends}${interest ? `\uFF0C\u5229\u606F ${interest}` : ""}`,
     interest: (value) => `\u5229\u606F ${value}`,
     trades: (buys, sells, turnover) => `\u4E70\u5165 ${buys} \u7B14\uFF0C\u5356\u51FA ${sells} \u7B14\uFF0C\u6210\u4EA4\u989D ${turnover}`,
     noTrades: "\u6CA1\u6709\u4EA4\u6613",
@@ -51919,11 +51980,12 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
   }
   /** The state file cannot be parsed: keep it for inspection and continue from the last good copy. */
   async recover() {
-    const aside = `${this.file}.corrupt-${Date.now()}`;
-    await fs2.rename(this.file, aside);
+    const unreadable = await fs2.stat(this.file);
+    const aside = `${this.file}.corrupt-${Math.round(unreadable.mtimeMs)}`;
+    await fs2.copyFile(this.file, aside);
     const backup = await this.read(`${this.file}.bak`);
     console.error(JSON.stringify({ message: "TradePilot state file was unreadable", movedTo: aside, restored: backup ? "backup" : "empty" }));
-    if (backup) await this.write(backup, "");
+    await this.write(backup ?? {}, await this.version(), { keepBackup: false });
     return backup ?? {};
   }
   /**
@@ -51931,7 +51993,7 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
    * lock and the state file is still `expected` (the version read, "" for none): otherwise another process holds
    * it or wrote in between, and its changes would be lost. Nothing is replaced then, and the write fails.
    */
-  async write(values, expected) {
+  async write(values, expected, { keepBackup = true } = {}) {
     const temp = `${this.file}.${process.pid}.tmp`;
     const handle = await fs2.open(temp, "w", PRIVATE_FILE_MODE);
     try {
@@ -51947,7 +52009,7 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
         throw new Error(`TradePilot state lock was taken over by another process; nothing was written (${this.lock})`);
       if (await this.version() !== expected)
         throw new Error(`TradePilot state was changed by another process while locked; nothing was written (${this.file})`);
-      if (expected) await this.keepBackup();
+      if (expected && keepBackup) await this.keepBackup();
       await fs2.rename(temp, this.file);
     } catch (error62) {
       await fs2.rm(temp, { force: true }).catch(() => {

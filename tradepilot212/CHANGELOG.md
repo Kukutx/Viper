@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.104.0
+
+### Reliability
+
+- A Trading 212 answer that is not JSON (cut off, or a web page from a `T212_*_BASE_URL` that is not the API) is no longer read as an empty account. It had made the holdings and open orders look empty, so the scheduler could drop a protective pair as if both orders had left the book. Such a read is tried again, then fails as `BROKER_REQUEST_FAILED` and names the address setting. A list, account or history page of the wrong shape fails the same way. An order answered this way is unknown and checked by read-back, never sent again.
+- When Trading 212 cannot be reached, a read fails as `BROKER_REQUEST_FAILED` ("no answer within 20 seconds" or "could not connect", with the error code) instead of an internal error that said "fetch failed".
+- A read that hit a server error is tried again after a short wait. Before, each retry could wait up to a minute for the rate limit to reset; now only a 429 does.
+- A due unattended Demo plan is no longer sent twice when a slow scheduler run overlaps the next one, for example after a laptop wakes from sleep or with two servers on one state file: the due date is claimed in one atomic store step just before the send, and released again when nothing was sent.
+- A long history read whose later page stays unreadable, or whose broker stops answering partway, gives the pages already read, marked as cut short, instead of failing as a whole (as a later page hitting the rate limit already did).
+- If the state file is unreadable and its restore from the backup cannot be written, nothing is lost: the unreadable file and the backup stay as they were, and the restore runs again on the next read. Before, the server could start empty and soon overwrite the backup.
+- A webhook delivery is no longer lost when the store fails partway through sending the waiting deliveries. A delivery that cannot be kept for another try is logged instead of dropped silently.
+
+### Docs and tool texts
+
+- Tool descriptions and input-field descriptions are shorter: repeated explanations, and details the input schema already gives, are gone. With writes on, the headless server's tool descriptions went from 32,409 to 28,052 bytes, the descriptions in its input schemas from 10,996 to 10,297, and the whole tool list from 139,548 to 134,492. Tool names, schemas and the rules on Live orders, confirmations and limits are unchanged. The review tools no longer say the confirmation happens "in the widget", which was wrong on a host without one.
+- The guides now match the code: the headless server lists 57 tools (35 with writes off); every `app_execute_*` tool, pie changes included, needs the Live acknowledgement; the default notification events include `order_replaced`, `replace_stopped` and the weekly and monthly reports, and `replace_stopped` also comes through quiet hours; webhooks can be Telegram, ntfy and Bark as well as Slack and Discord; the scheduler's steps are listed in the order they run. The Claude Code plugin guide adds the notification language option and `app_execute_replace` to the permission prompts, says `test_notifications` is off until order tools are on, and says the plugin keeps its state in its own data folder unless `TRADEPILOT_DATA_DIR` points both at one.
+- The rebalance skill says how to send the basket on a host without the widget (`app_prepare_basket`, then `app_execute_basket` after the user confirms); the order follow-up skill points to `get_holding_detail` for one instrument's orders and fills.
+- The Chinese README and guides have the same sections and facts as the English ones and use the widget's terms (批量订单, 复核, 模拟盘/实盘, Pie, 分红). The Chinese confirmation form, notifications, digest and reports use them too: 批量订单 instead of 篮子, Pie instead of 组合, 模拟盘 instead of 模拟, 分红 instead of 股息.
+
+### Widget
+
+- The headline card (Holdings, a holding's page, Performance, Income, History, the journal review, the trade plan): where the tiles stand beside the big figure, each keeps its label at the top and its figure, a size larger, at the foot, instead of both at the top over an empty tile. The dashboard's "Updated" tile puts its auto-refresh switch on the label's line, so its time lines up with the figures beside it. An odd last tile takes the whole row rather than half of it.
+- The holdings table fits a 1040px-wide chat: its cells use the 8px spacing step, so the stop-loss column is no longer cut off at the edge. A holding's P/L is set in the same weight as its day's move.
+- With a mouse, the view tabs' scroll arrows sit on a solid fade, so a tab half scrolled away no longer shows through an arrow.
+- The custom date range: in a wide enough chat, the month keeps a calendar's own size, with the typed days, the note and the buttons beside it, instead of seven columns stretched across the whole panel.
+- On a phone, a chart with a switch of its own (Performance: Return, Value, Drawdown) puts the switch under its title where it does not fit beside it, full width, with "Show as table" at the end of the row. "Compare with" stays on one line beside its list, and an order's "Stop Limit" stays on one line.
+- A pie's figures sit in one row where the card has room.
+- More room between the daily-moves chart and the note under it, between the equal-risk buttons and the note under them, and between the connection check's headline and its list.
+- The widget takes its field limits (alert notes, goal and plan names), plan frequencies, horizons, quote provider names, the pence rule and the day length from the same definitions as the server, so the two cannot drift apart; a London fund priced in `GBp` counts as pounds there too. Charts over very long series no longer risk a stack overflow.
+
 ## 2.103.0
 
 ### Security

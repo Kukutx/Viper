@@ -340,6 +340,7 @@ export const KEY_FAMILIES: readonly KeyFamily[] = [
   exclude("plan-due:", "Marks that a plan's due date was announced."),
   exclude("plan-lock:", "Locks held while a plan runs."),
   exclude("plan-unclear:", "Marks that a plan's run was cut off."),
+  exclude("plan-send:", "Claims that one scheduler run is sending a plan's due date."),
   exclude("plan-skip:", "Marks that a plan's skipped run was logged."),
   exclude("journal-order:", "Locks held while a note on an order is saved."),
   exclude("goal-milestone:", "The goal's milestone reached: measured again at the next check, without a notice."),

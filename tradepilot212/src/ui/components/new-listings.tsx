@@ -8,6 +8,7 @@ import { dayLabel } from "../lib/format";
 import { fill, instrumentTypeLabel, plural, type Translator } from "../lib/messages";
 import { radioKeys, radioTab, radioTabOf } from "../lib/radio";
 import { AssetAvatar } from "./common";
+import { DAY_MS } from "../../shared/day";
 
 export interface ListingRead { days: number; type?: string; currency?: string }
 
@@ -19,7 +20,7 @@ export function listingTypes(types: Record<string, number>): Array<[string, numb
 /** "Added today", "yesterday", or the day, counted in the viewer's own days. */
 export function addedText(addedOn: string, now: Date, locale: SupportedLocale, t: Translator): string {
   const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
-  const ago = Math.round((day(now) - day(new Date(addedOn))) / 86_400_000);
+  const ago = Math.round((day(now) - day(new Date(addedOn))) / DAY_MS);
   if (ago <= 0) return t("listingsToday");
   if (ago === 1) return t("listingsYesterday");
   return fill(t("listingsAdded"), { date: dayLabel(addedOn, locale, { year: new Date(addedOn).getFullYear() !== now.getFullYear() }) });

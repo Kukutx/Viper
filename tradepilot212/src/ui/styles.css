@@ -140,6 +140,7 @@
   --tp-space-5: 20px;
   --tp-space-6: 24px;
   --tp-space-8: 32px;
+  --tp-space-12: 48px;
   --tp-pad-panel: var(--tp-space-5);
   --tp-gap-panels: var(--tp-space-3);
 
@@ -158,6 +159,8 @@
   --tp-control-md: 36px;
   --tp-control-lg: 40px;
   --tp-control-touch: 44px;
+  /* The range calendar: seven days of 48px. */
+  --tp-calendar-width: 336px;
   --tp-ring-width: 2px;
   --tp-ring-offset: 2px;
 
@@ -438,6 +441,22 @@ button:disabled, button[aria-disabled="true"] { cursor: not-allowed; opacity: va
 .metric span { display: block; margin-bottom: 6px; color: var(--tp-muted); font-size: var(--tp-text-xs); font-weight: var(--tp-weight-medium); }
 .metric strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tp-text-xl); font-weight: var(--tp-weight-semibold); letter-spacing: var(--tp-tracking-tight); }
 .metric.compact strong { font-size: var(--tp-text-sm); }
+/* An odd last tile in the headline card takes its row rather than leaving half of it empty. */
+.overviewPanel .metricGrid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Beside the headline (the card's wide layout), the tiles stand as tall as the lead: the label stays at the top and the
+   figure, a size up, sits at the foot, rather than both at the top over an empty tile. The dashboard's "Updated" tile
+   keeps its switch on the label's line, so its time lines up with the figures beside it. */
+@container (min-width: 841px) {
+  .overviewPanel .metric { display: flex; flex-direction: column; }
+  .overviewPanel .metric > strong { margin-top: auto; font-size: var(--tp-text-2xl); }
+  .overviewPanel .metric.compact > strong { font-size: var(--tp-text-md); }
+  .overviewPanel .metric.updatedMetric { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: center; column-gap: var(--tp-space-2); }
+  .overviewPanel .metric.updatedMetric > span { grid-area: 1 / 1; margin: 0; }
+  /* (Its margins take back what the switch stands taller than the label, so the label lines up with the tiles' others.) */
+  .overviewPanel .metric.updatedMetric > .autoRefreshToggle { grid-area: 1 / 2; margin: calc(var(--tp-space-2) * -1) 0; }
+  .overviewPanel .metric.updatedMetric > :is(strong, small) { grid-column: 1 / -1; }
+  .overviewPanel .metric.updatedMetric > strong { align-self: end; margin-top: var(--tp-space-2); }
+}
 
 .dataPanel { padding: var(--tp-pad-panel); }
 /* Every panel's title, chart caption and count badge: one size, one weight. */
@@ -447,7 +466,7 @@ button:disabled, button[aria-disabled="true"] { cursor: not-allowed; opacity: va
 
 .desktopTableWrap { width: 100%; overflow-x: auto; }
 .positionsTable { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 720px; }
-.positionsTable th, .positionsTable td { padding: 11px 9px; border-bottom: 1px solid var(--tp-border); text-align: right; font-size: var(--tp-text-sm); }
+.positionsTable th, .positionsTable td { padding: var(--tp-space-3) var(--tp-space-2); border-bottom: 1px solid var(--tp-border); text-align: right; font-size: var(--tp-text-sm); }
 .positionsTable th { padding-top: 4px; color: var(--tp-muted); font-size: var(--tp-text-xs); font-weight: var(--tp-weight-semibold); text-transform: uppercase; letter-spacing: var(--tp-tracking-caps); }
 .positionsTable th:first-child, .positionsTable td:first-child { text-align: left; padding-left: 2px; }
 .positionsTable td:not(:first-child) { white-space: nowrap; }
@@ -455,6 +474,8 @@ button:disabled, button[aria-disabled="true"] { cursor: not-allowed; opacity: va
 .positionsTable tbody tr:last-child td { border-bottom: 0; }
 .positionsTable tbody td { transition: background var(--tp-duration) var(--tp-ease); }
 .positionsTable tbody tr:hover td { background: var(--tp-bg-hover); }
+/* A holding's result reads as firmly as its day's move beside it. */
+.positionsTable td.pnlCell { font-weight: var(--tp-weight-semibold); }
 .assetIdentity { display: flex; align-items: center; gap: 9px; min-width: 0; }
 /* Each instrument keeps its own tint (--tp-hue, from its symbol), so a row is found again by colour at a glance. */
 .assetAvatar { --tp-hue: 220; width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; border-radius: var(--tp-radius-md); background: hsl(var(--tp-hue) 75% 95%); border: 1px solid hsl(var(--tp-hue) 60% 88%); color: hsl(var(--tp-hue) 60% 26%); font-size: var(--tp-text-xs); font-weight: var(--tp-weight-bold); letter-spacing: var(--tp-tracking-tight); }
@@ -1001,6 +1022,15 @@ button.reviewTag:hover:not(:disabled) .edgeTrack, .reviewTag.active .edgeTrack {
 .calendarGrid button:disabled { color: var(--tp-muted); cursor: not-allowed; opacity: .55; }
 @media (pointer: coarse) { .calendarGrid button { height: 42px; max-width: 44px; } }
 @container (max-width: 420px) { .rangeFields { grid-template-columns: 1fr; } .rangeButton span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; } }
+/* Where there is room, the month keeps a calendar's own size (seven 48px days) rather than the panel's width, with the
+   typed days, the note and the buttons beside it. */
+@container (min-width: 641px) {
+  .rangePanel { grid-template-columns: minmax(0, var(--tp-calendar-width)) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: var(--tp-space-6); align-items: start; }
+  .rangePanel > :first-child { grid-column: 1 / -1; }
+  .rangePanel > .calendar { grid-column: 1; grid-row: 2 / span 3; }
+  .rangePanel > :not(:first-child, .calendar) { grid-column: 2; }
+  .rangePanel > .rangeActions { align-self: end; }
+}
 
 .twoColumn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .twoColumn > .dataPanel { margin: 0; }
@@ -1094,7 +1124,8 @@ button.reviewTag:hover:not(:disabled) .edgeTrack, .reviewTag.active .edgeTrack {
 .estimateTag { color: var(--tp-muted); font-weight: var(--tp-weight-semibold); white-space: nowrap; }
 .benchmarkRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .benchmarkRow .panelNote { flex: 1 1 260px; margin: 0; }
-.benchmarkPicker { display: inline-flex; align-items: center; gap: 8px; color: var(--tp-muted); font-size: var(--tp-text-sm); }
+.benchmarkPicker { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; color: var(--tp-muted); font-size: var(--tp-text-sm); }
+.benchmarkPicker > span { flex: none; white-space: nowrap; }
 /* The compact selects beside a chart or a list: one height, corner and type. */
 :is(.benchmarkPicker, .watchSort, .sortSelect) .selectBox { min-height: var(--tp-control-md); padding: 0 10px; border: 1px solid var(--tp-border); border-radius: var(--tp-radius-md); background-color: var(--tp-bg); color: var(--tp-text); font-size: var(--tp-text-sm); font-weight: var(--tp-weight-medium); transition: border-color var(--tp-duration) var(--tp-ease); }
 .benchmarkPicker .selectBox { max-width: 220px; }
@@ -1143,8 +1174,14 @@ button.goalLine:focus-visible { outline-offset: 3px; }
 /* Price chart on the holding page: levels and trades in the colours of the price ladder below it. */
 .priceChart figcaption { flex-wrap: wrap; }
 .priceChart figcaption > span:first-child { white-space: nowrap; }
-/* On a phone the ranges and the table switch share the row under the title. */
+/* On a phone the ranges and the table switch share the row under the title. A chart's other switches fill the
+   room beside its title, or under it where they do not fit there, the table link at the end of the row. */
 @container (max-width: 420px) {
+  .chartFigure:not(.priceChart) figcaption:has(> .chartControls) { flex-wrap: wrap; }
+  .chartFigure:not(.priceChart) figcaption > .chartControls { flex: 1 1 auto; }
+  .chartFigure:not(.priceChart) figcaption > .chartControls > .segmented { flex: 1 1 auto; }
+  .chartFigure:not(.priceChart) figcaption > .chartControls > .segmented button { flex: 1 1 auto; padding: 0 var(--tp-space-2); }
+  .chartFigure:not(.priceChart) figcaption > .chartControls > .linkButton { margin-left: auto; }
   .priceChart .chartControls { flex-wrap: nowrap; justify-content: space-between; width: 100%; }
   .priceChart .chartControls .segmented button { padding: 0 7px; }
   .priceChart .chartControls .linkButton { white-space: nowrap; font-size: var(--tp-text-sm); }
@@ -1261,6 +1298,8 @@ button.goalLine:focus-visible { outline-offset: 3px; }
 .basketFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 11px 0 0; }
 .basketFacts > div { min-width: 0; }
 .basketFacts > div.wide { grid-column: 1 / -1; }
+/* A pie's figures in one row where the card has room, rather than two wide columns of them. */
+.pieCard .basketFacts { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
 .basketFacts dt { color: var(--tp-muted); font-size: var(--tp-text-xs); margin-bottom: 3px; }
 .basketFacts dd { margin: 0; font-size: var(--tp-text-sm); font-weight: var(--tp-weight-semibold); overflow-wrap: anywhere; }
 .mutedInline { color: var(--tp-muted); font-size: var(--tp-text-xs); font-weight: var(--tp-weight-medium); }
@@ -1310,6 +1349,7 @@ button.goalLine:focus-visible { outline-offset: 3px; }
 
 /* Automation overview */
 .automationList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.compactNotice + .automationList { margin-top: var(--tp-space-2); }
 .automationList li { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--tp-border); border-radius: var(--tp-radius-lg); }
 .automationList small { color: var(--tp-muted); font-size: var(--tp-text-xs); line-height: var(--tp-leading); overflow-wrap: anywhere; }
 .automationRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1358,8 +1398,15 @@ h2[tabindex="-1"]:focus { outline: none; }
 .tabScroll.start .icon { transform: scaleX(-1); }
 .tabScroll .icon { width: 16px; height: 16px; }
 .tabScroll:hover { color: var(--tp-text); }
-/* Only for a mouse: a finger swipes, and an arrow over the last 30px would take a tap meant for the tab there. */
-@media (hover: hover) and (pointer: fine) { .tabScroll { display: grid; } }
+/* Only for a mouse: a finger swipes, and an arrow over the last 30px would take a tap meant for the tab there. With the
+   arrows the fade is wider and solid under them, so a tab half scrolled away never shows through an arrow. */
+@media (hover: hover) and (pointer: fine) {
+  .tabScroll { display: grid; }
+  .tabStrip .viewTabs { scroll-padding-inline: var(--tp-space-12); }
+  .tabStrip::before, .tabStrip::after { width: var(--tp-space-12); }
+  .tabStrip::before { background: linear-gradient(to right, var(--tp-bg-soft) 60%, transparent); }
+  .tabStrip::after { background: linear-gradient(to left, var(--tp-bg-soft) 60%, transparent); }
+}
 
 /* ---- Loading, error and setup states ---- */
 .icon.spinning { animation: spin .9s linear infinite; }
@@ -1669,6 +1716,8 @@ button.mapTile:focus-visible { outline-offset: calc(-1 * var(--tp-ring-width)); 
 .moveCount { position: absolute; top: -16px; color: var(--tp-text); font-size: var(--tp-text-xs); font-weight: var(--tp-weight-semibold); }
 .moveAxis { position: relative; display: flex; justify-content: space-between; height: 18px; margin-top: 4px; color: var(--tp-muted); font-size: var(--tp-text-xs); }
 .moveZero { position: absolute; top: 0; transform: translateX(-50%); }
+/* The note under the chart stands clear of its axis labels. */
+.riskMoves + .panelNote { margin-top: var(--tp-space-3); }
 @media (forced-colors: active) {
   .moveBar { background: CanvasText !important; }
 }
@@ -1729,6 +1778,7 @@ button.mapTile:focus-visible { outline-offset: calc(-1 * var(--tp-ring-width)); 
 .riskShareLegend .parityMark { position: static; display: inline-block; transform: none; }
 .parityPlan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; color: var(--tp-muted); font-size: var(--tp-text-xs); }
 .parityPlan span { flex: 1 1 220px; min-width: 0; }
+.parityPlan + .panelNote { margin-top: var(--tp-space-4); }
 @media (forced-colors: active) {
   .parityMark.now { border-color: GrayText !important; background: Canvas !important; }
   .parityMark.equal { background: CanvasText !important; }
@@ -1945,8 +1995,10 @@ summary::-webkit-details-marker { display: none; }
 
 /* A form field's few choices as one row of buttons: the order's side and type. */
 .formChoices { display: flex; width: 100%; min-height: var(--tp-control-touch); }
-/* A long label ("Stop Limit") breaks onto a second line in its button rather than being cut short. */
+/* A long label ("Stop Limit") breaks onto a second line in its button rather than being cut short. On a phone each
+   button is sized from its label first, so a long one takes the room the short ones leave and stays on one line. */
 .formChoices button { flex: 1 1 0; min-width: 0; padding: 4px 6px; font-size: var(--tp-text-sm); line-height: var(--tp-leading-tight); overflow-wrap: anywhere; }
+@container (max-width: 420px) { .formChoices button { flex-basis: auto; } }
 .formChoices .choice-buy.active { color: var(--tp-green); }
 .formChoices .choice-sell.active { color: var(--tp-red); }
 

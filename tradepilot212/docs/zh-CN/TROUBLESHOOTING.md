@@ -3,7 +3,7 @@
 简体中文 · [English](../TROUBLESHOOTING.md)
 
 <a id="pnpm-doctor-says-trading-212-demolive-is-missing"></a>
-## `pnpm doctor` 提示缺少 Trading 212 Demo/Live
+## `pnpm doctor` 提示缺少 Trading 212 模拟盘/实盘
 
 打开 `.env.local`，确认每个已配置的环境都同时填了两个值：
 

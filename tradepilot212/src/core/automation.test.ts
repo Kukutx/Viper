@@ -521,6 +521,66 @@ describe("standing plans", () => {
     }
   });
 
+  it("never sends a due plan twice when a slower tick overlaps it", async () => {
+    const { automation, trading, writes } = setup({ AUTOMATION_DEMO_ENABLED: "true" });
+    const plan = await automation.createPlan({ environment: "demo", label: "x", legs: [{ ticker: "VUSA", amount: 100 }], frequency: "monthly", dayOfMonth: 1, autoExecute: true }, new Date("2026-09-15T00:00:00Z"));
+    const due = Date.parse(plan.nextRunAt);
+    // Tick A prices slowly; tick B starts once A's run lock has run out and reads the plan before A marks it.
+    let bPricing!: () => void;
+    const bIsPricing = new Promise<void>((resolve) => { bPricing = resolve; });
+    let releaseB!: () => void;
+    const bMayGoOn = new Promise<void>((resolve) => { releaseB = resolve; });
+    let tickB: ReturnType<typeof automation.runDuePlans> | undefined;
+    const prepare = trading.prepareBasket.bind(trading);
+    let prepared = 0;
+    trading.prepareBasket = async (...args) => {
+      if (++prepared === 1) {
+        tickB = automation.runDuePlans(new Date(due + 12 * 60_000));
+        await bIsPricing;
+      } else {
+        bPricing();
+        await bMayGoOn;
+      }
+      return prepare(...args);
+    };
+    // A has marked the due date and is about to send when B finishes pricing.
+    const execute = trading.executeBasket.bind(trading);
+    let executed = 0;
+    trading.executeBasket = async (...args) => {
+      if (++executed === 1) { releaseB(); await tickB; }
+      return execute(...args);
+    };
+    const [a] = await automation.runDuePlans(new Date(due + 60_000));
+    expect(a?.mode).toBe("auto");
+    expect(await tickB).toEqual([]);
+    expect(writes).toHaveLength(1);
+    expect(Date.parse((await automation.getPlan(plan.id)).nextRunAt)).toBeGreaterThan(due);
+  });
+
+  it("sends a due date once when two overlapping ticks both pass the checks before either marks it", async () => {
+    const { automation, store, writes } = setup({ AUTOMATION_DEMO_ENABLED: "true" });
+    const plan = await automation.createPlan({ environment: "demo", label: "x", legs: [{ ticker: "VUSA", amount: 100 }], frequency: "monthly", dayOfMonth: 1, autoExecute: true }, new Date("2026-09-15T00:00:00Z"));
+    const due = Date.parse(plan.nextRunAt);
+    // The store drops expired keys by the clock, so the clock is at the ticks' time.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(due + 60_000);
+    try {
+      // Tick A stops just before writing its mark; tick B, whose run lock is new, runs all the way meanwhile.
+      const put = store.put.bind(store);
+      let tickB: Awaited<ReturnType<typeof automation.runDuePlans>> | undefined;
+      store.put = async (key, value, expiresAt) => {
+        if (!tickB && (value as { inFlightDueAt?: string } | null)?.inFlightDueAt) tickB = await automation.runDuePlans(new Date(due + 12 * 60_000));
+        return put(key, value, expiresAt);
+      };
+      const [a] = await automation.runDuePlans(new Date(due + 60_000));
+      expect(a?.mode).toBe("auto");
+      expect(tickB).toEqual([]);
+      expect(writes).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not send a basket priced before the plan's legs were changed", async () => {
     const { automation, trading, store, writes } = setup({ AUTOMATION_DEMO_ENABLED: "true" });
     const plan = await automation.createPlan({ environment: "demo", label: "x", legs: [{ ticker: "VUSA", amount: 100 }], frequency: "monthly", dayOfMonth: 1, autoExecute: true }, new Date("2026-09-15T00:00:00Z"));

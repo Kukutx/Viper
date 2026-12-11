@@ -99,8 +99,8 @@ src/
 - 把灵活的下单规模换算成按股数下的订单；
 - 执行配置的应用层限制，以及能在本地检查的券商侧约束；
 - 每笔订单在检查时评估一次规则，写入前再评估一次；
-- 用同一份账户快照校验订单篮，先卖后买，并逐笔发送；
-- 起草再平衡和保护性订单的订单篮；
+- 用同一份账户快照校验批量订单，先卖后买，并逐笔发送；
+- 起草再平衡和保护性订单的批量订单；
 - 签发短期有效的一次性确认；
 - 记录一份只含元数据的简短操作记录；
 - 写入结果不明确时做回读核对。
@@ -110,12 +110,12 @@ src/
 <a id="automationservice-policy-and-rebalance"></a>
 ### `AutomationService`、`policy` 和 `rebalance`
 
-`AutomationService` 保存投资计划，并运行到期计划的定时检查。这个检查由 Worker 的 Cron Trigger 调用，在 Node 和 stdio 服务里则由定时器调用。到期的计划会提示你确认。标记了 `autoExecute` 的 Demo 计划，在 `AUTOMATION_DEMO_ENABLED=true` 时通过 `prepareBasket` 和 `executeBasket` 执行。`policy.ts` 和 `rebalance.ts` 是带单元测试的纯函数。见 [AUTOMATION.md](./AUTOMATION.md)。
+`AutomationService` 保存投资计划，并运行到期计划的定时检查。这个检查由 Worker 的 Cron Trigger 调用，在 Node、stdio 和无界面服务里则由定时器调用。到期的计划会提示你确认。标记了 `autoExecute` 的模拟盘计划，在 `AUTOMATION_DEMO_ENABLED=true` 时通过 `prepareBasket` 和 `executeBasket` 执行。`policy.ts` 和 `rebalance.ts` 是带单元测试的纯函数。见 [AUTOMATION.md](./AUTOMATION.md)。
 
 <a id="piesservice-pricealerts-accountalerts-and-notifications"></a>
 ### `PiesService`、`PriceAlerts`、`AccountAlerts` 和通知
 
-`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。只有 Pie 列表会把 Pies 接口标记为已停用 24 小时（`pies-retired:<账户>`，示例账户和真实模拟盘账户分开）：返回 410 时立即标记，返回 404 或 405 时要在第一次之后至少三分钟再次出现、中间没有正常返回才标记；某个 Pie 的详情或某次 Pie 修改返回 404 都不会标记，带 `fresh` 的读取（`list_pies`、`app_list_pies`、`check_connection`）会清除标记并重新检查。标记之后，列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
+`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在实盘上还需要 `liveAcknowledged`，然后只发送一次写请求。只有 Pie 列表会把 Pie 接口标记为已停用 24 小时（`pies-retired:<账户>`，示例账户和 Trading 212 真正的模拟盘账户分开）：返回 410 时立即标记，返回 404 或 405 时要在第一次之后至少三分钟再次出现、中间没有正常返回才标记；某个 Pie 的详情或某次 Pie 修改返回 404 都不会标记，带 `fresh` 的读取（`list_pies`、`app_list_pies`、`check_connection`）会清除标记并重新检查。标记之后，列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
 
 `PriceAlerts`（`alerts.ts`）在每次定时检查中、处理完联动保护单和计划之后运行。它每个环境只读一次持仓，用纯函数 `evaluateAlert` 评估每个已启用的提醒，并写入一条 `price_alert_triggered` 事件。它从不向券商写入。
 
@@ -147,6 +147,7 @@ src/
 
 Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。历史记录账本的分块、活动记录的裁剪和估算的账户价值都这样写入。Cloudflare 上的 `list(prefix)` 把前缀当作主键的一个范围来读（`prefixRange`，与其他存储一样精确且区分大小写，`LIKE` 两者都做不到），并跳过已过期的行；过期的行最多每十分钟删除一次，而不是每次读取都删。
 
+<a id="backups"></a>
 ### `Backups`
 
 `backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除，来自另一个 Trading 212 账户的日期会被跳过，也永远不会恢复到另一个账户（另一个环境，或示例账户和真实账户之间）；恢复到另一个环境需要 `allowOtherEnvironment`。`MAX_BACKUP_BYTES`（shared/backup.ts）是唯一的大小上限：界面用它检查文件，`parseBackup` 拒绝更大的备份并说明大小，两个 MCP 接口接收的请求体上限 `MAX_MCP_REQUEST_BYTES`（core/mcp.ts）也由它算出。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
@@ -156,10 +157,10 @@ Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQL
 
 公开的 MCP 接口有两类工具：
 
-- 模型可见的工具，用于读取组合、解析标的、展示交易计划、查看近期操作和检查订单；
-- 仅 App 可见的工具，只有在界面里明确操作时才会调用，用于确认和撤单。
+- 模型可见的工具，用于读取组合、解析标的、展示交易计划、查看近期操作和复核订单；
+- 仅 App 可见的工具，由组件调用：它的刷新（`app_get_*`、`app_list_*`），以及每种写操作的准备、执行和核对步骤。
 
-券商写操作始终只对 App 可见。
+在 MCP Apps 宿主里，券商写操作始终只对 App 可见。纯文本宿主会把同样的步骤交给模型，模型只有在用户于对话中明确同意后才调用（[CLAUDE_PLUGIN.md](./CLAUDE_PLUGIN.md#why-order-tools-are-off-by-default)）。无界面服务（`createMcpServer(…, { ui: false })`）去掉组件自己的刷新，把写操作的步骤列为普通工具，并且只有在宿主自己的确认框里确认后才向实盘发送（[MCP_SERVER.md](./MCP_SERVER.md#orders)）。
 
 除了工具，`mcp-prompts.ts` 还把每个 skill 作为 MCP prompt 提供，并为每个配置了密钥的账户，把账户保存的状态（持仓、交易日志、目标配置、自选列表、投资目标）作为资源提供，客户端可以订阅这些资源（`resource-changes.ts` 监听存储的写入和发往 Trading 212 的操作），同时为 prompt 的账户和标的参数提供自动补全。每个工具都声明了 `outputSchema`（`tool-output.ts`），服务器会按它检查每个结果。
 
@@ -168,13 +169,13 @@ Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQL
 
 以下规则是有意为之的，扩展项目时应当继续成立：
 
-1. 任何定时或无人值守的路径都不得提交 Live 订单。唯一的 Live 无人值守写操作，是联动的一对保护单中一张成交后，撤销剩下的那张。唯一的无人值守下单路径——带 `autoExecute` 且 `AUTOMATION_DEMO_ENABLED=true` 的到期 Demo 计划——使用与已确认订单篮相同的校验、规则和不重试规则。
+1. 任何定时或无人值守的路径都不得提交实盘订单。唯一的实盘无人值守写操作，是联动的一对保护单中一张成交后，撤销剩下的那张。唯一的无人值守下单路径——带 `autoExecute` 且 `AUTOMATION_DEMO_ENABLED=true` 的到期模拟盘计划——使用与已确认批量订单相同的校验、规则和不重试规则。
 2. 准备订单不得提交订单。
-3. 每一次下单、订单篮、撤单和 Pie 写操作都要消耗一次性确认。
+3. 每一次下单、批量订单、撤单和 Pie 写操作都要消耗一次性确认。
 4. Trading 212 写请求从不自动重试，唯一的例外是收到 429 后重发一次，因为 Trading 212 并没有执行那次请求。
 5. 结果未知的写操作保持“未知”，直到回读检查提供证据。
 6. 回读核对从不重新提交原来的写请求。
-7. Demo 和 Live 凭据保持独立。
+7. 模拟盘和实盘凭据保持独立。
 8. 面向用户的环境切换不得悄悄改动已经确认的订单。
 9. 被规则拦下的订单永远拿不到确认令牌，并且每次写入前会立即再评估一次规则。
 10. 密钥永远不会进入结构化 MCP 输出、操作记录或 Git 跟踪的文件。
@@ -202,7 +203,7 @@ Node 适配器读取本地环境文件，把状态保存在 `.data/` 下，并�
 界面有意保持紧凑：
 
 - 账户状态放在最前；
-- Demo/Live 状态始终可见；
+- 模拟盘/实盘状态始终可见；
 - 持仓表格/卡片自适应；
 - 交易计划按期限分组；
 - 次要的研究细节默认折叠；

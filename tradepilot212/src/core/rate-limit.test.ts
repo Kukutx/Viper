@@ -50,7 +50,7 @@ describe("rate limits", () => {
     let reset = Date.now() + 1200;
     const fetcher = (async (input: URL | RequestInfo) => {
       sent.push(String(input));
-      return new Response(JSON.stringify({ currency: "EUR", totalValue: 1 }), { status: 200, headers: { "content-type": "application/json", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.ceil(reset / 1000)) } });
+      return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.ceil(reset / 1000)) } });
     }) as typeof fetch;
     // Exchanges, as their answer is not kept for other readers (the account summary's is, below).
     await new Trading212Client("demo", config, fetcher).getExchanges();
@@ -77,7 +77,7 @@ describe("rate limits", () => {
     const fetcher = (async (input: URL | RequestInfo, init?: RequestInit) => {
       sent.push(`${init?.method} ${new URL(String(input)).pathname.replace(/^\/api\/v0/, "")}`);
       await new Promise((resolve) => setTimeout(resolve, 5));
-      const body = init?.method === "GET" ? { currency: "EUR", totalValue: sent.length } : { id: 1 };
+      const body = init?.method !== "GET" ? { id: 1 } : String(input).endsWith("/equity/positions") ? [] : { currency: "EUR", totalValue: sent.length };
       return new Response(JSON.stringify(body), { status: 200, headers: { "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": String(Date.now() + resetIn) } });
     }) as typeof fetch;
     const client = () => new Trading212Client("demo", config, fetcher);

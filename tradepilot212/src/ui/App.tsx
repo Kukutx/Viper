@@ -58,6 +58,7 @@ import type { JournalEntry } from "../shared/journal";
 import { CashHistoryView, HISTORY_KINDS, TAX_RULES, TaxYearView, TradeHistoryView, type HistoryKind } from "./views/HistoryView";
 import { TradePlanView } from "./views/TradePlanView";
 import { BasketView, type BasketDraftView } from "./views/BasketView";
+import { DAY_MS } from "../shared/day";
 import { PieChangeView, PiesView } from "./views/PiesView";
 import type { PlanRequest, PlanSaveResult } from "./components/plans";
 import { AutomationView, type NotifyTestResult } from "./views/AutomationView";
@@ -185,7 +186,7 @@ function presetOf(range: { from?: string; to: string }, readAt: string): Insight
   if (!range.from) return "all";
   const period = periodOf(range);
   // periodOf names any bounded window it does not know 12 months.
-  return period === "1y" && Math.abs((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000 - 365) >= 1 ? undefined : period;
+  return period === "1y" && Math.abs((Date.parse(range.to) - Date.parse(range.from)) / DAY_MS - 365) >= 1 ? undefined : period;
 }
 /**
  * The zone a tax year is counted in when none was chosen: the server's TIMEZONE, else the zone its first day is known

@@ -67,17 +67,17 @@ const WORDS = {
   "zh-CN": {
     side: { buy: "买入", sell: "卖出" },
     order: (environment: string) => `把这笔订单发送到你的 Trading 212 ${environment}账户？`,
-    basket: (environment: string, title: string, count: number) => `把篮子「${title}」的 ${count} 笔订单发送到你的 Trading 212 ${environment}账户？`,
+    basket: (environment: string, title: string, count: number) => `把批量订单「${title}」的 ${count} 笔订单发送到你的 Trading 212 ${environment}账户？`,
     cancel: (environment: string, orderId: string) => `撤销你 Trading 212 ${environment}账户里的订单 ${orderId}？如果它是止损单，撤销后这笔持仓就不再受保护。`,
     replace: (environment: string, orderId: string) => `修改你 Trading 212 ${environment}账户里的订单 ${orderId}？会先撤掉原单，等 Trading 212 显示原单没有任何成交后再下新单。`,
     now: "原单：",
     becomes: "新单：",
     pie: (environment: string, action: string, id: number | undefined, name: string | undefined) => {
       const account = `你 Trading 212 ${environment}账户里的`;
-      if (action === "create") return `在你的 Trading 212 ${environment}账户里新建组合「${name ?? ""}」？`;
-      if (action === "duplicate") return `复制${account}组合 ${id}${name ? `，新组合名为「${name}」` : ""}？`;
-      if (action === "delete") return `删除${account}组合 ${id}？`;
-      return `修改${account}组合 ${id}？${name ? `改名为「${name}」。` : ""}`;
+      if (action === "create") return `在你的 Trading 212 ${environment}账户里新建 Pie「${name ?? ""}」？`;
+      if (action === "duplicate") return `复制${account} Pie ${id}${name ? `，新 Pie 名为「${name}」` : ""}？`;
+      if (action === "delete") return `删除${account} Pie ${id}？`;
+      return `修改${account} Pie ${id}？${name ? `改名为「${name}」。` : ""}`;
     },
     shares: "占比：",
     more: (count: number) => `另有 ${count} 笔`,
@@ -88,7 +88,7 @@ const WORDS = {
     send: "确认发送",
     realMoney: "我明白这会使用真实资金",
     live: "实盘",
-    demo: "模拟",
+    demo: "模拟盘",
     declined: "未发送：确认被拒绝。令牌在过期前仍然有效。",
     unticked: "未发送：实盘操作需要在确认框里勾选“使用真实资金”。",
     noForm: "未发送：这个服务只在你于 MCP 客户端自己的确认框里确认后才向实盘发送，而当前客户端不能弹出确认框。请换用支持表单（elicitation）的客户端，或使用 TradePilot 应用。",

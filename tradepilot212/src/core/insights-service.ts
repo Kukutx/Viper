@@ -221,9 +221,10 @@ export class InsightsService {
     for (let page = 0; page < pages; page++) {
       // A call cancelled meanwhile reads no further: what was read is the answer no one waits for, and is not kept.
       if (page > 0 && readCancelled()) { truncated = true; limited = true; break; }
-      // Past the first page, a limit that resets later than a read waits gives what was read, cut short, not nothing.
+      // Past the first page, a limit that resets later than a read waits, a broker that stopped answering (status 0) or
+      // a page that came back unreadable after its retries (a 2xx) gives what was read, cut short, not nothing.
       const result = await client.getHistoryPage(kind, next, ticker).catch((error: unknown) => {
-        if (page > 0 && error instanceof Trading212ApiError && error.status === 429) return undefined;
+        if (page > 0 && error instanceof Trading212ApiError && (error.status === 429 || error.status === 0 || (error.status >= 200 && error.status < 300))) return undefined;
         throw error;
       });
       if (!result) { truncated = true; limited = true; break; }

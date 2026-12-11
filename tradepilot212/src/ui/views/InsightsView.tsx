@@ -24,6 +24,8 @@ import { accountCurrency, dateFormat, dayLabel, money, num, numberFormat, pct, s
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { bandPoints, fill, instrumentTypeLabel, listText, plural, sentenceGap, sentences, tradeEstimateText, type Translator } from "../lib/messages";
 import { radioKeys, radioMoveKeys, radioTab, radioTabOf } from "../lib/radio";
+import { DAY_MS } from "../../shared/day";
+import { currencyOfAccount } from "../../shared/currency";
 
 export type InsightPeriod = "1m" | "3m" | "ytd" | "1y" | "all";
 
@@ -34,7 +36,7 @@ export function periodOf(range: { from?: string; to: string }): InsightPeriod {
   // The server's year-to-date window starts at the very start of the UTC year; a 1m or 3m one starts at the time of asking.
   if (from.getTime() === Date.UTC(from.getUTCFullYear(), 0, 1)) return "ytd";
   // The server's 1m and 3m windows are 30 and 91 days long; any other bounded window shows as 12 months.
-  const days = (Date.parse(range.to) - from.getTime()) / 86_400_000;
+  const days = (Date.parse(range.to) - from.getTime()) / DAY_MS;
   return Math.abs(days - 30) < 1 ? "1m" : Math.abs(days - 91) < 1 ? "3m" : "1y";
 }
 
@@ -293,7 +295,7 @@ const BENCHMARK_MISSING: Record<PricesMissing | "instrument", MessageKey> = {
 
 const benchmarkName = (option: BenchmarkOption) => option.shortName ?? option.ticker;
 /** Pence are pounds: a GBX fund is in the currency of a GBP account. */
-const major = (currency: string | undefined) => (currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase());
+const major = currencyOfAccount;
 
 /** How the time-weighted return did against the benchmark over the same days, in words, and why there is none. */
 function BenchmarkNote({ data, locale, t }: { data: PerformanceSummary; locale: SupportedLocale; t: Translator }) {

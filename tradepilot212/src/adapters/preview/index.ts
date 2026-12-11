@@ -94,7 +94,7 @@ async function scenarios(): Promise<Scenario[]> {
     { id: "today", group: "portfolio", tool: "get_portfolio_today", args: {}, prompt: { en: "How are my holdings doing today?", zh: "我的持仓今天表现怎么样？" } },
     { id: "allocation", group: "portfolio", tool: "analyze_portfolio_allocation", args: {}, prompt: { en: "Check my allocation for concentration risk.", zh: "检查一下我的持仓是否过于集中。" } },
     { id: "performance", group: "portfolio", tool: "get_portfolio_performance", args: {}, prompt: { en: "How has my portfolio performed this year?", zh: "我今年的收益怎么样？" } },
-    { id: "income", group: "portfolio", tool: "get_income_summary", args: {}, prompt: { en: "What income did my portfolio pay?", zh: "我的组合派了多少股息和利息？" } },
+    { id: "income", group: "portfolio", tool: "get_income_summary", args: {}, prompt: { en: "What income did my portfolio pay?", zh: "我的组合派了多少分红和利息？" } },
     { id: "holding", group: "portfolio", tool: "get_holding_detail", args: { instrument: "NVDA" }, prompt: { en: "Show me everything about my NVIDIA position.", zh: "看看我的英伟达持仓详情。" } },
     { id: "journal", group: "portfolio", tool: "get_holding_detail", args: { instrument: "AAPL" }, prompt: { en: "Why did I buy Apple, and how did it go?", zh: "我当初为什么买苹果？后来怎么样了？" } },
     { id: "review", group: "portfolio", tool: "get_journal_review", args: { period: "all" }, prompt: { en: "Look back over my trade journal: which reasons worked?", zh: "复盘一下我的交易日志：哪些理由靠谱？" } },

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { EnrichedTradeCandidate, Horizon, TradePlanPayload } from "../../shared/contracts";
+import { HORIZONS, type EnrichedTradeCandidate, type Horizon, type TradePlanPayload } from "../../shared/contracts";
 import type { MessageKey, SupportedLocale } from "../i18n";
 import { AssetAvatar, DetailList, DetailSection, Icon, Metric } from "../components/common";
 import { accountCurrency, dateTime, money, qty, signedClass, whenText } from "../lib/format";
@@ -7,7 +7,6 @@ import { instrumentCurrency, instrumentLabel, type InstrumentBook } from "../lib
 import { countText, envLabel, formatProblem, type Translator } from "../lib/messages";
 import { radioKeys, radioTab } from "../lib/radio";
 
-const HORIZONS: readonly Horizon[] = ["short", "medium", "long"];
 
 export function TradePlanView({
   payload,

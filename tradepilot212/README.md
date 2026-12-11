@@ -9,7 +9,7 @@ Each deployment belongs to one user. Your Trading 212 credentials stay in your o
 ## Design goals
 
 - **Conversation-first workflow** — works in ChatGPT, Claude, and Claude Code; use symbols, company names, amounts, percentages, or exact quantities in normal conversation.
-- **Explicit execution boundary** — analysis and order preparation are read-only; a broker write happens only after confirmation in the app UI.
+- **Explicit execution boundary** — analysis and order preparation are read-only; a broker write happens only after the user confirms it: in the widget, or, in a host without it, in the conversation and the host's own prompt or form.
 - **Self-hosted by default** — Cloudflare Workers is the recommended hosted path; Node.js and Docker/VPS are also supported.
 - **Small runtime surface** — the Worker handles account access, instrument resolution, validation, state, and execution. Research and scheduling stay outside the broker bridge.
 - **Recoverable failures** — ambiguous write outcomes are never retried automatically and can be checked against current broker state.
@@ -40,7 +40,7 @@ Each deployment belongs to one user. Your Trading 212 credentials stay in your o
 - the widget and the chat work together where the host allows it: **Ask** sends a question about the page in view to the chat, **Save** saves the holdings, trades, cash movements or tax year as CSV (opens in Excel, Chinese names intact) or JSON, and the model is told which page you are looking at and what it shows, so "why is this down?" needs no explaining
 - a built-in sample account (`TRADEPILOT_SAMPLE_DATA=true`) for trying everything without an API key ([docs/TRY_IT.md](./docs/TRY_IT.md))
 - quotes for instruments you do not hold from a pluggable source (free Stooq by default, or Finnhub, Twelve Data or Alpha Vantage with your key), used by price alerts, plans, rebalancing and the journal review
-- optional webhook notifications (Slack, Discord or your own endpoint) for due plans, sent orders, fills, price and account alerts and unclear results, plus an optional daily account digest with the day's move, the dividends paid since the last one and those expected in the coming week
+- optional webhook notifications (Slack, Discord, Telegram, ntfy, Bark or your own endpoint) for due plans, sent orders, fills, price and account alerts and unclear results, plus an optional daily account digest with the day's move, the dividends paid since the last one and those expected in the coming week
 - an automation overview in the widget: plans, price and account alerts, linked pairs, today's budget use and settings
 - a connection check (`check_connection`, the Automation tab's Connection panel and `pnpm doctor`): whether Trading 212 accepts the API key and which of its permissions work or are missing, with the requests left per endpoint, from one cheap read per permission and never a test order; a refused key and a missing permission each get their own message naming what to change in Trading 212 ([docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission))
 - expected dividend income for the next 12 months from each holding's trailing payments, as a dividend calendar (paid this month and expected per month) with each payment's approximate date, and a holding's next payments on its page
@@ -122,7 +122,7 @@ T212_LIVE_API_KEY=
 T212_LIVE_API_SECRET=
 ```
 
-Demo and Live use separate Trading 212 credentials. Configure either one or both. To reach Trading 212 through a proxy you run, set `T212_DEMO_BASE_URL` or `T212_LIVE_BASE_URL` (HTTPS only; the keys are sent to it, and redirects are never followed).
+Demo and Live use separate Trading 212 credentials. Configure either one or both. To reach Trading 212 through a proxy you run, set `T212_DEMO_BASE_URL` or `T212_LIVE_BASE_URL` (HTTPS, or HTTP for a loopback address; the keys are sent to it, and redirects are never followed).
 
 Trading 212 API documentation:
 
@@ -207,7 +207,7 @@ Sell all currently tradable Apple shares.
 Prepare a 220 USD limit buy for 0.5 NVDA. Do not submit it.
 ```
 
-TradePilot resolves and normalizes the request into an editable quantity-based order. The broker write still requires the final confirmation in the UI.
+TradePilot resolves and normalizes the request into an editable quantity-based order. The broker write still needs your final confirmation.
 
 ## Order flow
 
@@ -242,7 +242,7 @@ See [docs/ORDERING.md](./docs/ORDERING.md) for the sizing rules and edge cases.
 
 Price and account alerts and webhook notifications run at every level; they only notify and never trade.
 
-Live never places an order unattended; that is enforced in code, not configuration. The only unattended Live write is cancelling the other half of a stop-loss / take-profit pair after one fills (turn off with `PROTECTIVE_OCO=false`). Live orders and baskets also need a second, explicit confirmation that real money is used. Research and news stay in a scheduled ChatGPT or Claude task. See [docs/AUTOMATION.md](./docs/AUTOMATION.md).
+Live never places an order unattended; that is enforced in code, not configuration. The only unattended Live write is cancelling the other half of a stop-loss / take-profit pair after one fills (turn off with `PROTECTIVE_OCO=false`). Live orders, baskets, cancellations, order changes and pie changes also need a second, explicit confirmation that real money is used. Research and news stay in a scheduled ChatGPT or Claude task. See [docs/AUTOMATION.md](./docs/AUTOMATION.md).
 
 ## Configuration
 
@@ -317,7 +317,7 @@ pnpm doctor
 pnpm dev
 ```
 
-Local MCP endpoint:
+Local MCP endpoint (`PORT` changes the port):
 
 ```text
 http://localhost:8000/mcp
@@ -351,7 +351,7 @@ pnpm release:check
 pnpm deploy -- --dry-run
 ```
 
-The repository CI runs type checking, tests, production builds, dependency audit, release-safety checks, and a Wrangler deployment dry run.
+The repository CI runs type checking, tests and production builds, checks that the committed `plugin/` and `mcp/` bundles are current, runs the stdio and headless smoke tests (`pnpm smoke:stdio`, `pnpm smoke:mcp`), the dependency audit, the release-safety check and a Wrangler deployment dry run.
 
 ## Architecture
 
@@ -367,7 +367,7 @@ ChatGPT / MCP host
  AutomationService ─ policy · rebalance (pure)
         │
         ▼
-    StateStore            ← Cron Trigger / interval: due plans
+    StateStore            ← Cron Trigger / interval: the scheduler
      ├─ file-backed state (Node)
      └─ Durable Object / SQLite (Workers)
 
@@ -400,7 +400,7 @@ Reads are shared the same way. A read of an endpoint that is already on its way 
 - `.env.local`, `.dev.vars`, `.data`, build output, and Wrangler state are excluded from Git.
 - Trading 212 API credentials are deployed as Worker Secrets, not source configuration.
 - Demo and Live credentials are separate.
-- order, basket and cancellation confirmations are short-lived and one-time.
+- order, basket, cancellation, change and pie confirmations are short-lived and one-time.
 - the policy engine runs at review and again at execution; a blocked order never receives a token.
 - Live investment plans cannot be set to run unattended.
 - write requests are never automatically retried after an ambiguous response.
@@ -429,7 +429,7 @@ src/
 mcp/server.mjs           bundled headless MCP server (built by pnpm build:plugin)
 plugin/                  bundled Claude Code plugin server and widget
 scripts/                 setup, diagnostics, deployment, smoke checks
-docs/                    architecture, ordering, automation, publishing, i18n
+docs/                    guides (Chinese in docs/zh-CN) and the Trading 212 API record (docs/api)
 ```
 
 TradePilot 212 is the `tradepilot212/` folder of the [Kukutx/Viper](https://github.com/Kukutx/Viper) monorepo: its CI is `.github/workflows/tradepilot212.yml` and its Claude Code marketplace `.claude-plugin/marketplace.json`, both at the monorepo root.

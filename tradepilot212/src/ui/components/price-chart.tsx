@@ -3,12 +3,14 @@
 // A crosshair names the day, its close and any trade on it; a table lists the same.
 
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { DAY_MS } from "../../shared/day";
 import { PRICE_RANGES, priceMove, pricesIn, RANGE_SLACK_DAYS, rangeCovered, type PriceHistory, type PricePoint, type PriceRange } from "../../shared/prices";
 import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
 import { amount, dayLabel, num, pct, signedClass } from "../lib/format";
 import { fill, listText, providerName, sentences, type Translator } from "../lib/messages";
 import { decimalsOf, niceTicks, ViewSwitch } from "./charts";
 import { radioKeys, radioTab } from "../lib/radio";
+import { maxOf, minOf } from "../../shared/numbers";
 
 /** One fill, placed at its day and price; `text` is what the crosshair says about it. */
 export interface ChartTrade {
@@ -34,7 +36,6 @@ export type ChartRange = PriceRange | "all";
 const HEIGHT = 236;
 /** The price axis and the tags sit on the right, as in a broker's chart, so the line keeps the width on a phone. */
 const PAD = { top: 14, right: 64, bottom: 28, left: 6 };
-const DAY_MS = 86_400_000;
 const TAG_HEIGHT = 18;
 const TAG_GAP = TAG_HEIGHT + 2;
 /** A trade further than this factor from the closes (made before a split) would flatten the line; it is named under the chart instead. */
@@ -144,8 +145,8 @@ function PriceChartView({ prices, trades, levels, currency, locale, t }: {
     const money = (value: number) => amount(value, currency, locale, { digits: priceDigits(value) });
 
     const closes = points.map((point) => point.close);
-    const lowClose = Math.min(...closes);
-    const highClose = Math.max(...closes);
+    const lowClose = minOf(closes);
+    const highClose = maxOf(closes);
     const near = (price: number) => price >= lowClose / REACH && price <= highClose * REACH;
     // A level far from this range's closes (a year-old average cost under a month of prices) would flatten the line:
     // it keeps a tag at the edge it lies beyond instead of a line.

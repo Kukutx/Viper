@@ -61,6 +61,24 @@ describe("history collection", () => {
     resetLimits();
   });
 
+  it("gives the pages read, truncated, when a later page stays unreadable", async () => {
+    resetLimits();
+    const calls: string[] = [];
+    const fetcher = (async (input: URL | RequestInfo) => {
+      const url = String(input);
+      calls.push(url);
+      const n = Number(new URL(url).searchParams.get("cursor") ?? 1);
+      // The second page comes back cut off on every try.
+      if (n === 2) return new Response("{\"items\": [", { status: 200 });
+      return Response.json({ items: [{ dateTime: "2026-09-01T00:00:00Z", amount: n }], nextPagePath: `/api/v0/equity/history/transactions?cursor=${n + 1}` });
+    }) as typeof fetch;
+    const service = new InsightsService({ config, instruments: async () => [], fetcher });
+    const result = await service.collect("demo", "transactions", { to: new Date() }, 5);
+    expect(result.items).toHaveLength(1);
+    expect(result.truncated).toBe(true);
+    resetLimits();
+  });
+
   it("marks results truncated when the page budget runs out", async () => {
     const page = (n: number) => ({ items: [{ dateTime: "2026-09-01T00:00:00Z", amount: n }], nextPagePath: `/api/v0/equity/history/transactions?cursor=${n + 1}` });
     const service = new InsightsService({

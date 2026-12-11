@@ -74,6 +74,33 @@ describe("file state recovery", () => {
   });
 });
 
+describe("file state recovery that cannot be written", () => {
+  it("keeps the unreadable file and the last good copy, and recovers once it can write", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tp-state-"));
+    const file = path.join(dir, "state.json");
+    const store = await FileStateStore.open(file);
+    await store.put("plan:1", { label: "A" });
+    await store.put("plan:2", { label: "B" });
+    await fs.writeFile(file, "{ not json", "utf8");
+    // The temporary file the restore goes through is a folder: the restore cannot be written.
+    const temp = `${file}.${process.pid}.tmp`;
+    await fs.mkdir(temp);
+    await expect(FileStateStore.open(file)).rejects.toThrow();
+    // Nothing was lost: the unreadable file is still there to be recovered, and the backup is untouched.
+    expect(await fs.readFile(file, "utf8")).toBe("{ not json");
+    expect(Object.keys(JSON.parse(await fs.readFile(`${file}.bak`, "utf8")) as object)).toEqual(["plan:1"]);
+    await fs.rm(temp, { recursive: true });
+    // Trying again recovers the last good copy, and writes after it keep it.
+    const reopened = await FileStateStore.open(file);
+    expect((await reopened.list("plan:")).map((entry) => entry.key)).toEqual(["plan:1"]);
+    await reopened.put("plan:3", { label: "C" });
+    await reopened.put("plan:4", { label: "D" });
+    expect(Object.keys(JSON.parse(await fs.readFile(file, "utf8")) as object).sort()).toEqual(["plan:1", "plan:3", "plan:4"]);
+    expect((await fs.readdir(dir)).filter((name) => name.startsWith("state.json.corrupt-"))).toHaveLength(1);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
 describe("file state permissions", () => {
   it.skipIf(!posix)("keeps the folder, the state, its backup and the audit log readable by their owner alone", async () => {
     const base = await fs.mkdtemp(path.join(os.tmpdir(), "tp-state-"));

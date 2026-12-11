@@ -7,11 +7,11 @@
 // and End to the week's ends, Page Up and Page Down by a month (with Shift, a year), Enter or Space chooses.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { DAY_MS } from "../../shared/day";
 import { localeTag, type SupportedLocale } from "../i18n";
 import type { Translator } from "../lib/messages";
 import { Icon } from "./common";
 
-const DAY_MS = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const parse = (day: string) => Date.parse(`${day}T00:00:00Z`);
 

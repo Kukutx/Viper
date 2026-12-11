@@ -8,6 +8,7 @@ import { dayLabel } from "../lib/format";
 import { fill, type Translator } from "../lib/messages";
 import { RangeCalendar, realDay } from "./calendar";
 import { Field, Icon } from "./common";
+import { DAY_MS } from "../../shared/day";
 
 /**
  * First and last day, as YYYY-MM-DD. A window the host read keeps its own bounds in `exact`, so reading it again
@@ -51,7 +52,7 @@ export function typedDay(text: string): string {
 
 /** The last 30 days, to start from when no range was chosen yet. */
 function lastMonth(today: string): { from: string; to: string } {
-  return { from: new Date(Date.parse(today) - 29 * 86_400_000).toISOString().slice(0, 10), to: today };
+  return { from: new Date(Date.parse(today) - 29 * DAY_MS).toISOString().slice(0, 10), to: today };
 }
 
 export function RangePicker({ t, disabled }: { t: Translator; disabled: boolean }) {

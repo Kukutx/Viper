@@ -16,14 +16,15 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 
 | 选项 | 用途 |
 |---|---|
-| Try with sample data | 用模拟的 Demo 账户代替 Trading 212，不需要 Key 就能试用所有工具。打开时 Live 处于关闭状态。见 [TRY_IT.md](./TRY_IT.md)。 |
+| Try with sample data | 用示例账户（一个模拟出来的模拟盘账户）代替 Trading 212，不需要 Key 就能试用所有工具。打开时实盘处于关闭状态。见 [TRY_IT.md](./TRY_IT.md)。 |
 | Trading 212 Demo / Live API key and secret | 保存在系统凭据库中（标记为敏感）。不用的环境留空即可。 |
 | Default environment | 默认为 `demo`，除非你另选。 |
 | Enable order tools | **默认关闭。** 见下文。 |
 | Max order value | 单笔订单金额上限，按账户币种计算；`0` 表示关闭。 |
 | Run Demo plans unattended | **默认关闭。** 允许标记了 `autoExecute` 的到期 Demo 投资计划在 Claude Code 运行期间自行下单。需要先打开下单工具。Live 计划始终等你确认。 |
-| Notification webhook | 可选的 HTTPS webhook（Slack、Discord 或你自己的接口），用于计划到期、成交和价格提醒通知。只在 Claude Code 运行服务时发送。 |
-| Quote source / Quote API key | 未持有标的的价格。`stooq`（默认）免费，无需 Key；`finnhub`、`twelvedata` 和 `alphavantage` 需要一个免费 Key。 |
+| Notification webhook | 可选的 HTTPS 地址，多个用空格分隔（Slack、Discord、Telegram、ntfy、Bark 或你自己的接口），用于计划到期、成交和价格提醒通知。只在 Claude Code 运行服务时发送。 |
+| Notification language | `en`（默认）或 `zh-CN`。 |
+| Quote source / Quote API key | 未持有标的的价格。`stooq`（默认）免费，无需 Key；`finnhub`、`twelvedata` 和 `alphavantage` 需要 Key；`none` 表示关闭。 |
 
 之后可以在 `/plugin` → Installed → Configure options 中修改这些选项。
 
@@ -41,8 +42,8 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 | `/tradepilot212:risk-check` | 集中度、货币敞口、现金和有风险的挂单 |
 | `/tradepilot212:trade-journal` | 对照交易日志里的理由复盘近期成交、费用和汇兑，并保存心得 |
 | `/tradepilot212:order-followup` | 订单是否成交、还有哪些待处理，以及经你确认后撤单 |
-| `/tradepilot212:tax-year` | 一个税务年度的卖出、盈利和亏损、股息、利息和费用，用于准备报税 |
-| `/tradepilot212:rebalance` | 把组合作为一个经过检查的订单篮调向目标权重 |
+| `/tradepilot212:tax-year` | 一个税务年度的卖出、盈利和亏损、分红、利息和费用，用于准备报税 |
+| `/tradepilot212:rebalance` | 把组合作为一个经过复核的批量订单调向目标权重 |
 
 当你的请求与这些 skill 匹配时，Claude 也会自动使用它们。
 
@@ -51,7 +52,7 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 
 服务器把同样的 skill 作为 MCP prompt 提供，所以不支持插件 skill 的客户端（Claude Desktop、通过 Worker 使用的 Claude.ai，或其他 MCP 宿主）也能运行它们。每个 prompt（`daily-brief`、`portfolio-review`、`risk-check`、`trade-journal`、`order-followup`、`tax-year`、`rebalance`）接受 `environment`（`demo` 或 `live`，输入时自动补全）、一个可选的 `request`（用户自己的原话）；`trade-journal` 和 `order-followup` 还接受 `instrument`，它会从账户持有、有挂单或在自选列表里的 ticker 中自动补全。
 
-它还为每个配置了密钥的账户提供五个 JSON 资源，供宿主附加到对话中（Live 账户把 `demo` 换成 `live`）：
+它还为每个配置了密钥的账户提供五个 JSON 资源，供宿主附加到对话中（实盘账户把 `demo` 换成 `live`）：
 
 | 资源 | 内容 |
 |---|---|
@@ -68,7 +69,7 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 <a id="progress-cancelling-and-the-servers-name"></a>
 ### 进度、取消和服务器名称
 
-读取较长的历史（一年的成交、一个税年、所有持仓的股息）可能要一阵子，因为 Trading 212 每分钟只允许少量历史读取。在工具调用里要求进度的客户端（`_meta` 里带 `progressToken`），每读完一页 50 条记录都会收到一条 `notifications/progress`。通过 stdio 运行时（本插件，或在本机运行服务器的 Claude Desktop），客户端取消调用后，读取在下一页前停止，这次调用之后也不再读取其他历史；已读到的记录留在历史账本里，下次读取从那里接着读，这次调用不再返回结果。HTTP 服务器（Worker、`pnpm start`）把每个请求单独处理，作为另一个请求发来的取消到不了正在进行的调用：它会像以前一样读完，结果被丢弃。
+读取较长的历史（一年的成交、一个税年、所有持仓的分红）可能要一阵子，因为 Trading 212 每分钟只允许少量历史读取。在工具调用里要求进度的客户端（`_meta` 里带 `progressToken`），每读完一页 50 条记录都会收到一条 `notifications/progress`。通过 stdio 运行时（本插件，或在本机运行服务器的 Claude Desktop），客户端取消调用后，读取在下一页前停止，这次调用之后也不再读取其他历史；已读到的记录留在历史账本里，下次读取从那里接着读，这次调用不再返回结果。HTTP 服务器（Worker、`pnpm start`）把每个请求单独处理，作为另一个请求发来的取消到不了正在进行的调用：它会像以前一样读完，结果被丢弃。
 
 服务器以 `TradePilot 212` 的名称出现，带有它的图标，网站是本仓库，供列出连接的宿主显示。
 
@@ -77,9 +78,9 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 
 在 ChatGPT 和其他 MCP Apps 宿主中，TradePilot 的执行工具仅 App 可见：模型看不到它们，只有在 TradePilot 界面里点击才能调用。
 
-终端类宿主可能无法渲染 MCP Apps 界面。在这样的宿主里，执行工具就成了模型可以直接调用的普通工具。所以在 stdio 模式下，除非你主动打开，TradePilot 既不注册订单检查工具，也不注册执行工具。
+终端类宿主可能无法渲染 MCP Apps 界面。在这样的宿主里，执行工具就成了模型可以直接调用的普通工具。所以在 stdio 模式下，除非你主动打开，TradePilot 不注册任何订单复核、计划管理和执行工具，也不注册 `test_notifications`。
 
-如果你打开了它们，请为 `app_execute_order`、`app_execute_basket`、`app_execute_cancel` 和 `app_execute_pie_change` 保留 Claude Code 每次调用前的权限提示，并且永远不要把它们加进允许列表。这个提示就是你的确认步骤。
+如果你打开了它们，请为 `app_execute_order`、`app_execute_basket`、`app_execute_cancel`、`app_execute_replace` 和 `app_execute_pie_change` 保留 Claude Code 每次调用前的权限提示，并且永远不要把它们加进允许列表。这个提示就是你的确认步骤。
 
 如果宿主能显示自己的表单（MCP elicitation）而且不渲染组件，还会多一步不依赖模型的确认：`app_execute_*` 发送任何东西之前，TradePilot 先在宿主的表单里问你，列出要发的订单（最多列十笔，其余写明还有几笔）、要撤销的订单，或要改的组合及其新名称和占比，以及是哪个账户。回答只对本服务器就这个令牌问过的那一次表单有效，而且只能用一次。只有勾选“确认发送”并接受，才会发送。实盘操作还要勾选“我明白这会使用真实资金”，这一项同时算作实盘的二次确认。拒绝表单会返回 `CONFIRMATION_DECLINED`，令牌不会被用掉，过期前仍然有效。渲染组件的宿主不会弹出这个表单，因为你在组件里确认；不能显示表单的宿主照旧。远程 HTTP 服务（Worker、`pnpm start`）也照旧：它每个请求单独处理，不知道宿主能显示什么。这个表单的作用取决于宿主怎么处理它：如果宿主设置成自动回答表单（例如用钩子），它也会自动回答这一个。
 
@@ -106,7 +107,7 @@ TRADEPILOT_ROOT=. pnpm stdio   # 读取这个仓库的 .env.local，下单工具
   "mcpServers": {
     "tradepilot212": {
       "command": "node",
-      "args": ["/path/to/TradePilot212/plugin/server.mjs"],
+      "args": ["/path/to/Viper/tradepilot212/plugin/server.mjs"],
       "env": {
         "T212_DEMO_API_KEY": "...",
         "T212_DEMO_API_SECRET": "...",
@@ -119,11 +120,11 @@ TRADEPILOT_ROOT=. pnpm stdio   # 读取这个仓库的 .env.local，下单工具
 
 | 变量 | 默认值 | 含义 |
 |---|---|---|
-| `TRADEPILOT_ALLOW_WRITES` | `false` | 注册订单检查工具和执行工具，并允许 `manage_backup` 导入备份 |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 确认状态和 `audit.jsonl`，只有你自己可读；没有设置 `TRADEPILOT_ROOT` 时从这里读 `.env.local` 和 `.env` |
+| `TRADEPILOT_ALLOW_WRITES` | `false` | 注册订单复核和执行工具，并允许 `manage_backup` 导入备份 |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 保存的状态（计划、提醒、交易日志、确认令牌、历史账本）和 `audit.jsonl`，只有你自己可读；没有设置 `TRADEPILOT_ROOT` 时从这里读 `.env.local` 和 `.env`。插件会把它设为自己的插件数据目录 |
 | `TRADEPILOT_ROOT` | — | 改从这个目录读取 `.env.local` 和 `.env` |
 | `TRADEPILOT_WIDGET_HTML` | 打包的 `plugin/widget.html` | 替换界面文件 |
-| `TRADEPILOT_SAMPLE_DATA` | `false` | 用模拟的示例账户代替 Trading 212；Live 关闭 |
+| `TRADEPILOT_SAMPLE_DATA` | `false` | 用模拟的示例账户代替 Trading 212；实盘关闭 |
 
 其余设置（`T212_*`、`DEFAULT_TRADING_ENV`、`MAX_ORDER_*`、`CONFIRMATION_TTL_SECONDS`）的含义与 Worker 中相同。
 

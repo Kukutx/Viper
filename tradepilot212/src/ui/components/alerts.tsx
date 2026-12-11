@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { AccountAlert, AlertCondition, PriceAlert } from "../../shared/automation";
+import { MAX_ALERT_NOTE, type AccountAlert, type AlertCondition, type PriceAlert } from "../../shared/automation";
 import type { SupportedLocale } from "../i18n";
 import { num, parseAmount } from "../lib/format";
 import { alertConditionLabel, fill, type Translator } from "../lib/messages";
@@ -92,7 +92,7 @@ export function AlertForm({ held, last, currency, locale, t, busy, onSave, onCan
           {(props) => <input {...props} data-focus-id="alert-value" inputMode="decimal" autoComplete="off" value={valueText} onChange={(event) => setValueText(event.target.value)} />}
         </Field>
         <Field label={t("alertNote")} hint={t("alertNoteHint")}>
-          {(props) => <input {...props} maxLength={200} autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} />}
+          {(props) => <input {...props} maxLength={MAX_ALERT_NOTE} autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} />}
         </Field>
       </div>
       <p className="panelNote">{t("alertsNotifyOnly")}</p>
