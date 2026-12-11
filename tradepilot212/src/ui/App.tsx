@@ -320,6 +320,11 @@ function EmptyRetry({ text, retryLabel, onRetry }: { text: string; retryLabel: s
   );
 }
 
+/** A glide where motion is welcome; a jump for "reduce motion", which CSS cannot ask of a script's scroll. */
+function scrollMotion(): ScrollBehavior {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 /** View tabs that scroll on narrow widths: the active tab is kept in view and fading edges show there is more. */
 function ViewTabs({ tab, history, busy, t, onSelect }: { tab: PortfolioTab; history: HistoryKind; busy: boolean; t: (key: MessageKey) => string; onSelect: (next: PortfolioTab) => void }) {
   const nav = useRef<HTMLElement>(null);
@@ -339,7 +344,7 @@ function ViewTabs({ tab, history, busy, t, onSelect }: { tab: PortfolioTab; hist
     const active = element?.querySelector<HTMLElement>("[aria-current='page']");
     if (!element || !active || element.scrollWidth <= element.clientWidth) return;
     const left = active.offsetLeft - (element.clientWidth - active.offsetWidth) / 2;
-    element.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    element.scrollTo({ left: Math.max(0, left), behavior: scrollMotion() });
   }, [tab]);
   return (
     <div className={`tabStrip${edges.start ? " fadeStart" : ""}${edges.end ? " fadeEnd" : ""}`}>
@@ -359,7 +364,7 @@ function ViewTabs({ tab, history, busy, t, onSelect }: { tab: PortfolioTab; hist
           keyboard moves through the tabs, so these are neither announced nor a Tab stop. */}
       {(["start", "end"] as const).filter((edge) => edges[edge]).map((edge) => (
         <button key={edge} type="button" className={`tabScroll ${edge}`} tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()}
-          onClick={() => nav.current?.scrollBy({ left: (edge === "end" ? 1 : -1) * nav.current.clientWidth * 0.7, behavior: "smooth" })}>
+          onClick={() => nav.current?.scrollBy({ left: (edge === "end" ? 1 : -1) * nav.current.clientWidth * 0.7, behavior: scrollMotion() })}>
           <Icon name="arrow" />
         </button>
       ))}

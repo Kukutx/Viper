@@ -198,13 +198,26 @@ if (typeof document !== "undefined") {
   }, true);
 }
 
+/**
+ * Whether a script may move the focus now. A chat host's sandboxed frame refuses focus() unless the person has just
+ * pressed or typed in it (the focus-without-user-activation policy, which logs a violation for each refusal), so a
+ * view that opens by itself, from a tool call, leaves the focus where it is. Browsers without the
+ * userActivation API never had the policy either.
+ */
+export function focusAllowed(): boolean {
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  return activation ? activation.isActive : true;
+}
+
 // Options a radio group reaches with the arrow keys (tabindex -1) are not Tab stops, so not the trap's first or last.
 const FOCUSABLE = "a[href], button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), select:not([disabled]):not([tabindex='-1']), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
 
 /**
  * Dialog behaviour for the in-flow confirmation panels: focus moves to the heading on open, Tab and
  * Shift+Tab stay inside the panel, and on close focus returns to the control that opened it. When that
- * control was re-rendered meanwhile, its replacement is found by its data-focus-id.
+ * control was re-rendered meanwhile, its replacement is found by its data-focus-id. A panel that opens by itself
+ * (the first view of a tool call, with no press before it) leaves the focus alone, as the host's frame would refuse
+ * it: the first Tab then lands on the panel's first control, as the trap below sends a Tab from outside into it.
  */
 export function useDialogFocus(panel: RefObject<HTMLElement | null>, heading: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -215,7 +228,7 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, heading: Re
     const recent = lastFocus && Date.now() - lastFocus.at < OPENER_WINDOW_MS && lastFocus.element.hasAttribute("data-focus-id") ? lastFocus.element : null;
     const opener = active ?? recent;
     const openerId = opener?.getAttribute("data-focus-id") ?? null;
-    heading.current?.focus({ preventScroll: false });
+    if (focusAllowed()) heading.current?.focus({ preventScroll: false });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !panel.current) return;
@@ -233,6 +246,8 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, heading: Re
       document.removeEventListener("keydown", onKeyDown);
       // Let the next view render before looking for the opener or its replacement.
       requestAnimationFrame(() => {
+        // Closed by a result that came back after the press's moment had passed: the frame would refuse it.
+        if (!focusAllowed()) return;
         if (opener?.isConnected) { opener.focus(); return; }
         if (!openerId) return;
         const replacement = [...document.querySelectorAll<HTMLElement>("[data-focus-id]")].find((element) => element.getAttribute("data-focus-id") === openerId);
