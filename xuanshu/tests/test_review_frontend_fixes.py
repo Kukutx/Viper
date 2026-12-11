@@ -1,0 +1,64 @@
+"""Source checks for the workbench fixes made after the independent frontend review (findings F1-F11, N1, N2).
+
+The browser smoke (scripts/browser_smoke.py) drives most of these in Chromium; these checks keep the shape of each fix
+in place without a browser.
+"""
+from __future__ import annotations
+
+import re
+
+from frontend_source import STATIC, workbench_js
+
+
+def read(name: str) -> str:
+    return (STATIC / name).read_text(encoding='utf-8')
+
+
+def feature_reset(source: str, name: str) -> str:
+    """The reset() of one registerFeature call, as text."""
+    start = source.index(f"registerFeature('{name}'")
+    body = source[start:source.index('\n});', start)]
+    return body[body.index('reset('):]
+
+
+def test_consultation_reset_drops_the_run_out_and_the_person_drafts():
+    source = read('feature/integration.js')
+    reset = feature_reset(source, 'consult')
+    # A reply to a run sent for the chart before is dropped, and so is where the conversation had got to.
+    assert 'consultTicket++' in reset and 'consultPending = false' in reset and 'consultCursor = null' in reset
+    # Leave to use the birth data (and the second person, and the facts) is about one person.
+    assert 'samePerson(previous, currentInput)' in reset
+    for key in ('useBirth: false', 'usePartner: false', "partnerDate: ''", "facts: ''"):
+        assert key in reset
+    # A redraw while a run is out keeps the button disabled.
+    assert "if(consultPending){launch.disabled=true;" in source
+
+
+def test_periods_and_birth_moment_qimen_audit_drop_replies_for_the_chart_before():
+    dayun = read('feature/dayun.js')
+    assert 'dayunTicket++; dayunPending = false;' in feature_reset(dayun, 'dayun')
+    assert 'if (ticket === dayunTicket) {dayunResult = data;' in dayun
+    qimen = read('feature/qimen.js')
+    assert "if (qimenAuditRun && qimenAuditRun.mode !== 'custom') {qimenAuditRun = null; qimenAuditPending = false;}" in feature_reset(qimen, 'qimen')
+    assert 'if (qimenAuditRun !== mine) return;' in qimen
+
+
+def test_qimen_audit_keeps_unchanged_prefill_out_of_the_check():
+    qimen = read('feature/qimen.js')
+    payload = qimen[qimen.index('function qimenAuditPayload'):qimen.index('function qimenAuditKept')]
+    # Prefilled fields left as they are compare XuanShu with itself: they are not sent.
+    assert '!qaKept(d, number, k, v)' in payload
+    # A field the user picks is theirs from then on.
+    assert 'qaOwn(d, null, key)' in qimen and 'qaOwn(d, n, key)' in qimen and 'touched = true' in qimen
+    # A value already there (chosen or from JSON) is not taken over as prefill when it equals XuanShu's.
+    assert 'else if (current === value) now[key] = value' not in qimen
+    # The result, its print and the export list them apart.
+    assert "line.id = 'qimen-audit-prefilled'" in qimen and "'qr-mark is-prefill', '沿用预填'" in qimen
+    assert 'prefilled_unchanged: qaKeptExport(kept)' in qimen and 'note: calT(QA_KEPT_NOTE)' in qimen
+    i18n = read('i18n.js')
+    for text in ('沿用预填、不参与比较：', '这些格子是玄枢自己的值，不计入上面的一致数和结论。', '沿用预填'):
+        assert f"['{text}', '" in i18n
+
+
+def test_workbench_still_builds_dom_nodes_only():
+    assert not re.search(r'\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write', workbench_js())

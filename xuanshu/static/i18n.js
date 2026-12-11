@@ -157,6 +157,17 @@ const UI_TEXT = [
   ['比较两人命盘', 'Compare both charts', '二人の命盤を比較'],
   ['A 使用左侧出生信息；B 在下方单独填写。对照数据不会自动保存。', 'A uses the birth details on the left; enter B below. Nothing is saved automatically.', 'A は左側の出生情報を使い、B は下に入力します。自動保存はされません。'],
   ['B · 公历出生日期与时间', 'B · Gregorian birth date and time', 'B · 西暦の生年月日と時刻'], ['B · 时区', 'B · Time zone', 'B · タイムゾーン'],
+  // Qimen reference audit: prefilled cells left unchanged are XuanShu's own values, kept out of the check
+  ['按第 1 步的时刻用玄枢起局，把空着的格子都填上，再把与参考盘不同的格子改掉。没改动的预填格子是玄枢自己的值，不参与比较，结果里另行列出；参考盘没有或看不清的项目请改回「—」。', 'Casts XuanShu’s chart for the moment in step 1 and fills every empty cell; then change the cells where the reference differs. Prefilled cells you leave unchanged hold XuanShu’s own values, so they are not compared and the result lists them separately. Set anything the reference lacks or you cannot read back to “—”.',
+    '手順 1 の時刻で玄枢が盤を作り、空欄をすべて埋めます。参照盤と違う欄を直してください。直さなかった事前入力の欄は玄枢自身の値なので比較せず、結果に別に示します。参照盤にない項目や読めない項目は「—」に戻してください。'],
+  ['沿用预填的格子不参与比较：至少改动或选定一项', 'Prefilled cells are not compared: change or pick at least one', '事前入力のままの欄は比較しません。少なくとも 1 つ直すか選んでください'],
+  ['沿用预填、不参与比较：', 'Prefilled, not compared: ', '事前入力のまま・比較しない：'],
+  ['这些格子是玄枢自己的值，不计入上面的一致数和结论。', 'These cells hold XuanShu’s own values and are not counted in the matches or the verdict above.', 'これらの欄は玄枢自身の値で、上の一致数と結論には含めていません。'],
+  ['沿用预填', 'Prefilled', '事前入力のまま'],
+  ['这些字段沿用玄枢预填、没有改动，是玄枢自己的值：没有发给核验，不计入 compared、matching 和 matches。', 'These fields were prefilled from XuanShu and left unchanged, so they hold XuanShu’s own values: they were not sent for checking and are not counted in compared, matching or matches.',
+    'これらの項目は玄枢の事前入力のまま直されておらず、玄枢自身の値です。検証には送らず、compared・matching・matches に含めていません。'],
+  ['九宫是玄枢按同一时刻排出的盘；你填过的项目标出「一致」或参考盘的写法，标「沿用预填」的是没改动的预填值，与没填的项目一样只作对照，不计入结果。', 'The nine palaces are XuanShu’s chart for the same moment; each field you filled in is marked Match or shows how the reference writes it. Fields marked Prefilled hold prefilled values you left unchanged and, like fields left empty, are shown for comparison only and do not count.',
+    '九宮は同じ時刻で玄枢が立てた盤です。入力した項目には「一致」または参照盤の値を示します。「事前入力のまま」と示した項目は直していない事前入力の値で、未入力の項目と同じく参考表示のみで結果に含めません。'],
 ];
 
 let uiLang = 'zh-CN';

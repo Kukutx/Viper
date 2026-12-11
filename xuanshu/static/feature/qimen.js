@@ -232,6 +232,8 @@ const qaValueText = (key, value) => value === null || value === undefined ? '—
 let qimenAuditDraft = null, referenceAuditChart = null, referenceAuditSent = null;
 // One request at a time; a redraw while it runs keeps the button disabled, and a load or clear leaves a note for the next draw.
 let qimenAuditPending = false, qimenAuditError = '', qimenAuditLoaded = null, qimenAuditUndo = null, qimenAuditJson = '';
+// The latest check sent ({mode}): a reply to one for the birth moment sent before another chart was cast is dropped.
+let qimenAuditRun = null;
 let qimenAuditPrefilled = null;  // how many fields the last prefill filled, said once on the next draw
 function qimenAuditMoment(d) {
   if (d.mode === 'birth') return readInput();
@@ -244,13 +246,32 @@ const QA_ROOT_KEYS = new Set([...QA_ROOT.map(([key]) => key), 'zhi_fu_origin', '
 const QA_PALACE_KEYS = new Set([...QA_CELL.map(([key]) => key), 'trigram', 'direction', 'center_lodged_here']);
 const qaCellKeys = n => QA_CELL.filter(([key]) => n !== 5 || !['deity', 'door'].includes(key));
 // Draft values are the select strings; integers and yes/no fields are converted only for the request.
+const qaCast = (key, value) => QA_INT.has(key) ? Number(value) : QA_BOOL.has(key) ? value === 'true' : value;
+// A field still holding what 用玄枢当前盘预填 put in, untouched since: XuanShu's own value, not the reference's.
+const qaKept = (d, number, key, value) => {
+  const pre = d.prefill && (number === null ? d.prefill.root : d.prefill.palaces[number]);
+  return !!pre && value !== '' && pre[key] === value;
+};
+// What is sent: the fields the user chose or changed. Prefilled fields left as they are would only compare XuanShu
+// with itself, so they stay out of the check and are listed apart (qimenAuditKept).
 function qimenAuditPayload(d) {
-  const cast = (key, value) => QA_INT.has(key) ? Number(value) : QA_BOOL.has(key) ? value === 'true' : value;
-  const root = Object.fromEntries(Object.entries(d.root).filter(([, v]) => v !== '').map(([k, v]) => [k, cast(k, v)]));
-  const palaces = Object.keys(d.palaces).map(Number).sort((a, b) => a - b).map(number =>
-    ({number, ...Object.fromEntries(Object.entries(d.palaces[number]).filter(([, v]) => v !== '').map(([k, v]) => [k, cast(k, v)]))}))
+  const own = (number, fields) => Object.entries(fields).filter(([k, v]) => v !== '' && !qaKept(d, number, k, v)).map(([k, v]) => [k, qaCast(k, v)]);
+  const root = Object.fromEntries(own(null, d.root));
+  const palaces = Object.keys(d.palaces).map(Number).sort((a, b) => a - b).map(number => ({number, ...Object.fromEntries(own(number, d.palaces[number]))}))
     .filter(p => Object.keys(p).length > 1);
   return {moment: qimenAuditMoment(d), reference_source: d.source.trim(), reference_school: d.school.trim(), root_fields: root, palaces};
+}
+// The prefilled fields left unchanged, by the field names of the check (bureau, palaces.4.star), in board order.
+function qimenAuditKept(d) {
+  const kept = Object.entries(d.root).filter(([k, v]) => qaKept(d, null, k, v)).map(([k, v]) => ({field: k, value: qaCast(k, v)}));
+  Object.keys(d.palaces).map(Number).sort((a, b) => a - b).forEach(number => Object.entries(d.palaces[number])
+    .filter(([k, v]) => qaKept(d, number, k, v)).forEach(([k, v]) => kept.push({field: `palaces.${number}.${k}`, value: qaCast(k, v)})));
+  return kept;
+}
+// A field the user picks is theirs from then on, even when the pick is the value the prefill put in.
+function qaOwn(d, number, key) {
+  const pre = d.prefill && (number === null ? d.prefill.root : d.prefill.palaces[number]);
+  if (pre) delete pre[key];
 }
 const qimenAuditCount = p => Object.keys(p.root_fields).length + p.palaces.reduce((n, x) => n + Object.keys(x).length - 1, 0);
 // ``prefill``: the value 用玄枢当前盘预填 put in, if it did; while the field still holds it, it is marked as taken over
@@ -269,11 +290,12 @@ function qaSelect(parent, id, label, options, value, onChange, cls, groupId, pre
     const odd = append(select, 'option', null, value + '（JSON）'); odd.value = value; odd.dataset.noI18n = '';
     select.value = value; box.classList.add('is-odd');
   }
+  let touched = false;
   const mark = () => {
-    const kept = prefill !== undefined && select.value !== '' && select.value === prefill;
+    const kept = !touched && prefill !== undefined && select.value !== '' && select.value === prefill;
     box.classList.toggle('is-set', select.value !== '' && !kept); box.classList.toggle('is-prefill', kept);
   };
-  select.addEventListener('change', () => {onChange(select.value); mark();});
+  select.addEventListener('change', () => {touched = true; onChange(select.value); mark();});
   mark();
   return select;
 }
@@ -292,8 +314,8 @@ function qaExtras(parent, fields, keys, cls) {
 }
 // 用玄枢当前盘预填: XuanShu's own chart for the moment of step 1 fills the board, so only the cells where the reference
 // differs need changing. It fills the fields still empty and those still holding an earlier prefill; a value the user
-// chose stays. What it filled is remembered (d.prefill), so the form can tell those cells apart and the count can say
-// how many of the compared fields were taken over unchanged.
+// chose or loaded from JSON stays theirs. What it filled is remembered (d.prefill), so the form can tell those cells
+// apart: left unchanged they are XuanShu's own values, so they are not sent for checking and the result lists them apart.
 const qaText = (key, value) => value === null || value === undefined ? '' : QA_BOOL.has(key) ? String(!!value) : String(value);
 async function qimenAuditPrefill(d) {
   const moment = qimenAuditMoment(d), message = $('#qimen-audit-prefill-msg'), button = $('#qimen-audit-prefill');
@@ -313,7 +335,6 @@ async function qimenAuditPrefill(d) {
     if (value === '') return;
     const current = fields[key] || '';
     if (current === '' || current === old[key]) {if (current !== value) filled++; fields[key] = value; now[key] = value;}
-    else if (current === value) now[key] = value;
   };
   QA_ROOT.forEach(([key]) => take(d.root, before.root, prefill.root, key, qaText(key, chart[key])));
   chart.palaces.forEach(p => {
@@ -323,12 +344,6 @@ async function qimenAuditPrefill(d) {
   d.prefill = prefill; qimenAuditUndo = null;
   qimenAuditPrefilled = filled;
   setTimeout(() => {render(); const again = $('#qimen-audit-prefill'), msg = $('#qimen-audit-prefill-msg'); if (again) again.focus(); if (msg) announce(msg.textContent);});
-}
-// How many of the fields to be compared still hold the value the prefill put in.
-function qimenAuditKept(d) {
-  if (!d.prefill) return 0;
-  const same = (fields, pre) => Object.entries(pre || {}).filter(([k, v]) => fields && fields[k] === v).length;
-  return same(d.root, d.prefill.root) + Object.entries(d.prefill.palaces).reduce((n, [num, pre]) => n + same(d.palaces[num], pre), 0);
 }
 function renderQimenAudit() {
   if (!qimenAuditDraft) {
@@ -436,7 +451,7 @@ function renderQimenAudit() {
   const fill = append(plate, 'div', 'qr-prefill');
   const prefill = append(fill, 'button', 'tiny-button', '用玄枢当前盘预填'); prefill.type = 'button'; prefill.id = 'qimen-audit-prefill';
   prefill.addEventListener('click', () => qimenAuditPrefill(d));
-  append(fill, 'small', 'field-help', '按第 1 步的时刻用玄枢起局，把空着的格子都填上，再只改与参考盘不同的格子。没改的格子当作与参考盘相同参与比较；参考盘没有或看不清的项目请改回「—」。');
+  append(fill, 'small', 'field-help', '按第 1 步的时刻用玄枢起局，把空着的格子都填上，再把与参考盘不同的格子改掉。没改动的预填格子是玄枢自己的值，不参与比较，结果里另行列出；参考盘没有或看不清的项目请改回「—」。');
   const fillMsg = append(fill, 'p', 'inline-msg'); fillMsg.id = 'qimen-audit-prefill-msg'; fillMsg.setAttribute('role', 'status');
   if (qimenAuditPrefilled !== null) {
     fillMsg.className = 'inline-msg ok';
@@ -445,7 +460,7 @@ function renderQimenAudit() {
   }
   const pre = d.prefill || {root: {}, palaces: {}};
   const root = append(plate, 'div', 'qr-root'); root.id = 'qimen-audit-root-form';
-  QA_ROOT.forEach(([key, label, options]) => qaSelect(root, 'qimen-ref-' + key, label, options, d.root[key], v => {d.root[key] = v; refreshCount();}, null, null, pre.root[key]));
+  QA_ROOT.forEach(([key, label, options]) => qaSelect(root, 'qimen-ref-' + key, label, options, d.root[key], v => {qaOwn(d, null, key); d.root[key] = v; refreshCount();}, null, null, pre.root[key]));
   const extraRoot = Object.keys(d.root).filter(k => !QA_ROOT.some(([key]) => key === k) && d.root[k] !== '');
   if (extraRoot.length) qaExtras(plate, d.root, extraRoot, 'field-help qr-extra-root');
   const board = append(plate, 'div', 'qr-board'); board.id = 'qimen-audit-board-form';
@@ -454,11 +469,11 @@ function renderQimenAudit() {
     const legend = qaPalaceName(append(cell, 'legend', 'qr-cell-head'), n, ...QA_BOARD[n]); legend.id = `qimen-ref-${n}-legend`;
     const fields = d.palaces[n] || (d.palaces[n] = {});
     // A palace with a value of the user's own stands out; one holding only prefilled values does not.
-    const mark = () => cell.classList.toggle('is-filled', Object.entries(fields).some(([k, v]) => v !== '' && v !== (pre.palaces[n] || {})[k]));
+    const mark = () => cell.classList.toggle('is-filled', Object.entries(fields).some(([k, v]) => v !== '' && !qaKept(d, n, k, v)));
     const grid = append(cell, 'div', 'qr-fields');
     const shown = qaCellKeys(n);
     shown.forEach(([key, label, options]) =>
-      qaSelect(grid, `qimen-ref-${n}-${key}`, label, options, fields[key], v => {fields[key] = v; refreshCount(); mark();}, null, legend.id, (pre.palaces[n] || {})[key]));
+      qaSelect(grid, `qimen-ref-${n}-${key}`, label, options, fields[key], v => {qaOwn(d, n, key); fields[key] = v; refreshCount(); mark();}, null, legend.id, (pre.palaces[n] || {})[key]));
     // The centre palace has no deity or door; such values from JSON are listed here with the other extras.
     const extra = Object.keys(fields).filter(k => !shown.some(([key]) => key === k) && fields[k] !== '');
     if (extra.length) qaExtras(cell, fields, extra, 'qr-extra');
@@ -481,13 +496,12 @@ function renderQimenAudit() {
   function refreshCount() {
     const payload = qimenAuditPayload(d), n = qimenAuditCount(payload), stale = $('#qimen-audit-stale');
     if (stale) stale.hidden = referenceAuditSent === JSON.stringify(payload);
-    const noTime = d.mode === 'custom' && !d.custom;
-    const missing = !n ? '先在盘面上选至少一项' : noTime ? '还需填写日期与时间' : d.source.trim().length < 4 ? '还需填写参考来源（至少 4 个字）' : d.school.trim().length < 2 ? '还需填写参考流派' : '';
+    const noTime = d.mode === 'custom' && !d.custom, kept = qimenAuditKept(d).length;
+    const missing = !n ? (kept ? '沿用预填的格子不参与比较：至少改动或选定一项' : '先在盘面上选至少一项') : noTime ? '还需填写日期与时间' : d.source.trim().length < 4 ? '还需填写参考来源（至少 4 个字）' : d.school.trim().length < 2 ? '还需填写参考流派' : '';
     count.textContent = '';
     if (n === 1) texts(count, '将比较 1 项'); else if (n) texts(count, '将比较 ', n, ' 项');
-    const kept = n ? qimenAuditKept(d) : 0;
-    if (kept) texts(append(count, 'span', 'qr-kept'), ' · ', '其中沿用预填', ' ', kept, ' 项');
-    if (n && missing) count.append(' ');
+    if (kept) texts(append(count, 'span', 'qr-kept'), n ? ' · ' : '', '沿用预填、不参与比较：', kept, ' 项');
+    if ((n || kept) && missing) count.append(' ');
     if (missing) append(count, 'span', 'qr-missing', missing);
     if (n) qimenAuditUndo = null;
     run.disabled = !!missing || qimenAuditPending;
@@ -496,13 +510,14 @@ function renderQimenAudit() {
   refreshCount();
   run.addEventListener('click', async () => {
     if (qimenAuditPending) return;
-    const payload = qimenAuditPayload(d);
+    const payload = qimenAuditPayload(d), kept = qimenAuditKept(d), mine = qimenAuditRun = {mode: d.mode};
     qimenAuditPending = true; qimenAuditError = ''; run.disabled = true; message.className = 'inline-msg progress'; message.textContent = '正在核验…';
     try {
       const [audit, chart] = await Promise.all([postJSON('/api/qimen-reference-audit', payload), postJSON('/api/qimen', {moment: payload.moment})]);
-      referenceAuditResult = {...audit, xsMode: d.mode}; referenceAuditChart = chart; referenceAuditSent = JSON.stringify(payload);
-    } catch (e) {qimenAuditError = calT('核验失败：') + e.message;}
-    finally {qimenAuditPending = false;}
+      if (qimenAuditRun !== mine) return;
+      referenceAuditResult = {...audit, xsMode: d.mode, prefilled_unchanged: qaKeptExport(kept)}; referenceAuditChart = chart; referenceAuditSent = JSON.stringify(payload);
+    } catch (e) {if (qimenAuditRun !== mine) return; qimenAuditError = calT('核验失败：') + e.message;}
+    finally {if (qimenAuditRun === mine) {qimenAuditPending = false; qimenAuditRun = null;}}
     if (active !== 'qimen-audit') return;
     render();
     // After a failure the keyboard returns to the button (or the field it needs); after a result, to the result.
@@ -513,6 +528,9 @@ function renderQimenAudit() {
   renderQimenAuditResult(referenceAuditResult, referenceAuditChart);
   refreshCount();
 }
+// The prefilled fields left unchanged go into the result and its export apart from the check, saying why.
+const QA_KEPT_NOTE = '这些字段沿用玄枢预填、没有改动，是玄枢自己的值：没有发给核验，不计入 compared、matching 和 matches。';
+const qaKeptExport = kept => kept.length ? {count: kept.length, note: QA_KEPT_NOTE, fields: kept} : undefined;
 function renderQimenAuditResult(a, chart) {
   const out = append(result, 'section', 'qr-result'); out.id = 'qimen-audit-result'; out.tabIndex = -1;
   out.setAttribute('aria-labelledby', 'qimen-audit-result-title');
@@ -522,6 +540,14 @@ function renderQimenAuditResult(a, chart) {
   const summary = append(out, 'div', 'qr-summary' + (a.matches ? ' is-ok' : ' is-diff'));
   const big = append(summary, 'p', 'qr-big'); append(big, 'b', null, String(a.matching)); big.append(' / ' + a.compared);
   append(summary, 'p', 'qr-verdict', a.matches ? '全部提供字段一致' : '存在差异');
+  // Prefilled fields left unchanged are XuanShu agreeing with itself: counted apart, never in the verdict.
+  const kept = (a.prefilled_unchanged || {}).fields || [], keptAt = new Map(kept.map(x => [x.field, x.value]));
+  if (kept.length) {
+    const line = append(summary, 'p', 'qr-kept-note'); line.id = 'qimen-audit-prefilled';
+    texts(append(line, 'b'), '沿用预填、不参与比较：', kept.length, ' 项');
+    line.append(' ');
+    append(line, 'span', null, '这些格子是玄枢自己的值，不计入上面的一致数和结论。');
+  }
   const facts = append(summary, 'div', 'qr-facts');
   const ref = texts(append(facts, 'p'), '参考盘：');
   append(ref, 'span', null, a.reference_school + ' · ' + a.reference_source).dataset.noI18n = '';
@@ -535,8 +561,8 @@ function renderQimenAuditResult(a, chart) {
   // The plate follows from the bureau: a different dun or bureau explains most palace differences that follow.
   if (wrong.has('dun') || wrong.has('bureau'))
     append(out, 'p', 'feature-note', '参考盘的遁局与玄枢不同：地盘干按局数排布，天盘、星、门、神也随之而定，下面各宫的差异多半由此而来。先核对参考盘的定局方法（如拆补、置闰）和所用节气时刻。');
-  const rootRows = fields.filter(x => !x.field.startsWith('palaces.'));
-  if (rootRows.length) {
+  const rootRows = fields.filter(x => !x.field.startsWith('palaces.')), keptRoot = kept.filter(x => !x.field.startsWith('palaces.'));
+  if (rootRows.length || keptRoot.length) {
     const table = append(append(out, 'div', 'table-wrap'), 'table', 'data-table qr-root-table'); table.id = 'qimen-audit-root';
     append(table, 'caption', 'visually-hidden', '盘面字段');
     const hr = append(append(table, 'thead'), 'tr');
@@ -547,6 +573,12 @@ function renderQimenAuditResult(a, chart) {
       const th = append(tr, 'th', null, QA_LABELS[x.field] || x.field); th.scope = 'row';
       append(tr, 'td', null, qaValueText(x.field, x.reference)); append(tr, 'td', null, qaValueText(x.field, x.ours));
       append(tr, 'td', 'qr-mark ' + (x.match ? 'is-ok' : 'is-diff'), x.match ? '一致' : '不同');
+    });
+    keptRoot.forEach(x => {
+      const tr = append(body, 'tr', 'is-prefill');
+      const th = append(tr, 'th', null, QA_LABELS[x.field] || x.field); th.scope = 'row';
+      append(tr, 'td', null, '—'); append(tr, 'td', null, qaValueText(x.field, x.value));
+      append(tr, 'td', 'qr-mark is-prefill', '沿用预填');
     });
   }
   if (chart) {
@@ -570,6 +602,7 @@ function renderQimenAuditResult(a, chart) {
         if (key.endsWith('_stem')) ours.dataset.noI18n = '';
         if (x && x.match) append(dd, 'span', 'qr-mark is-ok', '一致');
         if (x && !x.match) texts(append(dd, 'span', 'qr-mark is-diff'), '参考', ' ', key === 'void' ? (x.reference ? '空亡' : '不空') : qaValueText(key, x.reference));
+        if (!x && keptAt.has(`palaces.${n}.${key}`)) {line.classList.add('is-prefill'); append(dd, 'span', 'qr-mark is-prefill', '沿用预填');}
       });
       Object.values(seen).filter(x => !shown.some(([key]) => x.field.endsWith('.' + key))).forEach(x => {
         const key = x.field.split('.').pop(), line = append(list, 'div', 'qr-value ' + (x.match ? 'is-ok' : 'is-diff'));
@@ -578,7 +611,8 @@ function renderQimenAuditResult(a, chart) {
         if (x.match) append(dd, 'span', 'qr-mark is-ok', '一致'); else texts(append(dd, 'span', 'qr-mark is-diff'), '参考', ' ', qaValueText(key, x.reference));
       });
     });
-    append(out, 'p', 'field-help', '九宫是玄枢按同一时刻排出的盘；你填过的项目标出「一致」或参考盘的写法，没填的项目只作对照，不计入结果。');
+    append(out, 'p', 'field-help', kept.length ? '九宫是玄枢按同一时刻排出的盘；你填过的项目标出「一致」或参考盘的写法，标「沿用预填」的是没改动的预填值，与没填的项目一样只作对照，不计入结果。'
+      : '九宫是玄枢按同一时刻排出的盘；你填过的项目标出「一致」或参考盘的写法，没填的项目只作对照，不计入结果。');
   }
   a.notes.forEach(x => note(out, x));
 }
@@ -589,6 +623,10 @@ registerFeature('qimen', {
     qimenResult = null; qimenFingerprint = null; qimenTicket++;
     // A reference chart for a chosen moment does not depend on the birth; one for the birth moment does.
     if (!referenceAuditResult || referenceAuditResult.xsMode !== 'custom') {referenceAuditResult = null; referenceAuditChart = null; referenceAuditSent = null;}
+    // So with a check still out: one for the birth moment is dropped, one for a chosen moment lands as usual.
+    if (qimenAuditRun && qimenAuditRun.mode !== 'custom') {qimenAuditRun = null; qimenAuditPending = false;}
   },
-  exports: {qimen: ['奇门遁甲', () => qimenResult], qimen_reference_audit: ['奇门逐宫核验', () => referenceAuditResult]},
+  // The note on prefilled fields left out of the check is written in the interface language of the moment.
+  exports: {qimen: ['奇门遁甲', () => qimenResult], qimen_reference_audit: ['奇门逐宫核验', () => referenceAuditResult && referenceAuditResult.prefilled_unchanged
+    ? {...referenceAuditResult, prefilled_unchanged: {...referenceAuditResult.prefilled_unchanged, note: calT(QA_KEPT_NOTE)}} : referenceAuditResult]},
 });

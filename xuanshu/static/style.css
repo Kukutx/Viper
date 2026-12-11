@@ -2443,6 +2443,9 @@ html[lang="en"] .qr-root{grid-template-columns:repeat(auto-fill,minmax(180px,1fr
 .qr-verdict{margin:0;font-weight:600;color:var(--green)}
 .qr-summary.is-diff .qr-verdict{color:var(--red)}
 .qr-facts{grid-column:2;font-size:var(--fs-md);color:var(--muted)}
+/* Prefilled fields left unchanged: XuanShu's own values, counted apart from the check. */
+.qr-kept-note{grid-column:2;margin:4px 0 0;font-size:var(--fs-md);color:var(--text2)}
+.qr-kept-note b{font-weight:600;color:var(--text)}
 .qr-facts p{margin:2px 0;overflow-wrap:anywhere}
 .qr-mark{font-size:var(--fs-sm);overflow-wrap:anywhere}
 .qr-mark.is-ok{color:var(--green)}
@@ -2450,6 +2453,8 @@ html[lang="en"] .qr-root{grid-template-columns:repeat(auto-fill,minmax(180px,1fr
 .qr-mark.is-diff{color:var(--red);font-weight:600}
 .qr-mark.is-diff::before{content:'✗ '}
 .qr-root-table tr.is-diff th{box-shadow:inset 3px 0 0 var(--red)}
+.qr-mark.is-prefill{color:var(--muted)}
+.qr-root-table tr.is-prefill td{color:var(--text2)}
 .qr-board-result{margin:12px 0 8px}
 .qr-board-result .qr-cell{display:flex;flex-direction:column;gap:6px;padding:8px 10px 10px;container:qr-cell / inline-size}
 .qr-board-result .qr-cell.is-ok{border-color:var(--green)}
@@ -2467,7 +2472,7 @@ html[lang="en"] .qr-value{grid-template-columns:6.6em minmax(0,1fr)}
 .qr-value dt{font-size:var(--fs-sm);color:var(--muted)}
 .qr-value dd{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;color:var(--text);overflow-wrap:anywhere}
 .qr-value:not(.is-ok):not(.is-diff) .qr-ours{color:var(--text2)}
-@media(max-width:640px){.qr-step .inline-control>label:not(.check-line){flex:1 1 100%}.qr-step .inline-control input:not([type=checkbox]),.qr-step .inline-control select{width:100%}.qr-step{padding:10px}.qr-board{gap:4px}.qr-cell{padding:4px 6px 8px}.qr-field{font-size:var(--fs-xs)}.qr-field select{padding-left:4px;padding-right:2px;font-size:var(--fs-md)}.qr-cell-head{font-size:var(--fs-xs);padding:0 2px}.qr-value{grid-template-columns:2.3em minmax(0,1fr);gap:4px}html[lang="en"] .qr-value{grid-template-columns:minmax(0,1fr);gap:0}.qr-value dt{font-size:var(--fs-2xs)}.qr-value dd{font-size:var(--fs-md)}.qr-board-result .qr-cell{padding:6px}.qr-summary{grid-template-columns:1fr}.qr-big{grid-row:auto}.qr-facts{grid-column:auto}}
+@media(max-width:640px){.qr-step .inline-control>label:not(.check-line){flex:1 1 100%}.qr-step .inline-control input:not([type=checkbox]),.qr-step .inline-control select{width:100%}.qr-step{padding:10px}.qr-board{gap:4px}.qr-cell{padding:4px 6px 8px}.qr-field{font-size:var(--fs-xs)}.qr-field select{padding-left:4px;padding-right:2px;font-size:var(--fs-md)}.qr-cell-head{font-size:var(--fs-xs);padding:0 2px}.qr-value{grid-template-columns:2.3em minmax(0,1fr);gap:4px}html[lang="en"] .qr-value{grid-template-columns:minmax(0,1fr);gap:0}.qr-value dt{font-size:var(--fs-2xs)}.qr-value dd{font-size:var(--fs-md)}.qr-board-result .qr-cell{padding:6px}.qr-summary{grid-template-columns:1fr}.qr-big{grid-row:auto}.qr-facts,.qr-kept-note{grid-column:auto}}
 
 /* Theme toggle icon drawn in CSS so it never depends on a font having the glyph. */
 .theme-icon{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid currentColor;flex:0 0 auto}

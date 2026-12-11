@@ -2561,8 +2561,8 @@ def main() -> None:
             page.wait_for_function("document.querySelector('#qimen-ref-bureau').value === '9'", timeout=30000)
             assert page.locator('#qimen-audit-undo').count() == 0
             # Pasting JSON comes first. 用玄枢当前盘预填 fills the empty cells from XuanShu's chart for the moment of step 1
-            # and keeps a value already chosen; it marks what it filled, and the count says how many compared fields
-            # were taken over unchanged. A cell changed after that stands out again and a second press leaves it.
+            # and keeps a value already chosen; it marks what it filled, and the count says how many prefilled fields
+            # are left out of the check. A cell changed after that stands out again and a second press leaves it.
             assert page.evaluate("!!(document.getElementById('qimen-audit-json').compareDocumentPosition(document.getElementById('qimen-audit-board-form')) & Node.DOCUMENT_POSITION_FOLLOWING)")
             own = page.evaluate("postJSON('/api/qimen', {moment: qimenAuditMoment(qimenAuditDraft)})")
             p7 = next(p for p in own['palaces'] if p['number'] == 7)
@@ -2573,12 +2573,22 @@ def main() -> None:
             assert page.locator('#qimen-ref-solar_term').input_value() == own['solar_term'] and page.locator('#qimen-ref-7-door').input_value() == p7['door']
             door7 = page.locator('#qimen-ref-7-door').locator('xpath=..')
             assert 'is-prefill' in door7.get_attribute('class') and 'is-set' not in door7.get_attribute('class')
-            assert '其中沿用预填' in page.locator('#qimen-audit-count').inner_text()
-            kept = page.evaluate('qimenAuditKept(qimenAuditDraft)')
+            assert '沿用预填、不参与比较' in page.locator('#qimen-audit-count').inner_text()
+            kept = page.evaluate('qimenAuditKept(qimenAuditDraft).length')
             other_door7 = next(x for x in ('休门', '生门') if x != p7['door'])
             page.locator('#qimen-ref-7-door').select_option(other_door7)
-            assert page.evaluate('qimenAuditKept(qimenAuditDraft)') == kept - 1 and 'is-set' in door7.get_attribute('class')
+            assert page.evaluate('qimenAuditKept(qimenAuditDraft).length') == kept - 1 and 'is-set' in door7.get_attribute('class')
             assert 'is-filled' in page.locator('#qimen-ref-7-door').locator('xpath=ancestor::fieldset').get_attribute('class')
+            # Prefilled fields left unchanged are XuanShu's own values: they are not sent, the verdict counts only the
+            # fields chosen or changed, and the result (printed as drawn) and the export list them apart.
+            page.locator('#qimen-audit-run').click()
+            page.wait_for_function("referenceAuditResult && referenceAuditResult.prefilled_unchanged && document.getElementById('qimen-audit-prefilled')", timeout=30000)
+            audit = page.evaluate('jsonData().qimen_reference_audit')
+            sent_fields, kept_fields = {f['field'] for f in audit['fields']}, {f['field'] for f in audit['prefilled_unchanged']['fields']}
+            assert audit['prefilled_unchanged']['count'] == kept - 1 == len(kept_fields) and not sent_fields & kept_fields, audit['prefilled_unchanged']['count']
+            assert 'palaces.7.door' in sent_fields and audit['compared'] == len(sent_fields) == page.evaluate('qimenAuditCount(qimenAuditPayload(qimenAuditDraft))')
+            assert '沿用预填、不参与比较' in page.locator('#qimen-audit-prefilled').inner_text() and audit['prefilled_unchanged']['note'].startswith('这些字段沿用玄枢预填')
+            assert page.locator('#qimen-audit-board .qr-mark.is-prefill').count() == len([f for f in kept_fields if f.startswith('palaces.')])
             page.locator('#qimen-audit-prefill').click()
             page.wait_for_function("(document.getElementById('qimen-audit-prefill-msg') || {}).textContent === '没有空着的格子需要预填'", timeout=30000)
             assert page.locator('#qimen-ref-7-door').input_value() == other_door7
