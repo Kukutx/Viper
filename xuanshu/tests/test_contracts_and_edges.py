@@ -274,7 +274,8 @@ def test_strict_json_bounds_depth_and_refuses_lone_surrogates():
     assert strict_json_loads('[' * 64 + ']' * 64) is not None
     with pytest.raises(ValueError, match='64 levels'):
         strict_json_loads('[' * 66 + ']' * 66)
-    with pytest.raises(ValueError, match='too deep'):
+    # Older decoders run out of recursion (too deep); Python 3.15's decodes it and the depth walk refuses it (64 levels).
+    with pytest.raises(ValueError, match='too deep|exceeds 64 levels'):
         strict_json_loads('[' * 100_000 + ']' * 100_000)
     for text, where in (('{"\\ud800": 1}', 'key'), ('{"a": "\\udfff"}', 'string'), ('["x", ["\\ud83d"]]', 'string')):
         with pytest.raises(ValueError, match=f'surrogate in JSON {where}'):
@@ -399,3 +400,15 @@ def test_invariant_checks_survive_optimised_bytecode(monkeypatch):
     monkeypatch.setattr(chat, 'chat_config', lambda: None)
     with pytest.raises(chat.ChatUnavailable, match='configuration removed'):
         chat.run_chat(chat.ChatRequest(messages=[{'role': 'user', 'content': '你好'}]))
+
+
+def test_invalid_json_gets_a_fixed_reason_not_the_decoder_text():
+    """A 400 for a body that is not acceptable JSON names the rule it broke, never the decoder's text or the input."""
+    cases = [(b'{"a": 1,', 'Invalid JSON request: malformed JSON'),
+             (b'{"secret-key": 1, "secret-key": 2}', 'Invalid JSON request: Duplicate JSON object key'),
+             (b'{"a": NaN}', 'Invalid JSON request: Non-finite JSON'),
+             (b'[' * 70 + b']' * 70, 'Invalid JSON request: JSON nesting exceeds 64 levels'),
+             (b'{"a": "\xff"}', 'Invalid JSON request: the body is not UTF-8 text')]
+    for body, detail in cases:
+        response = client.post('/api/bazi', content=body, headers={'content-type': 'application/json'})
+        assert response.status_code == 400 and response.json() == {'detail': detail}, (body, response.text)

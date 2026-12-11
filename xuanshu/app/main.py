@@ -149,7 +149,7 @@ async def security_headers(request: Request, call_next):
                 # conversation: in chat message texts only, a lone surrogate becomes U+FFFD.
                 repaired = scrub_chat_surrogates(request._body) if request.url.path in CHAT_PATHS else None
                 if repaired is None:
-                    return JSONResponse({'detail': f'Invalid JSON request: {exc}'}, status_code=400)
+                    return JSONResponse({'detail': _json_error_detail(exc)}, status_code=400)
                 request._body = repaired
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -258,6 +258,19 @@ def _start_chat(work, *args) -> asyncio.Future | None:
         raise
     future.add_done_callback(lambda _: _chat_slots.release())
     return asyncio.wrap_future(future)
+
+
+# The reasons strict_json_loads gives; a 400 names the one that applies, never the decoder's own text.
+JSON_ERROR_REASONS = ('JSON nesting is too deep', 'JSON nesting exceeds 64 levels', 'Invalid Unicode surrogate in JSON key',
+                      'Invalid Unicode surrogate in JSON string', 'Non-finite JSON', 'Duplicate JSON object key')
+
+
+def _json_error_detail(exc: Exception) -> str:
+    if isinstance(exc, UnicodeError):  # before ValueError: UnicodeDecodeError is one
+        return 'Invalid JSON request: the body is not UTF-8 text'
+    text = str(exc)
+    reason = next((known for known in JSON_ERROR_REASONS if text.startswith(known)), 'malformed JSON')
+    return 'Invalid JSON request: ' + reason
 
 
 CHAT_INTERNAL_ERROR = 'Internal server error'

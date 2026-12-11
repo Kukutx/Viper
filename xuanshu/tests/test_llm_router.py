@@ -256,14 +256,17 @@ def test_keys_come_from_files_and_never_appear_in_errors_or_repr(tmp_path, monke
     two.write_text('sk-ant-second sk-ant-third', encoding='utf-8')
     with pytest.raises(ValueError) as raised:
         chat_config()
-    assert str(two) in str(raised.value) and 'sk-ant' not in str(raised.value)
+    # The file is named by its place in the list: its path stays in the server log, its content nowhere.
+    assert 'file 2 of the list' in str(raised.value) and str(tmp_path) not in str(raised.value) and 'sk-ant' not in str(raised.value)
     monkeypatch.setenv('XUANSHU_LLM_API_KEY_FILES', str(tmp_path / 'missing.key'))
-    with pytest.raises(ValueError, match='cannot read'):
+    with pytest.raises(ValueError, match='cannot read file 1 of the list'):
         chat_config()
+    status = chat_module.chat_status()
+    assert status == {'enabled': False, 'reason': 'XUANSHU_LLM_API_KEY_FILES: cannot read file 1 of the list'}
 
 
 def test_vertex_needs_the_vertex_extra(monkeypatch):
-    monkeypatch.setattr(chat_module, 'chat_config', lambda: WITH_VERTEX)
+    monkeypatch.setattr(chat_module, '_config_from_env', lambda: (WITH_VERTEX, None))
     real_import = __import__
 
     def no_google_auth(name, *args, **kwargs):

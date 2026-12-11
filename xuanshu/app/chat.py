@@ -128,24 +128,24 @@ class ChatConfig:
     vertex_region: str = 'global'
 
 
-def _keys_from_files(value: str) -> tuple[str, ...]:
-    """One key per file, files separated by commas. Errors name the file, never its content."""
+def _keys_from_files(value: str) -> tuple[tuple[str, ...], str | None]:
+    """One key per file, files separated by commas, and what is wrong with them if anything. A problem names the file
+    by its place in the list, never its path or content (the path goes to the server log only)."""
     keys = []
-    for path in (part.strip() for part in value.split(',')):
-        if not path:
-            continue
+    for number, path in enumerate((part.strip() for part in value.split(',') if part.strip()), start=1):
         try:
             key = Path(path).expanduser().read_text(encoding='utf-8').strip()
         except OSError:
-            raise ValueError(f'XUANSHU_LLM_API_KEY_FILES: cannot read {path}') from None
+            logging.getLogger(__name__).warning('XUANSHU_LLM_API_KEY_FILES: cannot read %s', path)
+            return (), f'XUANSHU_LLM_API_KEY_FILES: cannot read file {number} of the list'
         if not key or any(char.isspace() for char in key):
-            raise ValueError(f'XUANSHU_LLM_API_KEY_FILES: {path} must hold exactly one key')
+            return (), f'XUANSHU_LLM_API_KEY_FILES: file {number} of the list must hold exactly one key'
         keys.append(key)
-    return tuple(keys)
+    return tuple(keys), None
 
 
-def chat_config() -> ChatConfig | None:
-    """Read the operator's model configuration from the environment."""
+def _config_from_env() -> tuple[ChatConfig | None, str | None]:
+    """The operator's model configuration and, when it is unusable, why (a fixed sentence naming the setting)."""
     provider = os.environ.get('XUANSHU_LLM_PROVIDER', '').strip().lower()
     key = os.environ.get('XUANSHU_LLM_API_KEY') or None
     model = os.environ.get('XUANSHU_LLM_MODEL', '').strip()
@@ -157,28 +157,39 @@ def chat_config() -> ChatConfig | None:
         elif os.environ.get('OPENAI_API_KEY') and model:
             provider = 'openai'
         else:
-            return None
+            return None, None
     if provider == 'anthropic':
         effort = os.environ.get('XUANSHU_LLM_EFFORT', 'medium').strip().lower()
         if effort not in ('low', 'medium', 'high', 'xhigh', 'max'):
-            raise ValueError('XUANSHU_LLM_EFFORT must be low, medium, high, xhigh or max')
+            return None, 'XUANSHU_LLM_EFFORT must be low, medium, high, xhigh or max'
         single = key or os.environ.get('ANTHROPIC_API_KEY') or None
-        keys = _keys_from_files(key_files) if key_files else ((single,) if single else ())
+        keys: tuple[str, ...] = (single,) if single else ()
+        if key_files:
+            keys, problem = _keys_from_files(key_files)
+            if problem:
+                return None, problem
         return ChatConfig('anthropic', model or DEFAULT_ANTHROPIC_MODEL, effort=effort, api_keys=keys,
                           vertex_project=vertex_project,
-                          vertex_region=os.environ.get('XUANSHU_LLM_VERTEX_REGION', '').strip() or 'global')
+                          vertex_region=os.environ.get('XUANSHU_LLM_VERTEX_REGION', '').strip() or 'global'), None
     if provider == 'openai':
         if not model:
-            raise ValueError('XUANSHU_LLM_MODEL is required for the openai provider')
-        return ChatConfig('openai', model, base_url=os.environ.get('XUANSHU_LLM_BASE_URL') or None, api_key=key)
-    raise ValueError('XUANSHU_LLM_PROVIDER must be anthropic or openai')
+            return None, 'XUANSHU_LLM_MODEL is required for the openai provider'
+        return ChatConfig('openai', model, base_url=os.environ.get('XUANSHU_LLM_BASE_URL') or None, api_key=key), None
+    return None, 'XUANSHU_LLM_PROVIDER must be anthropic or openai'
+
+
+def chat_config() -> ChatConfig | None:
+    """Read the operator's model configuration from the environment; an unusable one raises ValueError."""
+    config, problem = _config_from_env()
+    if problem:
+        raise ValueError(problem)
+    return config
 
 
 def chat_status() -> dict:
-    try:
-        config = chat_config()
-    except ValueError as exc:
-        return {'enabled': False, 'reason': str(exc)}
+    config, problem = _config_from_env()
+    if problem:
+        return {'enabled': False, 'reason': problem}
     if config is None:
         return {'enabled': False, 'reason': '未配置语言模型。设置 ANTHROPIC_API_KEY，或 XUANSHU_LLM_PROVIDER=openai 加 XUANSHU_LLM_MODEL 与 API Key 后重启。'}
     sdk, extra = ('anthropic', 'chat') if config.provider == 'anthropic' else ('openai', 'chat-openai')

@@ -400,8 +400,9 @@ function moonIcon(parent, moon, size = 56) {
 }
 const clockOf = iso => iso.slice(5, 10).replace('-', '/') + ' ' + iso.slice(11, 16);
 const ANIMAL_YEARS = ['鼠年', '牛年', '虎年', '兔年', '龙年', '蛇年', '马年', '羊年', '猴年', '鸡年', '狗年', '猪年'];
-// Numbers sit in their own text node so the units around them translate as whole entries.
-function texts(parent, ...parts) {parts.forEach(part => parent.append(String(part))); return parent;}
+// Numbers sit in their own text node so the units around them translate as whole entries. Each part is made a text
+// node explicitly: whatever it holds (text read back from the page included) is never parsed as markup.
+function texts(parent, ...parts) {parts.forEach(part => parent.append(document.createTextNode(String(part)))); return parent;}
 // Labels listed in a sentence: each label and each 、 is its own text node, so every label translates whole and the
 // separator reads ", " in English.
 function enumList(parent, labels) {

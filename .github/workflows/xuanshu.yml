@@ -12,25 +12,6 @@ defaults:
     working-directory: xuanshu
 
 jobs:
-  lint:
-    name: Lint and type check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            xuanshu/requirements.txt
-            xuanshu/requirements-lint.txt
-      # mypy reads the runtime packages' own types (Pydantic plugin, FastAPI, Starlette), so they are installed too.
-      - run: python -m pip install -r requirements.txt -r requirements-lint.txt
-      - run: ruff check --output-format=github .
-      - run: mypy
   python:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -58,6 +39,25 @@ jobs:
       - run: python -m app.cli gregorian --year 2024 --month 1 --day 1
       - run: python -m app.cli deep-review --date 2024-02-07T12:00 --palace 官禄宫 --year 2026
       - run: python scripts/build_release.py && python scripts/build_release.py --verify ../xuanshu-v.0.1.0.zip
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            xuanshu/requirements.txt
+            xuanshu/requirements-lint.txt
+      # mypy reads the runtime packages' own types (Pydantic plugin, FastAPI, Starlette), so they are installed too.
+      - run: python -m pip install -r requirements.txt -r requirements-lint.txt
+      - run: ruff check --output-format=github .
+      - run: mypy
   python_latest:
     name: Python 3.15 compatibility
     runs-on: ubuntu-24.04
