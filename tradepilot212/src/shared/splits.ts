@@ -6,10 +6,11 @@
 
 import { fillRule, isTradeType, signedQuantity } from "./corporate-actions.js";
 import type { HistoryOrderItem } from "./history.js";
+import { addDays, DAY_MS } from "./day.js";
 
 export const SPLIT_FILL = "STOCK_SPLIT";
 /** One split's fills are listed within this of each other. */
-const EVENT_MS = 86_400_000;
+const EVENT_MS = DAY_MS;
 const EPSILON = 1e-9;
 
 export const isSplitType = (type: string | undefined) => !!type && fillRule(type) === "split";
@@ -191,7 +192,7 @@ export function closesAdjusted(closes: ReadonlyArray<{ date: string; close: numb
   if (size < SMALL_SPLIT) return true;
   const priced = closes.filter((point) => point.close > 0);
   const day = split.at.slice(0, 10);
-  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const next = addDays(day, 1);
   let nearest = Infinity;
   for (const first of [day, next]) {
     const before = priced.filter((point) => point.date < first).at(-1);

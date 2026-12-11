@@ -11,11 +11,12 @@ import { credentialStatus, type RuntimeConfig } from "./config.js";
 import { writeAll, type StateStore, type StateWrite } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
 import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 const HOUR_MS = 3_600_000;
-const WEEK_MS = 7 * 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 /** Points are kept for about six years. */
-export const VALUE_KEEP_MS = 6 * 366 * 86_400_000;
+export const VALUE_KEEP_MS = 6 * 366 * DAY_MS;
 const KEEP_MS = VALUE_KEEP_MS;
 // One key per month keeps each stored value small (Durable Object values are capped).
 export const valueMonthKey = (series: string, date: string) => `value-history:${series}:${date.slice(0, 7)}`;
@@ -29,7 +30,7 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 export interface StoredPoint extends ValuePoint { account?: number }
 
 /** Estimates are made again every day; ones left this long (the server stopped) go. */
-const ESTIMATE_KEEP_MS = 30 * 86_400_000;
+const ESTIMATE_KEEP_MS = 30 * DAY_MS;
 
 /** Whether a point is on the right side of a bound: a date compares whole days, a time compares when the value was read. */
 function within(point: ValuePoint, bound: string | undefined, side: "from" | "to"): boolean {
@@ -67,7 +68,7 @@ export class ValueHistory {
       // The value is as of when Trading 212 answered: a read that starts before midnight UTC and ends after it belongs to the new day.
       const read = new Date(now.getTime() + Date.now() - started);
       const point: StoredPoint = {
-        date: read.toISOString().slice(0, 10),
+        date: isoDay(read),
         totalValue: round(account.totalValue),
         ...(typeof account.cash?.availableToTrade === "number" ? { cash: round(account.cash.availableToTrade) } : {}),
         ...(typeof account.investments?.currentValue === "number" ? { invested: round(account.investments.currentValue) } : {}),

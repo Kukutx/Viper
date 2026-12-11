@@ -11,6 +11,7 @@ import type { PriceHistory, PricePoint } from "../shared/prices.js";
 import { KEYED_QUOTE_PROVIDERS, QUOTE_PROVIDER_LABELS, type QuoteProviderName } from "../shared/quote-providers.js";
 import type { RuntimeConfig } from "./config.js";
 import { TtlCache } from "./ttl-cache.js";
+import { isoDay } from "../shared/day.js";
 
 /** Where a price came from: a configured provider, or the sample account's simulated prices. */
 export type QuoteSource = QuoteProviderName | "sample";
@@ -149,7 +150,6 @@ function providerFetcher(name: Exclude<QuoteProviderName, "none">, key: string, 
 
 type HistoryFetcher = (symbol: string, from: Date) => Promise<PricePoint[]>;
 
-const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** The rows that are a trading day and a positive close. */
 function closes(rows: Array<{ date?: unknown; close?: unknown }>): PricePoint[] {

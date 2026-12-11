@@ -15,8 +15,8 @@ import { knownFxRates, type FxRates } from "./fx.js";
 import type { InsightsService } from "./insights-service.js";
 import { eachLimited, settleWithin, type PriceAnchor, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import type { TradingService } from "./trading-service.js";
+import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** Instruments whose closes are read at once; each read is cached by the price history. */
 const CONCURRENCY = 4;
 /** No new read of closes starts after this long; the instruments left wait for the next read, when the rest are cached. */
@@ -29,7 +29,6 @@ const STALE_CLOSE_DAYS = 10;
 const NO_SHARES = 1e-6;
 
 const round = (value: number) => Math.round(value * 100) / 100;
-const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 /** One instrument's trading and dividends in the period. */
 export interface HoldingFlows {
@@ -139,7 +138,7 @@ export function closeBefore(points: PricePoint[], day: string): PricePoint | und
   let found: PricePoint | undefined;
   for (const point of points) if (point.date < day && point.close > 0) found = point;
   if (!found) return undefined;
-  return Date.parse(`${day}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= STALE_CLOSE_DAYS * DAY_MS ? found : undefined;
+  return startOfDay(day) - startOfDay(found.date) <= STALE_CLOSE_DAYS * DAY_MS ? found : undefined;
 }
 
 export type StartClose = PricePoint | { missing: GainAttribution["missing"][number]["reason"]; problem: string };
@@ -148,7 +147,7 @@ export type StartClose = PricePoint | { missing: GainAttribution["missing"][numb
 export function closeFrom(points: PricePoint[], day: string): PricePoint | undefined {
   const found = points.find((point) => point.date >= day && point.close > 0);
   if (!found) return undefined;
-  return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`) <= 7 * DAY_MS ? found : undefined;
+  return startOfDay(found.date) - startOfDay(day) <= 7 * DAY_MS ? found : undefined;
 }
 
 /** What a corporate action's kind is called in a reason. */
@@ -297,7 +296,7 @@ export function attributeGains(input: {
   }
   holdings.sort((a, b) => b.gain - a.gain);
   return {
-    from: dayOf(input.from),
+    from: isoDay(input.from),
     basis: "start",
     to: new Date(input.to).toISOString(),
     holdings,
@@ -373,7 +372,7 @@ export async function readAttribution(deps: AttributionDeps, environment: Tradin
   const closes = new Map<string, StartClose>();
   const series = new Map<string, PricePoint[] | { missing: GainAttribution["missing"][number]["reason"]; problem: string }>();
   if (reading.length) {
-    const day = dayOf(from);
+    const day = isoDay(from);
     // A year back at least, from the start of today (UTC), as the holding page and the benchmark ask: one cached read.
     const readFrom = new Date(Math.min(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS, from - (STALE_CLOSE_DAYS + 1) * DAY_MS));
     const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS);

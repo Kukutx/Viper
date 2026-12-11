@@ -18,8 +18,8 @@ import type { StateStore } from "./state-store.js";
 import { allocationDrift } from "./targets.js";
 import type { TradingService } from "./trading-service.js";
 import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 const round = (value: number) => Math.round(value * 100) / 100;
 const signed = (value: number) => `${value >= 0 ? "+" : ""}${round(value)}`;
 const signedPct = (value: number) => `${value >= 0 ? "+" : ""}${round(value * 100)}%`;
@@ -121,9 +121,9 @@ export function digestDividends(dividends: HistoryDividendItem[], positions: Pos
   // Whole days, today being the digest's own (in its time zone): the seven before it, it, and the six after it. Stepped
   // from the first of this month when that is earlier, the year's amount is shared over the same payments as on the
   // Income tab's calendar.
-  const today = Date.parse(`${localDay(now.getTime(), timeZone)}T00:00:00Z`);
-  const day = new Date(today).toISOString().slice(0, 10);
-  const weekAgo = new Date(today - WEEK_MS).toISOString().slice(0, 10);
+  const today = startOfDay(localDay(now.getTime(), timeZone));
+  const day = isoDay(today);
+  const weekAgo = isoDay(today - WEEK_MS);
   const upcoming = window.truncated ? [] : expectedDividends(dividends, positions, Math.min(monthStart(today), today - WEEK_MS), today + WEEK_MS, now);
   const expected = upcoming.filter((payment) => payment.on >= weekAgo)
     .map((payment) => ({ name: names.get(payment.ticker) ?? payment.ticker, on: payment.on, amount: payment.amount, due: payment.on < day }));

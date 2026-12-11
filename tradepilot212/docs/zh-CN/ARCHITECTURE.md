@@ -55,7 +55,7 @@ src/
 │  └─ services.ts            所有传输方式共用的服务组装
 ├─ core/                     与运行时无关：不用 Node 或 Workers 的 API
 │  ├─ 配置与基础             config.ts（RUNTIME_ENV_NAMES、flag、密钥规则）、errors.ts、state-store.ts、
-│  │                         request-context.ts、web-utils.ts
+│  │                         ttl-cache.ts、request-context.ts、web-utils.ts
 │  ├─ Trading 212            trading212-client.ts（请求、重试、共享读取）、rate-limit.ts、broker-access.ts、
 │  │                         connection.ts（check_connection）、sample-broker.ts（TRADEPILOT_SAMPLE_DATA）
 │  ├─ 订单                   trading-service.ts、policy.ts、order-confirm.ts、order-replace.ts、rebalance.ts、

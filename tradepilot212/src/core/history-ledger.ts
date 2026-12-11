@@ -20,6 +20,7 @@
 import type { HistoryDividendItem, HistoryOrderItem, HistoryTransactionItem } from "../shared/history.js";
 import { writeAll, type StateStore, type StateWrite } from "./state-store.js";
 import type { HistoryKind } from "./trading212-client.js";
+import { DAY_MS } from "../shared/day.js";
 
 export type LedgerItem = HistoryOrderItem | HistoryDividendItem | HistoryTransactionItem;
 
@@ -40,7 +41,7 @@ const MAX_SEGMENTS = 8;
  * order made just before the read and filled just after), so a later read goes this far below a segment's start
  * before it joins it.
  */
-export const SETTLE_MS = 3 * 86_400_000;
+export const SETTLE_MS = 3 * DAY_MS;
 
 export interface LedgerSegment {
   /** When the read that began it started: it holds every record placed in the history before then, down to `bottom`. */

@@ -11,6 +11,7 @@ import { fail } from "./errors.js";
 import type { NotifyLocale } from "./notify.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { isoDay } from "../shared/day.js";
 
 export const goalKey = (environment: TradingEnvironment) => `goal:${environment}`;
 /**
@@ -79,7 +80,7 @@ export class Goals {
     requireCredentials(this.deps.config, input.environment);
     if (!(input.target > 0) || !Number.isFinite(input.target)) fail("INVALID_INPUT", "The target is an amount above 0, in the account currency", { field: "target" });
     const by = new Date(`${input.by}T00:00:00Z`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.by) || !Number.isFinite(by.getTime()) || by.toISOString().slice(0, 10) !== input.by) fail("INVALID_INPUT", "The date is YYYY-MM-DD", { field: "by" });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.by) || !Number.isFinite(by.getTime()) || isoDay(by) !== input.by) fail("INVALID_INPUT", "The date is YYYY-MM-DD", { field: "by" });
     if (by.getTime() <= now.getTime()) fail("INVALID_INPUT", "The date is in the future", { field: "by" });
     if (by.getUTCFullYear() - now.getUTCFullYear() > MAX_GOAL_YEARS) fail("INVALID_INPUT", `The date is at most ${MAX_GOAL_YEARS} years away`, { field: "by" });
     const current = await this.get(input.environment);

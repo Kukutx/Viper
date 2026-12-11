@@ -5,6 +5,7 @@
 // many days of variance, and only one-weekday stretches are days for the best, the worst and the counts.
 
 import type { BenchmarkRisk, DailyMove, ReturnPoint, Risk } from "./history.js";
+import { DAY_MS, isoDay, startOfDay } from "./day.js";
 
 /** Fewer stretches than this say too little to read a volatility from. */
 export const MIN_STRETCHES = 20;
@@ -19,16 +20,15 @@ export const FLAT = 0.00005;
 /** Weekdays in a year: a weekday's variance times this is a year's, holidays being weekdays that did not move. */
 const WEEKDAYS_A_YEAR = 261;
 
-const DAY_MS = 86_400_000;
 const round = (value: number, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
-const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+const dayNumber = (date: string) => startOfDay(date) / DAY_MS;
 /** Monday 0 … Sunday 6. Day 0, 1 January 1970, was a Thursday. */
 const weekdayOf = (day: number) => (((day + 3) % 7) + 7) % 7;
 /** The last weekday on or before a date: a stretch read at the weekend moved on the Friday. */
 const weekdayOn = (date: string) => {
   const day = dayNumber(date);
   const back = Math.max(0, weekdayOf(day) - 4);
-  return back && Number.isFinite(day) ? new Date((day - back) * DAY_MS).toISOString().slice(0, 10) : date;
+  return back && Number.isFinite(day) ? isoDay((day - back) * DAY_MS) : date;
 };
 
 /** The weekdays after `from`, up to and including `to`. */

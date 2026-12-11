@@ -9,10 +9,10 @@ import { credentialStatus, requireCredentials, type RuntimeConfig } from "./conf
 import { fail } from "./errors.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { DAY_MS } from "../shared/day.js";
 
 /** How often a watch reads the instrument list; Trading 212 allows it about once a minute, and lists change slowly. */
 export const LISTING_CHECK_EVERY_MS = 60 * 60_000;
-const DAY_MS = 86_400_000;
 export const listingWatchKey = (environment: TradingEnvironment) => `listing-watch:${environment}`;
 const watchKey = listingWatchKey;
 /** The tickers dated in the window that a watch has seen, kept apart so the watch itself stays small. */

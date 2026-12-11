@@ -9,11 +9,11 @@ import { credentialStatus, type RuntimeConfig } from "./config.js";
 import type { StateStore } from "./state-store.js";
 import type { OrderOutcome, TradingService } from "./trading-service.js";
 import { MAX_OUTCOME_LENGTH, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { DAY_MS } from "../shared/day.js";
 
 export const ORDER_WATCH_INTERVAL_MS = 5 * 60_000;
 /** Checks an order may be missing from the book without a final history entry before it is reported as unclear. */
 export const MAX_MISSING_CHECKS = 3;
-const DAY_MS = 86_400_000;
 const watchKey = (environment: TradingEnvironment) => `order-watch:${environment}`;
 // Fill times of the last two days, kept apart from the activity log, which keeps only its newest events.
 const fillsKey = (environment: TradingEnvironment) => `order-fills:${environment}`;

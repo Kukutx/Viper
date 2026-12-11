@@ -32,6 +32,7 @@ import { isTradeFill } from "../shared/splits.js";
 import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStart, type PaidDividend } from "./dividends.js";
 import { ukShareMatching } from "./uk-matching.js";
 import { maxOf, minOf } from "../shared/numbers.js";
+import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
 
 const UK_ZONE = "Europe/London";
 
@@ -177,7 +178,7 @@ function fillTicker(item: HistoryOrderItem): string {
   return item.order?.ticker ?? item.order?.instrument?.ticker ?? "?";
 }
 
-const YEAR_MS = 365.25 * 86_400_000;
+const YEAR_MS = 365.25 * DAY_MS;
 
 /**
  * Money-weighted annual return (XIRR): the yearly rate at which the dated cash flows net to zero.
@@ -253,7 +254,7 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
   const drawdown = drawdownOf(series);
   // Today's reading is the latest of a day not over yet, so the month and year it ends are not over either, and its
   // move is not a day's.
-  const today = now.toISOString().slice(0, 10);
+  const today = isoDay(now);
   const risk = riskOf(series, today);
   const measured: TimeWeightedReturn = {
     return: round(growth - 1, 6), from: readings[0]!.point.date, to: readings[readings.length - 1]!.point.date, netFlows: round(netFlows), series,
@@ -396,7 +397,7 @@ export function summarizePerformance(input: {
     // The year is counted from the first deposit; an earlier withdrawal (after a transfer in) still counts as a flow.
     const deposits = flows.filter((flow) => flow.amount < 0);
     const first = deposits.length ? minOf(deposits.map((flow) => flow.at)) : undefined;
-    if (first !== undefined && window.to.getTime() - first >= 365 * 86_400_000) {
+    if (first !== undefined && window.to.getTime() - first >= 365 * DAY_MS) {
       const rate = moneyWeightedReturn([...flows, { at: window.to.getTime(), amount: currentValue! }]);
       if (rate !== undefined) annualized = { rate, since: new Date(first).toISOString() };
     } else if (first !== undefined) {
@@ -480,7 +481,7 @@ export function expectedDividends(dividends: HistoryDividendItem[], positions: P
     if (!ticker || !schedule || !(position.quantity > 0)) continue;
     expected.push(...expectedPayments(schedule, position.quantity, from, until).map((payment) => ({ ticker, ...payment })));
   }
-  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker, at, amount }) => ({ ticker, on: new Date(at).toISOString().slice(0, 10), amount }));
+  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker, at, amount }) => ({ ticker, on: isoDay(at), amount }));
 }
 
 /**
@@ -521,7 +522,7 @@ export function forwardDividends(dividends: HistoryDividendItem[], positions: Po
   return {
     ...forward,
     calendar,
-    upcoming: upcoming.map(({ ticker, at, amount }) => ({ ticker, on: new Date(at).toISOString().slice(0, 10), amount })),
+    upcoming: upcoming.map(({ ticker, at, amount }) => ({ ticker, on: isoDay(at), amount })),
   };
 }
 
@@ -588,7 +589,7 @@ function idleCash(account: AccountSummary, interest: Array<{ at?: string; amount
   const total = available + inPies + reserved;
   const recorded = days.filter((day) => typeof day.cash === "number" && Number.isFinite(day.cash) && inWindow(day.at, window));
   const since = recorded.reduce<string | undefined>((first, day) => (!first || day.date < first ? day.date : first), undefined);
-  const span = since ? (window.to.getTime() - Date.parse(`${since}T00:00:00Z`)) / 86_400_000 : 0;
+  const span = since ? (window.to.getTime() - startOfDay(since)) / DAY_MS : 0;
   let rate: IdleCash["rate"] = null;
   if (since && span >= RATE_MIN_DAYS && recorded.length >= span * RATE_COVERAGE) {
     const averageCash = recorded.reduce((sum, day) => sum + day.cash!, 0) / recorded.length;
@@ -627,7 +628,7 @@ export function summarizeIncome(input: {
       .map((item) => ({ at: item.dateTime, amount: item.amount ?? 0, ticker: "INTEREST", dividend: false, lending: (item.type ?? "").toUpperCase() === "LENDING_INTEREST" })),
   ];
   const windowed = events.filter((item) => inWindow(item.at, input.window));
-  const yearAgo = new Date(input.window.to.getTime() - 365 * 86_400_000);
+  const yearAgo = new Date(input.window.to.getTime() - 365 * DAY_MS);
   const trailing = events.filter((item) => inWindow(item.at, { from: yearAgo, to: input.window.to }));
   const dividends = windowed.filter((item) => item.dividend).reduce((sum, item) => sum + item.amount, 0);
   const interest = windowed.filter((item) => !item.dividend).reduce((sum, item) => sum + item.amount, 0);

@@ -19,8 +19,8 @@ import type { TargetAllocations } from "./targets.js";
 import { dayMove, fillsOfDay, sessionFinder, type TodayDeps } from "./today.js";
 import { resolveInstrumentFromList, type TradingService } from "./trading-service.js";
 import type { Watchlist } from "./watchlist.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** Fills and dividends listed; the dividend total covers the whole window. */
 const MAX_FILLS = 20;
 /** Fills the price chart marks: the listed ones and, with only what a mark needs, older ones up to this many. */
@@ -246,7 +246,7 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
             ...(splits ? { splits } : {}),
             ...(actions.length ? { corporateActions: actions } : {}),
             dividendsTruncated: history[1].truncated,
-            ...(nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: new Date(payment.at).toISOString().slice(0, 10), amount: payment.amount })) } : {}),
+            ...(nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: isoDay(payment.at), amount: payment.amount })) } : {}),
             ...(nextDividends.length && schedule?.frequency ? { dividendFrequency: schedule.frequency } : {}),
           },
         }

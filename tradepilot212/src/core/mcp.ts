@@ -47,6 +47,7 @@ import { ACCOUNT_ALERT_CONDITIONS, ALERT_CONDITIONS, DEFAULT_DRIFT_THRESHOLD, MA
 import { DIVIDEND_CASH_ACTIONS } from "../shared/pies.js";
 import { HISTORY_PAGE_SIZE } from "./trading212-client.js";
 import { SUGGESTED_STOP_DROP } from "../shared/protection.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 const WIDGET_URI = "ui://tradepilot212/trading-dashboard.html";
 
@@ -292,7 +293,7 @@ export function createMcpServer(
   /** The dashboard, with the last 30 days of the recorded account value for its trend line and the investment goal. */
   const dashboard = async (environment: TradingEnvironment) => {
     const data = await trading.getDashboard(environment);
-    const from = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const from = isoDay(Date.now() - 30 * DAY_MS);
     // Only the days of the account on screen: after a switch of keys, the old account's days are left out.
     const account = data.account?.id;
     const [trend, goal] = await Promise.all([

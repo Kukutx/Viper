@@ -29,8 +29,8 @@ import { readsOnTheirWayShared } from "./trading212-client.js";
 import type { ValueHistory } from "./value-history.js";
 import { minOf } from "../shared/numbers.js";
 import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { addDays, DAY_MS, isoDay, startOfDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** Estimates reach back a year from the start of today (UTC), as the holding page's closes do: one cached read. */
 export const ESTIMATE_DAYS = 365;
 /**
@@ -57,10 +57,7 @@ const RETRY_MS = { request: 30_000, scheduled: 30 * 60_000 } as const;
 /** Recorded days that begin within this of a period's start cover it. */
 const COVER_SLACK_DAYS = 3;
 
-const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
-const startOfDay = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const endOfDay = (date: string) => startOfDay(date) + DAY_MS - 1;
-const addDays = (date: string, days: number) => dayOf(startOfDay(date) + days * DAY_MS);
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
 const tickerOf = (item: HistoryOrderItem) => item.order?.ticker ?? item.order?.instrument?.ticker;
 const percent = (value: number) => `${round(value * 100, 1)}%`;
@@ -77,7 +74,7 @@ function major(currency: string): { code: string; scale: number } {
  */
 export function everyDay(first: string, last: string): string[] {
   const days: string[] = [];
-  for (let time = startOfDay(first); time <= startOfDay(last); time += DAY_MS) days.push(dayOf(time));
+  for (let time = startOfDay(first); time <= startOfDay(last); time += DAY_MS) days.push(isoDay(time));
   return days;
 }
 
@@ -292,7 +289,7 @@ export function valueTransfers(input: MarketInput & { now: number }): { flows: S
   for (const fill of market.fills) {
     if (!isTransfer(fill) || fill.time > input.now) continue;
     const at = new Date(fill.time).toISOString();
-    const value = market.valueOn(fill.ticker, fill.quantity, dayOf(fill.time));
+    const value = market.valueOn(fill.ticker, fill.quantity, isoDay(fill.time));
     if (typeof value === "number") flows.push({ at, amount: round(value), ticker: fill.ticker });
     else unvalued.push({ ticker: fill.ticker, at, ...value });
   }
@@ -331,22 +328,22 @@ export function estimateValues(input: EstimateInput): EstimateResult {
       // with no rule, stop the estimate.
       const rule = fillRule(fill.type);
       if (!SHARES_ONLY_RULES.has(rule)) {
-        blockAt(time, "split", isSplitType(fill.type) ? `${ticker}'s split on ${dayOf(time)} has a ratio that cannot be told.` : `${ticker} changed by ${fill.type} on ${dayOf(time)}, which has no rule.`);
+        blockAt(time, "split", isSplitType(fill.type) ? `${ticker}'s split on ${isoDay(time)} has a ratio that cannot be told.` : `${ticker} changed by ${fill.type} on ${isoDay(time)}, which has no rule.`);
         continue;
       }
       movements.push({ time, ticker, quantity, cash: 0 });
       // Shares moved in or out from outside are money in or out for the return, at their value that day; without one,
       // nothing before them is estimated (a transfer between recorded days does not stop the estimates before them).
       if (rule === "transfer" && Math.abs(quantity) > NO_SHARES) {
-        const value = market.valueOn(ticker, quantity, dayOf(time));
+        const value = market.valueOn(ticker, quantity, isoDay(time));
         if (typeof value === "number") flows.push({ at: new Date(time).toISOString(), amount: round(value), ticker });
-        else if (input.recordedFrom === undefined || time < input.recordedFrom) blockAt(time, "split", `${ticker}'s transfer on ${dayOf(time)} cannot be valued: ${value.problem}`);
+        else if (input.recordedFrom === undefined || time < input.recordedFrom) blockAt(time, "split", `${ticker}'s transfer on ${isoDay(time)} cannot be valued: ${value.problem}`);
       }
       continue;
     }
     const net = fill.walletImpact?.netValue;
     if (typeof net !== "number" || !Number.isFinite(net)) {
-      if (quantity) blockAt(time, "history", `A fill of ${ticker} on ${dayOf(time)} has no amount in the account currency.`);
+      if (quantity) blockAt(time, "history", `A fill of ${ticker} on ${isoDay(time)} has no amount in the account currency.`);
       movements.push({ time, ticker, quantity, cash: 0 });
       continue;
     }
@@ -382,7 +379,7 @@ export function estimateValues(input: EstimateInput): EstimateResult {
       if (movement.ticker) quantities.set(movement.ticker, (quantities.get(movement.ticker) ?? 0) - movement.quantity);
     }
     if (input.completeFrom !== undefined && end < input.completeFrom) {
-      stop = { through: date, reason: "history", problem: `The history read reaches back to ${dayOf(input.completeFrom)}, so the days before it are not estimated.` };
+      stop = { through: date, reason: "history", problem: `The history read reaches back to ${isoDay(input.completeFrom)}, so the days before it are not estimated.` };
       break;
     }
     if (block && end < block.time) { stop = { through: date, reason: block.reason, problem: block.problem }; break; }
@@ -657,7 +654,7 @@ export class ValueBackfill {
     const cashParts = [account.cash?.availableToTrade, account.cash?.inPies, account.cash?.reservedForOrders].filter((value): value is number => typeof value === "number");
     const cash = typeof account.investments?.currentValue === "number" ? account.totalValue - account.investments.currentValue : cashParts.reduce((sum, value) => sum + value, 0);
 
-    const today = dayOf(now.getTime());
+    const today = isoDay(now.getTime());
     const from = new Date(startOfDay(today) - ESTIMATE_DAYS * DAY_MS);
     const window = { from, to: now };
     // One after another, as the performance summary reads them: Trading 212 paces history reads per endpoint.
@@ -690,7 +687,7 @@ export class ValueBackfill {
     const recorded = (await this.deps.values.points(environment, accountId === undefined ? {} : { account: accountId })).filter((point) => !point.estimated);
     const recordedFrom = recorded.length ? Date.parse(recorded[0]!.at) : undefined;
     const yesterday = addDays(today, -1);
-    const days = [...everyDay(dayOf(from.getTime()), yesterday), today];
+    const days = [...everyDay(isoDay(from.getTime()), yesterday), today];
     const result = estimateValues({
       accountCurrency, now: at, holdings: new Map([...held].map(([ticker, position]) => [ticker, position.quantity])), cash,
       orders: orders.items, dividends: dividends.items, transactions: transactions.items,
@@ -764,9 +761,9 @@ export class ValueBackfill {
     const { account, positions } = await this.readAccount(environment, options.summary);
     const accountCurrency = account.currency ?? "";
     if (!accountCurrency) return { flows: known, unvalued: fresh.length };
-    const today = dayOf(now.getTime());
+    const today = isoDay(now.getTime());
     const earliest = minOf(fresh.map((item) => Date.parse(item.fill!.filledAt!)));
-    const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS, startOfDay(dayOf(earliest)) - (STALE_DAYS + 1) * DAY_MS));
+    const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS, startOfDay(isoDay(earliest)) - (STALE_DAYS + 1) * DAY_MS));
     const tickers = [...new Set(fresh.map((item) => tickerOf(item)!))];
     const market = await this.readMarket(environment, { tickers, positions, orders, accountCurrency, from, today, deadline });
     const holdings = new Map(positions.flatMap((position) => (position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position.quantity] as const] : [])));
@@ -784,7 +781,7 @@ export class ValueBackfill {
   async scheduled(now = new Date()): Promise<Array<{ environment: TradingEnvironment; status: EstimateRun["status"] }>> {
     const credentials = credentialStatus(this.deps.config);
     const done: Array<{ environment: TradingEnvironment; status: EstimateRun["status"] }> = [];
-    const reach = dayOf(startOfDay(dayOf(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
+    const reach = isoDay(startOfDay(isoDay(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
     for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const first = (await this.deps.values.points(environment))[0]?.date;
@@ -810,12 +807,12 @@ export class ValueBackfill {
     const range = { ...(window.from ? { from: window.from } : {}), to: window.to, withStart: true, ...(account === undefined ? {} : { account }) };
     const recorded = () => this.deps.values.points(environment, range);
     const all = await this.deps.values.points(environment, account === undefined ? {} : { account });
-    const reach = dayOf(startOfDay(dayOf(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
-    const fromDay = window.from ? dayOf(Date.parse(window.from)) : reach;
+    const reach = isoDay(startOfDay(isoDay(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
+    const fromDay = window.from ? isoDay(Date.parse(window.from)) : reach;
     const start = fromDay > reach ? fromDay : reach;
     if (all[0] && all[0].date <= addDays(start, COVER_SLACK_DAYS)) return { points: await recorded() };
     if (options.estimates === false) return { points: await recorded(), estimate: { status: "off" } };
-    if (dayOf(Date.parse(window.to)) < reach) {
+    if (isoDay(Date.parse(window.to)) < reach) {
       return { points: await recorded(), estimate: { status: "unavailable", missing: "range", problem: `Estimates reach back a year, to ${reach}; this period ends before that.` } };
     }
     let run = await this.lastRun(environment);

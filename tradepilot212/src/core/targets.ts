@@ -12,9 +12,9 @@ import type { StateStore } from "./state-store.js";
 import { MAX_BASKET_LEGS, resolveInstrumentFromList, type TradingService } from "./trading-service.js";
 import { MAX_OUTCOME_LENGTH, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 import { DEFAULT_DRIFT_THRESHOLD } from "../shared/automation.js";
+import { DAY_MS } from "../shared/day.js";
 
 const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
 export const targetKey = (environment: TradingEnvironment) => `targets:${environment}`;
 const share = (value: number) => Math.round(value * 10_000) / 10_000;
 // Weights and drift keep six places so the widget rounds them once, as it does the other weights.

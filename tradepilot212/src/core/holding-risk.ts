@@ -9,8 +9,8 @@ import { holdingRiskOf, MIN_WEEKS, type HoldingRiskInput } from "../shared/holdi
 import { benchmarkInstrument } from "./benchmark.js";
 import { asStructuredError } from "./errors.js";
 import { eachLimited, settleWithin, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** Instruments whose closes are read at once; each read is cached by the price history. */
 const CONCURRENCY = 4;
 /** The reads are waited for this long in all; one still running then is left to fill the cache. */
@@ -118,7 +118,7 @@ export async function readHoldingRisk(deps: HoldingRiskDeps, _environment: Tradi
   if (!inputs.length && missing.length && missing.every((item) => PROVIDER_MISSES.has(item.reason))) {
     return { riskProblem: `It needs a year of daily closes from the quote provider. ${missing[0]!.problem}` };
   }
-  const risk = holdingRiskOf(inputs, now.toISOString().slice(0, 10), valued.reduce((sum, holding) => sum + holding.value, 0), onCovariance, alongside,
+  const risk = holdingRiskOf(inputs, isoDay(now), valued.reduce((sum, holding) => sum + holding.value, 0), onCovariance, alongside,
     market && marketPoints ? { ticker: market.ticker, points: marketPoints } : undefined);
   return {
     ...(risk ? { risk } : { riskProblem: inputs.length < 2

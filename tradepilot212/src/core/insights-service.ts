@@ -35,8 +35,9 @@ import { resolveInstrumentFromList } from "./trading-service.js";
 import { readsOnTheirWayShared, Trading212ApiError, Trading212Client, type HistoryKind } from "./trading212-client.js";
 import { readCancelled, readWatch } from "./request-context.js";
 import { summarizeExport, type ExportSummary } from "./export-csv.js";
-import { accountName, ledgerPrefix, recordKey, SETTLE_MS, union, type HistoryLedgers, type LedgerPending, type LedgerSegment } from "./history-ledger.js";
+import { accountName, ledgerPrefix, recordKey, SETTLE_MS, type HistoryLedgers, type LedgerPending, type LedgerSegment } from "./history-ledger.js";
 import { TtlCache } from "./ttl-cache.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 export interface InsightsDeps {
   config: RuntimeConfig;
@@ -70,9 +71,9 @@ const reaches = (segment: LedgerSegment, start: Date | undefined) =>
   segment.complete || (start !== undefined && segment.bottom !== undefined && Date.parse(segment.bottom) < start.getTime());
 
 /** History over a shorter span than this is read as it always was: a page or two, with nothing to keep. */
-const LEDGER_SPAN_MS = 60 * 86_400_000;
+const LEDGER_SPAN_MS = 60 * DAY_MS;
 /** An order no longer open that its instrument's history does not list is looked for this long, then let go. */
-const MISSING_MS = 2 * 86_400_000;
+const MISSING_MS = 2 * DAY_MS;
 /** Trading 212 refuses a path it no longer knows with one of these. */
 const REFUSED = new Set([400, 404, 410]);
 
@@ -122,7 +123,6 @@ const periodOfWindow = (window: HistoryWindow) => ({ ...(window.from ? { from: w
 const orderIdOf = (id: number | string | undefined): { orderId?: string } => (id === undefined || id === null || id === "" ? {} : { orderId: String(id) });
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const DAY_MS = 86_400_000;
 
 /**
  * A date or ISO date-time; NaN when it is not one. JavaScript rolls a day past the end of the month
@@ -190,7 +190,7 @@ export class InsightsService {
     const pages = Math.max(1, Math.min(MAX_HISTORY_PAGES, Math.floor(maxPages)));
     // Rolling periods start at a different millisecond on every call; walking back to the start of that
     // UTC day lets one read serve every call made that day.
-    const start = window.from ? new Date(Math.floor(window.from.getTime() / 86_400_000) * 86_400_000) : undefined;
+    const start = window.from ? new Date(Math.floor(window.from.getTime() / DAY_MS) * DAY_MS) : undefined;
     const key = `${environment}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker ?? ""}`;
     const cached = this.historyCache.get(key);
     if (cached) return cached as Collected<HistoryItemOf<K>>;
@@ -430,13 +430,13 @@ export class InsightsService {
     const [account, positions] = await Promise.all([client.getAccountSummary(), client.getPositions()]);
     // Trailing-12-month income needs a year of history even for shorter windows, and the expected dividends their
     // paydays since the first day of this month a year ago.
-    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * 86_400_000, scheduleStart(window.to.getTime())));
+    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * DAY_MS, scheduleStart(window.to.getTime())));
     const fetchWindow = { to: window.to, ...(window.from && window.from < yearAgo ? { from: window.from } : window.from ? { from: yearAgo } : {}) };
     const dividends = await this.collect(environment, "dividends", fetchWindow, maxPages);
     const transactions = await this.collect(environment, "transactions", fetchWindow, maxPages);
     // Without a record the cash has no rate; it never fails the summary.
     const cashDays = readValues && window.endsNow !== false
-      ? await readValues(typeof account.id === "number" ? account.id : undefined, new Date(window.to.getTime() - 365 * 86_400_000).toISOString().slice(0, 10)).catch(() => [])
+      ? await readValues(typeof account.id === "number" ? account.id : undefined, isoDay(window.to.getTime() - 365 * DAY_MS)).catch(() => [])
       : [];
     return summarizeIncome({
       environment, accountCurrency: account.currency ?? "", window,
@@ -460,7 +460,7 @@ export class InsightsService {
     if (!validTimeZone(timeZone)) fail("INVALID_INPUT", "timeZone must be an IANA time zone such as Europe/London", { field: "timeZone" });
     const year = options.year ?? currentTaxYear(start, now, timeZone);
     const window = taxYearWindow(year, start, timeZone);
-    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${window.from.toISOString().slice(0, 10)} has not started yet`, { field: "year", year });
+    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${isoDay(window.from)} has not started yet`, { field: "year", year });
     const client = this.client(environment);
     const account: AccountSummary = await client.getAccountSummary();
     const fetchWindow = { from: window.from, to: window.to.getTime() > now.getTime() ? now : window.to };
@@ -693,7 +693,7 @@ export class InsightsService {
    * the reports cannot be listed nothing is requested: the failure is given, so asking again does not build two.
    */
   async requestExport(environment: TradingEnvironment, window: HistoryWindow): Promise<{ reportId: number; reused?: ExportReport }> {
-    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * 86_400_000)).toISOString();
+    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * DAY_MS)).toISOString();
     const timeTo = window.to.toISOString();
     const client = this.client(environment);
     const reports = await client.listExports();

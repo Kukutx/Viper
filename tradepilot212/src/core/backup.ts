@@ -35,6 +35,7 @@ import { watchKey } from "./watchlist.js";
 import { randomToken } from "./web-utils.js";
 import { ORDER_SIDES, ORDER_TYPES, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 import { GOAL_LIMITS, MAX_GOAL_NAME } from "../shared/goal.js";
+import { isoDay } from "../shared/day.js";
 
 /** Days of the account value one backup holds: more than the record keeps. */
 const MAX_VALUE_DAYS = 5_000;
@@ -191,7 +192,7 @@ const storedValuePoint = z.object({
   account: z.number().int().optional(),
 });
 /** A day in a backup: its value is the last one read that UTC day, so its reading falls on that day. */
-const valuePoint = storedValuePoint.refine((point) => new Date(Date.parse(point.at)).toISOString().slice(0, 10) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
+const valuePoint = storedValuePoint.refine((point) => isoDay(Date.parse(point.at)) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
 /** A reading later than this server's clock allows was never made. */
 const readLater = (point: StoredPoint, now: Date) => Date.parse(point.at) > now.getTime() + VALUE_CLOCK_SKEW_MS;
 
@@ -496,7 +497,7 @@ export class Backups {
       data,
     };
     return {
-      kind: "backup_export", environment, fileName: `tradepilot212-backup-${environment}-${now.toISOString().slice(0, 10)}.json`,
+      kind: "backup_export", environment, fileName: `tradepilot212-backup-${environment}-${isoDay(now)}.json`,
       counts, ...(leftOut ? { leftOut } : {}), backup, timestamp: now.toISOString(),
     };
   }

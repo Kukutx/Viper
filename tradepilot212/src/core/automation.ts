@@ -18,6 +18,7 @@ import { resolveInstrumentFromList, type BasketRequest, type TradingService } fr
 import { localDay, localHourStart, validTimeZone } from "../shared/time-zone.js";
 import { randomToken } from "./web-utils.js";
 import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
+import { addDays, DAY_MS, startOfDay } from "../shared/day.js";
 
 export interface AutomationDeps {
   config: RuntimeConfig;
@@ -63,7 +64,6 @@ export const MAX_PLAN_LEGS = 10;
 /** A new plan's hour when none is given: 15:00 UTC, inside the US and the main European sessions. */
 const DEFAULT_HOUR_UTC = 15;
 const RUN_LOCK_MS = 10 * 60_000;
-const DAY_MS = 86_400_000;
 
 export const planKey = (id: string) => `plan:${id}`;
 const floorTo = (value: number, digits: number) => Math.floor(value * 10 ** digits + 1e-9) / 10 ** digits;
@@ -84,10 +84,9 @@ export function planLimitPrice(price: number, offsetPercent: number): number {
 
 type Schedule = Pick<DcaPlan, "frequency" | "dayOfMonth" | "weekday" | "hour" | "timeZone" | "anchorDay">;
 
-const shiftDay = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 /** 1 (Monday) to 7 (Sunday). */
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+const daysBetween = (from: string, to: string) => Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS);
 
 /** Whether the plan runs on `day` (YYYY-MM-DD, in its zone). A biweekly plan with no anchor yet runs on its weekday. */
 function runsOn(plan: Schedule, day: string): boolean {
@@ -108,7 +107,7 @@ export function nextRunAt(plan: Schedule, after: Date): Date {
   const zone = plan.timeZone || "UTC";
   let day = localDay(after.getTime(), zone);
   // A monthly plan runs within 31 days, a biweekly one within 14: 400 days bounds every schedule.
-  for (let step = 0; step < 400; step++, day = shiftDay(day, 1)) {
+  for (let step = 0; step < 400; step++, day = addDays(day, 1)) {
     if (!runsOn(plan, day)) continue;
     const at = localHourStart(day, plan.hour, zone);
     if (at > after.getTime()) return new Date(at);
@@ -119,8 +118,8 @@ export function nextRunAt(plan: Schedule, after: Date): Date {
 /** The occurrence before `next` on the same schedule. */
 function previousRunAt(plan: Schedule, next: Date): Date {
   const zone = plan.timeZone || "UTC";
-  let day = shiftDay(localDay(next.getTime(), zone), -1);
-  for (let step = 0; step < 400 && !runsOn(plan, day); step++) day = shiftDay(day, -1);
+  let day = addDays(localDay(next.getTime(), zone), -1);
+  for (let step = 0; step < 400 && !runsOn(plan, day); step++) day = addDays(day, -1);
   return new Date(localHourStart(day, plan.hour, zone));
 }
 

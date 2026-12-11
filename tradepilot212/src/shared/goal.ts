@@ -5,6 +5,7 @@
 // rising with prices. The server and the widget work it out the same way, so the form shows the range as it is typed.
 
 import type { CredentialStatus, TradingEnvironment } from "./contracts.js";
+import { isoDay } from "./day.js";
 
 export const DEFAULT_GOAL_RETURN = 0.06;
 export const DEFAULT_GOAL_VOLATILITY = 0.15;
@@ -129,7 +130,6 @@ export function normalCdf(z: number): number {
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
 
-const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Whole months from `now` to `by`, counting a part month as one. */
 export function monthsUntil(by: string, now: Date): number {

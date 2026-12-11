@@ -3,6 +3,7 @@
 
 import type { Instrument } from "../shared/contracts.js";
 import { MAX_LISTING_DAYS, MAX_LISTINGS, type NewListing } from "../shared/listings.js";
+import { DAY_MS } from "../shared/day.js";
 
 export interface ListingQuery {
   days: number;
@@ -20,7 +21,6 @@ export interface ListingResult {
   undated: number;
 }
 
-const DAY_MS = 86_400_000;
 /** A date a little ahead of now still counts: Trading 212's clock and this one need not agree to the minute. */
 const AHEAD_MS = DAY_MS;
 

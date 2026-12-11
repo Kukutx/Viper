@@ -7,8 +7,8 @@ import type { CloseOn } from "../shared/corporate-actions.js";
 import type { PricePoint } from "../shared/prices.js";
 import { eachLimited, settleWithin, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import type { TradingService } from "./trading-service.js";
+import { DAY_MS, startOfDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** Instruments whose closes are read at once. */
 const CONCURRENCY = 4;
 /** No new read starts after this long. */
@@ -29,14 +29,14 @@ export interface ActionClosesDeps {
 export function firstCloseFrom(points: readonly PricePoint[], day: string): PricePoint | undefined {
   const found = points.find((point) => point.date >= day && point.close > 0);
   if (!found) return undefined;
-  return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
+  return startOfDay(found.date) - startOfDay(day) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
 }
 
 /** The last close before `day` within a week, from closes oldest first. */
 export function lastCloseBefore(points: readonly PricePoint[], day: string): PricePoint | undefined {
   const found = points.filter((point) => point.date < day && point.close > 0).at(-1);
   if (!found) return undefined;
-  return Date.parse(`${day}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
+  return startOfDay(day) - startOfDay(found.date) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
 }
 
 /**
@@ -61,7 +61,7 @@ export async function readActionCloses(deps: ActionClosesDeps, environment: Trad
       const position = held.get(ticker);
       const instrument = listed.get(ticker) ?? position?.instrument;
       if (!instrument) return undefined;
-      const from = new Date(Date.parse(`${earliest.get(ticker)!}T00:00:00Z`) - 10 * DAY_MS);
+      const from = new Date(startOfDay(earliest.get(ticker)!) - 10 * DAY_MS);
       const result = await deps.priceHistory!({
         instrument,
         from,

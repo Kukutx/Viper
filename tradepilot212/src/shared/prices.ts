@@ -1,6 +1,8 @@
 // An instrument's daily closing prices, for the price chart on the holding page. Trading 212's Public API has no
 // price history, so they come from the quote provider (or, with sample data, a simulated path).
 
+import { DAY_MS, startOfDay } from "./day.js";
+
 /** One trading day's closing price, in the instrument's currency and unit. */
 export interface PricePoint {
   /** The trading day, YYYY-MM-DD. */
@@ -35,7 +37,6 @@ export const PRICE_RANGES = [
 ] as const;
 export type PriceRange = (typeof PRICE_RANGES)[number][0];
 
-const DAY_MS = 86_400_000;
 
 /** Slack for a range's start falling on a weekend or holiday, so a year of trading days counts as a year. */
 export const RANGE_SLACK_DAYS = 6;
@@ -44,15 +45,15 @@ export const RANGE_SLACK_DAYS = 6;
 export function rangeCovered(points: PricePoint[], days: number): boolean {
   const first = points[0];
   const last = points[points.length - 1];
-  return !!first && !!last && Date.parse(`${first.date}T00:00:00Z`) <= Date.parse(`${last.date}T00:00:00Z`) - (days - RANGE_SLACK_DAYS) * DAY_MS;
+  return !!first && !!last && startOfDay(first.date) <= startOfDay(last.date) - (days - RANGE_SLACK_DAYS) * DAY_MS;
 }
 
 /** The closes in a range: from `days` before the newest close to it. */
 export function pricesIn(points: PricePoint[], days: number): PricePoint[] {
   const last = points[points.length - 1];
   if (!last) return [];
-  const start = Date.parse(`${last.date}T00:00:00Z`) - days * DAY_MS;
-  return points.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= start);
+  const start = startOfDay(last.date) - days * DAY_MS;
+  return points.filter((point) => startOfDay(point.date) >= start);
 }
 
 /** How a run of closes went: first and last, the change between them, and the highest and lowest close. */

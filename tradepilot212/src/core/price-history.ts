@@ -4,8 +4,8 @@
 import type { Instrument } from "../shared/contracts.js";
 import type { PriceHistory, PricePoint, PricesMissing } from "../shared/prices.js";
 import type { QuoteProvider } from "./quotes.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 
 /** A price the instrument was traded at, and when. */
 export interface PriceAnchor {
@@ -215,7 +215,7 @@ export function samplePriceHistory(ticker: string, input: { from: Date; to: Date
   }
   const digits = input.last >= 1000 ? 1 : input.last >= 10 ? 2 : 4;
   const points: PricePoint[] = days.map((day, index) => ({
-    date: new Date(day * DAY_MS).toISOString().slice(0, 10),
+    date: isoDay(day * DAY_MS),
     close: Math.round(Math.exp(log[index]!) * 10 ** digits) / 10 ** digits,
   }));
   return { source: "sample", points };

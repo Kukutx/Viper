@@ -28,6 +28,7 @@
 //   shares: a part disposal whose cost split is not given) cannot be told from the fill: no rule ("type").
 
 import type { HistoryOrderItem } from "./history.js";
+import { DAY_MS, isoDay, startOfDay } from "./day.js";
 
 /**
  * How a kind of fill is counted. "trade" a buy or a sell; "split" the same holding in other units; "free" shares at
@@ -233,7 +234,7 @@ export interface CorporateActionsRead<T> {
 }
 
 /** One action's fills are listed within this of its first. */
-const EVENT_MS = 86_400_000;
+const EVENT_MS = DAY_MS;
 const EPSILON = 1e-9;
 
 /** A close and its currency in comparable terms: pence as pounds. */
@@ -372,7 +373,7 @@ function splitCost(parent: CorporateAction, children: CorporateAction[], options
   if (!shares || !(shares > EPSILON)) return mark();
   let best: { parent: number; values: number[]; gap: number } | undefined;
   for (const offset of [0, 1]) {
-    const dayOf = (event: CorporateAction) => new Date(Date.parse(`${event.at.slice(0, 10)}T00:00:00Z`) + offset * EVENT_MS).toISOString().slice(0, 10);
+    const dayOf = (event: CorporateAction) => isoDay(startOfDay(event.at.slice(0, 10)) + offset * EVENT_MS);
     const parentClose = closeOn(parent.ticker, dayOf(parent));
     if (!parentClose || !(parentClose.close > 0)) continue;
     const base = comparable(parentClose);

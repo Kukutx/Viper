@@ -11,8 +11,8 @@ import { asStructuredError } from "./errors.js";
 import { knownFxRates, toAccountCurrency, type FxRates } from "./fx.js";
 import { eachLimited, settleWithin, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import type { TradingService } from "./trading-service.js";
+import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** Holdings read at once: each asks the quote provider for at most a year of closes, cached. */
 const CONCURRENCY = 4;
 /** A read starts no provider request after this long; the holdings left get their move on the next read. */
@@ -30,7 +30,6 @@ export const DAY_ORDER_PAGES = 2;
 /** A dashboard read this recent is used as it is, so the day's moves right after the dashboard ask Trading 212 nothing new. */
 const DASHBOARD_REUSE_MS = 15_000;
 const round = (value: number, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits;
-const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 /** One event of an exchange's working schedule, as Trading 212 lists it. */
 export interface ScheduleEvent { date: string; type: string }
@@ -152,7 +151,7 @@ export function sessionFinder(exchanges: Exchange[], now: Date) {
 }
 
 /** When the day's fills start: the previous session's close, else the start of the day (UTC). */
-const fillsFrom = (session: Session) => session.previousClose ?? Date.parse(`${session.day}T00:00:00Z`);
+const fillsFrom = (session: Session) => session.previousClose ?? startOfDay(session.day);
 
 const sideOf = (fill: { side?: string; quantity?: number }): "buy" | "sell" => (String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "sell" : "buy");
 

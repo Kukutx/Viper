@@ -8,6 +8,7 @@ import type { QuoteProvider } from "./quotes.js";
 import type { SampleScenario } from "./config.js";
 import { endpointOf } from "./rate-limit.js";
 import { HISTORY_SCOPES, scopeOfOperation } from "../shared/broker-scopes.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 export const SAMPLE_BASE_URL = "https://sample.tradepilot.invalid/api/v0";
 
@@ -52,7 +53,7 @@ const EUR_PER_UNIT: Record<string, number> = { EUR: 1, USD: 0.92, GBX: 0.0118 };
 /** The rates the sample holdings were bought at: the dollar has fallen since and the pound risen, so each has an exchange-rate part. */
 const EUR_PER_UNIT_BOUGHT: Record<string, number> = { USD: 0.95, GBX: 0.0114 };
 /** The sample holdings were bought at those rates this long ago; rates move in a straight line from them to today's. */
-const RATE_DRIFT_MS = 400 * 86_400_000;
+const RATE_DRIFT_MS = 400 * DAY_MS;
 
 /** EUR per unit of a currency `ago` ms before now, on that straight line; pounds as a hundred pence. */
 function sampleRate(currency: string, ago: number): number | undefined {
@@ -91,14 +92,14 @@ export function createSampleQuotes(): QuoteProvider {
       const source = from.toUpperCase();
       const target = to.toUpperCase();
       if (source === target || sampleRate(source, 0) === undefined || sampleRate(target, 0) === undefined) return undefined;
-      const day = 86_400_000;
+      const day = DAY_MS;
       const now = Date.now();
       const points: Array<{ date: string; close: number }> = [];
       for (let time = Math.floor(start.getTime() / day) * day; time <= now; time += day) {
         const weekday = new Date(time).getUTCDay();
         if (weekday === 0 || weekday === 6) continue;
         const ago = Math.max(0, now - (time + day / 2));
-        points.push({ date: new Date(time).toISOString().slice(0, 10), close: Math.round((sampleRate(source, ago)! / sampleRate(target, ago)!) * 1e6) / 1e6 });
+        points.push({ date: isoDay(time), close: Math.round((sampleRate(source, ago)! / sampleRate(target, ago)!) * 1e6) / 1e6 });
       }
       return points;
     },
@@ -141,7 +142,7 @@ function scenarioRefusal(scenario: SampleScenario | undefined, method: string, p
  */
 export function createSampleBroker(passthrough: typeof fetch = (input, init) => globalThis.fetch(input, init), scenario?: SampleScenario): typeof fetch {
   const started = Date.now();
-  const daysAgo = (days: number) => new Date(started - days * 86_400_000).toISOString();
+  const daysAgo = (days: number) => new Date(started - days * DAY_MS).toISOString();
   const byTicker = new Map(INSTRUMENTS.map((item) => [item.ticker, item]));
   const instrumentOf = (ticker: string) => byTicker.get(ticker);
   const eur = (ticker: string, amount: number) => amount * (EUR_PER_UNIT[instrumentOf(ticker)?.currencyCode ?? "EUR"] ?? 1);
