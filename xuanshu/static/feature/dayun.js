@@ -9,11 +9,11 @@ function renderDayun() {
   const request = () => ({birth: currentInput, periods: dayunDraft.periods, direction_override: dayunDraft.direction_override || null, hour_unknown: currentHourUnknown, include_years: true});
   const ready = currentInput.gender !== 'unspecified' || !!dayunDraft.direction_override;
   if (ready && dayunKey !== JSON.stringify(request()) && !dayunPending) {
-    const body = request(), key = JSON.stringify(body);
+    const body = request(), key = JSON.stringify(body), ticket = ++dayunTicket;
     dayunPending = true; dayunError = '';
-    postJSON('/api/dayun', body).then(data => {dayunResult = data; dayunKey = key; dayunPick = null;})
-      .catch(err => {dayunResult = null; dayunError = '计算失败：' + err.message; dayunKey = key;})
-      .finally(() => {dayunPending = false; if (active === 'dayun') render();});
+    postJSON('/api/dayun', body).then(data => {if (ticket === dayunTicket) {dayunResult = data; dayunKey = key; dayunPick = null;}})
+      .catch(err => {if (ticket === dayunTicket) {dayunResult = null; dayunError = '计算失败：' + err.message; dayunKey = key;}})
+      .finally(() => {if (ticket !== dayunTicket) return; dayunPending = false; if (active === 'dayun') render();});
   }
   const row=append(result,'div','inline-control');
   const periods=createInput('显示运柱数量（1–12）','number',String(dayunDraft.periods),row);
@@ -727,7 +727,8 @@ registerFeature('dayun', {
   pages: {dayun: renderDayun},
   // A luck direction picked by hand is a choice about one person: another person starts from the rule again.
   reset(previous) {
-    dayunResult = null; dayunKey = null; dayunError = '';
+    // A request still out was for the chart before: its reply is dropped and the new chart's goes out at once.
+    dayunResult = null; dayunKey = null; dayunError = ''; dayunTicket++; dayunPending = false;
     if (!samePerson(previous, currentInput)) {dayunDraft.direction_override = ''; delete typedValues['dayun-direction'];}
   },
   exports: {bazi_dayun: ['大运干支', () => dayunResult]},

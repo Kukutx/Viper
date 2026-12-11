@@ -635,6 +635,7 @@ function renderConsultation() {
   });
   const launch=append(runRow,'button','primary-btn','执行咨询工作流');launch.type='button';launch.id='consult-run';
   const feedback=append(area,'p','inline-msg');feedback.id='consult-feedback';
+  if(consultPending){launch.disabled=true;feedback.className='inline-msg progress';feedback.textContent='正在按问题调用计算工具…';}
   launch.addEventListener('click', async()=>{
     consultDraft={question:question.value,intent:intent.value,useBirth:birthCheck.checked,usePartner:partnerCheck.checked,partnerDate:partnerDate.value,lunarYear:year.value,candidateDates:candidates.value,facts:facts.value,includeReport:full.checked};
     if(!question.value.trim()){feedback.textContent='请输入具体问题';return;}
@@ -664,16 +665,17 @@ function renderConsultation() {
     if(consultCursor)payload.continuation=consultCursor;
     // The form sends 12:00 when the hour is unknown; the result says so instead of reading as a known time.
     const hourUnknown=birthCheck.checked&&$('#hour_unknown').checked, ticket=++consultTicket;
-    launch.disabled=true; feedback.className='inline-msg progress'; feedback.textContent='正在按问题调用计算工具…';
+    consultPending=true; launch.disabled=true; feedback.className='inline-msg progress'; feedback.textContent='正在按问题调用计算工具…';
     try{
       const reply=await postJSON('/api/consultation',payload);
       if(ticket!==consultTicket)return;
+      consultPending=false;
       consultResult={...reply,xsHourUnknown:hourUnknown};consultCursor=reply.continuation;consultRunKey=payload.birth?JSON.stringify(payload.birth):null;
       render();
       const head=$('#consult-head');if(head)head.focus({preventScroll:true});
       announce('咨询工作流已执行：'+(CW_STATUS[reply.status]||[reply.status])[0]);
     }
-    catch(e){if(ticket===consultTicket){const box=$('#consult-feedback');if(box){box.className='inline-msg';box.textContent='执行失败：'+e.message;}}}
+    catch(e){if(ticket===consultTicket){consultPending=false;const box=$('#consult-feedback');if(box){box.className='inline-msg';box.textContent='执行失败：'+e.message;}}}
     finally{const button=$('#consult-run');if(button&&ticket===consultTicket)button.disabled=false;}
   });
   if(!consultResult)return;
@@ -1078,7 +1080,13 @@ function renderJson() {
 // Pages with their own section navigation (the Agent page, the deep review's evidence groups) and short pages go without.
 registerFeature('consult', {
   pages: {consult: renderConsultation},
-  reset() {consultResult = null; consultCursor = null; consultRunKey = null;},
+  // A run still out belongs to the chart before, as does where the conversation had got to (its cursor, sent as the
+  // next run's continuation). Leave to use the birth data, the second person and the real-world facts are about one
+  // person: another person starts without them; the question and the scenario stay.
+  reset(previous) {
+    consultTicket++; consultPending = false; consultResult = null; consultCursor = null; consultRunKey = null;
+    if (!samePerson(previous, currentInput)) consultDraft = {...consultDraft, useBirth: false, usePartner: false, partnerDate: '', facts: ''};
+  },
   exports: {consultation: ['AI 咨询工作流', () => consultResult]},
 });
 registerFeature('integration', {pages: {integration: renderIntegration}, chartPages: {json: renderJson}});
