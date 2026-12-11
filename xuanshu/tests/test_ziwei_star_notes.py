@@ -58,6 +58,19 @@ def test_fields_as_the_text_writes_them():
     assert notes_for(['八座', '天魁', '天魁', '化科']) == [STAR_NOTES['天魁'], STAR_NOTES['化科']]
 
 
+def test_callers_get_copies_and_cannot_change_the_notes():
+    first = notes_for(['天同'])[0]
+    first['element'] = '火'
+    first['qa']['difference'] = None
+    assert STAR_NOTES['天同']['element'] == '水金' and STAR_NOTES['天同']['qa']['difference'] == '卷一五行作水'
+    assert notes_for(['天同']) == [STAR_NOTES['天同']] and notes_for(['天同'])[0] is not STAR_NOTES['天同']
+    request = PalaceRequest(birth=BirthInput(**BIRTH), palace='命宫')
+    one, two = palace_detail(request)['star_notes'], palace_detail(request)['star_notes']
+    assert one and one == two
+    for a, b in zip(one, two, strict=True):
+        assert a is not b and (a['qa'] is None or a['qa'] is not b['qa'])
+
+
 def test_every_placed_star_with_a_note_gets_it_in_palace_detail():
     rng = random.Random(20261211)
     seen = set()

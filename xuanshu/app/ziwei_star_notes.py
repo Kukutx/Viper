@@ -11,6 +11,8 @@ garbled. These are labels from a classical text, not readings of a chart: no not
 """
 from __future__ import annotations
 
+from copy import deepcopy
+
 JUAN2 = '卷二〈论诸星分属南北斗化吉凶并分属五行〉'
 JUAN1 = '卷一〈诸星问答论〉'
 SOURCE = '《紫微斗数全书》，据网上公开录文（未注明底本）'
@@ -105,10 +107,13 @@ STAR_NOTES = {star: _note(star) for star in FIELDS}
 
 
 def notes_for(stars) -> list[dict]:
-    """The notes for the named stars (and transformation types such as Hua Lu), in the order given, each once."""
+    """The notes for the named stars (and transformation types such as Hua Lu), in the order given, each once.
+
+    Each note is a copy, so a caller that changes its result cannot change STAR_NOTES for later calls.
+    """
     seen, out = set(), []
     for star in stars:
         if star in STAR_NOTES and star not in seen:
             seen.add(star)
-            out.append(STAR_NOTES[star])
+            out.append(deepcopy(STAR_NOTES[star]))
     return out
