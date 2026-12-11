@@ -123,15 +123,39 @@ test('a link to a heading that does not exist is reported', () => {
   const copy = copyRepository();
   try {
     edit(copy.root, 'README.md', (text) => text.replace('CONTRIBUTING.md#bringing-in-an-existing-repository', 'CONTRIBUTING.md#bringing-in-a-repository'));
-    edit(copy.root, 'CONTRIBUTING.md', (text) => `${text}\nSee [the rules](#no-such-section) and [the start](#contributing-to-viper).\n`);
+    edit(copy.root, 'CONTRIBUTING.md', (text) => `${text}\nSee [the rules](#no-such-section) and [the start](#contributing-to-viper), [on GitHub](https://github.com/Kukutx/Viper/blob/main/SECURITY.md#no-such-part) and [elsewhere](https://example.com/#anything).\n`);
+    edit(copy.root, '.github/ISSUE_TEMPLATE/config.yml', (text) => text.replace('tree/main/devmate#troubleshooting', 'tree/main/devmate#trouble'));
     const found = messages(copy.root);
     for (const expected of [
       'README.md: links to CONTRIBUTING.md#bringing-in-a-repository, but CONTRIBUTING.md has no heading or anchor #bringing-in-a-repository',
       'CONTRIBUTING.md: links to #no-such-section, but CONTRIBUTING.md has no heading or anchor #no-such-section',
+      'CONTRIBUTING.md: links to https://github.com/Kukutx/Viper/blob/main/SECURITY.md#no-such-part, but SECURITY.md has no heading or anchor #no-such-part',
+      '.github/ISSUE_TEMPLATE/config.yml: links to https://github.com/Kukutx/Viper/tree/main/devmate#trouble, but devmate/README.md has no heading or anchor #trouble',
     ]) {
       assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
     }
-    assert.ok(!found.includes('#contributing-to-viper'), found);
+    assert.ok(!found.includes('#contributing-to-viper') && !found.includes('example.com'), found);
+  } finally {
+    copy.remove();
+  }
+});
+
+test('odd but valid input is reported, not a crash: on: as a list or a word, a stray % in a link', () => {
+  const copy = copyRepository();
+  try {
+    edit(copy.root, '.github/workflows/xuanshu.yml', (text) => text.replace(/^on:\n(?:(?: {2}.*)?\n)+?(?=\S)/m, 'on: [push, workflow_call]\n'));
+    edit(copy.root, '.github/workflows/superskills.yml', (text) => text.replace(/^on:\n(?:(?: {2}.*)?\n)+?(?=\S)/m, 'on: push\n'));
+    edit(copy.root, 'CONTRIBUTING.md', (text) => `${text}\nSee [the offer](docs/50%off.md) and [the part](#100%).\n`);
+    const found = messages(copy.root);
+    assert.ok(!found.includes('xuanshu.yml: needs a workflow_call trigger'), found);
+    for (const expected of [
+      '.github/workflows/xuanshu.yml: must run on pushes to main',
+      '.github/workflows/superskills.yml: needs a workflow_call trigger',
+      'CONTRIBUTING.md: links to docs/50%off.md, which does not exist',
+      'CONTRIBUTING.md: links to #100%, but CONTRIBUTING.md has no heading or anchor #100%',
+    ]) {
+      assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
+    }
   } finally {
     copy.remove();
   }

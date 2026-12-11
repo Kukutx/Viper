@@ -40,6 +40,8 @@ const server = spawn(process.execPath, ['dist/server.mjs', '--http'], {
   env: { ...process.env, PORT: '0' },
   stdio: ['ignore', 'ignore', 'pipe'],
 });
+// Made before anything can go wrong, so the cleanup below never waits for an exit that has already happened.
+const exited = once(server, 'exit');
 try {
   let log = '';
   const url = await new Promise((resolve, reject) => {
@@ -61,6 +63,6 @@ try {
     }
   }
 } finally {
-  server.kill('SIGTERM');
-  await once(server, 'exit');
+  if (server.exitCode === null && server.signalCode === null) server.kill('SIGTERM');
+  await exited;
 }

@@ -1,7 +1,10 @@
 name: dependabot auto-merge
 
 # Dependabot's pull requests for patch and minor updates merge by themselves once the Validation Gate passes, so
-# routine updates need no one. A new major version, and every DevMate update, waits for a person.
+# routine updates need no one. A new major version, and every update of DevMate's dependencies (directory /devmate),
+# waits for a person. GitHub Actions updates (directory /) are repository updates and merge by themselves even where
+# they move a pin in DevMate's workflows: every action stays pinned to a commit, zizmor checks each pin for known
+# vulnerabilities and impostor commits, and DevMate's checks run on the pull request.
 # GitHub's auto-merge does the merging: it happens only when every required check is green.
 on:
   pull_request:

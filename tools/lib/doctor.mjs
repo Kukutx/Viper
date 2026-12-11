@@ -8,7 +8,10 @@ import path from 'node:path';
 /** @typedef {import('./registry.mjs').Registry} Registry */
 /** @typedef {'npm' | 'pep440'} Dialect */
 /** @typedef {{ range?: string, dialect?: Dialect, source: string }} Need */
-/** @typedef {{ tool: string, optional: boolean, needs: Map<string, Need> }} Requirement keyed by who needs it */
+/**
+ * @typedef {{ tool: string, optional: boolean, needs: Map<string, Need>, callsPython?: boolean }} Requirement needs are
+ *   keyed by who needs it; callsPython when a verify command starts with `python` itself
+ */
 /** @typedef {{ tool: string, version: string | null, command: string | null }} Found */
 /** @typedef {{ tool: string, optional: boolean, wanted: string, users: string[], found: Found, ok: boolean, problems: string[] }} Row */
 
@@ -46,7 +49,10 @@ const PROBES = {
 const HINTS = {
   node: 'install Node.js from https://nodejs.org (the active LTS release)',
   npm: 'npm comes with Node.js',
-  pnpm: 'run corepack enable, which installs the pnpm version the project names in packageManager',
+  pnpm:
+    process.platform === 'win32'
+      ? 'run corepack enable in a terminal opened as administrator; it installs the pnpm version the project names in packageManager'
+      : 'run corepack enable, which installs the pnpm version the project names in packageManager',
   python: 'install Python from https://www.python.org, or use uv python install',
   uv: 'install uv: https://docs.astral.sh/uv/getting-started/installation/',
   docker: 'only needed to build container images: https://docs.docker.com/get-started/get-docker/',
@@ -163,7 +169,8 @@ export function collectRequirements(root, registry, ids) {
     if (packageText) {
       const manifest = JSON.parse(packageText);
       add('node', user, { range: manifest.engines?.node, dialect: 'npm', source: `${folder}/package.json engines.node` });
-      const manager = /^(npm|pnpm)@(\d[\w.+-]*)$/.exec(manifest.packageManager ?? '');
+      // corepack may append the archive's hash: pnpm@11.7.0+sha512.<hex>.
+      const manager = /^(npm|pnpm)@(\d[\w.-]*)(?:\+.*)?$/.exec(manifest.packageManager ?? '');
       if (manager?.[1] && manager[2]) {
         add(manager[1], user, { range: `^${manager[2]}`, dialect: 'npm', source: `${folder}/package.json packageManager` });
       }
@@ -181,6 +188,10 @@ export function collectRequirements(root, registry, ids) {
       const first = command.trim().split(/\s+/).find((word) => !/^\w+=/.test(word)) ?? '';
       const tool = COMMAND_TOOLS.get(first);
       if (tool) add(tool, user, { source: `verify: ${command}` });
+      if (first === 'python') {
+        const entry = requirements.get('python');
+        if (entry) entry.callsPython = true;
+      }
     }
   };
 
@@ -222,7 +233,7 @@ export function probe(tool) {
  * @returns {Row[]}
  */
 export function diagnose(requirements, find = probe) {
-  return requirements.map(({ tool, optional, needs }) => {
+  return requirements.map(({ tool, optional, needs, callsPython }) => {
     const found = find(tool);
     const ranges = [...needs.entries()].filter(([, need]) => need.range);
     /** @type {string[]} */
@@ -235,10 +246,14 @@ export function diagnose(requirements, find = probe) {
           problems.push(`${user} wants ${need.range} (${need.source})`);
         }
       }
-      // A verify command that calls `python` fails where only `python3` exists, as on most macOS and Linux systems.
-      const callsPython = [...needs.values()].some((need) => /^verify: python\s/.test(need.source));
+      // A verify command that calls `python` fails where only `python3` (most macOS and Linux systems) or only the
+      // py launcher (Windows) answers.
       if (tool === 'python' && callsPython && found.command !== 'python') {
-        problems.push(`verify commands call python, but only ${found.command} is installed: activate a virtual environment, or alias python`);
+        problems.push(
+          found.command === 'py'
+            ? 'verify commands call python, but only the py launcher answers: reinstall Python with "Add python.exe to PATH" ticked, or turn off the python app execution alias that opens the Microsoft Store'
+            : `verify commands call python, but only ${found.command} is installed: activate a virtual environment, or alias python to ${found.command}`,
+        );
       }
     }
     return {

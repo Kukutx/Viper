@@ -174,7 +174,7 @@ async function main() {
         return;
       }
       console.log(formatStatus(result.projects, result.pulls));
-      for (const warning of result.warnings) console.log(`\n${warning}`);
+      if (result.warnings.length) console.log(`\n${result.warnings.join('\n')}`);
       return;
     }
     case 'templates': {

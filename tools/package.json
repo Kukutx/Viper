@@ -11,7 +11,8 @@
   "scripts": {
     "check": "node viper.mjs check",
     "typecheck": "tsc -p .",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "all": "npm run typecheck && npm test && node viper.mjs check"
   },
   "dependencies": {
     "yaml": "2.9.1"

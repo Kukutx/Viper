@@ -3,8 +3,8 @@
 #
 # Every entry waits seven days after a release before proposing it: a compromised or broken publication is usually
 # withdrawn within days. Security updates are not delayed. Updates that are not a new major version merge by
-# themselves once the Validation Gate passes (.github/workflows/dependabot-auto-merge.yml); DevMate's are left to
-# its maintainer.
+# themselves once the Validation Gate passes (.github/workflows/dependabot-auto-merge.yml); updates of DevMate's
+# dependencies are left to its maintainer.
 version: 2
 updates:
   - package-ecosystem: npm
