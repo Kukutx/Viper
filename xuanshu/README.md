@@ -105,7 +105,7 @@ cd A:\Project\ProjectWaiting\xuanshu
 powershell -ExecutionPolicy Bypass -File .\scripts\windows_acceptance.ps1
 ```
 
-这里的 25 工具对照是**接口可用性与一致性**，不是 25 种术数的独立正确性认证。公网 OAuth 登录、真实远程 ChatGPT/Claude MCP 客户端连接与 Docker 容器运行仍须单独完成。
+这里的全部 MCP 工具对照是**接口可用性与一致性**，不是各项术数的独立正确性认证。公网 OAuth 登录、真实远程 ChatGPT/Claude MCP 客户端连接与 Docker 容器运行仍须单独完成。
 
 ## 项目交付矩阵
 

@@ -45,7 +45,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 - `static/cities.js`: offline birthplace presets (IANA zone + city-centre coordinates).
 - `app/chat.py`: optional LLM conversation (Anthropic SDK or OpenAI-compatible) over `mcp.call_tool`. The model must never compute charts itself; every call is traced. REST-only by design (MCP clients are already models). No server persistence; memory and life events come from the browser per request.
 - `app/tools.py`: the tool registry, one entry per tool (model, function, REST route and handler name, rule documents, chat panel members, partner-consent argument). MCP `tools/list` and `tools/call`, the REST routes and the chat panel lists are built from it; add a tool here, then add its docs title in `app/api_docs.py`.
-- `app/mcp.py`: shared MCP tool, resource and prompt transport logic.
+- `app/mcp.py`: shared MCP tool, resource and prompt transport logic. `inventory()` counts the tools, resources, prompts and Agent Skills from the live registries; `tests/test_inventory.py` is the only place that pins those numbers, everything else compares against `inventory()`. After adding or removing one, update the pin and run `python scripts/sync_inventory.py --write`, which rewrites the counts in README.md, docs/MCP_INTEGRATION.md, docs/architecture.md and the static/index.html footer (lines with a bracketed date are dated records and stay as they are).
 - `app/main.py`: FastAPI REST + Streamable HTTP MCP.
 - `app/static_cache.py`: the page and static files, read and gzip-compressed once per file version (path, mtime, size), revalidated by ETag.
 - `app/stdio.py`: Claude/Codex stdio MCP.

@@ -15,7 +15,7 @@ from app.advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, bir
 from app.astronomy import from_jd, solar_term_jd
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 from app.main import app
-from app.mcp import call_tool, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
+from app.mcp import call_tool, inventory, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
 from app.report import ReportRequest, structured_report
 
 CLIENT = TestClient(app)
@@ -331,5 +331,5 @@ def test_advanced_openapi_endpoint_and_counts():
     schema=CLIENT.get('/openapi.json').json()
     assert '/api/dayun' in schema['paths'] and '/api/birth-boundaries' in schema['paths']
     counts=CLIENT.get('/api/capabilities').json()['counts']
-    assert counts=={'mcp_tools':34,'mcp_resources':18,'mcp_prompts':15,'agent_skills':18}
+    assert counts==inventory()
     assert {'bazi_dayun','birth_boundary_map'}<=set(x['name'] for x in TOOL_DEFS)

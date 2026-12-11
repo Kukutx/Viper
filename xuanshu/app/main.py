@@ -376,7 +376,7 @@ def ics(year: int,
 
 @app.get('/api/capabilities')
 def capabilities():
-    from .mcp import TOOL_DEFS, RESOURCES, PROMPTS
+    from .mcp import inventory
     return {
         'version': __version__,
         'features': ['bazi-four-pillars', 'bazi-hidden-stems-ten-gods-relations',
@@ -384,8 +384,7 @@ def capabilities():
                      'natal-cycles-four-twelve-label-series', 'natal-small-limit-nominal-ages', 'natal-transformations', 'palace-flying-mappings', 'palace-trine-opposite',
                      'annual-stem-overlay', 'calendar-days', 'solar-terms-ics', 'lunar-to-gregorian', 'sampled-birth-time-window',
                      'bazi-traditional-dayun', 'hour-qimen-chabu-rotating', 'modeled-birth-boundary-map', 'jianchu-day-officers', 'annual-four-transformation-timeline', 'transparent-decision-matrix', 'pair-comparison', 'ziwei-pair-overlay', 'pillar-reverse-lookup', 'external-chart-import-check', 'daily-almanac-card', 'group-relations', 'rule-sensitivity', 'rule-sensitivity-matrix', 'moon-phase-ics', 'ziwei-month-day-hour-layers', 'chart-boundary-quality-audit', 'structured-multitool-report', 'traceable-deep-evidence-review', 'stateless-question-first-consultation', 'local-profile-backups', 'traditional-festivals-sanfu-shujiu'],
-        'counts': {'mcp_tools': len(TOOL_DEFS), 'mcp_resources': len(RESOURCES),
-                   'mcp_prompts': len(PROMPTS), 'agent_skills': len(list((ROOT/'skills').glob('*/SKILL.md')))},
+        'counts': inventory(),
         'privacy': 'No server-side birth-record persistence; browser localStorage opt-in.',
         'provenance': runtime_provenance(),
         'professional_ziwei_provider_available': professional_provider_available(),

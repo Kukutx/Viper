@@ -2,12 +2,14 @@
 from pathlib import Path
 import re
 
+from app.mcp import inventory
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_agent_skills_metadata_and_count():
     paths = sorted((ROOT/'skills').glob('*/SKILL.md'))
-    assert len(paths) == 18
+    assert paths and len(paths) == inventory()['agent_skills']
     for path in paths:
         text = path.read_text(encoding='utf-8')
         assert text.startswith('---\n')
@@ -28,8 +30,10 @@ def test_ui_feature_count_in_html_and_js():
     html = (ROOT/'static/index.html').read_text(encoding='utf-8')
     js = (ROOT/'static/app.js').read_text(encoding='utf-8')
     assert html.count('data-tab=') == 29
-    assert '18 AGENT SKILLS' in html
-    assert '34 MCP TOOLS' in html and '15 PROMPTS' in html and '18 RESOURCES' in html
+    counts = inventory()
+    assert f"{counts['agent_skills']} AGENT SKILLS" in html
+    assert f"{counts['mcp_tools']} MCP TOOLS" in html and f"{counts['mcp_prompts']} PROMPTS" in html
+    assert f"{counts['mcp_resources']} RESOURCES" in html
     for endpoint in ('/api/combined','/api/analyze','/api/calendar','/api/pair'):
         assert endpoint in js
 

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from app.engines import BirthInput
 from app.features import AnnualRequest, annual_transformations
 from app.main import app
-from app.mcp import process_rpc
+from app.mcp import inventory, process_rpc
 from app.workflows import (DayOfficerRequest, TimelineRequest, DecisionMatrixRequest,
                            DAY_OFFICERS, day_officer_calendar, annual_timeline, decision_matrix)
 
@@ -193,7 +193,7 @@ def test_endpoints_mcp_and_rest_parity():
         if name=='day_officers':
             assert [d['date'] for d in response.json()['days'] if d['jie_on_date']]==['2026-11-07']
     counts=client.get('/api/capabilities').json()['counts']
-    assert counts=={'mcp_tools':34,'mcp_resources':18,'mcp_prompts':15,'agent_skills':18}
+    assert counts==inventory()
 
 
 def test_bad_decision_rest_and_mcp_rejected():

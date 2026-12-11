@@ -148,6 +148,14 @@ PROMPTS = [
 ]
 
 
+def inventory() -> dict[str, int]:
+    """How many MCP tools, resources and prompts the server offers and how many Agent Skills ship in skills/, counted
+    from the live registries. The one source of these numbers: /api/capabilities reports it, tests and smoke scripts
+    compare against it, and tests/test_inventory.py pins it and checks every count the documents mention."""
+    return {'mcp_tools': len(TOOL_DEFS), 'mcp_resources': len(RESOURCES), 'mcp_prompts': len(PROMPTS),
+            'agent_skills': len(list((ROOT / 'skills').glob('*/SKILL.md')))}
+
+
 def call_tool(name: str, args: dict) -> Any:
     tool = BY_NAME.get(name)
     if tool is None:

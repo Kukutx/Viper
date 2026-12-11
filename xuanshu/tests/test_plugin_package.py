@@ -1,6 +1,7 @@
 """Static plugin package acceptance; a private install is a separate action."""
 import json
 from pathlib import Path
+from app.mcp import inventory
 from scripts.build_plugin import MANIFEST, ROOT, build
 
 
@@ -15,8 +16,9 @@ def test_plugin_build_skills_zip(tmp_path):
     result=build(tmp_path/'plugin.zip')
     with zipfile.ZipFile(result) as archive:
         assert archive.testzip() is None
-        assert len(archive.namelist()) == 19
-        assert len([n for n in archive.namelist() if n.endswith('/SKILL.md')]) == 18
+        skills = inventory()['agent_skills']
+        assert len(archive.namelist()) == skills + 1
+        assert len([n for n in archive.namelist() if n.endswith('/SKILL.md')]) == skills
         for entry in archive.namelist():
             assert entry=='plugin.json' or entry.startswith('skills/')
             assert '..' not in entry

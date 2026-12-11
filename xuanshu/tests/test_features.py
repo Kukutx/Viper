@@ -14,7 +14,7 @@ from app.features import (
     calendar_days, compare_charts, palace_detail,
 )
 from app.main import app
-from app.mcp import process_rpc, PROTOCOL
+from app.mcp import inventory, process_rpc, PROTOCOL
 from app.reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, NAYIN_NAMES, HIDDEN_STEMS
 
 client = TestClient(app)
@@ -153,7 +153,7 @@ def test_new_mcp_tools_and_resources_prompts():
     init = process_rpc(rpc('initialize', {'protocolVersion':PROTOCOL}))['result']
     assert set(init['capabilities']) == {'tools','prompts','resources','completions','extensions'}
     result = process_rpc(rpc('tools/list'))['result']['tools']
-    assert len(result) == 34
+    assert len(result) == inventory()['mcp_tools']
     for name, args, field in [
         ('calendar_days', {'start_date':'2024-02-10','days':1}, 'days'),
         ('pair_comparison', {'person_a':{'birth_datetime':'2000-08-16T04:00'},'person_b':{'birth_datetime':'2001-01-01T12:00'}},'comparisons'),
@@ -163,13 +163,13 @@ def test_new_mcp_tools_and_resources_prompts():
         assert response['result']['isError'] is False, (name,response)
         assert field in response['result']['structuredContent']
     resources = process_rpc(rpc('resources/list'))['result']['resources']
-    assert len(resources) == 18
+    assert len(resources) == inventory()['mcp_resources']
     for res in resources:
         data = process_rpc(rpc('resources/read', {'uri':res['uri']}))['result']['contents'][0]
         assert data['mimeType'] == 'text/markdown'
         assert len(data['text']) > 80
     prompts = process_rpc(rpc('prompts/list'))['result']['prompts']
-    assert len(prompts) == 15
+    assert len(prompts) == inventory()['mcp_prompts']
     for prompt in prompts:
         msg = process_rpc(rpc('prompts/get',{'name':prompt['name'],'arguments':{'focus':'命宫'}}))['result']['messages'][0]
         assert msg['content']['type'] == 'text'
