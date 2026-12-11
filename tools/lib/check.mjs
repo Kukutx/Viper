@@ -621,10 +621,13 @@ export function markdownAnchors(markdown) {
   const seen = new Map();
   const text = markdown.replace(/^(```|~~~)[\s\S]*?^\1/gm, '');
   for (const match of text.matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/gm)) {
-    const heading = (match[1] ?? '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
-      .replace(/[`*~]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '');
+    // The slug is made from the heading's rendered text: link text without its address, no HTML tags, no emphasis.
+    let heading = (match[1] ?? '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+    for (let previous = ''; previous !== heading; ) {
+      previous = heading;
+      heading = heading.replace(/<[^<>]*>/g, '');
+    }
+    heading = heading.replace(/[`*~]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '');
     const slug = heading.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
     const count = seen.get(slug) ?? 0;
     seen.set(slug, count + 1);
