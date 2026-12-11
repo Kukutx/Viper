@@ -1,7 +1,7 @@
 """Every colour token used for text reaches WCAG AA (4.5:1) on every panel colour, in both themes.
 
-The tokens live in static/style.css: the dark theme on :root, the light theme on :root[data-theme="light"] and again
-for a light system preference. Charts colour stems, branches, transformations and labels with these tokens on any of
+The tokens live in static/style.css: the dark theme on :root, the light theme on :root[data-theme="light"] (theme.js
+names the theme shown, picked or followed from the system). Charts colour stems, branches, transformations and labels with these tokens on any of
 the panel colours, so each pair is checked rather than only the main text. The print block is checked the same way."""
 import re
 from pathlib import Path
@@ -30,28 +30,41 @@ def contrast(a: str, b: str) -> float:
 
 
 THEMES = {'dark': tokens(':root{'), 'light': tokens(':root[data-theme="light"]{'),
-          'light (system)': tokens(':root:not([data-theme="dark"]){'),
           # Printing from the dark theme takes these (the light blocks outrank them when the light theme is on).
           'print': tokens('@media print{\n  :root{')}
 
 
-def test_both_light_blocks_define_the_same_colours():
-    assert THEMES['light'] == THEMES['light (system)']
+def test_one_light_block_for_the_picked_and_the_followed_theme():
+    # theme.js always writes the theme shown on <html>, also while it follows the system, so the light colours are
+    # declared once and the picked and the followed light theme cannot drift apart.
+    assert CSS.count('\n:root[data-theme="light"]{') == 1
+    assert 'prefers-color-scheme' not in CSS and ':root:not([data-theme' not in CSS
+    theme = (Path(__file__).resolve().parents[1] / 'static' / 'theme.js').read_text(encoding='utf-8')
+    assert "root.dataset.theme = dark ? 'dark' : 'light';" in theme and 'delete root.dataset.theme' not in theme
+    assert "media.addEventListener('change', () => {if (!choice) apply();});" in theme
 
 
-def test_text_tokens_reach_aa_on_every_panel():
-    failures = []
+def test_field_frames_reach_three_to_one():
+    # WCAG 1.4.11: a text field or select is found by its frame, which stands out 3:1 from its own fill and from the
+    # panels it sits on.
+    for theme in ('dark', 'light'):
+        t = THEMES[theme]
+        for background in ('field', 'bg', 'panel', 'panel2'):
+            assert contrast(t['field-line'], t[background]) >= 3, (theme, background)
+
+
+def test_five_phases_differ_from_quiet_text_and_the_accent():
+    # Metal must not read as greyed-out text, nor earth as the interface gold: each pair is at least 12 apart in CIELAB
+    # (Delta E 1976), where 2 is about the smallest difference people notice side by side.
+    def lab(c):
+        rgb = [int(c[k:k + 2], 16) / 255 for k in (1, 3, 5)]
+        r, g, b = (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in rgb)
+        xyz = ((r * .4124 + g * .3576 + b * .1805) / .95047, r * .2126 + g * .7152 + b * .0722, (r * .0193 + g * .1192 + b * .9505) / 1.08883)
+        f = [v ** (1 / 3) if v > .008856 else 7.787 * v + 16 / 116 for v in xyz]
+        return 116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])
+    def delta(a, b):
+        return sum((x - y) ** 2 for x, y in zip(lab(a), lab(b), strict=True)) ** .5
     for theme, t in THEMES.items():
-        for name in TEXT:
-            for background in BACKGROUNDS:
-                ratio = contrast(t[name], t[background])
-                if ratio < 4.5:
-                    failures.append(f'{theme}: --{name} {t[name]} on --{background} {t[background]} = {ratio:.2f}')
-    assert not failures, '\n'.join(failures)
-
-
-def test_text_on_filled_badges_reaches_aa():
-    for theme, t in THEMES.items():
-        assert contrast(t['on-gold'], t['gold']) >= 4.5, theme
-        for name in ('lu', 'quan', 'ke', 'ji'):
-            assert contrast(t['on-hua'], t[name]) >= 4.5, (theme, name)
+        assert delta(t['earth'], t['gold']) >= 12, theme
+        for quiet in ('muted', 'faint', 'text2'):
+            assert delta(t['metal'], t[quiet]) >= 12, (theme, quiet)

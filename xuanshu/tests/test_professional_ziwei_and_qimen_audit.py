@@ -6,13 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.engines import BirthInput
-from app.professional_ziwei import (ProfessionalZiweiRequest, professional_ziwei_chart,
-                                     professional_provider_available)
 from app.chart_audit import QimenAuditRequest, qimen_reference_audit
+from app.engines import BirthInput
 from app.main import app
 from app.mcp import call_tool, process_rpc
-from app.qimen import qimen_chart, QimenRequest
+from app.professional_ziwei import ProfessionalZiweiRequest, professional_provider_available, professional_ziwei_chart
+from app.qimen import QimenRequest, qimen_chart
 
 BIRTH = {'birth_datetime':'2000-08-16T04:00','gender':'female'}
 

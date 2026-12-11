@@ -9,17 +9,16 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import date
+from functools import lru_cache
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import __version__
-from .advanced import DayunRequest, dayun_sequence, BirthBoundaryRequest, birth_boundary_map
-from .engines import BirthInput, PALACE_NAMES
+from .advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
+from .engines import BirthInput, PalaceName
 from .evidence import DeepReviewRequest, deep_evidence_review
-from .features import (AnnualRequest, PairInput, RuleComparisonRequest,
-                       annual_transformations, compare_charts, rule_comparison)
+from .features import AnnualRequest, PairInput, RuleComparisonRequest, annual_transformations, compare_charts, rule_comparison
 from .qimen import QimenRequest, qimen_chart
 from .quality import QualityAuditRequest, calculation_quality_audit
 from .report import ReportRequest, structured_report
@@ -92,7 +91,10 @@ def _en_pattern(word: str) -> re.Pattern:
     return re.compile(r'(?<![a-z])' + body + ('' if stem else r'(?:s|es|ed|ing)?(?![a-z])'), re.I)
 
 
-_EN_PATTERNS = {key: [(word, _en_pattern(word)) for word in words] for key, words in EN_SIGNALS.items()}
+@lru_cache(maxsize=1)
+def _en_patterns() -> dict[str, list[tuple[str, re.Pattern]]]:
+    """The English signal patterns, compiled on first use (about a hundred; compiling them at import slows start-up)."""
+    return {key: [(word, _en_pattern(word)) for word in words] for key, words in EN_SIGNALS.items()}
 # Traditional forms too, so a follow-up typed in 繁體 (or shown that way by the interface) carries the topic on.
 FOLLOWUP_CUES = ('那', '那么', '那麼', '再看', '然后', '然後', '继续', '繼續', '也', '呢', '刚才', '剛才', '之前', '接着', '接著',
                  'では', 'じゃ', 'それなら', 'それでは', 'それと', 'あと', 'ついでに', 'さっき')
@@ -109,7 +111,7 @@ class Continuation(BaseModel):
     """Client-transported topic cursor, never an authentication token."""
     model_config = ConfigDict(extra='forbid')
     intent: ResolvedIntent
-    focus_palace: Literal[tuple(PALACE_NAMES)] = '命宫'
+    focus_palace: PalaceName = '命宫'
     turns: int = Field(default=1, ge=1, le=12)
     # A named lunar year is sufficient to continue a *topic*, not recover a chart.
     lunar_year: int | None = Field(default=None, ge=1901, le=2099)
@@ -140,7 +142,7 @@ class ConsultationRequest(BaseModel):
     real_world_facts: list[RealWorldFact] = Field(default_factory=list, max_length=8)
     alternative_birth: BirthInput | None = None
     lunar_year: int | None = Field(default=None, ge=1901, le=2099)
-    focus_palace: Literal[tuple(PALACE_NAMES)] | None = None
+    focus_palace: PalaceName | None = None
     candidate_times: list[BirthInput] = Field(default_factory=list, max_length=5)
     matrix: DecisionMatrixRequest | None = None
     include_full_report: bool = False
@@ -178,8 +180,9 @@ def route(question: str, *, chosen: Intent = 'auto', continuation: Continuation 
         return 'decision', ['matrix supplied']
     if has_candidates:
         return 'timing', ['candidate_times supplied']
+    en_patterns = _en_patterns()
     matched = {key: [word for word in words if word in question]
-                    + [word for word, pattern in _EN_PATTERNS[key] if pattern.search(question)]
+                    + [word for word, pattern in en_patterns[key] if pattern.search(question)]
                for key, words in SIGNALS.items()}
     for key in ('rules', 'timing', 'relationship', 'decision', 'career', 'natal'):
         if matched[key]:
@@ -285,15 +288,15 @@ def execute_consultation(req: ConsultationRequest) -> dict:
 
     if intent in ('natal', 'career', 'relationship', 'rules') and req.birth is not None:
         if intent == 'rules' and req.alternative_birth is not None:
-            comparison = call('rule_comparison', rule_comparison,
-                              RuleComparisonRequest(original=req.birth, alternative=req.alternative_birth),
-                              purpose='同一命盘两套明确输入/时制口径比较', keys=['differences'])
+            call('rule_comparison', rule_comparison,
+                 RuleComparisonRequest(original=req.birth, alternative=req.alternative_birth),
+                 purpose='同一命盘两套明确输入/时制口径比较', keys=['differences'])
             observations.append({'type': 'calculated', 'text': '两套参数差异已列入 comparison.differences；变化不等于某套规则绝对正确。',
                                  'tool': 'rule_comparison', 'path': 'differences'})
         # Relationship calculations are only a two-person *symbol* comparison.
         if intent == 'relationship' and req.partner is not None:
-            p = call('pair_comparison', compare_charts, PairInput(person_a=req.birth, person_b=req.partner),
-                     purpose='两人四柱结构与传统合冲标签', keys=['person_a', 'person_b'])
+            call('pair_comparison', compare_charts, PairInput(person_a=req.birth, person_b=req.partner),
+                 purpose='两人四柱结构与传统合冲标签', keys=['person_a', 'person_b'])
             observations.append({'type': 'calculated', 'text': '已计算双方结构对照；无婚恋适配分数或关系成功率。',
                                  'tool': 'pair_comparison', 'path': 'person_a'})
         if intent == 'relationship' and req.partner is None:
@@ -337,9 +340,9 @@ def execute_consultation(req: ConsultationRequest) -> dict:
                 observations.append({'type': 'traditional-rule', 'text': f"{year} 农历年年干支为 {annual['year_pillar']}；所列四化只是静态映射。",
                                      'tool': 'annual_transformations', 'path': 'year_pillar'})
             if req.birth.gender != 'unspecified' or req.dayun_direction_override:
-                d = call('bazi_dayun', dayun_sequence, DayunRequest(birth=req.birth,
-                         direction_override=req.dayun_direction_override),
-                         purpose='可选传统十年运序列', keys=['periods', 'direction'])
+                call('bazi_dayun', dayun_sequence, DayunRequest(birth=req.birth,
+                     direction_override=req.dayun_direction_override),
+                     purpose='可选传统十年运序列', keys=['periods', 'direction'])
                 observations.append({'type': 'traditional-rule', 'text': '已按所选规则列出名义大运干支序列（非事件预测）。',
                                      'tool': 'bazi_dayun', 'path': 'periods'})
             elif '大运' in req.question:
@@ -362,8 +365,8 @@ def execute_consultation(req: ConsultationRequest) -> dict:
         if req.matrix is None:
             need('matrix', '请提供至少两个方案、可验证的评价指标、指标权重和0至5的用户评分')
         else:
-            matrix = call('decision_matrix', decision_matrix, req.matrix,
-                          purpose='基于用户评分的加权比较与敏感性审计', keys=['ranked_options', 'sensitivity'])
+            call('decision_matrix', decision_matrix, req.matrix,
+                 purpose='基于用户评分的加权比较与敏感性审计', keys=['ranked_options', 'sensitivity'])
             observations.append({'type': 'user-assumption', 'text': '方案排序完全来自用户提供的评分和权重，不来自命盘。',
                                  'tool': 'decision_matrix', 'path': 'ranked_options'})
 

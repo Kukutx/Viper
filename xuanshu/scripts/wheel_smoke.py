@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from app.mcp import inventory  # noqa: E402  (the source tree's live counts; the wheel must report the same)
 
 
 def main():
+    expected = inventory()
     with tempfile.TemporaryDirectory(prefix='xuanshu-wheel-smoke-') as folder:
         temp = Path(folder)
         dist = temp / 'dist'
@@ -37,8 +40,10 @@ def main():
         env = os.environ.copy()
         env['PYTHONPATH'] = str(installed)
         env['PYTHONNOUSERSITE'] = '1'
+        env['XUANSHU_EXPECTED_INVENTORY'] = json.dumps(expected)
         script = r'''
 import json
+import re
 from pathlib import Path
 from fastapi.testclient import TestClient
 import app.main as app_module
@@ -57,10 +62,16 @@ assert (assets/'docs/rules/consultation.md').is_file()
 assert (assets/'examples/deep-evidence-reference-2024-02-07.json').is_file()
 assert 'input_parameters' in json.loads((assets/'examples/deep-evidence-reference-2024-02-07.json').read_text(encoding='utf-8'))
 c = TestClient(app)
-for path in ('/', '/static/app.js', '/static/style.css', '/static/vault.js', '/health', '/api/capabilities'):
+for path in ('/', '/static/core/dom.js', '/static/feature/bazi.js', '/static/app/init.js', '/static/style.css', '/static/vault.js', '/health', '/api/capabilities'):
     resp = c.get(path)
     assert resp.status_code == 200, (path, resp.text[:300])
-assert c.get('/api/capabilities').json()['counts']['agent_skills'] == 18
+# Every script the installed page loads, the workbench folders under static/ included, ships in the wheel.
+page_scripts = re.findall(r'<script src="(/static/[\w./-]+)"', c.get('/').text)
+assert '/static/core/dom.js' in page_scripts and '/static/app/init.js' in page_scripts, page_scripts
+for path in page_scripts:
+    assert c.get(path).status_code == 200, path
+expected = json.loads(__import__('os').environ['XUANSHU_EXPECTED_INVENTORY'])
+assert c.get('/api/capabilities').json()['counts'] == expected, c.get('/api/capabilities').json()['counts']
 payload = {'jsonrpc':'2.0','id':7,'method':'resources/read','params':{'uri':'astro://rules/qimen'}}
 r = c.post('/mcp', json=payload)
 assert r.status_code == 200 and '时家' in r.json()['result']['contents'][0]['text']
@@ -80,14 +91,14 @@ print('Installed wheel Web/REST/MCP/resources/Skills/consultation: OK')
                        env=env, timeout=35)
         cli = subprocess.run([sys.executable, '-m', 'app.cli', 'tools'], cwd=external,
                              env=env, text=True, capture_output=True, timeout=20, check=True)
-        assert len(json.loads(cli.stdout)['tools']) == 34
+        assert len(json.loads(cli.stdout)['tools']) == expected['mcp_tools']
         line = json.dumps({'jsonrpc': '2.0', 'method': 'tools/list', 'id': 8}) + '\n'
         stdio = subprocess.run([sys.executable, '-m', 'app.stdio'], cwd=external,
                                env=env, input=line, text=True, capture_output=True,
                                timeout=20, check=True)
-        assert len(json.loads(stdio.stdout)['result']['tools']) == 34
+        assert len(json.loads(stdio.stdout)['result']['tools']) == expected['mcp_tools']
         assert not stdio.stderr
-        print('PASS: isolated wheel installation, Web, REST, MCP HTTP+stdio, CLI, 18 Skills')
+        print(f"PASS: isolated wheel installation, Web, REST, MCP HTTP+stdio, CLI, {expected['agent_skills']} Skills")
 
 
 if __name__ == '__main__':

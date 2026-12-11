@@ -1,6 +1,8 @@
 """Date fields open the project's own calendar (static/datepicker.js) instead of the browser's picker."""
 from pathlib import Path
 
+from frontend_source import workbench_js
+
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 
 
@@ -49,13 +51,13 @@ def test_the_hour_label_follows_the_birth_form():
 
 
 def test_the_month_loader_is_shared_and_keeps_good_data():
-    app = (STATIC / 'app.js').read_text(encoding='utf-8')
+    app = workbench_js()
     assert 'calendarPending = new Map()' in app and 'calendarPending.set(key, asked)' in app
     assert 'if (!calendarMonths[key] && !ahead) calendarMonths[key] = {error: err.message};' in app
 
 
 def test_the_month_calendar_draws_its_grid_while_loading_and_fetches_neighbours():
-    app = (STATIC / 'app.js').read_text(encoding='utf-8')
+    app = workbench_js()
     css = (STATIC / 'style.css').read_text(encoding='utf-8')
     # The skeleton is the same grid, hidden from screen readers; the loading line stays the focus target.
     assert "calendarSkeleton(year, month, today);" in app and "ghost.setAttribute('aria-hidden', 'true')" in app

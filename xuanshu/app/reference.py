@@ -6,6 +6,8 @@ school's table. Branch hidden stems are given in their conventional order.
 """
 from __future__ import annotations
 
+from .ganzhi import SEASONS, TRIADS
+
 HIDDEN_STEMS = {
     '子': ('癸',), '丑': ('己', '癸', '辛'), '寅': ('甲', '丙', '戊'),
     '卯': ('乙',), '辰': ('戊', '乙', '癸'), '巳': ('丙', '戊', '庚'),
@@ -51,9 +53,11 @@ STEM_COMBINATIONS = {
         (('丁','壬'), '丁壬合木'), (('戊','癸'), '戊癸合火'),
     ]
 }
-BRANCH_TRIADS = (('申子辰', '水'), ('亥卯未', '木'), ('寅午戌', '火'), ('巳酉丑', '金'))
+# The branch groups come from ganzhi; results list the three-harmony groups as 水 木 火 金.
+_TRIAD_ELEMENT = dict(zip(TRIADS, ('水', '火', '金', '木'), strict=True))
+BRANCH_TRIADS = tuple((group, _TRIAD_ELEMENT[group]) for group in (TRIADS[0], TRIADS[3], TRIADS[1], TRIADS[2]))
 # 地支三会方与天干四冲（甲庚、乙辛、丙壬、丁癸），同样只作标签。
-BRANCH_SEASONS = (('寅卯辰', '木'), ('巳午未', '火'), ('申酉戌', '金'), ('亥子丑', '水'))
+BRANCH_SEASONS = tuple(zip(SEASONS, ('木', '火', '金', '水'), strict=True))
 STEM_CLASHES = {frozenset(p) for p in [('甲', '庚'), ('乙', '辛'), ('丙', '壬'), ('丁', '癸')]}
 # 十二长生的长生位（地支序号，甲到癸）：甲亥、乙午、丙戊寅、丁己酉、庚巳、辛子、壬申、癸卯；阳干顺行、阴干逆行，
 # 火土同宫。lunar_python 的 EightChar 地势用同一规则，scripts/eval_crosscheck.py 逐日对照。

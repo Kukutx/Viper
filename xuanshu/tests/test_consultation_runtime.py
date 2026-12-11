@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.consultation import ConsultationRequest, Continuation, execute_consultation, route
-from app.engines import BirthInput
 from app.main import app
-from app.mcp import call_tool, process_rpc, MODERN_PROTOCOL
+from app.mcp import MODERN_PROTOCOL, call_tool, inventory, process_rpc
+from frontend_source import workbench_js
 
 BIRTH = {'birth_datetime':'2000-08-16T04:00','gender':'female','timezone':'Asia/Shanghai'}
 CLIENT = TestClient(app)
@@ -220,13 +220,13 @@ def test_rest_mcp_and_cli_parity_and_auth(monkeypatch):
 def test_web_installable_docs_and_capabilities_wiring():
     root=Path(__file__).resolve().parents[1]
     html=(root/'static/index.html').read_text(encoding='utf-8')
-    js=(root/'static/app.js').read_text(encoding='utf-8')
-    assert 'data-tab="consult"' in html and '34 MCP TOOLS' in html
+    js=workbench_js()
+    assert 'data-tab="consult"' in html and f"{inventory()['mcp_tools']} MCP TOOLS" in html
     assert 'consultation_execute' in (root/'app/mcp.py').read_text(encoding='utf-8')
     assert "'/api/consultation'" in js and 'function renderConsultation()' in js
     assert (root/'docs/rules/consultation.md').exists()
     assert '/api/consultation' in CLIENT.get('/openapi.json').json()['paths']
     counts=CLIENT.get('/api/capabilities').json()['counts']
-    assert counts['mcp_tools']==34 and counts['mcp_resources']==18
+    assert counts==inventory()
     assert len(CLIENT.post('/mcp',json={'jsonrpc':'2.0','id':1,'method':'resources/read',
                        'params':{'uri':'astro://rules/consultation'}}).json()['result']['contents'][0]['text'])>200

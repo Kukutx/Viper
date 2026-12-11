@@ -2,7 +2,9 @@
 // Colour theme. The page follows the system setting unless the user picks a
 // theme with the header button; the choice is stored only after that click and
 // is removed again when the user cycles back to "跟随系统". Loaded without
-// defer so the stored theme applies before the first paint.
+// defer so the stored theme applies before the first paint. <html> always
+// carries the theme shown (data-theme="light" or "dark"), also while it follows
+// the system, so style.css needs one block per theme.
 (function () {
   const KEY = 'xuanshu-theme';
   const ORDER = [null, 'light', 'dark'];
@@ -16,8 +18,8 @@
   let choice = stored();
   const isDark = value => value ? value === 'dark' : !media || media.matches;
   function apply() {
-    if (choice) root.dataset.theme = choice; else delete root.dataset.theme;
     const dark = isDark(choice);
+    root.dataset.theme = dark ? 'dark' : 'light';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = dark ? '#0d1118' : '#f6f2ea';
     const button = document.getElementById('theme-toggle');
@@ -49,6 +51,10 @@
     transition.finished.finally(() => root.classList.remove('theme-reveal'));
   }
   apply();
+  // The introduction folded away with its own button (feature/navigation.js keeps that choice) stays folded from the
+  // first paint, so a returning visitor never sees it open and close.
+  try {if (localStorage.getItem('xuanshu-intro') === 'collapsed') root.dataset.intro = 'collapsed';} catch (_) { /* no storage */ }
+  // Following the system, the page changes with it (a dark mode that starts at sunset, say).
   if (media && media.addEventListener) media.addEventListener('change', () => {if (!choice) apply();});
   // The header wraps to a second line in some languages and widths; sticky offsets and scroll padding follow its
   // measured height instead of the nominal one.

@@ -2,13 +2,11 @@
 from __future__ import annotations
 
 import base64
-import json
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives import serialization
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -16,8 +14,8 @@ from app.astronomy import from_jd, solar_term_jd
 from app.engines import BirthInput
 from app.main import app
 from app.mcp import call_tool, process_rpc
-from app.oauth_resource import config, token_ok, jwks_client
-from app.qimen import QimenRequest, qimen_chart, RING, EARTH_STEMS, BUREAU_TABLE, GODS, BASE_STARS, BASE_DOORS
+from app.oauth_resource import config, token_ok
+from app.qimen import BASE_DOORS, BASE_STARS, BUREAU_TABLE, EARTH_STEMS, GODS, QimenRequest, qimen_chart
 
 client=TestClient(app)
 
@@ -138,7 +136,7 @@ def test_oauth_discovery_jwks_and_unauthorized(monkeypatch):
     assert protected.post('/mcp',json={'jsonrpc':'2.0','id':1,'method':'ping'},
                           headers={'Authorization':'Bearer dev-only-should-not-bypass-oauth'}).status_code==401
 
-    now=int(datetime.now(tz=timezone.utc).timestamp())
+    now=int(datetime.now(tz=UTC).timestamp())
     standard={'iss':'https://login.example.com','aud':'https://astro.example.com/mcp',
               'sub':'user-test','exp':now+3600,'scope':'astro:read'}
     def make(**changes):

@@ -9,7 +9,7 @@ Indices use 子=0 ... 亥=11. Keep every rule explicit and testable.
 """
 from __future__ import annotations
 
-from .reference import FOUR_TYPES
+from functools import lru_cache
 
 LIFEMASTER_BY_BRANCH = ('贪狼','巨门','禄存','文曲','廉贞','武曲',
                         '破军','武曲','廉贞','文曲','禄存','巨门')
@@ -71,7 +71,8 @@ def adjunct_stars(lunar_day: int, month: int, hour_branch: int,
                   year_stem: int, year_branch: int, ming: int,
                   shen: int, base: dict[str, int]) -> dict[str, int]:
     """26 additional named placements, never overwriting earlier natal stars."""
-    assert 1 <= lunar_day <= 30 and 1 <= month <= 12
+    if not (1 <= lunar_day <= 30 and 1 <= month <= 12):
+        raise ValueError(f'lunar day {lunar_day} / month {month} out of range')
     group = _horse_group(year_branch)
     fire_bell = ((2, 10), (3, 10), (1, 3), (9, 10))[group]
     # Year-branch groups by contiguous season: 寅卯辰、巳午未、申酉戌、亥子丑.
@@ -139,9 +140,14 @@ def cycle_positions(bureau: int, lucun: int, year_stem: int,
 def nominal_small_limit_ages(year_branch: int, gender: str, branch: int,
                               through_age: int = 120) -> list[int]:
     """Traditional nominal (虚岁) ages per natal palace; not birthday-to-birthday ages."""
+    return list(_small_limit_ages(year_branch, gender, branch, through_age))
+
+
+@lru_cache(maxsize=1024)
+def _small_limit_ages(year_branch: int, gender: str, branch: int, through_age: int) -> tuple[int, ...]:
     if gender == 'unspecified':
-        return []
+        return ()
     start = (10, 7, 4, 1)[_horse_group(year_branch)]
     step = 1 if gender == 'male' else -1
-    return [age for age in range(1, through_age + 1)
-            if (start + (age - 1)*step) % 12 == branch]
+    return tuple(age for age in range(1, through_age + 1)
+                 if (start + (age - 1)*step) % 12 == branch)

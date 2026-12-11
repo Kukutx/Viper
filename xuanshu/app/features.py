@@ -5,14 +5,16 @@ No luck scores, compatibility rankings, or predictions are produced.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .astronomy import CHINA, from_jd, solar_term_jd, TERMS, chinese_lunar_date
-from .engines import BirthInput, calculate_bazi, calculate_ziwei, STEMS, BRANCHES
+from .astronomy import TERMS, beijing_meridian_notes, calendar_time, china_time_text, solar_term_jd
+from .engines import PALACE_NAMES, BirthInput, PalaceName, branch_labels, calculate_bazi, calculate_ziwei
 from .festivals import day_marks, lunar_or_rollover
-from .reference import BRANCH_HARMONY, BRANCH_CLASH, PALACE_TOPICS
+from .ganzhi import BRANCHES, SEXAGENARY, STEMS, day_index, year_index
+from .localtime import utc_offset
+from .reference import PALACE_TOPICS
+from .ziwei_star_notes import BASIS as STAR_NOTES_BASIS, notes_for
 
 
 class CalendarRequest(BaseModel):
@@ -45,15 +47,11 @@ class PairComparisonInput(PairInput):
 class PalaceRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     birth: BirthInput
-    palace: Literal[
-        '命宫', '兄弟宫', '夫妻宫', '子女宫', '财帛宫', '疾厄宫',
-        '迁移宫', '仆役宫', '官禄宫', '田宅宫', '福德宫', '父母宫',
-    ]
+    palace: PalaceName
 
 
 def _day_pillar(day: date) -> str:
-    i = (54 + (day - date(2000, 1, 1)).days) % 60
-    return STEMS[i % 10] + BRANCHES[i % 12]
+    return SEXAGENARY[day_index(day)]
 
 
 def calendar_days(request: CalendarRequest) -> dict:
@@ -63,9 +61,10 @@ def calendar_days(request: CalendarRequest) -> dict:
     events_by_day: dict[date, list[dict]] = {}
     for year in range(request.start_date.year, last.year + 1):
         for name, longitude, _month, _day in TERMS:
-            moment = from_jd(solar_term_jd(year, longitude)).astimezone(CHINA)
+            # The day a term had in the China calendar of its year (Beijing meridian 1912-1928); its time in UTC+8.
+            moment = calendar_time(solar_term_jd(year, longitude))
             events_by_day.setdefault(moment.date(), []).append({
-                'name': name, 'time_china': moment.isoformat(timespec='minutes')
+                'name': name, 'time_china': china_time_text(moment)
             })
     days = []
     # One lunar date past the range tells whether its last day is 除夕.
@@ -84,19 +83,14 @@ def calendar_days(request: CalendarRequest) -> dict:
         'timezone': 'Asia/Shanghai', 'start_date': request.start_date.isoformat(),
         'days': days, 'method': 'astronomical-lunar-with-day-cycle',
         'notes': ['此接口只提供农历、日干支、节气与传统节日、三伏、数九的日期；不提供黄历宜忌或吉凶择日结论。',
-                  '传统节日按农历日期（闰月不重复过节），三伏按夏至、立秋起数庚日，数九从冬至当天起数；每项都附推算规则。'],
+                  '传统节日按农历日期（闰月不重复过节），三伏按夏至、立秋起数庚日，数九从冬至当天起数；每项都附推算规则。',
+                  *beijing_meridian_notes(request.start_date, last)],
     }
 
 
 def _branch_relation(left: str, right: str) -> str:
-    if left == right:
-        return '同支'
-    pair = frozenset((left, right))
-    if pair in BRANCH_HARMONY:
-        return '六合'
-    if pair in BRANCH_CLASH:
-        return '六冲'
-    return '未标记六合或六冲'
+    # The one of 同支, 六合 and 六冲 two branches form (at most one applies), from the shared branch labels.
+    return next((label for label in branch_labels(left, right) if label in ('同支', '六合', '六冲')), '未标记六合或六冲')
 
 
 def compare_charts(request: PairInput) -> dict:
@@ -144,7 +138,7 @@ def compare_charts(request: PairInput) -> dict:
                   'stem_combination': '甲己、乙庚、丙辛、丁壬、戊癸五合',
                   'branch_links': '四柱地支两两比较：同支、六合、六冲、六害、相刑', 'compatibility_score': None},
         'notes': notes,
-        'year_view': _year_view(GroupRequest(members=people, year=year), [a, b]) if year is not None else None,
+        'year_view': _year_view(GroupRequest(members=people, year=year), [a, b], year) if year is not None else None,
     }
 
 
@@ -156,6 +150,10 @@ def palace_detail(request: PalaceRequest) -> dict:
         'palace': found,
         'topic': PALACE_TOPICS[request.palace],
         'year_transformations_here': found['birth_year_transformations'],
+        # What the 紫微斗数全书 says each star here is (and each birth-year transformation here): text, not a reading.
+        'star_notes': notes_for([*found['main_stars'], *found['auxiliary_stars'],
+                                 *(t['type'] for t in found['birth_year_transformations'])]),
+        'star_notes_basis': STAR_NOTES_BASIS,
         'school': chart['transformation_school'],
         'follow_up_questions': [
             f'{request.palace}在传统命盘中通常关联什么话题？',
@@ -191,23 +189,23 @@ def _lunar_year_span(lunar_year: int) -> dict:
     return {'start': start.isoformat(), 'end': end.isoformat() if end else None}
 
 
-def annual_transformations(request: AnnualRequest) -> dict:
+def annual_transformations(request: AnnualRequest, chart: dict | None = None) -> dict:
     """Four-transformations for the given *named lunar year* mapped onto natal palaces.
 
     Year-branch / flow-palace, annual stars, traditional timing and interpretation
-    are NOT implied by these labels.
+    are NOT implied by these labels. ``chart`` is the natal Zi Wei chart of ``request.birth`` when the
+    caller already has it (it is only read).
     """
-    from .engines import PALACE_NAMES
     from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
-    chart = calculate_ziwei(request.birth)
-    stem_idx = (request.lunar_year - 1984) % 10
-    stem = STEMS[stem_idx]
-    year_branch = BRANCHES[(request.lunar_year - 1984) % 12]
+    if chart is None:
+        chart = calculate_ziwei(request.birth)
+    stem = STEMS[year_index(request.lunar_year) % 10]
+    year_branch = BRANCHES[year_index(request.lunar_year) % 12]
     natal_ming_branch_idx = BRANCHES.index(chart['ming_palace'])
     palace_at = lambda branch: PALACE_NAMES[(natal_ming_branch_idx - BRANCHES.index(branch)) % 12]
     natal = {t['star']: t['type'] for t in chart['birth_year_transformations']}
     overlays = []
-    for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+    for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
         target_branch = chart['star_positions'][star]
         overlays.append({
             'type': tag, 'star': star, 'natal_branch': target_branch,
@@ -254,7 +252,7 @@ def time_audit(request: TimeAuditRequest) -> dict:
         })
     # The solar shifts are the longitude against the zone's standard meridian, minus any daylight saving.
     dst = (dt.dst() or timedelta(0)).total_seconds() / 60
-    standard = dt.utcoffset().total_seconds() / 60 - dst
+    standard = utc_offset(dt).total_seconds() / 60 - dst
     return {
         'system': 'time-basis-audit', 'original_time_mode': inp.time_mode,
         'longitude': inp.longitude, 'choices': choices,

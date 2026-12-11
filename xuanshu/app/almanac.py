@@ -8,22 +8,21 @@ is no luck score, no do-and-avoid list and no forecast.
 from __future__ import annotations
 
 import math
-from datetime import datetime, time, timedelta, timezone as dt_timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from datetime import datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
-from .astronomy import TERMS, chinese_lunar_date, from_jd, moon_data, signed_degrees, solar_term_jd, sun_data, to_jd
-from .engines import ANIMALS, BRANCHES, STEMS, STEM_ELEMENT, BirthInput, _ten_god, calculate_bazi, normalized_dt, pillar_indices
+from .astronomy import chinese_lunar_date, from_jd, moon_data, signed_degrees, sun_data, term_neighbors, to_jd
+from .engines import ANIMALS, BRANCHES, STEM_ELEMENT, STEMS, BirthInput, _ten_god, calculate_bazi, normalized_dt, pillar_indices
 from .festivals import day_marks
+from .ganzhi import LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS
 from .life_path import _relations
+from .localtime import IanaZone, local_time_issue
 from .workflows import DAY_OFFICERS
 
-LUNAR_MONTHS = ('正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月')
-LUNAR_DAYS = ('初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
-              '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
-              '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十')
 WEEKDAYS = tuple('一二三四五六日')
 # Elongation of the Moon from the Sun; the four principal phases get a window of
 # about half a day either side, the rest of the cycle the intermediate names.
@@ -35,17 +34,8 @@ PILLAR_KEYS = ('year', 'month', 'day', 'hour')
 class DailyAlmanacRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     moment: str | None = Field(default=None, description='ISO time such as 2026-10-11T09:30 read in timezone, or with an offset (2026-10-11T09:30+08:00) to pick one reading of a repeated daylight-saving hour; omit for the current time')
-    timezone: str = Field(default='Asia/Shanghai', description='IANA timezone of the moment')
+    timezone: IanaZone = Field(default='Asia/Shanghai', description='IANA timezone of the moment')
     birth: BirthInput | None = Field(default=None, description='Optional natal data for ten gods and branch relations; not stored')
-
-    @field_validator('timezone')
-    @classmethod
-    def valid_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f'Unknown IANA timezone: {value}') from exc
-        return value
 
     @field_validator('moment')
     @classmethod
@@ -61,16 +51,16 @@ class DailyAlmanacRequest(BaseModel):
     @model_validator(mode='after')
     def real_moment_and_birth_before_it(self):
         if self.moment is not None:
-            raw, zone = datetime.fromisoformat(self.moment), ZoneInfo(self.timezone)
-            if raw.tzinfo is None:
-                # Same checks as birth times: a skipped or repeated daylight-saving reading has no single instant.
-                local = raw.replace(tzinfo=zone)
-                if local.astimezone(dt_timezone.utc).astimezone(zone).replace(tzinfo=None) != raw:
-                    raise ValueError('moment falls in a skipped daylight-saving hour; give a time that exists in timezone')
-                if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
-                    raise ValueError('moment is a repeated daylight-saving hour; add its UTC offset, e.g. 2026-10-25T02:30+02:00')
+            raw = datetime.fromisoformat(self.moment)
+            # The range first: converting a reading in year 1 or 9999 to UTC can leave the datetime range.
             if not 1901 <= self.instant().year <= 2099:
                 raise ValueError('moment must fall between 1901 and 2099')
+            # Same checks as birth times: a skipped or repeated daylight-saving reading has no single instant.
+            issue = local_time_issue(raw, ZoneInfo(self.timezone)) if raw.tzinfo is None else None
+            if issue == 'skipped':
+                raise ValueError('moment falls in a skipped daylight-saving hour; give a time that exists in timezone')
+            if issue == 'repeated':
+                raise ValueError('moment is a repeated daylight-saving hour; add its UTC offset, e.g. 2026-10-25T02:30+02:00')
         if self.birth is not None and normalized_dt(self.birth) > self.instant():
             raise ValueError('birth must not be after the moment')
         return self
@@ -80,18 +70,14 @@ class DailyAlmanacRequest(BaseModel):
         if self.moment is None:
             return datetime.now(zone).replace(second=0, microsecond=0)
         raw = datetime.fromisoformat(self.moment)
-        return raw.astimezone(zone) if raw.tzinfo is not None else raw.replace(tzinfo=zone)
+        try:
+            return raw.astimezone(zone) if raw.tzinfo is not None else raw.replace(tzinfo=zone)
+        except OverflowError:  # an offset that pushes year 1 or 9999 past the datetime range
+            raise ValueError('moment must fall between 1901 and 2099') from None
 
 
 def lunar_label(lunar: dict) -> str:
     return ('闰' if lunar['is_leap_month'] else '') + LUNAR_MONTHS[lunar['month'] - 1] + LUNAR_DAYS[lunar['day'] - 1]
-
-
-def _terms_around(instant: datetime) -> tuple[tuple[str, datetime], tuple[str, datetime]]:
-    events = sorted((from_jd(solar_term_jd(year, lon)), name)
-                    for year in (instant.year - 1, instant.year, instant.year + 1) for name, lon, _, __ in TERMS)
-    index = max(i for i, (when, _) in enumerate(events) if when <= instant)
-    return (events[index][1], events[index][0]), (events[index + 1][1], events[index + 1][0])
 
 
 def _day_officer(instant: datetime) -> dict:
@@ -197,12 +183,12 @@ def _personal(birth: BirthInput, instant: datetime, today: dict[str, str]) -> di
 def daily_almanac(req: DailyAlmanacRequest) -> dict:
     instant = req.instant()
     indices, _, _ = pillar_indices(instant)
-    pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices)}
+    pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices, strict=True)}
     lunar = chinese_lunar_date(instant.date())
-    (current_name, current_start), (next_name, next_start) = _terms_around(instant)
+    (current_name, current_start), (next_name, next_start) = term_neighbors(instant)
     current_local, next_local = current_start.astimezone(instant.tzinfo), next_start.astimezone(instant.tzinfo)
     span = (next_start - current_start).total_seconds()
-    result = {
+    result: dict[str, Any] = {
         'system': 'daily-almanac',
         'moment': instant.isoformat(timespec='minutes'),
         'timezone': req.timezone,

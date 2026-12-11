@@ -4,17 +4,17 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.astronomy import chinese_lunar_date
 from app.engines import BirthInput
-from app.extended import (BirthWindowRequest, LunarToGregorianRequest, birth_window,
-                          lunar_month_catalog, lunar_to_gregorian)
+from app.extended import BirthWindowRequest, LunarToGregorianRequest, birth_window, lunar_month_catalog, lunar_to_gregorian
 from app.main import app
-from app.mcp import MODERN_PROTOCOL, process_rpc, TOOL_DEFS, RESOURCES, PROMPTS
+from app.mcp import MODERN_PROTOCOL, PROMPTS, RESOURCES, inventory, process_rpc
+from frontend_source import workbench_js
 
 client = TestClient(app)
 BASE = {'birth_datetime':'2024-02-10T01:20','timezone':'Asia/Shanghai','gender':'female'}
@@ -102,13 +102,14 @@ def test_modern_discovery_list_and_tool_with_real_response():
     assert MODERN_PROTOCOL in discovery.json()['result']['supportedVersions']
     assert discovery.json()['result']['resultType']=='complete'
     tools=modern('tools/list')
-    assert tools.status_code==200 and len(tools.json()['result']['tools'])==34
+    assert tools.status_code==200 and len(tools.json()['result']['tools'])==inventory()['mcp_tools']
     args={'lunar_year':2024,'lunar_month':1,'lunar_day':1}
     call=modern('tools/call',{'name':'lunar_to_gregorian','arguments':args})
     assert call.status_code==200 and call.json()['result']['structuredContent']['gregorian_date']=='2024-02-10'
     assert call.json()['result']['resultType']=='complete'
     assert 'io.modelcontextprotocol/serverInfo' in call.json()['result']['_meta']
-    assert len(RESOURCES)==18 and len(PROMPTS)==15
+    assert len(modern('resources/list').json()['result']['resources'])==len(RESOURCES)==inventory()['mcp_resources']
+    assert len(modern('prompts/list').json()['result']['prompts'])==len(PROMPTS)==inventory()['mcp_prompts']
     # Modern stdio shares the exact same core and does not need initialize.
     core=process_rpc({'jsonrpc':'2.0','id':1,'method':'tools/list','params':{'_meta':META}})
     assert core['result']['resultType']=='complete'
@@ -159,7 +160,7 @@ def test_cli_new_commands():
 def test_release_ui_and_skills_wired():
     from pathlib import Path
     root=Path(__file__).resolve().parents[1]
-    js=(root/'static/app.js').read_text(encoding='utf-8')
+    js=workbench_js()
     assert "'/api/lunar-to-gregorian'" in js and "'/api/birth-window'" in js
-    assert '34 MCP TOOLS' in (root/'static/index.html').read_text(encoding='utf-8')
-    assert len(list((root/'skills').glob('*/SKILL.md')))==18
+    assert f"{inventory()['mcp_tools']} MCP TOOLS" in (root/'static/index.html').read_text(encoding='utf-8')
+    assert len(list((root/'skills').glob('*/SKILL.md')))==inventory()['agent_skills']

@@ -1,13 +1,16 @@
 """Guard against shipping resources without skills/Docker support."""
-from pathlib import Path
 import re
+from pathlib import Path
+
+from app.mcp import inventory
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_agent_skills_metadata_and_count():
     paths = sorted((ROOT/'skills').glob('*/SKILL.md'))
-    assert len(paths) == 18
+    assert paths and len(paths) == inventory()['agent_skills']
     for path in paths:
         text = path.read_text(encoding='utf-8')
         assert text.startswith('---\n')
@@ -26,10 +29,12 @@ def test_mcp_resource_files_shipped_in_docker():
 
 def test_ui_feature_count_in_html_and_js():
     html = (ROOT/'static/index.html').read_text(encoding='utf-8')
-    js = (ROOT/'static/app.js').read_text(encoding='utf-8')
+    js = workbench_js()
     assert html.count('data-tab=') == 29
-    assert '18 AGENT SKILLS' in html
-    assert '34 MCP TOOLS' in html and '15 PROMPTS' in html and '18 RESOURCES' in html
+    counts = inventory()
+    assert f"{counts['agent_skills']} AGENT SKILLS" in html
+    assert f"{counts['mcp_tools']} MCP TOOLS" in html and f"{counts['mcp_prompts']} PROMPTS" in html
+    assert f"{counts['mcp_resources']} RESOURCES" in html
     for endpoint in ('/api/combined','/api/analyze','/api/calendar','/api/pair'):
         assert endpoint in js
 
@@ -62,8 +67,9 @@ def test_build_release_fails_closed_on_stale_metadata(tmp_path):
 
 
 def test_reject_any_future_package_version_without_explicit_release_decision(tmp_path):
-    from scripts.build_release import validate_release_metadata
     import pytest
+
+    from scripts.build_release import validate_release_metadata
     paths = ['pyproject.toml','app/__init__.py','README.md','TEST_REPORT.md','CHANGELOG.md','static/index.html']
     for name in paths:
         dest = tmp_path/name
@@ -76,7 +82,8 @@ def test_reject_any_future_package_version_without_explicit_release_decision(tmp
 
 def test_internal_and_public_versions_remain_in_sync():
     import tomllib
-    from app import __version__, __display_version__
+
+    from app import __display_version__, __version__
     assert __version__ == '0.1.0'
     assert __display_version__ == 'v.0.1.0'
     assert tomllib.loads((ROOT/'pyproject.toml').read_text(encoding='utf-8'))['project']['version'] == __version__
@@ -99,7 +106,7 @@ def test_xuanshu_brand_is_consistent():
 
 
 def test_web_preserves_pre_rename_profiles_and_backup_compatibility():
-    client=(ROOT/'static/app.js').read_text(encoding='utf-8')
+    client=workbench_js()
     archive=(ROOT/'static/vault.js').read_text(encoding='utf-8')
     assert "const profileKey = 'xuanshu-profiles-v2'" in client
     assert 'legacyProfileKey' in client and "'oriental-astro-profiles-v2'" in client
@@ -135,15 +142,17 @@ def test_release_excludes_local_secrets_and_browser_artifacts():
 def test_release_verification_rejects_hashed_secret_file(tmp_path):
     import hashlib
     import zipfile
+
     import pytest
-    from scripts.build_release import PREFIX, MANIFEST, verify
+
+    from scripts.build_release import MANIFEST, PREFIX, verify
     content = b'example-only-no-secret'
     digest = hashlib.sha256(content).hexdigest()
     path = tmp_path / 'invalid-secret.zip'
     with zipfile.ZipFile(path, 'w') as archive:
         archive.writestr(f'{PREFIX}/.env.local', content)
         archive.writestr(f'{PREFIX}/{MANIFEST}',
-                         f'{digest}  .env.local\n'.encode('utf-8'))
+                         f'{digest}  .env.local\n'.encode())
     with pytest.raises(ValueError, match='Forbidden release entry'):
         verify(path)
 
@@ -152,6 +161,7 @@ def test_release_verification_rejects_hashed_secret_file(tmp_path):
 def test_ignored_virtualenv_symlinks_do_not_block_release(tmp_path, monkeypatch):
     # Python 3.15 uv venv creates a POSIX .venv/lib64 -> lib link.
     import pytest
+
     from scripts import build_release
     ignored = tmp_path / '.venv'
     ignored.mkdir()

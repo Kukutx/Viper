@@ -6,13 +6,13 @@ proof that no intermediate chart differs.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .astronomy import _local_date, _new_moons_between, chinese_lunar_date, to_jd
-from .engines import BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
+from .engines import BRANCHES, BirthInput, _sexagenary, normalized_dt, pillar_indices, ziwei_core
 
 
 class LunarToGregorianRequest(BaseModel):
@@ -32,8 +32,8 @@ def lunar_month_catalog(lunar_year: int) -> tuple[tuple[int, bool, date, int], .
     """
     if not 1901 <= lunar_year <= 2099:
         raise ValueError('Supported lunar years: 1901–2099')
-    start = to_jd(datetime(lunar_year, 1, 1, tzinfo=timezone.utc))
-    end = to_jd(datetime(lunar_year + 1, 3, 1, tzinfo=timezone.utc))
+    start = to_jd(datetime(lunar_year, 1, 1, tzinfo=UTC))
+    end = to_jd(datetime(lunar_year + 1, 3, 1, tzinfo=UTC))
     months = []
     seen = set()
     for jd in _new_moons_between(start - 45, end + 5):
@@ -87,27 +87,43 @@ def birth_window(request: BirthWindowRequest) -> dict:
     Works in UTC before converting back to the stated IANA timezone to handle
     DST changes without creating nonexistent or ambiguous wall-clock times.
     """
+    from .advanced import CLIPPED_WINDOW_NOTE, within_supported_years
     original = normalized_dt(request.birth)
-    center = original.astimezone(timezone.utc)
+    center = original.astimezone(UTC)
     radius = request.uncertainty_minutes
     offsets = sorted(set(range(-radius, radius + 1, request.sample_every_minutes)) | {-radius, 0, radius})
+    # Like the boundary map, a window reaching past the supported years keeps the side that can be charted.
+    if not within_supported_years(center, request.birth):
+        raise ValueError('Supported birth years: 1901–2099')
+    clipped = []
+    for side, outer in (('start', offsets[0]), ('end', offsets[-1])):
+        if not within_supported_years(center + timedelta(minutes=outer), request.birth):
+            clipped.append(side)
+    if clipped:
+        offsets = [offset for offset in offsets if within_supported_years(center + timedelta(minutes=offset), request.birth)]
     groups: dict[tuple, dict] = {}
+    group_number: dict[tuple, int] = {}
     sample_trace = []
     for offset in offsets:
         instant = center + timedelta(minutes=offset)
         local = instant.astimezone(original.tzinfo)
         variant = request.birth.model_copy(update={'birth_datetime': local.isoformat(timespec='minutes')})
-        bazi = calculate_bazi(variant)
-        ziwei = calculate_ziwei(variant)
-        pillars = tuple(bazi['pillars'][name]['text'] for name in ('year', 'month', 'day', 'hour'))
-        signature = (pillars, ziwei['ming_palace'], ziwei['shen_palace'], ziwei['five_elements_bureau'])
+        # Only the signature is needed: the four pillars (as calculate_bazi derives them) and the Zi Wei core.
+        # ziwei_core reads the same chart lunar date calculate_bazi does, so out-of-range readings refuse alike.
+        indices, _, _ = pillar_indices(normalized_dt(variant), variant.late_zi_day_rollover,
+                                       variant.time_mode, variant.longitude)
+        core = ziwei_core(variant)
+        pillars = tuple(_sexagenary(index)['text'] for index in indices)
+        ming_palace, shen_palace, bureau = BRANCHES[core.ming], BRANCHES[core.shen], core.bureau_label
+        signature = (pillars, ming_palace, shen_palace, bureau)
         display_time = local.isoformat(timespec='minutes')
         if signature not in groups:
+            group_number[signature] = len(groups) + 1
             groups[signature] = {
-                'pillars': dict(zip(('year', 'month', 'day', 'hour'), pillars)),
-                'ming_palace': ziwei['ming_palace'],
-                'shen_palace': ziwei['shen_palace'],
-                'five_elements_bureau': ziwei['five_elements_bureau'],
+                'pillars': dict(zip(('year', 'month', 'day', 'hour'), pillars, strict=True)),
+                'ming_palace': ming_palace,
+                'shen_palace': shen_palace,
+                'five_elements_bureau': bureau,
                 'first_sample_local': display_time,
                 'last_sample_local': display_time,
                 'sample_count': 0,
@@ -116,7 +132,7 @@ def birth_window(request: BirthWindowRequest) -> dict:
         group['last_sample_local'] = display_time
         group['sample_count'] += 1
         sample_trace.append({'offset_minutes': offset, 'local_time': display_time,
-                             'variant_index': list(groups).index(signature) + 1})
+                             'variant_index': group_number[signature]})
     return {
         'system': 'sampled-birth-time-sensitivity',
         'center_local': original.isoformat(timespec='minutes'),
@@ -126,9 +142,10 @@ def birth_window(request: BirthWindowRequest) -> dict:
         'variant_count': len(groups),
         'variants': list(groups.values()),
         'samples': sample_trace,
+        'clipped_to_supported_range': clipped,
         'limitations': [
             '只比较了采样点：两个采样点之间的切换可能漏掉，这不是完整的边界检查；精确的切换时刻用生时边界地图（birth_boundary_map）。',
             '传统命盘标签的变化不代表任何现实预测。',
             '历史时区和地理太阳时校正取决于输入是否准确。',
-        ],
+        ] + ([CLIPPED_WINDOW_NOTE] if clipped else []),
     }

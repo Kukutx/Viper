@@ -2,9 +2,15 @@
 import re
 from pathlib import Path
 
+from frontend_source import workbench_js
+
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+RAW_CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
+# Font sizes are tokens of one type scale (--fs-*, defined once on :root); the rules below are checked with each
+# token replaced by its value, so they read as the sizes the browser uses.
+FS = dict(re.findall(r'--(fs-[\w-]+):([^;}]+)', RAW_CSS[:RAW_CSS.index('}')]))
+CSS = re.sub(r'var\(--(fs-[\w-]+)\)', lambda m: FS[m.group(1)], RAW_CSS)
+APP = workbench_js()
 HTML = (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
 
@@ -14,16 +20,17 @@ def test_sidebar_button_stays_on_the_panel_edge():
 
 
 def test_day_pillar_badge_and_english_headings():
-    # The badge sits on the pillar's top edge instead of over its heading; English headings are not letter-spaced.
-    assert re.search(r'\.pillar-badge\{position:absolute;top:0;left:50%;transform:translate\(-50%,-50%\)', CSS)
+    # The badge is a ribbon along the pillar's top, in the room every pillar keeps there, instead of over its heading;
+    # English headings are not letter-spaced.
+    assert '.pillar-badge{display:block;margin:calc(-1 * var(--pad-top)) calc(-1 * var(--pad-x)) 6px;' in CSS
     assert ':lang(en) .pillar-head{letter-spacing:.02em}' in CSS
     # A narrow pillar puts the void mark under its branch.
     assert '.pillar{container:pillar / inline-size}' in CSS and '@container pillar (max-width:240px){:lang(en) .void-mark' in CSS
 
 
 def test_latin_text_uses_the_sans_face():
-    assert '--sans:' in CSS and 'font:14px/1.65 var(--sans)' in CSS
-    assert '.void-mark{position:absolute;top:2px;right:2px;font-family:var(--sans);' in CSS
+    assert '--sans:' in CSS and 'font:.875rem/1.65 var(--sans)' in CSS
+    assert '.void-mark{position:absolute;top:4px;left:calc(100% + 6px);font-family:var(--sans);' in CSS
     rule = re.search(r':lang\(en\) :is\(([^)]*(?:\([^)]*\)[^)]*)*)\)\{font-family:var\(--sans\)\}', CSS)
     assert rule and all(s in rule.group(1) for s in ('.wuxing-detail h5 b', '.element-bar>b', '.transform-star', '.cal-title', '.share-text'))
     # The share card's Zi Wei rows follow the interface language too.
@@ -53,52 +60,60 @@ def test_install_commands_and_dialog_tables_stay_inside():
     assert 'html:has(dialog:modal){overflow:hidden;scrollbar-gutter:stable;background:color-mix(' in CSS
 
 
-def test_tab_headings_keep_to_their_first_tool():
-    headings = re.findall(r'<span class="tab-group"', HTML)
-    leads = re.findall(r'<span class="tab-lead"><span class="tab-group" aria-hidden="true">[^<]+</span><button class="tab', HTML)
-    assert headings and len(leads) == len(headings)
-    assert "document.querySelectorAll('#workspace-tabs :is(.tab-group, .tab)')" in APP and 'nextElementSibling' not in APP[:3000]
+def test_every_tool_belongs_to_one_named_group():
+    # The six groups are toggle buttons over one strip of tools; each tool names its group, and the groups come in the
+    # order of their tools, so the arrow keys move through the strip group by group.
+    groups = re.findall(r'<button type="button" class="tool-group" id="group-([a-z]+)" data-group="\1" aria-pressed="false" aria-controls="workspace-tabs">', HTML)
+    assert groups == ['chat', 'chart', 'timing', 'relation', 'verify', 'report']
+    tools = re.findall(r'<button class="tab" data-tab="[^"]+" data-group="([a-z]+)" role="tab" aria-selected="false" hidden>', HTML)
+    assert len(tools) == HTML.count('data-tab=') == 29
+    assert [g for i, g in enumerate(tools) if i == 0 or tools[i - 1] != g] == groups
+    assert '<div class="tool-groups" id="tool-groups" role="group" aria-label="功能分组">' in HTML
+    assert '<div class="tabbar" id="workspace-tabs" role="tablist">' in HTML
 
 
 def test_header_search_box_and_footer_docs_link():
     assert '@media(max-width:1240px){.ui-lang>span{display:none}}' in CSS
     assert '@media(max-width:1080px){.brand small{display:none}}' in CSS
-    assert '.tool-search-box{position:relative;flex:1;min-width:min(100%,310px);' in CSS
-    # The header's API link is hidden on a phone, so the footer carries one there.
-    assert '<a class="footer-link footer-docs" href="/docs" target="_blank" rel="noopener">API 文档 ↗</a>' in HTML
-    assert '.footer-docs{display:inline}' in CSS
+    assert '.ws-search{display:inline-flex;' in CSS
+    # The header's API link is hidden on a phone, so the footer carries one there; the arrow is a drawn icon.
+    assert ('<a class="footer-link footer-docs" href="/docs" target="_blank" rel="noopener"><span>API 文档</span>'
+            '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-external"/></svg></a>') in HTML
+    assert '@media(max-width:1000px){.header-right .docs-link{display:none}.footer-docs{display:inline-flex;align-items:center;gap:4px}}' in CSS
 
 
 def test_taiji_emblem_is_drawn_and_centre_text_sits_on_plates():
     assert "'☯'" not in APP and '☯' not in HTML
-    assert APP.count('taijiMark(') == 3 and HTML.count('<svg class="taiji"') == 1
+    # The result area starts empty: the first tool opened at start-up draws it (no empty state flashes first).
+    assert APP.count('taijiMark(') == 3 and HTML.count('<svg class="taiji"') == 0
+    assert '<div id="result" role="tabpanel" tabindex="-1"></div>' in HTML
     assert '.board-center.see-through>:not(.center-symbol){padding:0 6px;border-radius:4px;background:var(--panel)}' in CSS
 
 
 def test_small_labels_are_at_least_eleven_pixels():
     # Badges and notes that stand on their own (the year marks, this chart, duty star and door, the UTC start, the
     # lunar entry hint, parameter types, the jie note in the officers month) are 11px; the phone calendar keeps its own.
-    for rule in ('.ay-facts small.ay-now{margin-left:6px;font-size:11px;', 'small.yt-now{font-size:11px;', '.bt-utc{font-size:11px;',
-                 '.bt-pillar small{font-size:11px;', '.qh-tag{font-size:11px;', '.qh-duty{font-size:11px;', '.ic-tag{font-size:11px;',
-                 '.form-section>summary small{color:var(--muted);font-size:11px;', '.ag-param small{font-size:11px;',
-                 '.of-jie{display:block;margin-top:2px;font-size:11px;'):
+    for rule in ('.ay-facts small.ay-now{margin-left:6px;font-size:.6875rem;', 'small.yt-now{font-size:.6875rem;', '.bt-utc{font-size:.6875rem;',
+                 '.bt-pillar small{font-size:.6875rem;', '.qh-tag{font-size:.6875rem;', '.qh-duty{font-size:.6875rem;', '.ic-tag{font-size:.6875rem;',
+                 '.form-section>summary small{color:var(--muted);font-size:.6875rem;', '.ag-param small{font-size:.6875rem;',
+                 '.of-jie{display:block;margin-top:2px;font-size:.6875rem;'):
         assert rule in CSS, rule
     assert 'html[lang=en] .qh-name,html[lang=en] .qh-bureau,html[lang=en] .qh-duty{white-space:normal;text-align:center;line-height:1.2}' in CSS
     assert 'html[lang=en] .ic-name{white-space:normal;' in CSS
     # On a 360px phone today's mark keeps inside its day.
-    assert '.of-date{top:3px;left:4px;font-size:10px}.of-day.is-today .of-date{left:2px;padding:0 3px}' in CSS
+    assert '.of-date{top:3px;left:4px;font-size:.625rem}.of-day.is-today .of-date{left:2px;padding:0 3px}' in CSS
 
 
 def test_more_small_labels_and_narrow_cells():
     # The rest of the labels standing on their own are 11px too: the palette kind, the pillar search axis, the deep
     # review pillars and file hashes, the group pillars, the report step numbers, the API required mark and the
     # date scan notes; the dense timeline and date picker cells keep theirs.
-    for rule in ('.palette-kind{flex:none;padding:1px 6px;border:1px solid var(--border);border-radius:999px;font-size:11px;',
-                 'width:18px;height:18px;border-radius:999px;background:var(--panel3);font-size:11px;', '.ps-mark small{font-size:11px;',
-                 '.ps-now small{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:11px;',
-                 '.ev-self{border-left:1px solid currentColor;padding-left:4px;margin-left:2px;font-size:11px}', '.ev-pillar small{font-size:11px;',
-                 '.ev-hash{font-size:11px;', '.group-pillar small{font-size:11px;', '.api-req{display:inline-block;margin-left:6px;font-size:11px;',
-                 '.ds-reason{display:block;margin-top:3px;font-size:11px;', '.ds-hours{display:flex;flex-direction:column;margin-top:3px;font-size:11px;'):
+    for rule in ('.palette-kind{flex:none;padding:1px 6px;border:1px solid var(--border);border-radius:999px;font-size:.6875rem;',
+                 'width:18px;height:18px;border-radius:999px;background:var(--panel3);font-size:.6875rem;', '.ps-mark small{font-size:.6875rem;',
+                 '.ps-now small{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:.6875rem;',
+                 '.ev-self{border-left:1px solid currentColor;padding-left:4px;margin-left:2px;font-size:.6875rem}', '.ev-pillar small{font-size:.6875rem;',
+                 '.ev-hash{font-size:.6875rem;', '.group-pillar small{font-size:.6875rem;', '.api-req{display:inline-block;margin-left:6px;font-size:.6875rem;',
+                 '.ds-reason{display:block;margin-top:3px;font-size:.6875rem;', '.ds-hours{display:flex;flex-direction:column;margin-top:3px;font-size:.6875rem;'):
         assert rule in CSS, rule
     assert 'html[lang="en"] .ds-reason{' not in CSS
     # A date scan day too narrow for its hour and bureau puts the bureau on the next line instead of over the next day.
@@ -132,7 +147,7 @@ def test_palace_stars_and_rule_cards_keep_inside():
 def test_boundary_line_keeps_the_birth_label_inside_a_cut_window():
     # Cut at the supported years the window is no longer symmetric: the pin comes from the birth instant, stays on the
     # track, and the label slides to stay on the line, on a row of its own clear of the start and end times.
-    js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    js = workbench_js()
     assert "birthAt = d.birth_utc ? Date.parse(d.birth_utc) : t0 + span / 2" in js
     assert "pin.style.left = `clamp(6px, ${birthAtPct}%, calc(100% - 6px))`" in js
     assert "birthLabel.style.transform = `translateX(-${birthAtPct}%)`" in js
@@ -145,11 +160,11 @@ def test_long_typed_names_wrap_inside_their_cards():
     assert '.user-text{overflow-wrap:anywhere}' in CSS
     assert ':is(td,th).user-text,:is(td,th) .user-text{overflow-wrap:break-word}' in CSS
     # Only the tags are pills: a name or a day count inside a tag is plain text, and a wrapped tag is a rounded box.
-    assert '.meta-tags span{' not in CSS and '.meta-tags>span{font-size:12px;' in CSS and 'border-radius:15px}' in CSS
+    assert '.meta-tags span{' not in CSS and '.meta-tags>span{font-size:.75rem;' in CSS and 'border-radius:15px}' in CSS
     # A saved profile's name and birth time wrap as a pair, so a medium name moves the time down instead of breaking.
     assert '.group-profile-text{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}' in CSS
-    assert '.group-profile small{margin-left:auto;font-size:11px;white-space:nowrap}' in CSS
-    js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    assert '.group-profile small{margin-left:auto;font-size:.6875rem;white-space:nowrap}' in CSS
+    js = workbench_js()
     assert "const what = append(row, 'span', 'group-profile-text');" in js
     assert '  .dm-sens .dm-sens-name{white-space:normal}' in CSS
 
@@ -187,7 +202,7 @@ def test_wider_text_spacing_cuts_nothing_off():
     assert '.luck-cell .luck-marks{margin-inline:-5px;max-width:calc(100% + 10px)}' in CSS
     assert '.luck-cell .luck-mark,.group-year-row .luck-mark{max-width:100%;white-space:normal}' in CSS
     assert '.group-member-head strong{min-width:0}' in CSS
-    assert '.ag-method{min-width:0;' in CSS and '.ag-param code{min-width:0;font-size:11.5px;overflow-wrap:anywhere}' in CSS
+    assert '.ag-method{min-width:0;' in CSS and '.ag-param code{min-width:0;font-size:.75rem;overflow-wrap:anywhere}' in CSS
     assert '.chat-panel .profile-actions button{width:auto;flex:0 1 auto;max-width:100%;' in CSS
     assert '.qr-value dd{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;color:var(--text);overflow-wrap:anywhere}' in CSS
     assert 'width:max-content;margin:2px auto 0' not in CSS
@@ -212,3 +227,46 @@ def test_keyboard_focus_stays_visible():
     assert ',[aria-pressed="true"]):focus-visible{outline:6px double Highlight;outline-offset:-3px}' in CSS
     smoke = (ROOT / 'scripts/browser_smoke.py').read_text(encoding='utf-8')
     assert 'found += page.evaluate(UNFRAMED) + page.evaluate(MARKS_LOST) + page.evaluate(FOCUS_HIDDEN)' in smoke
+
+
+def test_text_follows_the_browser_text_size():
+    # Font sizes are in rem, so a reader who sets a larger text size in the browser gets larger text. Only the
+    # labels drawn inside the fixed-size SVG charts and the logo glyph in its fixed square keep px.
+    px = set(re.findall(r'([^{}]*)\{[^{}]*font(?:-size)?:[^;}]*\d+(?:\.\d+)?px', CSS))
+    svg_labels = re.compile(r'\.(wx-char|wx-count|wx-group|edge-count|node-stem|node-name|brand-mark)\b')
+    assert px and all(svg_labels.search(sel) for sel in px), sorted(sel for sel in px if not svg_labels.search(sel))[:5]
+    assert 'font:.875rem/1.65 var(--sans)' in CSS
+    # The conversion kept every size: at the default text size the smallest is still the 9 px of a phone calendar day.
+    sizes = [round(float(v) * 16, 1) for v in re.findall(r'font-size:(\d*\.?\d+)rem', CSS)]
+    assert len(sizes) > 600 and min(sizes) == 9 and sizes.count(11) > 100
+    # Tables are measured again when the reader changes the text size with the page open, and the smoke test runs
+    # every page at the browser's 'Very large' text size.
+    assert "new ResizeObserver(remarkScrollAreas).observe(probe);" in APP and '.rem-probe{position:absolute;' in CSS and 'width:1rem;' in CSS
+    smoke = (ROOT / 'scripts/browser_smoke.py').read_text(encoding='utf-8')
+    assert "LARGER = 'html{font-size:150% !important}'" in smoke and "found += ['larger ' + f for f in" in smoke
+
+
+def test_design_review_polish():
+    # An empty status line takes no room under a run button; it stays in place as the live region.
+    assert '.inline-msg:empty{min-height:0;margin:0}' in CSS
+    # Before a run a quiet line says nothing is worked out yet; grey bars, which read as loading, come only with a request.
+    assert '.xs-empty-idle{margin:' in CSS and '.xs-empty:not(.is-busy) .xs-ghost' not in CSS
+    # The Zi Wei board's rows share one height; decade cards share one width.
+    assert 'grid-template-rows:repeat(4,minmax(132px,1fr))' in CSS
+    assert '.luck-decade{flex:1 0 5.75em;min-width:0;' in CSS
+    # The board's centre text keeps a halo of the panel colour, so the lines behind it never cross the letters.
+    assert '.board-center>:not(.center-symbol){text-shadow:' in CSS
+    # A table taller than the screen keeps its header row in view on a desk, never on paper.
+    assert re.search(r'@media screen and \(min-width:861px\)\{\s*\.table-wrap:has\(>\.data-table>thead\)\{max-height:', CSS)
+    assert '.table-wrap>.data-table>thead th{position:sticky;top:0;' in CSS
+    # The sidebar's top edge fades like its bottom edge, except in a contrast theme.
+    assert '.input-panel:not(.collapsed)::before{content:\'\';position:sticky;top:-22px;' in CSS
+    assert '@media (min-width:861px) and (forced-colors:active){.input-panel:not(.collapsed)::before{display:none}}' in CSS
+    # One serif stack and one page gutter, each defined once.
+    assert CSS.count("'Songti SC'") == 1 and CSS.count('--gutter:') == 2
+    # Between a phone and a wide desk the compact hero keeps its one link and its fold button at the end of its line.
+    assert '@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto auto}}' in CSS
+    # BaZi glyph tiles never grow wider than their pillar (larger text, narrow phone).
+    assert 'width:1.55em;max-width:100%;' in CSS
+    # Notes in a row share one rule down their side; the last keeps its room before what follows.
+    assert '.disclaimer:has(+.disclaimer){margin-bottom:0}' in CSS and '.disclaimer+.disclaimer{margin-top:0;' in CSS

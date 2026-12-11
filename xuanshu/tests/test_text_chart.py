@@ -1,8 +1,9 @@
-"""The share dialog's text chart (static/app.js shareChartText) pastes back into the import check."""
+"""The share dialog's text chart (static/feature/share.js shareChartText) pastes back into the import check."""
 from __future__ import annotations
 
 from app.chart_import import TRADITIONAL, ChartImportRequest, chart_import_check, parse_chart_text
 from app.engines import BirthInput
+from frontend_source import workbench_js
 
 BIRTH = BirthInput(birth_datetime='2000-08-16T04:00', timezone='Asia/Shanghai', gender='female')
 # Copied from the share dialog for this birth with 乾造/坤造 ticked (scripts/browser_smoke.py checks the same lines);
@@ -23,7 +24,7 @@ TEXT_CHART = """玄枢命盘 · 本地确定性计算
 日主：丙火
 天干关系：年月 庚甲相冲　月时 甲庚相冲
 地支关系：月时 申寅六冲·相刑
-神煞：年柱 华盖｜月柱 驿马｜日柱 羊刃、将星｜时柱 驿马
+神煞：年柱 华盖｜月柱 驿马｜日柱 羊刃、将星、阴差阳错、孤鸾｜时柱 驿马
 大运：逆排
 　起运  3　癸未　正官　星运衰　　合日
 　起运 13　壬午　七杀　星运帝旺　同日　刑日
@@ -57,7 +58,7 @@ TEXT_CHART = """玄枢命盘 · 本地确定性计算
 XuanShu · 开源 · 确定性计算，可复现"""
 
 # Simplified -> traditional, the inverse of the parser's table, so the traditional chart text from zh-TW parses too.
-TRADITIONAL_PAIRS = tuple(''.join(chr(c) for c in pair) for pair in zip(*((v, k) for k, v in TRADITIONAL.items())))
+TRADITIONAL_PAIRS = tuple(''.join(chr(c) for c in pair) for pair in zip(*((v, k) for k, v in TRADITIONAL.items()), strict=True))
 
 
 def test_text_chart_parses_every_field():
@@ -84,7 +85,6 @@ def test_hour_unknown_text_chart_compares_three_pillars():
 
 
 def test_share_dialog_wiring():
-    from pathlib import Path
-    app_js = (Path(__file__).resolve().parents[1] / 'static/app.js').read_text(encoding='utf-8')
+    app_js = workbench_js()
     for marker in ("function shareChartText()", "'share-copy-text'", "'share-download-text'", "'share-system'", "['gender', '显示乾造 / 坤造']"):
         assert marker in app_js, marker

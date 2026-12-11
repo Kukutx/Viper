@@ -5,23 +5,22 @@ import argparse
 import json
 import sys
 from datetime import date
+from typing import Any
 
 from . import __version__
-from .qimen import QimenRequest, qimen_chart
-from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart
-from .chart_audit import QimenAuditRequest, qimen_reference_audit
+from .advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
 from .astronomy import chinese_lunar_date, get_solar_terms
-from .engines import BirthInput, calculate_bazi, calculate_ziwei, combined_chart
+from .consultation import ConsultationRequest, execute_consultation
+from .engines import PALACE_NAMES, BirthInput, calculate_bazi, calculate_ziwei, combined_chart
+from .evidence import DeepReviewRequest, deep_evidence_review
 from .extended import BirthWindowRequest, LunarToGregorianRequest, birth_window, lunar_to_gregorian
 from .features import AnnualRequest, TimeAuditRequest, annual_transformations, time_audit
 from .mcp import TOOL_DEFS
-from .report import ReportRequest, structured_report
-from .evidence import DeepReviewRequest, deep_evidence_review
-from .consultation import ConsultationRequest, execute_consultation
+from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart
+from .qimen import QimenRequest, qimen_chart
 from .quality import QualityAuditRequest, calculation_quality_audit
-from .advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, birth_boundary_map
-from .workflows import (DayOfficerRequest, TimelineRequest, DecisionMatrixRequest,
-                        day_officer_calendar, annual_timeline, decision_matrix)
+from .report import ReportRequest, structured_report
+from .workflows import DayOfficerRequest, DecisionMatrixRequest, TimelineRequest, annual_timeline, day_officer_calendar, decision_matrix
 
 
 def main(argv=None) -> int:
@@ -36,7 +35,7 @@ def main(argv=None) -> int:
         p.add_argument('--longitude', type=float)
         p.add_argument('--late-zi', action='store_true')
         if name == 'deep-review':
-            p.add_argument('--palace',choices=['命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫'],default='命宫')
+            p.add_argument('--palace',choices=PALACE_NAMES,default='命宫')
             p.add_argument('--year',type=int,help='Optional annual transformation year')
         if name == 'ziwei-pro':
             p.add_argument('--target', help='Optional YYYY-MM-DD for flow horoscopes')
@@ -76,6 +75,7 @@ def main(argv=None) -> int:
     sub.add_parser('tools');sub.add_parser('version')
     args=parser.parse_args(argv)
     try:
+        out: dict[str, Any]
         if args.command == 'version': out={'version':__version__}
         elif args.command == 'tools': out={'tools':[x['name'] for x in TOOL_DEFS]}
         elif args.command == 'lunar': out={'date':args.date,'lunar':chinese_lunar_date(date.fromisoformat(args.date))}

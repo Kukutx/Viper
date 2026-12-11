@@ -3,10 +3,12 @@
 One JSON-RPC request per line. Writes only protocol messages to stdout.
 """
 from __future__ import annotations
+
 import json
 import sys
-from .mcp import process_rpc
+
 from .json_safety import strict_json_loads
+from .mcp import process_rpc
 
 
 def run() -> None:
@@ -20,7 +22,7 @@ def run() -> None:
                 negotiated = response['result'].get('protocolVersion')
             if response is not None:
                 print(json.dumps(response, ensure_ascii=False, separators=(',', ':')), flush=True)
-        except (ValueError, UnicodeError) as exc:
+        except (ValueError, UnicodeError):
             print(json.dumps({'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}},ensure_ascii=False),flush=True)
         except Exception:
             # Never leak server internals or private data to clients.

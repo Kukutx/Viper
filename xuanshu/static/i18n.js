@@ -14,8 +14,8 @@ const UI_LANGS = {'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en': 'Engli
 // [简体中文, English, 日本語]
 const UI_TEXT = [
   ['历法计算 × 传统文化 × Agent MCP', 'Calendar computation × traditional culture × Agent MCP', '暦法計算 × 伝統文化 × Agent MCP'],
-  ['● 本地优先 · 数据不自动保存', '● Local-first · nothing saved automatically', '● ローカル優先 · 自動保存なし'],
-  ['API 文档 ↗', 'API docs ↗', 'API ドキュメント ↗'],
+  ['本地优先 · 数据不自动保存', 'Local-first · nothing saved automatically', 'ローカル優先 · 自動保存なし'],
+  ['API 文档', 'API docs', 'API ドキュメント'],
   ['从你的问题出发，', 'Start from your question, ', 'あなたの問いから、'],
   ['调用可核验的术数工具。', 'and call verifiable traditional tools.', '検証できる術数ツールを呼び出す。'],
   ['时制审计与节令 · 八字藏干十神 · 农历反查 · 时刻误差采样 · 紫微三方四正与四化 · 时家奇门拆补九宫 · 双盘对照 · 建除值日 · 年度轨迹 · 大运十年干支 · 出生边界地图 · 透明决策矩阵 · 加密本地备份。所有计算结果可由 ChatGPT、Claude 与 Codex 通过 MCP 读取。',
@@ -43,7 +43,7 @@ const UI_TEXT = [
   ['如 104.0667（成都示例）', 'e.g. 104.0667 (Chengdu)', '例：104.0667（成都）'],
   ['太阳时模式必须填写准确经度。城市坐标取市中心，内置在页面里，不联网查询、不上传位置。', 'Solar-time modes need an accurate longitude. City coordinates are city centres built into the page; nothing is looked up online or uploaded.', '太陽時モードでは正確な経度が必要です。都市座標は市中心でページに内蔵されており、オンライン検索やアップロードはしません。'],
   ['API 访问令牌（本地默认留空）', 'API access token (leave empty locally)', 'API アクセストークン（ローカルでは空欄）'],
-  ['仅 Docker 或私有部署需要', 'Docker or private servers only', 'Docker・専用サーバーのみ'],
+  ['仅 Docker 或私有部署需要', 'Docker or self-hosted only', 'Docker・専用サーバーのみ'],
   ['生成命盘', 'Generate chart', '命盤を作成'],
   ['本机档案', 'Local profiles', 'ローカルプロフィール'],
   ['主动保存 · 不上传', 'Saved on request · never uploaded', '手動保存 · アップロードなし'],
@@ -63,12 +63,19 @@ const UI_TEXT = [
   ['服务器不保留出生记录；解读为传统文化符号，不提供科学意义上的命运预测。', 'The server keeps no birth records. Readings are traditional cultural symbols, not scientific predictions.', 'サーバーは出生記録を保持しません。解釈は伝統文化の象徴であり、科学的な運命予測ではありません。'],
   ['命盘工作台', 'Chart workbench', '命盤ワークベンチ'],
   ['选择参数后开始生成', 'Choose inputs, then generate', '入力を選んでから作成'],
-  ['导出 JSON ↓', 'Export JSON ↓', 'JSON を書き出す ↓'],
+  ['导出 JSON', 'Export JSON', 'JSON を書き出す'],
   ['出生参数已修改。下方旧命盘不再对应当前输入；请点击左侧「生成命盘」重新计算，才能导出。', 'Birth inputs changed. The chart below no longer matches; click “Generate chart” to recalculate before exporting.', '出生情報が変更されました。下の命盤は現在の入力と一致しません。書き出す前に「命盤を作成」で再計算してください。'],
   ['查找需要的功能', 'Find a feature', '機能を探す'],
-  ['搜索八字、择时、报告等 29 项能力', 'Search 29 features (BaZi, reports…)', '八字・日取りなど 29 機能を検索'],
-  ['展开全部 29 项', 'Show all 29', '29 項目をすべて表示'],
-  ['Ctrl+K 搜索 · ← / → 切换功能', 'Ctrl+K search · ← / → switch', 'Ctrl+K 検索 · ← / → 切替'],
+  ['搜索八字、择时、报告等 29 项能力', 'Search all 29 features', '八字・日取りなど 29 機能を検索'],
+  // The workspace bar, the tool groups and the introduction's fold
+  ['显示介绍', 'Show introduction', '紹介を表示'], ['收起介绍', 'Hide introduction', '紹介をたたむ'],
+  ['下次打开也保持收起，可随时在页首重新显示', 'Stays hidden on your next visit; show it again any time from the top of the page', '次回も閉じたままです。ページ上部からいつでも再表示できます'],
+  ['更多操作', 'More actions', 'その他の操作'], ['功能分组', 'Tool groups', '機能グループ'],
+  ['全部功能', 'All tools', 'すべての機能'], ['未启用', 'Not set up', '未設定'],
+  ['选择功能', 'Choose', '選ぶ'], ['全部快捷键', 'All shortcuts', 'ショートカット一覧'], ['关闭查找', 'Close search', '検索を閉じる'],
+  ['输入功能名称或关键词，例如八字、择时、MCP', 'Type a tool name or keyword, e.g. BaZi, date selection, MCP', '機能名かキーワードを入力（例：八字、日取り、MCP）'],
+  ['上一个 / 下一个功能（到一组的两端时进入相邻分组）', 'Previous / next tool (past either end of a group, on into the next group)', '前 / 次の機能（グループの端からは隣のグループへ）'],
+  ['本组第一个 / 最后一个功能', 'First / last tool of the group', 'グループの最初 / 最後の機能'],
   ['AI 对话', 'AI chat', 'AI チャット'], ['AI 咨询工作流', 'AI consultation workflow', 'AI 相談ワークフロー'],
   ['四柱八字', 'BaZi four pillars', '四柱推命'], ['奇门遁甲', 'Qimen Dunjia', '奇門遁甲'],
   ['紫微十二宫', 'Zi Wei twelve palaces', '紫微十二宮'], ['专业紫微（可选）', 'Professional Zi Wei (optional)', '専門紫微（任意）'],
@@ -85,7 +92,6 @@ const UI_TEXT = [
   ['点击「生成命盘」开始计算', 'Click “Generate chart” to start', '「命盤を作成」で計算を開始'],
   ['部分紫微排盘 · 传统术数未经科学预测验证，不作医疗、金融或其他关键决策依据', 'Partial Zi Wei charting · traditional systems are not scientifically validated predictors; not a basis for medical, financial or other critical decisions', '紫微は一部のみ · 伝統術数は科学的な予測として検証されておらず、医療・金融などの重要な判断の根拠にはなりません'],
   ['界面语言', 'Interface language', '表示言語'],
-  ['收起高级功能', 'Hide advanced features', '詳細機能を隠す'],
   ['出生资料已更改：旧命盘需要重新生成', 'Birth data changed: regenerate the chart', '出生データが変更されました：命盤を再作成してください'],
   ['时制 / GEO-TIME', 'Time basis / GEO-TIME', '時制 / GEO-TIME'],
   ['档案记忆与人生事件', 'Profile memory and life events', 'プロフィールの記憶と人生の出来事'],
@@ -140,8 +146,9 @@ const UI_TEXT = [
   // Date selection
   ['起始日', 'Start date', '開始日'], ['扫描天数', 'Days to scan', 'スキャン日数'],
   ['候选时刻（选填，逗号分隔，如 09:00,15:00）', 'Candidate times (optional, comma-separated, e.g. 09:00,15:00)', '候補時刻（任意、カンマ区切り。例：09:00,15:00）'],
-  ['只保留这些值日（不选=不限）', 'Keep only these officers (none = any)', 'これらの十二直のみ（未選択＝制限なし）'],
-  ['排除这些值日', 'Exclude these officers', 'これらの十二直を除外'],
+  ['点一下只保留（✓），再点排除（✕），第三下恢复不限；一个都不保留时不限值日。', 'Press once to keep only this officer (✓), again to exclude it (✕), a third time for no condition; with none kept, any officer is allowed.', '1 回押すとその直だけを残し（✓）、もう 1 回で除外（✕）、3 回目で指定なしに戻ります。残す直がなければ制限しません。'],
+  ['全部恢复不限', 'Clear all', 'すべて指定なしに戻す'], ['十二值日全部恢复不限', 'All twelve officers set back to any', '十二直をすべて指定なしに戻しました'],
+  ['保留', 'Kept', '残す'],
   [' 排除交节当天', ' Exclude solar-term change days', ' 節入りの日を除外'],
   [' 排除与左侧本命年支、日支相冲的日子', ' Exclude days clashing with the natal year or day branch', ' 本命の年支・日支と冲になる日を除外'],
   ['扫描候选日', 'Scan candidate days', '候補日をスキャン'],
@@ -150,6 +157,33 @@ const UI_TEXT = [
   ['比较两人命盘', 'Compare both charts', '二人の命盤を比較'],
   ['A 使用左侧出生信息；B 在下方单独填写。对照数据不会自动保存。', 'A uses the birth details on the left; enter B below. Nothing is saved automatically.', 'A は左側の出生情報を使い、B は下に入力します。自動保存はされません。'],
   ['B · 公历出生日期与时间', 'B · Gregorian birth date and time', 'B · 西暦の生年月日と時刻'], ['B · 时区', 'B · Time zone', 'B · タイムゾーン'],
+  // Qimen reference audit: prefilled cells left unchanged are XuanShu's own values, kept out of the check
+  ['按第 1 步的时刻用玄枢起局，把空着的格子都填上，再把与参考盘不同的格子改掉。没改动的预填格子是玄枢自己的值，不参与比较，结果里另行列出；参考盘没有或看不清的项目请改回「—」。逐格对过、其余预填格子与参考盘相同时，按「其余预填格子与参考盘相同」，它们也参与比较。', 'Casts XuanShu’s chart for the moment in step 1 and fills every empty cell; then change the cells where the reference differs. Prefilled cells you leave unchanged hold XuanShu’s own values, so they are not compared and the result lists them separately. Set anything the reference lacks or you cannot read back to “—”. Once you have gone through every cell and the remaining prefilled ones agree with the reference, press “Remaining prefilled cells match the reference” to compare them too.',
+    '手順 1 の時刻で玄枢が盤を作り、空欄をすべて埋めます。参照盤と違う欄を直してください。直さなかった事前入力の欄は玄枢自身の値なので比較せず、結果に別に示します。参照盤にない項目や読めない項目は「—」に戻してください。すべての欄を確かめ、残りの事前入力が参照盤と同じなら「残りの事前入力は参照盤と同じ」を押すと、それらも比較します。'],
+  ['其余预填格子与参考盘相同', 'Remaining prefilled cells match the reference', '残りの事前入力は参照盤と同じ'],
+  ['其余预填格子已算作参考盘的值，参与比较', 'The remaining prefilled cells now count as the reference’s values and are compared', '残りの事前入力を参照盤の値として扱い、比較に含めます'],
+  ['第 1 步的时刻在预填后改过：预填的值是按原来的时刻排出的，现在当作参考盘的值参与比较；要按新的时刻对照，请再按一次「用玄枢当前盘预填」。', 'The moment in step 1 changed after prefilling. The prefilled values come from the earlier moment, so they now count as the reference’s values and are compared. To check against the new moment, press “Prefill from XuanShu’s chart” again.',
+    '事前入力の後で手順 1 の時刻が変わりました。事前入力の値は前の時刻で立てた盤のもので、いまは参照盤の値として比較に含めます。新しい時刻で照合するには、もう一度「玄枢の盤で事前入力」を押してください。'],
+  ['沿用预填的格子不参与比较：至少改动或选定一项', 'Prefilled cells are not compared: change or pick at least one', '事前入力のままの欄は比較しません。少なくとも 1 つ直すか選んでください'],
+  ['沿用预填、不参与比较：', 'Prefilled, not compared: ', '事前入力のまま・比較しない：'],
+  ['这些格子是玄枢自己的值，不计入上面的一致数和结论。', 'These cells hold XuanShu’s own values and are not counted in the matches or the verdict above.', 'これらの欄は玄枢自身の値で、上の一致数と結論には含めていません。'],
+  ['沿用预填', 'Prefilled', '事前入力のまま'],
+  ['这些字段沿用玄枢预填、没有改动，是玄枢自己的值：没有发给核验，不计入 compared、matching 和 matches。', 'These fields were prefilled from XuanShu and left unchanged, so they hold XuanShu’s own values: they were not sent for checking and are not counted in compared, matching or matches.',
+    'これらの項目は玄枢の事前入力のまま直されておらず、玄枢自身の値です。検証には送らず、compared・matching・matches に含めていません。'],
+  ['九宫是玄枢按同一时刻排出的盘；你填过的项目标出「一致」或参考盘的写法，标「沿用预填」的是没改动的预填值，与没填的项目一样只作对照，不计入结果。', 'The nine palaces are XuanShu’s chart for the same moment; each field you filled in is marked Match or shows how the reference writes it. Fields marked Prefilled hold prefilled values you left unchanged and, like fields left empty, are shown for comparison only and do not count.',
+    '九宮は同じ時刻で玄枢が立てた盤です。入力した項目には「一致」または参照盤の値を示します。「事前入力のまま」と示した項目は直していない事前入力の値で、未入力の項目と同じく参考表示のみで結果に含めません。'],
+  // Control labels whose arrow is now an icon after the text (withIcon in core/symbols.js)
+  ['下载 JSON', 'Download JSON', 'JSON をダウンロード'],
+  ['下载 Markdown 报告', 'Download Markdown report', 'Markdown レポートをダウンロード'],
+  ['下载全部 JSON', 'Download all JSON', 'JSON をすべてダウンロード'],
+  ['导出咨询报告 Markdown', 'Export consultation report Markdown', '相談レポートを Markdown でエクスポート'],
+  ['导出带证据的 Markdown', 'Export Markdown with evidence', '根拠付き Markdown をエクスポート'],
+  ['完整报告与重跑方法', 'Full report and how to rerun', '完全なレポートと再実行方法'],
+  ['打开参考来源', 'Open reference', '参考出典を開く'],
+  ['方法出处', 'Method source', '方法の出典'],
+  ['早五年', '5 years earlier', '5年前へ'],
+  ['晚五年', '5 years later', '5年後へ'],
+  ['本宫飞化与古籍注解', 'This palace’s flying transformations and classical notes', 'この宮の飛化と古典の注釈'],
 ];
 
 let uiLang = 'zh-CN';
@@ -195,7 +229,7 @@ function loadUiTable(lang) {
   return uiTableLoads[file];
 }
 const UI_ATTRS = ['placeholder', 'title', 'aria-label', 'label', 'data-tip'];  // label: <optgroup> names; data-tip: tips.js hints
-const uiOriginal = new WeakMap();  // text node -> source text
+let uiOriginal = new WeakMap();  // text node -> source text, while the page shows another language
 
 function toTraditional(text) {
   if (typeof ZH_TW_CHARS !== 'object') return text;
@@ -296,12 +330,26 @@ function applyUiLanguage(lang) {
     if (uiRequested === wanted) applyLoadedLanguage(ok ? wanted : 'zh-CN');
   });
 }
+// In 简体中文 the page is its own source text: nothing watches it as it changes, and what was kept to restore the
+// source after another language goes, so the next language reads the text as the page has it then.
+function forgetSources() {
+  uiOriginal = new WeakMap();
+  const kept = UI_ATTRS.map(attr => 'data-i18n-' + attr);
+  document.body.querySelectorAll(kept.map(key => '[' + key + ']').join(',')).forEach(el => kept.forEach(key => el.removeAttribute(key)));
+}
 function applyLoadedLanguage(lang) {
+  const before = uiLang;
   uiLang = lang;
   document.documentElement.lang = uiLang;
-  if (uiObserver) uiObserver.disconnect();
-  translateNode(document.body);
+  if (uiObserver) {uiObserver.disconnect(); uiObserver = null;}
+  // Opening in 简体中文 changes nothing; leaving another language restores the source text first.
+  if (uiLang !== 'zh-CN' || before !== 'zh-CN') translateNode(document.body);
   document.title = uiLang === 'zh-TW' ? toTraditional(uiTitle) : uiLang === 'zh-CN' ? uiTitle : translateText(uiTitle);
+  if (uiLang === 'zh-CN') {
+    forgetSources();
+    document.dispatchEvent(new CustomEvent('xuanshu-language', {detail: uiLang}));
+    return;
+  }
   // Text the app sets later (re-rendered panels, status lines) is translated as it appears.
   uiObserver = new MutationObserver(records => {
     uiObserver.disconnect();

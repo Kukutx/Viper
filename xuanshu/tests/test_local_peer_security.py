@@ -12,7 +12,7 @@ def test_remote_peer_must_not_access_unauthenticated_local_api(monkeypatch):
     # A remote client can forge the Host header as localhost; the ASGI socket
     # peer remains non-loopback, so middleware must reject every entrypoint.
     remote=TestClient(app,base_url='http://127.0.0.1:8000',client=('198.51.100.7',60001))
-    for path in ('/health','/','/static/app.js'):
+    for path in ('/health','/','/static/core/dom.js','/static/app/init.js'):
         response=remote.get(path,headers={'Host':'127.0.0.1:8000'})
         assert response.status_code == 403, (path,response.text)
     for path,payload in (

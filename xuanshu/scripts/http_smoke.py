@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from app.mcp import inventory  # noqa: E402
+
 VERSION = '2026-07-28'
 META = {'io.modelcontextprotocol/protocolVersion': VERSION,
         'io.modelcontextprotocol/clientCapabilities': {}}
@@ -65,7 +68,7 @@ def main():
             raise RuntimeError('Timed out waiting for HTTP /health')
         assert ready['status'] == 'ok' and ready['version'] == '0.1.0', ready
         assert request(base, '/')[0] == 200
-        assert request(base, '/static/app.js')[0] == 200
+        assert request(base, '/static/core/dom.js')[0] == 200 and request(base, '/static/app/init.js')[0] == 200
         # The self-hosted API reference and the schema it reads (every POST body carries a runnable example).
         status, page = request(base, '/docs')
         assert status == 200 and b'/static/api.js' in page, status
@@ -142,7 +145,7 @@ def main():
             'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {'_meta': META}},
             {'MCP-Protocol-Version': VERSION, 'Mcp-Method': 'tools/list',
              'Accept': 'application/json, text/event-stream'})
-        assert status == 200 and len(tools['result']['tools']) == 34, tools
+        assert status == 200 and len(tools['result']['tools']) == inventory()['mcp_tools'], tools
         status, rpc_choice = request(base, '/mcp', {
             'jsonrpc':'2.0','id':4,'method':'tools/call',
             'params':{'name':'decision_matrix','arguments':matrix,'_meta':META}},

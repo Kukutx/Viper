@@ -39,17 +39,21 @@ def load() -> dict[str, list[str]]:
 # Words a module matches against what people type (in every interface language) rather than shows;
 # they need no translation. The block sits between these two comment lines.
 SKIP_START, SKIP_END = '# i18n: input vocabulary, not interface text', '# i18n: end of input vocabulary'
+# Lines quoted from a classical text, shown as written in every language (the page marks them data-no-i18n).
+QUOTE_START, QUOTE_END = '# i18n: quoted original text, shown as written in every language', '# i18n: end of quoted original text'
 
 
 def scannable(path: Path) -> str:
     text = path.read_text(encoding='utf-8')
-    return re.sub(re.escape(SKIP_START) + r'.*?' + re.escape(SKIP_END), '', text, flags=re.S)
+    for start, end in ((SKIP_START, SKIP_END), (QUOTE_START, QUOTE_END)):
+        text = re.sub(re.escape(start) + r'.*?' + re.escape(end), '', text, flags=re.S)
+    return text
 
 
 def source_strings() -> set[str]:
     """Plain string literals with Chinese text: static scripts, the pages, and the engines."""
     found: set[str] = set()
-    for path in [*ROOT.glob('static/*.js'), *ROOT.glob('app/*.py')]:
+    for path in [*ROOT.glob('static/**/*.js'), *ROOT.glob('app/*.py')]:
         if path.name in ('i18n.js', 'i18n-extra.js', 'zh-tw-map.js'):
             continue
         text = scannable(path)
@@ -69,7 +73,7 @@ def source_strings() -> set[str]:
 def template_fragments() -> set[str]:
     """Literal pieces (two or more Chinese characters) of Python f-strings and JS template literals."""
     found: set[str] = set()
-    for path in [*ROOT.glob('static/*.js'), *ROOT.glob('app/*.py')]:
+    for path in [*ROOT.glob('static/**/*.js'), *ROOT.glob('app/*.py')]:
         if path.name in ('i18n.js', 'i18n-extra.js', 'zh-tw-map.js'):
             continue
         text = scannable(path)

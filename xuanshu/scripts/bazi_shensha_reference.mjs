@@ -15,8 +15,11 @@ const ganzhi = text => ({ stem: { name: text[0] }, branch: { name: text[1] }, si
 const rows = readFileSync(0, 'utf8').split('\n').filter(Boolean).map(line => {
   const q = JSON.parse(line);
   const chart = Object.fromEntries(['year', 'month', 'day', 'hour'].map(key => [key, ganzhi(q.pillars[key])]));
-  // Gender only decides between 阴差 and 阳错, which XuanShu does not list.
+  // Gender only decides between 阴差 (its female list) and 阳错 (its male list); XuanShu lists the twelve days as one
+  // star, 阴差阳错, so 阴差 is taken from a second, female reading. Every other star is the same in both readings.
   const natal = Object.fromEntries(calculateShenSha(chart, 'male').map(item => [item.name, item.pillars]));
+  const yinCha = calculateShenSha(chart, 'female').find(item => item.name === '阴差');
+  if (yinCha) natal[yinCha.name] = yinCha.pillars;
   const fortune = calculateFortuneShenSha(chart, ganzhi(q.fortune)).map(item => item.name);
   return JSON.stringify({ natal, fortune });
 });

@@ -48,6 +48,7 @@ function setupCityPresets() {
     if (!city) return;
     const [, timezone, longitude, latitude] = city;
     const tz = document.querySelector('#timezone');
+    if (typeof fillTimeZones === 'function') fillTimeZones();  // the full list is otherwise built on first use
     if (![...tz.options].some(op => op.value === timezone)) {
       const op = document.createElement('option'); op.value = timezone; op.textContent = timezone; tz.append(op);
     }
@@ -55,7 +56,7 @@ function setupCityPresets() {
     document.querySelector('#longitude').value = String(longitude);
     const latitudeInput = document.querySelector('#latitude');
     if (latitudeInput) latitudeInput.value = String(latitude);
-    // Let app.js refresh stale-result markers like any manual edit.
+    // Let the birth form (app/form.js) refresh stale-result markers like any manual edit.
     document.querySelector('#birth-form').dispatchEvent(new Event('change', {bubbles: true}));
   });
 }

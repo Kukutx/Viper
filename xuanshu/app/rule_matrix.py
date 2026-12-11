@@ -10,6 +10,7 @@ rule is correct.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,7 +54,7 @@ def _values(birth: BirthInput) -> tuple[dict[str, str], str]:
 
 def _values_at(birth: BirthInput, times: tuple[str, ...]) -> dict[str, str]:
     """Values at the first of ``times`` on the birth date that exists in the zone."""
-    day = birth.birth_datetime[:10]
+    day = normalized_dt(birth).date().isoformat()  # any ISO 8601 form, also 20000204T1200 or one with an offset
     for clock in times:
         try:
             return _values(birth.model_copy(update={'birth_datetime': f'{day}T{clock}'}))[0]
@@ -101,7 +102,7 @@ def rule_matrix(req: RuleMatrixRequest) -> dict:
     fields = [(key, name) for key, name in FIELDS if not (req.hour_unknown and key in HOUR_FIELDS)]
     base = req.birth.model_dump()
     baseline, reading = _values(req.birth)
-    rows = [{'label': '当前设置', 'is_baseline': True, 'changes': {}, 'settings': base,
+    rows: list[dict[str, Any]] = [{'label': '当前设置', 'is_baseline': True, 'changes': {}, 'settings': base,
              'effective_reading': reading, 'values': baseline, 'differs': []}]
     computed, skipped = [], []
     for label, variant in _variants(req.birth):

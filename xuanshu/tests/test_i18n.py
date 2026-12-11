@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.main import app
+from frontend_source import workbench_scripts
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,8 +22,12 @@ def _tables():
 
 def test_scripts_load_in_dependency_order():
     html = TestClient(app).get('/').text
-    order = re.findall(r'<script src="/static/([\w.-]+)" defer>', html)
-    assert order == ['markdown.js', 'chat.js', 'app.js', 'vault.js', 'cities.js', 'tips.js', 'datepicker.js', 'i18n.js']
+    order = re.findall(r'<script src="/static/([\w./-]+)" defer>', html)
+    # The shared helpers (common.js) come first. The workbench scripts (static/core, feature, app; their own order is checked in test_frontend_scripts.py) come
+    # after the chat view and before the archive, presets, hints and date picker; i18n.js translates last.
+    workbench = workbench_scripts()
+    assert order == ['common.js', 'markdown.js', 'chat.js', *workbench, 'vault.js', 'cities.js', 'tips.js', 'datepicker.js', 'i18n.js']
+    assert workbench[0] == 'core/dom.js' and workbench[-1] == 'app/init.js'
     assert 'id="ui-language"' in html
     assert TestClient(app).get('/static/i18n.js').status_code == 200
 

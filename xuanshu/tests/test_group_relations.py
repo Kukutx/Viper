@@ -1,6 +1,7 @@
 """Relations among two to eight charts: labels in both directions, triads, no score."""
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from app.engines import BirthInput, calculate_bazi, natal_interactions
 from app.group import GroupRequest, group_relations
 from app.main import app
 from app.mcp import process_rpc
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = TestClient(app)
@@ -153,7 +155,7 @@ def test_year_view_with_an_unknown_hour_takes_both_ends_of_the_birth_day():
     assert luck['status'] == 'depends_on_hour' and luck['pillar'] is None
     assert [(o['pillar'], o['start_year'], o['changes_this_year'], o['ten_god']) for o in luck['options']] == [
         ('丙戌', 1992, False, '正官'), ('丁亥', 2001, True, '七杀')]
-    for option, clock in zip(luck['options'], ('00:00', '23:59')):
+    for option, clock in zip(luck['options'], ('00:00', '23:59'), strict=True):
         birth = BirthInput(birth_datetime='1985-09-19T' + clock, timezone='Asia/Shanghai', gender='female')
         periods = dayun_sequence(DayunRequest(birth=birth, periods=12, include_years=True))['periods']
         assert option['pillar'] in [p['pillar'] for p in periods if 2001 in [y['year'] for y in p['years']]]
@@ -203,7 +205,7 @@ def test_luck_timeline_lists_every_period_and_agrees_with_the_year_cards():
         ('癸未', [2007], [2016], '劫财'), ('甲申', [2017], [2026], '食神'), ('乙酉', [2027], [2036], '伤官')]
     # Consecutive periods share no year and skip none.
     for row in (me, rows['妈妈'], rows['侄子']):
-        for prev, nxt in zip(row['periods'], row['periods'][1:]):
+        for prev, nxt in pairwise(row['periods']):
             assert prev['end_years'][-1] + 1 == nxt['start_years'][-1] and prev['end_years'][0] + 1 == nxt['start_years'][0]
     assert (rows['弟弟']['status'], rows['弟弟']['periods']) == ('needs_gender', [])
     # The timeline is the same whatever year is open, and each year card names the period the timeline shows.
@@ -247,6 +249,6 @@ def test_mcp_tool_chat_access_and_page_wiring():
     assert 'group_relations' in SPECIALISTS['bazi']['tools']
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     assert 'data-tab="group"' in html
-    app_js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
-    assert "'/api/group-relations'" in app_js and "if (active === 'group') return renderGroup();" in app_js
+    app_js = workbench_js()
+    assert "'/api/group-relations'" in app_js and "pages: {group: renderGroup}" in app_js
     assert "id = 'today-date'" in app_js and 'function pickRequest()' in app_js

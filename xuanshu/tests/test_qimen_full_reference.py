@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app.engines import BirthInput
 from app.main import app
 from app.mcp import call_tool, process_rpc
-from app.qimen import QimenRequest, qimen_chart, _dark_stems, EARTH_STEMS
+from app.qimen import EARTH_STEMS, QimenRequest, _dark_stems, qimen_chart
 
 FIXTURES = json.loads((Path(__file__).parent / 'fixtures' / 'qimen_public_2026.json').read_text(encoding='utf-8'))
 

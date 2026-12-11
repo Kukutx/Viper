@@ -13,7 +13,7 @@ client = TestClient(app)
 
 
 def test_every_response_denies_unused_features_and_cross_origin_sharing():
-    for path in ('/', '/docs', '/static/app.js', '/health', '/openapi.json'):
+    for path in ('/', '/docs', '/static/core/dom.js', '/static/feature/bazi.js', '/health', '/openapi.json'):
         headers = client.get(path).headers
         assert 'geolocation=()' in headers['permissions-policy'] and 'camera=()' in headers['permissions-policy'], path
         assert headers['cross-origin-opener-policy'] == 'same-origin', path
@@ -63,4 +63,4 @@ def test_mcp_tool_calls_run_in_the_threadpool(monkeypatch):
 def test_tool_search_placeholder_counts_the_tools_on_the_page():
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     tabs = len(re.findall(r'role="tab"', html))
-    assert f'等 {tabs} 项能力' in html and f'展开全部 {tabs} 项' in html
+    assert f'等 {tabs} 项能力' in html and '展开全部' not in html

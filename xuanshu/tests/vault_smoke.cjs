@@ -42,7 +42,9 @@ const sandbox = {
   loadProfiles:()=>JSON.parse(store.get(profileKey)||'[]'),
   showProfiles:()=>{displayCalls++;},
 };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../static/vault.js'),'utf8'),sandbox,{filename:'vault.js'});
+// The page loads common.js (download and copy helpers) before vault.js; both run in the same sandbox here.
+vm.createContext(sandbox);
+for (const name of ['common.js', 'vault.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/'+name),'utf8'),sandbox,{filename:name});
 const fire = (id,name,event={}) => get(id)._events[name](event);
 async function main(){
   get('vault-password').value='test-vault-password-with-24-chars';

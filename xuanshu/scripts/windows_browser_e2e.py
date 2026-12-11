@@ -3,15 +3,27 @@
 import argparse
 import calendar
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
+
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def open_tool(page, group, tool):
+    """Open a tool as a person would: from its group at the top of the page, from 全部功能 once scrolled down."""
+    if page.locator('#group-' + group).is_visible():
+        page.locator('#group-' + group).click()
+        page.locator(f'[data-tab="{tool}"]').click()
+    else:
+        page.locator('#tool-all').click()
+        page.locator(f'#tool-sheet .sheet-tool[data-tool="{tool}"]').click()
+    assert page.locator(f'[data-tab="{tool}"]').get_attribute('aria-selected') == 'true'
 
 
 def main():
@@ -52,47 +64,58 @@ def main():
                 desktop.on('response', lambda r: responses.append((r.status, r.url))
                            if '/api/' in r.url else None)
                 desktop.goto(url + '/', wait_until='networkidle')
-                assert desktop.locator('.tab').count() == 24
-                assert desktop.locator('.tab:visible').count() < 24
-                # Ctrl+K and synonyms make the workbench discoverable.
+                assert desktop.locator('.tab').count() == 29
+                # The strip shows the tools of one group at a time; the group of the open tool is pressed.
+                assert desktop.locator('.tab:visible').count() < 29
+                assert desktop.locator('.tool-group[aria-pressed="true"]').count() == 1
+                # Ctrl+K opens the palette: synonyms find a tool and Enter opens it, with its group.
                 desktop.keyboard.press('Control+k')
                 assert desktop.locator('#tool-search').evaluate('(el) => document.activeElement === el')
                 desktop.locator('#tool-search').fill('MCP')
-                assert desktop.locator('[data-tab="integration"]').is_visible()
-                desktop.locator('[data-tab="integration"]').click()
+                desktop.locator('#tool-palette .palette-opt').first.wait_for()
+                desktop.keyboard.press('Enter')
+                assert desktop.locator('[data-tab="integration"]').get_attribute('aria-selected') == 'true'
+                assert desktop.locator('#group-report').get_attribute('aria-pressed') == 'true'
                 assert desktop.evaluate('location.hash') == '#tool=integration'
+                # Let the page finish its own requests first: a reload would cut them off.
+                desktop.get_by_text('工具数与 /api/capabilities 的计数', exact=False).first.wait_for(state='attached', timeout=30000)
                 desktop.reload(wait_until='networkidle')
                 assert desktop.locator('[data-tab="integration"]').get_attribute('aria-selected') == 'true'
-                desktop.locator('#tool-search').fill('')
-                desktop.locator('#tool-toggle-all').click()
+                # A group's button shows its tools; Home and End go to the first and last tool of the group.
+                desktop.locator('#group-chat').click()
                 desktop.locator('[data-tab="consult"]').click()
                 desktop.locator('[data-tab="consult"]').focus()
-                desktop.keyboard.press('End')
-                assert desktop.locator('[data-tab="json"]').get_attribute('aria-selected') == 'true'
                 desktop.keyboard.press('Home')
+                assert desktop.locator('[data-tab="chat"]').get_attribute('aria-selected') == 'true'
+                desktop.keyboard.press('End')
                 assert desktop.locator('[data-tab="consult"]').get_attribute('aria-selected') == 'true'
-                # Reset expanded navigation to preserve existing test assumptions.
-                desktop.locator('#tool-toggle-all').click()
+                # Escape closes the palette and clears what was typed.
+                desktop.keyboard.press('Control+k')
                 desktop.locator('#tool-search').fill('四化')
-                assert desktop.locator('[data-tab="transform"]').is_visible()
+                desktop.locator('#tool-palette .palette-opt').first.wait_for()
                 desktop.locator('#tool-search').press('Escape')
+                assert desktop.locator('#palette-dialog[open]').count() == 0
                 assert desktop.locator('#tool-search').input_value() == ''
-                desktop.locator('#tool-toggle-all').click()
-                assert desktop.locator('.tab:visible').count() == 24
                 desktop.get_by_role('button',name='年度事业',exact=True).click()
                 assert '事业' in desktop.locator('#consult-question').input_value()
+                # Asked automatically, a question that needs the birth data says so in a card after the run.
+                desktop.locator('#consult-intent').select_option('auto')
                 desktop.locator('#consult-question').fill('2027年职业选择')
                 desktop.locator('#consult-run').click()
                 desktop.get_by_text('需要补充', exact=False).first.wait_for()
                 desktop.locator('#consult-use-birth').check()
                 desktop.locator('#consult-run').click()
                 desktop.get_by_text('annual_transformations', exact=False).first.wait_for()
+                # The result, starting below the fold, is scrolled into view: let the scroll come to rest.
+                desktop.wait_for_timeout(300)
+                desktop.evaluate('''() => new Promise(done => {let y = -1, still = 0;
+                  const tick = () => {if (scrollY === y) still++; else still = 0; y = scrollY; if (still > 5) done(); else requestAnimationFrame(tick);}; tick();})''')
                 assert desktop.locator('#consult-copy-markdown').is_visible()
                 desktop.context.grant_permissions(['clipboard-read','clipboard-write'], origin=url)
                 desktop.locator('#consult-copy-markdown').click()
-                assert desktop.locator('#consult-copy-markdown').text_content() == '已复制报告'
+                desktop.locator('#consult-copy-markdown', has_text='已复制报告').wait_for(timeout=5000)
                 assert len(desktop.evaluate('navigator.clipboard.readText()')) > 80
-                desktop.locator('[data-tab="bazi"]').click()
+                open_tool(desktop, 'chart', 'bazi')
                 desktop.locator('#run-btn').click()
                 desktop.locator('.pillar-stem').first.wait_for()
                 assert desktop.locator('.pillar-stem').count() == 4
@@ -114,20 +137,21 @@ def main():
                 desktop.wait_for_function(
                     "() => document.querySelector('#result')?.textContent.includes('iztro-py')",
                     timeout=30000)
-                desktop.locator('[data-tab="calendar"]').click()
+                open_tool(desktop, 'timing', 'calendar')
                 desktop.locator('#calendar-grid').wait_for(timeout=30000)
                 year = int(desktop.locator('#calendar-year').input_value())
                 month = int(desktop.locator('#calendar-month').input_value())
                 assert desktop.locator('#calendar-grid .cal-day').count() == calendar.monthrange(year, month)[1]
-                desktop.locator('[data-tab="integration"]').click()
+                open_tool(desktop, 'report', 'integration')
                 assert desktop.locator('#integration-copy').is_visible()
                 assert any('mcpServers' in v for v in desktop.locator('#result pre').all_text_contents())
                 mobile = browser.new_page(viewport={'width': 390, 'height': 844},
                                           is_mobile=True, has_touch=True)
                 mobile.on('pageerror', lambda e: errors.append(str(e)))
-                mobile.goto(url + '/', wait_until='networkidle')
+                mobile.goto(url + '/#tool=consult', wait_until='networkidle')
                 assert mobile.locator('#consult-question').is_visible()
-                assert mobile.locator('#tool-search').is_visible()
+                # On a phone the strip leads with the button that lists every tool; the search is a button in the bar.
+                assert mobile.locator('#tool-all').is_visible() and mobile.locator('#tool-search-open').is_visible()
                 assert mobile.locator('.consult-shortcuts button').count() == 5
                 # Qimen is usable without first generating the natal chart.
                 # Its own result must also be marked stale if birth inputs change.
@@ -137,9 +161,16 @@ def main():
                 assert standalone.locator('[data-tab="qimen"]').get_attribute('aria-selected') == 'true'
                 standalone.locator('.qimen-cell').first.wait_for()
                 assert standalone.locator('#stale-birth-warning').is_hidden()
+                # Cast for this moment, the chart does not depend on the birth data; cast from the birth moment, it does.
                 standalone.locator('#birth_datetime').fill('2000-08-16T04:01')
+                assert standalone.locator('#stale-birth-warning').is_hidden()
+                standalone.locator('#qimen-moment').select_option('birth')
+                standalone.locator('#qimen-run').click()
+                standalone.locator('.qimen-cell').first.wait_for()
+                assert standalone.locator('#stale-birth-warning').is_hidden()
+                standalone.locator('#birth_datetime').fill('2000-08-16T04:02')
                 assert standalone.locator('#stale-birth-warning').is_visible()
-                standalone.locator('#birth_datetime').fill('2000-08-16T04:00')
+                standalone.locator('#birth_datetime').fill('2000-08-16T04:01')
                 assert standalone.locator('#stale-birth-warning').is_hidden()
             finally:
                 browser.close()

@@ -3,9 +3,11 @@ import json
 import re
 from pathlib import Path
 
+from frontend_source import workbench_js
+
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+APP = workbench_js()
 I18N = (ROOT / 'static/i18n.js').read_text(encoding='utf-8')
 EXTRA = json.loads((ROOT / 'scripts/i18n_extra.json').read_text(encoding='utf-8'))
 
@@ -15,9 +17,9 @@ def test_pages_draw_a_placeholder_while_their_first_result_computes():
     shapes = set(re.search(r'const GHOST_COUNT = \{([^}]*)\}', APP).group(1).replace(' ', '').split(','))
     assert {s.split(':')[0] for s in shapes} == {'strip', 'cards', 'table', 'month', 'board'}
     # Every page that opens with an automatic run has a shape, and the placeholder goes once the button is enabled again.
-    auto_open = set(re.findall(r'^  (\w+): \[\'[\w-]+-run\'', APP, re.M))
-    auto_ghost = set(re.findall(r'(\w+): \[', re.search(r'const AUTO_GHOST = \{([^}]*)\}', APP).group(1)))
-    assert auto_open and auto_open == auto_ghost
+    auto_open = re.findall(r"autoOpen: \{(\w+): \{button: '[\w-]+-run'([^{}]*)\}\}", APP)
+    assert {page for page, _ in auto_open} == {'annual', 'timeline', 'time', 'quality', 'deep', 'boundaries'}
+    assert all(re.search(r"ghost: \['\w+'", spec) for _, spec in auto_open)
     assert "watch.observe(run, {attributes: true, attributeFilter: ['disabled']});" in APP
     # Pages that compute on their own draw it while their request is out.
     assert 'if(!officerResult){if(officerPending)loadingGhost(result,\'month\');return;}' in APP
@@ -25,8 +27,8 @@ def test_pages_draw_a_placeholder_while_their_first_result_computes():
     assert "'正在按各种规则重新排盘…'); loadingGhost(result, 'table');" in APP
     assert APP.count("loadingGhost(result, 'cards');") >= 2
     # The Qimen page opens on this moment's chart, drawing the nine palaces' outline while it is cast.
-    assert "if (active === 'qimen' && qimenMoment.mode === 'now' && !qimenResult) {" in APP
-    assert "if (run && !run.disabled) {run.click(); if (run.disabled) ghostWhileBusy(run, 'board');}" in APP
+    assert "if (active !== 'qimen' || qimenMoment.mode !== 'now' || (qimenResult && qimenNowHour === shichenNow())) return;" in APP
+    assert "if (first && run.disabled) ghostWhileBusy(run, 'board');" in APP
     assert '.xs-ghost-board{grid-template-columns:repeat(3,minmax(0,1fr));' in CSS
     # The blocks shimmer like the calendar's placeholder, stand still with reduced motion and show in forced colours.
     assert '.xs-ghost>span{display:block;' in CSS and 'animation:xs-shimmer' in CSS
@@ -64,7 +66,7 @@ def test_english_punctuation_ages_and_the_calendar_export():
     assert "if (uiLang === 'ja') source = source.replace(/(\\d+) ?岁 ?(\\d+) ?个?月/g, '$1歳 $2か月')" in I18N
     assert '`起运约 ${parts.years}岁 ${parts.months}个月`' in APP
     # The month calendar's text and CSV exports use the interface's words; day pillars stay as characters.
-    assert "const WEEKDAY_WORDS = {en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" in APP
+    assert "en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}};" in APP and "weekdayCell('一二三四五六日'.indexOf(cell), uiLang)" in APP
     assert "lines.push(...textColumns(calendarExportRows(calendarRows(data)), exportLang() === 'en'));" in APP
     assert "() => calendarExportRows(calendarRows(data, '节气（中国标准时间）', true))" in APP
     assert "function textColumns(rows, plain = false)" in APP
@@ -72,10 +74,11 @@ def test_english_punctuation_ages_and_the_calendar_export():
 
 def test_pages_waiting_for_input_show_what_their_result_will_list():
     assert 'function emptyPreview(parent, run, items, shapes, busy = false) {' in APP
-    # The list is text for everyone; the outline under it is the hidden placeholder, still until a request is out.
-    assert "append(box, 'p', 'xs-empty-head', '结果会列出');" in APP and "loadingGhost(box, ...shapes).classList.add('is-idle');" in APP
-    assert "run.addEventListener('click', () => {if (run.disabled) box.classList.add('is-busy');});" in APP
-    assert '.xs-empty:not(.is-busy) .xs-ghost>span{animation:none;' in CSS and '.xs-ghosts.is-idle{margin-top:16px;' in CSS
+    # The list is text for everyone; idle, a line says nothing has been worked out yet, and the placeholder (hidden
+    # from screen readers) is drawn only while a request is out.
+    assert "append(box, 'p', 'xs-empty-head', '结果会列出');" in APP and "if (on && !ghost) ghost = loadingGhost(box, ...shapes);" in APP
+    assert "run.addEventListener('click', () => {if (run.disabled) working(true);});" in APP and 'is-idle' not in APP
+    assert '.xs-empty-idle{margin:' in CSS and '.xs-ghosts.is-idle' not in CSS
     # One per page that waits for the user's input before its first result.
     assert APP.count('emptyPreview(result') == 5
     for guard in ('if (!pairResult) {', 'if (!groupResult) {emptyPreview(', 'if (!pillarResult) {emptyPreview(', 'if (!importResult) {emptyPreview(', 'if(!dateScanResult){'):

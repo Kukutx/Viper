@@ -1,11 +1,11 @@
 import json
-import os
 import subprocess
 import sys
 
-import pytest
 from fastapi.testclient import TestClient
+
 from app.main import app
+from frontend_source import workbench_js
 
 CLIENT=TestClient(app)
 
@@ -17,7 +17,7 @@ def rpc(method, params=None, id_=1):
 def test_http_health_and_static():
     assert CLIENT.get('/health').json()['status']=='ok'
     assert CLIENT.get('/').status_code==200
-    assert CLIENT.get('/static/app.js').status_code==200
+    assert CLIENT.get('/static/app/init.js').status_code==200
     assert CLIENT.get('/static/style.css').status_code==200
 
 
@@ -177,8 +177,7 @@ def test_completion_suggests_prompt_focus_and_template_years():
 
 
 def test_agent_page_reads_templates_and_follows_rule_links():
-    from pathlib import Path
-    app_js=(Path(__file__).resolve().parents[1]/'static/app.js').read_text(encoding='utf-8')
+    app_js=workbench_js()
     assert "step('resources/templates/list', false, plain('resources/templates/list')" in app_js
     assert "docRow(list, 'integration-template-' + t.name, example, t.uriTemplate, t.title || t.name);" in app_js
     # JSON contents are shown indented; a tool run lists the rule documents its result links, each opening its row.

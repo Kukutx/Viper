@@ -12,20 +12,21 @@ The reference libraries are not XuanShu dependencies. Install the pinned set in
 a separate environment, then run the script:
 
     pip install -r requirements.txt -r docs/evals/requirements.txt
-    npm install --prefix docs/evals              # iztro and @soul-atelier/bazi (JavaScript)
+    npm install --prefix docs/evals              # iztro, @soul-atelier/bazi and @lunisolar/plugin-char8ex (JavaScript)
     python scripts/eval_crosscheck.py            # full run
     python scripts/eval_crosscheck.py --quick    # every tenth year, smaller Zi Wei sample, build/evals-quick/
     python scripts/eval_crosscheck.py --only-shensha   # re-run the 神煞 section of the committed report on its own
 
-The 神煞 section needs neither iztro-py nor lunar_python (it does need Node.js and @soul-atelier/bazi, and the
-other Python references this script imports), so after a star is added it can be re-run on its own; the other
-sections of the committed report are kept and the report says so.
+The 神煞 section needs neither iztro-py nor lunar_python (it does need Node.js, @soul-atelier/bazi and
+@lunisolar/plugin-char8ex, and the other Python references this script imports), so after a star is added it can be
+re-run on its own; the other sections of the committed report are kept and the report says so.
 
 References: sxtwl (寿星天文历 by 许剑伟), lunar_python (6tail), lunardate
 (table based), PyEphem (libastro, VSOP87), iztro-py (port of iztro) and iztro
 itself, run through Node.js (scripts/iztro_reference.cjs) for the stars and
 period stars iztro-py does not provide, and @soul-atelier/bazi through Node.js
-(scripts/bazi_shensha_reference.mjs) for the BaZi auxiliary stars (神煞).
+(scripts/bazi_shensha_reference.mjs) for the BaZi auxiliary stars (神煞), with @lunisolar/plugin-char8ex
+(scripts/char8ex_shensha_reference.mjs) for the five stars taken from the transcribed 三命通会 and 渊海子平.
 """
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from importlib.metadata import version
 from pathlib import Path
 
@@ -50,23 +51,23 @@ import ephem  # noqa: E402
 import lunardate  # noqa: E402
 import swisseph as swe  # noqa: E402
 import sxtwl  # noqa: E402
+
 # Only the sections that use them need these two; --only-shensha runs without them.
 try:
-    from iztro_py import astro  # noqa: E402
+    from iztro_py import astro
 except ImportError:
     astro = None
 try:
-    from lunar_python import Solar  # noqa: E402
+    from lunar_python import Solar
 except ImportError:
     Solar = None
 
 from app.almanac import moon_phases  # noqa: E402
 from app.astronomy import TERMS, _new_moons_between, calendar_zone, chinese_lunar_date, from_jd, solar_term_jd, to_jd  # noqa: E402
-from app.engines import ZIWEI_STARS, TIANFU_STARS, BirthInput, calculate_ziwei, growth_stage, pillar_indices, xun_kong  # noqa: E402
+from app.engines import TIANFU_STARS, ZIWEI_STARS, BirthInput, calculate_ziwei, growth_stage, pillar_indices, xun_kong  # noqa: E402
 from app.shensha import RULES as SHENSHA_RULES, SEASONS, natal_bases, natal_shensha, stars_on  # noqa: E402
 from app.ziwei_horoscope import ZiweiHoroscopeRequest, ziwei_horoscope  # noqa: E402
 
-UTC = timezone.utc
 CHINA = timezone(timedelta(hours=8))
 STEMS, BRANCHES = '甲乙丙丁戊己庚辛壬癸', '子丑寅卯辰巳午未申酉戌亥'
 LAST_OBSERVED_DELTA_T_YEAR = 2025  # later years rest on Delta T forecasts
@@ -115,15 +116,22 @@ def split_stats(rows: list[dict], key: str) -> dict:
 
 
 class Tally:
-    """Mismatch counter with a few examples, per reference and field."""
+    """Mismatch counter with a few examples, per reference and field.
 
-    def __init__(self):
+    With ``positives`` it also counts the checks where either side found something (a star present on one side at
+    least), so that a star that never occurs in the sample cannot pass for one that always agrees.
+    """
+
+    def __init__(self, positives: bool = False):
         self.checked = Counter()
         self.mismatch = Counter()
+        self.positive: Counter | None = Counter() if positives else None
         self.examples: dict[str, list] = {}
 
     def check(self, key: str, ours, theirs, example: dict) -> None:
         self.checked[key] += 1
+        if self.positive is not None and (ours or theirs):
+            self.positive[key] += 1
         if ours != theirs:
             self.mismatch[key] += 1
             bucket = self.examples.setdefault(key, [])
@@ -132,6 +140,7 @@ class Tally:
 
     def report(self) -> dict:
         return {key: {'checked': self.checked[key], 'mismatches': self.mismatch[key],
+                      **({'positives': self.positive[key]} if self.positive is not None else {}),
                       'examples': self.examples.get(key, [])} for key in sorted(self.checked)}
 
 
@@ -202,12 +211,12 @@ def compare_days(years) -> dict:
         if ld is not None:
             lunar.check('lunardate', xs, ld, example)
         pillars.check('sxtwl.day', ours_pillars[2], sx[4], example)
-        for name, ours_value, theirs in zip(('year', 'month', 'day', 'hour'), ours_pillars, lp_pillars):
+        for name, ours_value, theirs in zip(('year', 'month', 'day', 'hour'), ours_pillars, lp_pillars, strict=True):
             pillars.check('lunar_python.' + name, ours_value, theirs, {'moment': noon.isoformat()})
         # Growth stages and voids, applied to lunar_python's own pillars so that only the tables are compared.
         lp_eight, lp_stages, lp_voids = lunar_python_stages(noon)
         indices = [GZ_INDEX[text] for text in lp_eight]
-        for name, index, stage, void in zip(('year', 'month', 'day', 'hour'), indices, lp_stages, lp_voids):
+        for name, index, stage, void in zip(('year', 'month', 'day', 'hour'), indices, lp_stages, lp_voids, strict=True):
             where = {'moment': noon.isoformat(), 'pillar': name, 'ganzhi': gz(index)}
             pillars.check('lunar_python.growth_stage', growth_stage(indices[2] % 10, index % 12), stage, where)
             pillars.check('lunar_python.xun_kong', xun_kong(index), void, where)
@@ -225,23 +234,42 @@ def compare_days(years) -> dict:
     return {'lunar_dates': lunar.report(), 'lunar_month_differences': runs, 'pillars_at_noon': pillars.report()}
 
 
-# Names @soul-atelier/bazi gives the stars XuanShu lists under another name.
-SHENSHA_ALIASES = {'桃花': '咸池'}
+# Names @soul-atelier/bazi gives the stars XuanShu lists under another name. It splits 阴差阳错 by sex into 阴差 (its
+# female list) and 阳错 (its male list); the reference script asks for both, and together they are the twelve days.
+SHENSHA_ALIASES = {'桃花': '咸池', '阴差': '阴差阳错', '阳错': '阴差阳错'}
 # Stars both list under one name but place by different rules: XuanShu takes 学堂 and 词馆 from the year's 纳音 (the
 # 三命通会's 正位), @soul-atelier/bazi from the day stem. They are not compared at all.
 SHENSHA_OTHER_RULES = ('学堂', '词馆')
+# Stars @soul-atelier/bazi does not list; they are compared with @lunisolar/plugin-char8ex only.
+SHENSHA_NOT_IN_SOUL = ('十恶大败', '孤鸾', '金神')
 # 红艳 in the 三命通会 differs from the table @soul-atelier/bazi follows for these stems (乙午/申, 戊子/辰, 壬巳/子).
 HONG_YAN_DIFFERS = '乙戊壬'
 # 太极 in the 三命通会 gives 戊 and 己 申 as well as 辰戌丑未; @soul-atelier/bazi gives them 辰戌丑未 only.
 TAI_JI_DIFFERS = '戊己'
-SHENSHA_COMPARED = [rule['name'] for rule in SHENSHA_RULES if rule['name'] not in SHENSHA_OTHER_RULES]
+SHENSHA_COMPARED = [rule['name'] for rule in SHENSHA_RULES if rule['name'] not in SHENSHA_OTHER_RULES + SHENSHA_NOT_IN_SOUL]
+# Stars only on the natal day or hour pillar: XuanShu never puts them on a luck or year pillar.
+SHENSHA_NATAL_ONLY = {rule['name'] for rule in SHENSHA_RULES if rule['bases'] == ('day_pillar',) or rule['looks_at'] == 'hour_pillar'}
+# The five stars taken from the transcribed 三命通会 and 渊海子平, compared with @lunisolar/plugin-char8ex under its names.
+CHAR8EX_NAMES = {'天厨贵人': '天廚貴人', '十恶大败': '十惡大敗', '阴差阳错': '陰陽差錯', '孤鸾': '孤鸞', '金神': '金神'}
+GU_LUAN = set(next(rule['table'] for rule in SHENSHA_RULES if rule['name'] == '孤鸾'))
+JIN_SHEN_HOURS = ('乙丑', '己巳', '癸酉')
+
+
+def node_lines(script: str, queries: list[dict]) -> list[dict]:
+    """Run one of the Node.js reference scripts on a batch of JSON-line queries."""
+    run = subprocess.run(['node', str(ROOT / 'scripts' / script)], input='\n'.join(map(json.dumps, queries)),
+                         capture_output=True, text=True, check=True, env=dict(os.environ, NODE_PATH=str(EVAL_NODE_MODULES)))
+    return [json.loads(line) for line in run.stdout.splitlines()]
 
 
 def shensha_js(queries: list[dict]) -> list[dict]:
     """神煞 from @soul-atelier/bazi for a batch of charts; see scripts/bazi_shensha_reference.mjs."""
-    run = subprocess.run(['node', str(ROOT / 'scripts' / 'bazi_shensha_reference.mjs')], input='\n'.join(map(json.dumps, queries)),
-                         capture_output=True, text=True, check=True, env=dict(os.environ, NODE_PATH=str(EVAL_NODE_MODULES)))
-    return [json.loads(line) for line in run.stdout.splitlines()]
+    return node_lines('bazi_shensha_reference.mjs', queries)
+
+
+def char8ex_js(queries: list[dict]) -> list[dict]:
+    """神煞 from @lunisolar/plugin-char8ex for a batch of charts; see scripts/char8ex_shensha_reference.mjs."""
+    return node_lines('char8ex_shensha_reference.mjs', [{'pillars': q['pillars']} for q in queries])
 
 
 def _season(branch: str) -> str:
@@ -251,27 +279,39 @@ def _season(branch: str) -> str:
 def compare_shensha(years) -> dict:
     """XuanShu's 神煞 against @soul-atelier/bazi, one chart a day: the noon year, month and day pillars, an hour pillar
     that steps through the twelve branches from day to day, and a luck or year pillar that steps through all sixty.
+    Both also move on by one with every sixty-day round of the day pillar, so each day pillar meets all twelve hours
+    (all 720 day and hour pairs) and all sixty luck pillars (all 3,600 pairs); otherwise the hour branch would always
+    sit at the same distance from the day branch, a 甲 day would never see 丑, 巳 or 酉, and a star read from the day
+    and the hour pillar, such as 金神, would never occur.
 
     Both read the same bases, so the comparison covers the tables and which pillars carry each star. Where the two
     follow different rules the star is not compared: @soul-atelier/bazi also gives the five yin stems a 羊刃 (阴刃),
     reads 孤辰 and 寡宿 from the day branch as well as the year branch, also puts 魁罡 on luck and year pillars, gives
     戊 and 己 no 申 for 太极, uses another 红艳 table for 乙, 戊 and 壬, and reads 学堂 and 词馆 from the day stem.
+    It reads 天厨贵人 from the day stem only, so only the places the day stem gives are compared. The same charts go
+    to @lunisolar/plugin-char8ex for the five stars from the transcribed 三命通会 and 渊海子平 (``char8ex``).
     """
     charts, ours = [], []
     for day in all_days(years):
         (y, m, d, _), _, _ = pillar_indices(datetime(day.year, day.month, day.day, 12, tzinfo=CHINA))
-        branch = day.toordinal() % 12
+        ordinal = day.toordinal()
+        rounds = ordinal // 60  # sixty-day rounds of the day pillar; shifts the hour and the luck pillar against it
+        branch = (ordinal + rounds) % 12
         hour = GZ_INDEX[STEMS[(2 * (d % 5) + branch) % 10] + BRANCHES[branch]]
         pillars = {'year': gz(y), 'month': gz(m), 'day': gz(d), 'hour': gz(hour)}
-        fortune = gz(day.toordinal() * 7 % 60)
-        natal = {}
+        fortune = gz((ordinal * 7 + rounds) % 60)
+        natal, by_day_stem = {}, {}
         for key, stars in natal_shensha(pillars).items():
             for star in stars:
                 natal.setdefault(star['name'], []).append(key)
+                if any(b['basis'] == 'day_stem' for b in star['by']):
+                    by_day_stem.setdefault(star['name'], []).append(key)
+        fortune_stars = stars_on(fortune, natal_bases(pillars))
         charts.append({'pillars': pillars, 'fortune': fortune})
-        ours.append((natal, {star['name'] for star in stars_on(fortune, natal_bases(pillars))}))
-    tally, skipped, others = Tally(), Counter(), set()
-    for chart, (natal, fortune), theirs in zip(charts, ours, shensha_js(charts)):
+        ours.append((natal, {star['name'] for star in fortune_stars}, by_day_stem,
+                     {star['name'] for star in fortune_stars if any(b['basis'] == 'day_stem' for b in star['by'])}))
+    tally, skipped, others = Tally(positives=True), Counter(), set()
+    for chart, (natal, fortune, by_day_stem, fortune_by_day_stem), theirs in zip(charts, ours, shensha_js(charts), strict=True):
         others |= {*theirs['natal'], *theirs['fortune']}
         reference = {SHENSHA_ALIASES.get(name, name): where for name, where in theirs['natal'].items()}
         reference_fortune = {SHENSHA_ALIASES.get(name, name) for name in theirs['fortune']}
@@ -290,12 +330,42 @@ def compare_shensha(years) -> dict:
                 skipped[name] += 1
                 continue
             example = {'pillars': p, 'star': name}
-            tally.check('natal.' + name, natal.get(name, []), reference.get(name, []), example)
-            if name != '魁罡':
-                tally.check('fortune.' + name, name in fortune, name in reference_fortune, {**example, 'fortune': chart['fortune']})
+            mine, mine_fortune = (by_day_stem, fortune_by_day_stem) if name == '天厨贵人' else (natal, fortune)
+            tally.check('natal.' + name, mine.get(name, []), reference.get(name, []), example)
+            if name not in SHENSHA_NATAL_ONLY:
+                tally.check('fortune.' + name, name in mine_fortune, name in reference_fortune, {**example, 'fortune': chart['fortune']})
     # Stars only the reference lists: XuanShu leaves out those it has no citable table for.
     return {'charts': len(charts), 'results': tally.report(), 'not_compared': dict(skipped),
-            'reference_only': sorted({SHENSHA_ALIASES.get(n, n) for n in others} - {rule['name'] for rule in SHENSHA_RULES})}
+            'reference_only': sorted({SHENSHA_ALIASES.get(n, n) for n in others} - {rule['name'] for rule in SHENSHA_RULES}),
+            'char8ex': compare_char8ex(charts, [item[0] for item in ours])}
+
+
+def compare_char8ex(charts: list[dict], natal: list[dict]) -> dict:
+    """The five stars from the transcribed 三命通会 and 渊海子平 on the same charts against @lunisolar/plugin-char8ex,
+    which takes 天厨贵人 from the year and the day stem like XuanShu. Where it follows another rule the chart is not
+    compared for that star: it marks 孤鸾 only when the day and the hour pillar are both among the eight (XuanShu reads
+    the day pillar, after 「又丙午、戊午、壬子等日」), so only the day pillar is compared and charts whose day is one of
+    the eight but whose hour is not are left out; it marks 金神 on any day or hour pillar 乙丑, 己巳 or 癸酉 whatever the
+    day stem (XuanShu labels the three hours on 甲 days only), so only the hour pillar is compared and 己 days with one of
+    those hours are left out.
+    """
+    tally, skipped = Tally(positives=True), Counter()
+    for chart, mine, theirs in zip(charts, natal, char8ex_js(charts), strict=True):
+        p = chart['pillars']
+        for name, their_name in CHAR8EX_NAMES.items():
+            ours_at, theirs_at = mine.get(name, []), theirs['natal'].get(their_name, [])
+            if name == '孤鸾':
+                if p['day'] in GU_LUAN and p['hour'] not in GU_LUAN:
+                    skipped[name] += 1
+                    continue
+                ours_at, theirs_at = 'day' in ours_at, 'day' in theirs_at
+            elif name == '金神':
+                if p['day'][0] == '己' and p['hour'] in JIN_SHEN_HOURS:
+                    skipped[name] += 1
+                    continue
+                ours_at, theirs_at = 'hour' in ours_at, 'hour' in theirs_at
+            tally.check('natal.' + name, ours_at, theirs_at, {'pillars': p, 'star': name})
+    return {'charts': len(charts), 'results': tally.report(), 'not_compared': dict(skipped)}
 
 
 def compare_jie_boundaries(years, offset_seconds: int = 120) -> dict:
@@ -511,7 +581,7 @@ def compare_ziwei(count: int, late_count: int) -> dict:
     def run_other(births) -> tuple[dict, dict]:
         # Every other star and the four twelve-god cycles, against iztro itself (iztro-py lacks some of them).
         tally, stars = Tally(), Counter()
-        for (birth, gender), row in zip(births, iztro_js([_iztro_query(*item) for item in births])):
+        for (birth, gender), row in zip(births, iztro_js([_iztro_query(*item) for item in births]), strict=True):
             ours = _xuanshu_other_values(birth, gender)
             theirs = _iztro_js_values(row, ours['other_stars'])
             example = {'birth': birth.isoformat(timespec='minutes'), 'gender': gender}
@@ -585,7 +655,7 @@ def compare_horoscope(count: int) -> dict:
     # Period stars come from iztro itself: iztro-py 0.5.0 leaves them out.
     flows = iztro_js([{**_iztro_query(birth, gender), 'target': f'{target.year}-{target.month}-{target.day}',
                        'target_hour': (hour + 1) // 2} for birth, gender, target, hour in samples])
-    for (birth, gender, target, hour), flow in zip(samples, flows):
+    for (birth, gender, target, hour), flow in zip(samples, flows, strict=True):
         chart = astro.by_solar(f'{birth.year}-{birth.month}-{birth.day}', (birth.hour + 1) // 2, '男' if gender == 'male' else '女',
                                True, 'zh-CN')
         theirs = chart.horoscope(f'{target.year}-{target.month}-{target.day}', (hour + 1) // 2).model_dump(mode='json')
@@ -625,9 +695,17 @@ def references() -> dict:
     names = {'sxtwl': 'sxtwl', 'lunar_python': 'lunar_python', 'lunardate': 'lunardate', 'ephem': 'ephem',
              'iztro_py': 'iztro-py', 'pyswisseph': 'pyswisseph'}
     found = {key: version(dist) for key, dist in names.items()}
-    for name in ('iztro', '@soul-atelier/bazi'):
-        found[name] = json.loads((EVAL_NODE_MODULES / name / 'package.json').read_text(encoding='utf-8'))['version']
-    return found
+    return {**found, **node_references()}
+
+
+# The JavaScript references, read from docs/evals/node_modules. @lunisolar/plugin-takesound is installed beside
+# @lunisolar/plugin-char8ex only because the plugin imports it; nothing is compared with it.
+NODE_REFERENCES = ('iztro', '@soul-atelier/bazi', '@lunisolar/plugin-char8ex')
+
+
+def node_references() -> dict:
+    return {name: json.loads((EVAL_NODE_MODULES / name / 'package.json').read_text(encoding='utf-8'))['version']
+            for name in NODE_REFERENCES}
 
 
 HOROSCOPE_LABELS = {'decade': '大限', 'small_limit': '小限', 'year': '流年', 'month': '流月（斗君）', 'day': '流日', 'hour': '流时'}
@@ -679,8 +757,14 @@ def write_markdown(result: dict, path: Path) -> None:
 
     def shensha_row(name):
         natal, fortune = shensha['results']['natal.' + name], shensha['results'].get('fortune.' + name)
-        tail = f"{fortune['checked']:,} | {fortune['mismatches']:,}" if fortune else '— | —'
-        return f"| {name} | {natal['checked']:,} | {natal['mismatches']:,} | {tail} |"
+        tail = f"{fortune['checked']:,} | {fortune['positives']:,} | {fortune['mismatches']:,}" if fortune else '— | — | —'
+        return f"| {name} | {natal['checked']:,} | {natal['positives']:,} | {natal['mismatches']:,} | {tail} |"
+    char8ex = shensha['char8ex']
+
+    def char8ex_row(name):
+        item = char8ex['results']['natal.' + name]
+        return (f"| {name} | {item['checked']:,} | {item['positives']:,} | {item['mismatches']:,} | "
+                f"{char8ex['not_compared'].get(name, 0):,} |")
     lines = [
         '# 玄枢计算交叉核验评测',
         '',
@@ -729,19 +813,37 @@ def write_markdown(result: dict, path: Path) -> None:
         # Set only by --only-shensha, which re-runs this section and keeps the others.
         (f"这一节于 {shensha['generated']} 单独重跑，其余各节仍是 {result['generated']} 的结果。"
          if 'generated' in shensha else '') +
-        f"每天一张盘，共 {shensha['charts']:,} 张：当天正午的年、月、日柱，时柱逐日轮换十二个时辰，另配一个逐日轮换六十甲子的大运或流年干支。"
+        f"每天一张盘，共 {shensha['charts']:,} 张：当天正午的年、月、日柱，时柱逐日轮换十二个时辰，另配一个逐日轮换六十甲子的大运或流年干支；"
+        '日柱每走完一轮六十天，时辰和大运流年干支各再错开一位，所以每个日柱都配到全部十二个时辰（720 种日柱与时柱的组合）和全部六十个大运流年干支（3,600 种组合）。'
         '两边按同样的原局日干、年干、年支、日支、月支查，比较每种神煞在原局落在哪几柱（柱位完全相同才算一致），以及大运流年干支带不带它。'
+        '表中「有此星」是至少一边标出该星的盘数，不一致为 0 而有此星的盘数也多，才说明这颗星确实核对过。'
         '参考库在几处与玄枢所引规则不同，这些盘上该星不比较：五阴干的羊刃（阴刃，'
         f"{shensha['not_compared'].get('羊刃', 0):,} 张盘），孤辰、寡宿兼以日支查（日支与年支不在同一方的 {shensha['not_compared'].get('孤辰', 0):,} 张盘），"
         f"大运流年上的魁罡（玄枢只看原局日柱），太极贵人在日干或年干为戊、己时（玄枢按《三命通会》原文戊己见申和辰戌丑未，参考库只取辰戌丑未，{shensha['not_compared'].get('太极贵人', 0):,} 张盘），"
         f"红艳在日干或年干为乙、戊、壬时（玄枢按《三命通会》原文乙见午、戊见子、壬见巳，参考库按今通行表乙见申、戊见辰、壬见子，{shensha['not_compared'].get('红艳', 0):,} 张盘）。"
-        '学堂、词馆两边取法不同（玄枢按年柱纳音的正位，参考库按日干），不比较。',
+        '学堂、词馆两边取法不同（玄枢按年柱纳音的正位，参考库按日干），不比较。'
+        '天厨贵人参考库只以日干查，这里只比较玄枢由日干查出的柱位；阴差阳错参考库按男女分作阴差（坤造）、阳错（乾造）两组，参考脚本两样都取，合起来比较。'
+        '十恶大败、孤鸾、金神参考库没有，只在下一节对照 @lunisolar/plugin-char8ex。',
         '',
-        '| 神煞 | 原局核对 | 不一致 | 大运流年核对 | 不一致 |',
-        '| --- | ---: | ---: | ---: | ---: |',
+        '| 神煞 | 原局核对 | 有此星 | 不一致 | 大运流年核对 | 有此星 | 不一致 |',
+        '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
     ] + [shensha_row(name) for name in SHENSHA_COMPARED] + [
         '',
         '参考库另列、玄枢暂未收录的神煞（找到可引用的统一安法前不收）：' + '、'.join(shensha['reference_only']) + '。',
+        '',
+        '### 后加五种神煞对照 @lunisolar/plugin-char8ex',
+        '',
+        f"天厨贵人、十恶大败、阴差阳错、孤鸾、金神五种据网上公开的《三命通会》《渊海子平》录文（未注明底本），在同样的 {char8ex['charts']:,} 张盘上"
+        '再对照 @lunisolar/plugin-char8ex（JavaScript，经 Node.js 运行 `scripts/char8ex_shensha_reference.mjs`；插件本来从 lunisolar 的日期排出四柱，'
+        '这里把玄枢的同一组四柱直接交给它的 Char8Ex 类，两边读的是同样的干支，不用 lunisolar 本体；同时安装的 @lunisolar/plugin-takesound 只因插件引用它，不参与比较）。只比原局。'
+        '天厨贵人两边都以日干、年干查，比较柱位；十恶大败、阴差阳错比较日柱。参考库在两处与玄枢所引规则不同：'
+        f"孤鸾要日柱和时柱都在八个干支里才标（玄枢依原文「又丙午、戊午、壬子等日」只看日柱），只比较日柱，日柱在八日之内而时柱不在的 {char8ex['not_compared'].get('孤鸾', 0):,} 张盘不比较；"
+        f"金神不论日干，日柱、时柱是乙丑、己巳、癸酉都标（玄枢依「此格六甲日为主」只标甲日的时柱），只比较时柱，己日而时柱为这三个干支的 {char8ex['not_compared'].get('金神', 0):,} 张盘不比较。"
+        '十恶大败两边都是己丑，没有《渊海子平》歌诀的乙丑。',
+        '',
+        '| 神煞 | 原局核对 | 有此星 | 不一致 | 规则不同未比较 |',
+        '| --- | ---: | ---: | ---: | ---: |',
+    ] + [char8ex_row(name) for name in CHAR8EX_NAMES] + [
         '',
         '## 节气与月相时刻',
         '',
@@ -851,6 +953,9 @@ def findings(result: dict) -> list[str]:
     shensha = sum(item['mismatches'] for item in result['shensha']['results'].values())
     if shensha:
         out.append(f'- 八字神煞：{shensha} 处与 @soul-atelier/bazi 不同，尚未解释，清单见 JSON。')
+    char8ex = sum(item['mismatches'] for item in result['shensha']['char8ex']['results'].values())
+    if char8ex:
+        out.append(f'- 八字神煞：{char8ex} 处与 @lunisolar/plugin-char8ex 不同，尚未解释，清单见 JSON。')
     return out
 
 
@@ -905,7 +1010,10 @@ def summary(result: dict) -> dict:
                     **({'generated': result['shensha']['generated']} if 'generated' in result['shensha'] else {}),
                     **{part: {'checked': sum(v['checked'] for k, v in result['shensha']['results'].items() if k.startswith(part + '.')),
                               'mismatches': sum(v['mismatches'] for k, v in result['shensha']['results'].items() if k.startswith(part + '.'))}
-                       for part in ('natal', 'fortune')}},
+                       for part in ('natal', 'fortune')},
+                    'char8ex': {'stars': len(CHAR8EX_NAMES),
+                                'natal': {'checked': sum(v['checked'] for v in result['shensha']['char8ex']['results'].values()),
+                                          'mismatches': sum(v['mismatches'] for v in result['shensha']['char8ex']['results'].values())}}},
         'differences': [{'first': run['first'], 'last': run['last'], 'references': run['references'],
                          'minutes_from_midnight': run['minutes_from_midnight'], 'cause': _cause(run)}
                         for run in days['lunar_month_differences']],
@@ -932,6 +1040,7 @@ def only_shensha(committed: Path) -> None:
     print('shensha…', flush=True)
     result['shensha'] = {**compare_shensha(list(range(result['years'][0], result['years'][1] + 1))),
                          'generated': date.today().isoformat()}
+    result['references'].update(node_references())
     result['findings'] = findings(result)
     write_outputs(result, committed, committed)
 

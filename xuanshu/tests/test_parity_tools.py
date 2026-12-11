@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.date_selection import MAX_QIMEN_CHARTS, DateScanRequest, date_candidate_scan
-from app.life_path import LifePathRequest, life_path_review
 from app.engines import BirthInput
+from app.life_path import LifePathRequest, life_path_review
 from app.main import app
 from app.workflows import DayOfficerRequest, day_officer_calendar
 

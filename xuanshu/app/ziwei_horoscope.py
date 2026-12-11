@@ -35,10 +35,9 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .almanac import LUNAR_DAYS, LUNAR_MONTHS
 from .astronomy import chinese_lunar_date
-from .engines import (BRANCHES, KUI_YUE_BY_STEM, LUCUN_BY_STEM, PALACE_NAMES, STEMS, TIANMA_BY_BRANCH, BirthInput, calculate_ziwei,
-                      hour_branch_index, normalized_dt)
+from .engines import KUI_YUE_BY_STEM, LUCUN_BY_STEM, PALACE_NAMES, TIANMA_BY_BRANCH, BirthInput, calculate_ziwei, hour_branch_index, normalized_dt
+from .ganzhi import BRANCHES, LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS, STEMS, day_index, year_index
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES
 from .timebasis import time_basis
 from .ziwei_extensions import year_branch_cycles
@@ -60,7 +59,7 @@ FLOW_STAR_NAMES = {
 class ZiweiHoroscopeRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     birth: BirthInput
-    target_date: date | None = Field(default=None, description='Gregorian date to read the periods for (YYYY-MM-DD, 1901-02-19 to 2099-12-31); default today in the birth time zone')
+    target_date: date | None = Field(default=None, description='Gregorian date to read the periods for (YYYY-MM-DD, 1901-01-01 to 2099-12-31, not before the birth date); default today in the birth time zone')
     target_time: str | None = Field(default=None, pattern=r'^([01]\d|2[0-3]):[0-5]\d$',
                                     description='Optional clock time HH:MM for the hour layer; with the 23:00 day change, 23:00-23:59 counts as the next day')
     hour_unknown: bool = Field(default=False, description='Birth hour unknown: the decade, month, day and hour layers depend on it and are '
@@ -77,7 +76,7 @@ def flow_star_positions(stem: int, branch: int, scope: str) -> list[tuple[str, i
     luan = (3 - branch) % 12
     places = (*KUI_YUE_BY_STEM[stem], *CHANG_QU_BY_STEM[stem], lu, (lu + 1) % 12, (lu - 1) % 12,
               TIANMA_BY_BRANCH[branch], luan, (luan + 6) % 12)
-    stars = list(zip(FLOW_STAR_NAMES[scope], places))
+    stars = list(zip(FLOW_STAR_NAMES[scope], places, strict=True))
     if scope == 'year':
         stars.append(('年解', (10 - branch) % 12))  # 子年在戌，逆行
     return stars
@@ -87,7 +86,7 @@ def _layer(name: str, label: str, ming: int, stem: str, branch: str, chart: dict
     """One period: its Life palace, the names it gives the twelve palaces, its stem's transformations and its stars."""
     natal = {p['branch']: p['name'] for p in chart['palaces']}
     transformations = []
-    for kind, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+    for kind, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
         where = chart['star_positions'].get(star)
         index = BRANCHES.index(where) if where else None
         transformations.append({'type': kind, 'star': star, 'branch': where,
@@ -144,14 +143,16 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
 
     birth_lunar = chart['lunar_date']
     age = lunar['year'] - birth_lunar['year'] + 1
-    year_idx = (lunar['year'] - 1984) % 60
+    year_idx = year_index(lunar['year'])
     year_stem, year_branch = year_idx % 10, year_idx % 12
     leap_next = lunar['is_leap_month'] and birth.leap_month_second_half_as_next and lunar['day'] > 15
     month_number = lunar['month'] + (1 if leap_next else 0)  # 13 for the second half of a leap twelfth month
     month_stem, month_branch = (2 * (year_stem % 5) + 2 + month_number - 1) % 10, (2 + month_number - 1) % 12
-    day_idx = (54 + (day - date(2000, 1, 1)).days) % 60  # 2000-01-01 is 戊午
-    hour_branch = hour_branch_index(hour) if hour is not None else None
-    hour_stem = (2 * (day_idx % 5) + hour_branch) % 10 if hour is not None else None
+    day_idx = day_index(day)
+    hour_ganzhi = None  # (stem, branch) of the target hour, when a target time is given
+    if hour is not None:
+        hour_branch = hour_branch_index(hour)
+        hour_ganzhi = ((2 * (day_idx % 5) + hour_branch) % 10, hour_branch)
 
     layers: dict[str, dict] = {}
     decades = [p for p in chart['palaces'] if p['decade']]
@@ -180,7 +181,7 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
         for key in ('small_limit', 'year'):
             if layers[key]['available']:
                 _without_natal_positions(layers[key])
-        for key, name in zip(HOUR_LAYERS, ('流月', '流日', '流时')):
+        for key, name in zip(HOUR_LAYERS, ('流月', '流日', '流时'), strict=True):
             layers[key] = _unavailable(name, '流月、流日、流时按出生时辰定斗君；时辰不详时无法确定。')
     else:
         dou_jun = (year_branch - (chart['adjusted_lunar_month'] - 1) + birth_hour) % 12
@@ -194,9 +195,10 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
         day_palace = (month_palace + lunar['day'] - 1) % 12
         layers['day'] = _layer('流日', f"{day.isoformat()} · {month_name}{LUNAR_DAYS[lunar['day'] - 1]} · {STEMS[day_idx % 10]}{BRANCHES[day_idx % 12]}日",
                                day_palace, STEMS[day_idx % 10], BRANCHES[day_idx % 12], chart, 'day')
-        if hour is None:
+        if hour_ganzhi is None:
             layers['hour'] = _unavailable('流时', '没有填写时刻（target_time），不列流时。')
         else:
+            hour_stem, hour_branch = hour_ganzhi
             layers['hour'] = _layer('流时', f"{req.target_time} · {STEMS[hour_stem]}{BRANCHES[hour_branch]}时",
                                     (day_palace + hour_branch) % 12, STEMS[hour_stem], BRANCHES[hour_branch], chart, 'hour')
 
@@ -213,7 +215,7 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
         'birth_datetime': chart['birth_datetime'], 'timezone': birth.timezone,
         'target': {'date': target.isoformat(), 'time': req.target_time, 'calendar_day': day.isoformat(), 'lunar_date': lunar,
                    'year': _ganzhi(year_stem, year_branch), 'month': _ganzhi(month_stem, month_branch),
-                   'day': _ganzhi(day_idx, day_idx), 'hour': _ganzhi(hour_stem, hour_branch) if hour is not None else None},
+                   'day': _ganzhi(day_idx, day_idx), 'hour': _ganzhi(*hour_ganzhi) if hour_ganzhi is not None else None},
         'nominal_age': age,
         'hour_unknown': req.hour_unknown,
         'layers': {key: layers[key] for key in LAYER_KEYS},

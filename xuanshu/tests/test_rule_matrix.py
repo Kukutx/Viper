@@ -13,6 +13,7 @@ from app.exports import solar_terms_ics
 from app.main import app
 from app.mcp import process_rpc
 from app.rule_matrix import RuleMatrixRequest, rule_matrix
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = TestClient(app)
@@ -62,10 +63,13 @@ def test_unknown_hour_and_range_edge():
     assert out['uncertain_fields'] == ['日柱', '农历']
     assert all(set(r['differs']) <= {'pillar.year', 'pillar.month', 'transformations'} for r in out['rows'])
     assert '时柱' not in out['summary']['stable_fields'] and any('时辰不详' in h for h in out['hints'])
-    # Solar time moves 1901-01-01 00:10 back into 1900: that variant is skipped with its reason, not a failure.
-    edge = rule_matrix(RuleMatrixRequest(birth={'birth_datetime': '1901-01-01T00:10', 'timezone': 'Asia/Shanghai', 'longitude': 75}))
+    # Solar time moves 2099-12-31 23:10 forward into 2100: that variant is skipped with its reason, not a failure.
+    edge = rule_matrix(RuleMatrixRequest(birth={'birth_datetime': '2099-12-31T23:10', 'timezone': 'Asia/Shanghai', 'longitude': 150}))
     labels = [r['label'] for r in edge['rows']]
     assert '平太阳时' not in labels and any('平太阳时' in n and '1901' in n and '无法排盘' in n for n in edge['notes'])
+    # A solar-time reading in December 1900 of a birth early on 1901-01-01 is charted (finding: valid 1901 births).
+    early = rule_matrix(RuleMatrixRequest(birth={'birth_datetime': '1901-01-01T00:10', 'timezone': 'Asia/Shanghai', 'longitude': 75}))
+    assert {'平太阳时', '真太阳时'} <= {r['label'] for r in early['rows']} and not any('无法排盘' in n for n in early['notes'])
 
 
 def test_unknown_hour_drops_fields_that_change_within_the_day():
@@ -128,6 +132,6 @@ def test_moon_phases_and_ics():
 def test_page_wiring():
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     assert 'data-tab="rule-matrix"' in html
-    app_js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
-    assert "'/api/rule-matrix'" in app_js and "if (active === 'rule-matrix') return renderRuleMatrix();" in app_js
+    app_js = workbench_js()
+    assert "'/api/rule-matrix'" in app_js and "chartPages: {'rule-matrix': renderRuleMatrix}" in app_js
     assert "id = 'today-ics'" in app_js and "'moon=true'" in app_js and "'festivals=true'" in app_js

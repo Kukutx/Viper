@@ -2,58 +2,39 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import inspect
 import json
 import logging
 import os
-import base64
-import threading
-import binascii
 import re
-from .json_safety import strict_json_loads
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from ipaddress import ip_address
 from urllib.parse import urlsplit
-from pathlib import Path
-from .api_docs import enrich_openapi
-from .provenance import runtime_provenance
-from .asset_paths import resource_root
-from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.encoders import jsonable_encoder
 from fastapi.openapi.utils import get_openapi
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
-from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__
-from .analysis import symbolic_reading
-from .ziwei_pair import ziwei_pair_overlay
-from .pillar_search import PillarSearchRequest, pillars_to_dates
-from .chart_import import ChartImportRequest, chart_import_check
-from .almanac import DailyAlmanacRequest, daily_almanac
-from .group import GroupRequest, group_relations
-from .rule_matrix import RuleMatrixRequest, rule_matrix
-from .ziwei_horoscope import ZiweiHoroscopeRequest, ziwei_horoscope
-from .evidence import DeepReviewRequest, deep_evidence_review
-from .consultation import ConsultationRequest, execute_consultation
-from .extended import LunarToGregorianRequest, BirthWindowRequest, lunar_to_gregorian, birth_window
-from .astronomy import get_solar_terms, chinese_lunar_date
-from .exports import solar_terms_ics
-from .report import ReportRequest, structured_report
-from .quality import QualityAuditRequest, calculation_quality_audit
-from .engines import BirthInput, calculate_bazi, calculate_ziwei, combined_chart
-from .features import CalendarRequest, PairComparisonInput, PairInput, PalaceRequest, AnnualRequest, TimeAuditRequest, RuleComparisonRequest, calendar_days, compare_charts, palace_detail, annual_transformations, time_audit, rule_comparison
-from .advanced import (DayunRequest, BirthBoundaryRequest, dayun_sequence, birth_boundary_map)
-from .workflows import (DayOfficerRequest, TimelineRequest, DecisionMatrixRequest,
-                        day_officer_calendar, annual_timeline, decision_matrix)
-from .mcp import process_rpc, SUPPORTED_PROTOCOLS, MODERN_PROTOCOL, error_response, unsupported_version
-from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart, professional_provider_available
-from .chart_audit import QimenAuditRequest, qimen_reference_audit
-from .oauth_resource import config as oauth_config, is_authorized, challenge as oauth_challenge, metadata as oauth_metadata
-from .qimen import QimenRequest, qimen_chart
-from .date_selection import DateScanRequest, date_candidate_scan
-from .life_path import LifePathRequest, life_path_review
+from .api_docs import enrich_openapi
+from .asset_paths import resource_root
+from .astronomy import chinese_lunar_date
 from .chat import ChatCancelled, ChatRequest, ChatUnavailable, chat_status, run_chat
+from .exports import solar_terms_ics
+from .json_safety import scrub_chat_surrogates, strict_json_loads
+from .mcp import MODERN_PROTOCOL, SUPPORTED_PROTOCOLS, error_response, process_rpc, unsupported_version
+from .oauth_resource import challenge as oauth_challenge, config as oauth_config, is_authorized, metadata as oauth_metadata, needs_network
+from .professional_ziwei import professional_provider_available
+from .provenance import runtime_provenance
+from .static_cache import CachedStaticFiles
+from .tools import REST_TOOLS, Tool, solar_terms_of
 
 ROOT = resource_root()
 app = FastAPI(title='XuanShu API', version=__version__, description='Deterministic cultural calendar/chart calculations and MCP tools. Non-predictive.',
@@ -68,8 +49,9 @@ def _openapi() -> dict:
     return app.openapi_schema
 
 
-app.openapi = _openapi
+app.openapi = _openapi  # type: ignore[method-assign]  # FastAPI's documented way to customise the schema
 MAX_REQUEST_BYTES = 64 * 1024
+CHAT_PATHS = ('/api/chat', '/api/chat/stream')
 
 
 def _public_configuration_error() -> str | None:
@@ -103,7 +85,7 @@ def _validate_host(request: Request) -> bool:
     allowed = {x.strip().lower() for x in os.environ.get('ASTRO_ALLOWED_HOSTS', '').split(',') if x.strip()}
     if os.environ.get('DEPLOYMENT_MODE') != 'public':
         allowed.update({'localhost', '127.0.0.1', '::1', 'testserver'})
-    return bool(host) and host.lower() in allowed
+    return bool(host and host.lower() in allowed)
 
 
 def _validate_local_peer(request: Request) -> bool:
@@ -137,7 +119,7 @@ async def security_headers(request: Request, call_next):
         return JSONResponse({'error': 'Local mode requires a loopback peer; enable public mode for remote access'}, status_code=403)
     if request.url.path.startswith('/api/') and not _validate_origin(request):
         return JSONResponse({'error': 'Forbidden Origin'}, status_code=403)
-    if request.url.path.startswith('/api/') and not _validate_auth(request):
+    if request.url.path.startswith('/api/') and not await _authorized(request):
         return JSONResponse({'error': 'Unauthorized'}, status_code=401, headers={'WWW-Authenticate': oauth_challenge()})
     if request.method in ('POST', 'PUT', 'PATCH'):
         content_length = request.headers.get('content-length')
@@ -163,7 +145,12 @@ async def security_headers(request: Request, call_next):
             except (ValueError, UnicodeError) as exc:
                 if request.url.path == '/mcp':
                     return JSONResponse(error_response(None, -32700, 'Parse error'), status_code=400)
-                return JSONResponse({'detail': f'Invalid JSON request: {exc}'}, status_code=400)
+                # Half an emoji left by a client that cut a chat message by UTF-16 units must not lock the
+                # conversation: in chat message texts only, a lone surrogate becomes U+FFFD.
+                repaired = scrub_chat_surrogates(request._body) if request.url.path in CHAT_PATHS else None
+                if repaired is None:
+                    return JSONResponse({'detail': _json_error_detail(exc)}, status_code=400)
+                request._body = repaired
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'no-referrer'
@@ -182,37 +169,54 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-class StaticGzip:
-    """Compress the page and its static files only. API and MCP responses stay as they are:
-    the chat stream must not be buffered, and responses that echo user input are never compressed."""
-
-    def __init__(self, app):
-        self.app = app
-        self.gzip = GZipMiddleware(app, minimum_size=1024)
-
-    async def __call__(self, scope, receive, send):
-        path = scope.get('path', '') if scope['type'] == 'http' else ''
-        if path in ('/', '/docs') or path.startswith('/static/'):
-            await self.gzip(scope, receive, send)
-        else:
-            await self.app(scope, receive, send)
-
-
-app.add_middleware(StaticGzip)
-
-
-app.mount('/static', StaticFiles(directory=ROOT/'static'), name='static')
+# The page and its static files are compressed once per file version (see static_cache). API and MCP responses are
+# never compressed: the chat stream must not be buffered, and responses that echo user input stay as they are.
+static_files = CachedStaticFiles(directory=ROOT/'static')
+app.mount('/static', static_files, name='static')
 
 
 @app.get('/', include_in_schema=False)
-def home():
-    return FileResponse(ROOT/'static'/'index.html')
+def home(request: Request):
+    return static_files.page('index.html', request.scope)
 
 
 @app.get('/docs', include_in_schema=False)
-def api_docs():
+def api_docs(request: Request):
     # Self-hosted instead of FastAPI's Swagger UI, whose CDN scripts the CSP blocks.
-    return FileResponse(ROOT/'static'/'api.html')
+    return static_files.page('api.html', request.scope)
+
+
+def plain_json(result) -> Response:
+    """A tool result as JSON. Engine results are already plain JSON values, so they are rendered directly instead of
+    through FastAPI's recursive jsonable_encoder (0.5-4 ms per large response); the bytes are the same. A value json
+    cannot encode as it is (a date, say) still goes through the encoder."""
+    try:
+        return JSONResponse(result)
+    except TypeError:
+        return JSONResponse(jsonable_encoder(result))
+    except ValueError as exc:  # NaN or infinity: a server error, as FastAPI's own rendering raised, never a 422
+        raise RuntimeError(str(exc)) from exc
+
+
+def _rest_endpoint(tool: Tool, handler: str):
+    """The REST handler of a registry tool: the request body is the tool's model, a ValueError from the calculation
+    is a 422 with its message, and the result is returned as JSON. Named after ``handler`` (``tool.handler``), from
+    which FastAPI takes the OpenAPI operationId and summary."""
+    def endpoint(request):
+        try:
+            result = tool.run(request)
+        except ValueError as exc:
+            raise HTTPException(422, detail=str(exc)) from exc
+        return plain_json(result)
+    endpoint.__name__ = endpoint.__qualname__ = handler
+    endpoint.__signature__ = inspect.Signature(  # type: ignore[attr-defined]  # FastAPI reads the request model from it
+        [inspect.Parameter('request', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=tool.model)])
+    return endpoint
+
+
+for _tool in REST_TOOLS:
+    if _tool.route is not None and _tool.handler is not None:  # every REST tool has both (Tool checks they go together)
+        app.post(_tool.route)(_rest_endpoint(_tool, _tool.handler))
 
 
 @app.get('/health')
@@ -220,30 +224,7 @@ def health():
     return {'status': 'ok', 'version': __version__, 'engine': 'swisseph', 'deployment': 'local-first', **runtime_provenance()}
 
 
-@app.post('/api/qimen')
-def qimen(request: QimenRequest):
-    try:
-        return qimen_chart(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
-
-@app.post('/api/bazi')
-def bazi(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return calculate_bazi(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/consultation')
-def consultation(request: ConsultationRequest):
-    try:
-        return execute_consultation(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
 @app.get('/api/chat/status')
@@ -251,14 +232,112 @@ def chat_status_api():
     return chat_status()
 
 
-@app.post('/api/chat')
-def chat(request: ChatRequest):
+def _chat_workers() -> int:
     try:
-        return run_chat(request)
-    except ChatUnavailable as exc:
-        raise HTTPException(503, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
+        return min(64, max(1, int(os.environ.get('XUANSHU_CHAT_CONCURRENCY', '4'))))
+    except ValueError:
+        return 4
+
+
+# A conversation can take minutes (panel mode makes up to ~26 model calls). Chats run on their own bounded pool, so
+# they never occupy the threads that serve chart requests, and a request beyond the limit is refused with 429
+# instead of queueing without end. A slot is freed when the run itself ends, even if the client left earlier.
+CHAT_WORKERS = _chat_workers()
+_chat_pool = ThreadPoolExecutor(max_workers=CHAT_WORKERS, thread_name_prefix='xuanshu-chat')
+_chat_slots = threading.BoundedSemaphore(CHAT_WORKERS)
+CHAT_BUSY = 'Too many conversations are running on this server; try again shortly'
+
+
+def _start_chat(work, *args) -> asyncio.Future | None:
+    if not _chat_slots.acquire(blocking=False):
+        return None
+    try:
+        future = _chat_pool.submit(work, *args)
+    except BaseException:
+        _chat_slots.release()
+        raise
+    future.add_done_callback(lambda _: _chat_slots.release())
+    return asyncio.wrap_future(future)
+
+
+# The reasons strict_json_loads gives; a 400 names the one that applies, never the decoder's own text.
+JSON_ERROR_REASONS = ('JSON nesting is too deep', 'JSON nesting exceeds 64 levels', 'Invalid Unicode surrogate in JSON key',
+                      'Invalid Unicode surrogate in JSON string', 'Non-finite JSON', 'Duplicate JSON object key')
+
+
+def _json_error_detail(exc: Exception) -> str:
+    if isinstance(exc, UnicodeError):  # before ValueError: UnicodeDecodeError is one
+        return 'Invalid JSON request: the body is not UTF-8 text'
+    text = str(exc)
+    reason = next((known for known in JSON_ERROR_REASONS if text.startswith(known)), 'malformed JSON')
+    return 'Invalid JSON request: ' + reason
+
+
+CHAT_INTERNAL_ERROR = 'Internal server error'
+
+
+def _loaded_errors(module_name: str, *names: str) -> tuple[type[BaseException], ...]:
+    """The named exception classes of a module that is already imported: one never imported raised nothing, and
+    the optional SDKs (anthropic, openai, google-auth) are not imported just to classify an error."""
+    module = sys.modules.get(module_name)
+    found = [getattr(module, name, None) for name in names] if module is not None else []
+    return tuple(cls for cls in found if isinstance(cls, type) and issubclass(cls, BaseException))
+
+
+def _provider_failure(exc: BaseException) -> str | None:
+    """A fixed short reason for a model-provider or network failure (the error's type and, for an HTTP answer, its
+    status), or None for any other error. Never the exception text: it can carry a provider's response body."""
+    name = type(exc).__name__
+    status_errors = (_loaded_errors('anthropic', 'APIStatusError') + _loaded_errors('openai', 'APIStatusError')
+                     + _loaded_errors('httpx', 'HTTPStatusError'))
+    unreachable = (_loaded_errors('anthropic', 'APIConnectionError') + _loaded_errors('openai', 'APIConnectionError')
+                   + _loaded_errors('httpx', 'TransportError') + (TimeoutError, ConnectionError))  # timeouts included
+    other = (_loaded_errors('anthropic', 'AnthropicError') + _loaded_errors('openai', 'OpenAIError')
+             + _loaded_errors('httpx', 'HTTPError', 'StreamError') + _loaded_errors('google.auth.exceptions', 'GoogleAuthError'))
+    if isinstance(exc, status_errors):
+        status = getattr(exc, 'status_code', None)  # the SDKs; httpx keeps it on the response
+        if status is None:
+            status = getattr(getattr(exc, 'response', None), 'status_code', None)
+        if isinstance(status, int) and status >= 400:
+            return f'{name}: the model provider answered HTTP {status}'
+        # An error event inside a streamed answer arrives on a 200 response: the status says nothing then.
+        return f'{name}: the model provider reported an error' if isinstance(status, int) else f'{name}: the model provider refused the request'
+    if isinstance(exc, unreachable):
+        return f'{name}: the model provider could not be reached'
+    if isinstance(exc, other):
+        return f'{name}: the model provider request failed'
+    return None
+
+
+def _chat_failure(exc: Exception) -> tuple[int, str]:
+    """HTTP status and short reason for a failed run, the same for /api/chat and the stream's error event.
+
+    A provider or network failure is a 502 with a fixed reason, any other unexpected error a 500 with a generic
+    detail; both are logged here with the traceback, and the client never sees the exception text."""
+    if isinstance(exc, ChatCancelled):
+        return 499, '已停止生成'
+    if isinstance(exc, ChatUnavailable):
+        return 503, str(exc)
+    reason = _provider_failure(exc)
+    if reason is not None:
+        logging.getLogger(__name__).error('chat failed: model provider or network error', exc_info=exc)
+        return 502, reason
+    if isinstance(exc, ValueError):
+        return 422, str(exc)
+    logging.getLogger(__name__).error('chat failed: unexpected error', exc_info=exc)
+    return 500, CHAT_INTERNAL_ERROR
+
+
+@app.post('/api/chat')
+async def chat(request: ChatRequest):
+    running = _start_chat(run_chat, request)
+    if running is None:
+        raise HTTPException(429, detail=CHAT_BUSY, headers={'Retry-After': '10'})
+    try:
+        return await running
+    except Exception as exc:
+        status, detail = _chat_failure(exc)
+        raise HTTPException(status, detail=detail) from exc
 
 
 @app.post('/api/chat/stream')
@@ -276,20 +355,16 @@ async def chat_stream(request: ChatRequest):
     def work() -> None:
         try:
             emit({'type': 'done', 'result': run_chat(request, emit=emit, cancelled=stop.is_set)})
-        except ChatCancelled:
-            emit({'type': 'error', 'status': 499, 'detail': '已停止生成'})
-        except ChatUnavailable as exc:
-            emit({'type': 'error', 'status': 503, 'detail': str(exc)})
-        except ValueError as exc:
-            emit({'type': 'error', 'status': 422, 'detail': str(exc)})
-        except Exception as exc:  # provider or network failure; the browser shows a short reason
-            logging.getLogger(__name__).exception('chat stream failed')
-            emit({'type': 'error', 'status': 502, 'detail': f'{type(exc).__name__}: {str(exc)[:300]}'})
+        except Exception as exc:
+            status, detail = _chat_failure(exc)
+            emit({'type': 'error', 'status': status, 'detail': detail})
         finally:
             emit(None)
 
+    if _start_chat(work) is None:
+        raise HTTPException(429, detail=CHAT_BUSY, headers={'Retry-After': '10'})
+
     async def events():
-        loop.run_in_executor(None, work)
         try:
             while True:
                 event = await queue.get()
@@ -302,291 +377,35 @@ async def chat_stream(request: ChatRequest):
     return StreamingResponse(events(), media_type='application/x-ndjson', headers={'X-Accel-Buffering': 'no'})
 
 
-@app.post('/api/date-scan')
-def date_scan(request: DateScanRequest):
-    try:
-        return date_candidate_scan(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/life-path')
-def life_path(request: LifePathRequest):
-    try:
-        return life_path_review(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/deep-review')
-def deep_review(request: DeepReviewRequest):
-    try:
-        return deep_evidence_review(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/ziwei-professional')
-def ziwei_professional(request: ProfessionalZiweiRequest):
-    try:
-        return professional_ziwei_chart(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/qimen-reference-audit')
-def audit_qimen_reference(request: QimenAuditRequest):
-    try:
-        return qimen_reference_audit(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/ziwei')
-def ziwei(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return calculate_ziwei(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/combined')
-def combined(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return combined_chart(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/analyze')
-def analysis(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return symbolic_reading(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/calendar')
-def calendar(request: CalendarRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return calendar_days(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/pair')
-def pair(request: PairComparisonInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return compare_charts(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/ziwei-pair')
-def ziwei_pair(request: PairInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return ziwei_pair_overlay(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/palace')
-def palace(request: PalaceRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return palace_detail(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
 
-@app.post('/api/quality-audit')
-def quality_audit(request: QualityAuditRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return calculation_quality_audit(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/report')
-def report(request: ReportRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return structured_report(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/annual')
-def annual(request: AnnualRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return annual_transformations(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/time-audit')
-def audit(request: TimeAuditRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return time_audit(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/rules-compare')
-def rules_compare(request: RuleComparisonRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return rule_comparison(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/lunar-to-gregorian')
-def inverse_lunar(request: LunarToGregorianRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return lunar_to_gregorian(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/pillars-to-dates')
-def pillar_search(request: PillarSearchRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return pillars_to_dates(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/chart-import-check')
-def import_check(request: ChartImportRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return chart_import_check(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/daily-almanac')
-def almanac(request: DailyAlmanacRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return daily_almanac(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/group-relations')
-def group(request: GroupRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return group_relations(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/rule-matrix')
-def rules_matrix(request: RuleMatrixRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return rule_matrix(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/ziwei-horoscope')
-def ziwei_periods(request: ZiweiHoroscopeRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return ziwei_horoscope(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/birth-window')
-def time_window(request: BirthWindowRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return birth_window(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
-@app.post('/api/dayun')
-def dayun_api(request: DayunRequest, http_request: Request):
-    try:
-        return dayun_sequence(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/birth-boundaries')
-def birth_boundaries_api(request: BirthBoundaryRequest, http_request: Request):
-    try:
-        return birth_boundary_map(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/day-officers')
-def day_officers(request: DayOfficerRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return day_officer_calendar(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/annual-timeline')
-def annual_timeline_api(request: TimelineRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return annual_timeline(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-
-
-@app.post('/api/decision-matrix')
-def decision_matrix_api(request: DecisionMatrixRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
-    try:
-        return decision_matrix(request)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
 
 
 @app.get('/api/lunar/{day}')
@@ -612,7 +431,7 @@ def ics(year: int,
 
 @app.get('/api/capabilities')
 def capabilities():
-    from .mcp import TOOL_DEFS, RESOURCES, PROMPTS
+    from .mcp import inventory
     return {
         'version': __version__,
         'features': ['bazi-four-pillars', 'bazi-hidden-stems-ten-gods-relations',
@@ -620,8 +439,7 @@ def capabilities():
                      'natal-cycles-four-twelve-label-series', 'natal-small-limit-nominal-ages', 'natal-transformations', 'palace-flying-mappings', 'palace-trine-opposite',
                      'annual-stem-overlay', 'calendar-days', 'solar-terms-ics', 'lunar-to-gregorian', 'sampled-birth-time-window',
                      'bazi-traditional-dayun', 'hour-qimen-chabu-rotating', 'modeled-birth-boundary-map', 'jianchu-day-officers', 'annual-four-transformation-timeline', 'transparent-decision-matrix', 'pair-comparison', 'ziwei-pair-overlay', 'pillar-reverse-lookup', 'external-chart-import-check', 'daily-almanac-card', 'group-relations', 'rule-sensitivity', 'rule-sensitivity-matrix', 'moon-phase-ics', 'ziwei-month-day-hour-layers', 'chart-boundary-quality-audit', 'structured-multitool-report', 'traceable-deep-evidence-review', 'stateless-question-first-consultation', 'local-profile-backups', 'traditional-festivals-sanfu-shujiu'],
-        'counts': {'mcp_tools': len(TOOL_DEFS), 'mcp_resources': len(RESOURCES),
-                   'mcp_prompts': len(PROMPTS), 'agent_skills': len(list((ROOT/'skills').glob('*/SKILL.md')))},
+        'counts': inventory(),
         'privacy': 'No server-side birth-record persistence; browser localStorage opt-in.',
         'provenance': runtime_provenance(),
         'professional_ziwei_provider_available': professional_provider_available(),
@@ -638,7 +456,7 @@ def capabilities():
 def terms(year: int):
     if not 1901 <= year <= 2099:
         raise HTTPException(422, detail='Supported years: 1901–2099')
-    return {'year': year, 'timezone': 'Asia/Shanghai', 'terms': get_solar_terms(year)}
+    return solar_terms_of(year)
 
 
 def _validate_origin(request: Request) -> bool:
@@ -676,13 +494,21 @@ def _validate_auth(request: Request) -> bool:
     return is_authorized(request.headers.get('authorization', ''))
 
 
+async def _authorized(request: Request) -> bool:
+    # A JWT check may fetch the issuer's signing keys (up to a 5 s timeout): never on the event loop, where it
+    # would stall every other request. Static tokens and recently verified JWTs are checked in place.
+    if needs_network(request.headers.get('authorization', '')):
+        return await run_in_threadpool(_validate_auth, request)
+    return _validate_auth(request)
+
+
 @app.get('/.well-known/oauth-protected-resource')
 @app.get('/.well-known/oauth-protected-resource/mcp')
 def oauth_protected_resource():
     try:
         return JSONResponse(oauth_metadata(), headers={'Cache-Control': 'public, max-age=300'})
     except ValueError:
-        raise HTTPException(status_code=404, detail='OAuth is not enabled')
+        raise HTTPException(status_code=404, detail='OAuth is not enabled') from None
 
 
 def _mcp_http_error(payload: dict, code: int, message: str, status: int = 400) -> JSONResponse:
@@ -707,7 +533,7 @@ def _decode_mcp_name(value: str) -> str:
 async def mcp(request: Request):
     if not _validate_origin(request):
         return JSONResponse({'error': 'Forbidden Origin'}, status_code=403)
-    if not _validate_auth(request):
+    if not await _authorized(request):
         return JSONResponse({'error': 'Unauthorized'}, status_code=401, headers={'WWW-Authenticate': oauth_challenge()})
     try:
         payload = await request.json()
@@ -732,7 +558,8 @@ async def mcp(request: Request):
         accept = request.headers.get('accept', '')
         if 'application/json' not in accept or 'text/event-stream' not in accept:
             return _mcp_http_error(payload, -32020, 'MCP Accept must include application/json and text/event-stream')
-        field = {'tools/call':'name', 'prompts/get':'name', 'resources/read':'uri'}.get(payload.get('method'))
+        method = payload.get('method')
+        field = {'tools/call':'name', 'prompts/get':'name', 'resources/read':'uri'}.get(method) if isinstance(method, str) else None
         if field:
             raw = request.headers.get('mcp-name')
             try:
@@ -761,7 +588,7 @@ async def mcp(request: Request):
 async def mcp_get(request: Request):
     if not _validate_origin(request):
         return JSONResponse({'error': 'Forbidden Origin'}, status_code=403)
-    if not _validate_auth(request):
+    if not await _authorized(request):
         return JSONResponse({'error': 'Unauthorized'}, status_code=401, headers={'WWW-Authenticate': oauth_challenge()})
     return Response(status_code=405, headers={'Allow': 'POST'})
 

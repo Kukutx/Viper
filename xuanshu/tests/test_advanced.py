@@ -5,17 +5,18 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+from itertools import pairwise
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, birth_boundary_map
+from app.advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
 from app.astronomy import from_jd, solar_term_jd
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 from app.main import app
-from app.mcp import call_tool, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
+from app.mcp import MODERN_PROTOCOL, TOOL_DEFS, call_tool, inventory, process_rpc
 from app.report import ReportRequest, structured_report
 
 CLIENT = TestClient(app)
@@ -60,9 +61,9 @@ def test_dayun_nominal_age_ratio_and_period_monotonicity():
     assert out['start_age_years_nominal']==pytest.approx(out['birth_to_jie_days']/3,abs=1e-6)
     assert len(set(x['pillar'] for x in out['periods']))==12
     assert all(b['approx_start_age_years']-a['approx_start_age_years']==pytest.approx(10)
-               for a,b in zip(out['periods'],out['periods'][1:]))
+               for a,b in pairwise(out['periods']))
     assert all(datetime.fromisoformat(b['approx_start_local'])>datetime.fromisoformat(a['approx_start_local'])
-               for a,b in zip(out['periods'],out['periods'][1:]))
+               for a,b in pairwise(out['periods']))
 
 
 def test_dayun_unspecified_is_not_inferred():
@@ -127,7 +128,7 @@ def test_boundary_map_jiestart_astro_second_precision():
     found=[b for b in out['boundaries'] if any('白露' in t for t in b['types'])]
     assert len(found)==1
     actual=datetime.fromisoformat(found[0]['utc'])
-    assert abs((actual-instant.astimezone(timezone.utc)).total_seconds())<=1.1
+    assert abs((actual-instant.astimezone(UTC)).total_seconds())<=1.1
     a,b=out['segments'][0],out['segments'][-1]
     assert a['bazi_pillars']['month']!=b['bazi_pillars']['month']
 
@@ -139,7 +140,7 @@ def test_boundary_map_dst_spring_in_rome():
     # Each segment's local ends follow the zone's own offset on either side of the switch.
     assert out['segments'][0]['start_local_inclusive']=='2024-03-31T00:58:00+01:00'
     assert out['segments'][-1]['end_local_exclusive']=='2024-03-31T03:58:00+02:00'
-    for before,after in zip(out['segments'],out['segments'][1:]):
+    for before,after in pairwise(out['segments']):
         assert before['end_local_exclusive']==after['start_local_inclusive'] and before['end_utc_exclusive']==after['start_utc_inclusive']
 
 
@@ -209,8 +210,11 @@ def test_boundary_map_near_the_supported_years_stops_at_their_edge():
     for when in ('2099-12-31T23:30:00.500','2099-12-31T23:00:00.500'):
         frac=birth_boundary_map(BirthBoundaryRequest(birth=birth(birth_datetime=when),uncertainty_minutes=60))
         assert frac['segments'][-1]['end_local_exclusive']=='2100-01-01T00:00:00+08:00'
+    # A solar reading in December 1900 is charted, so the early edge is where the clock leaves 1901, not the reading.
     early_solar=birth_boundary_map(BirthBoundaryRequest(birth=birth(birth_datetime='1901-01-01T01:30',time_mode='mean_solar',longitude=100.0),uncertainty_minutes=120))
-    assert early_solar['segments'][0]['start_local_inclusive']=='1901-01-01T01:20:00+08:00'
+    assert early_solar['clipped_to_supported_range']==['start']
+    assert early_solar['segments'][0]['start_local_inclusive']=='1901-01-01T00:00:00+08:00'
+    assert early_solar['segments'][0]['ziwei_lunar_date']=={'year':1900,'month':11,'day':10,'is_leap_month':False}
     assert late['segments'][0]['start_local_inclusive']=='2099-12-31T22:30:00+08:00'
     # Inside the supported years nothing is cut and no line about it is added.
     inside=birth_boundary_map(BirthBoundaryRequest(birth=birth(birth_datetime='2000-08-16T14:00'),uncertainty_minutes=60))
@@ -328,5 +332,5 @@ def test_advanced_openapi_endpoint_and_counts():
     schema=CLIENT.get('/openapi.json').json()
     assert '/api/dayun' in schema['paths'] and '/api/birth-boundaries' in schema['paths']
     counts=CLIENT.get('/api/capabilities').json()['counts']
-    assert counts=={'mcp_tools':34,'mcp_resources':18,'mcp_prompts':15,'agent_skills':18}
+    assert counts==inventory()
     assert {'bazi_dayun','birth_boundary_map'}<=set(x['name'] for x in TOOL_DEFS)

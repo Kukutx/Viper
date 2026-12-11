@@ -8,16 +8,17 @@ imply that the labels caused the events.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
 from .astronomy import chinese_lunar_date
-from .engines import BirthInput, calculate_bazi, normalized_dt
+from .engines import BirthInput, _sexagenary, branch_labels, calculate_bazi, calculate_ziwei, normalized_dt, pillar_indices
 from .features import AnnualRequest, annual_transformations
-from .reference import BRANCH_CLASH, BRANCH_HARMONY
+
 
 class LifeEvent(BaseModel):
     """A user-reported past event used as an anchor for retrospective review."""
@@ -46,15 +47,12 @@ class LifePathRequest(BaseModel):
 
 
 def _relations(branch: str, natal: dict[str, str]) -> list[dict]:
+    # 同支, 六冲 or 六合 (at most one applies to a pair) of a branch with each natal branch, from the shared labels.
     found = []
     for key, natal_branch in natal.items():
-        pair = frozenset((branch, natal_branch))
-        if branch == natal_branch:
-            found.append({'type': '同支', 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
-        elif pair in BRANCH_CLASH:
-            found.append({'type': '六冲', 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
-        elif pair in BRANCH_HARMONY:
-            found.append({'type': '六合', 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
+        label = next((label for label in branch_labels(branch, natal_branch) if label in ('同支', '六冲', '六合')), None)
+        if label:
+            found.append({'type': label, 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
     return found
 
 
@@ -70,11 +68,18 @@ def life_path_review(req: LifePathRequest) -> dict:
         notes.append('未指定性别或大运顺逆，省略大运对照（方向不会被猜测）。')
     born = normalized_dt(req.birth).date()  # local date in the stated zone, as the chart engines use
     rows = []
+    zone = ZoneInfo(req.birth.timezone)
+    natal_ziwei = None  # the natal Zi Wei chart every annual overlay reads, built once
     for event in sorted(req.events, key=lambda e: e.date):
-        noon = BirthInput(birth_datetime=f'{event.date.isoformat()}T12:00', timezone=req.birth.timezone)
-        year_pillar = calculate_bazi(noon)['pillars']['year']['text']
+        # Local noon of the event day, as an instant even on a day the zone's clock skipped or repeated (Samoa
+        # skipped 30 December 2011): the solar year pillar only changes at the Lichun instant.
+        noon = datetime.combine(event.date, time(12), tzinfo=zone)
+        year_pillar = _sexagenary(pillar_indices(noon)[0][0])['text']
         lunar_year = chinese_lunar_date(event.date)['year']
-        annual = annual_transformations(AnnualRequest(birth=req.birth, lunar_year=lunar_year))
+        annual_request = AnnualRequest(birth=req.birth, lunar_year=lunar_year)
+        if natal_ziwei is None:
+            natal_ziwei = calculate_ziwei(req.birth)
+        annual = annual_transformations(annual_request, natal_ziwei)
         dayun = None
         if periods is not None:
             moment = event.date.isoformat()

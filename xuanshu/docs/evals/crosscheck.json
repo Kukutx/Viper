@@ -14,7 +14,8 @@
   "iztro_py": "0.5.0",
   "pyswisseph": "2.10.3.2",
   "iztro": "2.6.1",
-  "@soul-atelier/bazi": "0.9.1"
+  "@soul-atelier/bazi": "0.9.1",
+  "@lunisolar/plugin-char8ex": "0.2.5"
  },
  "delta_t_seconds": {
   "1901": -0.1,
@@ -1555,186 +1556,241 @@
    "fortune.亡神": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 10587,
     "examples": []
    },
    "fortune.劫煞": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 10606,
     "examples": []
    },
    "fortune.华盖": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 10569,
     "examples": []
    },
    "fortune.咸池": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 10610,
     "examples": []
    },
    "fortune.天乙贵人": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 21563,
+    "examples": []
+   },
+   "fortune.天厨贵人": {
+    "checked": 72684,
+    "mismatches": 0,
+    "positives": 6056,
     "examples": []
    },
    "fortune.天喜": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 6062,
     "examples": []
    },
    "fortune.天德贵人": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 6850,
     "examples": []
    },
    "fortune.太极贵人": {
     "checked": 46488,
     "mismatches": 0,
+    "positives": 13558,
     "examples": []
    },
    "fortune.孤辰": {
     "checked": 18170,
     "mismatches": 0,
+    "positives": 1487,
     "examples": []
    },
    "fortune.寡宿": {
     "checked": 18170,
     "mismatches": 0,
+    "positives": 1532,
     "examples": []
    },
    "fortune.将星": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 10560,
     "examples": []
    },
    "fortune.月德贵人": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 7249,
     "examples": []
    },
    "fortune.禄神": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 6057,
     "examples": []
    },
    "fortune.红艳": {
     "checked": 35541,
     "mismatches": 0,
+    "positives": 5493,
     "examples": []
    },
    "fortune.红鸾": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 6054,
     "examples": []
    },
    "fortune.羊刃": {
     "checked": 36342,
     "mismatches": 0,
+    "positives": 3030,
     "examples": []
    },
    "fortune.金舆": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 11251,
     "examples": []
    },
    "fortune.驿马": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 10638,
     "examples": []
    },
    "natal.亡神": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 27959,
     "examples": []
    },
    "natal.劫煞": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 27929,
     "examples": []
    },
    "natal.华盖": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 49173,
     "examples": []
    },
    "natal.咸池": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 27973,
     "examples": []
    },
    "natal.天乙贵人": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 49175,
+    "examples": []
+   },
+   "natal.天厨贵人": {
+    "checked": 72684,
+    "mismatches": 0,
+    "positives": 20466,
     "examples": []
    },
    "natal.天喜": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 16712,
     "examples": []
    },
    "natal.天德贵人": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 22562,
     "examples": []
    },
    "natal.太极贵人": {
     "checked": 46488,
     "mismatches": 0,
+    "positives": 33828,
     "examples": []
    },
    "natal.孤辰": {
     "checked": 18170,
     "mismatches": 0,
+    "positives": 2908,
     "examples": []
    },
    "natal.寡宿": {
     "checked": 18170,
     "mismatches": 0,
+    "positives": 2899,
     "examples": []
    },
    "natal.将星": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 49017,
     "examples": []
    },
    "natal.月德贵人": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 25051,
     "examples": []
    },
    "natal.禄神": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 20481,
     "examples": []
    },
    "natal.红艳": {
     "checked": 35541,
     "mismatches": 0,
+    "positives": 18466,
     "examples": []
    },
    "natal.红鸾": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 16694,
     "examples": []
    },
    "natal.羊刃": {
     "checked": 36342,
     "mismatches": 0,
+    "positives": 11180,
     "examples": []
    },
    "natal.金舆": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 34904,
+    "examples": []
+   },
+   "natal.阴差阳错": {
+    "checked": 72684,
+    "mismatches": 0,
+    "positives": 14535,
     "examples": []
    },
    "natal.驿马": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 26548,
     "examples": []
    },
    "natal.魁罡": {
     "checked": 72684,
     "mismatches": 0,
+    "positives": 4847,
     "examples": []
    }
   },
@@ -1753,7 +1809,6 @@
    "国印贵人",
    "大耗",
    "天医",
-   "天厨贵人",
    "天官贵人",
    "天狗",
    "天赦贵",
@@ -1768,11 +1823,49 @@
    "血刃",
    "进神贵",
    "金匮",
-   "阳错",
    "飞刃",
    "龙德贵人"
   ],
-  "generated": "2026-10-31"
+  "char8ex": {
+   "charts": 72684,
+   "results": {
+    "natal.十恶大败": {
+     "checked": 72684,
+     "mismatches": 0,
+     "positives": 12116,
+     "examples": []
+    },
+    "natal.天厨贵人": {
+     "checked": 72684,
+     "mismatches": 0,
+     "positives": 34936,
+     "examples": []
+    },
+    "natal.孤鸾": {
+     "checked": 64612,
+     "mismatches": 0,
+     "positives": 1616,
+     "examples": []
+    },
+    "natal.金神": {
+     "checked": 70866,
+     "mismatches": 0,
+     "positives": 1816,
+     "examples": []
+    },
+    "natal.阴差阳错": {
+     "checked": 72684,
+     "mismatches": 0,
+     "positives": 14535,
+     "examples": []
+    }
+   },
+   "not_compared": {
+    "金神": 1818,
+    "孤鸾": 8072
+   }
+  },
+  "generated": "2026-12-11"
  },
  "ziwei": {
   "sample": {

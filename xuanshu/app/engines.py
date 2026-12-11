@@ -9,28 +9,41 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime, timedelta
-from functools import lru_cache
-from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Literal, NamedTuple, get_args
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .astronomy import chinese_lunar_date, from_jd, solar_term_jd, solar_month_offset, nearest_jie
-
-from .reference import (HIDDEN_STEMS, NAYIN_NAMES, FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL, BRANCH_HARMONY, BRANCH_CLASH, BRANCH_HARM, BRANCH_PUNISH,
-                        BRANCH_SEASONS, BRANCH_TRIADS, GROWTH_START, STEM_CLASHES, STEM_COMBINATIONS)
-from .timebasis import time_basis
+from .astronomy import chinese_lunar_date, from_jd, nearest_jie, solar_month_offset, solar_term_jd
+from .ganzhi import BRANCHES, STEMS, day_index, sexagenary_by_pair, year_index
+from .localtime import IanaZone, local_time_issue
+from .reference import (
+    BRANCH_CLASH,
+    BRANCH_HARM,
+    BRANCH_HARMONY,
+    BRANCH_PUNISH,
+    BRANCH_SEASONS,
+    BRANCH_TRIADS,
+    FOUR_TRANSFORMATIONS,
+    FOUR_TYPES,
+    GROWTH_START,
+    HIDDEN_STEMS,
+    NAYIN_NAMES,
+    STEM_CLASHES,
+    STEM_COMBINATIONS,
+    TRANSFORMATION_SCHOOL,
+)
 from .shensha import natal_bases, natal_shensha, rule_notes, stars_on
-from .ziwei_extensions import (BRIGHTNESS, CHANGSHENG, adjunct_stars, cycle_positions, nominal_small_limit_ages,
-                               LIFEMASTER_BY_BRANCH, BODYMASTER_BY_YEAR_BRANCH)
+from .timebasis import time_basis
+from .ziwei_extensions import BODYMASTER_BY_YEAR_BRANCH, BRIGHTNESS, CHANGSHENG, LIFEMASTER_BY_BRANCH, adjunct_stars, cycle_positions, nominal_small_limit_ages
 
-STEMS = tuple('甲乙丙丁戊己庚辛壬癸')
-BRANCHES = tuple('子丑寅卯辰巳午未申酉戌亥')
 ELEMENTS = tuple('木火土金水')
 STEM_ELEMENT = tuple('木木火火土土金金水水')
 BRANCH_ELEMENT = tuple('水土木木土火火土金金土水')
 ANIMALS = tuple('鼠牛虎兔龙蛇马羊猴鸡狗猪')
-PALACE_NAMES = ('命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫')
+# The twelve palace names, in order from 命宫; request models use the Literal type, code the tuple.
+PalaceName = Literal['命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫']
+PALACE_NAMES: tuple[PalaceName, ...] = get_args(PalaceName)
 NAYIN_ELEMENT_30 = tuple('金火木土金火水土金木水土火木水金火木土金火水土金木水土火木水')
 BUREAU_NUM = {'水': 2, '木': 3, '金': 4, '土': 5, '火': 6}
 ZIWEI_STARS = (('紫微', 0), ('天机', -1), ('太阳', -3), ('武曲', -4), ('天同', -5), ('廉贞', -8))
@@ -47,7 +60,7 @@ class BirthInput(BaseModel):
 
     birth_datetime: str = Field(description='ISO 8601 local birth time, e.g. 1995-06-08T14:30; for a clock time repeated or skipped by a '
                                 'daylight-saving change, append the UTC offset the clock showed, e.g. 1988-09-11T01:30+09:00')
-    timezone: str = Field(default='Asia/Shanghai', description='IANA timezone, e.g. Asia/Shanghai, Europe/Rome')
+    timezone: IanaZone = Field(default='Asia/Shanghai', description='IANA timezone, e.g. Asia/Shanghai, Europe/Rome')
     gender: Literal['male', 'female', 'unspecified'] = 'unspecified'
     late_zi_day_rollover: bool = Field(default=False, description='Set true for traditional 23:00 day change')
     leap_month_second_half_as_next: bool = True
@@ -70,15 +83,6 @@ class BirthInput(BaseModel):
             raise ValueError('Use ISO 8601 datetime like 1995-06-08T14:30') from exc
         return value
 
-    @field_validator('timezone')
-    @classmethod
-    def valid_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f'Unknown IANA timezone: {value}') from exc
-        return value
-
 
 def _offset_text(delta) -> str:
     seconds = int(delta.total_seconds())
@@ -90,17 +94,19 @@ def _offset_text(delta) -> str:
 def normalized_dt(inp: BirthInput) -> datetime:
     zone = ZoneInfo(inp.timezone)
     raw = datetime.fromisoformat(inp.birth_datetime)
-    result = raw.replace(tzinfo=zone) if raw.tzinfo is None else raw.astimezone(zone)
+    try:
+        result = raw.replace(tzinfo=zone) if raw.tzinfo is None else raw.astimezone(zone)
+    except OverflowError:  # an offset that pushes year 1 or 9999 past the datetime range
+        raise ValueError('Supported birth years: 1901–2099') from None
     if not 1901 <= result.year <= 2099:
         raise ValueError('Supported birth years: 1901–2099')
     # Eliminate invalid wall times during DST transitions. Both messages name the two offsets the clock could have
     # shown (before and after the change), so a client can offer them and send the chosen one with the time.
-    if raw.tzinfo is None:
+    if raw.tzinfo is None and (issue := local_time_issue(raw, zone)):
         offsets = f' (UTC offsets {_offset_text(result.replace(fold=0).utcoffset())} or {_offset_text(result.replace(fold=1).utcoffset())})'
-        if result.astimezone(ZoneInfo('UTC')).astimezone(zone).replace(tzinfo=None) != raw:
+        if issue == 'skipped':
             raise ValueError('Birth time falls in a nonexistent daylight-saving hour; specify a valid local time' + offsets)
-        if result.replace(fold=0).utcoffset() != result.replace(fold=1).utcoffset():
-            raise ValueError('Ambiguous daylight-saving local time; supply an explicit UTC offset' + offsets)
+        raise ValueError('Ambiguous daylight-saving local time; supply an explicit UTC offset' + offsets)
     return result
 
 
@@ -147,7 +153,7 @@ def natal_interactions(pillar: str, natal: dict, pillar_keys: tuple[str, ...] = 
         'ten_god_of_stem': _ten_god(master, stem),
         'hidden_stems': [{'stem': hidden, 'element': STEM_ELEMENT[STEMS.index(hidden)], 'ten_god': _ten_god(master, STEMS.index(hidden))}
                          for hidden in HIDDEN_STEMS[pillar[1]]],
-        'na_yin': NAYIN_NAMES[_sexagenary_by_pair(stem, branch) // 2],
+        'na_yin': NAYIN_NAMES[sexagenary_by_pair(stem, branch) // 2],
         'growth_stage': growth_stage(master, branch),
         'self_stage': growth_stage(stem, branch),
         'void_of': [key for key in ('day', 'year') if key in natal_pillars and pillar[1] in natal_pillars[key]['xun_kong']],
@@ -166,12 +172,20 @@ def natal_interactions(pillar: str, natal: dict, pillar_keys: tuple[str, ...] = 
     }
 
 
-def _sexagenary_by_pair(stem: int, branch: int) -> int:
-    return next(i for i in range(60) if i % 10 == stem and i % 12 == branch)
-
-
 def hour_branch_index(hour: int) -> int:
     return ((hour + 1) // 2) % 12
+
+
+def chart_day(effective: datetime, late_zi_day_rollover: bool = False) -> date:
+    """The civil day a chart counts: the effective reading's date, or the next day for 23:00-23:59 with the
+    23:00 day change. The day pillar and the lunar date of both engines use this one day."""
+    return effective.date() + (timedelta(days=1) if late_zi_day_rollover and effective.hour == 23 else timedelta())
+
+
+def chart_lunar_date(effective: datetime, late_zi_day_rollover: bool = False) -> dict:
+    """The lunar date of the day a chart counts (see ``chart_day``)."""
+    late = late_zi_day_rollover and effective.hour == 23
+    return chinese_lunar_date(chart_day(effective, late_zi_day_rollover), allow_rollover_day=late, allow_december_1900=True)
 
 
 def _ten_god(day_stem: int, other_stem: int) -> str:
@@ -201,7 +215,7 @@ def pillar_indices(dt: datetime, late_zi_day_rollover: bool = False, time_mode: 
     effective, time_meta = time_basis(dt, time_mode, longitude)
     li_chun = from_jd(solar_term_jd(dt.year, 315))
     solar_year = dt.year if dt >= li_chun else dt.year - 1
-    year_idx = (solar_year - 1984) % 60
+    year_idx = year_index(solar_year)
     year_stem = year_idx % 10
 
     # Determine the month by an actual Jie event instant (inclusive), rather
@@ -209,14 +223,12 @@ def pillar_indices(dt: datetime, late_zi_day_rollover: bool = False, time_mode: 
     month_offset = solar_month_offset(dt)
     month_branch = (2 + month_offset) % 12
     month_stem = (2 + 2 * (year_stem % 5) + month_offset) % 10
-    month_idx = _sexagenary_by_pair(month_stem, month_branch)
+    month_idx = sexagenary_by_pair(month_stem, month_branch)
 
-    day_date = effective.date() + (timedelta(days=1) if late_zi_day_rollover and effective.hour == 23 else timedelta())
-    # Independently verified anchor: 2000-01-01 is 戊午日 (index 54).
-    day_idx = (54 + (day_date - date(2000,1,1)).days) % 60
+    day_idx = day_index(chart_day(effective, late_zi_day_rollover))
     hour_branch = hour_branch_index(effective.hour)
     hour_stem = (2 * (day_idx % 5) + hour_branch) % 10
-    hour_idx = _sexagenary_by_pair(hour_stem, hour_branch)
+    hour_idx = sexagenary_by_pair(hour_stem, hour_branch)
     return (year_idx, month_idx, day_idx, hour_idx), effective, time_meta
 
 
@@ -261,7 +273,7 @@ def calculate_bazi(inp: BirthInput) -> dict:
         surface_elements[pillar['branch_element']] += 1
 
     hidden_elements = Counter({e: 0 for e in ELEMENTS})
-    ten_god_counts = Counter()
+    ten_god_counts: Counter[str] = Counter()
     for pillar in pillars.values():
         if pillar['ten_god_of_stem'] != '日主':
             ten_god_counts[pillar['ten_god_of_stem']] += 1
@@ -303,7 +315,8 @@ def calculate_bazi(inp: BirthInput) -> dict:
         'branch_groups': branch_groups,
         'shensha_rules': rule_notes(shensha_names),
         'time_basis': time_meta,
-        'lunar_date': chinese_lunar_date(effective.date()),
+        # The lunar date of the day the day pillar counts (the next day for 23:00-23:59 with the 23:00 day change).
+        'lunar_date': chart_lunar_date(effective, inp.late_zi_day_rollover),
         'jie_boundaries': nearest_jie(dt),
         'rules': {
             'year_boundary': '立春',
@@ -315,7 +328,7 @@ def calculate_bazi(inp: BirthInput) -> dict:
             'growth_stage': '十二长生：阳干顺行、阴干逆行；长生位甲亥、乙午、丙戊寅、丁己酉、庚巳、辛子、壬申、癸卯（火土同宫）',
             'xun_kong': '旬空：每旬十个干支余下的两个地支；标出落在日柱旬空、年柱旬空里的地支',
             'stem_relations': '天干五合（甲己、乙庚、丙辛、丁壬、戊癸）与四冲（甲庚、乙辛、丙壬、丁癸），只作标签，不判断合化成败',
-            'shensha': '神煞：只收能在古籍里查到安法的二十一种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，只作标签，不断吉凶',
+            'shensha': '神煞：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，引文由原书或录文的繁体转成简体，只作标签，不断吉凶',
         },
         'notes': ['五行计数仅包含四柱明干与地支本气，不代表旺衰或缺失判定', '传统历法模型，不构成可验证的人生预测'],
     }
@@ -326,7 +339,7 @@ def _month_stem_for_branch(lunar_year_stem: int, palace_branch: int) -> int:
 
 
 def _bureau(ming_stem: int, ming_branch: int) -> tuple[str, int]:
-    sexagenary = _sexagenary_by_pair(ming_stem, ming_branch)
+    sexagenary = sexagenary_by_pair(ming_stem, ming_branch)
     element = NAYIN_ELEMENT_30[sexagenary // 2]
     return element, BUREAU_NUM[element]
 
@@ -369,13 +382,35 @@ def _star_positions(lunar_day: int, bureau: int, adjusted_month: int,
     return stars
 
 
-def calculate_ziwei(inp: BirthInput) -> dict:
+MAIN_STAR_NAMES = frozenset(name for name, _ in ZIWEI_STARS + TIANFU_STARS)
+
+
+class ZiweiCore(NamedTuple):
+    """The placements a Zi Wei chart is built on: lunar reading, Ming and Shen palaces, birth-year stem and branch, bureau."""
+    dt: datetime
+    time_meta: dict
+    lunar: dict
+    month: int
+    time_index: int
+    ming: int
+    shen: int
+    year_idx: int
+    year_stem: int
+    year_branch: int
+    bureau_element: str
+    bureau_value: int
+
+    @property
+    def bureau_label(self) -> str:
+        return self.bureau_element + '二三四五六'[self.bureau_value - 2] + '局'
+
+
+def ziwei_core(inp: BirthInput) -> ZiweiCore:
     dt = normalized_dt(inp)
     effective, time_meta = time_basis(dt, inp.time_mode, inp.longitude)
     # With the 23:00 day change, 23:00-23:59 takes the next day's whole lunar date, as the
     # bazi day pillar does. (iztro's late-Zi hour adds a day but keeps the month; see docs/evals.)
-    late_zi = inp.late_zi_day_rollover and effective.hour == 23
-    lunar = chinese_lunar_date(effective.date() + (timedelta(days=1) if late_zi else timedelta()), allow_rollover_day=late_zi)
+    lunar = chart_lunar_date(effective, inp.late_zi_day_rollover)
     month = lunar['month']
     if lunar['is_leap_month'] and inp.leap_month_second_half_as_next and lunar['day'] > 15:
         month = month % 12 + 1
@@ -383,15 +418,23 @@ def calculate_ziwei(inp: BirthInput) -> dict:
     time_index = hour_branch_index(effective.hour)
     ming = (2 + (month - 1) - time_index) % 12
     shen = (2 + (month - 1) + time_index) % 12
-    year_idx = (lunar['year'] - 1984) % 60
+    year_idx = year_index(lunar['year'])
     year_stem, year_branch = year_idx % 10, year_idx % 12
     ming_stem = _month_stem_for_branch(year_stem, ming)
     bureau_el, bureau_value = _bureau(ming_stem, ming)
+    return ZiweiCore(dt, time_meta, lunar, month, time_index, ming, shen, year_idx, year_stem, year_branch,
+                     bureau_el, bureau_value)
+
+
+def calculate_ziwei(inp: BirthInput) -> dict:
+    core = ziwei_core(inp)
+    dt, time_meta, lunar, month, time_index = core.dt, core.time_meta, core.lunar, core.month, core.time_index
+    ming, shen, year_idx, year_stem, year_branch = core.ming, core.shen, core.year_idx, core.year_stem, core.year_branch
+    bureau_value = core.bureau_value
     stars = _star_positions(lunar['day'], bureau_value, month, time_index, year_stem, year_branch)
     # Preserve canonical insertion order across interpreter runs and hash seeds.
     # A frozenset here made auxiliary_star_groups nondeterministic in exported JSON.
-    main_star_names = {name for name, _ in ZIWEI_STARS + TIANFU_STARS}
-    legacy_auxiliary = tuple(name for name in stars if name not in main_star_names)
+    legacy_auxiliary = tuple(name for name in stars if name not in MAIN_STAR_NAMES)
     adjectives = adjunct_stars(lunar['day'], month, time_index, year_stem,
                                year_branch, ming, shen, stars)
     stars.update(adjectives)
@@ -400,7 +443,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
     natal_transformations = [
         {'type': tag, 'star': star, 'palace': BRANCHES[stars[star]],
          'palace_name': PALACE_NAMES[(ming - stars[star]) % 12]}
-        for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[year_stem]])
+        for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[year_stem]], strict=True)
     ]
 
     starts = {}
@@ -411,6 +454,9 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         for j in range(12):
             starts[(ming + j * step) % 12] = {'start_age': bureau_value + 10*j, 'end_age': bureau_value + 10*j + 9}
 
+    on_branch: dict[int, list[str]] = {branch: [] for branch in range(12)}
+    for name, idx in stars.items():
+        on_branch[idx].append(name)
     palaces = []
     for branch in range(12):
         # Palace name sequence decreases by earthly branch from 命宫.
@@ -419,7 +465,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         flying = [
             {'type': tag, 'star': star, 'target_branch': BRANCHES[stars[star]],
              'target_palace': PALACE_NAMES[(ming - stars[star]) % 12], 'self_transform': stars[star] == branch}
-            for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[stem_idx]])
+            for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[stem_idx]], strict=True)
         ]
         triangle = [(branch + 4) % 12, (branch + 8) % 12]
         opposite = (branch + 6) % 12
@@ -433,10 +479,10 @@ def calculate_ziwei(inp: BirthInput) -> dict:
             'stem': STEMS[stem_idx],
             'is_ming': branch == ming,
             'is_shen': branch == shen,
-            'main_stars': [name for name, idx in stars.items() if idx == branch and name in dict(ZIWEI_STARS + TIANFU_STARS)],
-            'auxiliary_stars': [name for name, idx in stars.items() if idx == branch and name not in dict(ZIWEI_STARS + TIANFU_STARS)],
-            'star_brightness': {name: BRIGHTNESS[name][branch] for name, idx in stars.items()
-                                if idx == branch and name in BRIGHTNESS and BRIGHTNESS[name][branch]},
+            'main_stars': [name for name in on_branch[branch] if name in MAIN_STAR_NAMES],
+            'auxiliary_stars': [name for name in on_branch[branch] if name not in MAIN_STAR_NAMES],
+            'star_brightness': {name: BRIGHTNESS[name][branch] for name in on_branch[branch]
+                                if name in BRIGHTNESS and BRIGHTNESS[name][branch]},
             'auxiliary_star_groups': {
                 'original_selected': [name for name in legacy_auxiliary if stars[name] == branch],
                 'additional_named': [name for name in adjectives if stars[name] == branch],
@@ -456,7 +502,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         'adjusted_lunar_month': month,
         'ming_palace': BRANCHES[ming],
         'shen_palace': BRANCHES[shen],
-        'five_elements_bureau': bureau_el + '二三四五六'[bureau_value-2] + '局',
+        'five_elements_bureau': core.bureau_label,
         'bureau_number': bureau_value,
         'palaces': palaces,
         'star_positions': {name: BRANCHES[branch] for name, branch in stars.items()},

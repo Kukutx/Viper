@@ -73,7 +73,7 @@
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python scripts/http_smoke.py
-node --check static/app.js && node --check static/vault.js
+for f in static/*.js static/*/*.js; do node --check "$f" || exit 1; done
 node tests/vault_smoke.cjs
 # 可选：需额外安装 playwright + Chromium（例如 /usr/bin/chromium）
 python scripts/browser_smoke.py
