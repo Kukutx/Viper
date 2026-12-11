@@ -129,7 +129,8 @@ describe("holding detail", () => {
     expect(detail.prices?.source).toBe("sample");
     expect(points.length).toBeGreaterThan(250);
     expect(points.at(-1)?.close).toBe(128.75);
-    for (const fill of detail.history!.fills) {
+    // The trades', that is: the sample's stock dividend comes without a price.
+    for (const fill of detail.history!.fills.filter((item) => !item.fillType)) {
       const day = points.filter((point) => point.date <= fill.filledAt!.slice(0, 10)).at(-1);
       expect(day?.close).toBeCloseTo(fill.price!, 2);
     }
@@ -148,7 +149,7 @@ describe("holding detail", () => {
     expect(history.days[0]!.shares).toBe(history.startShares);
     expect(history.startShares).not.toBe(20);
     expect(history.gain).toBeCloseTo(last.value - last.base, 2);
-    expect(describePayload(detail)).toMatch(/^Position from \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} at the closes, at today's exchange rate: value [\d.]+ EUR against [\d.]+ EUR net put in \([\d.]+ shares at the first close, plus buys less sells at their prices\), so the price (added|took) [\d.]+ EUR\.$/m);
+    expect(describePayload(detail)).toMatch(/^Position from \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} at the closes, at today's exchange rate: value [\d.]+ EUR against [\d.]+ EUR net put in \([\d.]+ shares at the first close, plus buys less sells at their prices\), so the price (added|took) [\d.]+ EUR\. Corporate actions in it: free shares add to the shares at no cost\.$/m);
   });
 
   it("lists the newest 20 fills and gives the chart the older ones with only what a mark needs", async () => {

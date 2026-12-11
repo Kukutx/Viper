@@ -608,7 +608,8 @@ const POSITION_RULE_TEXT = {
 
 /** A corporate action other than a split as the text lists it, with the rule it is counted by (shared/corporate-actions.ts). */
 export function corporateActionText(action: HoldingAction, currency: string | undefined): string {
-  const shares = `${action.quantity < 0 ? "-" : "+"}${num(Math.abs(action.quantity), 8)}`;
+  // A spin-off's parent can keep its shares: then only its cost moves.
+  const shares = action.quantity === 0 ? "shares unchanged" : `${action.quantity < 0 ? "-" : "+"}${num(Math.abs(action.quantity), 8)}`;
   const rule = action.rule === "free" ? "free shares at no cost"
     : action.rule === "scrip" ? (action.value === undefined ? "bought with a dividend, its amount not known" : `bought with a ${money(action.value, currency)} dividend`)
     : action.rule === "transfer" ? (action.role === "out" ? "moved out, not a sale" : "moved in, not a purchase; its cost is not known")
@@ -664,7 +665,7 @@ function taxYear(data: TaxYearSummary): string[] {
   return [
     `Tax year ${data.firstDay} to ${data.lastDay} (${data.timeZone})${data.ended ? "" : " (still running)"}, amounts in ${c}.`,
     `Sales: ${data.disposals.count}, proceeds ${num(data.disposals.proceeds)}; gains ${num(data.disposals.gains)}, losses ${num(data.disposals.losses)}, net ${signed(data.disposals.net)}.`,
-    `Dividends ${num(data.income.dividends)}; interest ${num(data.income.interest)}; costs ${num(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num(item.amount)}`).join(", ")})` : ""}.`,
+    `Dividends ${num(data.income.dividends)}${data.income.scripDividends ? ` (and ${num(data.income.scripDividends)} taken as shares)` : ""}; interest ${num(data.income.interest)}; costs ${num(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num(item.amount)}`).join(", ")})` : ""}.`,
     ...section("Sales by instrument", rows(data.byTicker, (item) => `${item.ticker}: ${item.disposals} sale(s), proceeds ${num(item.proceeds)}, realized ${signed(item.realizedProfitLoss)}`)),
     ...data.notes,
   ];
