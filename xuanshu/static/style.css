@@ -103,11 +103,11 @@ a{color:inherit;text-decoration:none}
 .skip-link{position:absolute;left:12px;top:-60px;z-index:50;background:var(--gold);color:var(--on-gold);padding:8px 14px;border-radius:var(--radius-sm);font-weight:600}
 .skip-link:focus{top:10px}
 .ambient{position:fixed;pointer-events:none;inset:0;background:radial-gradient(ellipse 60% 40% at 82% -4%,var(--ambient-1),transparent 70%),radial-gradient(ellipse 50% 50% at -6% 58%,var(--ambient-2),transparent 70%),radial-gradient(ellipse 40% 30% at 50% 110%,var(--ambient-2),transparent 70%);z-index:-1}
-.shell{max-width:1360px;margin:0 auto;padding:0 32px}
+.shell{--gutter:var(--sp-6);max-width:1360px;margin:0 auto;padding:0 var(--gutter)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
 /* ---- header & hero ---- */
-.header{position:sticky;top:0;z-index:40;min-height:var(--header-min);margin:0 -32px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);background:var(--glass);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px)}
+.header{position:sticky;top:0;z-index:40;min-height:var(--header-min);margin:0 calc(-1 * var(--gutter));padding:0 var(--gutter);display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);background:var(--glass);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px)}
 .brand{display:flex;align-items:center;gap:14px}
 .brand-mark{height:40px;width:40px;border:1px solid var(--accent-line);display:grid;place-items:center;color:var(--gold2);font-family:var(--serif);font-size:23px;background:linear-gradient(150deg,var(--accent-line),var(--accent-soft) 55%),var(--panel);border-radius:11px;box-shadow:var(--shadow-sm)}
 .brand strong{display:flex;gap:10px;align-items:baseline;font-size:var(--fs-2xl);font-weight:650;letter-spacing:1.5px}
@@ -145,7 +145,7 @@ body.has-chart .hero h1{order:-1;font-size:clamp(1.1875rem,1.7vw,1.4375rem);marg
 body.has-chart .today-chip{margin:0}
 
 /* ---- layout ---- */
-.main-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}
+.main-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:var(--sp-5);align-items:start}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-xl);box-shadow:var(--shadow)}
 .input-panel{padding:22px;position:sticky;top:calc(var(--header-h) + 16px);max-height:calc(100vh - var(--header-h) - 32px);max-height:calc(100dvh - var(--header-h) - 32px);overflow:auto}
 .section-head{display:flex;align-items:flex-start;gap:14px}
@@ -193,7 +193,10 @@ body.has-chart .today-chip{margin:0}
    fading out under it, so a short screen never scrolls it out of reach. */
 @media(min-width:861px){.run-bar{position:sticky;bottom:-22px;z-index:1;margin:0 -22px;padding:0 22px 22px;background:linear-gradient(transparent,var(--panel) 18px)}
   /* A field reached with Tab scrolls clear of the bar, so its focus ring is never under the button. */
-  .input-panel{scroll-padding-bottom:76px}}
+  .input-panel{scroll-padding-bottom:76px}
+  /* Its top edge fades the same way, so fields scrolled up out of the panel leave no sliver of a frame or bar behind. */
+  .input-panel:not(.collapsed)::before{content:'';position:sticky;top:-22px;z-index:2;display:block;height:22px;margin:-22px -22px 0;background:linear-gradient(var(--panel) 35%,transparent);pointer-events:none}}
+@media (min-width:861px) and (forced-colors:active){.input-panel:not(.collapsed)::before{display:none}}
 .error{color:var(--red);margin:10px 0}
 .demo-data-notice{font-size:var(--fs-sm);color:var(--warn);border-left:3px solid var(--gold);padding:7px 10px;background:var(--accent-soft);margin:10px 0 0}
 /* The birth form folds into a one-line summary: on a phone after each cast, on a wide screen when the user asks,
@@ -300,7 +303,7 @@ kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--
 html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .tab-pill{position:absolute;z-index:-1;border-radius:999px;background:linear-gradient(135deg,var(--gold2),var(--gold));box-shadow:0 6px 14px -8px var(--gold);pointer-events:none}
 .tab.active.pill-arriving{background:transparent;box-shadow:none;transition:color .15s}
-#result{padding:24px 26px;min-height:520px}
+#result{padding:var(--sp-5) 26px;min-height:520px}
 /* A newly opened tool fades in once; later redraws of the same tool do not repeat it. */
 #result.is-entering{animation:xs-enter .26s var(--ease) backwards}
 @keyframes xs-enter{from{opacity:0;transform:translateY(6px)}}
@@ -313,8 +316,10 @@ html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-
 .result-intro{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:18px;flex-wrap:wrap}
 .result-intro h3{margin:0;font-size:var(--fs-2xl);font-weight:600}
 .result-intro span{font-size:var(--fs-sm);color:var(--muted)}
-#result .result-intro:not(:first-child){margin-top:25px}
-.subheading{font-size:var(--fs-md);font-weight:600;margin:26px 0 12px;color:var(--text2)}
+#result .result-intro:not(:first-child){margin-top:var(--sp-5)}
+/* Section headings of a long page: clearly above the text they head, with room above them. */
+.subheading{font-size:var(--fs-xl);font-weight:600;line-height:1.35;letter-spacing:.01em;margin:var(--sp-6) 0 var(--sp-3);color:var(--text)}
+#result>.subheading::before,#result>section>.subheading:first-child::before{content:'';display:inline-block;width:3px;height:.95em;margin-right:9px;border-radius:2px;background:var(--gold);vertical-align:-.1em}
 /* A long page's sections, as a row of quiet links under the title. */
 .page-index{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 16px}
 .page-index-link{display:inline-flex;align-items:center;gap:7px;padding:3px 11px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:var(--fs-md);line-height:1.5;cursor:pointer;transition:color .15s,border-color .15s,background .15s}
@@ -325,19 +330,25 @@ html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-
 h4.subheading[tabindex="-1"]:focus{outline:none}
 h4.subheading[tabindex="-1"]:focus-visible{outline:2px solid var(--gold2);outline-offset:4px;border-radius:4px}
 @media print{.page-index{display:none}}
-.disclaimer{font-size:var(--fs-sm);color:var(--muted);border-left:2px solid var(--gold);padding-left:12px;margin-top:22px}
+.disclaimer{font-size:var(--fs-sm);line-height:1.7;color:var(--muted);border-left:2px solid var(--accent-line);padding-left:var(--sp-3);margin:var(--sp-5) 0 0}
+/* Notes in a row share one rule down their side, as one block of notes. */
+.disclaimer+.disclaimer{margin-top:0;padding-top:6px}
 .meta-tags{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 16px}
 /* Only the tags themselves are pills: a name or a day count set inside a tag stays plain text. The radius is half a
    one-line tag, so a tag that wraps (a long name) becomes a rounded box rather than an oval. */
 .meta-tags>span{font-size:var(--fs-sm);border:1px solid var(--border-strong);color:var(--muted);padding:4px 9px;border-radius:15px}
-.rule-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
-.rule-box{background:var(--panel2);padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm)}
+/* Facts of a chart (旬首, 值符, 值使, 空亡...) as one strip of small cells, as many a row as fit. */
+.rule-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11em),1fr));gap:var(--sp-2);margin-top:var(--sp-4)}
+.rule-box{background:var(--panel2);padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);min-width:0;overflow-wrap:anywhere}
 .rule-box small{display:block;color:var(--gold);font-size:var(--fs-xs)}
 .rule-box strong{font-size:var(--fs-sm);font-weight:500}
 .rule-box em{display:block;color:var(--muted);font-style:normal;font-size:var(--fs-xs)}
 .feature-note{padding:10px 13px;border-radius:5px;background:var(--accent-soft);color:var(--muted);font-size:var(--fs-sm);border-left:2px solid var(--gold);margin-top:12px}
 .info-inline{font-size:var(--fs-sm);color:var(--muted);line-height:1.7;margin-bottom:12px}
 .inline-msg{min-height:20px;color:var(--red);font-size:var(--fs-sm);margin:7px 0}
+/* With nothing to say the line takes no room, so a run button is not followed by an empty gap; the element stays in
+   place as the live region its message is announced from. */
+.inline-msg:empty{min-height:0;margin:0}
 .symbol-tag{font-size:var(--fs-sm);border:1px solid var(--accent-line);color:var(--gold2);padding:3px 7px;border-radius:4px;display:inline-block;margin:2px}
 .relationship-grid{display:flex;gap:6px;flex-wrap:wrap;min-height:24px}
 .reading-list{list-style:none;margin:0;padding:0}
@@ -581,7 +592,7 @@ html[lang="en"] .reading-row{grid-template-columns:11em minmax(0,1fr)}
 .pf-raw-tools{display:flex;gap:6px;padding:0 12px}
 /* The board scrolls sideways whenever its column is narrower than four readable palaces, wherever the page puts it. */
 @container (max-width:600px){.pf-board{min-width:580px;gap:4px}.pf-board-wrap>.ziwei-scroll-hint{display:block;position:sticky;left:0}}
-@media (max-width:640px){.pf-board-wrap{margin:10px -16px 6px;padding:0 16px 6px}.pf-status-head .tiny-button{margin-left:0}}
+@media (max-width:640px){.pf-board-wrap{margin:10px calc(-1 * var(--gutter)) 6px;padding:0 var(--gutter) 6px}.pf-status-head .tiny-button{margin-left:0}}
 @media print{#professional-status .tiny-button,.pf-form,.pf-raw-tools,#professional-only-diff,label:has(#professional-only-diff){display:none!important}.pf-palace,.pf-table tr{break-inside:avoid}.pf-raw{display:none}}
 .jv-leaf.is-match,.jv-node.is-match>summary{background:var(--warn-soft);box-shadow:inset 2px 0 0 var(--warn)}
 @media(max-width:640px){
@@ -596,7 +607,14 @@ html[lang="en"] .reading-row{grid-template-columns:11em minmax(0,1fr)}
 .data-table strong{color:var(--gold2);font-weight:500}
 .data-table .pillar-cell{color:var(--gold2);font-family:var(--serif);font-size:var(--fs-base)}
 .table-wrap{overflow-x:auto}
-.inline-control{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin:0 0 16px}
+/* A table taller than the screen scrolls inside its own frame on a desk, so its header row stays in view beside any
+   row; a shorter table, and every table on a phone or on paper, is left as it is. (The palace matrices keep their own
+   sticky first column instead: a header cell both sticky and focusable is not scrolled into view by the keyboard.) */
+@media screen and (min-width:861px){
+  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - 40px);max-height:calc(100dvh - var(--header-h) - 40px);overflow:auto}
+  .table-wrap>.data-table>thead th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:inset 0 -1px 0 var(--border)}
+}
+.inline-control{display:flex;align-items:end;gap:var(--sp-2) 10px;flex-wrap:wrap;margin:0 0 var(--sp-4)}
 .inline-control>label{font-size:var(--fs-sm);display:flex;flex-direction:column;gap:5px;color:var(--muted)}
 .inline-control input{width:180px}
 .inline-control select{width:auto;min-width:105px}
@@ -945,16 +963,19 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 
 /* ---- BaZi ---- */
 .pillar-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
-.pillar{position:relative;border:1px solid var(--border);padding:16px 8px 14px;text-align:center;overflow-wrap:anywhere;background:var(--panel2);border-radius:var(--radius-sm)}
+.pillar{--pad-top:24px;--pad-x:8px;position:relative;border:1px solid var(--border);padding:var(--pad-top) var(--pad-x) 14px;text-align:center;overflow-wrap:anywhere;background:var(--panel2);border-radius:var(--radius-sm)}
 .pillar.day-master{border-color:var(--gold);background:linear-gradient(180deg,var(--accent-soft),transparent),var(--panel2)}
-/* The day pillar's badge sits on its top edge, so a long heading (Day pillar) never runs under it. */
-.pillar-badge{position:absolute;top:0;left:50%;transform:translate(-50%,-50%);white-space:nowrap;font-size:var(--fs-xs);line-height:1.125rem;font-weight:600;color:var(--on-gold);background:var(--gold);border-radius:999px;padding:0 9px;box-shadow:0 0 0 3px var(--panel)}
+/* The day pillar's mark is a ribbon along the top of its card, in the room every pillar keeps there, so it neither
+   covers the card's edge nor pushes the day pillar's rows below the others'; a long one wraps and grows downwards. */
+.pillar-badge{display:block;margin:calc(-1 * var(--pad-top)) calc(-1 * var(--pad-x)) 6px;padding:1px 6px;font-size:var(--fs-xs);line-height:1rem;font-weight:600;letter-spacing:.12em;text-align:center;color:var(--on-gold);background:var(--gold);border-radius:calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0 0}
+:lang(en) .pillar-badge{letter-spacing:.02em}
 .pillar-head{font-size:var(--fs-sm);color:var(--muted);letter-spacing:.2em}
 /* Spaced-out characters suit 年柱; a spaced-out English word reads as separate letters. */
 :lang(en) .pillar-head{letter-spacing:.02em}
 .pillar-god{font-size:var(--fs-sm);color:var(--gold);margin-top:8px;min-height:18px}
-.pillar-stem,.pillar-branch{font-family:var(--serif);line-height:1.15}
-.pillar-stem{font-size:var(--fs-6xl);margin-top:2px;color:var(--gold2)}
+/* Each glyph sits on a faint tile of its own phase's colour, so the four columns read as colour at a glance. */
+.pillar-stem,.pillar-branch{font-family:var(--serif);font-weight:600;line-height:1.5;width:1.55em;max-width:100%;margin:4px auto 0;border-radius:var(--radius);background:color-mix(in srgb,currentColor 9%,transparent)}
+.pillar-stem{font-size:var(--fs-6xl);margin-top:6px;color:var(--gold2)}
 .pillar-branch{font-size:var(--fs-6xl)}
 .pillar-sub{font-size:var(--fs-sm);color:var(--muted);margin-top:8px}
 .pillar-hidden{margin-top:10px;display:flex;flex-direction:column;gap:3px;align-items:center;min-height:56px}
@@ -964,12 +985,12 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .pillar-stage b{font-weight:500}
 .pillar-stage-label{color:var(--muted)}
 .pillar-branch{position:relative}
-.void-mark{position:absolute;top:2px;right:2px;font-family:var(--sans);font-size:var(--fs-xs);line-height:1.4;padding:0 5px;border:1px dashed var(--border-strong);border-radius:999px;color:var(--muted);background:var(--panel)}
+.void-mark{position:absolute;top:4px;left:calc(100% + 6px);font-family:var(--sans);font-size:var(--fs-xs);font-weight:400;line-height:1.4;white-space:nowrap;padding:0 5px;border:1px dashed var(--border-strong);border-radius:999px;color:var(--muted);background:var(--panel)}
 /* In a narrow pillar the void mark goes under the branch instead of over its right side; an English mark (year void) needs
    a wider column to sit beside the glyph than a two-character one. */
 .pillar{container:pillar / inline-size}
-@container pillar (max-width:150px){.void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:2px auto 0}}
-@container pillar (max-width:240px){:lang(en) .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:2px auto 0}}
+@container pillar (max-width:190px){.void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:0 auto 4px;white-space:normal}}
+@container pillar (max-width:240px){:lang(en) .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:0 auto 4px;white-space:normal}}
 .pillar-links{--gap:11px;display:flex;flex-direction:column;gap:2px;margin:2px 0 6px}
 .pillar-links.below{margin:6px 0 2px}
 .pillar-link-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:var(--gap)}
@@ -1026,13 +1047,14 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .cal-grid{width:calc(100% + 10px);table-layout:fixed;border-collapse:separate;border-spacing:5px;margin:2px -5px 8px}
 .cal-grid th{padding:4px 0;font-size:var(--fs-sm);font-weight:500;color:var(--muted);text-align:center}
 .cal-grid th abbr{text-decoration:none}
-.cal-grid th.is-weekend{color:var(--red)}
+.cal-grid th.is-weekend{color:color-mix(in srgb,var(--red) 70%,var(--muted))}
 .cal-cell,.cal-blank{padding:0;vertical-align:top}
-.cal-day{width:100%;min-height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 3px;border:1px solid var(--border);border-radius:var(--radius);background:var(--panel2);color:var(--text);transition:border-color .15s,background .15s}
+/* Days are soft tiles without a frame of their own; the frame marks today, the picked day and the pointer. */
+.cal-day{width:100%;min-height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 3px;border:1px solid transparent;border-radius:var(--radius);background:var(--panel2);color:var(--text);transition:border-color .15s,background .15s}
 .cal-day:hover{border-color:var(--accent-line);background:var(--hover)}
 .cal-day:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 .cal-num{font-size:var(--fs-3xl);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
-.cal-day.is-weekend .cal-num{color:var(--red)}
+.cal-day.is-weekend .cal-num{color:color-mix(in srgb,var(--red) 72%,var(--text))}
 /* A day's lunar date wraps instead of being cut when the reader's text size is large. */
 .cal-lunar{max-width:100%;font-size:var(--fs-sm);color:var(--muted);text-align:center;overflow-wrap:break-word}
 .cal-day.cal-month .cal-lunar{color:var(--gold2);font-weight:600}
@@ -1047,7 +1069,7 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .cal-day.is-today{border-color:var(--gold)}
 .cal-day.is-today .cal-num{color:var(--gold2)}
 /* A month on its way: the same grid with soft bars where the lunar day and day pillar will be. */
-.cal-skeleton .cal-day,.cal-skeleton .cal-day:hover{cursor:default;border-color:var(--border);background:var(--panel2)}
+.cal-skeleton .cal-day,.cal-skeleton .cal-day:hover{cursor:default;border-color:transparent;background:var(--panel2)}
 .cal-skeleton .cal-term-chip{border-style:dashed}
 .cal-ghost{display:inline-block;width:var(--w,3em);max-width:100%;height:.8em;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,color-mix(in srgb,var(--muted) 16%,transparent) 20%,color-mix(in srgb,var(--muted) 34%,transparent) 50%,color-mix(in srgb,var(--muted) 16%,transparent) 80%) 0 0/200% 100%;animation:xs-shimmer 1.4s linear infinite}
 @keyframes xs-shimmer{to{background-position:-200% 0}}
@@ -1067,7 +1089,10 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .xs-empty-list>li{padding:3px 10px;border:1px solid var(--border);border-radius:999px;font-size:var(--fs-md);line-height:1.5;color:var(--text)}
 .xs-ghosts.is-idle{margin-top:16px;-webkit-mask-image:linear-gradient(#000 25%,transparent);mask-image:linear-gradient(#000 25%,transparent)}
 .xs-ghosts.is-idle .xs-ghost>span:nth-child(n+5){display:none}
-.xs-empty:not(.is-busy) .xs-ghost>span{animation:none;background:color-mix(in srgb,var(--muted) 9%,transparent)}
+/* Before a run the outline is drawn as empty frames (an empty table, empty cards), not as grey bars, which read as
+   something already loading; the bars and their shimmer come once the button is pressed. */
+.xs-empty:not(.is-busy) .xs-ghost>span{animation:none;background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--border-strong) 32%,transparent)}
+.xs-empty:not(.is-busy) .xs-ghost-table>span{height:26px;border-radius:6px}
 .xs-empty.is-busy{border-color:color-mix(in srgb,var(--gold) 45%,var(--border))}
 @media (prefers-reduced-motion:reduce){.xs-ghost>span{animation:none}}
 .cal-day.is-selected{background:var(--accent-soft);border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
@@ -1144,10 +1169,14 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 
 /* ---- Zi Wei ---- */
 .ziwei-wrap{position:relative}
-.ziwei-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(132px,auto));gap:6px}
+/* The four rows share one height (that of the fullest palace), so the board reads as a square grid. */
+.ziwei-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(132px,1fr));gap:6px}
 .ziwei-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
-.ziwei-lines line{stroke:var(--gold);stroke-width:1.2;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.8}
-.ziwei-lines line.opposite{stroke-dasharray:none;opacity:.55}
+/* The three-sides lines stay in the background until the board is pointed at or focused. */
+.ziwei-lines line{stroke:var(--gold);stroke-width:1.2;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.55;transition:opacity .2s}
+.ziwei-lines line.opposite{stroke-dasharray:none;opacity:.4}
+.ziwei-board:is(:hover,:focus-within) .ziwei-lines line{opacity:.8}
+.ziwei-board:is(:hover,:focus-within) .ziwei-lines line.opposite{opacity:.55}
 /* Flying transformations of the selected palace: one curve per 禄权科忌, named again by the badge in the target palace. */
 .ziwei-lines path.fly{fill:none;stroke-width:1.8;vector-effect:non-scaling-stroke;opacity:.9}
 .ziwei-lines .fly-lu{stroke:var(--lu)}.ziwei-lines .fly-quan{stroke:var(--quan)}.ziwei-lines .fly-ke{stroke:var(--ke)}
@@ -1175,17 +1204,18 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .palace.ming{border-color:var(--gold);background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--panel2)}
 .palace.shen{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--green) 55%,transparent)}
 .palace.sanfang{background:var(--panel3);border-color:var(--accent-line)}
-.palace-head{display:flex;justify-content:space-between;gap:3px;align-items:center;font-size:var(--fs-sm);color:var(--text2)}
+/* A long palace name (English, larger text) sends the stem-branch to a line of its own, still at the right. */
+.palace-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 3px;align-items:center;font-size:var(--fs-sm);color:var(--text2)}
 .palace-head b{color:var(--gold2);font-weight:600;font-size:var(--fs-sm)}
-.palace-head .palace-ganzhi{font-family:var(--serif);color:var(--muted)}
-.star-primary{display:flex;flex-wrap:wrap;gap:2px 6px;color:var(--gold2);font-size:var(--fs-md);line-height:1.5;margin-top:7px;font-weight:600}
+.palace-head .palace-ganzhi{margin-left:auto;font-family:var(--serif);color:var(--muted)}
+.star-primary{display:flex;flex-wrap:wrap;gap:2px 6px;color:var(--gold2);font-size:var(--fs-lg);line-height:1.45;margin-top:7px;font-weight:600}
 .star-primary .star{white-space:nowrap}
 /* Spelled out in letters (Tian Tong High) a main star can outgrow a narrow palace: the brightness and the badges then
    take the next line, the name kept whole. The brightness sits 1px up, so the underline of a stacked transformation
    goes 1px further down to meet the name's */
 html:not(:lang(zh),:lang(ja),:lang(ko)) .star-primary .star{white-space:normal}
 html:not(:lang(zh),:lang(ja),:lang(ko)) :is(.star-primary,.star-secondary) .bright{display:inline-block;text-decoration:inherit;text-underline-offset:4px}
-.star-secondary{font-size:var(--fs-xs);color:var(--muted);margin-top:4px;line-height:1.5}
+.star-secondary{font-size:var(--fs-sm);color:var(--muted);margin-top:4px;line-height:1.5}
 .hua{display:inline-block;font-size:var(--fs-xs);line-height:1;font-weight:700;padding:2px 3px;border-radius:3px;margin-left:2px;vertical-align:2px;color:var(--on-hua)}
 .hua-lu{background:var(--lu)}.hua-quan{background:var(--quan)}.hua-ke{background:var(--ke)}.hua-ji{background:var(--ji)}
 /* In English a layer's badge is the outlined glyph alone; its legend names the layer (年 and 限 would read as stray characters). */
@@ -1240,6 +1270,8 @@ html:not(:lang(zh),:lang(ja),:lang(ko)) :is(.star-primary,.star-secondary) .brig
 /* The centre's lines of text sit on small plates of the panel colour, so flying-star lines pass behind them, not through them. */
 .board-center.see-through>:not(.center-symbol){padding:0 6px;border-radius:4px;background:var(--panel)}
 .board-center.see-through>.center-symbol{padding:3px;border-radius:50%;background:var(--panel)}
+/* A halo of the panel colour round the centre's text: a line passing behind it never runs through the letters. */
+.board-center>:not(.center-symbol){text-shadow:0 0 2px var(--panel),0 0 3px var(--panel),0 0 6px var(--panel),0 0 10px var(--panel)}
 .center-title{font-size:var(--fs-lg);letter-spacing:2px}
 .center-sub{font-size:var(--fs-sm);color:var(--muted)}
 .hua-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:var(--fs-sm);color:var(--muted);margin:10px 0 0}
@@ -1292,16 +1324,16 @@ html:not(:lang(zh),:lang(ja),:lang(ko)) :is(.star-primary,.star-secondary) .brig
 /* ---- Qimen ---- */
 .qimen-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0}
 .qimen-cell{position:relative;min-height:150px;overflow-wrap:anywhere;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-md);color:var(--text2)}
-.qimen-cell strong{color:var(--gold2);font-size:var(--fs-md)}
+.qimen-cell strong{display:block;color:var(--gold2);font-size:var(--fs-md);padding-bottom:6px;border-bottom:1px solid var(--border)}
 .qimen-cell.center{background:var(--panel3);border-color:var(--accent-line)}
 .qimen-cell.empty{border-style:dashed}
 .qimen-cell.zhifu{border-color:var(--gold)}
 .qimen-cell.zhishi{box-shadow:inset 0 0 0 1px var(--green)}
 .qimen-cell small{color:var(--warn)}
-.qimen-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline}
+.qimen-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline}
 .qimen-grid .q-name{min-width:0;font-size:var(--fs-base);color:var(--text);overflow-wrap:anywhere;hyphens:auto}
 .qimen-grid .q-stem{font-family:var(--serif);font-size:var(--fs-2xl);color:var(--gold2);text-align:right}
-.qimen-grid .q-label{font-size:var(--fs-xs);color:var(--faint);margin-right:4px}
+.qimen-grid .q-label{font-size:var(--fs-xs);color:var(--muted);margin-right:6px;letter-spacing:.04em}
 .qimen-legend{margin:14px 0 6px;font-size:var(--fs-sm);color:var(--text2)}
 /* A narrow palace (a phone, or the sidebar beside a mid-width window) has no room for the stem labels, English ones
    above all: they move into screen-reader text and the legend above the board says what the column holds. */
@@ -1452,7 +1484,8 @@ html[lang=en] .qh-name,html[lang=en] .qh-bureau,html[lang=en] .qh-duty{white-spa
 .luck-cell:hover{border-color:var(--gold)}
 .luck-cell:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 .luck-cell small{font-size:var(--fs-xs);color:var(--muted);line-height:1.3;text-align:center;overflow-wrap:anywhere}
-.luck-decade{min-width:82px;max-width:118px;flex:0 0 auto;scroll-snap-align:start}
+/* Every decade is the same width: they share the strip's room, never narrower than 5.75em (then the strip scrolls). */
+.luck-decade{flex:1 0 5.75em;min-width:0;scroll-snap-align:start}
 .luck-decade.active{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);background:linear-gradient(180deg,var(--accent-soft),transparent),var(--panel2)}
 .luck-cell.now{position:relative}
 .luck-cell.now::after{content:'';position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--gold)}
@@ -1777,9 +1810,10 @@ small.yt-now{font-size:var(--fs-xs);font-weight:700;color:var(--gold2);letter-sp
 .of-grid{width:calc(100% + 10px);table-layout:fixed;border-collapse:separate;border-spacing:5px;margin:0 -5px}
 .of-grid th{padding:4px 0;font-size:var(--fs-sm);font-weight:500;color:var(--muted);text-align:center}
 .of-grid th abbr{text-decoration:none}
-.of-grid th.is-weekend{color:var(--red)}
+.of-grid th.is-weekend{color:color-mix(in srgb,var(--red) 70%,var(--muted))}
 .of-blank{padding:0}
-.of-day{position:relative;height:84px;padding:6px 4px 5px;vertical-align:top;text-align:center;border:1px solid var(--border);border-radius:var(--radius);background:var(--panel2);transition:opacity .15s,background .15s}
+/* As in the calendar, days are soft tiles without a frame; a frame marks a solar term (green) or the officer picked (gold). */
+.of-day{position:relative;height:84px;padding:6px 4px 5px;vertical-align:top;text-align:center;border:1px solid transparent;border-radius:var(--radius);background:var(--panel2);transition:opacity .15s,background .15s}
 .of-date{position:absolute;top:5px;left:7px;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
 .of-gz{display:block;margin:12px 0 1px;font-family:var(--serif);font-size:var(--fs-sm);font-weight:400;letter-spacing:.04em}
 .of-officer{display:block;font-family:var(--serif);font-size:var(--fs-3xl);font-weight:600;line-height:1.15;color:var(--text)}
@@ -1797,7 +1831,7 @@ small.yt-now{font-size:var(--fs-xs);font-weight:700;color:var(--gold2);letter-sp
 .of-day.is-mark .of-officer{color:var(--gold2)}
 .of-day.is-mark-jie .of-officer{color:var(--text)}
 .of-day.is-mark-jie .of-jie-swap b{color:var(--gold2)}
-.of-day.is-dim{background:transparent}
+.of-day.is-dim{background:transparent;border-color:color-mix(in srgb,var(--border) 70%,transparent)}
 .of-day.is-dim .of-officer{color:var(--faint);font-weight:400}
 .of-day.is-dim .of-gz span{color:var(--faint)!important}
 html[lang="en"] .of-officer{font-family:inherit;font-size:var(--fs-base);line-height:1.2}
@@ -2256,10 +2290,11 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
 
 /* ---- responsive ---- */
 @media(max-width:1100px){.hero{grid-template-columns:1fr}.hero-points{justify-content:flex-start;max-width:none}}
+/* Once a chart is cast the hero is one line; its one remaining link stays at the end of that line, not on a row alone. */
+@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto}}
 @media(max-width:860px){
   :root{--header-h:56px;--header-min:56px}
-  .shell{padding:0 16px}
-  .header{margin:0 -16px;padding:0 16px}
+  .shell{--gutter:var(--sp-4)}
   .header-right .status,.header-right .docs-link{display:none}
   /* The header's API link has no room on a phone; the footer carries it instead. */
   .footer-docs{display:inline}
@@ -2339,18 +2374,17 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   .header-right{gap:8px}
   .pillar-grid{gap:5px}
   .pillar-links{--gap:5px}
-  .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:2px auto 0}
+  .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:0 auto 4px;white-space:normal}
   .pillar-link-label{font-size:var(--fs-xs)}
-  .pillar{padding:12px 3px 10px}
+  .pillar{--pad-top:22px;--pad-x:3px;padding:var(--pad-top) var(--pad-x) 10px}
   .dayun-now{display:block;width:max-content;margin:3px 0 0}
   .dayun-table{font-size:var(--fs-sm)}.dayun-table th,.dayun-table td{padding-left:5px;padding-right:5px}.dayun-table td:last-child{min-width:5.5em}
-  .pillar-badge{display:none}  /* the bracket ticks above land where it would sit; the god line and the gold frame still mark 日主 */
   .pillar-stem,.pillar-branch{font-size:var(--fs-5xl)}
   .hidden-stem{font-size:var(--fs-xs)}
   .element-matrix thead th:first-child{width:5.5em}
   .em-cell small{font-size:var(--fs-2xs);letter-spacing:-.01em}
   /* The twelve-palace board keeps a readable size and scrolls sideways instead of shrinking. */
-  .ziwei-wrap{overflow-x:auto;margin:0 -16px;padding:0 16px 6px}
+  .ziwei-wrap{overflow-x:auto;margin:0 calc(-1 * var(--gutter));padding:0 var(--gutter) 6px}
   .ziwei-board{min-width:580px;gap:4px}
   .ziwei-scroll-hint{display:block}
   .pillar-god,.pillar-sub,.pillar-nayin,.pillar-shensha{font-size:var(--fs-xs)}
@@ -2632,7 +2666,7 @@ html:has(body.api-page){scroll-padding-top:calc(var(--header-h) + 18px)}
 .api-auth input:focus{border-color:var(--gold);outline:2px solid var(--gold2);outline-offset:1px;box-shadow:0 0 0 4px var(--ring);background:var(--panel)}
 .api-auth input::placeholder{color:var(--faint)}
 .api-tools{margin:18px 0 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center}
-@media (min-width:861px){.api-tools{position:sticky;top:var(--header-h);z-index:30;margin:18px -32px 0;padding:12px 32px;background:var(--glass);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);border-bottom:1px solid var(--border)}
+@media (min-width:861px){.api-tools{position:sticky;top:var(--header-h);z-index:30;margin:18px calc(-1 * var(--gutter)) 0;padding:12px var(--gutter);background:var(--glass);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);border-bottom:1px solid var(--border)}
   html:has(body.api-page){scroll-padding-top:calc(var(--header-h) + var(--api-tools-h,116px) + 12px)}}
 .api-search input{width:100%;padding:10px 14px;border:1px solid var(--field-line);background:var(--field);border-radius:var(--radius);font-size:var(--fs-base);transition:border-color .15s,box-shadow .15s,background .15s}
 .api-search input:hover:not(:disabled){border-color:var(--gold)}
