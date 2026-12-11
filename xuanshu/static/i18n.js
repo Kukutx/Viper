@@ -168,6 +168,18 @@ const UI_TEXT = [
     'これらの項目は玄枢の事前入力のまま直されておらず、玄枢自身の値です。検証には送らず、compared・matching・matches に含めていません。'],
   ['九宫是玄枢按同一时刻排出的盘；你填过的项目标出「一致」或参考盘的写法，标「沿用预填」的是没改动的预填值，与没填的项目一样只作对照，不计入结果。', 'The nine palaces are XuanShu’s chart for the same moment; each field you filled in is marked Match or shows how the reference writes it. Fields marked Prefilled hold prefilled values you left unchanged and, like fields left empty, are shown for comparison only and do not count.',
     '九宮は同じ時刻で玄枢が立てた盤です。入力した項目には「一致」または参照盤の値を示します。「事前入力のまま」と示した項目は直していない事前入力の値で、未入力の項目と同じく参考表示のみで結果に含めません。'],
+  // Control labels whose arrow is now an icon after the text (withIcon in core/symbols.js)
+  ['下载 JSON', 'Download JSON', 'JSON をダウンロード'],
+  ['下载 Markdown 报告', 'Download Markdown report', 'Markdown レポートをダウンロード'],
+  ['下载全部 JSON', 'Download all JSON', 'JSON をすべてダウンロード'],
+  ['导出咨询报告 Markdown', 'Export consultation report Markdown', '相談レポートを Markdown でエクスポート'],
+  ['导出带证据的 Markdown', 'Export Markdown with evidence', '根拠付き Markdown をエクスポート'],
+  ['完整报告与重跑方法', 'Full report and how to rerun', '完全なレポートと再実行方法'],
+  ['打开参考来源', 'Open reference', '参考出典を開く'],
+  ['方法出处', 'Method source', '方法の出典'],
+  ['早五年', '5 years earlier', '5年前へ'],
+  ['晚五年', '5 years later', '5年後へ'],
+  ['本宫飞化与古籍注解', 'This palace’s flying transformations and classical notes', 'この宮の飛化と古典の注釈'],
 ];
 
 let uiLang = 'zh-CN';

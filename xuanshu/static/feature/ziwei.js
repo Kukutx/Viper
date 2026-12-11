@@ -332,7 +332,7 @@ function renderProfessionalResult(r) {
   const tools = append(raw, 'div', 'pf-raw-tools');
   const copy = append(tools, 'button', 'tiny-button', '复制 JSON'); copy.type = 'button'; copy.id = 'professional-copy-json';
   copy.addEventListener('click', () => copyWithFeedback(copy, () => JSON.stringify(r, null, 2), {failed: '浏览器不让复制，请用「下载 JSON」', idle: '复制 JSON'}));
-  const save = append(tools, 'button', 'tiny-button', '下载 JSON ↓'); save.type = 'button'; save.id = 'professional-download-json';
+  const save = withIcon(append(tools, 'button', 'tiny-button', '下载 JSON'), 'download'); save.type = 'button'; save.id = 'professional-download-json';
   save.addEventListener('click', () => downloadJSON(r, 'xuanshu-ziwei-professional.json'));
   const tree = append(raw, 'div', 'jv-tree'); tree.dataset.noI18n = '';
   raw.addEventListener('toggle', () => {if (raw.open && !tree.childNodes.length) jvNode(tree, null, r, '$', 0, null, null);});
@@ -906,7 +906,7 @@ function renderZiwei(z) {
   const selectedIndex = z.palaces.indexOf(selected);
   palaceContent(zoom, selected, selectedIndex, cell);
   if (selected.small_limit_nominal_ages) texts(append(zoom, 'p', 'ziwei-zoom-line'), '小限虚岁：', selected.small_limit_nominal_ages.slice(0, 6).join('、') + '…');
-  const more = append(zoom, 'button', 'tiny-button ziwei-zoom-more', '本宫飞化与古籍注解 ↓'); more.type = 'button'; more.id = 'ziwei-zoom-more';
+  const more = withIcon(append(zoom, 'button', 'tiny-button ziwei-zoom-more', '本宫飞化与古籍注解'), 'chevron-down'); more.type = 'button'; more.id = 'ziwei-zoom-more';
   more.addEventListener('click', () => {
     const head = result.querySelector('.palace-panel h4');
     if (!head) return;

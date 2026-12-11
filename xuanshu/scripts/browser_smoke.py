@@ -214,6 +214,10 @@ SPACING = '* {line-height:1.5 !important; letter-spacing:0.12em !important; word
 # The browser's own text size at its largest common setting (Chrome's 'Very large', 24 px for 16): the page's sizes
 # are in rem, so all its text grows by half; nothing may run out of its box or be cut off.
 LARGER = 'html{font-size:150% !important}'
+# A control whose text carries an arrow character (↗ ↓ ‹ ›) instead of an icon from the sprite, which a screen reader
+# would read out with the name.
+ARROW_TEXT = """() => [...document.querySelectorAll('body :is(button, a)')].filter(el => el.checkVisibility()
+  && [...el.childNodes].some(n => n.nodeType === 3 && /[↗↓‹›]/.test(n.data))).map(el => 'arrow in text: ' + el.textContent.trim().slice(0, 30))"""
 # An English word broken inside it at a line end (Childre/n) in the compact Zi Wei board or a Qimen palace.
 MIDWORD = """() => {
   const found = [];
@@ -1598,6 +1602,15 @@ def main() -> None:
             assert '未填性别，不排大运' in page.locator('#group-timeline tbody tr').nth(1).inner_text()
             # The arrows move the window at once, also past the open year, and the text preview lists the same years.
             timeline_range = lambda: page.locator('#group-timeline .luck-timeline-range').inner_text()
+            # The year and window steps show a chevron beside their text (core/symbols.js withIcon); the picture is
+            # hidden from screen readers, and the text alone names the button.
+            steps = page.evaluate("""() => ['group-year-prev', 'group-year-next', 'group-timeline-back', 'group-timeline-forward'].map(id => {
+              const b = document.getElementById(id), svg = b.querySelector(':scope > svg.icon');
+              return [b.textContent.trim(), svg && svg.getAttribute('aria-hidden'), svg && svg.querySelector('use').getAttribute('href'), b.firstChild === svg];
+            })""")
+            assert steps == [['上一年', 'true', '#i-chevron-left', True], ['下一年', 'true', '#i-chevron-right', False],
+                             ['早五年', 'true', '#i-chevron-left', True], ['晚五年', 'true', '#i-chevron-right', False]], steps
+            assert page.get_by_role('button', name='早五年', exact=True).count() == 1
             page.locator('#group-timeline-forward').click()
             assert timeline_range() == '2027–2041' and page.evaluate('document.activeElement.id') == 'group-timeline-forward'
             assert '\n大运时间轴（2027–2041）：\n' in page.locator('#group-text-text').text_content()
@@ -3980,7 +3993,7 @@ def main() -> None:
               for tab in page.evaluate("[...document.querySelectorAll('[data-tab]')].map(t => t.dataset.tab)"):
                 page.evaluate("(tab) => document.querySelector(`[data-tab='${tab}']`).click()", tab)
                 page.wait_for_timeout(1500)
-                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS) + page.evaluate(MIDWORD)
+                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS) + page.evaluate(ARROW_TEXT) + page.evaluate(MIDWORD)
                 # With a reader's own wider spacing nothing runs out of its box and nothing more is cut off.
                 cut = set(page.evaluate(CUT_TEXT))
                 spaced = page.add_style_tag(content=SPACING)

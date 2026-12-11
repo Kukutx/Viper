@@ -152,3 +152,24 @@ def test_compact_boards_break_english_between_words_and_keep_badges_inside():
     # A contents link longer than the bar wraps inside it.
     assert '.page-index-link{flex:0 1 auto;max-width:100%}' in css
 
+
+def test_page_controls_show_icons_from_the_sprite_not_arrow_characters():
+    sources = {path.name: path.read_text(encoding='utf-8') for path in (STATIC / 'feature').glob('*.js')}
+    # No control text ends in ↗ / ↓ or steps with ‹ ›; the icon is decoration and the text stays the name.
+    for name, source in sources.items():
+        for literal in re.findall(r"'([^'\\\n]*(?:\\.[^'\\\n]*)*)'", source):
+            assert not re.search(r' [↗↓]$|^‹ | ›$', literal), (name, literal)
+    symbols = read('core/symbols.js')
+    assert "function withIcon(el, name, before = false)" in symbols
+    assert "icon(name, 'icon-sm icon-lead')" in symbols and "icon(name, 'icon-sm icon-trail')" in symbols
+    assert "withIcon(append(parent, 'a', cls, text), 'external')" in read('core/dom.js')
+    index = read('index.html')
+    used = set(re.findall(r"withIcon\([^;]*?'(external|download|chevron-[a-z]+)'", workbench_js() + read('core/dom.js')))
+    assert used >= {'download', 'chevron-down', 'chevron-left', 'chevron-right'}
+    for name in used | {'external'}:
+        assert f'<symbol id="i-{name}"' in index, name
+    # The labels without their arrows are in the dictionary.
+    ui = read('i18n.js')
+    for label in ('下载 JSON', '下载 Markdown 报告', '下载全部 JSON', '导出咨询报告 Markdown', '导出带证据的 Markdown',
+                  '完整报告与重跑方法', '打开参考来源', '方法出处', '早五年', '晚五年', '本宫飞化与古籍注解'):
+        assert f"['{label}', '" in ui, label

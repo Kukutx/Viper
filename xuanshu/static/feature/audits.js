@@ -564,7 +564,7 @@ function renderQualityAudit() {
     append(head, 'span', 'qa-chip', f.severity === 'review' ? '需要复核' : '背景信息');
     append(head, 'code', 'qa-code', f.code);
     append(entry, 'p', null, f.detail);
-    if(f.reference && !externalLink(entry,null,'打开参考来源 ↗',f.reference)) append(entry,'code',null,f.reference);
+    if(f.reference && !externalLink(entry,null,'打开参考来源',f.reference)) append(entry,'code',null,f.reference);
   });
   q.limitations.forEach(x=>note(result,x));
 }
@@ -720,10 +720,10 @@ function renderDeep() {
     append(tr, 'td', null, ref.title);
     // On phones the rows stack, so each stacked cell carries its column name (hidden on wide screens).
     const source = append(tr, 'td'); append(source, 'small', 'ev-cell-label', '来源');
-    if(!externalLink(source,null,'查看公开方法文档 ↗',ref.reference)) append(source,'code',null,ref.reference);
+    if(!externalLink(source,null,'查看公开方法文档',ref.reference)) append(source,'code',null,ref.reference);
     const scope = append(tr, 'td'); append(scope, 'small', 'ev-cell-label', '适用范围'); append(scope, 'span', null, ref.scope);
   });
-  const save=append(result,'button','tiny-button','导出带证据的 Markdown ↓');save.type='button';save.id='deep-download';
+  const save=withIcon(append(result,'button','tiny-button','导出带证据的 Markdown'),'download');save.type='button';save.id='deep-download';
   save.addEventListener('click',()=>downloadText(deepResult.markdown,'xuanshu-evidence.md','text/markdown;charset=utf-8'));
   deepResult.limitations.forEach(text=>note(result,text));
 }

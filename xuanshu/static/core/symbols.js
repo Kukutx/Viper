@@ -367,6 +367,13 @@ function icon(name, cls = '') {
   svg.append(use);
   return svg;
 }
+// The same after a control's text (before it for a step back), showing where the control leads: a new tab (external),
+// a file (download), further down the page (chevron-down), an earlier or later year (chevron-left / chevron-right).
+// The text stays the control's name, so the label reads the same without the picture.
+function withIcon(el, name, before = false) {
+  if (before) el.prepend(icon(name, 'icon-sm icon-lead')); else el.append(icon(name, 'icon-sm icon-trail'));
+  return el;
+}
 function moonIcon(parent, moon, size = 56) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('width', size); svg.setAttribute('height', size);

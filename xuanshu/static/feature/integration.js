@@ -743,7 +743,7 @@ function cwObservation(list, o) {
     texts(ev, ' · ', '证据', ' ' + o.evidence_paths.length, ' 项');
     tip(ev, o.evidence_paths.map((path, i) => path + '  sha256 ' + ((o.evidence_hashes || [])[i] || '').slice(0, 16)).join('\n'));
   }
-  (o.method_references || []).forEach(href => {if (!externalLink(src, 'cw-ref', '方法出处 ↗', href)) append(src, 'code', null, href);});
+  (o.method_references || []).forEach(href => {if (!externalLink(src, 'cw-ref', '方法出处', href)) append(src, 'code', null, href);});
 }
 function renderConsultationResult(c) {
   const v = c.verification || {}, [statusText, statusClass] = CW_STATUS[c.status] || [c.status, ''];
@@ -778,7 +778,7 @@ function renderConsultationResult(c) {
   const tools = append(head, 'div', 'cw-tools');
   const copyBtn = append(tools, 'button', 'tiny-button', '复制咨询报告 Markdown'); copyBtn.type = 'button'; copyBtn.id = 'consult-copy-markdown';
   copyBtn.addEventListener('click', () => copyWithFeedback(copyBtn, c.markdown, {done: '已复制报告', failed: '复制失败，请使用旁边的下载功能', idle: '复制咨询报告 Markdown', reset: 0}));
-  const exportBtn = append(tools, 'button', 'tiny-button', '导出咨询报告 Markdown ↓'); exportBtn.type = 'button'; exportBtn.id = 'consult-export-markdown';
+  const exportBtn = withIcon(append(tools, 'button', 'tiny-button', '导出咨询报告 Markdown'), 'download'); exportBtn.type = 'button'; exportBtn.id = 'consult-export-markdown';
   exportBtn.addEventListener('click', () => downloadText(c.markdown, 'xuanshu-consultation.md', 'text/markdown;charset=utf-8'));
 
   if (c.missing_inputs.length) {
@@ -988,7 +988,7 @@ function renderJson() {
   const tools = append(head, 'div', 'jv-tools');
   const copyAll = append(tools, 'button', 'tiny-button', '复制全部 JSON'); copyAll.type = 'button'; copyAll.id = 'json-copy';
   copyAll.addEventListener('click', () => jvCopy(copyAll, () => JSON.stringify(jsonData(), null, 2), '复制全部 JSON'));
-  const saveAll = append(tools, 'button', 'tiny-button', '下载全部 JSON ↓'); saveAll.type = 'button'; saveAll.id = 'json-download';
+  const saveAll = withIcon(append(tools, 'button', 'tiny-button', '下载全部 JSON'), 'download'); saveAll.type = 'button'; saveAll.id = 'json-download';
   saveAll.disabled = !current || stale;
   saveAll.addEventListener('click', () => $('#download-json').click());
   const views = append(tools, 'div', 'jv-views'); views.setAttribute('role', 'group'); views.setAttribute('aria-label', '显示方式');
@@ -1047,7 +1047,7 @@ function renderJson() {
       // Source text, so the label follows a later language switch.
       copy.setAttribute('aria-label', '复制本节 ' + (exportLabel(key)));
       copy.addEventListener('click', () => jvCopy(copy, () => JSON.stringify({[key]: value}, null, 2), '复制本节'));
-      const save = append(actions, 'button', 'tiny-button', '下载本节 ↓'); save.type = 'button';
+      const save = withIcon(append(actions, 'button', 'tiny-button', '下载本节'), 'download'); save.type = 'button';
       save.setAttribute('aria-label', '下载本节 ' + (exportLabel(key)));
       save.disabled = stale;
       save.addEventListener('click', () => {

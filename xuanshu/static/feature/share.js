@@ -634,7 +634,7 @@ function renderCrosscheck(dialog) {
     d.fixes.forEach(fix => append(fixes, 'li', null, CROSSCHECK_FIXES[fix.cause] || fix.months.join(', ')));
   }
   append(dialog, 'p', 'field-help', '这只核验计算是否正确，不评价命理解读是否应验。');
-  const link = append(dialog, 'a', 'docs-link', '完整报告与重跑方法 ↗');
+  const link = withIcon(append(dialog, 'a', 'docs-link', '完整报告与重跑方法'), 'external');
   link.href = CROSSCHECK_REPORT; link.target = '_blank'; link.rel = 'noopener';
 }
 async function openCrosscheck() {

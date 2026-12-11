@@ -92,6 +92,10 @@ a{color:inherit;text-decoration:none}
 .icon-sprite{position:absolute;width:0;height:0;overflow:hidden}
 .icon{flex:none;width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
 .icon-sm{width:.95em;height:.95em}
+/* An icon after or before a control's text (withIcon, core/symbols.js); a flex control's own gap spaces it already. */
+.icon-trail{margin-left:.3em}
+.icon-lead{margin-right:.3em}
+.docs-link>.icon-trail{margin-left:0}
 /* A square button holding only an icon; its name is its aria-label. */
 .icon-btn{display:inline-grid;place-items:center;flex:none;width:var(--control-h-sm);height:var(--control-h-sm);padding:0;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel2);color:var(--text2);font-size:var(--fs-lg);transition:border-color .15s,background .15s,color .15s}
 .icon-btn:hover{border-color:var(--gold);background:var(--panel3);color:var(--text)}

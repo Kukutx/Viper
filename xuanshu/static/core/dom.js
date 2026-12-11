@@ -153,7 +153,7 @@ function rules(parent, items) {
 function externalLink(parent, cls, text, href) {
   const safe = safeExternalHref(href);
   if (!safe) return null;
-  const link = append(parent, 'a', cls, text);
+  const link = withIcon(append(parent, 'a', cls, text), 'external');
   link.href = safe; link.target = '_blank'; link.rel = 'noopener noreferrer';
   return link;
 }
