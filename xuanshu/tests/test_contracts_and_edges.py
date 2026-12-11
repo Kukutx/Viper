@@ -101,6 +101,30 @@ def test_revalidation_by_etag_and_by_date(static_client):
     assert http.get('/s/a.js', headers={'if-modified-since': earlier}).status_code == 200
 
 
+def test_not_modified_repeats_vary(static_client):
+    http, _ = static_client
+    first = http.get('/s/a.js', headers={'accept-encoding': 'gzip'})
+    assert first.headers['vary'] == 'Accept-Encoding'
+    again = http.get('/s/a.js', headers={'if-none-match': first.headers['etag'], 'accept-encoding': 'gzip'})
+    assert again.status_code == 304 and again.headers['vary'] == 'Accept-Encoding'
+    plain = http.get('/s/a.js', headers={'accept-encoding': 'identity'})
+    assert plain.headers['vary'] == 'Accept-Encoding' and 'content-encoding' not in plain.headers
+
+
+@pytest.mark.parametrize(('accept', 'gzipped'), [
+    ('gzip', True), ('GZIP', True), ('x-gzip', True), ('br, gzip;q=0.5', True), ('gzip; q=1.000', True),
+    ('*', True), ('*;q=0.1', True), ('', False), ('identity', False), ('br', False),
+    ('gzip;q=0', False), ('gzip; Q=0.000', False), ('gzip;q=0, *', False), ('*;q=0', False), ('*, gzip;q=0', False),
+    ('gzip;q=2', False), ('gzip;q=abc', False), ('gzip;q=0.0001', False), ('x-gzip;q=0, gzip', True),
+])
+def test_gzip_follows_accept_encoding_weights(static_client, accept, gzipped):
+    http, root = static_client
+    assert static_cache.accepts_gzip(accept) is gzipped
+    response = http.get('/s/a.js', headers={'accept-encoding': accept})
+    assert response.content == (root / 'a.js').read_bytes()
+    assert (response.headers.get('content-encoding') == 'gzip') is gzipped
+
+
 def test_cache_keeps_at_most_its_limit_and_drops_the_oldest(static_client, monkeypatch):
     http, root = static_client
     monkeypatch.setattr(static_cache, '_MAX_ENTRIES', 2)
