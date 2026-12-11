@@ -3,7 +3,7 @@
 // Alerts notify; they never trade.
 
 import { useState } from "react";
-import type { AccountAlert, AccountAlertCondition } from "../../shared/automation";
+import { MAX_ALERT_NOTE, type AccountAlert, type AccountAlertCondition } from "../../shared/automation";
 import type { SupportedLocale } from "../i18n";
 import { amount, dateTime, dayLabel, num, parseAmount, pct } from "../lib/format";
 import { fill, type Translator } from "../lib/messages";
@@ -92,7 +92,7 @@ export function AccountAlertForm({ currency, now, locale, t, busy, onSave, onCan
           {(props) => <input {...props} data-focus-id="account-alert-value" inputMode="decimal" autoComplete="off" value={valueText} onChange={(event) => setValueText(event.target.value)} />}
         </Field>
         <Field label={t("alertNote")} hint={t("alertNoteHint")}>
-          {(props) => <input {...props} maxLength={200} autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} />}
+          {(props) => <input {...props} maxLength={MAX_ALERT_NOTE} autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} />}
         </Field>
       </div>
       <p className="panelNote">{t("accountAlertsNote")}</p>

@@ -482,6 +482,11 @@ export class AutomationService {
         reports.push({ planId: plan.id, environment: plan.environment, dueAt: plan.nextRunAt, mode: "awaiting_confirmation", message });
         continue;
       }
+      // Claimed once per due date, in one atomic store step, right before the send: the checks below are separate
+      // reads, so two ticks whose run locks overlapped (a laptop that slept, two servers on one state file) can both
+      // pass them, but only the first to claim sends.
+      const claimKey = `plan-send:${plan.id}:${plan.nextRunAt}`;
+      let claimed = false;
       let marked = false;
       try {
         // Built from the plan as read under the lock, and sent only if it has not changed since.
@@ -501,10 +506,15 @@ export class AutomationService {
         // Read once more, so a change made while the basket was being priced is kept and respected.
         const current = await this.read(plan.id);
         if (!current || current.paused || current.nextRunAt !== plan.nextRunAt) continue;
+        // Another tick marked this due date while this one was pricing (its run lock ran out under a slow read, a
+        // laptop that slept, a second server on the same state): it is sending it, and this one must not.
+        if (current.inFlightDueAt === current.nextRunAt) continue;
         // Legs edited while the basket was being priced: the next run lock window rebuilds it.
         if (JSON.stringify(current.legs) !== JSON.stringify(latest.legs) || current.targetAmount !== latest.targetAmount || !current.autoExecute) continue;
         // Targets changed or cleared while a plan by targets was being priced: the split is rebuilt next time.
         if (current.targetAmount !== undefined && (await this.deps.targets?.(plan.environment))?.updatedAt !== basket.targetsSavedAt) continue;
+        if ((await this.deps.store.increment(claimKey, 40 * DAY_MS, now.getTime())).count > 1) continue;
+        claimed = true;
         await this.deps.store.put(planKey(plan.id), { ...current, inFlightDueAt: current.nextRunAt, inFlightSince: now.toISOString() });
         marked = true;
         const result = await this.deps.trading.executeBasket(preview.token, { unattended: true });
@@ -518,6 +528,9 @@ export class AutomationService {
           const current = await this.read(plan.id);
           if (current?.inFlightDueAt) await this.deps.store.put(planKey(plan.id), settled(current));
         }
+        // Nothing was sent (refused before sending, or the mark could not be written): the claim goes, so a later
+        // tick can try this due date again.
+        if (claimed && (!marked || code === "EXECUTION_BUSY" || code === "CONFIRMATION_EXPIRED")) await this.deps.store.delete(claimKey).catch(() => undefined);
         await this.skip(plan, now, message, false);
         reports.push({ planId: plan.id, environment: plan.environment, dueAt: plan.nextRunAt, mode: "skipped", message });
       }

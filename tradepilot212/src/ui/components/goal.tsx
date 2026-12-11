@@ -3,7 +3,7 @@
 // across it. The form redraws the range as it is typed; saving keeps the goal in TradePilot.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, MAX_GOAL_YEARS, projectGoal, type GoalInputs, type GoalProjection, type InvestmentGoal } from "../../shared/goal";
+import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, MAX_GOAL_NAME, MAX_GOAL_YEARS, projectGoal, type GoalInputs, type GoalProjection, type InvestmentGoal } from "../../shared/goal";
 import type { SupportedLocale } from "../i18n";
 import { dayLabel, money, num, parseAmount, pct, signedClass } from "../lib/format";
 import { fill, sentences, type Translator } from "../lib/messages";
@@ -11,6 +11,7 @@ import { axisMoney, niceTicks, ViewSwitch } from "./charts";
 import { Field, Metric, useFocusAfter } from "./common";
 import { Select } from "./select";
 import { Slider } from "./slider";
+import { maxOf, minOf } from "../../shared/numbers";
 
 /** The account's own return and volatility, from the time-weighted return over the days read (shared/risk.ts). */
 export interface MeasuredGoalRisk { from: string; to: string; volatility: number; annualized?: number; estimated?: boolean }
@@ -75,8 +76,8 @@ export function GoalChart({ projection, target, currency, locale, t }: {
   const labels = { table: t("tableView"), chart: t("chartView") };
   const title = t("goalChartTitle");
   const values = [...points.flatMap((point) => [point.low, point.high, point.added]), target, 0];
-  let low = Math.min(...values);
-  let high = Math.max(...values);
+  let low = minOf(values);
+  let high = maxOf(values);
   if (high - low < 1e-9) high = low + 1;
   const grid = niceTicks(low, high);
   high += (high - low) * 0.06;
@@ -257,7 +258,7 @@ export function GoalForm({ goal, value, measured, currency, locale, t, busy, onS
           {(props) => <input {...props} inputMode="decimal" autoComplete="off" value={inflationText} onChange={(event) => setInflationText(event.target.value)} />}
         </Field>
         <Field label={t("goalName")}>
-          {(props) => <input {...props} maxLength={80} autoComplete="off" value={name} placeholder={t("goalNamePlaceholder")} onChange={(event) => setName(event.target.value)} />}
+          {(props) => <input {...props} maxLength={MAX_GOAL_NAME} autoComplete="off" value={name} placeholder={t("goalNamePlaceholder")} onChange={(event) => setName(event.target.value)} />}
         </Field>
       </div>
       <div className="goalMeasured">

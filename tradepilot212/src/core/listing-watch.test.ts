@@ -52,7 +52,7 @@ describe("listing alerts", () => {
     const reports = await watches.check(later(LISTING_CHECK_EVERY_MS));
     expect(reports).toEqual([{ environment: "demo", action: "found", tickers: ["NEWER", "BACKDATED"], message: "NEWER Inc (NEWER); BACKDATED Inc (BACKDATED)" }]);
     expect(events).toHaveLength(1);
-    expect(notificationText(events[0]!, "zh-CN")).toBe("[TradePilot 模拟] Trading 212 新上架 · NEWER Inc (NEWER); BACKDATED Inc (BACKDATED)");
+    expect(notificationText(events[0]!, "zh-CN")).toBe("[TradePilot 模拟盘] Trading 212 新上架 · NEWER Inc (NEWER); BACKDATED Inc (BACKDATED)");
     expect((await watches.get("demo"))).toMatchObject({ lastFound: 2, lastFoundAt: later(LISTING_CHECK_EVERY_MS).toISOString() });
     // The next hour finds nothing new; the instruments it did not match stay seen too.
     expect(await watches.check(later(2 * LISTING_CHECK_EVERY_MS))).toEqual([{ environment: "demo", action: "none", tickers: [], message: "Nothing new." }]);

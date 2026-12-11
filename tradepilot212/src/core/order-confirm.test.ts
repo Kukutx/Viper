@@ -124,6 +124,6 @@ describe("confirming in a host without the widget", () => {
     expect(confirmationMessage({ kind: "order", environment: "live", drafts: [{ environment: "live", ticker: "VUSA_EQ", side: "buy", type: "market", quantity: 3 }] }, "zh-CN"))
       .toBe("把这笔订单发送到你的 Trading 212 实盘账户？\n- 买入 3 股 VUSA_EQ，市价");
     expect(confirmationMessage({ kind: "pie", environment: "demo", action: "duplicate", pieId: 4101, name: "Copy" })).toBe('Duplicate pie 4101 as "Copy" in your Trading 212 DEMO account?');
-    expect(confirmationMessage({ kind: "pie", environment: "demo", action: "delete", pieId: 4101 }, "zh-CN")).toBe("删除你 Trading 212 模拟账户里的组合 4101？");
+    expect(confirmationMessage({ kind: "pie", environment: "demo", action: "delete", pieId: 4101 }, "zh-CN")).toBe("删除你 Trading 212 模拟盘账户里的 Pie 4101？");
   });
 });

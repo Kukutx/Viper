@@ -9,6 +9,7 @@ import type { SupportedLocale } from "../i18n";
 import { dayLabel, num, pct } from "../lib/format";
 import { fill, plural, sentences, type Translator } from "../lib/messages";
 import { ViewSwitch } from "./charts";
+import { maxOf, minOf } from "../../shared/numbers";
 
 /** Bar widths to choose from: the smallest that keeps the chart to 16 bars (the widest caps it there). */
 const BIN_WIDTHS = [0.0025, 0.005, 0.01, 0.02, 0.05, 0.1];
@@ -26,8 +27,8 @@ export interface MoveBin {
 /** The daily moves counted into bars of one width, from the bar holding the largest fall to the one holding the largest rise. */
 export function moveBins(moves: DailyMove[]): { width: number; bins: MoveBin[] } | undefined {
   if (!moves.length) return undefined;
-  const low = Math.min(...moves.map((move) => move.return));
-  const high = Math.max(...moves.map((move) => move.return));
+  const low = minOf(moves.map((move) => move.return));
+  const high = maxOf(moves.map((move) => move.return));
   const indexOf = (value: number, width: number) => Math.floor(value / width + 1e-9);
   const width = BIN_WIDTHS.find((step) => indexOf(high, step) - indexOf(low, step) + 1 <= MAX_BINS) ?? BIN_WIDTHS[BIN_WIDTHS.length - 1]!;
   const first = indexOf(low, width);

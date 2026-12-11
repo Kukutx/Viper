@@ -76,12 +76,17 @@ export class FileStateStore extends MemoryStateStore {
 
   /** The state file cannot be parsed: keep it for inspection and continue from the last good copy. */
   private async recover(): Promise<Record<string, StoredValue<unknown>>> {
-    const aside = `${this.file}.corrupt-${Date.now()}`;
-    await fs.rename(this.file, aside);
+    // Copied aside rather than moved, and written over only once the backup is in its place: a write that fails here,
+    // or a crash, leaves the unreadable file to be recovered again. Moved, it left no state file, so the store went on
+    // empty and its next writes made that empty state the backup, losing the last good copy. Named by the file's
+    // time, so trying again does not add a copy each time.
+    const unreadable = await fs.stat(this.file);
+    const aside = `${this.file}.corrupt-${Math.round(unreadable.mtimeMs)}`;
+    await fs.copyFile(this.file, aside);
     const backup = await this.read(`${this.file}.bak`);
     console.error(JSON.stringify({ message: "TradePilot state file was unreadable", movedTo: aside, restored: backup ? "backup" : "empty" }));
-    // The file was just set aside, so none is expected in its place, and the backup is kept as it is.
-    if (backup) await this.write(backup, "");
+    // The unreadable file is not made the backup: the last good copy stays one.
+    await this.write(backup ?? {}, await this.version(), { keepBackup: false });
     return backup ?? {};
   }
 
@@ -90,7 +95,7 @@ export class FileStateStore extends MemoryStateStore {
    * lock and the state file is still `expected` (the version read, "" for none): otherwise another process holds
    * it or wrote in between, and its changes would be lost. Nothing is replaced then, and the write fails.
    */
-  private async write(values: Record<string, StoredValue<unknown>>, expected: string): Promise<void> {
+  private async write(values: Record<string, StoredValue<unknown>>, expected: string, { keepBackup = true } = {}): Promise<void> {
     const temp = `${this.file}.${process.pid}.tmp`;
     const handle = await fs.open(temp, "w", PRIVATE_FILE_MODE);
     try {
@@ -107,7 +112,7 @@ export class FileStateStore extends MemoryStateStore {
       if ((await this.version()) !== expected)
         throw new Error(`TradePilot state was changed by another process while locked; nothing was written (${this.file})`);
       // The file being replaced was read successfully, so it is the backup for the next failure.
-      if (expected) await this.keepBackup();
+      if (expected && keepBackup) await this.keepBackup();
       await fs.rename(temp, this.file);
     } catch (error) {
       await fs.rm(temp, { force: true }).catch(() => {});

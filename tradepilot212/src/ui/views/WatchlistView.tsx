@@ -13,6 +13,8 @@ import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { fill, plural, quoteProviderLabel, sentences, type Translator } from "../lib/messages";
 import { MISSING_KEYS } from "./HoldingView";
 import { radioKeys, radioTab } from "../lib/radio";
+import { DAY_MS } from "../../shared/day";
+import { maxOf, minOf } from "../../shared/numbers";
 
 export type WatchSort = "added" | "move" | "level";
 
@@ -29,8 +31,8 @@ const SPARK = { width: 76, height: 30, pad: 3 };
 export function WatchSpark({ closes }: { closes: number[] }) {
   const { width, height, pad } = SPARK;
   if (closes.length < 2) return <span className="watchSpark empty" aria-hidden="true" />;
-  const low = Math.min(...closes);
-  const span = Math.max(...closes) - low || 1;
+  const low = minOf(closes);
+  const span = maxOf(closes) - low || 1;
   const x = (index: number) => pad + (index / (closes.length - 1)) * (width - 2 * pad);
   const y = (value: number) => pad + (1 - (value - low) / span) * (height - 2 * pad);
   const line = closes.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join("");
@@ -132,7 +134,7 @@ function WatchItem({ row, period, book, locale, t, busy, onOpen, onRemove, onNot
         {nearest && <span className={`watchLevel ${nearest.kind}`}>{watchLevelText(nearest, row.currencyCode, locale, t)}</span>}
         {row.levels.length > 1 && <span>{plural(row.levels.length - 1, locale, t("watchMoreLevelsOne"), t("watchMoreLevels"))}</span>}
         {/* Added in the last day, the change since is noise. */}
-        {row.sinceAdded !== undefined && Date.now() - Date.parse(row.addedAt) >= 86_400_000 && <span>{fill(t("watchSince"), { change: pct(row.sinceAdded, locale, 1, { signed: true }), date: dayLabel(row.addedAt, locale) })}</span>}
+        {row.sinceAdded !== undefined && Date.now() - Date.parse(row.addedAt) >= DAY_MS && <span>{fill(t("watchSince"), { change: pct(row.sinceAdded, locale, 1, { signed: true }), date: dayLabel(row.addedAt, locale) })}</span>}
         {row.priceSource === "close" && row.priceAt && <span>{fill(t("watchPriceClose"), { date: dayLabel(row.priceAt, locale) })}</span>}
         {row.pricesMissing && <span className="watchMissing">{missingText(row, t)}</span>}
       </div>

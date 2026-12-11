@@ -4,7 +4,7 @@
 // it is sent only once confirmed, as any other.
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { DcaLeg, DcaPlan, PlanFrequency, PlanRun } from "../../shared/automation";
+import { MAX_PLAN_LABEL, PLAN_FREQUENCIES, type DcaLeg, type DcaPlan, type PlanFrequency, type PlanRun } from "../../shared/automation";
 import type { TradingEnvironment } from "../../shared/contracts";
 import { symbolFromTicker } from "../../shared/ticker";
 import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
@@ -17,11 +17,8 @@ import { fieldSelect, Select } from "./select";
 
 /** As the server keeps them: up to ten buys a plan, names of up to 80 characters. */
 export const MAX_LEGS = 10;
-const MAX_LABEL = 80;
 /** The hour a new plan becomes due, as the server's default: 15:00 UTC, inside the US and European sessions. */
 const DEFAULT_HOUR_UTC = 15;
-/** Every weekday, weekly, every two weeks, monthly. */
-const FREQUENCIES: PlanFrequency[] = ["daily", "weekly", "biweekly", "monthly"];
 const FREQUENCY_LABEL = { daily: "planEveryDay", weekly: "planEveryWeek", biweekly: "planEveryTwoWeeks", monthly: "planEveryMonth" } as const;
 
 /** The reader's own zone, as the browser knows it. */
@@ -228,7 +225,7 @@ export function PlanForm({ plan, environment, currency, hasTargets, defaultZone,
     <form ref={formRef} className="alertForm planForm" noValidate aria-label={plan ? t("planEdit") : t("planNew")} onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <div className="formGrid">
         <Field label={t("planName")}>
-          {(props) => <input {...props} data-focus-id="plan-name" maxLength={MAX_LABEL} autoComplete="off" placeholder={t("planNamePlaceholder")} value={draft.label} onChange={(event) => set("label", event.target.value)} />}
+          {(props) => <input {...props} data-focus-id="plan-name" maxLength={MAX_PLAN_LABEL} autoComplete="off" placeholder={t("planNamePlaceholder")} value={draft.label} onChange={(event) => set("label", event.target.value)} />}
         </Field>
         <Field label={t("planBuys")} group hint={draft.mode === "targets" && !hasTargets ? t("planNoTargets") : undefined}>
           {(props) => <Choices {...props} value={draft.mode} options={[["legs", t("planByInstruments")], ["targets", t("planByTargetWeights")]]} onChange={(next) => set("mode", next)} />}
@@ -271,7 +268,7 @@ export function PlanForm({ plan, environment, currency, hasTargets, defaultZone,
       )}
       <div className="formGrid planSchedule">
         <Field label={t("planFrequency")}>
-          {(props) => <Select {...fieldSelect(props)} value={draft.frequency} options={FREQUENCIES.map((value) => ({ value, label: t(FREQUENCY_LABEL[value]) }))} onChange={(next) => set("frequency", next)} />}
+          {(props) => <Select {...fieldSelect(props)} value={draft.frequency} options={PLAN_FREQUENCIES.map((value) => ({ value, label: t(FREQUENCY_LABEL[value]) }))} onChange={(next) => set("frequency", next)} />}
         </Field>
         {draft.frequency === "monthly" && (
           <Field label={t("planDay")}>

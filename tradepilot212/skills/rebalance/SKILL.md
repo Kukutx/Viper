@@ -15,8 +15,15 @@ description: Rebalance a Trading 212 portfolio toward target weights with TradeP
    - When the user wants fewer trades, or only to fix what drifted, pass `band` (for example the saved `drift.threshold`): only the targets more than that far off their weight trade. `drift.rebalanceOver` says beforehand what that trades beside a full rebalance; offer it when it trades less.
    - When the user wants to invest cash (a deposit, dividends) without selling anything, pass `buyOnly: true`, or `investAmount` to invest a set amount. Only cash above the reserve is used, most in the targets furthest below.
 5. Explain the result from the tool output: each trade, current → resulting weight, cash before and after, what the buys and sells come to (`totals`), and every skipped item with its reason. When trades are in another currency than the account's, give the conversion fee from `totals.fxFee`: Trading 212 charges it on the conversion (0.15% by default), none on a trade paid from or into a balance in that currency, so it is at most that. Do not recompute quantities or fees yourself. Before a plan, `drift.rebalance` gives the same totals for a rebalance to the saved targets, its buys fitted to the cash (`buysScaled` when the cash falls short).
-
 6. If the user wants to keep these targets, save them with `manage_target_allocation` (`set`, with `cashWeight` and optionally `driftThreshold`). TradePilot then shows the drift in the Allocation tab and notifies when it grows past the threshold (default 5 points).
 7. To move toward the targets with new money instead of selling, offer a standing plan with `manage_investment_plans` and `targetAmount`: each run puts that amount into the targets furthest below their weight.
 
-The plan opens as a basket in the TradePilot widget. Nothing is sent until the user reviews it there and confirms. Never claim an order was placed unless the widget reports it. Reply in the user's language.
+## Sending the basket
+
+`plan_portfolio_rebalance` sends nothing. With order tools off it only computes the plan; say the user can place the trades in the Trading 212 app.
+
+- Where the TradePilot widget is shown, the plan opens there as a basket; the user reviews and confirms it, with a second confirmation on Live.
+- In a text-only host (a terminal), show the trades from the tool's text. If the user wants them sent, call `app_prepare_basket` with the result's `environment`, `purpose` and `title`, and each `legs[].draft` as `drafts` (this sends nothing), and show its summary with the policy checks. Call `app_execute_basket` with that token only after the user explicitly confirms in the conversation. On Live, pass `liveAcknowledged` only after they confirm they understand real money is used.
+- If a result is unknown, never resend it: check it with `app_verify_unknown_execution`.
+
+Never claim an order was placed unless a tool result says so. Reply in the user's language.

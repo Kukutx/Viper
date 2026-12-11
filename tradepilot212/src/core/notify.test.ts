@@ -71,7 +71,7 @@ describe("notification text", () => {
     expect(notificationText(fill, "zh-CN")).toBe("[TradePilot 实盘] 订单已成交 · VUSAl_EQ · 买入 3 股 · @ 101.255 · €1,303.75");
     expect(notificationText({ ...fill, type: "order_partly_filled", quantity: 10, filledQuantity: 2.5 }, "zh-CN")).toContain("买入 10 股 · 成交 2.5 股");
     const message = notificationMessage({ id: "d", timestamp: "", environment: "demo", type: "daily_digest", outcome: "Total 1000 EUR · cash 50" }, "zh-CN");
-    expect(message).toEqual({ title: "TradePilot · 模拟 · 每日摘要", lines: ["Total 1000 EUR", "cash 50"], urgent: false });
+    expect(message).toEqual({ title: "TradePilot · 模拟盘 · 每日摘要", lines: ["Total 1000 EUR", "cash 50"], urgent: false });
     expect(notificationMessage({ ...fill, type: "order_status_unknown" }).urgent).toBe(true);
   });
 
@@ -175,6 +175,32 @@ describe("sending notifications", () => {
     ]);
   });
 
+  it("sends at once only to the endpoints whose quiet-hours hold the store refused", async () => {
+    const { notifications, calls, clock, store } = setup({ NOTIFY_WEBHOOK_URL: "https://a.example/x https://b.example/y", NOTIFY_QUIET_HOURS: "22-07", TIMEZONE: "Europe/London" }, () => 200);
+    clock.now = Date.parse("2026-10-31T23:15:00Z");
+    const put = store.put.bind(store);
+    let holds = 0;
+    let refused = false;
+    // The hold for the second endpoint fails; the first is held.
+    store.put = async (key, value, expiresAt) => {
+      if (key.startsWith("notify-outbox:") && (value as { held?: boolean }).held && ++holds === 2) {
+        refused = true;
+        throw new Error("disk full");
+      }
+      return put(key, value, expiresAt);
+    };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await notifications.send(fill)).toBe(true);
+    expect(refused).toBe(true);
+    expect(calls).toHaveLength(1);
+    clock.now = Date.parse("2026-11-01T07:00:00Z");
+    store.put = put;
+    await notifications.flush();
+    // Each endpoint gets it once: one at once, the other when quiet hours end.
+    expect(calls.map((call) => new URL(call.url).host).sort()).toEqual(["a.example", "b.example"]);
+    vi.restoreAllMocks();
+  });
+
   it("tests each endpoint, saying only its kind and host", async () => {
     const { notifications, calls } = setup({ NOTIFY_WEBHOOK_URL: "https://api.telegram.org/botSECRET/sendMessage?chat_id=1 https://b.example/y" }, (url) => (url.includes("b.example") ? 404 : 200));
     const results = await notifications.test();
@@ -204,6 +230,36 @@ describe("sending notifications", () => {
     const fetcher = (async () => { throw new TypeError("fetch failed for https://hooks.example/tok3n"); }) as typeof fetch;
     const results = await new Notifications({ config, fetcher }).test();
     expect(results).toEqual([{ format: "raw", host: "hooks.example", ok: false, error: "could not connect" }]);
+  });
+
+  it("sends the deliveries it took when the store fails to give one, which waits for the next flush", async () => {
+    const { notifications, calls, clock, store } = setup({ NOTIFY_WEBHOOK_URL: "https://a.example/x" }, () => 500);
+    await notifications.send(fill);
+    await notifications.send({ ...fill, id: "e2" });
+    clock.now += 61_000;
+    const consume = store.consume.bind(store);
+    store.consume = (async (key: string) => {
+      if (key.includes("e2")) throw new Error("state is locked by another process");
+      return consume(key);
+    }) as typeof store.consume;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    calls.length = 0;
+    // Both endpoints' answers fail again; what matters is that e1 was sent and kept for its next try, not lost.
+    expect(await notifications.flush()).toEqual([]);
+    expect(calls.map((call) => (JSON.parse(call.body) as { event: ActivityEvent }).event.id)).toEqual(["e1"]);
+    expect((await store.list<{ event: ActivityEvent; attempts: number }>("notify-outbox:")).map((entry) => [entry.value.event.id, entry.value.attempts]).sort()).toEqual([["e1", 2], ["e2", 1]]);
+    expect(errors.mock.calls.some(([line]) => String(line).includes("could not be taken from the store"))).toBe(true);
+    // The store refusing to keep one for another try is said, not swallowed.
+    store.consume = consume;
+    const put = store.put.bind(store);
+    store.put = (async () => { throw new Error("disk full"); }) as typeof store.put;
+    calls.length = 0;
+    clock.now += 6 * 60_000;
+    await notifications.flush();
+    store.put = put;
+    expect(calls).toHaveLength(2);
+    expect(errors.mock.calls.filter(([line]) => String(line).includes("could not be kept for another try"))).toHaveLength(2);
+    errors.mockRestore();
   });
 
   it("sends what it took from the store, and puts back one another scheduler set for later", async () => {

@@ -57,7 +57,8 @@ export function asStructuredError(error: unknown): StructuredError {
   if (error instanceof Trading212ApiError) {
     if (error.status === 401 || error.status === 403) return refusal(error);
     const code = error.status === 429 ? "BROKER_RATE_LIMITED" : inferredBrokerCode(message);
-    return { code, message, details: { status: error.status } };
+    // Status 0: no answer came, so there is no status to give.
+    return { code, message, ...(error.status ? { details: { status: error.status } } : {}) };
   }
   return { code: inferredCode(message), message };
 }

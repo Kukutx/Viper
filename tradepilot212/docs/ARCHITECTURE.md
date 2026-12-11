@@ -104,7 +104,7 @@ Owns application rules.
 
 ### `AutomationService`, `policy` and `rebalance`
 
-`AutomationService` stores investment plans and runs the due-plan tick. The tick is called from the Worker's Cron Trigger and from an interval in the Node and stdio servers. Due plans are announced for confirmation. Demo plans marked `autoExecute` run through `prepareBasket` and `executeBasket` when `AUTOMATION_DEMO_ENABLED=true`. `policy.ts` and `rebalance.ts` are pure functions with unit tests. See [AUTOMATION.md](./AUTOMATION.md).
+`AutomationService` stores investment plans and runs the due-plan tick. The tick is called from the Worker's Cron Trigger and from an interval in the Node, stdio and headless servers. Due plans are announced for confirmation. Demo plans marked `autoExecute` run through `prepareBasket` and `executeBasket` when `AUTOMATION_DEMO_ENABLED=true`. `policy.ts` and `rebalance.ts` are pure functions with unit tests. See [AUTOMATION.md](./AUTOMATION.md).
 
 ### `PiesService`, `PriceAlerts`, `AccountAlerts` and notifications
 
@@ -147,9 +147,9 @@ Node uses an atomic file-backed implementation. Cloudflare uses a named Durable 
 The public MCP surface has two kinds of tools:
 
 - model-visible tools for portfolio reads, instrument resolution, trade-plan rendering, recent activity, and order review;
-- app-only tools invoked by explicit UI interactions for confirmation and cancellation.
+- app-only tools invoked by the widget: its refreshes (`app_get_*`, `app_list_*`) and the prepare, execute and verify steps of every write.
 
-Broker writes remain app-only.
+In an MCP Apps host, broker writes stay app-only. A text-only host shows the model the same steps, which it calls only after the user's yes in the conversation ([CLAUDE_PLUGIN.md](./CLAUDE_PLUGIN.md#why-order-tools-are-off-by-default)). The headless server (`createMcpServer(…, { ui: false })`) leaves out the widget's refreshes, lists the write steps as plain tools, and sends to Live only after the host's own form ([MCP_SERVER.md](./MCP_SERVER.md#orders)).
 
 Beside the tools, `mcp-prompts.ts` offers each skill as an MCP prompt and the account's saved state (holdings, journal, targets, watchlist, goal) as resources for each account with keys, which a client can subscribe to (`resource-changes.ts` watches the store's writes and the sends to Trading 212), with completion for the prompts' account and instrument arguments. Every tool declares its `outputSchema` (`tool-output.ts`), and the server checks each result against it.
 

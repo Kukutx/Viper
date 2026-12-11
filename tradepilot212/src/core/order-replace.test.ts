@@ -78,7 +78,7 @@ describe("changing an open order on the sample account", () => {
     const preview = await trading.prepareReplace("demo", "81235", { quantity: 16, stopPrice: 112 });
     expect(preview).toMatchObject({ kind: "replace_preview", orderId: "81235", original: { stopPrice: 118 }, draft: { side: "sell", type: "stop", quantity: 16, stopPrice: 112 }, availableToSell: 16 });
     expect(confirmationMessage(await trading.describePending(preview.token, "replace"), "zh-CN")).toBe([
-      "修改你 Trading 212 模拟账户里的订单 81235？会先撤掉原单，等 Trading 212 显示原单没有任何成交后再下新单。",
+      "修改你 Trading 212 模拟盘账户里的订单 81235？会先撤掉原单，等 Trading 212 显示原单没有任何成交后再下新单。",
       "原单： 卖出 5 股 NVDA_US_EQ，止损价 118，撤销前有效",
       "新单： 卖出 16 股 NVDA_US_EQ，止损价 112，撤销前有效",
     ].join("\n"));

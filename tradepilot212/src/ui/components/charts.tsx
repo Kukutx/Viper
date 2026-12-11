@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import type { SupportedLocale } from "../i18n";
 import { numberFormat } from "../lib/format";
 import { clauses, labelled, listText } from "../lib/messages";
+import { maxOf, minOf } from "../../shared/numbers";
 
 export interface BarDatum { key: string; label: string; value: number; display: string; sublabel?: string; title?: string }
 
@@ -207,8 +208,8 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
     return () => observer.disconnect();
   }, [asTable]);
   const values = [...data.map((item) => item.value), ...(compare?.points.flatMap((item) => (item ? [item.value] : [])) ?? [])];
-  let low = Math.min(...values, ...(zero ? [0] : []));
-  let high = Math.max(...values, ...(zero ? [0] : []));
+  let low = Math.min(minOf(values), zero ? 0 : Infinity);
+  let high = Math.max(maxOf(values), zero ? 0 : -Infinity);
   // A line that never moves: a scale either side of it, or only below zero for one that cannot rise above it.
   if (high - low < 1e-9) {
     if (belowZero && high === 0) low -= flat;
@@ -339,10 +340,10 @@ export function Sparkline({ points, label }: { points: Array<{ time: number; val
   const { width, height, pad } = SPARK;
   const times = points.map((point) => point.time);
   const values = points.map((point) => point.value);
-  const start = Math.min(...times);
-  const timeSpan = Math.max(1, Math.max(...times) - start);
-  const low = Math.min(...values);
-  const valueSpan = Math.max(...values) - low || 1;
+  const start = minOf(times);
+  const timeSpan = Math.max(1, maxOf(times) - start);
+  const low = minOf(values);
+  const valueSpan = maxOf(values) - low || 1;
   const x = (time: number) => pad + ((time - start) / timeSpan) * (width - 2 * pad);
   const y = (value: number) => pad + (1 - (value - low) / valueSpan) * (height - 2 * pad);
   const line = points.map((point, index) => `${index ? "L" : "M"}${x(point.time).toFixed(1)},${y(point.value).toFixed(1)}`).join("");

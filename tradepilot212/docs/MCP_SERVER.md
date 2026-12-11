@@ -7,7 +7,7 @@ English · [简体中文](./zh-CN/MCP_SERVER.md)
 | | App (Worker, Node, plugin) | Headless MCP server |
 | --- | --- | --- |
 | Interface | MCP App widget, plus text | Text and structured content only |
-| Tools | 64, seven of them the widget's own refreshes | 57: every model tool, no `app_get_*` / `app_list_*` |
+| Tools | 64, seven of them the widget's own refreshes | 57: every model tool, no `app_get_*` / `app_list_*`; 35 with writes off |
 | Transport | HTTP with OAuth, or stdio | stdio, or HTTP with a bearer token |
 | Writes | confirmed in the widget, or by the model in a text-only host | `TRADEPILOT_WRITES=off` (default), `demo` or `live` (see below) |
 
@@ -72,7 +72,7 @@ The server reads the environment it is started with, then `.env.local` and `.env
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRADEPILOT_WRITES` | `off` | `off`: read-only, no order tool is listed, and `manage_backup` can export and preview a backup but not import one. `demo`: orders, cancellations, changes, baskets and pie changes to the Demo account; every Live write is refused. `live`: Live as well, each one confirmed in the host's own form. |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Saved state: targets, alerts, journal, plans, the history ledger and `audit.jsonl`, each readable by you alone; also where `.env.local` and `.env` are read without `TRADEPILOT_ROOT`. The plugin uses the same default, so both see the same journal and plans. |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Saved state: targets, alerts, journal, plans, the history ledger and `audit.jsonl`, each readable by you alone; also where `.env.local` and `.env` are read without `TRADEPILOT_ROOT`. The Claude Code plugin keeps its state in its own plugin data folder; point both at one folder to share the journal and plans. |
 | `TRADEPILOT_ROOT` | — | A folder to read `.env.local` and `.env` from instead of the data folder, such as `.` for a clone run with `pnpm mcp`. Set it only in the environment the host starts the server with. |
 | `TRADEPILOT_MCP_PORT`, `--http`, `--port=` | stdio | Serve HTTP instead of stdio, on this port (8212 with `--http` alone). |
 | `TRADEPILOT_MCP_TOKEN` | — | The bearer token HTTP requires, 32 characters or more. |

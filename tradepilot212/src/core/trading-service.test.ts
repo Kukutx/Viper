@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { describePayload } from "./text-summary.js";
 import type { Instrument, OrderDraft } from "../shared/contracts.js";
 import { createConfig, type RuntimeConfig } from "./config.js";
@@ -894,5 +894,39 @@ describe("rates and order ids the caller passes", () => {
     await expect(client.deletePie(Number.NaN)).rejects.toThrow(/positive whole number/);
     expect(requests).toEqual([]);
     expect((await service.prepareCancel("demo", " 42 ")).orderId).toBe("42");
+  });
+});
+
+describe("send lock", () => {
+  type Exclusive = <T>(environment: "demo" | "live", run: () => Promise<T>) => Promise<T>;
+  const lockOf = (service: TradingService) => (service as unknown as { exclusive: Exclusive }).exclusive.bind(service);
+
+  it("stays held while a long send runs past the lock's lifetime", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const store = new MemoryStateStore();
+      const exclusive = lockOf(new TradingService({ config: config(), store }));
+      let heldAfterSixMinutes = false;
+      await exclusive("demo", async () => {
+        await vi.advanceTimersByTimeAsync(6 * 60_000);
+        heldAfterSixMinutes = (await store.increment("send-lock:demo", 60_000)).count > 1;
+      });
+      expect(heldAfterSixMinutes).toBe(true);
+      expect(await store.get("send-lock:demo")).toBeUndefined();
+      expect(await store.get("send-owner:demo")).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the next holder's lock alone after losing its own", async () => {
+    const store = new MemoryStateStore();
+    const exclusive = lockOf(new TradingService({ config: config(), store }));
+    await exclusive("demo", async () => {
+      // This send stopped long enough for its lock to run out, and another send took it.
+      await store.put("send-owner:demo", "next-holder");
+    });
+    expect(await store.get("send-owner:demo")).toBe("next-holder");
+    expect(await store.get("send-lock:demo")).toBeDefined();
   });
 });

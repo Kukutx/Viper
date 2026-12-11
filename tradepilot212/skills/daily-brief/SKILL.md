@@ -1,6 +1,6 @@
 ---
 name: daily-brief
-description: Pre-market Trading 212 decision brief that reads the live portfolio, checks market hours, researches fresh news, and renders short/medium/long ideas in the TradePilot trade-plan UI without placing orders. Use for a morning brief, daily check-in, or scheduled analysis.
+description: Pre-market Trading 212 decision brief that reads the current portfolio, checks market hours, researches fresh news, and renders short/medium/long ideas in the TradePilot trade-plan UI without placing orders. Use for a morning brief, daily check-in, or scheduled analysis.
 ---
 
 # Daily brief

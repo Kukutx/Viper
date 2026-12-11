@@ -11,6 +11,7 @@ type HistoryItem<K extends HistoryKind> = K extends "orders" ? HistoryOrderItem 
 /** The request a broker error answered: its account and its operation, with ids as `{id}` (rate-limit.ts's `endpointOf`). */
 export interface BrokerRequest { environment: TradingEnvironment; operation: string }
 
+/** `status` is the HTTP status Trading 212 answered with, or 0 when no answer came (no connection, the time ran out). */
 export class Trading212ApiError extends Error {
   constructor(message: string, readonly status: number, readonly responseBody: unknown, readonly request?: BrokerRequest) { super(message); this.name = "Trading212ApiError"; }
 }
@@ -18,6 +19,8 @@ export class ExecutionStatusUnknownError extends Error {
   constructor(message: string, readonly causeValue?: unknown) { super(message); this.name = "ExecutionStatusUnknownError"; }
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** How long one request may take, its answer read in full included. */
+const REQUEST_TIMEOUT_MS = 20_000;
 const WRITE_RETRY_MIN_MS = 2100;
 const WRITE_RETRY_MAX_MS = 15_000;
 /** A read waits this long at most for its endpoint's limit to reset, as long as a 429's retry would. */
@@ -29,16 +32,26 @@ function basic(value: string): string {
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
-function unwrapArray<T>(value: unknown): T[] {
+/** The list in an answer, or nothing when the answer holds none. */
+function unwrapArray<T>(value: unknown): T[] | undefined {
   if (Array.isArray(value)) return value as T[];
   if (value && typeof value === "object") for (const key of ["items", "data", "orders", "positions", "instruments"])
     if (Array.isArray((value as Record<string, unknown>)[key])) return (value as Record<string, T[]>)[key]!;
-  return [];
+  return undefined;
 }
+/** A body that is not JSON: an answer cut off, or a page from an address that is not Trading 212's API. */
+class NotJson { constructor(readonly text: string) {} }
 async function readBody(response: Response): Promise<unknown> {
   if (response.status === 204) return null;
   const text = await response.text(); if (!text) return null;
-  try { return JSON.parse(text) as unknown; } catch { return text; }
+  try { return JSON.parse(text) as unknown; } catch { return new NotJson(text); }
+}
+/** Why a request got no answer, in fixed words: the error's own message can repeat the address. */
+function noAnswer(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "TimeoutError" || name === "AbortError") return `no answer within ${REQUEST_TIMEOUT_MS / 1000} seconds`;
+  const code = (error as { cause?: { code?: unknown } } | undefined)?.cause?.code;
+  return `could not connect${typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code) ? ` (${code})` : ""}`;
 }
 /** The positions endpoint names the instrument's currency `currency`; the rest of TradePilot reads `currencyCode`. */
 function normalizePosition(position: Position): Position {
@@ -73,8 +86,11 @@ function retryDelayMs(response: Response, attempt: number, now = Date.now()): nu
     const seconds = Number(retryAfter); if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000 + 100, 60_000);
     const date = Date.parse(retryAfter); if (Number.isFinite(date)) return Math.min(Math.max(0, date - now) + 100, 60_000);
   }
+  // The limit's reset says when a 429 may be sent again. A server error, or an answer that could not be read, is not
+  // the limit: waiting for the window's reset (up to a minute on every try) only delays it, and a window the answer
+  // said is used up is waited for by `pace` all the same.
   const reset = Number(response.headers.get("x-ratelimit-reset"));
-  if (Number.isFinite(reset) && reset > 0) return Math.min(Math.max(0, (reset > 1e10 ? reset : reset * 1000) - now) + 100, 60_000);
+  if (response.status === 429 && Number.isFinite(reset) && reset > 0) return Math.min(Math.max(0, (reset > 1e10 ? reset : reset * 1000) - now) + 100, 60_000);
   return Math.min(300 * 2 ** Math.max(0, attempt - 1), 5000);
 }
 
@@ -161,6 +177,20 @@ export class Trading212Client {
   private requestOf(method: string, path: string): BrokerRequest {
     return { environment: this.environment, operation: endpointOf(method, path) };
   }
+  /**
+   * A read whose answer is not what Trading 212's API gives. Taken as an empty list or account, it would read as no
+   * holdings or no open orders, and the scheduler would act on that (a protective pair dropped as if both orders had
+   * left the book, every open order reported as gone).
+   */
+  private malformed(path: string, status: number, what: string): Trading212ApiError {
+    return new Trading212ApiError(`Trading 212 GET ${path} failed: it answered ${status} with ${what}. The answer may have been cut off, or T212_${this.environment.toUpperCase()}_BASE_URL may not be Trading 212's API address.`, status, null, this.requestOf("GET", path));
+  }
+  /** A read that answers with a list. */
+  private async list<T>(path: string, fresh?: boolean): Promise<T[]> {
+    const items = unwrapArray<T>(await this.request("GET", path, undefined, fresh));
+    if (!items) throw this.malformed(path, 200, "something that is not a list");
+    return items;
+  }
   /** What Trading 212's answers to this account have said of `subject` (broker-access.ts), if any did. */
   access(subject: AccessSubject): Access | undefined {
     return accessOf(this.account, subject);
@@ -233,10 +263,12 @@ export class Trading212Client {
           Authorization: `Basic ${basic(`${this.target.apiKey}:${this.target.apiSecret}`)}`, Accept: "application/json",
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         // Never followed: a redirect would carry the keys elsewhere, and turns a write into a GET without its body.
-        }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: "manual", signal: AbortSignal.timeout(20_000) });
+        }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       } catch (error) {
         if (method !== "GET") throw new ExecutionStatusUnknownError("Trading 212 did not return a response. The order/cancel status is unknown; verify the order list before trying again.", error);
-        if (attempt === attempts) throw error; await sleep(Math.min(300 * 2 ** (attempt - 1), 5000)); continue;
+        // A broker that cannot be reached is not TradePilot's own fault: said as a failed request, never as an internal error.
+        if (attempt === attempts) throw new Trading212ApiError(`Trading 212 GET ${path} failed: ${noAnswer(error)}, ${attempts} times.`, 0, null, this.requestOf(method, path));
+        await sleep(Math.min(300 * 2 ** (attempt - 1), 5000)); continue;
       }
       recordLimit(key, response.headers);
       // A redirect (an opaque one where the runtime hides it) is not Trading 212's answer: a write's outcome is unknown.
@@ -253,6 +285,17 @@ export class Trading212Client {
           throw new ExecutionStatusUnknownError(`Trading 212 returned ${response.status} but the response could not be read. The order/cancel status is unknown; verify the order list before trying again.`, error);
         if (method === "GET" && attempt < attempts) { await sleep(retryDelayMs(response, attempt)); continue; }
         throw new Trading212ApiError(`Trading 212 ${method} ${path} failed (${response.status}) and the response could not be read`, response.status, null, this.requestOf(method, path));
+      }
+      if (parsed instanceof NotJson) {
+        if (response.ok) {
+          // Accepted, but with no answer TradePilot can read: what the write did is unknown, and it is never sent again.
+          if (method !== "GET") throw new ExecutionStatusUnknownError(`Trading 212 answered the write with ${response.status} but not with JSON, so what it did is unclear. The order/cancel status is unknown; verify the order list before trying again, and check T212_${this.environment.toUpperCase()}_BASE_URL.`, null);
+          // Never handed on as an answer: an account read from it would be empty. An answer cut off is read again.
+          if (attempt < attempts) { await sleep(retryDelayMs(response, attempt)); continue; }
+          throw this.malformed(path, response.status, "something that is not JSON");
+        }
+        // An error's body may be plain text: kept for its message.
+        parsed = parsed.text;
       }
       // What the answer says of the key's permissions, for the connection check and the next error message.
       noteAccess(this.account, endpointOf(method, path), response.status, parsed);
@@ -274,11 +317,17 @@ export class Trading212Client {
   }
   // A read's answer may be shared with other callers (see `reads`), so each gets its own copy of the outer object.
   // `fresh` reads Trading 212 now rather than an answer of the last seconds (see `reads`).
-  async getAccountSummary(options: { fresh?: boolean } = {}) { return { ...await this.request<AccountSummary>("GET", "/equity/account/summary", undefined, options.fresh) }; }
-  async getPositions(options: { fresh?: boolean } = {}) { return unwrapArray<Position>(await this.request("GET", "/equity/positions", undefined, options.fresh)).map(normalizePosition); }
-  async getOrders(options: { fresh?: boolean } = {}) { return [...unwrapArray<PendingOrder>(await this.request("GET", "/equity/orders", undefined, options.fresh))]; }
+  async getAccountSummary(options: { fresh?: boolean } = {}) {
+    const path = "/equity/account/summary";
+    const account = await this.request<AccountSummary>("GET", path, undefined, options.fresh);
+    // Anything but an object would read as an account worth nothing.
+    if (!account || typeof account !== "object" || Array.isArray(account)) throw this.malformed(path, 200, "something that is not an account");
+    return { ...account };
+  }
+  async getPositions(options: { fresh?: boolean } = {}) { return (await this.list<Position>("/equity/positions", options.fresh)).map(normalizePosition); }
+  async getOrders(options: { fresh?: boolean } = {}) { return [...await this.list<PendingOrder>("/equity/orders", options.fresh)]; }
   async getOrder(id: string, options: { fresh?: boolean } = {}) { return this.request<PendingOrder>("GET", `/equity/orders/${orderIdPath(id)}`, undefined, options.fresh); }
-  async getInstruments() { return unwrapArray<Instrument>(await this.request("GET", "/equity/metadata/instruments")); }
+  async getInstruments() { return this.list<Instrument>("/equity/metadata/instruments"); }
   placeOrder(draft: OrderDraft): Promise<unknown> {
     const quantity = draft.side === "buy" ? draft.quantity : -draft.quantity;
     if (draft.type === "market") return this.request("POST", "/equity/orders/market", { ticker: draft.ticker, quantity, ...(draft.extendedHours === undefined ? {} : { extendedHours: draft.extendedHours }) });
@@ -289,7 +338,7 @@ export class Trading212Client {
   }
   async cancelOrder(id: string) { return this.request<unknown>("DELETE", `/equity/orders/${orderIdPath(id)}`); }
 
-  async getExchanges() { return unwrapArray<Exchange>(await this.request("GET", "/equity/metadata/exchanges")); }
+  async getExchanges() { return this.list<Exchange>("/equity/metadata/exchanges"); }
 
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
@@ -298,16 +347,19 @@ export class Trading212Client {
     const filter = ticker && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker)}` : "";
     const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(HISTORY_PAGE_SIZE, Math.floor(limit)))}${filter}`;
     const page = await this.request<Page<HistoryItem<K>> | HistoryItem<K>[]>("GET", path);
-    return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
+    if (Array.isArray(page)) return { items: page, nextPagePath: null };
+    // A page without its records is not the end of the history: taken as one, the reads would stop there.
+    if (!page || typeof page !== "object" || !Array.isArray(page.items)) throw this.malformed(path, 200, "something that is not a page of history");
+    return { items: page.items, nextPagePath: typeof page.nextPagePath === "string" && page.nextPagePath ? page.nextPagePath : null };
   }
 
-  async listExports() { return [...unwrapArray<ExportReport>(await this.request("GET", "/equity/history/exports"))]; }
+  async listExports() { return [...await this.list<ExportReport>("/equity/history/exports")]; }
   requestExport(body: { timeFrom: string; timeTo: string; dataIncluded: { includeDividends: boolean; includeInterest: boolean; includeOrders: boolean; includeTransactions: boolean } }) {
     return this.request<{ reportId: number }>("POST", "/equity/history/exports", body);
   }
 
   // Pies. Trading 212 marks these endpoints deprecated but still serves them; they need the pies scopes.
-  async getPies() { return unwrapArray<PieSummary>(await this.request("GET", "/equity/pies")); }
+  async getPies() { return this.list<PieSummary>("/equity/pies"); }
   async getPie(id: number) { return this.request<PieDetail>("GET", `/equity/pies/${pieIdPath(id)}`); }
   createPie(body: PieRequest) { return this.request<PieDetail>("POST", "/equity/pies", body); }
   async updatePie(id: number, body: PieRequest) { return this.request<PieDetail>("POST", `/equity/pies/${pieIdPath(id)}`, body); }

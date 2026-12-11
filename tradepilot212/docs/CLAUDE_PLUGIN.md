@@ -21,8 +21,9 @@ When the plugin is enabled, Claude Code asks for its options:
 | Enable order tools | **Off by default.** See below. |
 | Max order value | Per-order value cap in your account currency; `0` disables it. |
 | Run Demo plans unattended | **Off by default.** Lets due Demo investment plans marked `autoExecute` place orders on their own while Claude Code is running. Needs order tools enabled. Live plans always wait for you. |
-| Notification webhook | Optional HTTPS webhook (Slack, Discord or your own) for due plans, fills and price alerts. Only sent while Claude Code runs the server. |
-| Quote source / Quote API key | Prices for instruments you do not hold. `stooq` (default) is free with no key; `finnhub`, `twelvedata` and `alphavantage` need a free key. |
+| Notification webhook | Optional HTTPS address, or several separated by spaces (Slack, Discord, Telegram, ntfy, Bark or your own), for due plans, fills and price alerts. Only sent while Claude Code runs the server. |
+| Notification language | `en` (default) or `zh-CN`. |
+| Quote source / Quote API key | Prices for instruments you do not hold. `stooq` (default) is free with no key; `finnhub`, `twelvedata` and `alphavantage` need a key; `none` turns it off. |
 
 You can change these later under `/plugin` → Installed → Configure options.
 
@@ -72,9 +73,9 @@ The server names itself `TradePilot 212`, with its icon and this repository as i
 
 In ChatGPT and other MCP Apps hosts, TradePilot's execution tools are app-only: the model cannot see them, and only a click in the TradePilot UI can call them.
 
-A terminal host may not render MCP Apps UIs. In such a host the execution tools would be ordinary tools the model could call. So in stdio mode, TradePilot registers neither the order-review tools nor the execution tools unless you enable them.
+A terminal host may not render MCP Apps UIs. In such a host the execution tools would be ordinary tools the model could call. So in stdio mode, TradePilot registers none of the order-review, plan-management and execution tools, nor `test_notifications`, unless you enable them.
 
-If you enable them, keep Claude Code's per-call permission prompt on for `app_execute_order`, `app_execute_basket`, `app_execute_cancel` and `app_execute_pie_change`, and never add them to an allow-list. That prompt is then your confirmation step.
+If you enable them, keep Claude Code's per-call permission prompt on for `app_execute_order`, `app_execute_basket`, `app_execute_cancel`, `app_execute_replace` and `app_execute_pie_change`, and never add them to an allow-list. That prompt is then your confirmation step.
 
 A host that can show its own forms (MCP elicitation) and renders no widget gets a second step that does not depend on the model: before `app_execute_*` sends anything, TradePilot asks you in the host's form, listing the orders (up to ten, then how many more), the cancellation, or the pie with its new name and shares, and the account. An answer counts only for the form this server asked, about that token, once. Nothing is sent unless you tick **Send it** and accept. A Live write also needs **I understand this uses real money** ticked, which then stands for the Live acknowledgement. A declined form returns `CONFIRMATION_DECLINED` and leaves the token unused until it expires. A host that renders the widget is never asked, since you confirm there, and a host that cannot show forms goes on as before. So does the remote HTTP server (the Worker, `pnpm start`), which answers each request on its own and so does not know what the host can show. The form is only as good as the host's handling of it: one set to answer forms by itself (a hook, for example) answers this one too.
 
@@ -100,7 +101,7 @@ Any MCP client config can point at the bundled file:
   "mcpServers": {
     "tradepilot212": {
       "command": "node",
-      "args": ["/path/to/TradePilot212/plugin/server.mjs"],
+      "args": ["/path/to/Viper/tradepilot212/plugin/server.mjs"],
       "env": {
         "T212_DEMO_API_KEY": "...",
         "T212_DEMO_API_SECRET": "...",
@@ -114,7 +115,7 @@ Any MCP client config can point at the bundled file:
 | Variable | Default | Meaning |
 |---|---|---|
 | `TRADEPILOT_ALLOW_WRITES` | `false` | Register the order-review and execution tools, and allow `manage_backup` to import a backup |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Confirmation state and `audit.jsonl`, readable by you alone; `.env.local` and `.env` are read here unless `TRADEPILOT_ROOT` is set |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Saved state (plans, alerts, journal, confirmation tokens, the history ledger) and `audit.jsonl`, readable by you alone; `.env.local` and `.env` are read here unless `TRADEPILOT_ROOT` is set. The plugin sets it to its plugin data directory |
 | `TRADEPILOT_ROOT` | — | Read `.env.local` and `.env` from this folder instead |
 | `TRADEPILOT_WIDGET_HTML` | bundled `plugin/widget.html` | Override the UI file |
 | `TRADEPILOT_SAMPLE_DATA` | `false` | Serve the simulated sample account instead of Trading 212; Live is off |

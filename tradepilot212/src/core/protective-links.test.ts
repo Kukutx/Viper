@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Instrument, Position } from "../shared/contracts.js";
 import { createServices } from "../app/services.js";
 import { createConfig, type RuntimeEnv } from "./config.js";
@@ -17,6 +17,8 @@ function broker() {
     /** HTTP status the next cancels answer with (200 cancels the order). */
     cancelStatus: 200,
     posts: [] as Array<Record<string, unknown>>,
+    /** The order book answers with a page that is not JSON (an answer cut off, or another address's page). */
+    bookUnreadable: false,
   };
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const fetcher = (async (input: URL | RequestInfo, init?: RequestInit) => {
@@ -38,7 +40,7 @@ function broker() {
     if (url.pathname.endsWith("/equity/metadata/instruments")) return json([instrument]);
     if (url.pathname.endsWith("/equity/positions")) return json([position]);
     if (url.pathname.endsWith("/equity/account/summary")) return json({ currency: "EUR", totalValue: 5000, cash: { availableToTrade: 1000 } });
-    if (url.pathname.endsWith("/equity/orders")) return json([...state.pending.values()]);
+    if (url.pathname.endsWith("/equity/orders")) return state.bookUnreadable ? new Response("<!doctype html><title>Maintenance</title>", { status: 200 }) : json([...state.pending.values()]);
     if (url.pathname.endsWith("/equity/history/orders")) return json({ items: state.history, nextPagePath: null });
     return json([]);
   }) as typeof fetch;
@@ -89,6 +91,26 @@ describe("linked protective orders", () => {
     expect((await services.links.reconcile())[0]?.action).toBe("waiting");
     expect(services.broker.cancels).toEqual([]);
     expect(await services.links.list()).toHaveLength(1);
+  });
+
+  it("keeps the pair, and cancels nothing, while the order book's answer cannot be read", async () => {
+    const services = setup();
+    await placePair(services);
+    services.broker.bookUnreadable = true;
+    // Read as an empty book, both orders would look gone and the pair would be dropped while both still stand.
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      const reconciled = services.links.reconcile();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const [report] = await reconciled;
+      expect(report).toMatchObject({ action: "waiting", message: expect.stringMatching(/not JSON/) });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await services.links.list()).toHaveLength(1);
+    expect(services.broker.cancels).toEqual([]);
+    services.broker.bookUnreadable = false;
+    expect(await services.links.reconcile()).toEqual([]);
   });
 
   it("leaves the other order for you when one filled only partly", async () => {

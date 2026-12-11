@@ -8,6 +8,7 @@ import type { MessageKey, SupportedLocale } from "../i18n";
 import { dayLabel, money, qty, signedClass } from "../lib/format";
 import { fill, sentences, type Translator } from "../lib/messages";
 import { axisMoney, LineChart, type Grid } from "./charts";
+import { currencyOfAccount } from "../../shared/currency";
 
 /** How each kind of corporate action counted in the net put in was counted. */
 const COUNTED_KEYS: Record<NonNullable<PositionHistory["counted"]>[number], MessageKey> = {
@@ -15,7 +16,7 @@ const COUNTED_KEYS: Record<NonNullable<PositionHistory["counted"]>[number], Mess
 };
 
 /** Pence and pounds are one currency. */
-const major = (currency: string | undefined) => (currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase());
+const major = currencyOfAccount;
 
 function PositionChartView({ history, currency, quoteCurrency, locale, t }: { history: PositionHistory; currency: string | undefined; quoteCurrency?: string; locale: SupportedLocale; t: Translator }) {
   const m = (value: number) => money(value, currency, locale);

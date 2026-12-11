@@ -93,9 +93,9 @@ const LABELS: Record<NotifyLocale, Partial<Record<ActivityType, string>>> = {
     cancel_status_unknown: "撤单结果不明，请到 Trading 212 查看",
     order_replaced: "订单已修改",
     replace_stopped: "为改单撤掉了原单，但新单没有下：请到 Trading 212 查看",
-    basket_submitted: "篮子订单已发送",
+    basket_submitted: "批量订单已发送",
     plan_due: "定投计划已到期，等你确认",
-    plan_auto_executed: "定投计划已在模拟账户执行",
+    plan_auto_executed: "定投计划已在模拟盘执行",
     plan_skipped: "定投计划已跳过",
     protective_sibling_cancelled: "保护单已成交，另一张已撤销",
     protective_attention: "保护单需要你处理",
@@ -122,7 +122,7 @@ const WORDS = {
     test: "Test notification", testBody: "TradePilot can reach this endpoint. Nothing was traded.",
   },
   "zh-CN": {
-    env: { demo: "模拟", live: "实盘" }, side: { buy: "买入", sell: "卖出" },
+    env: { demo: "模拟盘", live: "实盘" }, side: { buy: "买入", sell: "卖出" },
     shares: (count: string) => `${count} 股`, filled: (count: string) => `成交 ${count} 股`,
     orders: (count: number) => `${count} 笔订单`,
     held: (count: number) => `静默时段内的 ${count} 条通知`,
@@ -371,29 +371,41 @@ export class Notifications {
     await this.deps.store.put(`${PREFIX}${item.event.id}:${item.target}`, item, this.now() + KEEP_MS);
   }
 
+  /** Kept for a later try; one the store refuses is lost, and the log says so rather than nothing. */
+  private async keepOrSay(item: Pending): Promise<void> {
+    try {
+      await this.keep(item);
+    } catch (error) {
+      console.error(JSON.stringify({ message: "TradePilot notification could not be kept for another try and is lost", type: item.event.type, error: error instanceof Error ? error.message : String(error) }));
+    }
+  }
+
   readonly send: Notifier = async (event, options) => {
     if (!options?.force && !this.wanted.has(event.type)) return false;
     const keys = await this.targetKeys();
     const now = this.now();
     const quiet = this.deps.config.notifyQuietHours;
+    // Every endpoint, or after a hold the store refused only those it did not take: one held is not sent now as well,
+    // or it would come twice, now and when quiet hours end.
+    let sendTo = this.targets.map((target, index) => ({ target, key: keys[index]! }));
     // Quiet hours hold what can wait for one message when they end; a digest or report comes at the hour chosen for it.
     if (quiet && this.deps.store && !URGENT_EVENTS.has(event.type) && !SCHEDULED_EVENTS.has(event.type) && inQuietHours(quiet, now, this.zone)) {
       const dueAt = quietHoursEnd(quiet, now, this.zone);
-      try {
-        await Promise.all(keys.map((target) => this.keep({ event, target, attempts: 0, dueAt, held: true })));
-        return true;
-      } catch (error) {
-        console.error(JSON.stringify({ message: "TradePilot notification could not be held; sending it now", error: error instanceof Error ? error.message : String(error) }));
-      }
+      const held = await Promise.allSettled(sendTo.map(({ key }) => this.keep({ event, target: key, attempts: 0, dueAt, held: true })));
+      const refused = held.flatMap((result) => result.status === "rejected" ? [result.reason as unknown] : []);
+      if (!refused.length) return true;
+      const error = refused[0];
+      console.error(JSON.stringify({ message: "TradePilot notification could not be held; sending it now", error: error instanceof Error ? error.message : String(error) }));
+      sendTo = sendTo.filter((_, index) => held[index]!.status === "rejected");
     }
     const message = notificationMessage(event, this.deps.config.notifyLocale);
     const text = notificationText(event, this.deps.config.notifyLocale);
-    const results = await Promise.all(this.targets.map((target) => this.deliver(target, message, text, [event])));
+    const results = await Promise.all(sendTo.map(({ target }) => this.deliver(target, message, text, [event])));
     const accepted = results.some((result) => result.ok);
     // A digest or report tries again by itself when no endpoint took it; one that some took is tried again here for the rest.
     if (!SCHEDULED_EVENTS.has(event.type) || accepted) {
       await Promise.all(results.map((result, index) => result.ok ? undefined
-        : this.keep({ event, target: keys[index]!, attempts: 1, dueAt: now + RETRY_DELAYS_MS[0]! }).catch(() => {})));
+        : this.keepOrSay({ event, target: sendTo[index]!.key, attempts: 1, dueAt: now + RETRY_DELAYS_MS[0]! })));
     }
     return accepted;
   };
@@ -415,9 +427,17 @@ export class Notifications {
       const mine = due.filter((item) => item.value.target === keys[index]);
       // Taken from the store before sending, so a second scheduler sends none of them twice.
       // What is sent is what was taken, which another scheduler may have put back since the list was read.
-      const consumed = await Promise.all(mine.map(async (item) => ({ key: item.key, value: await store.consume<Pending>(item.key) })));
+      // One the store fails to take stays in it for the next flush; the rest go on. Failing them all together lost the
+      // ones already taken, which were neither sent nor put back.
+      const consumed = await Promise.all(mine.map(async (item) => ({
+        key: item.key,
+        value: await store.consume<Pending>(item.key).catch((error: unknown) => {
+          console.error(JSON.stringify({ message: "TradePilot notification could not be taken from the store; it is tried at the next flush", type: item.value.event.type, error: error instanceof Error ? error.message : String(error) }));
+          return undefined;
+        }),
+      })));
       const notYet = consumed.filter((item) => item.value && item.value.dueAt > now);
-      await Promise.all(notYet.map((item) => this.keep(item.value!).catch(() => {})));
+      await Promise.all(notYet.map((item) => this.keepOrSay(item.value!)));
       const taken = consumed.map((item) => item.value).filter((item): item is Pending => Boolean(item) && item!.dueAt <= now);
       const held = taken.filter((item) => item.held).sort((a, b) => a.event.timestamp.localeCompare(b.event.timestamp));
       const batches: Pending[][] = [...(held.length ? [held] : []), ...taken.filter((item) => !item.held).map((item) => [item])];
@@ -435,7 +455,7 @@ export class Notifications {
             console.error(JSON.stringify({ message: "TradePilot notification given up", type: item.event.type, format: target.format, attempts: item.attempts }));
             continue;
           }
-          await this.keep({ ...item, attempts, dueAt: now + RETRY_DELAYS_MS[attempts - 1]! }).catch(() => {});
+          await this.keepOrSay({ ...item, attempts, dueAt: now + RETRY_DELAYS_MS[attempts - 1]! });
         }
       }
     }

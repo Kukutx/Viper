@@ -68,7 +68,7 @@ const REPORT_WORDS = {
     value: (end: string, start: string, change: string) => `市值 ${end}（期初 ${start}，${change}）`,
     twr: (value: string) => `时间加权收益 ${value}`,
     flows: (value: string) => `净入金 ${value}`,
-    income: (dividends: string, interest: string | undefined) => `股息 ${dividends}${interest ? `，利息 ${interest}` : ""}`,
+    income: (dividends: string, interest: string | undefined) => `分红 ${dividends}${interest ? `，利息 ${interest}` : ""}`,
     interest: (value: string) => `利息 ${value}`,
     trades: (buys: number, sells: number, turnover: string) => `买入 ${buys} 笔，卖出 ${sells} 笔，成交额 ${turnover}`,
     noTrades: "没有交易",

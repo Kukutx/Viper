@@ -52,7 +52,7 @@ const copy = {
     modelText: "模型读到的文字", calls: "界面发出的调用", context: "界面告诉模型的内容", asked: "在对话里问", saved: "已保存", none: "暂无。", loading: "加载中…", failed: "工具调用失败。",
     exitFullscreen: "退出全屏（Esc）",
     footSample: "模拟的 EUR 账户。订单在本地成交，不会发到 Trading 212。重启预览即恢复初始数据。",
-    footDemo: "你的 Trading 212 Demo 模拟账户。确认后的订单会发到模拟账户。这里不会使用 Live。",
+    footDemo: "你的 Trading 212 模拟盘账户。确认后的订单会发到模拟盘。这里不会使用实盘。",
     footShared: "新建的定投计划、价格提醒和交易日志只保存在内存里；计划和提醒不会自动执行。",
   },
 } as const;
@@ -61,7 +61,7 @@ const labels: Record<string, { en: string; zh: string }> = {
   dashboard: { en: "Dashboard", zh: "总览" },
   allocation: { en: "Allocation", zh: "配置分析" },
   performance: { en: "Performance", zh: "收益表现" },
-  income: { en: "Income", zh: "股息收入" },
+  income: { en: "Income", zh: "收入" },
   tradeplan: { en: "Trade ideas", zh: "交易思路" },
   holding: { en: "One holding", zh: "单只持仓" },
   journal: { en: "Trade journal", zh: "交易日志" },
