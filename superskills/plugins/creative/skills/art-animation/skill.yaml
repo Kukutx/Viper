@@ -1,8 +1,8 @@
 name: art-animation
 title: Art Animation
-description: Animate art with code using 35 art styles, nine narration-animation grammars, shot lists and framing checks. Use for explainer and art-history video, not for script-only video.
+description: Animate art with code for an explainer or art-history film, with one locked style, narration grammar, shot list and camera rules. Use when frames must move, not for a script-only package.
 category: creative
 include_in_prompt: false
 triggers:
 - art animation
-- art-history video
+- frames must move

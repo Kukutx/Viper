@@ -1,6 +1,7 @@
 ---
 name: competitor-analysis
-description: Profile competitors and build comparison tables, battlecards or honest comparison pages, every claim labelled observed, inferred or unverified and dated. Not for positioning your product.
+description: Profile competitors and build comparison tables, battlecards or comparison pages, every claim labelled and dated. Use for research on named rivals, not for positioning your own product.
+license: MIT
 ---
 
 # Competitor Analysis
@@ -67,7 +68,7 @@ What the facts mean for the user is kept apart from all three, and written as a 
 
 ## Comparison pages
 
-Comparison-page formats, pricing, service and migration rules are in [references/comparison-pages.md](references/comparison-pages.md). A comparison page is a public statement about another company; it is written so that it holds up when their team reads it.
+Read [references/comparison-pages.md](references/comparison-pages.md) when drafting or revising an "X alternative", "alternatives" or "A vs B" page: formats, pricing, service, migration and the shared fact record.
 
 ## Auditing existing claims
 

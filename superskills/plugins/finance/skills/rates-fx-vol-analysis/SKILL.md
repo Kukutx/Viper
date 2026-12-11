@@ -1,6 +1,7 @@
 ---
 name: rates-fx-vol-analysis
-description: Read pasted market data on bond spreads, yield and swap curves, real rates, currency carry and implied vs realized volatility. Use for rates, FX or volatility questions, not stock research.
+description: Read pasted market data on bond spreads, yield and swap curves, real rates, currency carry and implied versus realized volatility. Use for rates, FX or vol questions, not stock research.
+license: MIT
 ---
 
 # Rates, FX and Volatility Analysis
@@ -28,6 +29,7 @@ No level here has a fixed threshold. "Rich", "cheap", "tight" or "elevated" is a
 ## Curves and the macro picture
 
 - Swap spread is the swap rate less the government yield at the same maturity. Real rate is the nominal rate less breakeven inflation.
+- A swap curve is tied to its floating index, an overnight rate such as SOFR, SONIA or €STR or a term rate such as EURIBOR. Record which one the pasted data uses; spreads on different indices, or a history that changes index part-way, are not comparable.
 - Slope measures: two-year to ten-year, three-month to ten-year, five-year to thirty-year, and a butterfly across three points; ask which butterfly definition the user's desk uses. Classify the shape as normal, flat, inverted or humped.
 - Order of reading an economy: where it is in the cycle (growth, jobs, surveys), what the central bank is doing, what the bond market signals (slope, real rates), then financial conditions (swap spreads). Wide first, then deep. Prefer seasonally adjusted series, and say whether an inflation figure is headline or core.
 - Open with two or three sentences: cycle position, policy outlook, financial conditions, main risk.
@@ -55,6 +57,6 @@ The conclusion first with its evidence; then the tables (spread decomposition, c
 ## Constraints
 
 - No market level from memory, and no threshold presented as a standard.
-- A formula not given by the user's data or stated above is asked for, not improvised.
+- A formula not given by the user's data or stated above is asked for rather than improvised, because desks define the same measure differently.
 - Observations are not instructions to trade; position size and suitability are the user's and their adviser's.
 - This is analysis support, not investment advice.

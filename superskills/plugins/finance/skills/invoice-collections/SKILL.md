@@ -1,6 +1,7 @@
 ---
 name: invoice-collections
-description: Chase overdue invoices by ranking who owes what, checking for recent payments first, and drafting reminders matched to each customer's payment history. Not for bills you owe.
+description: Chase overdue invoices, rank who owes what, check for recent payments first and draft reminders matched to each customer's payment history. Use when customers owe you, not for bills you owe.
+license: MIT
 ---
 
 # Invoice Collections
@@ -30,7 +31,7 @@ Score a customer only with at least three invoices in the past twelve months:
 | History | Tone |
 | --- | --- |
 | paid on time at least 75% of the time | gentle: it has probably been overlooked |
-| late 25% to 50% of the time, or fewer than three invoices | neutral: the facts and the request |
+| late more than 25% and up to 50% of the time, or fewer than three invoices | neutral: the facts and the request |
 | late more than half the time | firm: a specific date, no warmth and no accusation |
 
 The tone follows the customer's record, not the age of the oldest invoice.
@@ -48,6 +49,6 @@ A summary table (customer, amount due, days late, tone, channel), the draft for 
 ## Constraints
 
 - Nothing is sent from here, and nothing is described as sent.
-- Do not add late fees, interest, a deadline or a threat of collection or legal action unless the user states them; what may be charged and how debts may be pursued depends on the contract and the law where the customer is.
+- Late fees, interest, a deadline or a mention of collection or legal action appear only when the user states them: what may be charged and how a debt may be pursued depend on the contract and the law where the customer is.
 - The ledger is not modified.
 - A reminder never includes another customer's details or the user's internal notes.

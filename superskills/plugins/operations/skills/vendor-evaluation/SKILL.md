@@ -1,6 +1,7 @@
 ---
 name: vendor-evaluation
-description: Evaluate or compare vendors, SaaS tools or suppliers on total cost of ownership, risk and fit, and decide whether to buy, renew, negotiate or walk away. Not for reviewing contract wording.
+description: Compare vendors, SaaS tools or suppliers on total cost of ownership, risk and fit, and decide to buy, renew, negotiate or walk away. Use when choosing a supplier, not for contract wording.
+license: MIT
 ---
 
 # Vendor Evaluation
@@ -18,7 +19,7 @@ The contract's clauses belong to `legal/contract-review`. Comparing your own pro
 - For a renewal: what is paid now and how the service has actually performed, since a price increase cannot be judged without the current spend.
 - How long the user expects to depend on it.
 
-Prices, plan limits and features change; take them from the quote or the vendor's page opened in this session, with the date, and mark anything else as unverified.
+Prices, plan limits and features change; take them from the quote or the vendor's page opened in this session, with the date. A missing price or limit stays a visible gap marked unverified, never a remembered figure, because the whole comparison inherits it.
 
 ## Cost
 
@@ -37,7 +38,7 @@ Show the total for the first year and for three years, since the licence line al
 | Risk | What to look for |
 | --- | --- |
 | financial stability | will the vendor exist and keep investing in the product |
-| security and compliance | whether its security and compliance posture fits the data being handed over |
+| security and compliance | whether its posture fits the data being handed over; evidence is a current independent report or certificate (such as SOC 2 Type II or ISO/IEC 27001), checked for its date and for whether its scope covers the service being bought |
 | concentration | how much of the business would stop if this one vendor failed |
 | lock-in | proprietary formats, export limits, auto-renewal terms, switching effort |
 | continuity | uptime commitments, support response, disaster recovery |
@@ -62,6 +63,5 @@ Put the options side by side on the same rows: price, the features that matter f
 
 ## Constraints
 
-- Do not fill a missing price or limit with a remembered one.
-- Do not recommend on features alone when the exit cost is unknown; say that it is unknown.
+- When the exit cost is unknown, the recommendation says so instead of resting on features alone.
 - The legal meaning of a contract term is a lawyer's call.

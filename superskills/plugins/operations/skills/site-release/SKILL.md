@@ -1,6 +1,7 @@
 ---
 name: site-release
-description: Ship a site change end to end through shared and personal branches, checks by change kind, local preview, CI gates and live verification. Not for a generic go or no-go gate.
+description: Ship a site change end to end through shared and personal branches, checks by change kind, local preview, CI gates and live verification. Use for a site repo, not a generic go/no-go gate.
+license: MIT
 ---
 
 # Site Release
@@ -28,7 +29,7 @@ Branch names, repository paths, hosting, preview ports and script names differ p
 - Edit text with a small script (read as UTF-8, replace an exact string after checking it exists, write) or the file-write tool. Never use a shell text command that re-encodes UTF-8 files: it corrupts non-ASCII text such as accented letters and CJK characters. When that happens, restore the file from version control and redo the edit.
 - Redirect command output through a form that preserves encoding; never through a shell redirect that writes UTF-16.
 - Keep scratch files only in the repository's scratch folder (commit messages there, used with `git commit -F`); delete them at the end, keeping the files the repository itself owns.
-- No worktrees. No checkout or restore of the user's files, except to undo damage of your own.
+- Work in the user's checkout: no worktrees, and no checkout or restore of the user's files except to undo damage of your own, because the tree may hold uncommitted work of theirs.
 - Images for your own eyes go in a temporary folder the user can see, staged and read; remove the folder at the end.
 
 ## Checks by kind of change
@@ -37,7 +38,7 @@ Branch names, repository paths, hosting, preview ports and script names differ p
 - Visible change: build the content; look at phone, tablet and desktop widths with motion on and over time, and with reduced motion. Then, after a build, run the visual comparison; update baselines only for an intended change, opening every replaced image.
 - Behaviour: run the functionality checks against a running build, plus a probe script for the exact thing changed.
 - Resume: the repository's resume skill when it has one.
-- CI files: run the CI-impact tests. External actions are pinned to a full commit SHA with the version in a comment; a local action is written with an id line then a path.
+- CI files: run the CI-impact tests. External actions are locked to exact commits: through the repository's workflow dependency lockfile where it has one (GitHub documents it as superseding SHA pinning), otherwise pinned to a full commit SHA with the version in a comment; a local action is written with an id line then a path.
 - Probe scripts live in the scratch folder, use the repository's browser helper to resolve the browser path, and disable the headless scrollbar hiding when scrollbars matter.
 
 ## Local preview
@@ -55,5 +56,3 @@ Branch names, repository paths, hosting, preview ports and script names differ p
 
 - One line per step while it runs.
 - At the end: what is live, what the user can try, anything pending or decided for them. List every visible change and mark the ones they did not ask for.
-
-Source: fused from the author's Notion skill `folioweave-release` (2026-11), generalized; all FolioWeave-specific paths, branch names, hosting and script names were stripped to placeholders and examples.

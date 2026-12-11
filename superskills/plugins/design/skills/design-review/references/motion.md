@@ -1,6 +1,6 @@
 # Motion Craft
 
-Craft rules for interface motion, adapted and rewritten from `jakubkrehel/skills` better-motion (MIT).
+Craft rules for interface motion.
 
 ## Whether to animate at all
 
@@ -60,7 +60,3 @@ Transition only what changes: name the exact properties, never `all`. Animate `t
 Gate motion behind the reduced-motion preference; the requirement itself is in [accessibility.md](accessibility.md). Under reduced motion, replace travel, blur and entrance or exit scale with an opacity cross-fade. The press scale stays, because it is brief feedback and not travel.
 
 Suppress transitions on theme switch, or every colour transition fires at once and the switch smears. Slow the motion down before calling it done: a timing problem invisible at full speed shows up at half speed.
-
-## Source
-
-Adapted and rewritten from `jakubkrehel/skills` skills/better-motion/SKILL.md, https://github.com/jakubkrehel/skills (MIT).

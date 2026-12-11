@@ -20,15 +20,15 @@ Read when deciding what a piece of account activity means, building or narrowing
 | a competitor removed from their tools | an open window; top priority |
 | a champion changing jobs | a risk at the old company and an opening at the new one |
 
+Signals that lower priority: layoffs in the target department, no product news for half a year, a team page with only the founders when the product needs a budget, a buyer role that keeps changing hands.
+
 A relationship with no activity for a month has cooled and suits a light check-in; after three months it is dormant and needs a new angle. A sudden rise after a quiet period means something changed and is worth finding out before writing.
 
 Buyer roles: champion (uses it and argues for it), economic buyer (controls the budget, may not use it), technical evaluator, end user, gatekeeper. When the material does not show the role, write "unknown"; a job title alone does not establish it.
 
-## Ranking hooks
+## What makes an outside hook usable
 
-First by how recent (the last week or two), then by how specific (something the person did, not a general trend), then by how closely it connects to what is being sold. A hook from outside sources should be recent, publicly visible so the person knows it could be seen, and about a change: growth, a new role, a new product, a new market. "I noticed you are a customer" and an industry trend are not hooks.
-
-When there is too little to go on, do not draft. Say that there is not enough yet and list what would help: recent activity, the background of any earlier conversation, and the specific reason for making contact now.
+The ranking order and the rule for drafting with too little are in the entrypoint. A hook taken from outside sources is also publicly visible, so the person knows it could be seen, and about a change: growth, a new role, a new product, a new market. "I noticed you are a customer" and an industry trend are not hooks.
 
 ## Tone by situation
 

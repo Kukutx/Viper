@@ -1,6 +1,7 @@
 ---
 name: seo-audit
-description: Audit a website or store for SEO and AI-search readability — indexing, technical issues, on-page, structured data and keywords, with a ranked fix list. Not for app store keywords or ads.
+description: Audit a website or store for SEO and AI-search readability, covering indexing, technical issues, on-page, structured data and keywords. Use when a site is not found, not app stores or ads.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # SEO Audit
@@ -27,7 +28,7 @@ Work in this order, because a later layer cannot help a page the earlier layer h
 2. **Technical.** Core Web Vitals "good" thresholds, per web.dev (page dated October 2024): LCP within 2.5 s, INP 200 ms or less, CLS 0.1 or less, each at the 75th percentile of page loads, mobile and desktop separately. INP took the place of FID in 2024, so a report that still cites FID is out of date. Also mobile usability, HTTPS and mixed content, broken links.
 3. **On-page.** A unique title and one H1 per page that name the page's topic; heading levels not skipped; the main keyword early in the text without stuffing; one main keyword per page so pages do not compete with each other; alt text that describes the image; descriptive anchor text. Working defaults of roughly 50–60 characters for a title and 150–160 for a meta description keep them from being cut off; Google documents no length limit, truncates to the device width, and does not always show the description.
 4. **Content.** Topics competitors cover and the site does not; pages untouched for 12 months or more; missing formats (guides, comparison pages, glossary, tools, templates); near-duplicates such as ten location pages that differ only in the town name. There is no word-count target: an informational page under about 300 words is a prompt to look, and thin content is a symptom, not a finding in itself. A location page is justified only by real local content.
-5. **Authority and links**, when backlink data was supplied. Building pages at scale from a template and dataset is in [references/programmatic-seo.md](references/programmatic-seo.md); earning links and mentions, including the paid-link rules, is in [references/link-building.md](references/link-building.md).
+5. **Authority and links**, when backlink data was supplied. When links are the bottleneck, or the user asks about earning links, mentions or paid placements, read [references/link-building.md](references/link-building.md).
 
 Typical problems by site type: a store has thin category pages, repeated product descriptions, filter combinations that create duplicate URLs, no plan for out-of-stock pages and missing Product markup; a SaaS site has thin product pages and no comparison or alternative pages; a local business has a name, address or phone number that differs between the site and its listings.
 
@@ -43,12 +44,12 @@ Typical problems by site type: a store has thin category pages, repeated product
 - **hreflang** (Google Search Central, page dated September 2026): each language version lists itself and every other version; if two pages do not point at each other the annotation is ignored; URLs are fully qualified; codes are ISO 639-1 with an optional ISO 3166-1 Alpha 2 region (`en-GB`, not `en-UK`); `x-default` is the fallback. HTML tags, HTTP headers and the sitemap are equivalent methods, so when more than one is used they must say the same thing.
 - Each language page is canonical to itself, never to another language. Prefer subdirectories such as `/en/` over a `?lang=` parameter.
 - Do not switch language by IP address or the Accept-Language header: Google states that Googlebot crawls from addresses that appear to be in the USA and sends no Accept-Language, so it would see one language only.
-- Several languages, regional duplicates, pages generated at scale, navigation and restructures, and the common diagnostic scenarios are covered in [references/structure-and-scale.md](references/structure-and-scale.md).
+- Several languages, regional duplicates, navigation and restructures, the common diagnostic scenarios and structured data beyond the minimum are in [references/structure-and-scale.md](references/structure-and-scale.md). Pages built or audited at scale from one template (location, integration, comparison, glossary, directory pages) are in [references/programmatic-seo.md](references/programmatic-seo.md).
 - Translate all visible content, including titles and descriptions. A language section that cannot carry useful content is not created; pages mass-produced to rank without helping users are what Google's spam policies call scaled content abuse.
 - **Structure**: four to seven items in the header with the call to action last; add a level when a dropdown passes about 20 items; breadcrumbs mirror the URL path; topic pages link to all their sub-pages and those link back. Depth as a starting point: one to two levels for a small business site, two to three for SaaS or content, three to four for a store or documentation.
 - **URLs**: lowercase, hyphens, readable, reflecting the hierarchy; no dates in blog URLs, no IDs, no content carried in query parameters, one trailing-slash policy. Any changed URL gets a 301. A redesign starts with the list of existing URLs that must keep working.
 
-AI-search readability is in [references/ai-search-readability.md](references/ai-search-readability.md); how to report and measure AI visibility is in [references/ai-visibility.md](references/ai-visibility.md).
+Read [references/ai-search-readability.md](references/ai-search-readability.md) for every audit that covers AI assistants (crawler access, renderability, facts, the assistant test), and [references/ai-visibility.md](references/ai-visibility.md) when the question is whether assistants mention, cite or recommend the business and how to measure it.
 
 ## Keywords and competitors
 

@@ -1,6 +1,6 @@
 # Typography Craft
 
-Craft rules for judging and setting type, adapted and rewritten from `jakubkrehel/skills` better-typography (MIT).
+Craft rules for judging and setting type.
 
 ## Exact values, not preferences
 
@@ -62,7 +62,3 @@ For one line: `overflow: hidden`, `text-overflow: ellipsis`, `white-space: nowra
 | `user-select: none` across the interface | It belongs only on draggable or gesture-driven surfaces |
 | Straight quotes in rendered text | Use typographic characters; keep straight quotes in code only |
 | A heading smaller than body text | Map heading levels to descending scale steps; a smaller heading must be a deliberate overline |
-
-## Source
-
-Adapted and rewritten from `jakubkrehel/skills` skills/better-typography/SKILL.md, https://github.com/jakubkrehel/skills (MIT).

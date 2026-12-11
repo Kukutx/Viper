@@ -1,7 +1,8 @@
 name: unit-economics
 title: Unit Economics
-description: Work out LTV, CAC, payback, churn, retention, cohorts and an ARR bridge for a subscription app, SaaS or recurring-revenue business. Use to judge revenue quality, not to set prices.
+description: Work out LTV, CAC, payback, churn, retention, cohorts and an ARR bridge for a subscription app, SaaS or recurring-revenue business. Use when judging revenue quality, not for setting prices.
 category: finance
 include_in_prompt: false
 triggers:
 - unit economics
+- judging revenue quality

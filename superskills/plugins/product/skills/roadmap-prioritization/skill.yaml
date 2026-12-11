@@ -1,8 +1,7 @@
 name: roadmap-prioritization
 title: Roadmap Prioritization
-description: Prioritize features and initiatives with RICE or value versus effort, build a Now/Next/Later roadmap and reshuffle it when capacity changes. Use for what to build next, not schedules.
+description: Rank features and initiatives with RICE or value versus effort, build a Now/Next/Later roadmap as capacity changes. Use to choose what to build next, not project plans or idea go/no-go.
 category: product
 include_in_prompt: false
 triggers:
 - roadmap prioritization
-- what to build next

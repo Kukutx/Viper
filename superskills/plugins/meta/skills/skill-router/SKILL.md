@@ -1,6 +1,7 @@
 ---
 name: skill-router
 description: Catalog of Superskills routes for hosts without a native Skill registry, such as ChatGPT Projects. Use only when ownership between Superskills is ambiguous and Skills do not auto-trigger.
+license: MIT
 ---
 
 # Skill Router
@@ -23,10 +24,10 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 
 | Intent | Skill |
 | --- | --- |
-| prompt or reusable AI instruction is the deliverable | `meta/prompt-optimizer` |
+| prompt, system prompt, agent instruction file or tool description is the deliverable | `meta/prompt-optimizer` |
 | create, audit, simplify or restructure a Skill | `meta/skill-builder` |
 | remember decisions, preferences and open threads across sessions | `meta/agent-memory` |
-| several AI CLI tool accounts, quota limits and free-quota helper tasks | `meta/agent-accounts` |
+| an AI coding tool hit its usage limit; switch account, wait, or hand side work to a free-quota agent | `meta/agent-accounts` |
 | broad roadmap across multiple workstreams | `planning/project-planner` |
 | whether a project, product or research idea is worth doing, its riskiest assumptions and pivots | `planning/idea-evaluation` |
 | find or rank web resources, media, examples, pages or accounts | `research/web-discovery` |
@@ -37,7 +38,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | explicit security audit or penetration test of a codebase, with verified findings and severity | `development/security-audit` |
 | decide unresolved software architecture, ownership or interfaces | `development/technical-design` |
 | turn decided architecture into file-level tasks and tests | `development/implementation-plan` |
-| write a project constitution and a clarified spec before planning | `development/spec-driven-development` |
+| Spec Kit style project constitution and clarified feature spec before planning | `development/spec-driven-development` |
 | Godot dimension-neutral project systems | `development/godot-project-systems` |
 | Godot 2D or pixel runtime behavior | `development/godot-2d-game-development` |
 | Godot 3D or spatial runtime behavior | `development/godot-3d-game-development` |
@@ -51,12 +52,12 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | evidence-led birth-cohort or historical life context | `personal/generational-context-analysis` |
 | non-diagnostic reflection on personal thoughts and behavior | `personal/psychology-reflection` |
 | direct image-generation direction or prompt | `creative/image-prompt-director` |
-| xTool F1 engraving-ready design and production guidance | `creative/xtool-f1-engraving` |
+| laser engraving or cutting artwork for xTool F1-family machines | `creative/xtool-f1-engraving` |
 | App Store or Play Store visual assets | `design/app-store-assets` |
 | make or refresh a project's images from originals, captures or photos | `design/project-media` |
 | review and refine an existing image | `design/image-review-refiner` |
-| editorial diagram as a self-contained HTML and SVG figure | `design/diagram-design` |
-| Shopify implementation, Liquid, theme or store integration | `ecommerce/shopify-dev` |
+| editorial concept diagram, not a data chart, as a self-contained HTML and SVG figure | `design/diagram-design` |
+| Shopify theme, Liquid, checkout, discount or store integration | `ecommerce/shopify-dev` |
 | audience, value proposition and product messaging | `marketing/product-positioning` |
 | professional business email | `writing/business-email` |
 | write or edit text in one specific person's own voice | `writing/personal-voice` |
@@ -72,7 +73,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | rank product initiatives, Now/Next/Later roadmap | `product/roadmap-prioritization` |
 | prices, tiers, paywall moments, discounts and price increases | `product/pricing-and-paywall` |
 | first-run activation, cancel flows and failed-payment recovery | `product/onboarding-and-retention` |
-| inventory and rank technical debt, choose what to refactor | `development/tech-debt-triage` |
+| codebase-wide technical debt inventory, refactor priority and missing tests | `development/tech-debt-triage` |
 | plan a promo, trailer or demo video | `creative/promo-video` |
 | narrated short video that explains one knowledge point, with sourced script, storyboard and publish pack | `creative/knowledge-video` |
 | animate art with code, in an art style, from a shot list | `creative/art-animation` |
@@ -92,7 +93,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | App Store or Google Play listing audit for visibility and conversion | `marketing/app-store-optimization` |
 | design an A/B test and decide from its result | `marketing/ab-testing` |
 | page, signup flow, popup or lead offer that does not convert | `marketing/conversion-review` |
-| plan or review paid ad campaigns and attribution | `marketing/paid-ads` |
+| plan or review ad campaigns, budget moves and one account's claimed conversions | `marketing/paid-ads` |
 | judge which marketing drove revenue, across conflicting channel claims | `marketing/marketing-attribution` |
 | competitor profiles, comparison tables and battlecards | `marketing/competitor-analysis` |
 | creator, influencer, affiliate or co-marketing deals | `marketing/creator-partnerships` |
@@ -114,7 +115,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | help-center, FAQ, troubleshooting or known-issue article | `support/help-center-article` |
 | reply to public reviews, win back customers who went quiet | `support/review-replies-and-winback` |
 | review a contract and propose redlines | `legal/contract-review` |
-| screen an NDA before signing | `legal/nda-triage` |
+| screen an NDA or confidentiality agreement before signing, including one with a restrictive clause slipped in | `legal/nda-triage` |
 | privacy compliance check, DPA review or data subject request | `legal/privacy-compliance-check` |
 | prepare for a customer call, recap it and write the follow-up | `sales/sales-call-prep-and-recap` |
 | prospect list, cold or follow-up sales email, objection handling | `sales/sales-outreach` |
@@ -191,10 +192,10 @@ sprite frames, slicing and packing -> sprite-animation-pipeline
 ```
 
 For game work beyond Godot and Three.js, the external catalog
-`gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0) lists 79 skills by
+`gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0) lists skills by
 engine, discipline, genre and workflow; it is a routing reference only, not
-imported into this repository. Its Godot discipline list is linked from
-`development/godot-project-systems` references.
+imported into this repository. `development/godot-project-systems` links it for
+work this pack does not cover.
 
 ### Godot shared vs dimensional owners
 
@@ -215,6 +216,14 @@ Godot gameplay and runtime animation behavior -> matching Godot owner
 
 Use both only when the task genuinely spans both outputs.
 
+### Memory, messages and briefs
+
+```text
+remember decisions, preferences and open threads across sessions -> agent-memory
+triage pasted or forwarded messages into actions -> inbox-and-task-digest
+scheduled fetch of mail, repos, calendar and sources into one brief -> daily-brief
+```
+
 ### Personal-analysis boundaries
 
 Keep symbolic divination, historical cohort evidence and observed psychology patterns separate. Do not use one lens as proof for another, and do not force diagnosis or treatment questions into ordinary reflection.
@@ -232,6 +241,7 @@ a fan comment or DM on a social account -> social-engagement
 selling to a prospect, or answering an objection -> sales-outreach
 before or after a sales call -> sales-call-prep-and-recap
 an automated series -> email-sequences (email) / sms-marketing (text)
+an automated win-back series -> email-sequences; personal notes to lapsed customers ranked from order history -> review-replies-and-winback
 any other one-to-one email -> business-email
 a pile of messages to sort -> inbox-and-task-digest
 ```
@@ -260,13 +270,15 @@ send finished content out -> social-publish; replies, DMs and inbox -> social-en
 a whole landing page designed and built, not only its words -> landing-page-design
 found in search -> seo-audit (website) / app-store-optimization (store listing)
 a page that does not convert -> conversion-review; which version wins -> ab-testing
-paid campaigns -> paid-ads; rivals -> competitor-analysis
+paid campaigns in one ad account -> paid-ads; credit across channels -> marketing-attribution
+rivals -> competitor-analysis
 ```
 
 ### Agreements, bids and deals
 
 ```text
 an NDA on its own -> nda-triage; any other agreement -> contract-review
+a deal document with a confidentiality section -> contract-review
 your own quote or proposal -> quote-and-proposal; a grant or tender -> grant-and-rfp-bidding
 one sales deal -> deal-review; the whole pipeline -> sales-pipeline-review
 buying or backing a business -> deal-diligence; selling one -> selling-a-business

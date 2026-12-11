@@ -1,0 +1,12 @@
+# Skill Format
+
+Read when creating a Skill, changing its folder or frontmatter, or making it load on another host. Skills follow the Agent Skills specification so one folder loads in Claude Code, claude.ai, Codex and other hosts.
+
+- **Folder and `name`**: identical; lowercase letters, digits and single hyphens, at most 64 characters, no leading or trailing hyphen, and without the reserved words `anthropic` or `claude`. Hosts register Skills by bare name, so the name is unique across everything installed together.
+- **Frontmatter**: `name` and `description` are required. The specification also allows `license`, `compatibility`, `metadata` and `allowed-tools`. claude.ai uploads and the Skills API reject any other key with a hard error, while Claude Code silently ignores keys it does not know, so host-only fields (`when_to_use`, `disable-model-invocation`, `argument-hint` and the like) stay out of a portable Skill; per-host settings belong in generated sidecar files. Claude Code's `when_to_use` would also count toward the 1,536-character cap its listing applies to each Skill's description.
+- **Licence and adapted material**: every host copies only the Skill folder (a plugin cache, a claude.ai ZIP, a skills-installer copy), so anything the Skill owes another project travels inside it: a Skill adapted from a licensed upstream ships that upstream's notice in the folder (for example `LICENSE.txt`, named in `license`). Credits in the entrypoint or references cost context on every load and do not replace the notice; keep provenance with the maintenance records.
+- **Directories**: the specification allows `scripts/`, `references/` and `assets/`. Add one only for runtime material a task needs; examples, changelogs and compatibility stubs do not belong in the folder.
+- **Size**: the whole entrypoint body loads when the Skill fires. Keep it under 500 lines and about 5,000 tokens, and move task-dependent depth to references. After context compaction Claude Code keeps only the first 5,000 tokens of an invoked Skill, so rules that must hold every time go near the top.
+- **References**: one level deep, each linked from the entrypoint with the condition for reading it.
+- **Body syntax**: only what every host reads as intended. Claude Code's command injection (`!` followed by a backticked command) runs only in Claude Code and is literal text elsewhere.
+- **Neutral wording**: a Skill that names a third-party tool offers alternatives and still reads fairly with a competitor's name in its place.

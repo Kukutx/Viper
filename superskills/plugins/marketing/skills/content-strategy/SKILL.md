@@ -1,6 +1,7 @@
 ---
 name: content-strategy
 description: Plan what to publish with content pillars, topic clusters, a scored topic list, a calendar and community building. Use for what to write or post about and where, not writing the pieces.
+license: MIT
 ---
 
 # Content Strategy
@@ -9,7 +10,7 @@ description: Plan what to publish with content pillars, topic clusters, a scored
 
 Use when the question is what to publish, in what order and on which channel: blog topics, a content plan for the next month or quarter, topic clusters, which products a shop should push in its content, or how to start and grow a community around a product.
 
-Writing the pieces belongs to `writing/marketing-copy` (pages, articles, ads) and `writing/social-content` (posts, scripts, the posting calendar). Auditing a site that does not rank belongs to `marketing/seo-audit`. When the audience or the differentiated value is still undecided, `marketing/product-positioning` comes first, because a topic list built on an unsettled position has to be redone.
+Writing the pieces belongs to `writing/marketing-copy` (pages, articles, ads) and `writing/social-content` (posts, scripts, the posting calendar). Auditing a site that does not rank, and how AI assistants read and cite it, belong to `marketing/seo-audit`. When the audience or the differentiated value is still undecided, `marketing/product-positioning` comes first, because a topic list built on an unsettled position has to be redone.
 
 ## Domain inputs and blockers
 
@@ -55,12 +56,7 @@ Score each topic from 1 to 10 on four criteria and sort by the weighted sum. The
 
 A starting mix for the calendar is about 60% searchable, 30% shareable and 10% experiments; adjust it after the first results. Per piece, budget for several headline options and editing passes before counting how many pieces fit the period.
 
-Planning from sales data is in [references/planning-from-sales-data.md](references/planning-from-sales-data.md).
-
-Community building is in [references/community.md](references/community.md).
-## AI search
-
-AI-search visibility (how assistants crawl, understand and cite the site, and how to measure it) belongs to `marketing/seo-audit`, which owns the readability rules and the measurement method. This Skill only decides what to publish, not how it is read by assistants.
+For a shop deciding which products to push this month, read [references/planning-from-sales-data.md](references/planning-from-sales-data.md). For starting, growing or judging a community, read [references/community.md](references/community.md).
 
 ## Output
 
@@ -70,7 +66,7 @@ AI-search visibility (how assistants crawl, understand and cite the site, and ho
 
 ## Constraints
 
-- Do not present a search volume, ranking or traffic figure that was not supplied; estimated demand is labelled as an estimate.
-- Do not present the scoring weights, the calendar mix or the community threshold as industry standards; they are starting points the user's results replace.
-- Do not recommend content that invents customer quotes, statistics or awards; a topic that needs proof the user does not have is listed with the proof it needs.
-- Keep to the plan: the pieces themselves are written only when the user asks for them.
+- Search volume, ranking and traffic figures come from the user's data; estimated demand is labelled as an estimate.
+- The scoring weights, the calendar mix and the community threshold are starting points the user's results replace, not industry standards.
+- A topic that needs proof the user does not have (customer quotes, statistics, awards) is listed with the proof it needs, never with invented proof.
+- The deliverable is the plan; the pieces are written only when the user asks for them.

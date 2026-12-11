@@ -1,11 +1,10 @@
 ---
 name: ecommerce-visual-copywriting
 description: Turn product facts and evidence into ecommerce visuals — hero, PDP/A+, storyboard and in-image copy. Use for product images, PDP and listing visuals, not video scripts or storefront code.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Ecommerce Visual Copywriting
-
-Adapted from `feichanggege/ecommerce-visual-copywriting-skill` (MIT); see maintenance `sources.md` for attribution and what was left out.
 
 ## Use
 
@@ -108,14 +107,10 @@ One card per image or PDP module. Every card carries:
 ## Compliance guardrails
 
 - No absolute or superlative marketing ("best", "No. 1", "only", "100%") and no medical or efficacy promise without evidence; a disclaimer does not repair a forbidden claim.
-- For China-market main and detail images, apply the conservative defaults of the PRC Advertising Law before writing copy: verify claims against the category and the material, keep citations (source, conditions, scope, time limit) visible next to the claim, and stop at a checklist plus a non-publishable structure draft when a required ad review (medical devices, health food, drugs) lacks approval material. Never work around the rules with homophones, pinyin, split characters or visual hints.
-- High-risk categories get conservative treatment and a note that the target market's current law, regulation and platform rules govern: ordinary food, health food/dietary supplements, drugs and medical devices, health care, children's products.
-- Platform rules expire: when a current size, banned word, category policy or main-image rule matters, verify the official source and record what was read and when; when it cannot be verified, mark it "unverified" and proceed on conservative principles.
 - Facts and legality are separate checks: a fact being true does not make it lawful to advertise.
-
-## Localization, not translation
-
-Cross-border work localizes: keep the fact boundary, rewrite the expression, units, scenes, buying reasons and information density for the target market. A Chinese approval does not transfer overseas; each market's rules are re-checked. Units, plugs, voltage and sizes follow the real SKU.
+- A product whose ads need review approval (medical devices, health food, drugs) and that lacks the approval material gets a checklist plus a non-publishable structure draft, not finished copy.
+- Platform rules, laws and category policies expire: when a current size, banned word, category policy or main-image rule decides a claim or a layout (some marketplaces allow no added text on the main image), verify the official source and record what was read and when; when it cannot be verified, mark it "unverified" and proceed on conservative principles.
+- Read [references/compliance-and-localization.md](references/compliance-and-localization.md) before writing copy for China-market images, a regulated or high-risk category (food, health food and supplements, drugs, medical devices, health care, children's products), or another market than the source copy's.
 
 ## Self-review gate
 
@@ -146,7 +141,6 @@ Attach the self-review record to every final delivery:
 
 ## Constraints
 
-- Never invent certificates, data, sales, reviews, certifications or efficacy; never present a guess as a fact.
-- A draft is not a deliverable: no placeholder, internal note or "to confirm" survives into final copy — missing items are deleted from the copy and listed outside it.
-- Do not publish or list anything; this skill plans and drafts visuals, it does not upload or release them.
-- Platform rules, laws and category policies change; a rule that was true last month is verified again when it decides a claim.
+- A guess is never presented as a fact, and no certificate, data, sales figure, review or efficacy is invented.
+- No placeholder, internal note or "to confirm" survives into final copy; missing items are deleted from the copy and listed outside it.
+- This Skill plans and drafts visuals; it does not upload, list or publish them.

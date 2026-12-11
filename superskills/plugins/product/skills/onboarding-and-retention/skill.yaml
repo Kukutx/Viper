@@ -1,7 +1,8 @@
 name: onboarding-and-retention
 title: Onboarding and Retention
-description: Design onboarding and activation, cancel flows with save offers, failed-payment recovery and churn warning signs for an app or subscription. Use for activation and churn, not pricing.
+description: Design onboarding and activation, cancel flows with save offers, failed-payment recovery and churn warning signs for an app or subscription. Use when users stall or leave, not for pricing.
 category: product
 include_in_prompt: false
 triggers:
 - onboarding and retention
+- users stall or leave

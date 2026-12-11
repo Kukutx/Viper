@@ -1,6 +1,6 @@
 # Design System
 
-Rules for auditing, documenting and extending a design system, adapted and rewritten from `anthropics/knowledge-work-plugins` design-system (Apache-2.0).
+Rules for auditing, documenting and extending a design system.
 
 ## What a design system is
 
@@ -56,7 +56,3 @@ A new component starts from the problem, not from a sketch: what task it serves,
 | A new screen that invents values instead of using the system | Build from the system and record the deviation with its reason |
 | Documentation that does not match what renders | Treat the mismatch as a defect in one of the two, and fix the wrong one |
 | A component with no keyboard or focus behaviour documented | Document it; accessibility is part of the component, not an add-on |
-
-## Source
-
-Adapted and rewritten from `anthropics/knowledge-work-plugins` design/skills/design-system, https://github.com/anthropics/knowledge-work-plugins (Apache-2.0).

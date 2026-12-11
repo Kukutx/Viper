@@ -1,11 +1,10 @@
 ---
 name: sprite-animation-pipeline
-description: Produce game-ready 2D or pixel sprite animation assets by planning strips, slicing, normalizing, packing and adding timing metadata for engine import. Not for engine-side gameplay logic.
+description: Produce game-ready 2D or pixel sprite animation assets by planning strips, slicing, normalizing, packing and timing metadata. Use for asset files, not engine gameplay or runtime animation.
+license: MIT
 ---
 
 # Sprite Animation Pipeline
-
-Use when the main problem is **sprite animation asset production**, not engine gameplay/runtime logic.
 
 ## Scope
 
@@ -19,7 +18,7 @@ Owns:
 - timing/tag metadata;
 - preview and engine-ready handoff.
 
-Godot gameplay/state/combat/runtime animation remains owned by `development/godot-2d-game-development`.
+Gameplay, state, combat and runtime animation stay with the engine side (`development/godot-2d-game-development` for Godot); importing a finished package into the engine is engine work too.
 
 ## Progressive routing
 

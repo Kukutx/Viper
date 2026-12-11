@@ -1,103 +1,128 @@
 # superskills
 
-个人 AI Skills 合集，位于 [Viper](../README.md) 单仓库的 `superskills/` 目录（原 `Kukutx/superskills` 仓库已删除，提交历史完整保留在这里）。只保存**会改变 Agent 决策的可复用规则、工作流和领域知识**，并用路由、按需加载和可验证完成边界控制上下文质量。
+个人 AI Skills 合集，位于 [Viper](../README.md) 单仓库的 `superskills/` 目录（原 `Kukutx/superskills` 仓库已删除，提交历史完整保留在这里）。这里只收**会改变 Agent 决策、执行或验证方式的可复用规则、工作流和领域知识**，并用路由、按需加载和可判定的完成条件控制上下文质量。
 
-## Runtime model
+每个 Skill 是一个符合 [Agent Skills 规范](https://agentskills.io/specification)的文件夹，同一份文件可以在 Claude Code、claude.ai、Codex、ChatGPT 和其他兼容宿主上使用。
+
+## 插件一览
+
+分类是安装单位，每个分类是一个插件。下表由 `tools/build_manifests.py` 从各分类的 `plugin.json` 生成，不要手改；单个 Skill 的完整清单只在 Router 的 `## Catalog`（`plugins/meta/skills/skill-router/SKILL.md`）。
+
+<!-- BEGIN GENERATED: plugin table (tools/build_manifests.py) -->
+| 分类 | 插件 | Skill 数 | 内容 |
+| --- | --- | ---: | --- |
+| `creative` | `superskills-creative` | 5 | Image-generation direction, art animated with code, promo video planning, narrated knowledge videos and xTool F1 engraving design. |
+| `data` | `superskills-data` | 4 | Data analysis and pre-share checks, metrics reviews, SQL query writing and chart design. |
+| `design` | `superskills-design` | 6 | App Store / Play Store visual assets, project media, landing page design, UI design review, review of existing images, and editorial diagram design. |
+| `development` | `superskills-development` | 16 | Bug diagnosis, code review, technical design, spec-driven development, implementation planning, technical debt triage, Drupal and WordPress sites, Godot 4.x (shared, 2D, 3D) and sprite animation pipelines, plus security audits, Expo apps, GSAP web animation and Three.js browser games. |
+| `ecommerce` | `superskills-ecommerce` | 3 | Shopify theme, Liquid and store integration work, inventory reorder decisions, and ecommerce visual plans for product images, PDP and listings. |
+| `finance` | `superskills-finance` | 18 | Bookkeeping and close, cash flow, payables and collections, payroll checks, internal controls testing, variance analysis, valuation, financial models, unit economics, buying and selling a business, stock research and screening, company profiles, rates and currency analysis, portfolio reports and US self-employed tax preparation. |
+| `legal` | `superskills-legal` | 3 | Contract review, NDA triage and privacy compliance checks for non-lawyers. |
+| `marketing` | `superskills-marketing` | 17 | Positioning, marketing plans, launches, events, SEO and app store optimization, ads, experiments, conversion, content strategy, email and SMS sequences, competitors, creator partnerships, social publishing and engagement. |
+| `meta` | `superskills-meta` | 5 | Prompt optimization, Skill authoring, cross-session memory, AI tool accounts and the Superskills router. |
+| `operations` | `superskills-operations` | 8 | Release gates, site release pipelines, SOPs, incident response, crisis communications, change management, vendor evaluation and status reports. |
+| `people` | `superskills-people` | 3 | Hiring, interviews and offers, performance reviews, and keeping career surfaces consistent. |
+| `personal` | `superskills-personal` | 3 | Divination readings, generational context analysis and non-diagnostic psychology reflection. |
+| `planning` | `superskills-planning` | 4 | Idea evaluation, cross-workstream project roadmaps, inbox and task digests, and the scheduled daily brief. |
+| `product` | `superskills-product` | 4 | PRDs and MVP scope, roadmap prioritization, pricing and paywalls, onboarding and retention. |
+| `research` | `superskills-research` | 3 | Web resource discovery, evidence-led research briefs and user research. |
+| `sales` | `superskills-sales` | 7 | Sales call prep and recap, outreach, deal and pipeline reviews, RevOps, quotes and proposals, grant and RFP bids. |
+| `science` | `superskills-science` | 3 | Reviews of single-cell RNA-seq quality control, scvi-tools model choice and results, and nf-core pipeline runs, from pasted metrics, samplesheets and logs. |
+| `support` | `superskills-support` | 3 | Customer support triage, replies and escalations, help-center articles, review replies and win-back. |
+| `writing` | `superskills-writing` | 10 | Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, and Chinese novel writing. |
+
+共 19 个插件、125 个 Skill，版本 1.2.0。
+<!-- END GENERATED: plugin table -->
+
+## 安装
+
+按分类安装，只装当前项目或工作区用得到的分类。全部装上会超出部分宿主的描述预算（Codex 默认约 8,000 字符，Claude Code 约为上下文的 1%），描述被缩短或丢弃后，Skill 就不容易被触发。`<category>` 是上表第一列。
+
+| 宿主 | 安装方式 | 状态 |
+| --- | --- | --- |
+| Claude Code | `claude plugin marketplace add Kukutx/Viper`，再 `claude plugin install superskills-<category>@viper` | 已实测 |
+| Codex（CLI / App / IDE） | `codex plugin marketplace add Kukutx/Viper`，再 `codex plugin add superskills-<category>@viper` | 已实测 |
+| claude.ai 网页 / 桌面 | Customize > Plugins > Add marketplace，填 `https://github.com/Kukutx/Viper`，再装需要的 `superskills-<category>`；或在 Customize > Skills 上传单个 Skill 的 ZIP（每个 Release 附带，也可用 `python3 tools/package_web_skills.py` 生成到 `dist/claude-web/`） | 按分类的插件安装未实测 |
+| Cursor、Antigravity、Copilot 等 | `npx skills add https://github.com/Kukutx/Viper/tree/main/superskills --skill <skill>`（[`skills`](https://github.com/vercel-labs/skills) 安装器，需要 Node.js 22.20 以上；`-a antigravity` 写到 `.agents/skills/`） | 能列出全部 Skill |
+| ChatGPT | Plugins > Skills 上传单个 Skill，或把分类做成插件提交公开目录；ChatGPT Project 没有 Skill 注册表，只能手动上传需要的 `SKILL.md`、它的 `references/` 和 Router | 未实测 |
+| Muse | 把 `plugins/<category>/skills/<skill>/` 整个复制到 `~/workspace/custom-skills/<skill>/` | 2026-11-26 已全部导入 |
+| Antigravity 插件导入、Grok | 见 [docs/multi-agent.md](docs/multi-agent.md) | 未实测 |
+
+有原生注册表的宿主只看 `description` 决定是否触发，不加载 Router；Router 只服务没有注册表的宿主，在 Codex 和 ChatGPT 上被设为只能显式调用（`$skill-router`）。各宿主的细节、未验证项和描述预算的实测数在 [docs/multi-agent.md](docs/multi-agent.md)。
+
+插件市场 `viper` 由整个 Viper 仓库共用，也列出其他项目的插件（如 `tradepilot212`）；Superskills 的插件都以 `superskills-` 开头。以前从 `Kukutx/superskills` 添加过市场的，先移除旧市场 `superskills`，再按上表添加 `Kukutx/Viper`。
+
+更新：Claude Code 先 `claude plugin marketplace update viper`，再卸载并重新安装对应插件（本地文件夹源实测 `claude plugin update` 会切到旧快照）；Codex 用 `codex plugin marketplace upgrade`，本地源同样移除后重新添加；`skills` 安装器用 `npx skills update`。Codex 按 `plugin.json` 的 `version` 缓存，发布新内容前先提升版本。
+
+## 工作方式
 
 ```text
-user task
--> inspect available context and tools
--> choose one primary Skill
--> read SKILL.md and only needed references
--> execute authorized, reversible work
--> verify and self-correct
--> escalate only a true blocker or consequential final step
--> report the outcome
+用户任务
+-> 读取已有上下文，使用可用工具
+-> 选一个主 Skill
+-> 读 SKILL.md，只在需要时读 references/
+-> 完成已授权、可撤销的工作
+-> 验证并自我修正
+-> 只把真正的阻塞点或不可撤销的最后一步交给用户
+-> 报告结果
 ```
 
-核心原则：
+- **领域优先**：领域 Skill 先于通用方法，一次只选一个主 Skill，不按关键词叠加。
+- **先做再问**：先读已有资料、用可用工具、完成已授权的可撤销工作；只把真正需要用户决定的事升级。
+- **批准放在边界上**：不可撤销或影响大的动作，先把可审查的结果准备好，再在最后一步请求批准。
+- **执行不是规划**：任务长、步骤多，不代表交付物变成计划；用户要求执行时由领域 Skill 执行，规划在内部完成。
+- **按需加载**：默认只读 `SKILL.md`，深层知识放 `references/`。
+- **维护材料不进运行时**：评测、来源和设计决策只放 `maintenance/`，不随任何安装包分发。
+- **唯一真源**：同一条规则只有一个归属；生成文件只从唯一的手写处生成。
+- **有证据再下结论**：运行、视觉、导出和发布结论要有对应证据，验证强度与改动风险相称。
 
-- **specific before generic**：领域 Skill 优先于通用方法。
-- **one primary skill**：不按关键词堆叠多个 Skill。
-- **action before interrogation**：先读取现有资料、使用可用工具并完成已授权的可逆工作；只把真正需要用户决定的阻塞点升级给用户。
-- **approval at the boundary**：需要批准的不可逆或高影响动作，先准备好可审查结果，再在最后边界请求批准。
-- **execution is not planning**：任务很长或步骤很多，不代表 `project-planner` 是交付物；用户要求执行时，应由领域 owner 执行并在内部规划。
-- **progressive disclosure**：默认只读 `SKILL.md`；深层知识按需读 `references/`。
-- **maintenance is not runtime**：behavioral eval、来源和少量设计决策只放 `maintenance/`，不随任何安装包分发。
-- **single source of truth**：同一规则只保留一个 owner。
-- **evidence before claims**：运行、视觉、存档、导出和发布结论必须有匹配证据，验证强度与改动风险相匹配。
-
-## Structure
+## 目录结构
 
 ```text
 superskills/
 ├── plugins/<category>/
-│   ├── plugin.json                  # 该分类的名称、版本、描述（唯一手写处）
+│   ├── plugin.json                  # 分类插件的名称、版本、描述（唯一手写处）
 │   └── skills/<skill>/
-│       ├── SKILL.md
-│       ├── skill.yaml               # 生成：Muse 导入（tools/generate_skill_yaml.py）
-│       └── references/              # optional runtime depth
-├── agents/<category>/<skill>/openai.yaml  # 生成：ChatGPT + Codex 适配（tools/generate_openai_yaml.py）
-├── maintenance/<category>/<skill>/  # optional evals/sources/decisions，不进任何安装包
-│   └── evals/<case>/                # 手写的 claude plugin eval 用例：prompt.md + graders/
-├── docs/authoring-guide.md
-├── templates/skill-template.md
-├── tools/
-└── tests/
+│       ├── SKILL.md                 # 唯一手写的 Skill 入口：name、description、license + 正文
+│       ├── references/              # 可选：按需读取的深层内容，只有一层
+│       ├── LICENSE.txt              # 仅改编自其他项目的 Skill：上游许可证全文
+│       ├── agents/openai.yaml       # 生成：Codex 和 ChatGPT 的显示名与调用策略
+│       └── skill.yaml               # 生成：Muse 导入
+├── maintenance/<category>/<skill>/  # 可选：behavioral-evals.md、sources.md、decisions.md、evals/<case>/，不分发
+├── docs/                            # 写作指南、多宿主说明、退役跟踪、clone/reverse 政策
+├── templates/skill-template.md      # 新 Skill 的起点
+├── tools/                           # 生成器、校验器、打包和评测工具
+└── tests/                           # 工具的单元测试
 ```
 
-在 Viper 仓库根目录、由本目录工具维护的文件：
+由本目录工具维护、位于 Viper 仓库根目录的文件：
 
 ```text
 .claude-plugin/marketplace.json      # Claude Code 插件市场 viper，superskills-* 条目由 tools/build_manifests.py 生成
 .agents/plugins/marketplace.json     # Codex / ChatGPT 插件市场 viper，同上
-.github/workflows/superskills*.yml   # 校验、每月来源复查、发布
+.github/workflows/superskills*.yml   # 检查、每月来源复查、发布
 ```
 
-分类是安装单位：每个 `plugins/<category>/` 是一个标准插件，Skill 位于它的 `skills/<skill>/SKILL.md`。这是 Claude Code、Codex 和 `skills` 安装器都能默认发现的结构，宿主直接从仓库安装，没有导出副本。Skill 仍用 `category/skill` 作为路由 ID。
+`plugins/<category>/skills/<skill>/SKILL.md` 是 Claude Code、Codex 和 `skills` 安装器都能默认发现的结构，宿主直接从仓库安装，没有导出副本。Skill 在路由和评测里用 `category/skill` 作为 ID。
 
-**唯一完整 Skill catalog**：`plugins/meta/skills/skill-router/SKILL.md` 的 `## Catalog` 表格。不要在 README、Project Instructions 或其他文件复制完整路由表。
+## 修改与检查
 
-## Install
-
-按分类安装，只装当前项目或工作区用得到的分类；不要把全部分类装进每个项目。`<category>` 是 `plugins/` 下的目录名。
-
-| 宿主 | 安装方式 |
-| --- | --- |
-| Claude Code | `claude plugin marketplace add Kukutx/Viper`，再 `claude plugin install superskills-<category>@viper` |
-| Codex（CLI / App / IDE） | `codex plugin marketplace add Kukutx/Viper`，再 `codex plugin add superskills-<category>@viper` |
-| Cursor、Antigravity CLI、Copilot 等 | `npx skills add https://github.com/Kukutx/Viper/tree/main/superskills --skill <skill>`（[`skills`](https://github.com/vercel-labs/skills) 安装器，按 Skill 名称选择；Antigravity 用 `-a antigravity`，写到 `.agents/skills/`。Gemini CLI 个人用户已于 2026-06-18 停服，改用 Antigravity CLI） |
-| Muse | 把 `plugins/<category>/skills/<skill>/`（含 `SKILL.md` + 生成的 `skill.yaml`）复制到 `~/workspace/custom-skills/<skill>/`；见 [docs/multi-agent.md](docs/multi-agent.md)。124 个已于 2026-11-26 全部导入，122 个与仓库一致，social-publish/social-engagement 保留本地定制版 |
-| Antigravity (Gemini) | 把 Skill 镜像到工作区 `.agents/skills/`，或试 `agy plugin import claude`；见 [docs/multi-agent.md](docs/multi-agent.md)。未验证 |
-| Grok | 未验证，低优先级：路径有据可查（`.grok/skills/`、`~/.agents/skills/`，也读 Claude Code 的 Skill 文件夹），但本仓库未实测；“直接读 Claude Code marketplace”无依据，尚未用 `grok inspect` 核实；见 [docs/multi-agent.md](docs/multi-agent.md) |
-| claude.ai 网页 / 桌面 | 在 Customize > Plugins 选择 Add marketplace，填入 `https://github.com/Kukutx/Viper`，再安装需要的 `superskills-<category>`，无需下载；或用 `python3 tools/package_web_skills.py` 生成 `dist/claude-web/<skill>.zip`，在 Customize > Skills 逐个上传，每个 Release 也附带这些 ZIP。**未验证**：按分类的插件安装尚未在 claude.ai 上实际验证过（见下） |
-| ChatGPT | 通过 Plugins > Skills 安装单个 Skill，或提交公开插件目录（见 [docs/multi-agent.md](docs/multi-agent.md)）；ChatGPT Project 没有原生 Skill 注册表，手动上传需要的 `SKILL.md` 和 Router。Custom GPTs 已于 2026-12-11 退役，旧的 GPT runtime bundle 已随之删除 |
-
-有原生注册表的宿主只按 `description` 触发 Skill，不加载 Router。OpenAI 文档说明打包在插件里的 Skill 也能在 ChatGPT 的 Chat 和 Work 中使用；本仓库只验证过 Codex 侧的安装，ChatGPT 网页端的启用流程**未验证**，以官方当前说明为准。claude.ai 的插件市场安装只在拆分前的单插件布局上用过，按分类的插件还没有在 claude.ai 上实际安装验证（**未验证**）。已验证的安装路径只有 Claude Code 和 Codex CLI 的 marketplace 安装；其余宿主见 [docs/multi-agent.md](docs/multi-agent.md) 的逐宿主状态表。
-
-插件市场 `viper` 是整个 Viper 仓库共用的，也列出其他项目的插件（如 `tradepilot212`）；Superskills 的插件都以 `superskills-` 开头。以前从 `Kukutx/superskills` 添加过市场的，先移除旧市场 `superskills`，再按上表添加 `Kukutx/Viper`。
-
-更新：Claude Code 先 `claude plugin marketplace update viper`，再卸载并重新安装对应插件（本地文件夹源实测 `claude plugin update` 会切到旧快照）；Codex 用 `codex plugin marketplace upgrade`，本地源同样移除后重新添加；`skills` 安装器用 `npx skills update`。Codex 按 `plugin.json` 的 `version` 缓存，发布新内容前先提升版本。
-
-## Validation
-
-工具统一使用 Python 3.12 及以上（已在 3.12 测试，CI 运行 3.14）。以下命令都在 `superskills/` 目录里运行。
+写或改 Skill 之前读 [docs/authoring-guide.md](docs/authoring-guide.md)；新 Skill 从 [templates/skill-template.md](templates/skill-template.md) 开始。改完之后在 `superskills/` 目录运行：
 
 ```bash
-python3 -m unittest discover -s tests -v
-python3 tools/validate_repo.py
-python3 tools/export_behavioral_evals.py --check
+python3 tools/sync_adapters.py     # 改了 SKILL.md 或 plugin.json 后：重新生成 skill.yaml、agents/openai.yaml、两份 marketplace 和上面的插件表
+python3 tools/check.py             # 全部检查，遇到第一个失败就停
 ```
 
-Validator 检查目录形状、入口文件名、frontmatter（只允许 `name` 和 `description`；`name` 不含保留词 `anthropic`、`claude`；`description` 不超过 200 字符、是合法的 YAML 纯文本且不含 XML 标签）、Skill 名称全仓唯一、每个 Skill 的 `skill.yaml` 存在且与 SKILL.md 一致（见 [docs/authoring-guide.md](docs/authoring-guide.md)）、插件清单与版本一致、两份 marketplace 是否过期、Router Catalog 完整性、真实 Markdown 引用、runtime 不引用 maintenance、behavioral eval 路径完整性，以及手写评测用例的形状（`prompt.md`、至少一个 grader、grader 指向的 Skill 存在、用例 ID 不与表格重复）。入口超过 6,500 字节（或 500 行）只给 advisory。
-
-新增或删除分类、修改 `plugin.json` 后重新生成 marketplace（写到仓库根目录，只改 `superskills-*` 条目，其他项目的条目和文件头保持不动）：
+`check.py` 依次运行：生成文件是否最新、工具单元测试、仓库校验（`tools/validate_repo.py`）、behavioral eval 导出、Agent Skills 官方参考校验器，以及 claude.ai ZIP 和实时评测套件的试构建（写到临时目录，不碰 `dist/`）。官方校验器需要先安装一次，版本和哈希都已固定：
 
 ```bash
-python3 tools/build_manifests.py
+python3 -m pip install --require-hashes -r tools/requirements-spec.txt
 ```
 
-## Live replay
+没装时本地会跳过这一步并给出提示，CI 用 `--require-spec` 强制运行。工具需要 Python 3.12 以上，CI 用 3.14。仓库校验负责的完整规则以 `tools/validator_repo.py` 为准；入口超过 6,500 字节或 500 行、描述超过 190 字符、描述缺少排除说明，只给提示，不算错误。
+
+## 实时回放
 
 上面的检查只证明结构。要看真实模型的行为，把 behavioral eval 表格构建成可回放套件，再交给 Claude Code 自带的 eval 运行：
 
@@ -106,55 +131,52 @@ python3 tools/build_live_evals.py
 claude plugin eval dist/live-evals --ablation none --runs 1 --max-cost-usd 2 --no-publish --case "<glob>"
 ```
 
-`dist/live-evals/` 是生成物：全部 Skill 组成的一个插件加上每个可回放用例。只有 Prompt 是单句引用的行会生成用例，分三类：
+`dist/live-evals/` 是生成物：全部 Skill 组成的一个插件，加上每个可回放用例。只有 Prompt 是单句引号原话的行会生成用例：
 
 | tag | 来源 | 断言 |
 | --- | --- | --- |
 | `route` | Router 表格里的行，或 Primary 指向另一个 Skill 的行 | 只给原话，预期 Skill 被调用，`Must avoid` 点名的相邻 Skill 未被调用 |
 | `behavior` | Primary 就是该表格所属 Skill 的行 | 提示里点名 Skill，由评审模型按 `Must avoid` 判定回答 |
 | `reference` | Primary 是 reference 文件的行 | 提示里点名 Skill，预期 reference 被读取 |
+| `negative` | Primary 写 `none` 的行 | 只给原话，`Must avoid` 点名的 Skill 都不应被调用 |
 
-`maintenance/<category>/<skill>/evals/<case>/` 下的手写用例原样复制进套件。它们检查一条规则是否真的改变了回答：自带多行提示、具体的评分标准和运行次数，回放时用默认的有/无 Skill 对照，看两组的分差 Δ：
+`maintenance/<category>/<skill>/evals/<case>/` 下的手写用例原样复制进套件。它们检查一条规则是否真的改变了回答：自带多行提示、具体的评分标准和运行次数，回放时用默认的有/无 Skill 对照，看两组的分差：
 
 ```bash
 claude plugin eval dist/live-evals --judge-model sonnet --max-cost-usd 2 --no-publish --case "<case>"
 ```
 
-Δ 长期为 0 说明当前模型不需要这条规则，可以精简；只为普通模型容易做错、Skill 规则能纠正的行为写手写用例。最近一次记录的基线在 `maintenance/meta/skill-builder/decisions.md`。
+分差长期为 0 说明当前模型不需要这条规则，可以精简；只为普通模型容易做错、Skill 规则能纠正的行为写手写用例。最近一次记录的基线在 `maintenance/meta/skill-builder/decisions.md`。Primary 属于 `research` 分类的 `route` 用例带 `web` tag，回放时要加 `--allow-tools WebSearch WebFetch`，否则结果只能记为未验证。
 
-Primary 属于 `research` 分类的 `route` 用例另带 `web` tag 和联网工具：没有搜索能力的会话不会把“找东西”路由给调研类 Skill，所以回放它们时要加 `--allow-tools WebSearch WebFetch`，否则结果只能记为未验证。
+每个用例是一次真实模型会话，消耗运行者自己的 Claude 用量。只回放受改动影响的用例（`--case` 只接受一个 glob，`--tag` 可重复），不要把全量回放当作日常检查。结果按模型和宿主分别记录，一次已观测到的失败不因为重跑通过而抹掉。
 
-每个用例是一次真实模型会话，消耗运行者自己的 Claude 用量（订阅额度或 API 费用）。只回放受改动影响的用例（`--case` 只接受一个 glob，`--tag` 可重复），不要把全量回放当作日常检查。结果按模型和宿主分别记录，一次已观测到的失败不因为重跑通过而抹掉。
+## 来源复查
 
-## Staying current
+`python3 tools/check_sources.py --online` 读取所有 `maintenance/**/sources.md`，报告超过复查期限、页面已不存在或仓库已归档的来源。Viper 根目录的 `.github/workflows/superskills-freshness.yml` 每月 1 日运行一次（也可手动运行），有结果时创建或更新一条维护 issue，全部处理后自动关闭；它只提醒复查，不自动改写任何 Skill。宿主格式的退役跟踪见 [docs/deprecation-watch.md](docs/deprecation-watch.md)。
 
-`python3 tools/check_sources.py --online` 读取所有 `maintenance/**/sources.md`，报告超过复查期限、页面已不存在或仓库已归档的来源。Viper 根目录的 `.github/workflows/superskills-freshness.yml` 每月 1 日运行一次（也可手动运行），有结果时创建或更新一条维护 issue，全部处理后自动关闭；它只提醒复查，不自动改写任何 Skill。
+## 发布
 
-## Releases
-
-发布前把所有插件提升到同一个新版本并重新生成 marketplace：
+发布前把所有插件提升到同一个新版本，并重新生成 marketplace 和插件表：
 
 ```bash
-python3 tools/build_manifests.py --version 1.2.0
+python3 tools/build_manifests.py --version 1.3.0
 ```
 
-手动运行 Viper 根目录的 `.github/workflows/superskills-release.yml`，输入的版本必须与该版本一致（`1.2.0`），发布的标签是 `superskills/v1.2.0`，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。原仓库的 `v1.0.0` 发布已随旧仓库删除。它先运行测试、Validator 和 eval export，再构建 claude.ai 上传用的 Skill ZIP，连同 SHA-256 校验文件一起发布。已存在的版本不会被覆盖。
+然后手动运行 Viper 根目录的 `.github/workflows/superskills-release.yml`，输入同一个版本号（`1.3.0`）。它发布标签 `superskills/v1.3.0`，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。工作流先运行 `tools/check.py --require-spec`，再构建 claude.ai 上传用的 Skill ZIP，连同 SHA-256 校验文件一起发布；已存在的版本不会被覆盖。原仓库的 `v1.0.0` 发布已随旧仓库删除。Viper 仓库设置了合并后自动删除分支。
 
-Viper 仓库设置了合并后自动删除 head branch。
+## 新增 Skill 的门槛
 
-## Growth rule
+新增 Skill 或 reference 前先回答：
 
-新增 Skill/reference 前先检查：
-
-1. 任务是否会重复？
-2. 是否存在值得长期保留的独特决策规则？
-3. 现有 owner 是否已经覆盖？
-4. 新文件是否真的改变行为或明显减少 runtime context？
-5. 能否用一个真实 behavioral eval 证明新边界有价值？
-6. 新规则是否只是重复全局的规划、询问、批准或工具使用行为？
+1. 任务会不会重复出现？
+2. 有没有值得长期保留的独特决策规则？
+3. 现有的 Skill 是否已经覆盖？
+4. 新文件是否真的改变行为，或明显减少运行时上下文？
+5. 能否用一个真实的 behavioral eval 证明新边界有价值？
+6. 新规则是不是只在重复通用的规划、询问、批准或工具使用行为？
 
 答案不明确，就不要新增。
 
-## License
+## 许可
 
-本仓库使用 [MIT License](LICENSE)。允许使用、复制、修改和分发，但必须保留原版权和许可证声明；软件按原样提供，不附带担保。
+本目录使用 [MIT License](LICENSE)。每个 `SKILL.md` 的 `license` 字段写明许可，因为 Skill 常被单独复制或上传。改编自其他开源项目的 Skill 在自己的文件夹里附 `LICENSE.txt`，包含本仓库的 MIT 声明和上游项目的许可证全文，随插件、ZIP 和 `npx skills add` 一起分发；来源和改动说明记在对应的 `maintenance/<category>/<skill>/sources.md`。

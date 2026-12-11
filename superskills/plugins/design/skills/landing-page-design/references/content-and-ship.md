@@ -14,7 +14,7 @@ Every interactive element has hover (background shift, slight scale or translate
 
 ## Ship requirements
 
-Privacy and terms links; a branded 404; client-side validation for email and required fields; skip-to-content link; cookie consent where the jurisdiction requires it; favicon; `<title>`, meta description, `og:image` and social tags; alt text on meaningful images; semantic `<nav>`, `<main>`, `<section>`; a way back from every page.
+Privacy and terms links; a branded 404; text contrast of at least 4.5:1 (3:1 for large text) and a visible focus ring; client-side validation for email and required fields; skip-to-content link; cookie consent where the jurisdiction requires it; favicon; `<title>`, meta description, `og:image` and social tags; alt text on meaningful images; semantic `<nav>`, `<main>`, `<section>`; a way back from every page.
 
 ## Checklist
 
@@ -24,7 +24,7 @@ Privacy and terms links; a branded 404; client-side validation for email and req
 - [ ] Proof sits beside the claim; no invented proof presented as real
 - [ ] Layout type chosen and justified
 
-**Visual**
+**Visual** (only where this Skill's defaults apply; an existing brand or design system replaces these items)
 - [ ] One approved typeface, no italics, no ultra bold; balanced headings
 - [ ] Sizes on the type scale; spacing from the spacing table; nested radii follow the formula
 - [ ] No single-side card borders, no background gradients

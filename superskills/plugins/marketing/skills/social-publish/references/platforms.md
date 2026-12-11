@@ -15,7 +15,7 @@ Publish through the connected account. Web login is a backup only.
 Use the user's logged-in browser for every platform in this section. Never use a browser that does not share the user's logins.
 
 - YouTube: entry is YouTube Studio at https://studio.youtube.com/. Video only. Fill title, description and tags in separate fields. Wait for processing to finish. Declare audience and originality as asked.
-- TikTok: entry is TikTok Studio at https://www.tiktok.com/tiktokstudio/. Video only. Copy acts as the title and hashtags go in the copy. Vertical 9:16 first. Complete the content declaration items.
+- TikTok: entry is TikTok Studio at https://www.tiktok.com/tiktokstudio/. Video first; TikTok also has photo posts, and whether the web upload accepts them for this account is checked in TikTok Studio before skipping an image post (not verified here). Copy acts as the title and hashtags go in the copy. Vertical 9:16 first. Complete the content declaration items.
 - X: entry is https://x.com/. Text, image, video. Copy stays in one post and the media attaches to it. Split long copy only after the user confirms.
 - Bilibili: entry is the Creator Center at https://member.bilibili.com/platform/home. Video only. Choose a category before upload. Fill title, description, tags and cover. Horizontal 16:9 is the main format.
 - Xiaohongshu: entry is the Creator Center at https://creator.rednote.com/new/home. Do not use creator.xiaohongshu.com, which redirects to SMS login. Video, image, text. Title stays short, body is separate, cover affects clicks. Put hashtags at the end of the body.
@@ -33,14 +33,14 @@ These three are not public publishing platforms. They need a named destination i
 
 When copy exceeds a limit, shorten it first and publish only after the user confirms the change.
 
-- X: one post about 280 characters. Longer copy needs a thread or a shorter version.
+- X: one post about 280 characters for a standard account (subscribers can post longer). Longer copy needs a thread or a shorter version, after the user confirms.
 - Threads: one post about 500 characters.
-- Instagram caption: about 2,200 characters, hashtags count in it.
+- Instagram caption: about 2,200 characters, hashtags count in it. Since December 2025 Instagram accepts at most 5 hashtags per post or reel (reported by the press; confirm in the app).
 - Telegram caption on a video or image: about 1,024 characters. A text message can be about 4,096 characters.
 - Discord message: about 2,000 characters per message.
 - LinkedIn post: about 3,000 characters.
 - YouTube title: about 100 characters. Bilibili title: about 80 characters. Xiaohongshu title: about 20 characters.
-- Tags: at most 10 per post.
+- Tags: at most 10 per post as a house default, lower where the platform caps it (Instagram 5).
 
 ## Image dimensions (recommended, approximate)
 

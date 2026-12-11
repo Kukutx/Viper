@@ -1,6 +1,7 @@
 ---
 name: data-visualization
-description: Choose the right chart and build clear, honest, accessible charts or a one-page KPI dashboard from data. Use for a chart, plot, graph or dashboard, not for deciding what the numbers mean.
+description: Choose the right chart and build clear, honest, accessible charts or a one-page KPI dashboard from data. Use for a chart, plot or dashboard, not for what numbers mean or concept diagrams.
+license: MIT
 ---
 
 # Data Visualization
@@ -9,7 +10,7 @@ description: Choose the right chart and build clear, honest, accessible charts o
 
 Use when the deliverable is a chart, a set of charts or a dashboard, in any form: a description of what to draw, plotting code, or a single HTML page.
 
-What the numbers mean and whether they are right belongs to `data/data-analysis`. Store screenshots belong to `design/app-store-assets`.
+What the numbers mean and whether they are right belongs to `data/data-analysis`. A conceptual diagram (architecture, flow, sequence, timeline) with no measured data belongs to `design/diagram-design`.
 
 When the host provides its own charting or design system, follow its components and palette; the rules below still decide which chart to draw and whether it is honest.
 
@@ -41,6 +42,7 @@ No 3D charts. A dual axis suggests a relationship that may not exist; when it is
 - The title states the finding ("Churn doubled after the price change"), the subtitle states the period, filters and source.
 - Colour encodes data. Highlight the one series that matters and grey out the rest; keep categorical colours to about six.
 - Never rely on colour alone: add direct labels, line styles or patterns, and prefer blue and orange to red and green. The chart should still read when printed in black and white, and the underlying values should be available as text or a table.
+- Lines, bars and markers that carry meaning reach 3:1 contrast against the background and against adjacent fills (WCAG 2.2, 1.4.11); text reaches 4.5:1.
 - Sort categories by value unless they have a natural order. Format numbers for reading: 45.2%, $1.2M, 2.3K.
 
 ## Dashboard

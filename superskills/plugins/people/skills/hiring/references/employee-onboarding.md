@@ -1,6 +1,6 @@
 # Employee Onboarding
 
-Rules for a new hire's first 90 days, adapted and rewritten from `anthropics/knowledge-work-plugins` human-resources onboarding (Apache-2.0).
+Rules for a new hire's first 90 days.
 
 `people/hiring` runs the process up to the offer; this file starts when the offer is accepted. Product-user onboarding belongs to `product/onboarding-and-retention`, not here.
 
@@ -67,7 +67,3 @@ List the tools access needed per tool, with the access level and whether it has 
 - Do not schedule deep work in the first week; the first week builds context and relationships.
 - Do not leave the hire without a buddy or without a named contact for each kind of question.
 - Do not invent start dates, equipment or access that has not been confirmed.
-
-## Source
-
-Adapted and rewritten from `anthropics/knowledge-work-plugins` human-resources/skills/onboarding/SKILL.md, https://github.com/anthropics/knowledge-work-plugins (Apache-2.0).

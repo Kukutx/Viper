@@ -1,6 +1,7 @@
 ---
 name: help-center-article
-description: Write a help-center, knowledge-base or FAQ article (how-to, troubleshooting guide, known-issue notice) customers can find by search. Use for support docs, not store copy or internal SOPs.
+description: Write a help-center, knowledge-base or FAQ article (how-to, troubleshooting, known-issue notice) customers can find by search. Use for support docs, not in-app microcopy or internal SOPs.
+license: MIT
 ---
 
 # Help Center Article
@@ -9,7 +10,7 @@ description: Write a help-center, knowledge-base or FAQ article (how-to, trouble
 
 Use when a solved problem, a repeated question or an ongoing incident should become an article that customers read on their own.
 
-An internal procedure for the people doing the work belongs to `operations/sop-builder`. A reply to one customer belongs to `support/customer-support-replies`.
+An internal procedure for the people doing the work belongs to `operations/sop-builder`. A reply to one customer belongs to `support/customer-support-replies`. Text shown inside the product (error messages, empty states, tooltips) belongs to `writing/ux-copy`.
 
 ## Domain inputs and blockers
 
@@ -54,6 +55,6 @@ The article, with its title, type and the audience or plan it applies to, follow
 
 ## Constraints
 
-- A wrong article is worse than no article: steps are followed once from start to finish, or the article is marked as not verified.
-- Do not promise fix dates or describe unreleased features.
-- Do not include customer names, account details or internal ticket links.
+- A wrong article is worse than no article: the steps are followed once from start to finish, or the article is marked as not verified.
+- Fix dates and unreleased features stay out; a known-issue notice says "no date yet" instead.
+- Customer names, account details and internal ticket links stay out.

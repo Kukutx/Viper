@@ -1,6 +1,7 @@
 ---
 name: financial-modeling
-description: Build or audit a spreadsheet financial model such as a three-statement projection, revenue build or budget, and find why a balance sheet will not balance. Not for valuation judgement.
+description: Build or audit a spreadsheet financial model like a three-statement projection, revenue build or budget, and find why it will not balance. Use for the model, not valuation or variances.
+license: MIT
 ---
 
 # Financial Modeling

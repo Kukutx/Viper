@@ -1,6 +1,6 @@
 # Italian public-sector sites
 
-Read on the official pages on 2026-11-19 unless another date is given. Criteria, versions and deadlines change; re-open the source before quoting one to a client.
+Read on the official pages on 2026-11-19 unless another date is given. Criteria, versions and deadlines change; re-check before quoting one.
 
 ## What applies
 
@@ -11,14 +11,14 @@ Read on the official pages on 2026-11-19 unless another date is given. Criteria,
 ## Stack
 
 - **Bootstrap Italia** (`italia/bootstrap-italia`): latest stable v2.18.3 (4 August 2026); v3.0.0 is in beta (beta.8, 5 November 2026). Production uses the stable line; criterion C.SI.1.2 asks for Bootstrap Italia 2.0 or later.
-- **Drupal theme `bootstrap_italia`** (drupal.org project, mirrored at `italia/design-drupal-theme`): 2.17.7 of 2 September 2026, compatible with `^10.5 || ^11.3`, covered by security advisories. Install it with Composer (it needs `drupal/components`), copy the `italiagov` starter kit from the theme's `var/starter_kits/` into the custom themes folder, set `hidden: false` in its `.info.yml` and make it the default theme. The library comes from a release zip, an npm build inside the sub-theme or a CDN; components are managed through UI Patterns.
-- The theme presents itself as a base for Italian public digital services; the model's pages mention CMS themes for Drupal and WordPress without naming them. For criterion C.SI.1.4 ("tema CMS del modello", 1.0 or later, if one is used), confirm on designers.italia.it which Drupal theme the model recognises before claiming it.
+- **Drupal theme `bootstrap_italia`** (drupal.org project, mirrored at `italia/design-drupal-theme`): 2.17.8 of 21 November 2026, compatible with `^10.5 || ^11.3` and not yet Drupal 12 (checked 2026-12-11), so a site on it stays on Drupal 11; covered by security advisories. Install it with Composer (it needs `drupal/components`), copy the `italiagov` starter kit from the theme's `var/starter_kits/` into the custom themes folder, set `hidden: false` in its `.info.yml` and make it the default theme. The library comes from a release zip, an npm build inside the sub-theme or a CDN; components are managed through UI Patterns.
+- The model's pages mention CMS themes for Drupal and WordPress without naming them. For criterion C.SI.1.4 ("tema CMS del modello", 1.0 or later, if one is used), confirm on designers.italia.it which Drupal theme the model recognises before claiming it.
 
 ## The validator
 
-- The official checker is `italia/pa-website-validator-ng`, a Lighthouse-based CLI (Node 18+, Chrome, about 16 GB RAM): `pa-website-validator-ng --type municipality --destination <dir> --report <name> --website <url> --scope online --accuracy suggested`, or `--scope local` for a development site. The older `italia/pa-website-validator` is archived (December 2024); `pa-website-validator-gui` is the desktop variant.
+- The official checker is `italia/pa-website-validator-ng`, a Lighthouse-based CLI (Node 18+, Chrome, about 16 GB RAM): `pa-website-validator-ng --type municipality --destination <dir> --report <name> --website <url> --scope online --accuracy suggested`, or `--scope local` for a development site. The older `italia/pa-website-validator` was archived in December 2024; `pa-website-validator-gui` is a desktop variant.
 - It recognises the model through `data-element="…"` attributes in the HTML, for example `main-navigation`, `breadcrumb`, `service-link`, `accessibility-link`, `privacy-policy-link`, `legal-notes`, `faq`, `report-inefficiency`, `feedback` and `metatag`. The model's templates and CMS themes include them where possible; checking that they are in place stays with the site. For links it also checks that the `href` is not empty and, in some cases, that it is HTTPS and loads.
-- So every Twig override, Views template or custom block that replaces a model component copies the base template's `data-element` attributes along with the markup. A page that looks right but lost them fails the check.
+- So every Twig override, Views template or custom block that replaces a model component keeps the base template's `data-element` attributes; a page that looks right but lost them fails.
 
 ## Conformity criteria for the comuni site (design-comuni-docs 5.1)
 

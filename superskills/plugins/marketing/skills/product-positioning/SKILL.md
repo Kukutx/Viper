@@ -1,46 +1,47 @@
 ---
 name: product-positioning
-description: Define product category, target audience, core problem, differentiated value and messaging pillars. Use when positioning is still unclear, not for polishing already-decided copy.
+description: Define who a product is for, the problem it solves, its category, differentiated value and messaging pillars. Use when positioning is unclear, not for competitor battlecards or copy polish.
+license: MIT
 ---
 
 # Product Positioning
 
 ## Use
 
-Use when the unresolved question is **who this is for, what problem/value matters, or why it is meaningfully different**.
+Use when the unresolved question is who the product is for, which problem and value matter, or why it is meaningfully different: a new product, a repositioning, a new audience, or downstream copy that keeps failing because nobody can say what the product is.
 
-Do not use just to polish already-decided store or marketing copy. Once positioning is stable, downstream copy/asset Skills should own execution.
+Competitor profiles, comparison tables and battlecards as deliverables belong to `marketing/competitor-analysis`; here competitors are only the alternatives a differentiation claim is measured against. Writing or polishing copy once the position is settled belongs to `writing/marketing-copy`, `writing/app-store-copy` and the other writing Skills. Channel and budget plans belong to `marketing/marketing-plan`.
 
-## Workflow
+## Domain inputs and blockers
 
-1. Define the product category in plain language.
-2. Identify the specific audience and problem worth solving.
-3. Separate benefits from features.
-4. Identify differentiators that are actually defensible; do not invent proof. Compare against the three to five alternatives the audience would actually choose instead, including doing nothing; state the condition under which each claim holds, say where an alternative is stronger, and date any evidence about competitors.
-5. Record the objections a buyer raises and the words customers themselves use for the problem; positioning written only in the company's vocabulary does not survive contact with a buyer.
-6. Choose the smallest set of messaging pillars that can stay consistent across product, store and marketing surfaces.
-7. Adapt tone and terminology to the requested market/audience.
-8. For an early product, leave thin sections thin and say they will fill in later; proof points and a competitive view cannot be complete before there are customers. When repositioning or adding an audience, change only what the change touches and keep the rest, noting what changed and why.
+- What the product does today (shipped, not planned), and who uses it now, if anyone.
+- The alternatives the audience would actually choose instead, including doing nothing, a spreadsheet or hiring someone.
+- Evidence about customers: interviews, reviews, support questions, sales notes, win and loss reasons. Without any, the position is built from the product and stated as hypotheses to test.
+- The market and language of the audience, since category names, proof expectations and tone differ by country and segment.
+
+## Decision rules
+
+1. **Start from the alternatives, not the feature list.** A differentiator is only a difference from what this buyer would otherwise use; compare against three to five real alternatives.
+2. **Attributes → value → audience.** For each attribute the alternatives lack, state the value it creates in the customer's terms, then the customers who care most about that value. Those customers are the target; "everyone who…" is not an audience. Say who the product is not for.
+3. **Category** is the frame that makes the value obvious: the plain name a buyer would search for or put in a budget line. Choose an existing category when the product wins inside it; a new category only when the existing ones make the value invisible, because creating one costs education the user must fund.
+4. **Defensible means provable.** Each differentiator carries the condition under which it holds and the proof it needs (a test, a customer result, a feature comparison dated to when it was checked). Where an alternative is stronger, say so. When differentiation is weak or overlaps with competitors, name what evidence or product decision is missing instead of inventing uniqueness.
+5. **Customers' words over company words.** Record the objections buyers raise and the words customers use for the problem; positioning written only in internal vocabulary does not survive a sales call.
+6. **The smallest set of messaging pillars** (usually three) that every surface (product, store, site, sales) can repeat consistently, each backed by a differentiator and its proof.
+7. **Early product**: thin sections stay thin and are marked to fill in after the first customers. **Repositioning or a new audience**: change only what the change touches, keep the rest, and note what changed and why.
 
 ## Output
 
-Default:
-
-- **Positioning statement**
-- **Target audience + core problem**, and who it is not for
-- **Primary benefits**
-- **Differentiators / proof needed**
-- **Messaging pillars**
-- **Short headline/slogan options** when useful
-- **Claims to avoid**
+- **Positioning statement**: for [target customer] who [problem], [product] is a [category] that [key value]; unlike [main alternative], it [main difference].
+- **Target audience and core problem**, and who it is not for.
+- **Alternatives** considered, with where each is stronger.
+- **Differentiators**, each with its value, condition and proof (held or needed).
+- **Messaging pillars**.
+- **Headline or slogan options** when useful.
+- **Claims to avoid**, and every statement that is an assumption, marked as one.
 
 ## Constraints
 
-- Avoid hype words that add no meaning.
-- Do not invent traction, reviews, customer proof, performance or scientific/legal claims.
-- Do not force Europe/US conventions when the user targets another market.
-- Prefer one strong position over many vague audience segments.
-- Mark audience and pain-point statements that have no data behind them as assumptions.
-- If differentiation is weak, say what evidence/product decision is missing instead of fabricating uniqueness.
-- Do not keep rewriting downstream copy once the positioning decision is complete unless the user asks for it.
-- Use language customers can understand without internal product jargon.
+- Traction, reviews, customer proof, performance figures and scientific or legal claims come only from the user's evidence; missing proof is listed as needed.
+- One strong position beats several vague segments; when the user insists on several audiences, give each its own statement rather than blending them.
+- Plain language a customer understands, with no hype words that add no meaning; market conventions follow the user's target market, not a default European or US frame.
+- Once the position is decided, stop; rewriting downstream copy happens only when the user asks for it.

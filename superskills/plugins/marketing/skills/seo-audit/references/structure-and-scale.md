@@ -1,6 +1,6 @@
 # Structure and Scale
 
-Read for a site with several languages, pages generated at scale, a navigation or URL restructure, or one of the common diagnostic scenarios.
+Read for a site with several languages, a navigation or URL restructure, one of the common diagnostic scenarios, or structured data beyond the minimum properties.
 
 ## Languages
 
@@ -11,25 +11,6 @@ Read for a site with several languages, pages generated at scale, a navigation o
 - At many languages, carry hreflang in the sitemap rather than in every page head, split sitemaps by content type rather than by language, and check that the generated output really contains the self-reference. Start with the pages that receive visitors in the wrong language.
 - Crawl budget is a finding for very large or very fast-changing sites only; do not raise it for a small one.
 
-## Pages generated at scale
-
-Each kind has its own test of real value:
-
-| Page type | Has value when |
-| --- | --- |
-| location | real local data, providers or prices; not the town name swapped in |
-| audience or industry | content, features, proof and use cases specific to that group |
-| integration | real details, setup steps and combined use cases, for an integration that works |
-| comparison | honest, balanced, current, with a recommendation by scenario |
-| glossary | more depth than a dictionary, with examples and links |
-| list of the best | real criteria and testing, a visible date, not an affiliate ranking |
-| directory | broad coverage, filters, detail per entry |
-| template | usable as it is |
-
-What the business owns decides the play: proprietary data suits statistics, directories and profiles; an integration ecosystem suits integration pages; several audiences suit audience pages; a local business suits location pages.
-
-"Five hundred pages, eighty indexed" is diagnosed in this order: do the pages really differ beyond a template with swapped words; can they be reached through internal links; are they in the sitemap; does robots.txt allow them; are they duplicates or near-duplicates. A search engine may decline to index thin pages whatever else is done.
-
 ## Navigation
 
 - A large menu has two to four logically grouped columns and no dropdown inside a dropdown. A footer has three to five themed columns, not fifty unsorted links; comparison and location pages can live there.
@@ -38,7 +19,7 @@ What the business owns decides the play: proprietary data suits statistics, dire
 
 ## Restructuring a site
 
-Inventory every existing page first, then regroup and show before and after. Mark each page as kept, new, removed or redirected, or moved; every moved page gets a redirect. Pages generated at scale sit under their own hub (an integrations hub, a comparison hub) with links between hub and pages, not in the main navigation. A small business site stays flat.
+Inventory every existing page first, then regroup and show before and after. Mark each page as kept, new, removed or redirected, or moved; every moved page gets a redirect. Pages generated at scale sit under their own hub (an integrations hub, a comparison hub), not in the main navigation. A small business site stays flat.
 
 ## Diagnostic scenarios
 

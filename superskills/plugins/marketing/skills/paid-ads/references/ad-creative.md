@@ -1,83 +1,35 @@
-# Ad Creative
+# Creative Testing and Refresh
 
-Rules for writing and judging ad creative, adapted and rewritten from `coreyhaines31/marketingskills` ad-creative (MIT), compressed from 474 lines.
-
-`marketing/paid-ads` plans and reviews campaigns; this file is the creative production side, used only when headlines, descriptions or visuals are being written or iterated.
-
-## Before starting
-
-Gather: the platform and format, the product and offer, the audience and their intent, performance data when iterating, and the constraints (character limits, brand voice, claims that need evidence). The ad text for an existing page belongs to `writing/marketing-copy`; this file covers ads.
-
-## Four modes
-
-1. **Generate from scratch** — a full set of creative from product context, audience insight and platform practice.
-2. **Iterate from performance data** — analyse what works, identify patterns in top performers, and generate variations that build on winning themes while testing new angles. Loop: pull data, identify winning patterns, generate variations, validate specs, deliver.
-3. **Scaled static batches** — recurring production at volume from a grounded inputs corpus (below). Every concept traces to real source material.
-4. **Creative strategy loop** — decide which ads are worth making before making them, from account performance, customer language and external organic signals, with a capacity-checked roadmap and a monthly retro.
+Read when the question is which ads to keep, refresh or retire from account data, how to run a creative test, or how to produce creative batches at volume from real inputs. Writing the ad text, hooks and concepts belongs to `writing/marketing-copy`; character limits come from each platform's current ad specifications, never from memory, because platforms truncate or reject over-limit text without warning.
 
 ## Grounded inputs
 
-Most AI ad generation fails on input grounding, not output quality. For scaled production, maintain a durable corpus: 10–20 screenshots of the highest-performing ads from the last 90 days; 50–100 customer reviews; top comments from existing campaigns; the brand voice document, colours, logo and product assets.
+Most generated ad batches fail on their inputs, not their wording. For recurring production keep a corpus: screenshots of the 10–20 best-performing ads of the last 90 days, 50–100 customer reviews, the top comments on running ads, the brand voice document, colours, logo and product assets.
 
-Why each matters: winning ads carry the hooks, structures and angles already proven for the brand; reviews carry the exact language buyers use for pain, transformation and unexpected benefits, so pull copy from them verbatim rather than paraphrasing; ad comments are the most-skipped and highest-value input, because objections become FAQ-style ads and unprompted praise surfaces angles nobody wrote.
+- Winning ads carry the hooks, structures and angles already proven for the brand.
+- Reviews carry the buyers' own words for pain, transformation and unexpected benefits; quote them rather than paraphrase.
+- Ad comments are the most skipped and most valuable input: objections become FAQ-style ads, unprompted praise surfaces angles nobody wrote.
 
-Grounding rules: every concept cites its source (which review, winning ad or comment it traces to); no invented claims, stats or testimonials, ever; if the winning-ads or reviews input is empty, stop and ask the user to populate it before generating, and do not generate ungrounded concepts as a fallback. Inputs decay: refresh winning ads as new ads scale, reviews and comments monthly.
-
-## Platform specs
-
-Platforms reject or truncate creative that exceeds these limits, so verify every piece of copy fits before delivering.
-
-| Platform | Element | Limit |
-| --- | --- | --- |
-| Google Ads (responsive search) | Headline / description / display path | 30 chars (up to 15) / 90 chars (up to 4) / 15 chars each (2 paths) |
-| Meta (Facebook/Instagram) | Primary text / headline / description | 125 chars visible (up to 2,200) / 40 chars / 30 chars |
-| LinkedIn | Intro text / headline / description | 150 chars (600 max) / 70 chars (200 max) / 100 chars (300 max) |
-| TikTok | Ad text / display name | 80 chars (100 max) / 40 chars |
-| X | Tweet text / headline / description | 280 chars / 70 chars / 200 chars |
-
-Responsive search ads: headlines must make sense independently and in any combination, since the platform combines them freely. Pin headlines to positions only when necessary. Include at least one keyword-focused, one benefit-focused and one call-to-action headline.
-
-## Angles first, then variations
-
-Before writing individual headlines, establish three to five distinct angles, each tapping a different motivation: pain point, outcome, social proof, curiosity, comparison, urgency, identity, contrarian.
-
-For each angle, generate several variations, varying word choice, specificity (numbers against general claims), tone (direct, question, command) and structure (short punch against full benefit statement). Then validate every piece against the platform limits, flag anything over with a trimmed alternative, and organise the output for upload.
-
-Present creative organised by angle with character counts, so an over-limit headline is visible at a glance. At scale (10 or more variations), offer a CSV for direct upload.
+Every concept cites the review, winning ad or comment it traces to, and no claim, figure or testimonial is invented. When the winning-ads or reviews input is empty for a scaled batch, ask the user to supply it instead of generating ungrounded concepts. Refresh winning ads as new ones scale, and reviews and comments monthly.
 
 ## Iterating from performance data
 
-1. **Analyse winners** — top performers by CTR, conversion rate or ROAS (ask which metric matters most). Identify winning themes, structures, word patterns and character utilisation.
-2. **Analyse losers** — themes that fall flat, and patterns in low performers (too generic, too long, wrong tone).
-3. **Generate new variations** — double down on winning themes with fresh phrasing, extend winning angles, test one or two new angles, and avoid underperformer patterns.
-4. **Document the iteration** — round, date, top and worst performers with metrics, winning patterns, new variations and angles, retired angles.
+1. **Winners**: top performers on the metric the user cares about (click rate, conversion rate or return). Note their themes, structures, wording patterns and use of the available characters.
+2. **Losers**: themes that fell flat and the patterns in low performers (too generic, too long, wrong tone).
+3. **Next round**: new phrasing on winning themes, extensions of winning angles, one or two new angles, nothing repeating loser patterns.
+4. **Log**: round, date, best and worst performers with their metrics, winning patterns, new variations and angles, retired angles.
 
-Fatigue is the signal for new creative, not more budget: when frequency rises and click rate falls, change the angle. Allow 1,000 or more impressions before judging a creative, and change one variable per test cycle.
+Fatigue calls for new creative, not more budget: when frequency rises and click rate falls, change the angle. Judge a creative only past the minimum data in [data-readiness.md](data-readiness.md) and change one variable per test cycle.
 
-## Writing quality
+**Test hypotheses that can lose.** "This will resonate with renters" cannot lose; "beats the control on click rate among renters" can. Name the metric, the comparison, the expected direction and, when a baseline exists, a magnitude.
 
-- **Headlines that click.** Specific over vague ("Cut reporting time 75%", not "Save time"), benefits over features, active voice over passive, numbers when possible. Avoid jargon the audience will not recognise, unspecific superlatives ("Best", "Leading"), all caps, clickbait the landing page cannot deliver, and shortened product names (use the exact product name from the brief in every field).
-- **Test hypotheses that can lose.** "This will resonate with renters" cannot lose; "beats the control on CTR among renters" can. Name the metric and the comparison, state the expected direction and a magnitude when a baseline exists.
-- **No AI tells.** Never write contrast reveals ("It's not X, it's Y"), negation lists ("No X, no Y, no Z"), trailing pile-ons that restate the claim after a comma, self-answered questions and colon reveals ("The result? 3x faster"), or stock phrases ("Say goodbye to", "Unlock the power of", "Take it to the next level"). No em dashes in headlines, descriptions or primary text. No hook slop ("Stop scrolling", "Here's what nobody tells you") unless the hook is hyper-specific to the viewer. No CTA slop ("Get started today"); name the action and what they get. Across a batch, vary the sentence shapes: ten variations that all open the same way read as generated.
-- **Descriptions that convert.** Descriptions complement headlines, not repeat them: add proof points (numbers, testimonials, awards), handle objections ("No credit card required"), reinforce the call to action, and add urgency only when genuine.
+## Batches at volume
 
-## Batch production
-
-Generate in waves: core angles first (three to five angles, five variations each), then extended variations on the top two angles, then wild-card angles (contrarian, emotional, specific). Quality filter: remove anything over the character limit, remove duplicates or near-duplicates, flag anything that might violate platform policies, and check that headline and description combinations make sense together.
-
-For scaled static batches, save to a dated folder with an index listing every concept with its template type and grounding source, so a reviewer can scan it in two minutes and pick the best five to ten for testing. Picking five winners from fifty concepts yields better creative than picking five from ten.
+Produce in waves: three to five core angles with about five variations each, then more variations on the two best angles, then wild cards (contrarian, emotional, very specific). Filter before delivery: drop anything over the platform limit, duplicates and near-duplicates; flag anything that may break platform ad policies; check that headline and description combinations read together. Save each batch in a dated folder with an index listing every concept, its template type and its grounding source, so a reviewer can pick the five to ten worth testing in a couple of minutes; choosing five from fifty yields better tests than five from ten. At ten or more variations, offer a CSV for upload.
 
 ## Common mistakes
 
-- Headlines that only work together (responsive search headlines combine randomly).
-- Ignoring character limits; platforms truncate without warning.
-- All variations sounding the same; vary angles, not just word choice.
-- No call-to-action headlines in responsive search ads.
-- Generic descriptions that waste the slot.
-- Iterating without data; gut feeling is less reliable than metrics.
+- Iterating without data, or judging a creative on too few impressions.
+- Retiring creative too early, or testing several things at once.
+- Variations that differ only in wording rather than angle.
 - Generating without grounding, and skipping the comments input.
-- Testing too many things at once, and retiring creative too early.
-
-## Source
-
-Adapted and rewritten from `coreyhaines31/marketingskills` skills/ad-creative/SKILL.md, https://github.com/coreyhaines31/marketingskills (MIT). Compressed from 474 lines: the per-format template library, video-ad references, tool integrations and review-page template are not carried over.

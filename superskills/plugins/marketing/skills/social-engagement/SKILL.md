@@ -1,13 +1,14 @@
 ---
 name: social-engagement
-description: Reply to fan comments and DMs and triage the inbox across social accounts, draft-first, never auto-reply, auto-follow or auto-unfollow. Use for fan replies and DM checks, not publishing.
+description: Reply to fan comments and DMs and triage the social inbox, draft-first, with no auto-replies or auto-follows. Use for fan replies and DM checks, not publishing or support tickets.
+license: MIT
 ---
 
 # Social Engagement
 
 ## Scope
 
-This Skill handles what comes back after publishing: replies to fan comments, DMs, follower and mention management, and a daily engagement summary. Publishing new content belongs to `marketing/social-publish`; writing the content belongs to `writing/social-content`.
+This Skill handles what comes back after publishing: replies to fan comments, DMs, follower and mention management, and a daily engagement summary. Publishing new content belongs to `marketing/social-publish`; writing the content belongs to `writing/social-content`. A customer's support ticket, refund case or complaint sent through a help desk or email belongs to `support/customer-support-replies`, and replies to public reviews on review sites to `support/review-replies-and-winback`.
 
 ## Routes
 
@@ -21,39 +22,36 @@ This Skill handles what comes back after publishing: replies to fan comments, DM
 | Messenger | conversations, messages, call history | send, react, edit, unsend own messages | connected account |
 | X / YouTube / TikTok / Bilibili / Xiaohongshu / LinkedIn | comments, DMs, mentions | reply, DM | user's logged-in browser, no connector |
 
-- Each connection is independent: when one is not connected, report only that one, not the whole platform.
+- Each connection is independent: report only the one that is not connected, not the whole platform.
 - A failed command points at its connector's docs first, for the connection and rate-limit rules; when the account changed or authentication errors, re-check the account before reusing a stored ID.
-- No connector exists for the browser-route platforms; use the user's logged-in browser, never a browser that does not share the user's logins. Stop at a login wall, captcha or SMS check and hand the user one concrete action; never enter a password or verification code.
+- Browser-route platforms use the user's logged-in browser, never one without the user's logins. At a login wall, captcha or SMS check, stop and hand the user one concrete action; passwords and codes are always entered by the user.
 
 ## Workflow
 
-1. Collect: read comments and DMs, then triage by [references/inbox-triage.md](references/inbox-triage.md).
-2. Filter: spam and advertising first — never reply to it.
-3. Draft: write reply drafts by [references/reply-policy.md](references/reply-policy.md).
-4. Confirm: show drafts to the user and send only after confirmation in the current conversation. A batch goes one by one, or all at once only when the user explicitly says so in that conversation.
-5. Send: one at a time, and check the returned result (a reply or message ID, or a success status) before calling it sent.
-6. Record: one line per interaction — platform, other party, summary of the original, summary of the reply, status, link. Never bulk-export, save, archive or mirror DM history, especially disappearing or view-once messages.
+1. Collect and triage: read comments and DMs and sort each item into one bucket by [references/inbox-triage.md](references/inbox-triage.md). Spam and advertising are filtered first and get no reply.
+2. Draft: write replies by [references/reply-policy.md](references/reply-policy.md) (tone, language, batch confirmation).
+3. Confirm: show the drafts; send only after the user confirms in the current conversation, one by one, or the whole batch only when the user says so in that conversation.
+4. Send one at a time and check the returned result (a reply or message ID, or a success status) before calling it sent.
+5. Record one line per interaction: platform, other party, summary of the original, summary of the reply, status, link. DM history is never bulk-exported, saved, archived or mirrored, least of all disappearing or view-once messages.
 
 ## Hard rules
 
-- Outbound replies are draft-first, sent only after the user confirms in the current conversation. Never auto-reply, auto-follow or auto-unfollow.
-- Complaints, refunds, compensation and legal questions go to the user for a response line first; never argue, apologise on the user's behalf or promise anything.
-- Commercial and recruitment messages are summarised for the user; never negotiate price, accept work or agree to an interview.
-- Reply in the other party's language; do not translate meaning on your own. Do not invent facts, numbers, dates or links — leave a placeholder for the user to fill.
-- Do not publish the user's phone, email, address, itinerary, income or contract details, or another fan's private information.
-- No profiling: do not infer race, sexual orientation, political views, finances, mental health or relationship status from interactions, and do not rank fans by tone.
-- On a 429 or a daily limit, stop immediately and do not retry; report what is left for tomorrow. When a send result is uncertain, read back first instead of sending again.
-- Auto-reply, if the user ever wants it, is only a rule the user named in advance (named conversation, check frequency, fixed reply text); anything involving a meeting, pickup, price or payment is never auto-replied and goes to the user.
+These protect the user's account and reputation; each reply goes out under the user's name.
+
+- Outbound replies are draft-first and sent only after the user confirms in the current conversation. No auto-reply, auto-follow or auto-unfollow. An auto-reply exists only as a rule the user named in advance (named conversation, check frequency, fixed reply text), and anything involving a meeting, pickup, price or payment still goes to the user.
+- Nothing is promised on the user's behalf: no price, discount, delivery date, refund, collaboration, launch date or meeting. Complaints, refunds, compensation and legal questions wait for the user's response line; commercial and recruitment messages are summarised, never negotiated or accepted.
+- Unknown facts, numbers, dates and links get a placeholder for the user to fill.
+- Private information stays private: the user's phone, email, address, itinerary, income and contract details, and other fans' details. No profiling: race, sexual orientation, political views, finances, mental health or relationship status are never inferred from interactions, and fans are not ranked by tone.
+- On a 429 or a daily limit, stop at once without retrying or switching accounts or routes, and report what is left for tomorrow. When a send result is uncertain, read back before sending again.
 
 ## Capabilities and limits per platform
 
 - Instagram: reply to and hide comments on the user's own posts; read likers and post insights. Cannot follow, unfollow, remove followers, block, like, post top-level comments, delete or archive posts, pin posts, or read other people's follow lists — say so plainly when asked.
-- Instagram DMs: read the inbox, pending and spam folders; read one conversation; accept or decline requests only when the user explicitly asks; send text and files within the size limits; react only with an emoji the user confirmed. Do not poll the same inbox frequently.
+- Instagram DMs: read the inbox, pending and spam folders and single conversations; accept or decline requests only when the user asks; send text and files within the size limits; react only with an emoji the user confirmed. Poll the same inbox sparingly.
 - Threads: reply to posts (about 500 characters), hide replies on the user's own posts, approve or ignore pending replies one at a time. Rate limits are strict: a 429 ends the run for that action until the next day.
 - Threads DMs: text and shares of published Threads posts only, no file upload; confirm the recipient from inbox evidence, never guess from a handle.
 - Facebook: reply to comments, add reactions, manage Page comments (reply, hide, delete) on Pages the user manages, moderate groups the user administers. Cannot edit posts or comments, delete personal posts or comments (Page comments excepted), or bulk-scrape friends or posts.
-- Messenger: sync before reading (recent 30 days); show the user a preview (recipient plus the quoted original) and wait for explicit confirmation before sending, one at a time.
-- Browser-route platforms: read, draft, confirm, then send, in that order, same as everywhere else.
+- Messenger: sync before reading (recent 30 days); the confirmation preview shows the recipient and the quoted original.
 
 ## Daily summary
 

@@ -16,4 +16,3 @@
 - Keep the facts about each competitor in one place that all pages draw from, so a correction reaches every page. Each record carries the date last verified and the source of every field (pricing from the pricing page, features from the help centre and hands-on use), their strengths and weaknesses, who they suit and do not suit, recurring complaints in reviews, and migration notes; the user's own product is recorded in the same shape with the same honesty. Re-check before each republication, and as a working rhythm prices quarterly and everything yearly.
 - The page is a public statement about another company. Write it so that it holds up when their team reads it.
 - Do not promise that such a page will make AI assistants recommend the product; a self-ranked list can end up getting the competitors recommended instead.
-

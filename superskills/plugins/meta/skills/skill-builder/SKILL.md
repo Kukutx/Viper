@@ -1,109 +1,63 @@
 ---
 name: skill-builder
-description: Create, audit, simplify or restructure Agent Skills in the superskills repository, including ownership, descriptions, references and evals. Not for one-off answers.
+description: Create, audit, simplify or restructure Agent Skills, including ownership, descriptions, references and evals. Use for reusable Skill files, not a standalone prompt or remembered preferences.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Skill Builder
 
 ## First decision: does this deserve a Skill?
 
-Create or expand a Skill only when the task repeats and there are **durable decision rules, constraints or domain knowledge** worth preserving.
-
-Do not create one for a one-off prompt, generic global behavior, a renamed duplicate owner or notes that do not change Agent decisions.
+Create or expand a Skill only when the task repeats and there are durable decision rules, constraints or domain knowledge that change what an agent does. A one-off prompt, generic agent behaviour, a renamed duplicate of an existing owner, or notes that change no decision do not qualify. Prefer improving, renaming, splitting or merging an existing owner over creating a parallel one.
 
 ## Intake: a prompt or Skill found elsewhere
 
-When the user shares an interesting prompt, Skill or workflow to collect:
+1. Extract the durable decision rules; drop persona prose, formatting rituals and tricks current models do not need.
+2. Decide one outcome: **merge** into the nearest owner (preferred), **new** Skill (only if the first decision holds), or **reject** with a one-line reason in the nearest owner's maintenance `decisions.md`.
+3. Copy third-party text only where its licence allows; otherwise rewrite the rules in your own words. Record the source URL in that Skill's maintenance `sources.md` when it shaped the rules. Read third-party scripts, hooks and pre-approved tools in full before adopting anything; `allowed-tools` is a permission grant, so check each entry for what it lets run unasked.
 
-1. Extract the durable decision rules it encodes; drop persona prose, formatting rituals and model-specific tricks that current models no longer need.
-2. Decide one outcome: **merge** into the nearest existing owner, **new** Skill (only if the first decision above holds), or **reject** with a one-line reason recorded in the nearest owner's `decisions.md`. Prefer merge.
-3. Never copy third-party text whose license does not allow it; rewrite the rules in your own words and record the source URL in that Skill's maintenance `sources.md` when it materially shaped the rules. Third-party scripts, hooks or pre-approved tools go through the review checklist in `docs/authoring-guide.md` before anything is adopted.
-4. Give a new Skill a `description` that meets the quality bar below, add it to the Router Catalog, and add an eval case under `maintenance/<category>/<skill>/evals/` when its value depends on behavior a plain model would get wrong.
+## Format
 
-## Workflow
+When creating a Skill, changing its folder or frontmatter, or making it load on another host, read [references/skill-format.md](references/skill-format.md): the specification's name, frontmatter, directory and size rules, and which hosts reject or ignore which fields.
 
-1. Inspect existing Skills, references, routing and project instructions first.
-2. Define the exact owner and nearest overlap.
-3. Prefer improving, renaming, splitting or merging an existing owner over creating a parallel one.
-4. Remove duplicated global behavior before adding new guidance.
-5. Write one concise `SKILL.md` first.
-6. Add `references/` only for task-dependent depth with a clear decision boundary.
-7. When splitting, **move ownership rather than copy it**.
-8. Ensure every runtime reference is discoverable from `SKILL.md` and keep references one directory level deep.
-9. Use `behavioral-evals.md` under `maintenance/<category>/<skill>/` for real routing, ownership, autonomy or blocker regressions and `sources.md` only for substantial source inventories.
-10. Do not create changelog files; Git stores history. Use `decisions.md` only when current design rationale is genuinely needed.
-11. Update the global Router only when task selection changes.
-12. Run `python3 tools/validate_repo.py` and fix structural, orphan or stale-route failures.
+## Description
 
-## Evaluating a Skill
+The `description` is the only text most hosts see before triggering. Write it as capability with the user's own keywords first, then "Use when ..." for the tasks that need it, then "not for ..." naming the nearest neighbouring task.
 
-Before merging or shipping a Skill change, measure it with [references/skill-evaluation.md](references/skill-evaluation.md): routing, boundary, output shape, evidence and cost, improved one change at a time against regression cases, with tuning cases kept separate from acceptance cases.
+- At most 200 characters, the claude.ai upload limit (the specification allows 1,024); aim for 190 or fewer.
+- A plain YAML scalar: no `: `, no ` #`, no leading quote or bracket, and no angle brackets, which are rejected as XML tags or escaped by hosts.
+- Keywords first, because over-budget listings cut descriptions: Claude Code's listing scales at 1% of the context window and drops the least-invoked Skills' descriptions first, and Codex shortens descriptions when its list exceeds its budget.
+- Exclusions are symmetric: when this Skill says "not for X", the Skill owning X says "not for" this task.
+- State the trigger boundary, not the method; no stacked synonyms.
 
-When the change comes out of real work sessions rather than a review, distil it with [references/skill-distillation.md](references/skill-distillation.md): class-level lessons only, patch before creating, reconcile contradictions repo-wide, and verbatim evidence per lesson.
+After changing a description, replay the affected routing cases; without a replay, report the routing as unverified.
 
-## Default shape
+## Body
 
-```text
-plugins/<category>/skills/<skill>/
-└── SKILL.md
-```
+Keep only content that changes behaviour: scope and the hand-off to the nearest owner, durable domain decisions with their reasons, domain inputs and real blockers, reference routing, and the completion boundary.
 
-Add only when justified:
+- State the target behaviour positively and give the reason. Keep prohibitions for hard guardrails, next to the behaviour they protect.
+- Delete every sentence whose removal would not change the model's default behaviour, including generic plan, ask, confirm and tool-use rituals and repeated Purpose or Role prose.
+- Make completion conditions decidable and strong enough to force thorough work ("every changed route has a case", not "list the changes").
+- Fill each gap where the model would otherwise guess a decision, or write it as an explicit branch.
+- Add a pause or confirmation only for a real user-only fact, truth boundary, irreversible action or high-impact choice. When the user asks for execution, the Skill guides execution; multi-step work alone is not a reason to produce a plan.
+- The body stands on its own: hosts with a Skill registry load no shared instruction file, and another Skill may not be installed. Name another Skill only as a hard dependency.
+- Write only what the environment cannot show: unwritten conventions, the reason behind a trade-off, traps the configuration hides. External tool facts carry a source and check date in maintenance; a volatile number becomes "check the current value on <page>" unless the number is the decision.
 
-```text
-plugins/<category>/skills/<skill>/references/   # runtime domain depth
-maintenance/<category>/<skill>/                 # behavioral evals / sources / rare current design rationale
-```
+## References
 
-## `SKILL.md` quality bar
+A reference needs one semantic owner and one task-dependent question the entrypoint should not preload. Split only at a real decision boundary (only some tasks need it, it has its own validation, or merging would blur ownership). Splitting moves ownership: the rule then lives only in the reference, and `SKILL.md` keeps routing and cross-cutting invariants. If content must appear twice, keep the authoritative rule once and point to it.
 
-Keep only content that changes behavior:
+## Auditing an existing Skill
 
-- `name` + `description` written as capability, then when to use it, then the nearest task it must not take, in at most 200 plain-text characters;
-- scope / not-scope;
-- durable domain decisions or invariants;
-- domain-specific inputs and true blockers;
-- reference routing boundaries;
-- important constraints;
-- validation/completion boundary.
+Read the Skill, its references, its routing neighbours and its evals first. For each line ask whether the model already does this unprompted; removal candidates are restated defaults, patches for failures that no longer occur, prohibitions with no stated origin, and history wording ("now also", fixed model names). A removal is a hypothesis: replay the affected cases, and restore the rule in its smallest form if behaviour regresses. Finding nothing to change is a valid result.
 
-Prefer goals, decision boundaries and success criteria over generic step-by-step process. Avoid repeated Purpose/Role/System Prompt prose.
+Before shipping a change, measure it with [references/skill-evaluation.md](references/skill-evaluation.md). When the change comes out of real work sessions rather than a review, distil it with [references/skill-distillation.md](references/skill-distillation.md).
 
-A `SKILL.md` carries no syntax that only one host interprets, such as a command-injection marker; every other host reads it as literal text. A Skill that names a third-party tool offers alternatives and still reads fairly with a competitor's name in its place.
+## In the Superskills repository
 
-## Agentic quality bar
-
-A capable agent already knows how to inspect context, plan internally, use tools, make routine reversible choices and report results. Those generic behaviors belong in the authoring guide's autonomy section, not in every Skill.
-
-A domain Skill should not force the agent to pause merely because information is imperfect. Add a pause or confirmation rule only when the domain has a real user-only fact, truth boundary, irreversible action or high-impact choice that cannot be resolved from available context.
-
-If the user asks for execution, the Skill should guide execution rather than reinterpret the task as a request for a plan. Multi-step work is not by itself a reason to route to `planning/project-planner`.
-
-## Reference quality bar
-
-A reference needs one semantic owner and one task-dependent question the entrypoint should not preload.
-
-Before adding or splitting, check:
-
-```text
-What decisions live here?
-When should it load?
-What neighboring owner must not duplicate it?
-Does the split reduce real context or clarify truth ownership?
-What behavioral eval proves the boundary matters?
-```
-
-If content must appear twice, keep the authoritative rule once and cross-reference it elsewhere.
+`docs/authoring-guide.md` and `AGENTS.md` hold the full rules. Every change touches these: Skills live at `plugins/<category>/skills/<skill>/` with maintenance material at `maintenance/<category>/<skill>/` (never linked from runtime files); the Router `## Catalog` lists every Skill exactly once and changes only when task selection changes; routing, ownership and autonomy boundaries get rows in `behavioral-evals.md`, and a rule that exists because a plain model gets it wrong gets an authored case under `evals/`; frontmatter holds `name`, `description` and `license` (`MIT`, or `MIT. LICENSE.txt has the upstream notices` when the folder ships an adapted upstream's notice); regenerate adapters with `python3 tools/sync_adapters.py` and finish with `python3 tools/check.py` clean.
 
 ## Output
 
-When designing or auditing a Skill, implement or provide only what is needed:
-
-1. recommended owner/path;
-2. overlap decision: create / rename / split / merge / keep;
-3. runtime content changes;
-4. routing changes only when needed;
-5. behavioral regression cases for changed boundaries;
-6. validator result.
-
-Repository-wide rules live in `docs/authoring-guide.md`.
+Deliver only what applies: owner and path; the overlap decision (create, rename, split, merge or keep); runtime changes; routing changes; regression cases for changed boundaries; the check result.
