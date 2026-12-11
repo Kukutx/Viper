@@ -1319,7 +1319,10 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
      a transformation; everything else is in the selected palace under the board. */
   .ziwei-wrap:not(.is-full) .ziwei-zoom{display:block}
   .ziwei-wrap:not(.is-full)>.ziwei-board{grid-template-rows:repeat(4,minmax(76px,auto));gap:3px}
-  .ziwei-wrap:not(.is-full)>.ziwei-board .palace{padding:4px 4px 5px;overflow-wrap:anywhere}
+  /* A word breaks only when it is wider than the whole palace (break-word, not anywhere), and a star's transformation
+     badge goes under its name when the two do not fit side by side, rather than past the palace's edge. */
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace{padding:4px 4px 5px;overflow-wrap:break-word;hyphens:auto}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .star-primary .star{display:inline-flex;flex-wrap:wrap;align-items:baseline;max-width:100%}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head{font-size:var(--fs-xs);gap:0 2px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head b{font-size:var(--fs-sm)}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-layer{font-size:var(--fs-2xs);letter-spacing:0;margin-top:0;overflow-wrap:normal}
@@ -1327,13 +1330,19 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
   .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary{display:flex;flex-wrap:wrap;gap:0 4px;font-size:var(--fs-xs);margin-top:2px;line-height:1.35}
   .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary>:is(.star:not(.has-hua),.star-sep),
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace :is(.palace-cycles,.star-flow,.decade){display:none}
-  .ziwei-wrap:not(.is-full)>.ziwei-board .hua{font-size:var(--fs-2xs);padding:1px 2px;margin-left:1px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .hua{font-size:.75em;padding:.1em .15em;margin-left:.1em}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-foot{padding-top:3px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-mark{font-size:var(--fs-2xs);padding:0 2px;margin-right:2px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .board-center{padding:6px;gap:1px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .center-symbol .taiji{width:28px;height:28px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .center-title{font-size:var(--fs-md);letter-spacing:1px}
   .ziwei-wrap:not(.is-full)>.ziwei-board :is(.center-sub,.center-layer){font-size:var(--fs-xs);line-height:1.35}
+}
+/* English palace and star names are words (Children, Property): on a board narrower than eighteen times the text size
+   (a phone with large text) they take a step smaller, so each fits its palace whole. */
+@container ziwei (max-width:18rem){
+  :lang(en) .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head b{font-size:var(--fs-2xs)}
+  :lang(en) .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary{font-size:var(--fs-2xs)}
 }
 /* The four rows share one height (that of the fullest palace), so the board reads as a square grid. */
 .ziwei-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(132px,1fr));gap:6px}
@@ -1511,7 +1520,7 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
    it where there is no room) names those places, instead of labels repeated in every palace; 值符 and 值使 are coloured
    tags on the top edge of their palace. */
 .qimen-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3) var(--sp-2);margin:var(--sp-4) 0;max-width:660px}
-.qimen-cell{position:relative;aspect-ratio:1;min-width:0;overflow-wrap:anywhere;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-md);color:var(--text2)}
+.qimen-cell{position:relative;aspect-ratio:1;min-width:0;overflow-wrap:break-word;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-md);color:var(--text2)}
 .qimen-head{display:block;color:var(--gold2);font-size:var(--fs-sm);font-weight:600;line-height:1.35}
 .qimen-head .qimen-dir{font-weight:400;color:var(--muted)}
 .qimen-cell.center{background:var(--panel3);border-color:var(--accent-line)}
@@ -1520,7 +1529,7 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
 .qimen-cell.zhishi{box-shadow:inset 0 0 0 1px var(--green)}
 .qimen-cell.zhishi:not(.zhifu){border-color:var(--green)}
 .qimen-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;column-gap:var(--sp-2);row-gap:2px}
-.qimen-grid .q-name{grid-column:1;min-width:0;color:var(--text);overflow-wrap:anywhere;hyphens:auto;line-height:1.35}
+.qimen-grid .q-name{grid-column:1;min-width:0;color:var(--text);overflow-wrap:break-word;hyphens:auto;line-height:1.35}
 .qimen-grid .q-deity{font-size:var(--fs-md);color:var(--text2)}
 .qimen-grid .q-star{align-self:center;font-size:var(--fs-base)}
 .qimen-grid .q-door{align-self:end;font-family:var(--serif);font-size:var(--fs-3xl);font-weight:600;line-height:1.2}
@@ -1559,7 +1568,15 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
 }
 /* English names are words, not two glyphs: the door stays bold but at text size, and the star a step smaller. */
 :lang(en) .qimen-grid .q-door{font-size:var(--fs-lg);line-height:1.3}
-@container (max-width:150px){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}}
+/* In a narrow palace the English deity (Liu He (Six Combinations)) takes the palace's whole width above the stems, so its
+   words do not break. */
+@container (max-width:150px){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}:lang(en) .qimen-grid .q-deity{grid-column:1/-1}:lang(en) .qimen-grid .q-stems{grid-row:2/4}}
+/* Narrower still (a 360 px phone), the stems leave their column for a row at the foot, so the star (Tian Fu (Assistant))
+   and the door have the palace's whole width too. */
+@container (max-width:85px){:lang(en) .qimen-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}:lang(en) .qimen-grid .q-stems{grid-column:1;grid-row:auto;flex-direction:row;justify-content:space-around;align-items:baseline;padding:var(--sp-1) 0 0;border-left:0;border-top:1px solid var(--border)}}
+/* Where even that leaves too little room at the reader's text size (a phone with large text), the palaces stand in one
+   column, each still with its number, trigram and direction. Measured in rem, so a larger text size switches sooner. */
+@container (max-width:18rem){:lang(en) .qimen-board{grid-template-columns:minmax(0,1fr)}:lang(en) .qimen-cell{aspect-ratio:auto}}
 .qimen-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
 .qimen-tag{font-size:var(--fs-xs);border-radius:3px;padding:1px 6px;border:1px solid var(--accent-line);color:var(--gold2)}
 .qimen-tag.void{border-color:var(--warn-line);color:var(--warn);border-style:dashed}

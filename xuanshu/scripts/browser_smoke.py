@@ -214,6 +214,24 @@ SPACING = '* {line-height:1.5 !important; letter-spacing:0.12em !important; word
 # The browser's own text size at its largest common setting (Chrome's 'Very large', 24 px for 16): the page's sizes
 # are in rem, so all its text grows by half; nothing may run out of its box or be cut off.
 LARGER = 'html{font-size:150% !important}'
+# An English word broken inside it at a line end (Childre/n) in the compact Zi Wei board or a Qimen palace.
+MIDWORD = """() => {
+  const found = [];
+  for (const cell of document.querySelectorAll('.ziwei-wrap:not(.is-full) > .ziwei-board .palace, .qimen-cell')) {
+    if (!cell.checkVisibility()) continue;
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!/[A-Za-z]{2}/.test(n.data) || !n.parentElement.checkVisibility()) continue;
+      const r = document.createRange(); let top = null;
+      for (let i = 0; i < n.data.length; i++) {
+        r.setStart(n, i); r.setEnd(n, i + 1); const rect = r.getClientRects()[0]; if (!rect) continue;
+        if (top !== null && rect.top > top + 4 && /[A-Za-z]{2}/.test(n.data.slice(i - 1, i + 1))) found.push('word broken: ' + n.data.slice(Math.max(0, i - 6), i) + '/' + n.data.slice(i, i + 6));
+        top = rect.top;
+      }
+    }
+  }
+  return found;
+}"""
 # Text cut off by a box that hides its overflow. A label in the luck timeline is cut to its run of years on purpose
 # (the cell's tip has it whole), and so is the one-line preview of a folded data branch.
 CUT_TEXT = """() => {
@@ -3962,7 +3980,7 @@ def main() -> None:
               for tab in page.evaluate("[...document.querySelectorAll('[data-tab]')].map(t => t.dataset.tab)"):
                 page.evaluate("(tab) => document.querySelector(`[data-tab='${tab}']`).click()", tab)
                 page.wait_for_timeout(1500)
-                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS)
+                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS) + page.evaluate(MIDWORD)
                 # With a reader's own wider spacing nothing runs out of its box and nothing more is cut off.
                 cut = set(page.evaluate(CUT_TEXT))
                 spaced = page.add_style_tag(content=SPACING)
@@ -3971,7 +3989,7 @@ def main() -> None:
                 # Nor with a larger browser text size; the tables are measured again when it changes (the rem probe).
                 larger = page.add_style_tag(content=LARGER)
                 page.wait_for_timeout(300)
-                found += ['larger ' + f for f in page.evaluate(OVERFLOW) + sorted(set(page.evaluate(CUT_TEXT)) - cut)]
+                found += ['larger ' + f for f in page.evaluate(OVERFLOW) + sorted(set(page.evaluate(CUT_TEXT)) - cut) + page.evaluate(MIDWORD)]
                 larger.evaluate('s => s.remove()')
                 page.wait_for_timeout(300)
                 if width == 900:

@@ -127,3 +127,28 @@ def test_qimen_now_is_cast_again_for_a_new_chart_and_officer_names_are_announced
     calendar = read('feature/calendar.js')
     assert "announce(calT(o) + ' ' + calT(OFFICER_STATES[next][0]));" in calendar
     assert "announce(o + ' '" not in calendar
+
+
+def css_rule(css: str, selector: str) -> str:
+    """The declarations of the first rule whose selector list is exactly ``selector``."""
+    start = css.index(selector + '{')
+    return css[start + len(selector) + 1:css.index('}', start)]
+
+
+def test_compact_boards_break_english_between_words_and_keep_badges_inside():
+    css = read('style.css')
+    # A word breaks only when wider than the whole palace or cell; anywhere split English names mid-word.
+    palace = css_rule(css, '  .ziwei-wrap:not(.is-full)>.ziwei-board .palace')
+    assert 'overflow-wrap:break-word' in palace and 'anywhere' not in palace
+    for selector in ('.qimen-cell', '.qimen-grid .q-name'):
+        assert 'overflow-wrap:break-word' in css_rule(css, selector) and 'anywhere' not in css_rule(css, selector)
+    # A transformation badge goes under its star's name rather than past the palace's edge, sized with the text.
+    star = css_rule(css, '  .ziwei-wrap:not(.is-full)>.ziwei-board .star-primary .star')
+    assert 'flex-wrap:wrap' in star and 'max-width:100%' in star
+    assert 'font-size:.75em' in css_rule(css, '  .ziwei-wrap:not(.is-full)>.ziwei-board .hua')
+    # English Qimen names get the palace's width in narrow cells, and a one-column board where even that is too narrow.
+    assert ':lang(en) .qimen-grid .q-deity{grid-column:1/-1}' in css
+    assert re.search(r'@container \(max-width:\d+rem\)\{:lang\(en\) \.qimen-board\{grid-template-columns:minmax\(0,1fr\)\}', css)
+    # A contents link longer than the bar wraps inside it.
+    assert '.page-index-link{flex:0 1 auto;max-width:100%}' in css
+
