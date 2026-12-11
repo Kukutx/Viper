@@ -3,10 +3,12 @@
 One JSON-RPC request per line. Writes only protocol messages to stdout.
 """
 from __future__ import annotations
+
 import json
 import sys
-from .mcp import process_rpc
+
 from .json_safety import strict_json_loads
+from .mcp import process_rpc
 
 
 def run() -> None:

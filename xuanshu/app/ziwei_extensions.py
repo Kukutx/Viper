@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-
 LIFEMASTER_BY_BRANCH = ('贪狼','巨门','禄存','文曲','廉贞','武曲',
                         '破军','武曲','廉贞','文曲','禄存','巨门')
 BODYMASTER_BY_YEAR_BRANCH = ('火星','天相','天梁','天同','文昌','天机',

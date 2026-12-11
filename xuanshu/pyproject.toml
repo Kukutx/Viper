@@ -42,6 +42,8 @@ addopts = "-q"
 target-version = "py311"
 # Lines carrying Chinese rule text are long on purpose (E501 is off); this length only decides how imports wrap.
 line-length = 160
+# tests/ holds frontend_source.py, imported by the tests as a first-party module.
+src = [".", "tests"]
 
 [tool.ruff.lint]
 select = [
@@ -50,6 +52,7 @@ select = [
   "B",       # bugbear
   "UP",      # pyupgrade (Python 3.11+)
   "SIM",     # simplify
+  "I",       # import order (isort-compatible)
   "DTZ",     # timezone-naive datetimes (app/ only, see below)
   "RUF100",  # noqa comments that suppress nothing
 ]
@@ -61,6 +64,10 @@ ignore = [
   "SIM300",  # range checks are written low <= value deliberately
   "SIM905",  # whitespace-split word lists are a deliberate compact idiom
 ]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 # Charts are always computed on aware instants in app/; scripts and tests build naive reference dates on purpose.

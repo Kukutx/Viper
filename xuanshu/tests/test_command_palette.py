@@ -1,5 +1,6 @@
 """The tool finder as a command palette: typed words list matching tools and page actions, chosen by keyboard."""
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]

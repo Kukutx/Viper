@@ -6,16 +6,16 @@ methods, not independent verification of a particular generated chart.
 """
 from __future__ import annotations
 
-from typing import Literal
-from hashlib import sha256
 import html
 import json
 import re
+from hashlib import sha256
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
-from .engines import BirthInput, PALACE_NAMES, calculate_bazi, calculate_ziwei
+from .engines import PALACE_NAMES, BirthInput, calculate_bazi, calculate_ziwei
 from .features import AnnualRequest, annual_transformations
 from .quality import QualityAuditRequest, calculation_quality_audit
 from .reference import PALACE_TOPICS

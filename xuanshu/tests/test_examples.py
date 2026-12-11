@@ -2,8 +2,8 @@
 import json
 from pathlib import Path
 
-from app.engines import BirthInput, combined_chart
 from app.analysis import symbolic_reading
+from app.engines import BirthInput, combined_chart
 
 
 def test_reference_fixture_exact():

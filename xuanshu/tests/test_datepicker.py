@@ -1,5 +1,6 @@
 """Date fields open the project's own calendar (static/datepicker.js) instead of the browser's picker."""
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'

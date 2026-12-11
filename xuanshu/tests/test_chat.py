@@ -5,6 +5,7 @@ No network: a fake provider loop drives tool calls the way a model would.
 from __future__ import annotations
 
 import json
+from datetime import UTC
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +14,6 @@ from pydantic import ValidationError
 from app import chat as chat_module
 from app.chat import ChatConfig, ChatRequest, build_system, chat_config, chat_status, run_chat, tool_specs, with_profile
 from app.main import app
-from datetime import UTC
 
 CLIENT = TestClient(app)
 BIRTH = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai', 'gender': 'female'}

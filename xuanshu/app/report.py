@@ -5,16 +5,17 @@ not a claim of autonomous reasoning or scientific prediction.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
-from .advanced import DayunRequest, BirthBoundaryRequest, CLIPPED_WINDOW_NOTE, dayun_sequence, birth_boundary_map
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import __version__
+from .advanced import CLIPPED_WINDOW_NOTE, BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
 from .engines import BirthInput, calculate_bazi, calculate_ziwei
-from .features import AnnualRequest, TimeAuditRequest, annual_transformations, time_audit
-from .quality import QualityAuditRequest, calculation_quality_audit
 from .evidence import DeepReviewRequest, deep_evidence_review
+from .features import AnnualRequest, TimeAuditRequest, annual_transformations, time_audit
 from .glossary import GLOSSARY_DOC, terms_in
+from .quality import QualityAuditRequest, calculation_quality_audit
 
 
 class ReportRequest(BaseModel):

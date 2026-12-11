@@ -1,8 +1,8 @@
 """Relations among two to eight charts: labels in both directions, triads, no score."""
 from __future__ import annotations
 
-from pathlib import Path
 from itertools import pairwise
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

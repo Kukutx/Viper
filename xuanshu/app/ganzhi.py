@@ -5,7 +5,6 @@ The one place these tables and the two counting formulas live; every calculation
 from __future__ import annotations
 
 # Indices: 甲 = 0 ... 癸 = 9, 子 = 0 ... 亥 = 11, and the sexagenary index 0 = 甲子 ... 59 = 癸亥.
-
 from datetime import date
 
 STEMS = tuple('甲乙丙丁戊己庚辛壬癸')

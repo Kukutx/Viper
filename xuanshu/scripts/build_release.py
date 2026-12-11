@@ -10,12 +10,12 @@ Deliberately excludes secrets, caches, local environments, bytecode and Git.
 from __future__ import annotations
 
 import argparse
-import re
 import hashlib
-from pathlib import Path
+import re
 import sys
 import tomllib
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = ROOT.name

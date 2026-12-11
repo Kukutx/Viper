@@ -3,7 +3,7 @@ reading names exactly one instant (daylight-saving gaps and repeats, and whole s
 day begins."""
 from __future__ import annotations
 
-from datetime import date, datetime, time, UTC
+from datetime import UTC, date, datetime, time
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 

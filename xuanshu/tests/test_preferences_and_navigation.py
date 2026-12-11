@@ -1,6 +1,7 @@
 """System display preferences beyond light and dark, and the way back to the tool tabs from far down a page."""
 import re
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]

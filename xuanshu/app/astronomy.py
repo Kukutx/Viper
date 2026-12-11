@@ -12,10 +12,11 @@ calendar (1901-1911) used older astronomy that is not reproduced here.
 """
 from __future__ import annotations
 
-from bisect import bisect_right
-from datetime import date, datetime, timedelta, timezone, UTC
-from functools import lru_cache
 import math
+from bisect import bisect_right
+from datetime import UTC, date, datetime, timedelta, timezone
+from functools import lru_cache
+
 import swisseph as swe
 
 CHINA = timezone(timedelta(hours=8))

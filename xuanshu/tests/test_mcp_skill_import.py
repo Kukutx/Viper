@@ -1,7 +1,9 @@
 """Check OpenAI static skill import integrity without claiming live plugin install."""
 import hashlib
+
 import pytest
 from fastapi.testclient import TestClient
+
 from app.main import app
 from app.mcp import process_rpc
 

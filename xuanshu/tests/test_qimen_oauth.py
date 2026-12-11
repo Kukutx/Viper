@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone, timedelta, UTC
+from datetime import UTC, datetime, timedelta, timezone
 
 import jwt
 import pytest
@@ -15,7 +15,7 @@ from app.engines import BirthInput
 from app.main import app
 from app.mcp import call_tool, process_rpc
 from app.oauth_resource import config, token_ok
-from app.qimen import QimenRequest, qimen_chart, EARTH_STEMS, BUREAU_TABLE, GODS, BASE_STARS, BASE_DOORS
+from app.qimen import BASE_DOORS, BASE_STARS, BUREAU_TABLE, EARTH_STEMS, GODS, QimenRequest, qimen_chart
 
 client=TestClient(app)
 

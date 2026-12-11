@@ -39,7 +39,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone, UTC
+from datetime import UTC, date, datetime, timedelta, timezone
 from importlib.metadata import version
 from pathlib import Path
 
@@ -51,6 +51,7 @@ import ephem  # noqa: E402
 import lunardate  # noqa: E402
 import swisseph as swe  # noqa: E402
 import sxtwl  # noqa: E402
+
 # Only the sections that use them need these two; --only-shensha runs without them.
 try:
     from iztro_py import astro
@@ -63,7 +64,7 @@ except ImportError:
 
 from app.almanac import moon_phases  # noqa: E402
 from app.astronomy import TERMS, _new_moons_between, calendar_zone, chinese_lunar_date, from_jd, solar_term_jd, to_jd  # noqa: E402
-from app.engines import ZIWEI_STARS, TIANFU_STARS, BirthInput, calculate_ziwei, growth_stage, pillar_indices, xun_kong  # noqa: E402
+from app.engines import TIANFU_STARS, ZIWEI_STARS, BirthInput, calculate_ziwei, growth_stage, pillar_indices, xun_kong  # noqa: E402
 from app.shensha import RULES as SHENSHA_RULES, SEASONS, natal_bases, natal_shensha, stars_on  # noqa: E402
 from app.ziwei_horoscope import ZiweiHoroscopeRequest, ziwei_horoscope  # noqa: E402
 

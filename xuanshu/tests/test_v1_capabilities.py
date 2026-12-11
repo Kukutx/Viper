@@ -9,14 +9,12 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.astronomy import chinese_lunar_date
-from app.engines import BirthInput, calculate_bazi, calculate_ziwei
+from app.engines import BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
 from app.exports import solar_terms_ics
-from app.features import (AnnualRequest, TimeAuditRequest, RuleComparisonRequest,
-                          annual_transformations, time_audit, rule_comparison)
+from app.features import AnnualRequest, RuleComparisonRequest, TimeAuditRequest, annual_transformations, rule_comparison, time_audit
 from app.main import app
-from app.mcp import inventory, process_rpc, TOOL_DEFS, RESOURCES, PROMPTS
+from app.mcp import PROMPTS, RESOURCES, TOOL_DEFS, inventory, process_rpc
 from app.timebasis import time_basis
-from app.engines import normalized_dt
 
 client=TestClient(app)
 BASE={'birth_datetime':'2000-08-16T04:00','timezone':'Asia/Shanghai','gender':'female'}

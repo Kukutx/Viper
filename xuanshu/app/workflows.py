@@ -14,10 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .astronomy import day_calendar_zone, jie_neighbors, solar_month_offset
 from .engines import PALACE_NAMES, BirthInput, calculate_ziwei
-from .ganzhi import BRANCHES, STEMS, year_index
 from .features import _day_pillar
+from .ganzhi import BRANCHES, STEMS, year_index
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
-
 
 DAY_OFFICERS = tuple('建除满平定执破危成收开闭')
 

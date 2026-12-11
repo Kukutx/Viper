@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]

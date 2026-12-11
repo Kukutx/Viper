@@ -6,10 +6,11 @@ claim cross-school agreement or independently certify individual star rules.
 from __future__ import annotations
 
 from datetime import datetime
+
 import pytest
 
 from app.engines import BirthInput
-from app.qimen import QimenRequest, qimen_chart, BASE_DOORS, BASE_STARS, GODS, EARTH_STEMS
+from app.qimen import BASE_DOORS, BASE_STARS, EARTH_STEMS, GODS, QimenRequest, qimen_chart
 
 
 @pytest.mark.parametrize('day', [

@@ -2,38 +2,37 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import inspect
 import json
 import logging
 import os
-import base64
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-import binascii
-import re
-from .json_safety import scrub_chat_surrogates, strict_json_loads
+from datetime import date
 from ipaddress import ip_address
 from urllib.parse import urlsplit
-from .api_docs import enrich_openapi
-from .provenance import runtime_provenance
-from .asset_paths import resource_root
-from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import __version__
+from .api_docs import enrich_openapi
+from .asset_paths import resource_root
 from .astronomy import chinese_lunar_date
-from .static_cache import CachedStaticFiles
-from .exports import solar_terms_ics
-from .mcp import process_rpc, SUPPORTED_PROTOCOLS, MODERN_PROTOCOL, error_response, unsupported_version
-from .professional_ziwei import professional_provider_available
-from .oauth_resource import (config as oauth_config, is_authorized, challenge as oauth_challenge, metadata as oauth_metadata,
-                             needs_network)
 from .chat import ChatCancelled, ChatRequest, ChatUnavailable, chat_status, run_chat
+from .exports import solar_terms_ics
+from .json_safety import scrub_chat_surrogates, strict_json_loads
+from .mcp import MODERN_PROTOCOL, SUPPORTED_PROTOCOLS, error_response, process_rpc, unsupported_version
+from .oauth_resource import challenge as oauth_challenge, config as oauth_config, is_authorized, metadata as oauth_metadata, needs_network
+from .professional_ziwei import professional_provider_available
+from .provenance import runtime_provenance
+from .static_cache import CachedStaticFiles
 from .tools import REST_TOOLS, Tool, solar_terms_of
 
 ROOT = resource_root()

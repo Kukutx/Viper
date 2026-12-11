@@ -6,17 +6,27 @@ school-neutral charts. The boundary map inventories discontinuities in the
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, date, UTC
-from math import floor, ceil
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
-from zoneinfo import ZoneInfo
+from math import ceil, floor
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .astronomy import TERMS, from_jd, reading_day_supported, solar_term_jd, jie_months, jie_neighbors
-from .engines import (BirthInput, BRANCHES, STEMS, normalized_dt, calculate_bazi, calculate_ziwei, chart_day,
-                      hour_branch_index, natal_interactions, pillar_indices)
+from .astronomy import TERMS, from_jd, jie_months, jie_neighbors, reading_day_supported, solar_term_jd
+from .engines import (
+    BRANCHES,
+    STEMS,
+    BirthInput,
+    calculate_bazi,
+    calculate_ziwei,
+    chart_day,
+    hour_branch_index,
+    natal_interactions,
+    normalized_dt,
+    pillar_indices,
+)
 from .features import _day_pillar
 from .ganzhi import SEXAGENARY, year_index
 from .localtime import day_exists, local_time_issue

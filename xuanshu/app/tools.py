@@ -6,9 +6,9 @@ panel specialists may call a tool and which argument of a tool holds another per
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from collections.abc import Callable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,9 +23,21 @@ from .date_selection import DateScanRequest, date_candidate_scan
 from .engines import BirthInput, calculate_bazi, calculate_ziwei, combined_chart
 from .evidence import DeepReviewRequest, deep_evidence_review
 from .extended import BirthWindowRequest, LunarToGregorianRequest, birth_window, lunar_to_gregorian
-from .features import (AnnualRequest, CalendarRequest, PairComparisonInput, PairInput, PalaceRequest, RuleComparisonRequest,
-                       TimeAuditRequest, annual_transformations, calendar_days, compare_charts, palace_detail, rule_comparison,
-                       time_audit)
+from .features import (
+    AnnualRequest,
+    CalendarRequest,
+    PairComparisonInput,
+    PairInput,
+    PalaceRequest,
+    RuleComparisonRequest,
+    TimeAuditRequest,
+    annual_transformations,
+    calendar_days,
+    compare_charts,
+    palace_detail,
+    rule_comparison,
+    time_audit,
+)
 from .group import GroupRequest, group_relations
 from .life_path import LifePathRequest, life_path_review
 from .pillar_search import PillarSearchRequest, pillars_to_dates
@@ -34,8 +46,7 @@ from .qimen import QimenRequest, qimen_chart
 from .quality import QualityAuditRequest, calculation_quality_audit
 from .report import ReportRequest, structured_report
 from .rule_matrix import RuleMatrixRequest, rule_matrix
-from .workflows import (DayOfficerRequest, DecisionMatrixRequest, TimelineRequest, annual_timeline, day_officer_calendar,
-                        decision_matrix)
+from .workflows import DayOfficerRequest, DecisionMatrixRequest, TimelineRequest, annual_timeline, day_officer_calendar, decision_matrix
 from .ziwei_horoscope import ZiweiHoroscopeRequest, ziwei_horoscope
 from .ziwei_pair import ziwei_pair_overlay
 

@@ -5,7 +5,7 @@ import gzip
 import os
 import subprocess
 import sys
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest

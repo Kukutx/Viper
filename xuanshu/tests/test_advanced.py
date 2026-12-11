@@ -5,18 +5,18 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone, UTC
+from datetime import UTC, datetime, timedelta, timezone
 from itertools import pairwise
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, birth_boundary_map
+from app.advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
 from app.astronomy import from_jd, solar_term_jd
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 from app.main import app
-from app.mcp import call_tool, inventory, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
+from app.mcp import MODERN_PROTOCOL, TOOL_DEFS, call_tool, inventory, process_rpc
 from app.report import ReportRequest, structured_report
 
 CLIENT = TestClient(app)

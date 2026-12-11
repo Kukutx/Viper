@@ -1,5 +1,6 @@
 """Motion on switches: the tab pill slides between tools and a theme change spreads from its button."""
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]

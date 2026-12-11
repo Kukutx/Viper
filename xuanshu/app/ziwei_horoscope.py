@@ -36,8 +36,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field
 
 from .astronomy import chinese_lunar_date
-from .engines import (KUI_YUE_BY_STEM, LUCUN_BY_STEM, PALACE_NAMES, TIANMA_BY_BRANCH, BirthInput, calculate_ziwei,
-                      hour_branch_index, normalized_dt)
+from .engines import KUI_YUE_BY_STEM, LUCUN_BY_STEM, PALACE_NAMES, TIANMA_BY_BRANCH, BirthInput, calculate_ziwei, hour_branch_index, normalized_dt
 from .ganzhi import BRANCHES, LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS, STEMS, day_index, year_index
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES
 from .timebasis import time_basis

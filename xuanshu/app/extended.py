@@ -6,7 +6,7 @@ proof that no intermediate chart differs.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict, Field

@@ -14,9 +14,9 @@ Two independent layers, both returned with each answer:
 from __future__ import annotations
 
 import json
-from datetime import timedelta, UTC
-from typing import Any, Literal
 from collections.abc import Callable
+from datetime import UTC, timedelta
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 

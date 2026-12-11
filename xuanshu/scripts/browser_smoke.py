@@ -13,10 +13,10 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from itertools import pairwise
-from pathlib import Path
 import sys
 import time
+from itertools import pairwise
+from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +50,7 @@ def install_professional_stand_in(birth: dict) -> None:
     major star's brightness changed and one star only the stand-in places."""
     import importlib.machinery
     import types
+
     from app.engines import BirthInput, calculate_ziwei
     keys = dict(zip('子丑寅卯辰巳午未申酉戌亥', ('zi', 'chou', 'yin', 'mao', 'chen', 'si', 'wu', 'wei', 'shen', 'you', 'xu', 'hai'), strict=True))
     stems = dict(zip('甲乙丙丁戊己庚辛壬癸', ('jia', 'yi', 'bing', 'ding', 'wu', 'ji', 'geng', 'xin', 'ren', 'gui'), strict=True))

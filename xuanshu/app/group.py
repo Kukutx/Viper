@@ -20,8 +20,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .advanced import DayunRequest, dayun_sequence
-from .engines import (ANIMALS, BRANCH_ELEMENT, ELEMENTS, STEM_ELEMENT, BirthInput, _ten_god, branch_labels as _labels,
-                      calculate_bazi, natal_interactions)
+from .engines import ANIMALS, BRANCH_ELEMENT, ELEMENTS, STEM_ELEMENT, BirthInput, _ten_god, branch_labels as _labels, calculate_bazi, natal_interactions
 from .ganzhi import BRANCHES, SEXAGENARY, STEMS, year_index
 from .localtime import day_start as _day_start
 from .reference import BRANCH_TRIADS, STEM_COMBINATIONS

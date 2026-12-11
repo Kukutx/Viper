@@ -19,6 +19,7 @@ from .astronomy import chinese_lunar_date
 from .engines import BirthInput, _sexagenary, branch_labels, calculate_bazi, calculate_ziwei, normalized_dt, pillar_indices
 from .features import AnnualRequest, annual_transformations
 
+
 class LifeEvent(BaseModel):
     """A user-reported past event used as an anchor for retrospective review."""
     model_config = ConfigDict(extra='forbid')

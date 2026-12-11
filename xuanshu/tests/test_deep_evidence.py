@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.evidence import DeepReviewRequest, RULE_SOURCES, deep_evidence_review
-from app.engines import BirthInput, PALACE_NAMES
+from app.engines import PALACE_NAMES, BirthInput
+from app.evidence import RULE_SOURCES, DeepReviewRequest, deep_evidence_review
 from app.main import app
 from app.mcp import process_rpc
 from app.report import ReportRequest, structured_report
@@ -158,8 +158,8 @@ def test_web_declares_new_workbench_and_safe_response_rendering():
 
 
 def test_all_evidence_hashes_recompute_and_match_public_chart_hashes():
-    from app.evidence import _digest
     from app.engines import calculate_bazi, calculate_ziwei
+    from app.evidence import _digest
     birth=BirthInput(**BASE)
     result=deep_evidence_review(DeepReviewRequest(birth=birth,lunar_year=2026))
     assert result['calculation_hashes']['bazi_chart']==_digest(calculate_bazi(birth))

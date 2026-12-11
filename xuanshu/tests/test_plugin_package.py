@@ -1,5 +1,6 @@
 """Static plugin package acceptance; a private install is a separate action."""
 import json
+
 from app.mcp import inventory
 from scripts.build_plugin import MANIFEST, build
 

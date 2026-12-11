@@ -3,12 +3,13 @@
 import argparse
 import calendar
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
+
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -1,6 +1,7 @@
 """Every keyboard shortcut is listed in one dialog, opened with ? or from the hint beside the feature search."""
 import re
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'

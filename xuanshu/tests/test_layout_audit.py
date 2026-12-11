@@ -1,6 +1,7 @@
 """Layout fixes from the interface audit: things that overlapped, were cut off or fell back to the wrong font."""
 import re
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]

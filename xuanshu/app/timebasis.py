@@ -6,7 +6,8 @@ Swiss Ephemeris time_equ returns apparent minus mean solar time in DAYS.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
+
 import swisseph as swe
 
 
