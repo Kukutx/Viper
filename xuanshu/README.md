@@ -36,7 +36,7 @@ docker compose up --build -d
 python scripts/docker_smoke.py        # 可选：验证容器接入
 ```
 
-宿主端口仅映射 `127.0.0.1:8000`；由于容器网桥连接来源不是回环 IP，Compose 默认采用**强令牌鉴权**而不是破坏本地模式安全策略。打开 Web 后在「API 访问令牌」输入 `.env` 中的 `MCP_BEARER_TOKEN`（页面仅暂存在内存，不会写入档案）。镜像基于 Python 3.12，只装运行依赖，不含 AI 对话 SDK。公网部署、环境变量和安全清单见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+宿主端口只映射到 `127.0.0.1:8000`。容器看到的连接来自网桥地址，不是回环地址，而本机模式只接受回环连接，所以 Compose 以公网模式运行，每个请求都要带 `.env` 里的随机令牌。打开 Web 后在「API 访问令牌」输入 `.env` 中的 `MCP_BEARER_TOKEN`（页面仅暂存在内存，不会写入档案）。镜像基于 Python 3.12，只装运行依赖，不含 AI 对话 SDK。公网部署、环境变量和安全清单见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 ### 连接 MCP 客户端
 
@@ -83,7 +83,7 @@ Claude Code：`claude mcp add --transport stdio --env PYTHONPATH=/path/to/xuansh
 | 八字四柱 | 立春年界、**精确十二节令瞬间月界**、日时柱、子初换日选项、十神、藏干、纳音、星运与自坐（十二长生）、旬空、天干五合与相冲、地支传统关系与三合三会、二十六种神煞（附查法与出处）、五行统计 | 不生成科学的性格、吉凶、喜用神判断 |
 | 八字大运干支 | **顺逆方向**（可手动覆盖）、下一/上一十二节、三日一岁名义起运年龄（页面逐步写出推算过程）、最多 12 个十年干支、近似时间轴、藏干十神、每步大运与各流年对原局的星运、空亡、合冲刑害和神煞 | 传统流派存在不同起运换算；**公历投影不是精确交运日**，不预测现实事件 |
 | 地理与时制 | IANA 时区、DST 缺失/重叠时刻校验、经度平太阳时、真太阳时（均时差）、三套时制审计、出生时间误差区间离散采样、**秒级数值精度的模型边界地图**、两套排盘规则比较 | 秒级是模型断点定位精度，并非实际出生记录可靠精度；历史时区和流派边界有差异 |
-| 紫微斗数 | 命/身宫、十二宫、五行局、十四主星（可选 23:00 换日，晚子时按次日农历日）、**任意日期的大限、小限、流年、流月（斗君）、流日、流时运限层及各层流曜**、44 颗选定辅/杂曜（含本轮新增 26 颗）、主星与昌曲火铃羊陀的庙旺利陷、四组十二神、命主身主、小限虚岁、宫干与生年四化、三方四正、大限年龄区间、单宫《紫微斗数全书》星曜说明 | **原生盘不是**全星系专业盘；提供可选 iztro-py 独立扩展后端，但未做真实安装运行与逐星认证 |
+| 紫微斗数 | 命/身宫、十二宫、五行局、十四主星（可选 23:00 换日，晚子时按次日农历日）、**任意日期的大限、小限、流年、流月（斗君）、流日、流时运限层及各层流曜**、44 颗选定辅/杂曜（`engines.py` 的 18 颗加 `ziwei_extensions.py` 的 26 颗）、主星与昌曲火铃羊陀的庙旺利陷、四组十二神、命主身主、小限虚岁、宫干与生年四化、三方四正、大限年龄区间、单宫《紫微斗数全书》星曜说明 | **原生盘不是**全星系专业盘；提供可选 iztro-py 独立扩展后端，但未做真实安装运行与逐星认证 |
 | 年干四化 | 指定农历年十干四化映射至本命星曜宫位；写明该农历年的公历起止、年支所在本命宫和同一颗星在本命的四化，页面可前后翻年、在本命十二宫小盘上对照生年四化 | 不等同于完整流年命盘 |
 | 连续年度对照 | **1–30 个命名农历年的四化叠加**、可按本命宫位筛选 | 仅静态映射，不等同完整流年或人生预测 |
 | 建除十二值日 | **1–93 日传统月建值日查询**、节令日内分界标记、标签过滤 | 不给黄历吉凶与宜忌承诺 |
@@ -94,7 +94,7 @@ Claude Code：`claude mcp add --transport stdio --env PYTHONPATH=/path/to/xuansh
 | MCP / Agent | **34 Tools、18 Resources、15 Prompts、18 Skills**；HTTP+stdio 共用计算函数 | 外部 OAuth JWT 资源服务器；无实际授权服务器、租户隔离、主动 SSE 或公网连接验收 |
 | 工程交付 | Docker、Compose、Windows PowerShell 启动、Linux/macOS shell、CLI、GitHub CI、pytest / MCP / HTTP 校验 | 永久公网 HTTPS 部署需使用自己的授权主机及域名 |
 
-对照天府的对齐清单见 [docs/research/TIANFU_PARITY.md](docs/research/TIANFU_PARITY.md)，超越项见 [docs/research/SURPASS_TIANFU.md](docs/research/SURPASS_TIANFU.md)。
+与天府 Agent 的功能对照见 [docs/research/TIANFU_PARITY.md](docs/research/TIANFU_PARITY.md)，天府没有的功能和改进记录见 [docs/research/SURPASS_TIANFU.md](docs/research/SURPASS_TIANFU.md)。
 
 ## Web 工作台
 
@@ -106,8 +106,8 @@ Claude Code：`claude mcp add --transport stdio --env PYTHONPATH=/path/to/xuansh
 - 快捷键与搜索：按 ? 看全部键盘快捷键；Ctrl+K 或页首的查找按钮搜索全部功能和常用操作（支持同义词查找）；方向键在功能之间切换，越过一组的两端进入相邻分组；工具直达链接只含工具 ID；出生参数改动后，旧结果会标记为过期；咨询报告可一键复制为 Markdown。另有五类快捷咨询、可折叠的选项和未提交草稿保留。详情见 [docs/research/UX_AUDIT.md](docs/research/UX_AUDIT.md)。
 - 配色：右上角在跟随系统、浅色、深色之间切换，只在点击后记住选择。
 - 界面语言：右上角切换简体中文、繁體中文、English、日本語，只记住所选语言代码。繁體按字词表转换全部界面和计算结果（`static/zh-tw-map.js` 由 `scripts/build_zh_tw_map.py` 从 OpenCC 数据生成，保留天干「干」、地支「丑」、「斗数」「台辅」「咸池」等术语）；English 与日本語覆盖界面和计算结果：标签、宫位、星曜、四化、十神、节气、说明与限制文字都有对照表（`static/i18n-extra.js`，由 `scripts/build_i18n_extra.py` 从 `scripts/i18n_extra.json` 生成，三千多条）；拼接出来的文字按已知词组就地替换。天干地支（含「庚辰」这类柱值）在所有语言下都保持汉字；你自己输入的档案名、记忆、人生事件和方案名不会被改写。English、日本語与繁體的翻译表只在切换到该语言时才下载。
-- 填错提示：出生资料填错（经度超出范围、小数位过多、选了太阳时却没填经度、出生时间没填完）时，问题直接写在字段下方，用界面语言说明怎么改，字段描红并获得焦点，改对后自动消失；不再弹出浏览器自带、不随主题和界面语言的校验气泡。
-- 选日期：出生时间、奇门时刻、运限日期等日期框，点右端的日历图标（或按 Alt+↓、F4）打开玄枢自己的日历，不再是浏览器自带、不随主题的那一个。每天写出农历日、节气和传统节日，深浅主题和四种界面语言都跟着走；带时间的字段可以选时、分，并标出所在时辰。方向键逐日移动，Page Up / Page Down 换月，Shift 加 Page Up / Page Down 换年。日期框照样可以直接键入；触屏手机仍用系统自带的选择器。
+- 填错提示：出生资料填错（经度超出范围、小数位过多、选了太阳时却没填经度、出生时间没填完）时，问题直接写在字段下方，用界面语言说明怎么改，字段描红并获得焦点，改对后自动消失；提示由页面绘制，跟随主题和界面语言，不用浏览器自带的校验气泡。
+- 选日期：出生时间、奇门时刻、运限日期等日期框，点右端的日历图标（或按 Alt+↓、F4）打开玄枢自己的日历，不用浏览器自带的日期选择器。每天写出农历日、节气和传统节日，深浅主题和四种界面语言都跟着走；带时间的字段可以选时、分，并标出所在时辰。方向键逐日移动，Page Up / Page Down 换月，Shift 加 Page Up / Page Down 换年。日期框照样可以直接键入；触屏手机仍用系统自带的选择器。
 - 出生城市：内置 65 个国内外城市的时区和市中心经纬度，选中即自动填写；页面可「添加到主屏幕」。
 - 农历生日：出生资料里输入农历年月日（含闰月）与时辰，换算后填入公历。
 - 不知道出生时辰：勾选后时间按 12:00 占位，命盘页可一键比较十二个时辰的时柱、命宫、身宫、命宫主星与五行局，并标出全天不变的柱。
@@ -121,7 +121,7 @@ Claude Code：`claude mcp add --transport stdio --env PYTHONPATH=/path/to/xuansh
 - 五行生克图：八字页把五行排成相生圈（木→火→土→金→水）和相克星，圆的大小是明干与地支本气的个数，圆外写该五行对日主是比劫、食伤、财星、官杀还是印星；点一个五行（或用方向键）看它在四柱里的具体位置、藏在哪些地支里、所含两种十神各出现在哪里，以及生它、它生、克它、它克的五行。时辰不详时不计占位的时柱。只计数和归类，不判断旺衰喜忌。
 - 八字神煞：每柱列出古籍可查安法的二十六种神煞（天乙、禄神、羊刃、驿马、咸池、将星、华盖、劫煞、亡神、孤辰、寡宿、天德、月德、太极、金舆、学堂、词馆、红艳、天厨、红鸾、天喜、魁罡、十恶大败、阴差阳错、孤鸾、金神），悬停看由哪个干支查出，下方表格附查法与《三命通会》《渊海子平》出处；大运流年同样标出（只看日柱、时柱的五种除外）。只列标签，不分吉凶配色、不断吉凶。1901–2099 年每天一盘逐柱对照 @soul-atelier/bazi，后加的五种另对照 @lunisolar/plugin-char8ex，规则相同处全部一致。规则与出处见 [docs/rules/bazi.md](docs/rules/bazi.md)。
 - 大运流年时间条：四柱下方横排十步大运（十神、干支、星运、起止年份、起运年龄），点选一步大运展开其中十年流年；点某一年直接打开紫微盘的同年流年层。每步大运和每个流年底部用命盘记法标出与原局地支的关系（冲月、合日、刑时、害年、同支）和是否落日空、年空；所选大运的天干五合与相冲、凑齐的三合局三会方写在上方一行，流年的写在悬停说明里。`bazi_dayun` 每步大运返回 `natal_interactions`，`include_years` 时列出各年，`hour_unknown` 时不与时柱比较。
-- 八字大运页：先写起运怎么算（出生和所数到的节令两个时刻、相差的天数、顺排或逆排，再按三日折一岁写成「8.62 天 ÷ 3 = 2.87 年 ≈ 2 岁 10 个月 15 天 → 起运约 2003-07-01」）；下面是人生时间轴，从出生到最后一步大运结束按实际年数排开，起运前一段、每步大运一段（按大运天干的五行着色），今天画一条线。点一段展开这步大运的详情：名义年龄、近似公历、十神、藏干及各自十神、星运、自坐、纳音，与原局各柱的冲合刑害，带的神煞（悬停看查法与出处），以及这十年的流年表（干支、十神、虚龄、星运、与原局、神煞），今年加底色。最下方仍是全部大运的总表。`natal_interactions` 新增 `hidden_stems`（每步大运带，大运下的流年条目不带）。
+- 八字大运页：先写起运怎么算（出生和所数到的节令两个时刻、相差的天数、顺排或逆排，再按三日折一岁写成「8.62 天 ÷ 3 = 2.87 年 ≈ 2 岁 10 个月 15 天 → 起运约 2003-07-01」）；下面是人生时间轴，从出生到最后一步大运结束按实际年数排开，起运前一段、每步大运一段（按大运天干的五行着色），今天画一条线。点一段展开这步大运的详情：名义年龄、近似公历、十神、藏干及各自十神、星运、自坐、纳音，与原局各柱的冲合刑害，带的神煞（悬停看查法与出处），以及这十年的流年表（干支、十神、虚龄、星运、与原局、神煞），今年加底色。最下方仍是全部大运的总表。`natal_interactions` 带 `hidden_stems`（每步大运有，大运下的流年条目没有）。
 
 ### 紫微
 
@@ -142,7 +142,7 @@ Claude Code：`claude mcp add --transport stdio --env PYTHONPATH=/path/to/xuansh
 ### 历法与择时
 
 - 今日历法（`POST /api/daily-almanac`，MCP `daily_almanac`）：按本机时间列出今天的四柱、农历、所在节气与距下一节气的进度、建除值日和月相（附下次满月、新月时刻）；生成命盘后再列出今天四柱对日主的十神，与本命四支的六冲、六合、同支，以及当前大运。页首有一行今日提示，点开即是完整卡片。只列历法事实，不打吉凶分、不给宜忌。卡片上可以选其他日期和时刻、逐日翻看；页面开着时整点自动刷新。
-- 月历（「历法日历」页，`POST /api/calendar`）：整月一屏，一格一天，写公历日、农历日（节气当天写节气，传统节日写节日名，三伏各段与数九各九写在第一天，初一写月名）和按五行着色的日柱，周末与今天另有标记；页首列出本月跨的农历月份和每个节气的时刻，交节的那一个注明月柱换成什么；下一行列出本月的传统节日和开始的伏、九。上个月 / 下个月、公历年份与月份选单、回到今天；方向键逐日逐周移动，Page Up / Page Down 换月。前后两个月在空闲时先取好，翻页即出；新的月份还在计算时先显示同样大小的日格，页面不跳动。选中的一天在下方写出农历、日柱、节气，以及节日、三伏或数九的第几天和推算规则，并能在「今日历法」里打开看四柱、月相和与命盘的关系；今日历法也能回到月历。整月可以复制成文字、下载 TXT，或下载 CSV 用电子表格打开（一行一天，带 UTF-8 BOM）。农历反查公历改用正月……腊月、初一……三十的选单，换算出的日子直接在月历上选中。只列历法事实，没有宜忌。
+- 月历（「历法日历」页，`POST /api/calendar`）：整月一屏，一格一天，写公历日、农历日（节气当天写节气，传统节日写节日名，三伏各段与数九各九写在第一天，初一写月名）和按五行着色的日柱，周末与今天另有标记；页首列出本月跨的农历月份和每个节气的时刻，交节的那一个注明月柱换成什么；下一行列出本月的传统节日和开始的伏、九。上个月 / 下个月、公历年份与月份选单、回到今天；方向键逐日逐周移动，Page Up / Page Down 换月。前后两个月在空闲时先取好，翻页即出；新的月份还在计算时先显示同样大小的日格，页面不跳动。选中的一天在下方写出农历、日柱、节气，以及节日、三伏或数九的第几天和推算规则，并能在「今日历法」里打开看四柱、月相和与命盘的关系；今日历法也能回到月历。整月可以复制成文字、下载 TXT，或下载 CSV 用电子表格打开（一行一天，带 UTF-8 BOM）。农历反查公历用正月……腊月、初一……三十的选单，换算出的日子直接在月历上选中。只列历法事实，没有宜忌。
 - 节气与月相日历：`GET /api/solar-terms/{year}.ics?moon=true` 在二十四节气之外加入新月、上弦、满月、下弦的时刻；`?festivals=true` 再加入传统节日和三伏、数九各段的第一天（全天事件，附推算规则）。「历法日历」页可以下载这三种日历，今日历法卡片下载节气与月相日历。
 - 传统节日、三伏与数九：春节、元宵、龙抬头、上巳、端午、七夕、中元、中秋、重阳、寒衣、下元、腊八、南北小年与除夕按农历日期（闰月不重复过节）；三伏从夏至当天起数第三个庚日入伏，立秋当天起第一个庚日入末伏（2021、2023 年夏至逢庚，按当天算第一个，与公布的 7 月 11 日入伏一致）；数九从冬至当天起每九天一九。冬至、夏至或立秋的时刻离午夜不到半分钟时（1901–2099 年只有 1951 年冬至），由它数起的九或伏附 `caution`，说明起算日可能相差一天。`POST /api/calendar` 每天的 `festivals`、今日历法的 `festivals` 都附 `rule`，不写宜忌和吉凶。
 - 择日择时：工作台「择日择时」或 `POST /api/date-scan`（MCP `date_candidate_scan`），在最多 93 天里按建除值日、交节日、本命相冲筛选候选日，可附加指定时刻的时家奇门盘；结果画成周历（被排除的日子写明是哪个条件排除的），点候选日看农历、相冲、交节和各时刻的奇门盘，也可直接在奇门页打开；按日期列出，不打吉凶分。
@@ -190,7 +190,7 @@ export XUANSHU_LLM_PROVIDER=openai XUANSHU_LLM_MODEL=deepseek-chat XUANSHU_LLM_B
 
 ## 问题驱动咨询执行器
 
-真实业务入口不再要求用户预先理解每个命理工具。一个问题将自动路由到 `natal` / `career` / `relationship` / `timing` / `decision` / `rules` 六类工作流，逐步检查缺少的资料、运行所需的现有计算引擎，并输出可查的 `tool_trace`、`tool_results`、`observations`、`missing_inputs`、`limitations` 与 Markdown。**这不等于自主 LLM Agent，也不自动推算人生结果。**
+咨询执行器从一个问题出发，用户不需要先了解各个命理工具：问题自动归入 `natal` / `career` / `relationship` / `timing` / `decision` / `rules` 六类工作流之一，逐步检查缺少的资料、运行所需的计算引擎，并输出可查的 `tool_trace`、`tool_results`、`observations`、`missing_inputs`、`limitations` 与 Markdown。**这不等于自主 LLM Agent，也不自动推算人生结果。**
 
 ```bash
 # 不向服务器保存资料；基于请求中的出生信息执行多工具计算
@@ -199,9 +199,9 @@ xuanshu consult --input examples/consultation-demo.json
 
 REST：`POST /api/consultation`；MCP：`tools/call` 指定 `consultation_execute`；CLI：`xuanshu consult --input <file|->`；Web 工作台「AI 咨询工作流」页面可直接输入问题；结果页先写状态、识别出的场景及依据（如「问题里提到「职业」」）、内部检查和是否需复核，再把执行轨迹画成编号步骤：每一步写工具中文名与工具名、目的、算出的要点（如「2027 农历年 丁未 · 太阴化禄……」）、读取的字段，以及由它得出的观察（类型、适用边界、来源字段、规则编号和方法出处）；缺少的输入是一张张卡片，各带一键补齐的按钮；页尾写明怎样续问会沿用本次场景，并可一键续问下一年或换个话题。机器生成的 `continuation` 只含意图、焦点宫、农历年与不超过 12 的轮次数；为了隐私，下轮**仍需重新提交出生资料**。`real_world_facts` 中用户自述只在本次执行中使用，标记为未经独立证实；他人资料的处理必须显式确认 `partner_authorized=true`。
 
-玄枢的目标业务是**面向真实问题的东方术数文化咨询工作流**，而非只罗列计算工具：`问题澄清 → 校验时制 → 选择八字/紫微/奇门 → 规则与证据核对 → 现实条件与多方案分析 → 可追问的报告`。ChatGPT/Claude 可在它们的模型环境中编排这些 MCP 工具；咨询执行器（`app/consultation.py` 的 `execute_consultation`：问题路由、按需调用工具、规则证据、输入缺失提示、客户端续问游标）本身运行确定性工具，不调用 LLM、不存储用户出生资料；自主的模型推理由可选的「AI 对话」提供，仍无跨会话服务器记忆或真实在线计算 Plugin。
+咨询工作流的步骤是 `问题澄清 → 校验时制 → 选择八字/紫微/奇门 → 规则与证据核对 → 现实条件与多方案分析 → 可追问的报告`。ChatGPT/Claude 可以在自己的模型环境里编排这些 MCP 工具；咨询执行器（`app/consultation.py` 的 `execute_consultation`：问题路由、按需调用工具、规则证据、输入缺失提示、客户端续问游标）本身运行确定性工具，不调用 LLM、不存储用户出生资料；模型推理由可选的「AI 对话」提供；服务器不保存跨会话的记忆，项目也不提供在线执行计算的插件。
 
-参考：[真实执行与六场景验收](docs/research/CONSULTATION_EXECUTION_ACCEPTANCE.md) · [咨询规则资源](docs/rules/consultation.md) · [可复现输入](examples/consultation-demo.json) · [完整业务差距审计与业务架构](docs/research/PRODUCT_BUSINESS_AUDIT.md)（公开参考产品的业务闭环、当前代码完成度、缺失的 Agent/知识库/长期记忆、专业流派和生产部署，以及按实际用户价值排序的工作包）· [六类咨询场景的工作流与验收规范](docs/research/CONSULTATION_WORKFLOW_SPEC.md)（本命解释、职业年度、双人关系、候选择时、Life Path、多轮流派对照的工具规划、输入参数、证据层级和失败处理）。
+参考：[咨询执行层的实现与六场景验收](docs/research/CONSULTATION_EXECUTION_ACCEPTANCE.md) · [咨询规则资源](docs/rules/consultation.md) · [可复现输入](examples/consultation-demo.json) · [完整业务差距审计与业务架构](docs/research/PRODUCT_BUSINESS_AUDIT.md)（公开参考产品的业务闭环、当前代码完成度、缺失的 Agent/知识库/长期记忆、专业流派和生产部署，以及按实际用户价值排序的工作包）· [六类咨询场景的工作流与验收规范](docs/research/CONSULTATION_WORKFLOW_SPEC.md)（本命解释、职业年度、双人关系、候选择时、Life Path、多轮流派对照的工具规划、输入参数、证据层级和失败处理）。
 
 ## 深度证据审阅
 
@@ -222,9 +222,9 @@ xuanshu deep-review --date 2024-02-07T12:00 --palace 官禄宫 --year 2026
 
 ## 紫微：本命盘扩展与可选专业提供方
 
-**原生引擎仍保留**，以下功能独立增加，不会悄悄替换历史命盘。
+以下功能独立于原生引擎：原生引擎排出的命盘不因它们改变。
 
-- 本命盘扩展（部分能力，非全盘认证）：在既有 14 主星、18 颗辅助星不变的基础上，新增 26 颗选定辅助/杂曜、命主与身主、岁前/将前/长生/博士四组传统十二神，以及 1–120 虚岁小限位置索引（有性别参数才排与顺逆相关的序列）。结果可以通过既有紫微 REST/MCP/CLI 和 Web 十二宫查看。原始 32 颗星及八字参考盘另行保留为不可覆盖的基准，新增部分有固定输出快照、结构约束与多 Python 哈希种子确定性测试。**26 颗新增星曜尚无跨独立专业排盘软件逐星验收；不能据此称为紫微全星系或具预测能力。**
+- 本命盘扩展（部分能力，非全盘认证）：在原生引擎的 14 主星和 18 颗辅助星之外，另排 26 颗选定辅助/杂曜、命主与身主、岁前/将前/长生/博士四组传统十二神，以及 1–120 虚岁小限位置索引（有性别参数才排与顺逆相关的序列）。结果在紫微的 REST、MCP、CLI 和 Web 十二宫里都能看到。原生的 32 颗星和八字参考盘是固定的回归基准；另排的部分有固定输出快照、结构约束与多 Python 哈希种子确定性测试。**这 26 颗星曜尚无跨独立专业排盘软件逐星验收；不能据此称为紫微全星系或具预测能力。**
 - 专业紫微 **可选提供方**：在运行玄枢的同一 Python 环境里 `python -m pip install "iztro-py>=0.1,<1"`（源码目录里也可以 `python -m pip install '.[professional]'`）安装独立 MIT 许可证 [`iztro-py`](https://github.com/spyfree/iztro-py)；玄枢没有发布到 PyPI，不要安装名为 `xuanshu` 的包。在 `POST /api/ziwei-professional` 或 `ziwei_professional_chart` MCP 工具输入明确出生资料及可选公历目标日期/时辰，得到提供方本命与 `horoscope` 动态叠加；`xuanshu ziwei-pro --date ... --gender female --target ...` CLI 和「专业紫微」页也已接通。提供方输出的星名、宫名和干支是内部键名（如 `ziweiMaj`、`soulPalace`），玄枢用提供方自带的简体中文语言表转成中文后再返回；23:00–23:59 按出生资料的「23:00 换日」设置选早子时或晚子时，并在结果里写明所用规则（`late_zi_rule`）。CI 的 Python 3.15 任务装了 iztro-py 0.5.0，用真实提供方核对中文名转换和十四主星落宫；界面联调用模拟提供方。**这不等于逐星、逐流派验收。** 返回包含来源、时区假设与提供方说明；未安装时明确报错，不悄悄改用原生引擎。
 
 ```bash
@@ -247,9 +247,9 @@ curl -s http://127.0.0.1:8000/api/qimen -H 'Content-Type: application/json' -d '
 两条可在 Web / REST / MCP / CLI 使用的工作流：
 
 - **十年干支大运**：基于立春年干阴阳与明确的传统顺逆方向，从本命月柱沿六十甲子顺／逆排 1–12 柱；按相邻十二节令的**实际 UTC 时间差**换算三日一岁名义起运年龄，并明确公历时间轴仅为近似，不等于精准交运日或现实预测。
-- **出生时刻边界地图**：以出生时刻为中心检查 ±1–120 分钟，针对当前已实现的命盘规则检测时辰、日期、DST 偏移与交节切换，输出按 UTC 排序的边界及每段代表性八字／部分紫微结果。与旧版每 N 分钟采样相比，更适合发现采样间隙里的模型切换。**一秒定位是计算分辨率，不代表实际出生记录能精确至秒。**
+- **出生时刻边界地图**：以出生时刻为中心检查 ±1–120 分钟，针对当前已实现的命盘规则检测时辰、日期、DST 偏移与交节切换，输出按 UTC 排序的边界及每段代表性八字／部分紫微结果。按分钟检测、把切换点二分到秒，交节时刻按天文计算直接加入，因此比按固定间隔采样的 `birth_time_window` 更不容易漏掉两个采样点之间的切换。**一秒定位是计算分辨率，不代表实际出生记录能精确至秒。**
 - **节令边界**：八字月柱与建除月建统一按已求得的**天文节令时刻**判定，不直接对太阳黄经做 `floor`，交节恰好发生时月柱不滞后切换；大运出生时刻恰好等于节令时按零时差处理。有覆盖 2000、2024、2033 年各十二节的前一微秒、交节当刻与后一微秒一致性回归。
-- **综合报告可选扩展**：报告支持 `include_dayun=true`、`dayun_direction_override` 和 `birth_boundary_minutes`；默认不改变旧版报告结构。
+- **综合报告可选扩展**：报告支持 `include_dayun=true`、`dayun_direction_override` 和 `birth_boundary_minutes`；这些扩展默认关闭。
 
 示例（必须指定性别或者方向来决定传统大运顺逆）：
 
@@ -309,7 +309,7 @@ python -m app.cli version
 
 ## REST API
 
-所有计算接口都是 `POST`，请求体为 JSON，字段与同名 MCP 工具的参数相同（`/docs` 有每个接口的字段表、示例和在线试运行）。计算拒绝的输入（如年份不在 1901–2099）返回 422 和原因。
+计算接口除 `GET /api/solar-terms/{year}` 和 `GET /api/lunar/{YYYY-MM-DD}` 外都是 `POST`，请求体为 JSON，字段与同名 MCP 工具的参数相同（`/docs` 有每个接口的字段表、示例和在线试运行）。计算拒绝的输入（如年份不在 1901–2099）返回 422 和原因。
 
 | 请求 | MCP 工具 | 用途 |
 |---|---|---|
@@ -350,8 +350,10 @@ python -m app.cli version
 | `GET /api/solar-terms/{year}.ics` | | 节气 ICS 日历导出；加 `?moon=true` 同时导出四种主要月相，加 `?festivals=true` 同时导出传统节日与三伏、数九 |
 | `GET /api/lunar/{YYYY-MM-DD}` | | 单日公历转农历 |
 | `GET /api/chat/status`、`POST /api/chat`、`POST /api/chat/stream` | | 可选 AI 对话（见上文） |
-| `GET /api/capabilities` | | 真实能力、限制与工具数量 |
+| `GET /api/capabilities` | | 功能清单、限制与工具数量 |
 | `GET /health` | | 健康检查、版本、星历与时区规则库来源 |
+| `GET /openapi.json` | | OpenAPI 描述（`/docs` 页面读取它） |
+| `GET /.well-known/oauth-protected-resource`、`…/mcp` | | 外部 OAuth 资源元数据（RFC 9728；未配置 OAuth 时返回 404） |
 | `POST /mcp` | | MCP JSON-RPC（见 [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md)） |
 
 `BirthInput` 基础输入：
@@ -388,7 +390,7 @@ curl -s http://127.0.0.1:8000/api/combined \
 - 公网宿主需要**公网 HTTPS URL + 合适鉴权方式 + 用户自行授权连接**。此工程还没有公共服务地址或安装到 ChatGPT / Claude 账户。
 - MCP 支持新版 **`2026-07-28` 无握手元数据机制**和旧版 `2025-03-26`、`2025-06-18`、`2025-11-25` 握手机制（stdio / 无状态 HTTP JSON）。新版校验请求元数据中的版本和 `clientCapabilities` 对象、`MCP-Protocol-Version`、`Mcp-Method` 和必要的 `Mcp-Name` 头；列表与规则读取回复带缓存提示；支持外部 OAuth JWT 资源服务器（需提供商与 HTTPS），不提供内建授权码登录服务、主动 SSE 订阅或需要多轮模型交互的扩展。
 - **MCP Skills 导入**：扩展 `io.modelcontextprotocol/skills`（draft SEP-2640 的 OpenAI 子集），支持分页 `skills/list`、`skills/get`、`resources/read` 的原文与 SHA-256 校验，按平台扫描上限只暴露 **5 个优先工作流**。项目本身共有 18 个 Skills，均可通过 `scripts/build_plugin.py` 打成单独的私有技能插件包（`python scripts/build_plugin.py` 在项目外生成 `xuanshu-chatgpt-plugin-v.0.1.0.zip`）。
-- **ChatGPT 私有插件**：已建立私有 `xuanshu` Skills 插件，但**尚未注册公网 MCP 连接**；使用它不会让 ChatGPT 神奇地执行本机 Python 计算。真实远程调用需要 HTTPS 部署和账户授权及客户端连接。**ChatGPT/Claude 远程连接尚需真实 OAuth/HTTPS 环境，当前没有谎称其已通过。**
+- **ChatGPT 私有插件**：`scripts/build_plugin.py` 生成的归档可以作为私有 Skills 插件导入 ChatGPT。插件只含 Skills，不注册 MCP 连接，因此不能执行本机的 Python 计算；远程调用需要 HTTPS 部署、鉴权和客户端连接。与 ChatGPT/Claude 的远程连接尚未在真实的 OAuth/HTTPS 环境中验证。
 - **MCP OAuth 资源服务器验证**：提供 RFC 9728 发现元数据，支持外部签发的 RSA/ECDSA JWT 校验，包括 issuer / audience / exp / sub / scope、JWKS 轮换缓存、未授权挑战；在**离线模拟**下做了真实签名校验。并未提供独立 OAuth 登录/发码服务器，也未上线 HTTPS，更未完成 ChatGPT/Claude 登录集成。配置与威胁边界见 [`docs/rules/oauth.md`](docs/rules/oauth.md)。
 - 对接说明、Claude Desktop、Claude Code 和 Codex 配置示例：[`docs/MCP_INTEGRATION.md`](docs/MCP_INTEGRATION.md)；未验收项见 [`docs/ACCEPTANCE_GAPS.md`](docs/ACCEPTANCE_GAPS.md)。
 
@@ -423,6 +425,9 @@ REST/MCP 可配置静态 Bearer（`MCP_BEARER_TOKEN`）；本机浏览器 Origin
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
+python -m pip install -r requirements-lint.txt   # ruff 与 mypy，版本固定；mypy 要读运行依赖的类型，须与 requirements.txt 装在同一环境
+ruff check .                             # 代码检查，配置在 pyproject.toml
+mypy                                     # 类型检查，须无报错
 python scripts/http_smoke.py            # 真实 Uvicorn HTTP + REST + MCP 回归
 python scripts/sync_inventory.py        # 文档里提到的工具、资源、提示模板与 Skills 数量须与 app.mcp.inventory() 一致；加 --write 改写
 python scripts/build_i18n_extra.py --missing   # 列出缺少英文/日文的中文字符串，须为空
@@ -435,7 +440,7 @@ python scripts/build_release.py         # 将完整源码打包到上级目录
 python scripts/eval_crosscheck.py       # 可选：先 pip install -r docs/evals/requirements.txt，与独立开源库逐日对照
 ```
 
-`browser_smoke.py` 在真正的 Chromium 中执行 UI 交互，通过 Python 桥接调用实际 FastAPI TestClient；**不是公网网络 E2E**。浏览器测试截图默认保存到 Git 忽略的 `.artifacts/browser-smoke/`，不会覆盖仓库内的展示截图；仅在需要明确更新展示素材时，使用 `scripts/browser_smoke.py --screenshots-dir screenshots`。实际测试数与环境详情、历次验收记录（包括 Windows 与 Python 3.15 实机回归）见 [`TEST_REPORT.md`](TEST_REPORT.md)；发现与未完成项的严重级别见 [`docs/ADVANCED_AUDIT.md`](docs/ADVANCED_AUDIT.md)、[`docs/DEEP_AUDIT.md`](docs/DEEP_AUDIT.md)。CI 在 Python 3.11–3.13 上运行测试、HTTP 与 wheel 冒烟、脚本语法检查和发行包构建，另有装了 iztro-py 0.5.0 的 Python 3.15 任务和 Docker 任务。
+`browser_smoke.py` 在真正的 Chromium 中执行 UI 交互，通过 Python 桥接调用实际 FastAPI TestClient；**不是公网网络 E2E**。浏览器测试截图默认保存到 Git 忽略的 `.artifacts/browser-smoke/`，不会覆盖仓库内的展示截图；仅在需要明确更新展示素材时，使用 `scripts/browser_smoke.py --screenshots-dir screenshots`。实际测试数与环境详情、历次验收记录（包括 Windows 与 Python 3.15 实机回归）见 [`TEST_REPORT.md`](TEST_REPORT.md)；发现与未完成项的严重级别见 [`docs/ADVANCED_AUDIT.md`](docs/ADVANCED_AUDIT.md)、[`docs/DEEP_AUDIT.md`](docs/DEEP_AUDIT.md)。CI 有一个代码检查任务（在 Python 3.12 上运行 `ruff check .` 和 `mypy`，版本固定在 `requirements-lint.txt`）；Python 3.11–3.13 运行测试、HTTP 与 wheel 冒烟、脚本语法检查和发行包构建；另有装了 iztro-py 0.5.0 的 Python 3.15 任务和 Docker 任务。
 
 ### 全工具验收与 Windows 本地检查
 
