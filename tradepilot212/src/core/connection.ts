@@ -7,7 +7,13 @@
 // - reads go through the services' own caches (the account summary of the last minute, the exchanges of the last ten,
 //   the pie list of the last thirty seconds), so a check right after a page costs nothing;
 // - an endpoint whose limit is used up is not read (what was known of it, if anything, is given), and a window that
-//   allows more than one request never gives its last one to the check.
+//   allows more than one request never gives its last one to the check. The report list allows one a minute: the
+//   client keeps its answer for that minute (trading212-client.ts), so a report request after the check is not kept
+//   waiting for it.
+//
+// A 401 since (broker-access.ts) leaves nothing earlier answers said: the key is refused, and the check reads the
+// account again, past every cache, to see whether it works now. A 403 counts as a permission missing only where
+// Trading 212 names it (or refuses the reports, which name none); one that names none fails with what to check.
 //
 // Write permissions are never tested: TradePilot sends no order or pie change to find out. They are known once a write
 // was sent (its answer says), and until then reported as untested. Nothing here writes to the broker.
@@ -15,6 +21,7 @@
 import { BROKER_SCOPES, scopeOfOperation, WRITE_SCOPES, type BrokerScope } from "../shared/broker-scopes.js";
 import type { TradingEnvironment } from "../shared/contracts.js";
 import type { ConnectionAccess, ConnectionEnvironment, ConnectionReport, ConnectionStatus } from "../shared/connection.js";
+import type { PiesRetirement } from "../shared/pies.js";
 import type { Access } from "./broker-access.js";
 import { credentialStatus, type RuntimeConfig } from "./config.js";
 import { asStructuredError } from "./errors.js";
@@ -50,7 +57,8 @@ const PROBES: ReadonlyArray<{ path: string; read: Reader }> = [
   { path: "/equity/history/transactions?limit=1", read: (_deps, client) => client.getHistoryPage("transactions", undefined, undefined, 1) },
   { path: "/equity/history/exports", read: (deps, _client, environment) => deps.insights.listExports(environment) },
   { path: "/equity/metadata/exchanges", read: (deps, _client, environment) => deps.insights.schedules(environment) },
-  { path: "/equity/pies", read: (deps, _client, environment) => deps.pies.reachable(environment) },
+  // Fresh reads the list again even when the pies API was found retired: that answer decides again.
+  { path: "/equity/pies", read: (deps, _client, environment, fresh) => deps.pies.reachable(environment, fresh) },
 ];
 
 /** What each probe checks: the permission its operation needs, or "reports" for the one that names none. */
@@ -85,7 +93,7 @@ export class ConnectionCheck {
   }
 
   /** One account's connection (see `report`). */
-  async environment(environment: TradingEnvironment, { read = true, fresh = false }: { read?: boolean; fresh?: boolean } = {}): Promise<ConnectionEnvironment> {
+  async environment(environment: TradingEnvironment, { read = true, fresh: freshCheck = false }: { read?: boolean; fresh?: boolean } = {}): Promise<ConnectionEnvironment> {
     const started = Date.now();
     const credentials = credentialStatus(this.deps.config);
     const sample = credentials.sample && environment === "demo" ? { sample: true } : {};
@@ -103,16 +111,20 @@ export class ConnectionCheck {
       access: subject, status: known.ok ? "ok" : "missing", ...(endpoint ? { endpoint } : {}), checkedAt: iso(known.at), earlier: true,
       ...(endpoint ? budgetOf(endpoint) : {}),
     });
-    const probe = async ({ path, read: reader }: (typeof PROBES)[number]): Promise<ConnectionAccess> => {
+    const retiredRow = (subject: Subject, endpoint: string, since: PiesRetirement): ConnectionAccess => ({ access: subject, status: "retired", endpoint, checkedAt: since.at, earlier: Date.parse(since.at) < started });
+    /** `fresh` reads again what an answer of the last minutes said, through no cache. */
+    const probe = async ({ path, read: reader }: (typeof PROBES)[number], fresh = freshCheck): Promise<ConnectionAccess> => {
       const subject = subjectOf(path);
       const endpoint = endpointOf("GET", path);
-      if (subject === PIES_READ && retired) return { access: subject, status: "retired", endpoint, checkedAt: retired.at, earlier: Date.parse(retired.at) < started };
+      // A retirement found before stands, unless a fresh check asks the pie list again.
+      if (subject === PIES_READ && retired && !(read && fresh)) return retiredRow(subject, endpoint, retired);
       const known = client.access(subject);
       if (known && (!read || (!fresh && started - known.at < KNOWN_FOR_MS))) return fromKnown(subject, known, endpoint);
       if (!read) return { access: subject, status: "unknown", endpoint, ...budgetOf(path) };
       // Not read when the limit would make it wait, nor when it would take the last request of a wider window.
       const limit = client.limitFor("GET", path);
       if (client.waitBeforeSending("GET", path) > 0 || (limit && (limit.limit ?? 0) > 1 && limit.remaining <= 1)) {
+        if (subject === PIES_READ && retired) return retiredRow(subject, endpoint, retired);
         return known ? fromKnown(subject, known, endpoint) : { access: subject, status: "skipped", endpoint, ...budgetOf(path) };
       }
       try {
@@ -126,18 +138,21 @@ export class ConnectionCheck {
           const since = typeof problem.details?.since === "string" ? problem.details.since : iso(Date.now());
           return { access: subject, status: "retired", endpoint, checkedAt: since, ...(Date.parse(since) < started ? { earlier: true } : {}) };
         }
-        const status = problem.code === "BROKER_FORBIDDEN" ? "missing" : "failed";
+        // Missing only where Trading 212 named the permission (or refused the reports, which name none); a 403 that names
+        // none may be the key's IP restriction, and fails with what to check.
+        const status = problem.code === "BROKER_FORBIDDEN" && problem.details && "scope" in problem.details ? "missing" : "failed";
         return { access: subject, status, endpoint, checkedAt: iso(Date.now()), error: problem, ...budgetOf(path) };
       }
     };
 
     // The account first: a key Trading 212 refuses is refused for every read after it, and a Trading 212 that could not
-    // be read (no answer, an error, its limit) would fail them too, so they are not sent.
-    const account = await probe(PROBES[0]!);
+    // be read (no answer, an error, its limit) would fail them too, so they are not sent. A key an answer refused since
+    // (a 401, which forgets what was known before it) is read again through no cache, to see whether it works now.
+    const account = await probe(PROBES[0]!, freshCheck || client.access("key")?.ok === false);
     rows.set(account.access, account);
-    const refused = account.error?.code === "BROKER_UNAUTHORIZED" || (!read && client.access("key")?.ok === false);
+    const refused = account.error?.code === "BROKER_UNAUTHORIZED" || client.access("key")?.ok === false;
     const rest = PROBES.slice(1);
-    if (!refused && account.status !== "failed") for (const row of await Promise.all(rest.map(probe))) rows.set(row.access, row);
+    if (!refused && account.status !== "failed") for (const row of await Promise.all(rest.map((item) => probe(item)))) rows.set(row.access, row);
     else {
       for (const { path } of rest) {
         const subject = subjectOf(path);
@@ -145,9 +160,9 @@ export class ConnectionCheck {
         rows.set(subject, known ? fromKnown(subject, known, endpointOf("GET", path)) : { access: subject, status: "unknown", endpoint: endpointOf("GET", path) });
       }
     }
-    // Write permissions: what a write's answer said, else untested; the pies' are gone with the pies API, which the
-    // pie list may just have found.
-    const piesGone = retired ?? (rows.get(PIES_READ)?.status === "retired" ? await this.deps.pies.retired(environment).catch(() => undefined) : undefined);
+    // Write permissions: what a write's answer said, else untested; the pies' are gone with the pies API, as it stands
+    // after the pie list's read (which may just have found it retired, or served again on a fresh check).
+    const piesGone = await this.deps.pies.retired(environment).catch(() => undefined);
     for (const scope of WRITE_SCOPES) {
       const known = client.access(scope);
       rows.set(scope, scope === PIES_WRITE && piesGone ? { access: scope, status: "retired", checkedAt: piesGone.at, ...(Date.parse(piesGone.at) < started ? { earlier: true } : {}) }

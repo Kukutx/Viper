@@ -40,14 +40,22 @@ describe("structured errors", () => {
     expect(refused.message).toMatch(/T212_LIVE_API_KEY and T212_LIVE_API_SECRET/);
   });
 
-  it("names the missing permission: from Trading 212's answer, else from the operation", () => {
+  it("names the missing permission only where Trading 212's answer does, or the reports' unnamed one", () => {
     const named = asStructuredError(new Trading212ApiError("x", 403, "Scope( history:dividends ) missing for API key", { environment: "demo", operation: "GET /equity/history/orders" }));
     expect(named).toMatchObject({ code: "BROKER_FORBIDDEN", details: { status: 403, scope: "history:dividends", environment: "demo", endpoint: "GET /equity/history/orders" } });
     expect(named.message).toMatch(/does not have the "history:dividends" permission \(the dividend history\)/);
     expect(named.message).toMatch(/API key settings/);
-    // JSON bodies and no body at all: the operation's permission.
+    // A JSON body names it too.
     expect(asStructuredError(new Trading212ApiError("x", 403, { code: "Forbidden", clarification: "Scope( pies:write ) missing for API key" }, { environment: "demo", operation: "POST /equity/pies" })).details).toMatchObject({ scope: "pies:write" });
-    expect(asStructuredError(new Trading212ApiError("x", 403, null, { environment: "demo", operation: "GET /equity/orders/{id}" })).details).toMatchObject({ scope: "orders:read" });
+    // No body, or one that names none: no permission is claimed, as the key's IP restriction refuses the same way.
+    for (const body of [null, "Forbidden", { code: "Forbidden" }]) {
+      const unnamed = asStructuredError(new Trading212ApiError("x", 403, body, { environment: "demo", operation: "GET /equity/orders/{id}" }));
+      expect(unnamed).toMatchObject({ code: "BROKER_FORBIDDEN", details: { status: 403, endpoint: "GET /equity/orders/{id}" } });
+      expect(unnamed.details).not.toHaveProperty("scope");
+      expect(unnamed.message).toMatch(/without naming a permission.*IP restriction/);
+    }
+    // The reports without "Missing Permissions" are not taken as the reports' permission either.
+    expect(asStructuredError(new Trading212ApiError("x", 403, "Forbidden", { environment: "demo", operation: "GET /equity/history/exports" })).details).not.toHaveProperty("scope");
     // The reports name none: the history permissions are what to check.
     const reports = asStructuredError(new Trading212ApiError("x", 403, "Missing Permissions", { environment: "demo", operation: "GET /equity/history/exports" }));
     expect(reports).toMatchObject({ code: "BROKER_FORBIDDEN", details: { scope: null } });

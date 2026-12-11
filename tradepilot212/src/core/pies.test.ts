@@ -33,7 +33,8 @@ function broker(options: BrokerOptions = {}) {
     const path = url.pathname.replace("/api/v0", "");
     calls.push({ method, path, ...(init?.body ? { body: JSON.parse(String(init.body)) as unknown } : {}) });
     if (method !== "GET") {
-      if (options.writeStatus) return json({ code: "Forbidden" }, options.writeStatus);
+      // A 403 names the permission, as Trading 212's does.
+      if (options.writeStatus) return json(options.writeStatus === 403 ? { code: "Forbidden", clarification: "Scope( pies:write ) missing for API key" } : { code: "Forbidden" }, options.writeStatus);
       if (method === "DELETE") return new Response(null, { status: 204 });
       return json({ ...detail, settings: { ...detail.settings, id: path.endsWith("/duplicate") ? 8 : 9, ...(calls.at(-1)!.body as object) } });
     }

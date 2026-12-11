@@ -73,8 +73,10 @@ interface SharedRead { promise?: Promise<unknown>; started?: number; value?: unk
  * - a read already on its way is joined rather than sent again, so a dashboard and the day's change opened together
  *   read the account summary once (not on Cloudflare: see `shareReadsOnTheirWay`);
  * - when an endpoint's limit is used up (one account summary in five seconds), the answer it gave in the last few
- *   seconds is returned rather than waiting for the limit to reset. A read that must be current (the order book the
- *   protective links are settled from, the holdings and cash an order is sent against) asks `fresh` and never gets one.
+ *   seconds is returned rather than waiting for the limit to reset; for the report list, which allows one read a
+ *   minute, the answer of the last minute, so a read that took it (the connection check's) leaves the next caller (a
+ *   report request) an answer rather than a minute's wait. A read that must be current (the order book the protective
+ *   links are settled from, the holdings and cash an order is sent against) asks `fresh` and never gets one.
  * An order or a cancel sent from this process forgets what is kept of its account, before it is sent and after it is
  * answered, so nothing read before it answers a read made after it here. Writes from elsewhere (another isolate,
  * Trading 212's app) are not seen: that is what `fresh` is for.
@@ -82,8 +84,13 @@ interface SharedRead { promise?: Promise<unknown>; started?: number; value?: unk
 const reads = new WeakMap<typeof fetch, Map<string, SharedRead>>();
 /** How old a kept answer may be. Trading 212's tightest read limits are one in five seconds. */
 export const SHARED_READ_MS = 5000;
-/** The reads whose answer is kept: what the account holds and owes, read by nearly every view. */
-const KEPT_READS = new Set(["/equity/account/summary", "/equity/positions", "/equity/orders"]);
+/**
+ * The reads whose answer is kept, and how old it may be: what the account holds and owes, read by nearly every view,
+ * and the report list, whose limit is one read a minute (a new report request forgets it, as every write does).
+ */
+const KEPT_READS: ReadonlyMap<string, number> = new Map([
+  ["/equity/account/summary", SHARED_READ_MS], ["/equity/positions", SHARED_READ_MS], ["/equity/orders", SHARED_READ_MS], ["/equity/history/exports", 60_000],
+]);
 /** No more kept reads than this per fetch function; the oldest go first. */
 const MAX_SHARED_READS = 200;
 /**
@@ -166,7 +173,7 @@ export class Trading212Client {
     const kept = shared.get(key);
     const now = Date.now();
     if (!fresh && kept?.promise && joinPending && now - kept.started! < PENDING_READ_MAX_MS) return kept.promise as Promise<T>;
-    if (!fresh && kept?.at !== undefined && now - kept.at < SHARED_READ_MS && waitIfSent(limitKey(this.account, "GET", path)) > 0) return Promise.resolve(kept.value as T);
+    if (!fresh && kept?.at !== undefined && now - kept.at < (KEPT_READS.get(path) ?? 0) && waitIfSent(limitKey(this.account, "GET", path)) > 0) return Promise.resolve(kept.value as T);
     // A read whose answer is not kept and that no one may join has nothing to share.
     if (!joinPending && !KEPT_READS.has(path)) return this.send<T>("GET", path);
     const promise: Promise<T> = this.send<T>("GET", path).then(
@@ -273,7 +280,7 @@ export class Trading212Client {
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }
 
-  listExports() { return this.request<ExportReport[]>("GET", "/equity/history/exports"); }
+  async listExports() { return [...unwrapArray<ExportReport>(await this.request("GET", "/equity/history/exports"))]; }
   requestExport(body: { timeFrom: string; timeTo: string; dataIncluded: { includeDividends: boolean; includeInterest: boolean; includeOrders: boolean; includeTransactions: boolean } }) {
     return this.request<{ reportId: number }>("POST", "/equity/history/exports", body);
   }

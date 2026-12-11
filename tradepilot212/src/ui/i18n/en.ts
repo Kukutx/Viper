@@ -1717,7 +1717,7 @@ export const en = {
   errorBrokerUnauthorizedKeys: "Then set {key} and {secret} to it and restart TradePilot.",
   errorBrokerForbidden: "This API key doesn't have the “{scope}” permission ({what}), so Trading 212 refused the request. Turn it on for the key in Trading 212's API key settings, or create a key with it.",
   errorBrokerForbiddenReports: "Trading 212 refused the reports and names no permission. Reports hold orders, dividends and transactions, so check that the key has the history permissions (history:orders, history:dividends, history:transactions).",
-  errorBrokerForbiddenOther: "Trading 212 refused the request: the API key lacks a permission it needs. Check the key's permissions in Trading 212's API key settings.",
+  errorBrokerForbiddenOther: "Trading 212 refused the request without naming a permission. The API key may lack a permission it needs, or its IP restriction may not include this server: check both in Trading 212's API key settings.",
   errorPiesRetired: "Trading 212 has retired the Pies API, so TradePilot can no longer read or change pies. Manage them in the Trading 212 app.",
   scopeAccount: "Account summary",
   scopePortfolio: "Holdings",

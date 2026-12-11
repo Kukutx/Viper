@@ -1719,7 +1719,7 @@ export const zhCN: Record<MessageKey, string> = {
   errorBrokerUnauthorizedKeys: "然后把 {key} 和 {secret} 换成新密钥，再重启 TradePilot。",
   errorBrokerForbidden: "这个 API 密钥没有“{scope}”权限（{what}），所以 Trading 212 拒绝了请求。请在 Trading 212 的 API 密钥设置里为它开启这项权限，或新建一个带这项权限的密钥。",
   errorBrokerForbiddenReports: "Trading 212 拒绝了报表请求，但没有说缺哪项权限。报表包含订单、分红和资金流水，请检查密钥是否开启了历史记录权限（history:orders、history:dividends、history:transactions）。",
-  errorBrokerForbiddenOther: "Trading 212 拒绝了请求：这个 API 密钥缺少所需的权限。请在 Trading 212 的 API 密钥设置里检查它的权限。",
+  errorBrokerForbiddenOther: "Trading 212 拒绝了请求，但没有说缺哪项权限。可能是这个 API 密钥缺少所需的权限，也可能是它的 IP 限制里没有这台服务器：请在 Trading 212 的 API 密钥设置里把这两项都检查一下。",
   errorPiesRetired: "Trading 212 已停用 Pies 接口，TradePilot 无法再读取或修改 Pie。请在 Trading 212 应用里管理。",
   scopeAccount: "账户概览",
   scopePortfolio: "持仓",
