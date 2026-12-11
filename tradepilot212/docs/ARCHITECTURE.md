@@ -70,6 +70,7 @@ src/
 │  ├─ state-store.ts
 │  ├─ trading-service.ts
 │  ├─ value-history.ts     daily account value record for the performance chart
+│  ├─ value-backfill.ts    estimated account values before the record began
 │  ├─ trading212-client.ts
 │  └─ web-utils.ts
 ├─ shared/
@@ -131,6 +132,8 @@ Owns application rules.
 `OrderWatch` (`order-watch.ts`) runs on the tick right after protective links, at most every 5 minutes per environment. It keeps the open orders from the previous check in the store. For orders that have left the book, it reads the order history once with `recentOrderOutcomes`, which now also returns the average fill price and the filled value, adds up fill rows, and pages by fill time. An order whose history entry is missing or not final yet is kept for up to three checks. Each order then gets one `order_filled`, `order_partly_filled`, `order_closed` or `order_outcome_unknown` event, with the fill facts as fields so the widget can show them. Fill times are also kept under `order-fills:<env>` for the digest. It never writes to the broker. `ORDER_WATCH=false` turns it off.
 
 `ValueHistory` (`value-history.ts`) runs on the tick after the order watch. About once an hour per environment it reads only the account summary (`TradingService.accountSummary`) and upserts the day's point under `value-history:<env>:<YYYY-MM>`. One key per month keeps every stored value well under the Durable Object value limit. `get_portfolio_performance` reads the points in its window with `points()`.
+
+`ValueBackfill` (`value-backfill.ts`) estimates the account value on the days before `ValueHistory` began recording. It reads the account summary and positions, a year of history through `InsightsService.collect`, each instrument's closes through the price history (four at a time, within a time budget) and each currency's daily rates through the quote provider's optional `fxHistory`. The pure `estimateValues` takes today's holdings and cash back to the end of each earlier day and values them at that day's closes and rates; `checkEstimates` compares the result with the recorded days. Estimates that pass are kept with `ValueHistory.replaceEstimates` under `value-history:estimated:<series>:<YYYY-MM>`, and what the run found under `value-estimate:<series>`. `points({ estimated: true })` puts them before the account's first recorded day. `get_portfolio_performance` asks `forWindow()`, which runs it when the recorded days do not cover the period and the last run is over a day old; the scheduler's `scheduled()` stage runs it at most once a day while the record is under a year. It never writes to the broker.
 
 `notify.ts` builds an optional `Notifications` from `NOTIFY_WEBHOOK_URL` (one or more endpoints, each with its format). `TradingService.recordActivity` passes every event to its `send`; it filters by type, writes the message in `NOTIFY_LOCALE`, lays it out per endpoint, signs each body when a secret is set, and never throws. A delivery an endpoint did not accept, and one held for `NOTIFY_QUIET_HOURS`, is kept under `notify-outbox:<event>:<endpoint hash>`, and the scheduler's last stage, `flush()`, sends what is due (held ones as one message per endpoint) and keeps what fails for its next wait. Each entry is taken with `consume` before it is sent, so two ticks never send it twice. The store holds a hash of each endpoint, never its URL.
 

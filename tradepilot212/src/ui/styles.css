@@ -911,6 +911,8 @@ button.reviewTag:hover:not(:disabled) .edgeTrack, .reviewTag.active .edgeTrack {
 .lineZero { stroke: var(--tp-muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
 .lineCompare, .legendCompare { fill: none; stroke: var(--tp-muted); stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; stroke-linecap: round; }
 .legendMain { stroke: var(--tp-chart); stroke-width: 2; }
+/* Estimated stretches: the main colour, in shorter dashes than a compared series. */
+.lineEstimate, .legendEstimate { stroke-dasharray: 3 5; }
 .lineFocus .compareDot { fill: var(--tp-muted); }
 .lineTip.withCompare { width: 190px; }
 .lineTip .tipSeries { display: flex; align-items: center; gap: 6px; color: var(--tp-text); }
@@ -918,6 +920,10 @@ button.reviewTag:hover:not(:disabled) .edgeTrack, .reviewTag.active .edgeTrack {
 .swatch { flex: none; width: 10px; height: 3px; border-radius: 2px; background: var(--tp-chart); }
 .swatch.compare { background: repeating-linear-gradient(90deg, var(--tp-muted) 0 4px, transparent 4px 6px); }
 .lineLegend { margin-top: 4px; }
+.estimateRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin-top: 6px; }
+.estimateRow .panelNote { flex: 1 1 260px; margin: 0; }
+.estimateRow .toggleField { align-self: center; min-height: 36px; }
+.estimateTag { color: var(--tp-muted); font-weight: 650; white-space: nowrap; }
 .benchmarkRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .benchmarkRow .panelNote { flex: 1 1 260px; margin: 0; }
 .benchmarkPicker { display: inline-flex; align-items: center; gap: 8px; color: var(--tp-muted); font-size: 13px; }
@@ -1449,6 +1455,11 @@ button.mapTile:focus-visible { outline: 2px solid var(--tp-ring); outline-offset
 .monthlyReturns .mapLegend { margin: 0 0 10px; }
 .monthlyPartialKey { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; }
 .monthlyPartialKey i { width: 14px; height: 10px; border: 1px dashed color-mix(in srgb, var(--tp-text) 70%, transparent); border-radius: 3px; }
+.monthlyEstimatedKey { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; }
+.monthlyEstimatedKey i, .monthlyCell.estimated::after, .monthlyYearTotal.estimated::after { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+/* A dot in the corner, in the text's colour: the period includes estimated days. */
+.monthlyCell.estimated, .monthlyYearTotal.estimated { position: relative; }
+.monthlyCell.estimated::after, .monthlyYearTotal.estimated::after { content: ""; position: absolute; top: 4px; right: 4px; }
 .monthlyWrap { width: 100%; overflow-x: auto; }
 .monthlyTable { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 2px; font-size: 12px; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .monthlyTable thead th { padding: 0 0 4px; color: var(--tp-muted); font-size: 12px; font-weight: 650; text-align: center; }
@@ -1467,6 +1478,7 @@ button.mapTile:focus-visible { outline: 2px solid var(--tp-ring); outline-offset
 @media (forced-colors: active) {
   .monthlyCell { border: 1px solid CanvasText; }
   .monthlyCell.empty { border: 0; }
+  .monthlyEstimatedKey i, .monthlyCell.estimated::after, .monthlyYearTotal.estimated::after { forced-color-adjust: none; background: CanvasText; }
 }
 .monthlyCompact { display: none; }
 .monthlyYear + .monthlyYear { margin-top: 12px; }

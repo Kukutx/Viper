@@ -394,8 +394,44 @@ export interface ValuePoint {
   cash?: number;
   /** Value of the holdings. */
   invested?: number;
-  /** When the value was read. */
+  /** When the value was read; for an estimate, the end of its day. */
   at: string;
+  /**
+   * Not read from Trading 212 but estimated from the trades, cash movements and daily closes, for a day before
+   * TradePilot began recording (`src/core/value-backfill.ts`). A recorded day always wins over an estimate.
+   */
+  estimated?: true;
+}
+
+/**
+ * Why there are no estimated values, or why they stop where they do: no quote provider with a year of daily closes,
+ * closes or an exchange rate missing for something held, history not read back far enough, a split or another
+ * corporate action whose units cannot be told, closes still being read, a read that failed, estimates that did not
+ * match the recorded days (`check`), no day to check them against, or a period before the year they reach.
+ */
+export type ValueEstimateMissing = "provider" | "closes" | "rate" | "history" | "split" | "later" | "data" | "check" | "unchecked" | "range";
+
+/** The largest median gap between estimated and recorded values at which estimates are still used: 2%. */
+export const ESTIMATE_CHECK_LIMIT = 0.02;
+
+/** The estimated values of a performance read (`src/core/value-backfill.ts`). */
+export interface ValueEstimate {
+  /**
+   * used: estimated days are in valueHistory; rejected: they were too far from the recorded days, so none are used;
+   * off: turned off for this read; unavailable: none could be made for the period.
+   */
+  status: "used" | "rejected" | "off" | "unavailable";
+  /** The estimated days in valueHistory: the first, the last and how many. */
+  from?: string;
+  to?: string;
+  days?: number;
+  /** The check against the days with a record (and the value Trading 212 gives now): days compared, median gap, limit. */
+  check?: { days: number; medianError: number; limit: number };
+  /** Why there are none, or why they stop where they do, and the details in words. */
+  missing?: ValueEstimateMissing;
+  problem?: string;
+  /** When they were estimated. */
+  estimatedAt?: string;
 }
 
 /** The chained time-weighted return from the first recorded day up to one day. */
@@ -417,6 +453,8 @@ export interface CalendarReturn {
   /** It starts from a recorded day before the end of the period before it, with none in between, so its return takes
    * in those days too. */
   extended?: true;
+  /** Some of the days it runs over are estimates rather than recorded values. */
+  estimated?: true;
 }
 
 /** The deepest fall of a return from a high, and how far below its high it ends (`src/shared/drawdown.ts`). */
@@ -432,6 +470,8 @@ export interface Drawdown {
   current: number;
   /** The day of that high, when it is below it. */
   currentPeak?: string;
+  /** The deepest fall, or the one it is in now, runs over days that are estimates rather than recorded values. */
+  estimated?: true;
 }
 
 /** One day's move: the return from the reading the day before to that day's. */
@@ -459,6 +499,8 @@ export interface Risk {
   /** The return a year at the rate over these days, from a year of them, and it over the volatility (from 0.5% a year). */
   annualized?: number;
   ratio?: number;
+  /** Some of the stretches it is read over run from or to an estimated value. */
+  estimated?: true;
 }
 export interface BenchmarkRisk {
   volatility: number;
@@ -491,6 +533,8 @@ export interface TimeWeightedReturn {
   years?: CalendarReturn[];
   /** How much it moved from day to day, from 20 stretches between readings. */
   risk?: Risk;
+  /** The days in `series` that are estimates rather than recorded values: the first, the last and how many. */
+  estimated?: { from: string; to: string; days: number };
 }
 
 /** An instrument to compare the return with. */
@@ -589,6 +633,11 @@ export interface PerformanceSummary {
   valueHistory?: ValuePoint[];
   /** The time-weighted return over those days, when every deposit and withdrawal between them was read. */
   timeWeighted?: TimeWeightedReturn;
+  /**
+   * Estimated values for the days before TradePilot began recording: which days of `valueHistory` they are, how they
+   * compared with the recorded days, or why there are none. Absent when the recorded days cover the period.
+   */
+  valueEstimate?: ValueEstimate;
   /** The benchmark's return over the same days, with the time-weighted return. */
   benchmark?: BenchmarkReturn;
   /** The choice this read used: the instrument compared with or tried, the query that found none, or "none". */

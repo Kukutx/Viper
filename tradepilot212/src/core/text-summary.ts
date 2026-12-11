@@ -465,7 +465,8 @@ function performance(data: PerformanceSummary): string[] {
     ...(data.annualizedReturn === undefined ? [] : [`Annualized return (money-weighted, since ${day(data.annualizedSince)}) ${signed(data.annualizedReturn * 100, 1)}% a year.`]),
     `Trades: ${data.trades.buys} buys, ${data.trades.sells} sells, turnover ${num(data.trades.turnover)}.`,
     ...valueHistoryLines(data.valueHistory),
-    ...(data.timeWeighted ? [`Time-weighted return from ${data.timeWeighted.from} to ${data.timeWeighted.to}: ${signed(data.timeWeighted.return * 100, 1)}%${data.timeWeighted.netFlows ? `, with ${num(Math.abs(data.timeWeighted.netFlows))} of net ${data.timeWeighted.netFlows < 0 ? "withdrawals" : "deposits"} in between taken out` : ""}. It measures how the money invested did, whatever was paid in or taken out.`] : []),
+    ...estimateLines(data.valueEstimate),
+    ...(data.timeWeighted ? [`Time-weighted return from ${data.timeWeighted.from} to ${data.timeWeighted.to}: ${signed(data.timeWeighted.return * 100, 1)}%${data.timeWeighted.netFlows ? `, with ${num(Math.abs(data.timeWeighted.netFlows))} of net ${data.timeWeighted.netFlows < 0 ? "withdrawals" : "deposits"} in between taken out` : ""}. It measures how the money invested did, whatever was paid in or taken out.${data.timeWeighted.estimated ? ` It includes estimated values from ${data.timeWeighted.estimated.from} to ${data.timeWeighted.estimated.to}.` : ""}`] : []),
     ...drawdownLines(data.timeWeighted?.drawdown),
     ...calendarLines(data.timeWeighted),
     ...benchmarkLines(data),
@@ -500,7 +501,7 @@ function calendarLines(returns: PerformanceSummary["timeWeighted"]): string[] {
   if (!returns?.months?.length) return [];
   const days = (entry: CalendarReturn) => entry.extended ? ` (from ${entry.from}, the last recorded day before it, to ${entry.to})`
     : entry.partial ? ` (${entry.from} to ${entry.to} only)` : "";
-  const item = (entry: CalendarReturn) => `${entry.period} ${signed(entry.return * 100, 1)}%${days(entry)}`;
+  const item = (entry: CalendarReturn) => `${entry.period} ${signed(entry.return * 100, 1)}%${days(entry)}${entry.estimated ? " (includes estimates)" : ""}`;
   return [
     `Time-weighted return by month: ${returns.months.slice(-24).map(item).join(", ")}.`,
     ...(returns.years?.length ? [`By year: ${returns.years.map(item).join(", ")}.`] : []),
@@ -517,7 +518,7 @@ function riskLines(data: PerformanceSummary): string[] {
   const day = (move: DailyMove) => `${signed(move.return * 100, 2)}% on ${move.date}`;
   const days = [risk.best && `best day ${day(risk.best)}`, risk.worst && `worst ${day(risk.worst)}`].filter(Boolean).join(", ");
   return [[
-    `Risk from ${risk.from} to ${risk.to}, ${risk.days} weekdays (${risk.stretches} stretches between readings; today is left out until it is over): volatility ${num(risk.volatility * 100, 1)}% a year${bench ? ` (${name} ${num(bench.volatility * 100, 1)}%)` : ""}.`,
+    `Risk from ${risk.from} to ${risk.to}, ${risk.days} weekdays (${risk.stretches} stretches between readings; today is left out until it is over${risk.estimated ? "; includes estimated values" : ""}): volatility ${num(risk.volatility * 100, 1)}% a year${bench ? ` (${name} ${num(bench.volatility * 100, 1)}%)` : ""}.`,
     ...(risk.ratio !== undefined && risk.annualized !== undefined ? [`Return ${signed(risk.annualized * 100, 1)}% a year at this rate, ${num(risk.ratio, 2)} times the volatility.`] : []),
     ...(bench?.beta !== undefined ? [`Beta ${num(bench.beta, 2)}${bench.correlation !== undefined ? ` and correlation ${num(bench.correlation, 2)}` : ""} to ${name}, counting its day before and after too.`]
       : bench ? [`Beta and correlation to ${name} need 60 stretches and a benchmark that moves.`] : []),
@@ -531,7 +532,23 @@ function drawdownLines(drawdown: Drawdown | undefined): string[] {
   if (!drawdown) return [];
   if (!drawdown.peak || !drawdown.trough) return ["Over these days it never fell below an earlier high."];
   const now = drawdown.current < 0 ? ` Now ${num(-drawdown.current * 100, 1)}% below the high of ${drawdown.currentPeak}.` : " Now at its high.";
-  return [`Largest fall from a high (time-weighted): ${signed(drawdown.max * 100, 1)}%, from the high on ${drawdown.peak} to the low on ${drawdown.trough}, ${drawdown.recovered ? `made up on ${drawdown.recovered}` : "not made up yet"}.${now}`];
+  return [`Largest fall from a high (time-weighted): ${signed(drawdown.max * 100, 1)}%, from the high on ${drawdown.peak} to the low on ${drawdown.trough}, ${drawdown.recovered ? `made up on ${drawdown.recovered}` : "not made up yet"}.${now}${drawdown.estimated ? " It includes estimated values." : ""}`];
+}
+
+/** Which days of the value history are estimated, how they compared with the recorded ones, or why there are none. */
+function estimateLines(estimate: PerformanceSummary["valueEstimate"]): string[] {
+  if (!estimate) return [];
+  const check = estimate.check ? ` Checked against ${estimate.check.days} day(s) with a known value (the recorded days, and today's value from Trading 212): ${num(estimate.check.medianError * 100, 2)}% apart in the middle, within the ${num(estimate.check.limit * 100, 0)}% allowed.` : "";
+  switch (estimate.status) {
+    case "used":
+      return [`The values from ${estimate.from} to ${estimate.to} (${estimate.days} day(s)) are estimates, not records: TradePilot was not recording yet, so each day's holdings and cash were rebuilt from the trades and cash movements since, at that day's closes and exchange rates. A recorded day always wins over an estimate.${check}${estimate.problem ? ` ${estimate.problem}` : ""}`];
+    case "rejected":
+      return [`Estimated values before recording began are not used: ${estimate.problem ?? "they were too far from the recorded days."}`];
+    case "off":
+      return ["Estimated values before recording began were turned off for this read; only recorded days are shown."];
+    default:
+      return estimate.problem ? [`No estimated values before recording began: ${estimate.problem}`] : [];
+  }
 }
 
 /** The benchmark over the same days, and how far ahead or behind the time-weighted return is. */
@@ -557,8 +574,9 @@ function valueHistoryLines(points: PerformanceSummary["valueHistory"]): string[]
   const change = last.totalValue - first.totalValue;
   const low = points.reduce((min, point) => (point.totalValue < min.totalValue ? point : min));
   const high = points.reduce((max, point) => (point.totalValue > max.totalValue ? point : max));
+  const estimated = points.filter((point) => point.estimated).length;
   return [
-    `Account value recorded on ${points.length} day(s): ${num(first.totalValue)} on ${first.date} to ${num(last.totalValue)} on ${last.date} (${signed(change)}${first.totalValue ? `, ${signed((change / first.totalValue) * 100, 1)}%` : ""}; includes deposits and withdrawals). Low ${num(low.totalValue)} on ${low.date}, high ${num(high.totalValue)} on ${high.date}.`,
+    `Account value ${estimated ? `on ${points.length} day(s), ${estimated} of them estimated and ${points.length - estimated} recorded` : `recorded on ${points.length} day(s)`}: ${num(first.totalValue)} on ${first.date} to ${num(last.totalValue)} on ${last.date} (${signed(change)}${first.totalValue ? `, ${signed((change / first.totalValue) * 100, 1)}%` : ""}; includes deposits and withdrawals). Low ${num(low.totalValue)} on ${low.date}, high ${num(high.totalValue)} on ${high.date}.`,
   ];
 }
 

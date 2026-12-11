@@ -45,6 +45,18 @@ const INSTRUMENTS: SampleInstrument[] = [
 const EUR_PER_UNIT: Record<string, number> = { EUR: 1, USD: 0.92, GBX: 0.0118 };
 /** The rates the sample holdings were bought at: the dollar has fallen since and the pound risen, so each has an exchange-rate part. */
 const EUR_PER_UNIT_BOUGHT: Record<string, number> = { USD: 0.95, GBX: 0.0114 };
+/** The sample holdings were bought at those rates this long ago; rates move in a straight line from them to today's. */
+const RATE_DRIFT_MS = 400 * 86_400_000;
+
+/** EUR per unit of a currency `ago` ms before now, on that straight line; pounds as a hundred pence. */
+function sampleRate(currency: string, ago: number): number | undefined {
+  if (currency === "GBP") { const pence = sampleRate("GBX", ago); return pence === undefined ? undefined : pence * 100; }
+  const now = EUR_PER_UNIT[currency];
+  if (now === undefined) return undefined;
+  const then = EUR_PER_UNIT_BOUGHT[currency];
+  if (then === undefined) return now;
+  return Math.round((now + (then - now) * Math.min(1, Math.max(0, ago / RATE_DRIFT_MS))) * 1e6) / 1e6;
+}
 
 /**
  * Prices for the sample account's quote provider: each sample instrument at its sample price, and rates between the
@@ -67,6 +79,22 @@ export function createSampleQuotes(): QuoteProvider {
       const toEur = EUR_PER_UNIT[target];
       if (!fromEur || !toEur || source === target) return undefined;
       return { from: source, to: target, rate: fromEur / toEur, asOf: new Date().toISOString(), source: "sample" };
+    },
+    // Each weekday's rate on the straight line the sample fills' rates follow, so the history and its rates agree.
+    async fxHistory(from, to, start) {
+      const source = from.toUpperCase();
+      const target = to.toUpperCase();
+      if (source === target || sampleRate(source, 0) === undefined || sampleRate(target, 0) === undefined) return undefined;
+      const day = 86_400_000;
+      const now = Date.now();
+      const points: Array<{ date: string; close: number }> = [];
+      for (let time = Math.floor(start.getTime() / day) * day; time <= now; time += day) {
+        const weekday = new Date(time).getUTCDay();
+        if (weekday === 0 || weekday === 6) continue;
+        const ago = Math.max(0, now - (time + day / 2));
+        points.push({ date: new Date(time).toISOString().slice(0, 10), close: Math.round((sampleRate(source, ago)! / sampleRate(target, ago)!) * 1e6) / 1e6 });
+      }
+      return points;
     },
   };
 }
@@ -118,12 +146,7 @@ export function createSampleBroker(passthrough: typeof fetch = (input, init) => 
   const reservation = (order: Json) => (Number(order.quantity) > 0 ? eur(String(order.ticker), Number(order.quantity) * Number(order.limitPrice ?? order.stopPrice ?? instrumentOf(String(order.ticker))?.price ?? 0)) : 0);
   const history: Json[] = [];
   /** EUR per unit of a currency on a past day: from the rate the holdings were bought at 400 days ago to today's. */
-  const rateOn = (currency: string, at: string) => {
-    const now = EUR_PER_UNIT[currency] ?? 1;
-    const then = EUR_PER_UNIT_BOUGHT[currency];
-    if (then === undefined) return now;
-    return round(now + (then - now) * Math.min(1, Math.max(0, (started - Date.parse(at)) / (400 * 86_400_000))), 6);
-  };
+  const rateOn = (currency: string, at: string) => sampleRate(currency, started - Date.parse(at)) ?? 1;
   const addHistory = (ticker: string, quantity: number, price: number, at: string, realisedProfitLoss = 0, id: number = nextId++, initiatedFrom = "API") => {
     const currency = instrumentOf(ticker)?.currencyCode ?? "EUR";
     const rate = rateOn(currency, at);

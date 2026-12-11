@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisMoney, decimalsOf, niceTicks } from "./charts";
+import { axisMoney, decimalsOf, niceTicks, splitLine } from "./charts";
 
 describe("line chart gridlines", () => {
   it("sits at round steps inside the range", () => {
@@ -53,5 +53,14 @@ describe("money on the value axis", () => {
   it("writes one axis in one form, also across a unit", () => {
     expect(labels(995_000, 1_004_000, "en")).toEqual(["€995,000", "€997,500", "€1,000,000", "€1,002,500"]);
     expect(labels(-1_004_000, -995_000, "en")).toEqual(["-€1,002,500", "-€1,000,000", "-€997,500", "-€995,000"]);
+  });
+});
+
+describe("a line with estimated points", () => {
+  it("draws the stretches to and from an estimate apart from those between readings, each a stroke of its own", () => {
+    const at = (x: number, estimated?: boolean) => ({ x, y: 10, ...(estimated ? { estimated } : {}) });
+    expect(splitLine([at(0, true), at(1, true), at(2), at(3)])).toEqual({ estimated: "M0.0,10.0L1.0,10.0L2.0,10.0", solid: "M2.0,10.0L3.0,10.0" });
+    expect(splitLine([at(0), at(1, true), at(2)])).toEqual({ estimated: "M0.0,10.0L1.0,10.0L2.0,10.0", solid: "" });
+    expect(splitLine([at(0), at(1)])).toEqual({ estimated: "", solid: "M0.0,10.0L1.0,10.0" });
   });
 });

@@ -269,56 +269,41 @@ async function seedJournal(): Promise<void> {
 }
 
 /**
- * Six months of made-up daily values ending at today's sample value, so the performance tab shows its chart: the
- * benchmark fund's daily moves, a little more of them, plus the account's own, a dip two thirds of the way in, and the
- * 500 taken out ninety days ago. Weekends do not move, as an account of shares does not, so its risk reads like one.
+ * Four months of recorded days ending today, as the scheduler would have recorded them, and estimates for the year
+ * before them, so the performance tab shows both. The recorded days are the values the sample account's simulated
+ * fills, cash movements and closes give (its estimates), with a little daily noise; the estimates made again after them
+ * pass their check against them, and are drawn dashed before the first recorded day.
  */
 async function seedValueHistory(): Promise<void> {
   const account = await services.trading.accountSummary("demo");
-  const total = account.totalValue ?? 0;
-  if (!(total > 0)) return;
-  const days = 180;
+  if (!(typeof account.totalValue === "number" && account.totalValue > 0)) return;
+  // With nothing recorded yet, the estimates of every day are kept, checked against today's value only.
+  if ((await services.estimates.run("demo", { budgetMs: 30_000, account })).status !== "used") return;
+  const estimated = await services.values.points("demo", { estimated: true });
+  const days = 120;
   const day = 86_400_000;
   const today = Date.now();
-  // The fund's simulated closes, read as the comparison reads them (a year back from the start of today).
-  const fund = (await services.trading.instruments("demo")).find((item) => item.ticker === config.benchmark);
-  const read = fund
-    ? await services.priceHistory({ instrument: fund, from: new Date(Math.floor(today / day) * day - 365 * day), quote: services.trading.externalQuote(fund).then((quote) => quote?.price).catch(() => undefined) })
-    : undefined;
-  const closes = read && "prices" in read ? read.prices.points : [];
-  const market = (date: string) => Math.log(closes.filter((point) => point.date <= date).at(-1)?.close ?? 1);
+  const firstDate = new Date(today - (days - 1) * day).toISOString().slice(0, 10);
+  const byDate = new Map(estimated.map((point) => [point.date, point]));
+  let last = estimated.filter((point) => point.date < firstDate).at(-1);
   // A seeded walk, so every start of the preview draws the same days.
   let seed = 212;
   const random = () => { seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fff_ffff; return seed / 2_147_483_648; };
-  const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
-  const dates = Array.from({ length: days }, (_, index) => new Date(today - (days - 1 - index) * day));
-  const weekend = (at: Date) => at.getUTCDay() === 0 || at.getUTCDay() === 6;
-  const walk = [0];
-  for (let index = 1; index < days; index++) {
-    const date = dates[index]!.toISOString().slice(0, 10), before = dates[index - 1]!.toISOString().slice(0, 10);
-    walk.push(walk[index - 1]! + (weekend(dates[index]!) ? 0 : 1.1 * (market(date) - market(before)) + 0.004 * normal()));
+  const id = typeof account.id === "number" ? { account: account.id } : {};
+  for (let ago = days - 1; ago >= 1; ago--) {
+    const at = new Date(today - ago * day);
+    const date = at.toISOString().slice(0, 10);
+    last = byDate.get(date) ?? last;
+    if (!last) continue;
+    const totalValue = round(last.totalValue * (1 + 0.002 * (2 * random() - 1)));
+    const cash = last.invested === undefined ? {} : { cash: round(last.totalValue - last.invested) };
+    await services.values.record("demo", { date, totalValue, ...cash, at: at.toISOString(), ...id });
   }
-  // A 12% rise over the six months whatever the fund did, spread over the weekdays, and the dip; today's is the value now.
-  const weekdays = dates.slice(1).filter((at) => !weekend(at)).length;
-  const drift = (Math.log(1.12) - walk[days - 1]!) / weekdays;
-  // The dip moves on weekdays only, holding over a weekend.
-  const path: number[] = [];
-  let drifted = 0, dip = 0;
-  for (let index = 0; index < days; index++) {
-    if (index === 0 || !weekend(dates[index]!)) dip = -0.04 * Math.exp(-(((index / (days - 1) - 0.66) / 0.04) ** 2));
-    if (index > 0 && !weekend(dates[index]!)) drifted += drift;
-    path.push(walk[index]! + drifted + dip);
-  }
-  for (let index = 0; index < days; index++) {
-    const offset = path[index]! - path[days - 1]!;
-    // The sample account took out 500 ninety days ago, so the days before held that much more.
-    const ago = days - 1 - index;
-    const value = round(total * Math.exp(offset) + (ago > 90 ? 500 : 0));
-    // The free cash held, and the 500 too before it was taken out: the Income tab's cash rate is over these days.
-    const cash = typeof account.cash?.availableToTrade === "number" ? { cash: round(account.cash.availableToTrade + (ago > 90 ? 500 : 0)) } : {};
-    const at = dates[index]!;
-    await services.values.record("demo", { date: at.toISOString().slice(0, 10), totalValue: value, ...cash, at: at.toISOString(), ...(typeof account.id === "number" ? { account: account.id } : {}) });
-  }
+  const cash = typeof account.cash?.availableToTrade === "number" ? { cash: round(account.cash.availableToTrade) } : {};
+  const now = new Date(today);
+  await services.values.record("demo", { date: now.toISOString().slice(0, 10), totalValue: round(account.totalValue), ...cash, at: now.toISOString(), ...id });
+  // Checked against the recorded days now, and kept only before the first of them.
+  await services.estimates.run("demo", { budgetMs: 30_000, account });
 }
 
 /** Moves the sample watchlist's entries back in time, each at its simulated close of that day, so the rows show a change since added. */

@@ -6,14 +6,14 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, MAX_GOAL_YEARS, projectGoal, type GoalInputs, type GoalProjection, type InvestmentGoal } from "../../shared/goal";
 import type { SupportedLocale } from "../i18n";
 import { dayLabel, money, num, parseAmount, pct, signedClass } from "../lib/format";
-import { fill, type Translator } from "../lib/messages";
+import { fill, sentences, type Translator } from "../lib/messages";
 import { axisMoney, niceTicks, ViewSwitch } from "./charts";
 import { Field, Metric } from "./common";
 import { Select } from "./select";
 import { Slider } from "./slider";
 
 /** The account's own return and volatility, from the time-weighted return over the days read (shared/risk.ts). */
-export interface MeasuredGoalRisk { from: string; to: string; volatility: number; annualized?: number }
+export interface MeasuredGoalRisk { from: string; to: string; volatility: number; annualized?: number; estimated?: boolean }
 
 /** The slider's end for the amount added each month: a round amount at least three times the one set, and 1,000. */
 export function monthlyScale(monthly: number): { max: number; step: number } {
@@ -263,7 +263,7 @@ export function GoalForm({ goal, value, measured, currency, locale, t, busy, onS
       <div className="goalMeasured">
         <button type="button" className="secondaryButton compactButton" disabled={!useMeasured} onClick={useMeasured}>{t("goalUseMeasured")}</button>
         <span className="fieldHint">{useMeasured && measured
-          ? fill(t("goalMeasuredHint"), { from: dayLabel(measured.from, locale), to: dayLabel(measured.to, locale), rate: pct(measured.annualized, locale, 1, { signed: true }), volatility: pct(measured.volatility, locale, 1) })
+          ? sentences(locale, [fill(t("goalMeasuredHint"), { from: dayLabel(measured.from, locale), to: dayLabel(measured.to, locale), rate: pct(measured.annualized, locale, 1, { signed: true }), volatility: pct(measured.volatility, locale, 1) }), measured.estimated && t("estimateIncludesSentence")])
           : t("goalMeasuredShort")}</span>
       </div>
       <div className="alertFormActions">
