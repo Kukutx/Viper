@@ -1,8 +1,8 @@
 name: chinese-novel-writing
 title: Chinese Novel Writing
-description: Write a Chinese novel of 10 to 50 chapters with outline, character and foreshadowing memory, suspense hooks and self-checks. Use when the user asks for a Chinese novel, not business copy.
+description: Write a Chinese novel (长篇小说, 连载) of 10 to 50 chapters with outline, character and foreshadowing memory, hooks and checks. Use for a novel or its next chapters, not short stories or scripts.
 category: writing
 include_in_prompt: false
 triggers:
 - chinese novel writing
-- the user asks for a Chinese novel
+- a novel or its next chapters

@@ -1,6 +1,7 @@
 ---
 name: multilingual-docs
-description: Keep docs, articles or site copy in several languages in step with one source language at native quality, with parity checks and native review. Not for one-off translations or microcopy.
+description: Keep docs, articles or site copy in several languages in step with one source language at native quality, with parity checks. Use for maintained translations, not one-off ones or UI strings.
+license: MIT
 ---
 
 # Multilingual Docs
@@ -30,6 +31,8 @@ Ask only when the source language or the set of languages cannot be inferred and
 - Repository texts with their own language rule (code, comments, commit messages, technical READMEs) follow that rule and are not translated.
 
 ## Layout
+
+An existing layout (file suffixes, an i18n framework, a CMS's locales) is kept. A new set uses:
 
 - One folder per language (`zh/`, `en/`, `it/`, …) with the same file names in every folder, so a path differs only by its language folder.
 - Under each title, a language switch line linking the same file in the other languages; the current language is plain text, not a link.

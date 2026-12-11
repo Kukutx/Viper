@@ -1,6 +1,7 @@
 ---
 name: event-marketing
 description: Decide whether to sponsor, exhibit at, speak at or host an event, webinar or dinner, plan it and measure it by cost per qualified meeting. Use for conferences and webinars, not launches.
+license: MIT
 ---
 
 # Event Marketing
@@ -36,9 +37,9 @@ A first appearance is judged with a discount: a promising event that loses money
 - At the booth: a thirty-second qualifying question, and a context note on each conversation instead of a bare scan. Whoever had the conversation writes the follow-up.
 - Events are judged one by one, not as a channel. A few usually produce most of the attributed pipeline; find them, put more into those (a talk, a larger side event, better-suited staff), cut the long tail, and re-rank yearly. Large conferences dilute the audience; regional events of one or two hundred people often return more.
 
-Webinars are in [references/webinars.md](references/webinars.md).
+**Speaking.** A proposal is about what the audience takes away, not about the company: the problem, two or three concrete takeaways and why the speaker is qualified, in about 150 words. Before writing the talk fix who it is for, what they can do on Monday, what the speaker wants from it, and a point of view with evidence for each block. The recording is the lasting asset: confirm the right to republish it, publish it with a text version, and reply to everyone who asked a question within a day or two.
 
-Speaking is in [references/speaking.md](references/speaking.md).
+Read [references/webinars.md](references/webinars.md) when planning or diagnosing a webinar: topic, structure, reminders and where registrations or attendees are lost.
 
 ## Follow-up and measurement
 
@@ -63,7 +64,6 @@ After each event write a short review against its goal: what worked and what did
 
 ## Constraints
 
-- Do not quote attendance, pricing or a conversion range for an event that the user or the organizer did not supply; published ranges are directional at best.
-- Do not count scans, impressions or booth visits as leads.
+- Attendance, pricing and conversion ranges come from the user or the organizer; published ranges are directional at best.
 - Contact details collected at an event are used within the consent given there; adding every scan to a marketing list may breach privacy law, which the user checks for their market.
 - Sponsorship contracts are commitments; cancellation and data terms are read before signing.

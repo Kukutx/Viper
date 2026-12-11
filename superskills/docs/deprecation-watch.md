@@ -11,12 +11,23 @@
 
 | 宿主 | 盯的来源 | 当前已知的待办 |
 | --- | --- | --- |
-| OpenAI（ChatGPT Skills/插件 + Codex） | Help Center 的 GPTs / Skills / Plugins 文章、ChatGPT 发布说明、developers.openai.com/plugins、Codex changelog | GPTs 退休收尾（见下）；`agents/openai.yaml` 的字段（`policy`、`dependencies`）有无新增；Codex 描述目录预算约 8,000 字符仍是估计值，从未实测，需重测 |
-| Anthropic（Claude Code / claude.ai） | Claude Code changelog、Help Center 的 Plugins 页 | 2026-11-30 起 Enterprise 默认进统一 Plugins 页，组织关了 Skills 则插件也被禁；Claude Code 2.1.323 起插件的 `agent` 设置给 deprecation 警告；2.1.326 起 marketplace 里的 Skill 要过额外的来源与名称检查（标准不明，二手来源，待对 changelog 核实） |
-| Agent Skills 开放标准 | agentskills.io 规范、Agentic AI Foundation 公告 | 2026-10-22 已捐给 Linux Foundation 下的 Agentic AI Foundation，成为开放标准；盯规范本身的字段变化（frontmatter、500 行建议），而不是某一家宿主的说法 |
+| OpenAI（ChatGPT Skills/插件 + Codex） | Help Center 的 GPTs / Skills / Plugins 文章、ChatGPT 发布说明、developers.openai.com/plugins、learn.chatgpt.com 的 build-skills、Codex 仓库里 skill-creator 的 `references/openai_yaml.md`、Codex changelog | `agents/openai.yaml` 的字段（`interface`、`policy`、`dependencies`）有无新增；描述目录预算（2% / 8,000 字符）是文档值，本仓库从未实测哪些描述被缩短 |
+| Anthropic（Claude Code / claude.ai） | Claude Code changelog、Claude Code Skills 文档、Help Center 的 Plugins 与 custom Skills 页 | 2026-11-30 起 Enterprise 默认进统一 Plugins 页，组织关了 Skills 则插件也被禁；Claude Code 2.1.323 起插件的 `agent` 设置给 deprecation 警告；2.1.326 起 marketplace 里的 Skill 要过额外的来源与名称检查（标准不明，二手来源，待对 changelog 核实）；帮助中心提到的可选 `dependencies` 字段与 Claude Code 文档的 6 字段白名单不一致，盯哪边会改 |
+| Agent Skills 开放标准 | agentskills.io 规范、Agentic AI Foundation 公告、PyPI 上的 `skills-ref` | 2026-10-22 已捐给 Linux Foundation 下的 Agentic AI Foundation，成为开放标准；盯规范本身的字段变化（frontmatter、500 行建议），而不是某一家宿主的说法；CI 固定使用 `skills-ref` 0.1.1（`tools/requirements-spec.txt`，Dependabot 每月提新版） |
 | Google Antigravity / Gemini | `agy changelog`、Gemini CLI 文档 | Skill 路径（工作区 `.agents/skills/` 与全局 `~/.gemini/config/skills/`）有无变化；`agy plugin import claude` 行为仍未验证 |
 | Muse | 无官方安装流程 | 一旦出现官方流程，替换本地复制安装的说明 |
 | Grok | 无官方文档 | 最低优先级；有官方文档前不采信 passthrough 之类的说法 |
+
+## 2026-12-11 核对记录
+
+只记原文核对过的结论，以及因此改了什么。
+
+- **Agent Skills 规范**（agentskills.io/specification）：字段仍是 `name`、`description`、`license`、`compatibility`、`metadata`、`allowed-tools`（实验性）；`name` 不许连续连字符；正文建议少于 5,000 tokens、500 行。改动：每个 Skill 加 `license` 字段；改编自其他项目的 Skill 附 `LICENSE.txt`（上游声明此前只在不分发的 `maintenance/` 里）；CI 用固定版本的 `skills-ref` 交叉校验。
+- **Claude Code Skills 文档**（code.claude.com/docs/en/skills）：每条 description 加 `when_to_use` 最多 1,536 字符；清单预算为上下文的 1%，超了先丢最少被调用的描述；不认识的字段静默忽略；claude.ai 上传和 Skills API 只接受上面 6 个规范字段；description 里的尖括号显示成 `&lt;` / `&gt;`。改动：Validator 拒绝 description 里的 `<` 和 `>`。
+- **claude.ai 帮助中心**（How to create custom Skills）：description 最多 200 字符，ZIP 以 Skill 文件夹为根。无改动。
+- **OpenAI Agent Skills 文档与 Codex skill-creator**：`agents/openai.yaml` 在 Skill 文件夹里，字段分 `interface` / `policy` / `dependencies` 三组，`short_description` 是 25–64 字符的界面短句。改动：生成位置从仓库顶层 `agents/` 挪进每个 Skill 文件夹，改用分组格式，不再把路由 description 当 `short_description`；Router 设为不自动调用。
+- **`skills` 安装器**（vercel-labs/skills README 与 docs）：`npx skills add <github-url>/tree/<ref>/<path> --skill <name>` 可用，需要 Node.js 22.20 以上；`antigravity`、`antigravity-cli` 都写到 `.agents/skills/`。README 补了 Node 版本。
+- **未能核对**：Claude Code 插件命令（`claude plugin marketplace add`、`install`、`update`）和 claude.ai Customize > Plugins 的流程，本轮抓取额度用完，沿用之前实测的说法；Codex 的 `codex plugin add` 命令名同样未重新核对（搜索结果确认官方文档有 `codex plugin marketplace add`）。
 
 ## 节奏
 

@@ -1,7 +1,8 @@
 name: competitor-analysis
 title: Competitor Analysis
-description: Profile competitors and build comparison tables, battlecards or honest comparison pages, every claim labelled observed, inferred or unverified and dated. Not for positioning your product.
+description: Profile competitors and build comparison tables, battlecards or comparison pages, every claim labelled and dated. Use for research on named rivals, not for positioning your own product.
 category: marketing
 include_in_prompt: false
 triggers:
 - competitor analysis
+- research on named rivals

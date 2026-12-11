@@ -1,7 +1,8 @@
 name: daily-brief
 title: Daily Brief
-description: Scheduled unattended multi-source digest that syncs the hub, backs up memory, collects what needs the owner and writes a short structured brief. Not for triaging pasted messages.
+description: Scheduled unattended daily brief from configured mail, calendar, repo and hub sources that syncs the hub and lists what needs the owner. Use for the daily run, not pasted messages.
 category: planning
 include_in_prompt: false
 triggers:
 - daily brief
+- the daily run

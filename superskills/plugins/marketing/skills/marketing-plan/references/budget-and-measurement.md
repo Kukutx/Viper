@@ -11,8 +11,6 @@ Read for a growth plan that has to justify a budget, set quarterly targets or de
 
 Blended acquisition cost counts everything spent to win customers in the period: marketing people at full cost, media, tools, content production, agency or contractor fees, outbound sales people when outbound is used, and the CRM and analytics behind them, divided by the new customers of the same period. A business that "does not advertise" still has an acquisition cost, hidden in the founder's time, the content team, the SEO contractor and the trade-show stand.
 
-With no history, one year of revenue from the smallest paid plan stands in as a placeholder, labelled as one and replaced by the measured figure after the first period.
-
 ## Unit economics table
 
 Revenue per customer per month, blended acquisition cost, annual retention, rough lifetime value (monthly revenue × 12 ÷ annual churn) and their ratio. Any unknown among them is the first open question of the plan. State the current marketing spend as a share of revenue, and which stage of funding the business is in.
@@ -56,11 +54,3 @@ Every channel and project carries a kill condition written in advance (for a pai
 ## Who does the work
 
 Strategy stays inside: positioning, knowledge of the customer and direction cannot be outsourced. Execution can be: specialist delivery, burst capacity, anything with a clear scope and success measure. A brief to an outside party is specific ("twenty ads across four ad groups by month end, benchmark in the brief"), not "help with marketing". Three functions need an owner even when one person holds them all: demand (growth marketing), story (product marketing) and trust (content). A first marketing hire is a strategist with two deep skills, not a single-channel operator. Do not hire an agency to postpone a strategy discussion, and do not hire full time for a six-month sprint.
-
-## Before delivering a growth plan
-
-- Unconfirmed data is marked and listed as an open question, not guessed.
-- Uncomfortable metrics are stated plainly in the current state.
-- Work the team has already done is acknowledged; drafted-but-not-launched items each get the reason they are blocked and an owner.
-- Open questions are ordered by impact, each saying what it blocks; an unknown or disputed acquisition cost comes first.
-- The 90-day roadmap has an owner on every line and runs in four sprints: unblock, build foundations, accelerate, compound.

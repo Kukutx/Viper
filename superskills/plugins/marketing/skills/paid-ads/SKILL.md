@@ -1,6 +1,7 @@
 ---
 name: paid-ads
-description: Plan and review paid ad campaigns on Google, Meta or TikTok, judge spend, cost per result and ROAS, and reconcile conflicting attribution numbers. Not for writing ad copy or organic content.
+description: Plan and review Google, Meta or TikTok ad campaigns, judge spend, cost per result and ROAS, and check claimed conversions. Use for ad accounts, not ad copy or cross-channel attribution.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Paid Ads
@@ -9,7 +10,7 @@ description: Plan and review paid ad campaigns on Google, Meta or TikTok, judge 
 
 Use for "are my ads working", "should I pause this campaign", "can I raise the budget", planning a first campaign, retargeting, and "the ad platform says 50 sales, analytics says 30, which is right".
 
-The ad text itself belongs to `writing/marketing-copy`. A recurring report across all business metrics belongs to `data/metrics-review`. The page the ads lead to belongs to `marketing/conversion-review`, and the wider channel plan to `marketing/marketing-plan`. Writing and judging the creative itself, including platform character limits and iteration from performance data, is in [references/ad-creative.md](references/ad-creative.md).
+Writing the ad text and concepts belongs to `writing/marketing-copy`. Which marketing deserves credit across channels belongs to `marketing/marketing-attribution`. A recurring report across all business metrics belongs to `data/metrics-review`. The page the ads lead to belongs to `marketing/conversion-review`, and the wider channel plan to `marketing/marketing-plan`. Deciding from account data which creative to keep, refresh or retire, and producing grounded creative batches, is in [references/ad-creative.md](references/ad-creative.md).
 
 ## Domain inputs and blockers
 
@@ -46,10 +47,8 @@ Single-author claims about platform behaviour are hypotheses to test in the acco
 2. **Platform numbers are never added together.** A sale claimed by two platforms is one sale, and conversions counted under different attribution windows are not summed.
 3. **Report both figures and name the gap.** Platforms count more because of view-through conversions, cross-device matching, their attribution window and several touches claiming one sale. Internal records count less because the source field is blank, calls and walk-ins carry no digital trace, and some forms never become records.
 4. **Decide on the internal cost per sale**; the platform's figure is the optimistic ceiling. Do not produce one blended ROI, because it gets forwarded to partners and lenders as fact.
-5. Look for agreement in direction, not in value. "The platform claims twice what analytics shows" is not turned into "halve the platform"; check the windows and view-through settings first, and settle a real dispute with a holdout test.
-6. **Blind spots.** Direct traffic is a catch-all; brand search is often demand created elsewhere; private messages, group chats and podcasts cannot be tracked at all, and visits prompted by AI assistants often arrive as direct or brand. A large direct-and-brand share often means something upstream is working unseen.
-7. **Ask customers.** "How did you hear about us?" at the moment of conversion, with listed options and "other, please specify". It favours the most memorable touch, so it cross-checks and is not turned into exact shares.
-8. **Models.** Last touch suits direct response and first touch suits prospecting; for a long sales cycle show both side by side, since the difference is the insight. With a small budget, clean UTMs, last non-direct click and the customer question beat a complex model. Media-mix modelling needs two to three years of weekly data. Take the data volume that data-driven attribution needs from the platform's current help page.
+5. Look for agreement in direction, not in value. "The platform claims twice what analytics shows" is not turned into "halve the platform"; check the windows and view-through settings first, and settle a real dispute with a holdout test (see the incrementality section of [references/b2b-search-and-measurement.md](references/b2b-search-and-measurement.md)).
+6. A large direct-and-brand share often means something upstream is working unseen. When the question widens to which channels deserve the credit (model choice, untracked channels, a "how did you hear about us" survey, media-mix modelling), that is `marketing/marketing-attribution`; this Skill keeps the account-level reconciliation.
 
 ## Output
 

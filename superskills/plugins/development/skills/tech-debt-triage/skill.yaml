@@ -1,7 +1,8 @@
 name: tech-debt-triage
 title: Tech Debt Triage
-description: Inventory and rank technical debt by impact, risk and effort, decide what to refactor first and which tests to add, and plan remediation with feature work. Not for reviewing a single diff.
+description: Inventory and rank technical debt by impact, risk and effort, choose what to refactor first and which tests to add. Use for a codebase-wide debt audit or refactor backlog, not for one diff.
 category: development
 include_in_prompt: false
 triggers:
 - tech debt triage
+- a codebase-wide debt audit or refactor backlog

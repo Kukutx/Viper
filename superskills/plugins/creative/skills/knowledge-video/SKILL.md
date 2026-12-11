@@ -1,13 +1,12 @@
 ---
 name: knowledge-video
 description: Narrated, source-backed 知识短片 or 科普短视频 package for one knowledge point, with hook, script, fact list, storyboard and publish copy. Use for explainer shorts, not product promos.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Knowledge Video
 
 One episode = **one knowledge point → one narrated short film** where every fact on screen has a source.
-
-Adapted from `andyhuo520/vibe-knowledge` (MIT); see maintenance `sources.md` for attribution and what was left out.
 
 ## Scope
 
@@ -18,6 +17,7 @@ Not this Skill:
 - evidence synthesis as its own deliverable -> `research/research-brief`;
 - a single still image prompt -> `creative/image-prompt-director`;
 - a promo, trailer or demo video for a product, app or game -> `creative/promo-video`;
+- a film whose point is moving art in one recognisable art style, rendered in code from a shot list -> `creative/art-animation`;
 - social posts, threads and the words of a short clip that is not a knowledge explainer -> `writing/social-content`;
 - a course series, finance talking-head or brand promo: use this Skill's method only if the user still wants a knowledge short.
 
@@ -50,7 +50,7 @@ topic -> template + duration + style (pick defaults, say which)
 ## Non-negotiables
 
 - No source, no screen. Disputed facts show both versions ("一说……").
-- AI-generated people and scenes are labelled 「AI 示意」; never generate a living real person's face.
+- AI-generated people and scenes are labelled 「AI 示意」 on screen, and the post uses the platform's AI-content declaration (`references/publish.md`); a living real person's face is never generated.
 - Open on something the viewer can guess, choose or recognise within 3 seconds; the title comes after the hook.
 - Close by returning to the opening and handing the viewer a question answerable in one word or a binary choice (搬 / 不搬, A / B); an open essay question does not count.
 - Narration tells the story; the screen carries keywords, numbers and sources only.

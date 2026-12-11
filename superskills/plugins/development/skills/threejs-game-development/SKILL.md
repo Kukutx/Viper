@@ -1,6 +1,7 @@
 ---
 name: threejs-game-development
 description: Build a Three.js browser game end to end, from core loop and gameplay to graphics, UI, audio and release QA. Use when building a web game with Three.js, not for a Godot or native game.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Three.js Game Development
@@ -10,9 +11,6 @@ visual and interface depth the request actually asked for, then browser evidence
 that it works. The user's own words set the bar: "a small arcade game" is not a
 request for the premium pipeline, while "premium", "AAA", "polished" or
 "release-ready" is.
-
-Adapted from `majidmanzarpour/threejs-game-skills` (MIT, 9 skills folded into
-one); see `maintenance` `sources.md` for attribution and what was left out.
 
 ## Use
 
@@ -43,8 +41,8 @@ around it.
    share files; the lead owns shared interfaces, integration and the final
    verification pass.
 4. **Verify in the browser**: production build, real-input progression and retry,
-   target-viewport captures, renderer diagnostics, and the premium scorecard
-   when that bar was requested. Small edits need only the affected behavior
+   target-viewport captures, renderer diagnostics, and the premium check under
+   Release QA when that bar was requested. Small edits need only the affected behavior
    and layout checks.
 
 ## Gameplay systems
@@ -98,17 +96,20 @@ with a mouse. Keep a progress log for substantial builds: intent, decisions, com
 
 Before calling a game done: production build succeeds, the full loop is
 playable with real input (including retry after failure), captures exist at the
-target viewports, no console errors appear during a full playthrough, and the
-premium scorecard (10 categories: no category below 2, average at least 2.3)
-passes when the premium bar was requested. A bot playtest or scripted run is
+target viewports, and no console errors appear during a full playthrough. When
+the premium bar was requested, also go through every surface listed under
+Graphics, plus UI states and audio, in the captures: each is authored for this
+game rather than a placeholder, and the render budget holds on the target
+device. One surface still at placeholder level means the premium bar is not
+met; name it. A bot playtest or scripted run is
 evidence for reachability, not a substitute for a human playthrough of the core
 loop.
 
 ## Constraints
 
-- Do not announce a next step, offer to continue, or list unblocking decisions
-  while the requested bar is unmet; take the next step instead. End the turn
-  when the work is done, or when only the user can unblock it.
+- While the requested bar is unmet, take the next step rather than announcing
+  it or offering to continue. End the turn when the work is done, or when only
+  the user can unblock it.
 - Do not spend on generated assets twice: preserve completed assets and mark
   obsolete pending outputs instead of regenerating them.
 - Do not claim a game is release-ready without browser evidence.

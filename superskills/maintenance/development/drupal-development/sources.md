@@ -4,7 +4,7 @@ Maintenance-only. Do not load for normal Drupal tasks.
 
 ## Policy
 
-- Every row is an official page that was opened and read on 2026-11-19 when the Skill was written. The Skill states only what the page said; anything a page did not confirm is written in the Skill as something to check, or left out.
+- Every row is an official page that was opened and read on 2026-11-19 when the Skill was written; rows marked 2026-12 were re-read on 2026-12-11 after the 12.0.0 release. The Skill states only what the page said; anything a page did not confirm is written in the Skill as something to check, or left out.
 - Release dates, support windows, PHP and database requirements, removed modules, theme and validator versions, and the comuni model's criteria change. On review, re-open each page and change the Skill only where the page changed. The support box in `SKILL.md` and the tables in `references/upgrades.md` and `references/italian-public-sector.md` carry the check date and must be updated with it.
 - The project's own `composer.lock`, hosting and configuration are the source of truth for a given site; these pages are the source of truth for what Drupal and the Italian administration require.
 
@@ -12,14 +12,16 @@ Maintenance-only. Do not load for normal Drupal tasks.
 
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
-| drupal.org, core release schedule | https://www.drupal.org/about/core/policies/core-release-cycles/schedule | 11.4 current; 12.0 and 11.5 week of 7 Dec 2026; Drupal 10 EOL 9 Dec 2026; Drupal 9 EOL 1 Nov 2023; Drupal 11 to early Dec 2028; 11.4 security to 21 Apr 2027 | 2026-11 |
+| drupal.org, core release schedule | https://www.drupal.org/about/core/policies/core-release-cycles/schedule | Drupal 10 EOL 9 Dec 2026; Drupal 9 EOL 1 Nov 2023; Drupal 11 to early Dec 2028; Drupal 12 to early Dec 2030; 11.4 security to 21 Apr 2027; 11.3 and 10.6 security ended week of 7 Dec 2026; 12.1 and 11.6 week of 14 Jun 2027 | 2026-12 |
+| drupal.org, Drupal 12.0.0 release notes | https://www.drupal.org/project/drupal/releases/12.0.0 | released 11 Dec 2026 with 11.5.0; update to 11.5 or later first; PHP 8.5; MariaDB 10.11, PostgreSQL 18; Claro, Olivero and Stable 9 removed with the listed modules | 2026-12 |
+| drupal.org, Drupal core releases | https://www.drupal.org/node/3060/release | 12.0.0 and 11.5.0 listed as the newest releases | 2026-12 |
 | drupal.org, release process overview | https://www.drupal.org/about/core/policies/core-release-cycles/release-process-overview | minors supported about eight months; final minor twelve months; monthly patch releases | 2026-11 |
 | drupal.org, PHP requirements | https://www.drupal.org/docs/getting-started/system-requirements/php-requirements | PHP support per minor; 12.0 requires PHP 8.5 with argon2 | 2026-11 |
 | drupal.org, database server requirements | https://www.drupal.org/docs/getting-started/system-requirements/database-server-requirements | MySQL, MariaDB, PostgreSQL and SQLite minimums for 10, 11 and 12 | 2026-11 |
-| drupal.org, deprecated and obsolete extensions | https://www.drupal.org/node/3223395 | modules and themes removed in 11 and 12; Migrate Drupal not moved to contrib; Text with Summary, Claro, Olivero, Toolbar | 2026-11 |
+| drupal.org, deprecated and obsolete extensions | https://www.drupal.org/node/3223395 | modules and themes removed in 11 and 12, each available in contrib except Migrate Drupal and Migrate Drupal UI; contributed Stable9 for 11.3+ and 12; new Default Admin theme | 2026-12 |
 | drupal.org, upgrading from Drupal 9 to 10 | https://www.drupal.org/docs/upgrading-drupal/upgrading-from-drupal-8-or-later/how-to-upgrade-from-drupal-9-to-drupal-10 | 9.4 or 9.5 first; CKEditor 4 and Seven removal; upgrade steps | 2026-11 |
 | drupal.org, upgrading from Drupal 10 to 11 | https://www.drupal.org/docs/upgrading-drupal/upgrading-drupal/how-to-upgrade-from-drupal-10-to-drupal-11 | 10.3 first; PHP 8.3; removed and obsolete extensions; Composer commands | 2026-11 |
-| drupal.org, upgrading from Drupal 11 to 12 | https://www.drupal.org/docs/upgrading-drupal/upgrading-drupal/how-to-upgrade-from-drupal-11-to-drupal-12 | updates before 11.3.0 removed; PHP 8.5; Composer commands; post-upgrade steps | 2026-11 |
+| drupal.org, upgrading from Drupal 11 to 12 | https://www.drupal.org/docs/upgrading-drupal/upgrading-drupal/how-to-upgrade-from-drupal-11-to-drupal-12 | updates before 11.3.0 removed; PHP 8.5; Composer commands; post-upgrade steps (minimum source version still "TBA" on 2026-12-11, so the 11.5 minimum comes from the release notes) | 2026-12 |
 | drupal.org, Upgrade Status | https://www.drupal.org/project/upgrade_status | 5.x on ^10.4, ^11 and ^12; checks the next major only; Drush commands | 2026-11 |
 | Drupal Rector | https://github.com/palantirnet/drupal-rector | install, dry run, per-version rule sets, HookConvertRector pass | 2026-11 |
 | drupal.org change record, OOP hooks | https://www.drupal.org/node/3442349 | `#[Hook]` in `src/Hook` since 11.1; hooks that stay procedural; LegacyHook; procedural removal no earlier than 13 | 2026-11 |
@@ -47,8 +49,8 @@ Maintenance-only. Do not load for normal Drupal tasks.
 | Evaluation app, technical requirements for comuni | https://docs.italia.it/italia/designers-italia/app-valutazione-modelli-docs/it/versione-attuale/requisiti-e-modalita-verifica-comuni.html | `data-element` attributes the validator reads; href checks | 2026-11 |
 | pa-website-validator-ng | https://github.com/italia/pa-website-validator-ng | current validator CLI, options and requirements | 2026-11 |
 | pa-website-validator (archived) | https://github.com/italia/pa-website-validator | archived December 2024 and deprecated | 2026-11 |
-| Bootstrap Italia releases | https://github.com/italia/bootstrap-italia/releases | v2.18.3 latest stable; v3.0.0 betas | 2026-11 |
-| drupal.org, Bootstrap Italia theme | https://www.drupal.org/project/bootstrap_italia | 2.17.7, core compatibility, security coverage | 2026-11 |
+| Bootstrap Italia releases | https://github.com/italia/bootstrap-italia/releases | v2.18.3 latest stable; v3.0.0 still in beta (beta.8) | 2026-12 |
+| drupal.org, Bootstrap Italia theme | https://www.drupal.org/project/bootstrap_italia | 2.17.8 (21 Nov 2026), `^10.5 \|\| ^11.3`, no Drupal 12 yet; security coverage | 2026-12 |
 | Bootstrap Italia Drupal theme repository | https://github.com/italia/design-drupal-theme | install steps, `italiagov` starter kit, library loading, UI Patterns | 2026-11 |
 | AgID, accessibilità e usabilità | https://www.agid.gov.it/it/ambiti-intervento/accessibilita-usabilita | declaration by 23 September; objectives by 31 March; AgID supervises D.Lgs. 82/2022 | 2026-11 |
 | AgID news, accessibility declaration 2026 | https://www.agid.gov.it/it/notizie/dichiarazione-di-accessibilita-pubblicazione-o-aggiornamento-entro-il-23-settembre | `form.agid.gov.it`, RTD access, footer link, art. 9 Legge 4/2004 | 2026-11 |

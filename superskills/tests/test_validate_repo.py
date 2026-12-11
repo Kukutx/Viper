@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from tools.build_manifests import write_manifests
+from tools.generate_openai_yaml import render_openai_yaml
 from tools.validate_repo import validate_repository
 
 
@@ -32,11 +33,13 @@ class ValidatorTestCase(unittest.TestCase):
         manifest = {"name": f"superskills-{category}", "version": "1.0.0", "description": f"Test {category}."}
         self.write(f"plugins/{category}/plugin.json", json.dumps({**manifest, **overrides}))
 
-    def add_skill(self, route: str, body: str = "# Foo\n", description: str | None = None) -> Path:
+    def add_skill(
+        self, route: str, body: str = "# Foo\n", description: str | None = None, license: str = "MIT"
+    ) -> Path:
         category, name = route.split("/", 1)
         path = self.write(
             f"plugins/{category}/skills/{name}/SKILL.md",
-            f"---\nname: {name}\ndescription: {description or f'Test {name}.'}\n---\n\n{body}",
+            f"---\nname: {name}\ndescription: {description or f'Test {name}.'}\nlicense: {license}\n---\n\n{body}",
         )
         self.write(
             f"plugins/{category}/skills/{name}/skill.yaml",
@@ -45,19 +48,19 @@ class ValidatorTestCase(unittest.TestCase):
             "include_in_prompt: false\ntriggers:\n"
             f"- {name.replace('-', ' ')}\n",
         )
-        self.write(
-            f"agents/{category}/{name}/openai.yaml",
-            f"display_name: {name.replace('-', ' ').title()}\n"
-            f"short_description: {description or f'Test {name}.'}\n"
-            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
-        )
+        self.write(f"plugins/{category}/skills/{name}/agents/openai.yaml", render_openai_yaml(self.title_of(body, name)))
         return path
+
+    @staticmethod
+    def title_of(body: str, name: str) -> str:
+        heading = next((line[2:].strip() for line in body.splitlines() if line.startswith("# ")), None)
+        return heading or name.replace("-", " ").title()
 
     def write_router(self, routes: list[str], suffix: str = "") -> None:
         rows = "\n".join(f"| test | `{route}` |" for route in routes)
         self.write(
             "plugins/meta/skills/skill-router/SKILL.md",
-            "---\nname: skill-router\ndescription: Route tests.\n---\n\n"
+            "---\nname: skill-router\ndescription: Route tests.\nlicense: MIT\n---\n\n"
             "# Router\n\n## Catalog\n\n| Intent | Skill |\n| --- | --- |\n"
             f"{rows}\n\n## Boundaries\n\n{suffix}\n",
         )
@@ -66,11 +69,7 @@ class ValidatorTestCase(unittest.TestCase):
             "name: skill-router\ntitle: Router\ndescription: Route tests.\n"
             "category: meta\ninclude_in_prompt: false\ntriggers:\n- skill router\n",
         )
-        self.write(
-            "agents/meta/skill-router/openai.yaml",
-            "display_name: Router\nshort_description: Route tests.\n"
-            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
-        )
+        self.write("plugins/meta/skills/skill-router/agents/openai.yaml", render_openai_yaml("Router", implicit=False))
 
     def error_text(self) -> str:
         return "\n".join(validate_repository(self.root).errors)
@@ -116,9 +115,9 @@ class ValidatorTestCase(unittest.TestCase):
     def test_extra_frontmatter_key_fails(self) -> None:
         self.write(
             "plugins/development/skills/foo/SKILL.md",
-            "---\nname: foo\ndescription: Test.\nmetadata: x\n---\n\n# Foo\n",
+            "---\nname: foo\ndescription: Test.\nlicense: MIT\nmetadata: x\n---\n\n# Foo\n",
         )
-        self.assertIn("frontmatter only allows name and description", self.error_text())
+        self.assertIn("frontmatter only allows ['description', 'license', 'name'], found ['metadata']", self.error_text())
 
     def test_same_skill_name_in_two_plugins_fails(self) -> None:
         self.add_skill("meta/foo")
@@ -209,7 +208,127 @@ class ValidatorTestCase(unittest.TestCase):
 
     def test_description_with_xml_tag_fails(self) -> None:
         self.add_skill("development/foo", description="Use <example> tags.")
-        self.assertIn("must not contain XML tags", self.error_text())
+        self.assertIn("must not contain < or >", self.error_text())
+
+    def test_description_with_bare_angle_bracket_fails(self) -> None:
+        self.add_skill("development/foo", description="Rank pages with score > 3.")
+        self.assertIn("must not contain < or >", self.error_text())
+
+    def test_missing_license_fails(self) -> None:
+        self.write("plugins/development/skills/foo/SKILL.md", "---\nname: foo\ndescription: Test foo.\n---\n\n# Foo\n")
+        self.assertIn("missing frontmatter license; use 'MIT'", self.error_text())
+
+    def test_unknown_license_value_fails(self) -> None:
+        self.add_skill("development/foo", license="Apache-2.0")
+        self.assertIn("frontmatter license must be 'MIT'", self.error_text())
+
+    def write_notice(self, body: str | None = None) -> None:
+        self.write("LICENSE", "MIT License\n\nCopyright (c) 2026 Test\n")
+        default = (
+            "MIT License\n\nCopyright (c) 2026 Test\n\n"
+            "Upstream: example/upstream\nSource: https://github.com/example/upstream\nLicense: MIT\n\n"
+            "MIT License\n\nCopyright (c) 2025 Example\n"
+        )
+        self.write("plugins/development/skills/foo/LICENSE.txt", default if body is None else body)
+
+    def test_adapted_skill_with_notice_passes(self) -> None:
+        self.add_skill("development/foo", license="MIT. LICENSE.txt has the upstream notices")
+        self.write_notice()
+        self.write(
+            "maintenance/development/foo/sources.md",
+            "# Sources\n\n- [upstream](https://github.com/example/upstream), MIT.\n\n"
+            "Upstream license (applies to the adapted portions): MIT.\n",
+        )
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertFalse(any("LICENSE.txt" in warning for warning in result.warnings), result.warnings)
+
+    def test_notice_file_requires_matching_license_value(self) -> None:
+        self.write_notice()
+        self.assertIn(
+            "frontmatter license must be 'MIT. LICENSE.txt has the upstream notices' because the folder has LICENSE.txt",
+            self.error_text(),
+        )
+
+    def test_declared_upstream_license_requires_notice_file(self) -> None:
+        self.write("maintenance/development/foo/sources.md", "# Sources\n\nUpstream license: MIT; see upstream.\n")
+        self.assertIn("declares an upstream license, so the Skill folder needs LICENSE.txt", self.error_text())
+
+    def test_notice_file_must_carry_repository_license_and_sections(self) -> None:
+        self.add_skill("development/foo", license="MIT. LICENSE.txt has the upstream notices")
+        self.write_notice("Some notice without sections.\n")
+        text = self.error_text()
+        self.assertIn("must include the repository LICENSE text verbatim", text)
+        self.assertIn("needs at least one upstream section", text)
+
+    def test_notice_section_needs_license_line(self) -> None:
+        self.add_skill("development/foo", license="MIT. LICENSE.txt has the upstream notices")
+        self.write_notice("MIT License\n\nCopyright (c) 2026 Test\n\nSource: https://github.com/example/upstream\n\nText.\n")
+        self.assertIn("must be followed by a 'License: <id>' line", self.error_text())
+
+    def test_repositories_outside_the_adapted_section_are_not_compared(self) -> None:
+        self.add_skill("development/foo", license="MIT. LICENSE.txt has the upstream notices")
+        self.write_notice()
+        self.write(
+            "maintenance/development/foo/sources.md",
+            "# Sources\n\n## Source register\n\nRead only: https://github.com/example/surveyed\n\n"
+            "## Adapted material\n\n- https://github.com/example/upstream\n\nUpstream licenses: MIT.\n",
+        )
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertFalse(any("example/surveyed" in warning for warning in result.warnings), result.warnings)
+
+    def test_runtime_attribution_line_fails(self) -> None:
+        self.add_skill("development/foo", body="# Foo\n\nAdapted and rewritten from `example/upstream` (MIT).\n")
+        self.assertIn("runtime text credits an upstream", self.error_text())
+
+    def test_runtime_attribution_in_reference_fails(self) -> None:
+        self.add_skill("development/foo", body="# Foo\n\nRead [notes](references/notes.md).\n")
+        self.write(
+            "plugins/development/skills/foo/references/notes.md",
+            "# Notes\n\nDistilled from `example/upstream` skill `x` (Apache-2.0). Only the gate.\n",
+        )
+        self.assertIn("references/notes.md: runtime text credits an upstream", self.error_text())
+
+    def test_mentioning_an_external_catalog_is_not_attribution(self) -> None:
+        self.add_skill(
+            "development/foo",
+            body="# Foo\n\nOther engines: the external catalog `example/catalog` (Apache-2.0), not imported.\n",
+        )
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+
+    def test_upstream_repository_missing_from_notice_is_an_advisory(self) -> None:
+        self.add_skill("development/foo", license="MIT. LICENSE.txt has the upstream notices")
+        self.write_notice()
+        self.write(
+            "maintenance/development/foo/sources.md",
+            "# Sources\n\nhttps://github.com/example/upstream and https://github.com/example/other\n\n"
+            "Upstream licenses (apply to the adapted portions): MIT.\n",
+        )
+        result = validate_repository(self.root)
+        self.assertTrue(result.ok, result.errors)
+        self.assertTrue(any("https://github.com/example/other" in warning for warning in result.warnings))
+
+    def test_entrypoint_with_byte_order_mark_fails(self) -> None:
+        path = self.root / "plugins/development/skills/foo/SKILL.md"
+        path.write_text("\ufeff" + path.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertIn("starts with a UTF-8 byte order mark", self.error_text())
+
+    def test_entrypoint_that_is_not_utf8_is_reported_not_raised(self) -> None:
+        path = self.root / "plugins/development/skills/foo/SKILL.md"
+        path.write_bytes("---\nname: foo\ndescription: Caf\u00e9.\n---\n\n# Foo\n".encode("latin-1"))
+        self.assertIn("not valid UTF-8", self.error_text())
+
+    def test_reference_that_is_not_utf8_is_reported_not_raised(self) -> None:
+        self.add_skill("development/foo", "# Foo\n\nRead [details](references/details.md).\n")
+        (self.root / "plugins/development/skills/foo/references").mkdir(parents=True, exist_ok=True)
+        (self.root / "plugins/development/skills/foo/references/details.md").write_bytes(b"# D\xe9tails\n")
+        self.assertIn("references/details.md: not valid UTF-8", self.error_text())
+
+    def test_entrypoint_without_body_fails(self) -> None:
+        self.add_skill("development/foo", body="<!-- only a comment -->\n")
+        self.assertIn("no instructions after the frontmatter", self.error_text())
 
     def test_long_entrypoint_is_an_advisory_not_an_error(self) -> None:
         self.add_skill("development/foo", "line\n" * 501)
@@ -265,24 +384,24 @@ class ValidatorTestCase(unittest.TestCase):
         self.assertIn("description drifted from SKILL.md", self.error_text())
 
     def test_missing_openai_yaml_fails(self) -> None:
-        (self.root / "agents/development/foo/openai.yaml").unlink()
+        (self.root / "plugins/development/skills/foo/agents/openai.yaml").unlink()
         self.assertIn("missing openai.yaml", self.error_text())
 
-    def test_drifted_openai_yaml_fails(self) -> None:
-        self.write(
-            "agents/development/foo/openai.yaml",
-            "display_name: Foo\nshort_description: Something else.\n"
-            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
-        )
-        self.assertIn("short_description drifted from SKILL.md", self.error_text())
-
     def test_openai_yaml_display_name_must_match_skill_title(self) -> None:
-        self.write(
-            "agents/development/foo/openai.yaml",
-            "display_name: Wrong Title\nshort_description: Test foo.\n"
-            "policy:\n  allow_implicit_invocation: true\ndependencies: []\n",
-        )
-        self.assertIn("display_name 'Wrong Title' != SKILL.md title 'Foo'", self.error_text())
+        self.write("plugins/development/skills/foo/agents/openai.yaml", render_openai_yaml("Wrong Title"))
+        self.assertIn("agents/openai.yaml: drifted from SKILL.md", self.error_text())
+
+    def test_router_openai_yaml_must_not_allow_implicit_invocation(self) -> None:
+        self.write("plugins/meta/skills/skill-router/agents/openai.yaml", render_openai_yaml("Router"))
+        self.assertIn("skill-router/agents/openai.yaml: drifted from SKILL.md", self.error_text())
+
+    def test_legacy_top_level_openai_tree_fails(self) -> None:
+        self.write("agents/development/foo/openai.yaml", "display_name: Foo\n")
+        self.assertIn("former top-level openai.yaml tree is read by no host", self.error_text())
+
+    def test_unexpected_file_in_agents_folder_fails(self) -> None:
+        self.write("plugins/development/skills/foo/agents/notes.md", "# Notes\n")
+        self.assertIn("unexpected entries ['notes.md']; only openai.yaml", self.error_text())
 
     def test_description_over_authoring_ceiling_is_an_advisory_not_an_error(self) -> None:
         self.add_skill("development/foo", description="x" * 195)

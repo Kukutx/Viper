@@ -1,6 +1,6 @@
 # Design Handoff
 
-Rules for handing a design to engineering, adapted and rewritten from `anthropics/knowledge-work-plugins` design-handoff (Apache-2.0).
+Rules for handing a design to engineering.
 
 ## What a handoff contains
 
@@ -54,7 +54,3 @@ When reviewing a handoff someone else wrote, check it in this order: does it nam
 The reviewer also checks the handoff against the built result, not against the design file. The design file is the intent; the handoff is the contract; the build is judged against the contract.
 
 A handoff is versioned with the design it came from. When the design changes after handoff, the handoff is updated in the same change, with the changed values marked, so the engineer never builds from a stale spec while the designer reviews a new one.
-
-## Source
-
-Adapted and rewritten from `anthropics/knowledge-work-plugins` design/skills/design-handoff, https://github.com/anthropics/knowledge-work-plugins (Apache-2.0).

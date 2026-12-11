@@ -1,6 +1,7 @@
 ---
 name: grant-and-rfp-bidding
-description: Decide whether to bid on a grant, RFP or tender — go/no-go screen, compliance matrix, draft response without invented facts. Use for formal solicitations, not ordinary quotes.
+description: Grant, RFP or tender go/no-go screen, compliance matrix and response drafted without invented facts. Use when answering a formal solicitation, not for an ordinary client quote.
+license: MIT
 ---
 
 # Grant and RFP Bidding
@@ -45,6 +46,7 @@ Map every requirement to the section that answers it: requirement number, source
 
 ## Drafting
 
+- Before drafting, read the funder's rules on AI-assisted writing: some funders limit it or require disclosure (NIH, for example, published a policy on AI use in research applications in 2025), so the user knows how a drafted text may be used and declared.
 - Allocate length by evaluation weight: a criterion worth thirty points gets three times the effort of one worth ten. Use the evaluators' own terms and headings so that scoring is easy.
 - Answer the question that was asked. The most common loss of points is a good answer to a neighbouring question.
 - Specific numbers with their source beat adjectives.

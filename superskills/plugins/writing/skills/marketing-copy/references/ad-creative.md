@@ -4,7 +4,7 @@ Read when writing a batch of ads, hooks for video ads, a creative plan, or a rev
 
 ## A concept, and what ranks it
 
-A concept is segment × motivation × angle × format, with evidence. "User-style video for mums" is not a concept.
+A concept is segment × motivation × angle × format, with evidence. "User-style video for mums" is not a concept. Decide three to five angles before writing a line: pain, outcome, social proof, curiosity, comparison, urgency, identity, contrarian.
 
 Rank concepts by the strength of their evidence:
 
@@ -21,7 +21,7 @@ Evidence decides the order. Production level is a separate decision: even a well
 
 For video: what happens on screen in the first seconds (stops the thumb), the first spoken line (opens the question), and the on-screen text (anchors the claim for someone watching silently). Write all three; one alone is a third of a hook. If the voice says "I stopped paying $200 a month for my gym", the screen shows the cancellation email and the text names the replacement.
 
-For a static ad the same rule holds for image and headline: the headline is never a caption for the picture.
+For a static ad the same rule holds for image and headline: the headline is never a caption for the picture. A description adds proof, answers an objection or strengthens the action; it does not repeat the headline.
 
 ## Writing hooks
 
@@ -60,7 +60,9 @@ Reviewing: judge the concept, not the single ad (three executions failing means 
 
 ## Search ads assembled from parts
 
-Where the platform combines headlines and descriptions freely, a workable mix for fifteen headlines is three or four keyword-led, three or four benefit-led, two or three with social proof, two or three action-led, one or two on the difference and one with the brand name; for four descriptions, benefit with proof, feature with outcome, social proof with the action, and an offer or deadline with the action when one exists. This mix is a starting point, not a platform rule. Pin the brand name only when the brand's rules require it; leave the rest unpinned. Give a keyword-insertion slot a safe default, since the inserted term can exceed the limit. Spaces and symbols count.
+Where the platform combines headlines and descriptions freely, every line must make sense alone and next to any other. Google Ads responsive search ads, as checked in 2026-12 on the Google Ads Help page "About responsive search ads": up to 15 headlines of 30 characters and 4 descriptions of 90 characters; double-width characters (Chinese, Japanese, Korean) count as 2; pinning is not recommended for most advertisers because it reduces the combinations. Re-check that page before relying on the numbers.
+
+A workable mix for fifteen headlines is three or four keyword-led, three or four benefit-led, two or three with social proof, two or three action-led, one or two on the difference and one with the brand name; for four descriptions, benefit with proof, feature with outcome, social proof with the action, and an offer or deadline with the action when one exists. This mix is a starting point, not a platform rule. Pin the brand name only when the brand's rules require it. Give a keyword-insertion slot a safe default, since the inserted term can exceed the limit. Spaces and symbols count.
 
 Writing for several platforms at once, start from the strictest format and expand, so the core message holds everywhere.
 

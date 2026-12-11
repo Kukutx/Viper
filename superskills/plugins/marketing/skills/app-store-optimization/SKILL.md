@@ -1,6 +1,7 @@
 ---
 name: app-store-optimization
-description: ASO audit of an App Store or Google Play listing, scoring metadata, screenshots, ratings and updates for search visibility and conversion, with ranked fixes. Not for copy or design.
+description: ASO audit of an App Store or Google Play listing, scoring metadata, screenshots, ratings and updates with ranked fixes. Use when a listing underperforms, not to write copy or design art.
+license: MIT
 ---
 
 # App Store Optimization
@@ -47,7 +48,7 @@ Not verified with either store, so used as practice and never stated as store be
 
 ## Scoring
 
-Score each dimension from 0 to 10, weight it, and total to 100. The weights are a working heuristic, not a store formula; justify every score in one line from the store facts above and the flags below. The anchors for each score, the adjustments for brand maturity and the way to compare several apps are in [references/scoring-rubric.md](references/scoring-rubric.md).
+Score each dimension from 0 to 10, weight it, and total to 100. The weights are a working heuristic, not a store formula; justify every score in one line from the store facts above and the flags below. Read [references/scoring-rubric.md](references/scoring-rubric.md) whenever a listing is scored: the anchors for each score, the adjustments for brand maturity and how to compare several apps.
 
 | Dimension | Weight |
 | --- | --- |
@@ -83,7 +84,7 @@ Flag these at every tier: a rating below 4.0; no update in more than three month
 
 ## Constraints
 
-- Do not state a store limit, indexed field or policy that was not read from the official page; a remembered limit that has changed produces a rejected submission.
-- Do not present a search volume, rank or conversion uplift that was not supplied.
-- Do not recommend incentivised or fabricated ratings and reviews.
+- Store limits, indexed fields and policies come from the official pages; a remembered limit that has changed produces a rejected submission.
+- Search volume, rank and conversion uplift appear only when supplied.
+- Ratings and reviews are earned: no incentivised or fabricated ones.
 - A competitor's listing is described as observed on a date; what is not visible is "not seen", not "absent".

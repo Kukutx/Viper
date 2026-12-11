@@ -39,15 +39,35 @@ class GeneratorTestCase(unittest.TestCase):
         )
         self.assertEqual(["foo", "the build fails"], triggers)
 
-    def test_openai_yaml_serves_both_openai_agents(self) -> None:
+    def test_openai_yaml_sits_in_the_skill_folder_in_openai_schema(self) -> None:
         generated = generate_openai(self.root)
-        path = self.root / "agents/development/foo/openai.yaml"
+        # Codex and ChatGPT read <skill>/agents/openai.yaml, with display fields under `interface`.
+        path = self.root / "plugins/development/skills/foo/agents/openai.yaml"
         self.assertIn(path, generated)
         text = generated[path]
-        self.assertIn("display_name: Foo", text)
-        self.assertIn("short_description: Fix a broken build.", text)
-        self.assertIn("allow_implicit_invocation: true", text)
-        self.assertIn("dependencies: []", text)
+        self.assertIn('interface:\n  display_name: "Foo"\n', text)
+        self.assertIn("policy:\n  allow_implicit_invocation: true\n", text)
+        # The 25-64 character UI blurb is not the routing description, and no MCP tool is needed.
+        self.assertNotIn("short_description", text)
+        self.assertNotIn("dependencies", text)
+
+    def test_router_is_explicit_only_on_openai_hosts(self) -> None:
+        router = self.root / "plugins/meta/skills/skill-router"
+        router.mkdir(parents=True)
+        (router / "SKILL.md").write_text("---\nname: skill-router\ndescription: Route.\n---\n\n# Skill Router\n", encoding="utf-8")
+        text = generate_openai(self.root)[router / "agents/openai.yaml"]
+        self.assertIn("allow_implicit_invocation: false", text)
+
+    def test_full_run_removes_the_legacy_top_level_tree(self) -> None:
+        from tools.generate_openai_yaml import main as openai_main
+
+        legacy = self.root / "agents/development/foo/openai.yaml"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text("display_name: Foo\n", encoding="utf-8")
+        self.assertEqual(1, openai_main(["--root", str(self.root), "--check"]))
+        self.assertEqual(0, openai_main(["--root", str(self.root)]))
+        self.assertFalse((self.root / "agents").exists())
+        self.assertEqual(0, openai_main(["--root", str(self.root), "--check"]))
 
     def test_check_mode_detects_missing_file(self) -> None:
         from tools.generate_skill_yaml import main as skill_main
@@ -67,8 +87,8 @@ class GeneratorTestCase(unittest.TestCase):
         self.assertEqual(
             0, openai_main(["--root", str(self.root), "--skill", "development/foo"])
         )
-        self.assertTrue((self.root / "agents/development/bar/openai.yaml").is_file())
-        self.assertTrue((self.root / "agents/development/foo/openai.yaml").is_file())
+        self.assertTrue((second / "agents/openai.yaml").is_file())
+        self.assertTrue((self.root / "plugins/development/skills/foo/agents/openai.yaml").is_file())
 
 
 if __name__ == "__main__":

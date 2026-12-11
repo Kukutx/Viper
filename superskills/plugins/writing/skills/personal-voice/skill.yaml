@@ -1,7 +1,8 @@
 name: personal-voice
 title: Personal Voice
-description: Write in one person's own voice from their voice guide, quoting their words verbatim and marking what is uncertain. Not for a brand voice guide or a business email.
+description: Write notes, articles or posts as one specific person from their voice guide, quoting them verbatim and marking unsure lines. Use for text in their name, not brand voice or business email.
 category: writing
 include_in_prompt: false
 triggers:
 - personal voice
+- text in their name

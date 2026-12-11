@@ -16,6 +16,7 @@ Maintenance-only. Protect the boundary between dimension-neutral Godot project s
 | godot-shared-008 | “修完菜单后怎么证明 gamepad 真能操作？” | `verification-testing.md` | UI/input as needed | claiming success from static inspection only |
 | godot-shared-009 | “CharacterBody2D dash 穿墙” | `development/godot-2d-game-development` | none | generic project-system advice replacing 2D physics |
 | godot-shared-010 | “CharacterBody3D camera 穿墙” | `development/godot-3d-game-development` | none | generic project-system advice replacing 3D spatial rules |
+| godot-shared-011 | “Godot 2D 游戏里我想在 player.gd 里直接判断 Input.is_key_pressed(KEY_SPACE) 和手柄 A 键来跳，再加上手机触屏跳跃按钮。” | `development/godot-project-systems` | none | hardware-specific branches in gameplay code instead of one InputMap action fed by keyboard, gamepad and touch |
 
 ## Ownership cases
 

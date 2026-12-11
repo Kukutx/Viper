@@ -16,23 +16,6 @@ Use only when the user has not chosen a tradition and the best method is not alr
 
 Do not present a menu unless the choice would materially change the reading and there is no sensible default.
 
-## Calculation gate
-
-Three cases:
-
-```text
-verified chart/cast already provided
--> interpret it
-
-reliable tool/source can calculate it
--> calculate, verify inputs, then interpret
-
-no reliable calculation path
--> ask for a precomputed chart/cast or choose a simpler honest method
-```
-
-Never replace missing calculation with confident-looking invented detail.
-
 ## Question quality
 
 Prefer one clear situation:
@@ -56,17 +39,5 @@ If the user explicitly wants comparison:
 3. compare themes and contradictions;
 4. keep calculation conventions separate;
 5. never turn agreement into a fake confidence score.
-
-## Depth rule
-
-Default:
-
-```text
-question
--> one method
--> strongest 3–5 signals
--> plain-language synthesis
--> useful next step
-```
 
 Expand into extra schools, subcharts, large spreads or secondary systems only when requested or when the first reading remains genuinely ambiguous.

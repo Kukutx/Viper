@@ -1,6 +1,7 @@
 ---
 name: nda-triage
-description: Screen an incoming NDA or confidentiality agreement as safe to sign, needs changes or do not sign — carve-outs, term, residuals, hidden non-compete clauses. Not for full contracts.
+description: Screen an incoming NDA or confidentiality agreement as sign, change or do not sign, checking carve-outs, term, residuals and hidden non-competes. Use for an NDA to sign, not other contracts.
+license: MIT
 ---
 
 # NDA Triage
@@ -9,7 +10,7 @@ description: Screen an incoming NDA or confidentiality agreement as safe to sign
 
 Use when a non-disclosure agreement arrives and the question is whether to sign it as it is.
 
-First check that it really is only an NDA. A document that also contains exclusivity, a non-compete, an IP assignment or commercial obligations is not an NDA whatever its title; it is a contract and goes to `legal/contract-review`.
+First check what the document is. A confidentiality agreement with a restrictive clause slipped in (non-solicit, non-compete, exclusivity, standstill) is still screened here, and that clause is red. A document whose substance is a deal (pricing, deliverables, an IP assignment or licence, a partnership or services agreement) with confidentiality as one section is a contract, whatever its title, and goes to `legal/contract-review`.
 
 This is a screen for a non-lawyer, based on common commercial practice. It does not replace a lawyer, and the result says so.
 
@@ -53,6 +54,6 @@ The classification, a screening table (item, what the document says, verdict), e
 
 ## Constraints
 
-- Quote the clause being judged; do not characterize wording that was not read.
-- Do not call an NDA standard when a carve-out is missing.
-- Do not negotiate away the independent-development carve-out to close faster.
+- Every verdict quotes the clause it judges.
+- An NDA missing any of the five carve-outs is not called standard.
+- The independent-development carve-out is kept even under time pressure, because without it the user's own later work can be claimed as derived from the other side's information.

@@ -11,5 +11,5 @@ Maintenance-only. Do not load for normal tasks.
 
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
-| Apple, App Review Guidelines section 2.3 | https://developer.apple.com/app-store/review/guidelines/ | screenshots must show the app in use; previews use only screen capture; in-app purchases made clear; 4+ imagery; no other platforms; fictional account data and rights | 2026-10 |
-| Google Play Console Help, preview assets | https://support.google.com/googleplay/android-developer/answer/9866151 | a preview video may autoplay muted; screenshot counts and feature graphic | 2026-10 |
+| Apple, App Review Guidelines section 2.3 | https://developer.apple.com/app-store/review/guidelines/ | screenshots must show the app in use; previews use only screen capture; no prices or terms in screenshots and previews (2.3.7); in-app purchases made clear; 4+ imagery and "For Kids" reserved; no other platforms; fictional account data and rights | 2026-12 |
+| Google Play Console Help, preview assets | https://support.google.com/googleplay/android-developer/answer/9866151 | a preview video may autoplay muted and shows the real app in the first 10 seconds; screenshot counts and feature graphic; no performance, ranking, accolade, testimonial, price or promotion claims and no call to action in graphics; taglines at most 20% of a screenshot | 2026-12 |

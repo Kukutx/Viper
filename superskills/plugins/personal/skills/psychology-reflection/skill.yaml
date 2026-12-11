@@ -1,8 +1,8 @@
 name: psychology-reflection
 title: Psychology Reflection
-description: Non-diagnostic reflection on real thoughts, emotions, habits, decisions and relationship patterns, with small practical experiments. Use for procrastination, rumination or stuck decisions.
+description: Non-diagnostic reflection on thoughts, emotions, habits, decisions and relationship patterns, with small experiments. Use for procrastination, rumination or stuck choices, not for diagnosis.
 category: personal
 include_in_prompt: false
 triggers:
 - psychology reflection
-- rumination or stuck decisions
+- rumination or stuck choices

@@ -1,6 +1,7 @@
 ---
 name: drupal-development
-description: Drupal 10/11 modules, hooks, config, Composer, Twig, Views, Migrate, caching, security, tests and 9-to-12 upgrades, plus Italian PA sites on Bootstrap Italia. Use for Drupal, not WordPress.
+description: Drupal 11 and 12 modules, hooks, config, Composer, Twig, Views, Migrate, caching, security, tests and upgrades, plus Italian PA sites on Bootstrap Italia. Use for Drupal, not WordPress.
+license: MIT
 ---
 
 # Drupal Development
@@ -13,11 +14,11 @@ WordPress and WooCommerce belong to `development/wordpress-development`.
 
 ## Support status
 
-Checked 2026-11-19 against the drupal.org release schedule; re-check before quoting dates to anyone.
+Checked 2026-12-11 against the drupal.org release schedule and the 12.0.0 release notes; re-check before quoting dates to anyone.
 
-- Drupal 11.4 is the current release. Drupal 12.0 and 11.5 are scheduled for the week of 7 December 2026.
-- Drupal 10 reaches end of life on 9 December 2026. Drupal 9 ended on 1 November 2023 and receives no releases, even for highly critical core advisories. Drupal 11 is supported until early December 2028.
-- A site on Drupal 9 or 10 therefore has an upgrade problem before anything else; say so when it changes the advice. New custom code targets Drupal 11 and stays free of deprecations, so moving to 12 is a constraint change rather than a rewrite.
+- Drupal 12.0.0 and 11.5.0 were released on 11 December 2026. Drupal 11 is supported until early December 2028, Drupal 12 until early December 2030.
+- Drupal 10 reached end of life on 9 December 2026 and Drupal 9 on 1 November 2023; neither receives releases, even for highly critical core advisories.
+- A site on Drupal 9 or 10 therefore has an upgrade problem before anything else; say so when it changes the advice. New custom code runs on the newest Drupal 11 minor without deprecation warnings, which is also what keeps it ready for 12. A site moves to 12 only when every contrib project it uses and its host (PHP 8.5) support 12; until then the newest 11 minor is the target.
 
 ## Inspect first
 

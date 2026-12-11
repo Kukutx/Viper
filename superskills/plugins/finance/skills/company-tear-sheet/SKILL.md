@@ -1,6 +1,7 @@
 ---
 name: company-tear-sheet
-description: Write a one or two page company profile for its reader (investor, deal team, acquirer or salesperson) from supplied financials, with arithmetic checks. Use for 公司一页纸, not a stock thesis.
+description: Write a one or two page company profile (公司一页纸) for an investor, deal team, acquirer or salesperson from supplied financials, with arithmetic checks. Use for a snapshot, not a stock thesis.
+license: MIT
 ---
 
 # Company Tear Sheet
@@ -21,12 +22,12 @@ A thesis on a listed company and its results belongs to `finance/stock-research`
 
 1. State the fiscal year end and do not assume it is the calendar year. A market value carries its "as of" date. Fiscal-year and last-twelve-month figures are not mixed in one column.
 2. Take four years to show three: the fourth exists only to compute the earliest year's growth, which otherwise shows as a gap.
-3. Use a figure the source already reports (net debt, EBITDA, free cash flow) before calculating one. The same data point is identical across every sheet made for the company.
+3. Use a figure the source already reports (net debt, EBITDA, free cash flow) before calculating one, and label a company-defined adjusted figure as the company's. The same data point is identical across every sheet made for the company.
 4. **Check the arithmetic before publishing**: gross margin is gross profit over revenue; growth is the change over the earlier period; segments add up to total revenue, and if they do not, leave out the total row; shares add up to about 100%; a quoted multiple agrees with the value and the metric shown beside it. A figure that fails the check is replaced by "N/A".
 5. A segment's share is measured against consolidated revenue, not the sum of segments, which is often larger because of internal sales.
 6. Derived measures: free cash flow conversion is free cash flow over EBITDA; net debt is total debt less cash; then net debt to EBITDA, and research and capital spending as shares of revenue.
 7. Multiples are labelled by period, last twelve months or next twelve months, and both appear when the forward data exists.
-8. A known deal value is never written as "Undisclosed"; that word is only for a value the source really lacks. Deal values get their own column.
+8. "Undisclosed" is only for a deal value the source really lacks; a known value is shown, in its own column.
 9. Executives are listed only when the source lists them.
 10. The description is rewritten for the reader, not pasted from a database, and the same results call yields different points for different readers.
 11. The sections of judgement are where the value is: connect the data into an argument instead of listing names.

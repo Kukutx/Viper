@@ -1,6 +1,6 @@
 # Colour Craft
 
-Craft rules for building and judging a colour system, adapted and rewritten from `jakubkrehel/skills` better-colors (MIT).
+Craft rules for building and judging a colour system.
 
 ## A system is ramps, not colours
 
@@ -68,7 +68,3 @@ When filled colour encodes primary emphasis, one primary action per view gets it
 ## Verification
 
 Without a browser, check token values, the gamut of every declared colour, and that both theme blocks are present, with contrast computed from the declared token pair. With one, check the background actually rendered behind the text, including opacity and any image beneath it, measured in both light and dark. Report every check that could not be run as not verified.
-
-## Source
-
-Adapted and rewritten from `jakubkrehel/skills` skills/better-colors/SKILL.md, https://github.com/jakubkrehel/skills (MIT).

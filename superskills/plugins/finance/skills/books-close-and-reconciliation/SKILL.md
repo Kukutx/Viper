@@ -1,6 +1,7 @@
 ---
 name: books-close-and-reconciliation
-description: Prepare journal entries and accruals, reconcile bank, ledger and payment records, and run a month-end close with a plain P&L summary. Use for bookkeeping and close, not tax or forecasts.
+description: Draft journal entries and accruals, reconcile bank, ledger and payment records, and run a month-end close with a plain P&L summary. Use when closing the books, not for tax or cash forecasts.
+license: MIT
 ---
 
 # Books Close and Reconciliation

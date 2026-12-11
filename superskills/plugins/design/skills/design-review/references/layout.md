@@ -1,6 +1,6 @@
 # Layout Craft
 
-Craft rules for grouping, alignment and responsive structure, adapted and rewritten from `jakubkrehel/skills` better-layout (MIT).
+Craft rules for grouping, alignment and responsive structure.
 
 The numbers below apply only where the project has no spacing scale or density system; otherwise use its tokens. A finding needs a failure that can be shown, such as a clip, an overlap, a broken mirror or a misread group. A value that differs from these starting points is not one.
 
@@ -55,7 +55,3 @@ Without a browser, check logical properties in place of physical ones, container
 Stress the layout three ways before calling it done: resize it from the smallest to the largest supported width and watch for clipping or overlap; switch it to a long-string locale and confirm the critical action is still reachable; and mirror it for RTL, confirming that leading and trailing edges, not left and right, carry the structure.
 
 A layout that passes all three stresses is done. A layout that passes only the designer's viewport is not reviewed; it is assumed broken at some other size until the stresses prove otherwise.
-
-## Source
-
-Adapted and rewritten from `jakubkrehel/skills` skills/better-layout/SKILL.md, https://github.com/jakubkrehel/skills (MIT).

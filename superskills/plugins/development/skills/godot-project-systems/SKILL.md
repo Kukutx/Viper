@@ -1,6 +1,7 @@
 ---
 name: godot-project-systems
-description: Godot 4.x systems that work the same in 2D and 3D, namely architecture, InputMap, Control UI, audio, save/load, inventory, dialogue, localization, testing and export/CI.
+description: Godot 4 architecture, InputMap, Control UI, audio, saves, inventory, dialogue, localization, tests and export for 2D and 3D alike. Use when dimension is irrelevant, not for 2D or 3D physics.
+license: MIT
 ---
 
 # Godot Project Systems
@@ -53,7 +54,7 @@ Preserve project conventions unless they are the source of the problem.
 | branching dialogue, conditions/effects and localization | `references/dialogue-localization.md` |
 | reproduce/debug/test/runtime evidence and verification boundaries | `references/verification-testing.md` |
 | export presets, clean CI, toolchain pinning and artifact checks | `references/release-export-ci.md` |
-| game skills beyond Godot and Three.js, by engine, discipline, genre and workflow | [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (external catalog, Apache-2.0, not imported; its Godot list covers godot-2d-movement, godot-3d-essentials, godot-animation, godot-audio, godot-export, godot-multiplayer, godot-physics, godot-shaders, godot-ui-control and the shared disciplines) |
+| game work this pack does not cover (other engines, multiplayer, genres) | [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills): external catalog (Apache-2.0), not imported; review any Skill found there before using it |
 
 Normally load one reference first. Add a 2D/3D Skill only when the task crosses into dimensional runtime behavior.
 

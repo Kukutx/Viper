@@ -1,6 +1,7 @@
 ---
 name: wordpress-development
 description: WordPress themes, child and block themes, Elementor, custom plugins, WooCommerce, REST, WP-CLI, caching, security and migrations. Use for WordPress sites, not Drupal or Shopify stores.
+license: MIT
 ---
 
 # WordPress Development
@@ -13,10 +14,10 @@ Drupal belongs to `development/drupal-development`, Shopify to `ecommerce/shopif
 
 ## Support status
 
-Checked 2026-11-19 on wordpress.org, make.wordpress.org and woocommerce.com; re-check before quoting.
+Checked 2026-12-11 on wordpress.org, make.wordpress.org and developer.woocommerce.com; versions move monthly, so re-check before quoting one.
 
-- WordPress 7.1 was released on 19 August 2026; the latest release is 7.1.5 (18 November 2026). WordPress 7.0 raised the minimum PHP to 7.4; 7.1 runs on PHP 7.4 to 8.5, with 8.4 or 8.5 recommended for new installs and 7.4 to 8.1 kept only for backward compatibility.
-- WooCommerce 11.3.1 (19 November 2026) asks for WordPress 6.9 or later, PHP 8.3 or later (tested to 8.4; 7.4 is legacy), MySQL 8.0 or MariaDB 10.6 or later and a 256 MB memory limit. WooCommerce states that only its latest version is considered fully secure.
+- WordPress 7.2 (8 December 2026) is the latest major and the only branch wordpress.org lists as actively maintained. WordPress 7.0 raised the minimum PHP to 7.4; wordpress.org recommends PHP 8.3 or later and MariaDB 10.11+ or MySQL 8.4+. The supported PHP range for each major is on the hosting handbook's compatibility page (7.1 ran on PHP 7.4 to 8.5).
+- WooCommerce 11.3 (November 2026) asks for WordPress 6.9 or later, PHP 8.3 or later, MySQL 8.0 or MariaDB 10.6 or later and a 256 MB memory limit. WooCommerce considers only its latest version fully secure.
 - New stores default to HPOS order storage (since 8.2) and to the Cart and Checkout blocks (since 8.3). Older stores can be on either side, so order and checkout code starts from what the store actually runs.
 
 ## Inspect first

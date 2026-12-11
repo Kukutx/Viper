@@ -1,8 +1,8 @@
 name: user-research
 title: User Research
-description: Plan user research and turn interviews, surveys, usability tests, reviews or support tickets into themes, segments and ranked recommendations. Use for research about users, not facts.
+description: Plan user research and synthesize interviews, surveys, usability tests, reviews or tickets into themes, segments and ranked recommendations. Use for learning from users, not market facts.
 category: research
 include_in_prompt: false
 triggers:
 - user research
-- research about users
+- learning from users

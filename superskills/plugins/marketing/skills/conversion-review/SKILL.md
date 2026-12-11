@@ -1,6 +1,7 @@
 ---
 name: conversion-review
-description: Review a landing page, signup or checkout flow, popup or lead form for conversion problems, with ranked fixes and tests. Use when a page does not convert, not for SEO, ads or UI critique.
+description: Review a landing page, signup or checkout flow, popup or lead form for conversion problems with ranked fixes. Use when a page does not convert, not for SEO, test design or UI critique.
+license: MIT
 ---
 
 # Conversion Review
@@ -37,11 +38,11 @@ By page type: a landing page matches its traffic source in four ways (the headli
 
 **Conversion fell after a redesign.** Go through what changed: a trust signal that disappeared, a weaker value proposition, a different hierarchy of actions, new friction, a broken match with the traffic source. Rank by likely effect, roll back the riskiest change first, and test the rest.
 
-Signup and form rules are in [references/signup-and-forms.md](references/signup-and-forms.md).
+Read the reference that matches the asset under review:
 
-Popup and banner rules are in [references/popups-and-banners.md](references/popups-and-banners.md).
-
-Lead magnets and free tools are in [references/lead-magnets-and-tools.md](references/lead-magnets-and-tools.md); field, button and per-format detail is in [references/forms-and-lead-offers.md](references/forms-and-lead-offers.md).
+- a signup, registration, checkout or lead form: [references/signup-and-forms.md](references/signup-and-forms.md) (fields, steps, field behaviour, button states, forms by purpose);
+- an email-capture popup, slide-in or announcement bar: [references/popups-and-banners.md](references/popups-and-banners.md);
+- the offer behind a lead form, a lead magnet or a free tool: [references/lead-magnets-and-tools.md](references/lead-magnets-and-tools.md).
 
 ## Output
 
@@ -56,7 +57,7 @@ Each finding states the issue, its effect on the visitor, the fix and a priority
 
 ## Constraints
 
-- Do not quote a conversion uplift, a benchmark rate or a "cost per extra field" figure; none of the circulating ones has a source, and the user's own data decides.
-- Do not propose hidden close buttons, guilt-based decline text, fake scarcity or fake countdowns.
+- Quote no conversion uplift, benchmark rate or "cost per extra field" figure; none of the circulating ones has a source, and the user's own data decides.
+- No hidden close buttons, guilt-based decline text, fake scarcity or fake countdowns: they trade a short-term lift for complaints and lost trust.
 - Consent and privacy wording for email capture depends on where the visitors are; mark it for the user to check against the applicable law. This Skill does not give legal advice.
 - Keep to the conversion problem; visual taste and full accessibility conformance are a separate review.

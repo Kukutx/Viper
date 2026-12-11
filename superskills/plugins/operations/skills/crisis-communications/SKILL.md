@@ -1,6 +1,7 @@
 ---
 name: crisis-communications
-description: Handle a public crisis (data breach, outage backlash, billing error, viral complaint) by tiering it, deciding who hears first and writing the holding statement. Not for the technical fix.
+description: Tier a public crisis such as a breach, outage backlash, billing error or viral complaint, order who hears first and draft statements. Use when outsiders know, not to run the incident.
+license: MIT
 ---
 
 # Crisis Communications
@@ -15,7 +16,7 @@ This prepares wording and sequence. It does not decide what the company may lega
 
 ## Domain inputs and blockers
 
-What is confirmed, as opposed to suspected; who is affected and how many; what has already been said, by whom and where; who can approve a statement. A statement is built only from confirmed facts. A fact that is not yet known is not guessed at to fill the page.
+What is confirmed, as opposed to suspected; who is affected and how many; what has already been said, by whom and where; who can approve a statement. A statement is built only from confirmed facts: cause, scope and the number of people affected stay out until they are confirmed, because a figure taken back later becomes the story.
 
 ## Tier it first
 
@@ -69,7 +70,6 @@ The tier with its reason; the order of audiences with who sends what; the holdin
 
 ## Constraints
 
-- Notification duties after a data incident, and their deadlines, differ by jurisdiction and kind of data. No deadline is stated here; a lawyer confirms what applies.
-- Nothing about cause, scope or affected people is written before it is confirmed.
-- Do not draft a statement that shifts blame to a customer, a supplier or an employee.
+- Notification duties after a data incident, and their deadlines, differ by jurisdiction and kind of data, and some clocks run in hours from discovery. No deadline is stated here; a lawyer confirms what applies on the first day, not after the statement is drafted.
+- A statement takes responsibility for the company's part; it does not shift blame to a customer, a supplier or an employee.
 - A statement is a draft until the person with authority has approved it.

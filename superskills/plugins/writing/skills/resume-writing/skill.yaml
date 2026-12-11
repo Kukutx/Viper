@@ -1,7 +1,8 @@
 name: resume-writing
 title: Resume Writing
-description: Create, tailor, rewrite or audit a resume or CV for a role with evidence-based, ATS-safe bullets, never inventing experience, dates or metrics. Not for job search or surface consistency.
+description: Create, tailor, rewrite or audit a resume or CV with evidence-based, ATS-safe bullets and no invented experience or metrics. Use for your own resume, not job search, hiring or profile sync.
 category: writing
 include_in_prompt: false
 triggers:
 - resume writing
+- your own resume

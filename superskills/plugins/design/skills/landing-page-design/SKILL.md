@@ -1,13 +1,12 @@
 ---
 name: landing-page-design
 description: Plan, write and build a single-goal landing or marketing page with section structure, conversion copy, SEO and a default visual system. Use for a new or restyled page, not copy-only edits.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Landing Page Design
 
 A landing page wins one intent: **one offer → one audience → one primary action**. A homepage serving many intents is a different job.
-
-Adapted from `elayadesign/ai-design-skills` (MIT); see maintenance `sources.md`.
 
 ## Scope
 
@@ -39,7 +38,7 @@ Strategy before visuals.
 
 3. **Outline before code**: section order; hero copy (headline, subheadline, CTA, proof line); 3–5 benefits; how it works in 3 steps; 6–12 FAQ; index or noindex with title and meta; the layout choice.
 4. **Build section by section**: hero, benefits, how it works, proof, FAQ, final CTA. Do not rebuild the whole page on every iteration.
-5. **Apply** `references/visual-system.md` and `references/content-and-ship.md`, then run the checklist there.
+5. **Apply** `references/visual-system.md` (when no brand or design system overrides it) and `references/content-and-ship.md`, then run the checklist there.
 
 ## Page structure
 
@@ -67,4 +66,4 @@ Never present invented testimonials, customer logos, user counts or metrics as r
 | --- | --- |
 | typography, spacing, radius, color, hero, icons, motion, tagline section | `references/visual-system.md` |
 | sample content, interaction states, ship requirements, final checklist | `references/content-and-ship.md` |
-| interface craft rules: colour, typography, layout, motion, accessibility, design system, handoff | [design-review craft references](../design-review/references/colors.md) (start here; the other six sit beside it) |
+| interface craft rules beyond these defaults (colour ramps, type scale, layout, motion, accessibility) | `design/design-review` and its references, when installed |

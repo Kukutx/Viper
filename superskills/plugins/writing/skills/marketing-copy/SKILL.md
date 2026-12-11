@@ -1,6 +1,7 @@
 ---
 name: marketing-copy
-description: Write or edit landing page, ad, blog, newsletter or press release copy with headline options, proof for every claim and no AI-sounding phrasing. Not for store listings, emails or social.
+description: Write or edit landing page, ad, blog, newsletter or press release copy with proof for every claim and no AI-speak. Use for marketing text, not a page build, store listing or social post.
+license: MIT
 ---
 
 # Marketing Copy
@@ -43,7 +44,7 @@ Working defaults, not platform limits; the user's style guide or the channel's o
 
 For web pages add a title and meta description suggestion, with one main keyword and two or three secondary ones placed in the title, the first paragraph, one subheading and the URL, and one H1 per page.
 
-**Ads.** Decide three to five angles first (pain, outcome, social proof, curiosity, comparison, urgency, identity, contrarian). Variants differ by segment, motivation and format as well as angle; changing a word does not make a variant, and three near-identical headlines teach nothing after the money is spent. In a video ad the opening picture, the first spoken line and the on-screen text each do a different job and never repeat one another, and a static ad's headline is not a caption for its image. A description adds proof, answers an objection or strengthens the action; it does not repeat the headline. Where the platform assembles headlines and descriptions in any combination, each line must make sense alone, and the set includes at least one keyword-led, one benefit-led and one action-led headline. Take character limits from the platform's current ad specifications, count every line, and mark any line over the limit together with a trimmed version. Hook matrices, ranking concepts by evidence, what to change at each weak stage, format risks and the mix for assembled search ads are in [references/ad-creative.md](references/ad-creative.md).
+**Ads.** Variants differ by angle, segment, motivation and format; three headlines that change one word teach nothing after the money is spent. Take character limits from the platform's current ad specifications, count every line, and give a trimmed version of any line over the limit. Angles, the three-part hook, descriptions, assembled search ads and reviewing ads that already ran are in [references/ad-creative.md](references/ad-creative.md); read it for any batch of ads.
 
 ## Editing passes
 
@@ -75,7 +76,7 @@ Limits per section: one sentence fragment and one list of three. A batch varies 
 
 ## Review before publishing
 
-With a brand guide, check voice and tone (quote each sentence that drifts and say why), terminology, agreement with the approved messages, and style rules. Without one, check clarity (the first paragraph states the point), consistency (one name per concept) and correctness. Voice stays fixed while tone moves with the channel and the moment along three separate dials (formality, energy, technical depth); a request for "more casual" turns the dials and leaves the voice alone. Lead with the two or three traits that matter for this piece instead of forcing every trait into every sentence. When the request conflicts with the guide, say so and offer to follow the guide, adapt it for this context or override it, adapting by default with the trade-off stated.
+With a brand guide, check voice and tone (quote each sentence that drifts and say why), terminology, agreement with the approved messages, and style rules. Voice stays fixed while tone moves with the channel; a request for "more casual" changes the tone, not the voice. When the request conflicts with the guide, say so and offer to follow it, adapt it for this context or override it, adapting by default with the trade-off stated. Without a guide, check clarity (the first paragraph states the point), consistency (one name per concept) and correctness.
 
 Always flag, whatever the guide says: superlatives with no proof or qualifier (best, fastest, only); missing disclaimers on financial, health or guarantee claims; comparative claims a competitor could challenge; regulated-industry wording; testimonials without attribution or disclosure; passages that track someone else's text too closely.
 
@@ -89,7 +90,7 @@ Severity: High breaks the voice, carries a compliance risk or badly weakens the 
 
 ## Constraints
 
-- Do not invent statistics, testimonials, awards, customer names or results. Invented proof damages trust and creates legal exposure for the user.
+- Statistics, testimonials, awards, customer names and results come only from the user. Invented proof damages trust and creates legal exposure: in the US, for example, the FTC's rule on consumer reviews and testimonials bans fake or AI-generated testimonials.
 - Claim flags are prompts for a legal or compliance review; this Skill does not decide whether a claim is lawful.
-- Do not state an ad or channel character limit from memory; an exceeded limit silently truncates the message.
-- Do not change the meaning of pricing, guarantee or legal wording to make it read better; mark it for its owner.
+- Ad and channel character limits come from the platform's current specification, not memory; an exceeded limit silently truncates the message.
+- Pricing, guarantee and legal wording keeps its meaning even when it reads badly; mark it for its owner.

@@ -6,7 +6,7 @@ One repository for my plugin and MCP projects: MCP servers, apps, editor plugins
 | --- | --- | --- | --- |
 | [`devmate/`](devmate) | DevMate: a local-first MCP runtime that lets ChatGPT, Claude and any MCP client work on your own computer (files, search, Git, commands, editor diagnostics, local coding agents), as a VS Code extension, an Obsidian plugin and a command line | Node.js | MIT |
 | [`tradepilot212/`](tradepilot212) | TradePilot 212: a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order; also a headless MCP server (`mcp/server.mjs`) with the same tools for any MCP host | TypeScript, Cloudflare Workers | MIT |
-| [`superskills/`](superskills) | Superskills: my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router, behavioral evals and a ChatGPT Project bundle | Markdown, Python tooling | MIT |
+| [`superskills/`](superskills) | Superskills: my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router for hosts without a Skill registry, behavioral evals and per-Skill claude.ai ZIPs | Markdown, Python tooling | MIT |
 | [`xuanshu/`](xuanshu) | 玄枢 XuanShu: an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server | Python, vanilla JS | AGPL-3.0 |
 
 ## Working on a project
@@ -17,7 +17,7 @@ Open the project's folder and follow its own README. Commands, lockfiles and set
 cd devmate       && npm ci && npm run check && npm run test:unit
 cd tradepilot212 && pnpm install && pnpm check
 cd xuanshu       && python -m pytest -q
-cd superskills   && python -m unittest discover -s tests && python tools/validate_repo.py
+cd superskills   && python tools/check.py
 ```
 
 ## Installing

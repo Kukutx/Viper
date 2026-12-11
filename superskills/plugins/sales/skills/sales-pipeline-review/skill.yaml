@@ -1,7 +1,8 @@
 name: sales-pipeline-review
 title: Sales Pipeline Review
-description: Review a sales pipeline or CRM export for stale, stuck and slipping deals, coverage against a target, a commit forecast and win-loss patterns, or set up a spreadsheet CRM. Not for one deal.
+description: Review a pipeline or CRM export for stale, stuck and slipping deals, coverage, a commit forecast and win-loss patterns, or set up a spreadsheet CRM. Use for many deals, not one deal.
 category: sales
 include_in_prompt: false
 triggers:
 - sales pipeline review
+- many deals
