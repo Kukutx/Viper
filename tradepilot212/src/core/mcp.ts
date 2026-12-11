@@ -15,7 +15,7 @@ import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
 import { backupExportText, backupReportText, MAX_BACKUP_CHARS } from "./backup.js";
 import type { PieChangeDraft } from "../shared/pies.js";
-import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix } from "../shared/history.js";
+import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix, ValueEstimate } from "../shared/history.js";
 import { TRADE_SOURCES } from "../shared/history.js";
 import type { TradeTotals } from "../shared/trade-cost.js";
 import { journalTagFilter, MAX_JOURNAL_TAG, MAX_JOURNAL_TAGS, MAX_JOURNAL_TEXT, MAX_REVIEW_QUOTES, REVIEW_AFTER_DAYS, type JournalPayload } from "../shared/journal.js";
@@ -223,7 +223,7 @@ function listedRange(listed: number, offset: number | undefined, count: number):
 }
 
 export function createMcpServer(
-  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications, backups }: Services,
+  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications, backups }: Services,
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
@@ -470,23 +470,29 @@ export function createMcpServer(
     {
       title: "Portfolio Performance",
       description:
-        "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. Read-only.",
+        "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most 2%, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.",
       inputSchema: z.object({
         environment: environmentWithDefault,
         ...windowSchema,
         benchmark: z.string().min(1).max(40).optional().describe("Trading 212 ticker, symbol, ISIN or name of the fund to compare the time-weighted return with, or a US symbol; \"none\" for no comparison. Default: the server's BENCHMARK, else SPY"),
+        estimates: z.boolean().default(true).describe("Estimate the account value on the days before TradePilot began recording, when the recorded days do not cover the period. Default true"),
       }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } },
     },
-    async ({ environment, period, from, to, maxPages, benchmark }) => {
+    async ({ environment, period, from, to, maxPages, benchmark, estimates }) => {
       try {
         const window = parseWindow({ period, ...(from ? { from } : {}), ...(to ? { to } : {}) });
-        // The value TradePilot recorded each day; Trading 212 itself has no value history.
+        // The value TradePilot recorded each day (Trading 212 itself has no value history), and the days before
+        // recording began estimated, when the recorded ones do not cover the period.
         let history: AttributionDeps["history"];
-        const summary = await insights.performance(environment, window, maxPages, (account) =>
-          values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString(), withStart: true, ...(account === undefined ? {} : { account }) }),
-        (read) => { history = read; });
+        let valueEstimate: ValueEstimate | undefined;
+        const summary = await insights.performance(environment, window, maxPages, async (account, summary) => {
+          const read = await valueEstimates.forWindow(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() },
+            { ...(account === undefined ? {} : { account }), summary, estimates });
+          valueEstimate = read.estimate;
+          return read.points;
+        }, (read) => { history = read; });
         const [compared, attributed] = await Promise.all([
           compareWithBenchmark({ config, trading, watchlist, priceHistory }, environment, summary, benchmark),
           // Gains by instrument are optional: a read that fails leaves them out and says why.
@@ -494,8 +500,9 @@ export function createMcpServer(
             .catch((error: unknown) => ({ attributionMissing: "data" as const, attributionProblem: asStructuredError(error).message })),
         ]);
         const goal = await goals.get(environment);
-        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, ...summary, ...compared, ...attributed, ...(goal ? { goal } : {}) };
-        return result(data, `Realized P/L ${num(data.realizedProfitLoss)} ${data.accountCurrency}, income ${num(data.income.dividends + data.income.interest)} ${data.accountCurrency}, costs ${num(data.costs.total)} ${data.accountCurrency}${data.timeWeighted ? `, time-weighted return ${data.timeWeighted.return >= 0 ? "+" : ""}${num(data.timeWeighted.return * 100, 1)}% from ${data.timeWeighted.from} to ${data.timeWeighted.to}${data.benchmark ? ` (${data.benchmark.shortName ?? data.benchmark.ticker} ${data.benchmark.return >= 0 ? "+" : ""}${num(data.benchmark.return * 100, 1)}%)` : ""}` : ""}${data.attribution?.holdings.length ? `; by instrument ${data.attribution.total >= 0 ? "+" : ""}${num(data.attribution.total)} ${data.accountCurrency} (${[...data.attribution.holdings].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 3).map((holding) => `${holding.ticker} ${holding.gain >= 0 ? "+" : ""}${num(holding.gain)}`).join(", ")})` : ""}${data.coverage.truncated ? " (history truncated)" : ""}.`);
+        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, ...summary, ...(valueEstimate ? { valueEstimate } : {}), ...compared, ...attributed, ...(goal ? { goal } : {}) };
+        const estimated = data.timeWeighted?.estimated;
+        return result(data, `Realized P/L ${num(data.realizedProfitLoss)} ${data.accountCurrency}, income ${num(data.income.dividends + data.income.interest)} ${data.accountCurrency}, costs ${num(data.costs.total)} ${data.accountCurrency}${data.timeWeighted ? `, time-weighted return ${data.timeWeighted.return >= 0 ? "+" : ""}${num(data.timeWeighted.return * 100, 1)}% from ${data.timeWeighted.from} to ${data.timeWeighted.to}${estimated ? ` (values from ${estimated.from} to ${estimated.to} estimated, not recorded)` : ""}${data.benchmark ? ` (${data.benchmark.shortName ?? data.benchmark.ticker} ${data.benchmark.return >= 0 ? "+" : ""}${num(data.benchmark.return * 100, 1)}%)` : ""}` : ""}${data.attribution?.holdings.length ? `; by instrument ${data.attribution.total >= 0 ? "+" : ""}${num(data.attribution.total)} ${data.accountCurrency} (${[...data.attribution.holdings].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 3).map((holding) => `${holding.ticker} ${holding.gain >= 0 ? "+" : ""}${num(holding.gain)}`).join(", ")})` : ""}${data.coverage.truncated ? " (history truncated)" : ""}.`);
       } catch (error) {
         return toolError(error);
       }

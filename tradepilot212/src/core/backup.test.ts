@@ -71,8 +71,9 @@ describe("key families", () => {
     const files = ["core", "app", "adapters/node", "adapters/stdio", "adapters/mcp", "adapters/cloudflare"]
       .flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => path.join(root, dir, name)));
     // Literals of the same shape that are not store keys: URL schemes, module specifiers, OAuth scopes, ledger record
-    // ids and the salt of the ledger's account name, UK matching's instrument keys, a comment's example.
-    const NOT_KEYS = new Set(["http:", "https:", "node:", "cloudflare:", "trade:", "o:", "r:", "j:", "tradepilot-ledger:", "isin:", "ticker:", "kind:"]);
+    // ids and the salt of the ledger's account name, UK matching's instrument keys, a comment's example, the quote
+    // provider's in-memory FX cache and the estimated series' name inside a value-history key.
+    const NOT_KEYS = new Set(["http:", "https:", "node:", "cloudflare:", "trade:", "o:", "r:", "j:", "tradepilot-ledger:", "isin:", "ticker:", "kind:", "fx:", "estimated:"]);
     const found = new Set<string>();
     for (const file of files) {
       const text = fs.readFileSync(file, "utf8");

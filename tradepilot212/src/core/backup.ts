@@ -350,6 +350,8 @@ export const KEY_FAMILIES: readonly KeyFamily[] = [
   exclude("pies-cache:", "Cached pie list."),
   exclude("pie-cache:", "Cached pie details."),
   exclude("ledger:", "Copy of Trading 212's history, read again from Trading 212."),
+  exclude("value-estimate:", "The last estimate of the days before recording began: made again from the history."),
+  exclude("value-estimate-slot:", "Daily slot of the value estimate."),
 ];
 
 const ITEM_KINDS: ReadonlyArray<ItemKind<Stored>> = [JOURNAL, TARGETS, GOAL, WATCHLIST, PLANS, PRICE_ALERTS, ACCOUNT_ALERTS, LISTING_ALERT];

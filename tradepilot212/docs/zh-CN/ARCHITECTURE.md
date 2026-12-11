@@ -72,6 +72,7 @@ src/
 │  ├─ state-store.ts
 │  ├─ trading-service.ts
 │  ├─ value-history.ts     daily account value record for the performance chart
+│  ├─ value-backfill.ts    estimated account values before the record began
 │  ├─ trading212-client.ts
 │  └─ web-utils.ts
 ├─ shared/
@@ -139,6 +140,8 @@ src/
 `OrderWatch`（`order-watch.ts`）在定时检查中紧接联动保护单之后运行，每个环境最多每 5 分钟一次。它把上一次检查时的挂单保存在存储里。对已经离开订单簿的订单，它用 `recentOrderOutcomes` 读一次订单历史（现在也会返回成交均价和成交金额），把成交记录逐行相加，并按成交时间翻页。历史里找不到、或者还没有最终结果的订单，最多再保留三次检查。之后每笔订单得到一条 `order_filled`、`order_partly_filled`、`order_closed` 或 `order_outcome_unknown` 事件，成交信息作为字段附上，方便组件显示。成交时间还会保存在 `order-fills:<env>` 下，供每日摘要使用。它从不向券商写入。`ORDER_WATCH=false` 可以关闭它。
 
 `ValueHistory`（`value-history.ts`）在定时检查中排在订单跟踪之后。每个环境大约每小时一次，它只读取账户概要（`TradingService.accountSummary`），把当天的数据点更新写入 `value-history:<env>:<YYYY-MM>`。每月一个键，保证每个存储值都远低于 Durable Object 的单值上限。`get_portfolio_performance` 用 `points()` 读取时间范围内的数据点。
+
+`ValueBackfill`（`value-backfill.ts`）估算 `ValueHistory` 开始记录之前那些日子的账户市值。它读取账户概要和持仓，通过 `InsightsService.collect` 读取一年的历史，通过价格历史读取每个标的的收盘价（每次四个，有时间限制），并通过行情源可选的 `fxHistory` 读取每种货币的每日汇率。纯函数 `estimateValues` 把今天的持仓和现金倒推到之前每一天结束时，按当天的收盘价和汇率估值；`checkEstimates` 把结果与记录日比较。通过核对的估算值由 `ValueHistory.replaceEstimates` 保存在 `value-history:estimated:<series>:<YYYY-MM>`，本次估算的结果保存在 `value-estimate:<series>`。`points({ estimated: true })` 把它们排在该账户第一个记录日之前。`get_portfolio_performance` 调用 `forWindow()`：记录日没有覆盖所选区间、且上次估算已超过一天时就会估算；记录不满一年时，调度器的 `scheduled()` 阶段每天最多估算一次。它从不向券商写入。
 
 `notify.ts` 根据 `NOTIFY_WEBHOOK_URL`（一个或多个地址，各有自己的格式）构建一个可选的 `Notifications`。`TradingService.recordActivity` 会把每个事件交给它的 `send`；它按类型过滤，用 `NOTIFY_LOCALE` 的语言书写，按每个地址排版，设置了密钥时对每个消息体签名，并且从不抛出错误。某个地址没有接收的通知，以及因 `NOTIFY_QUIET_HOURS` 暂存的通知，保存在 `notify-outbox:<事件>:<地址哈希>` 下；定时任务的最后一步 `flush()` 发送到期的通知（暂存的按地址合成一条），失败的留到下一次等待。每条在发送前先用 `consume` 取出，所以两次定时任务不会重复发送。存储里只保存每个地址的哈希，从不保存 URL。
 

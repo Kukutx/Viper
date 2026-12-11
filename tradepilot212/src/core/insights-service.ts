@@ -376,16 +376,17 @@ export class InsightsService {
   }
 
   /**
-   * `readValues` gives the account values TradePilot recorded in the window for one Trading 212 account, for
-   * the value chart and the time-weighted return.
+   * `readValues` gives the account values TradePilot recorded in the window for one Trading 212 account (and any
+   * estimated before recording began), for the value chart and the time-weighted return; it is handed the summary
+   * just read, so it need not read it again. `onHistory` is handed the orders and dividends read, for a caller that
+   * needs them too (gains by instrument).
    */
-  /** `onHistory` is handed the orders and dividends read, for a caller that needs them too (gains by instrument). */
-  async performance(environment: TradingEnvironment, window: HistoryWindow, maxPages?: number, readValues?: (account: number | undefined) => Promise<ValuePoint[]>,
+  async performance(environment: TradingEnvironment, window: HistoryWindow, maxPages?: number, readValues?: (account: number | undefined, summary: AccountSummary) => Promise<ValuePoint[]>,
     onHistory?: (read: { orders: Collected<HistoryOrderItem>; dividends: Collected<HistoryDividendItem> }) => void): Promise<PerformanceSummary> {
     const client = this.client(environment);
     const account: AccountSummary = await client.getAccountSummary();
     // Only this account's days: after a switch of keys, the old account's days would mix with its history.
-    const values = readValues ? await readValues(typeof account.id === "number" ? account.id : undefined).catch(() => []) : [];
+    const values = readValues ? await readValues(typeof account.id === "number" ? account.id : undefined, account).catch(() => []) : [];
     const valuedAt = new Date();
     const orders = await this.collect(environment, "orders", window, maxPages);
     const dividends = await this.collect(environment, "dividends", window, maxPages);

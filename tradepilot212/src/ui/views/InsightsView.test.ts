@@ -185,3 +185,66 @@ describe("all time, offered where a period is empty", () => {
     expect(allTimeAction("1m", undefined, t, false)).toBeUndefined();
   });
 });
+
+describe("the performance view's estimated days", () => {
+  const days = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04", "2026-09-05"];
+  const valueHistory = days.map((date, index) => ({ date, totalValue: 1000 + index * 10, at: `${date}T20:00:00Z`, ...(index < 3 ? { estimated: true as const } : {}) }));
+  const series = days.map((date, index) => ({ date, return: index * 0.01 }));
+  const twr = {
+    return: 0.04, from: days[0]!, to: days[4]!, netFlows: 0, series, estimated: { from: days[0]!, to: days[2]!, days: 3 },
+    drawdown: { max: 0, current: 0, estimated: true as const },
+    months: [{ period: "2026-08", return: 0, from: "2026-08-31", to: "2026-08-31", partial: true as const }, { period: "2026-09", return: 0.04, from: days[0]!, to: days[4]!, estimated: true as const }],
+  };
+  const data = {
+    kind: "performance", environment: "demo", accountCurrency: "EUR", period: { to: "2026-09-05T12:00:00Z" },
+    coverage: { orders: 1, dividends: 1, transactions: 1, truncated: false },
+    contributions: { deposits: 0, withdrawals: 0, net: 0 }, income: { dividends: 0, interest: 0 }, costs: { total: 0, byType: [] },
+    realizedProfitLoss: 0, trades: { buys: 0, sells: 0, turnover: 0 }, byTicker: [], notes: [], timestamp: "2026-09-05T12:00:00Z",
+    valueHistory, timeWeighted: twr,
+    valueEstimate: { status: "used", from: days[0], to: days[2], days: 3, check: { days: 2, medianError: 0.004, limit: 0.02 } },
+  } as PerformanceSummary;
+  const render = (summary: PerformanceSummary, locale: "en" | "zh-CN" = "en", onEstimates: ((on: boolean) => void) | null = () => {}) => renderToStaticMarkup(createElement(PerformanceView, {
+    data: summary, locale, t: createTranslator(locale), period: "all", busy: false, onPeriod: () => {}, ...(onEstimates ? { onEstimates } : {}),
+  }));
+
+  it("draws them dashed with a legend, says the return includes them, and how they were checked", () => {
+    const html = render(data);
+    // The solid line runs over the recorded days only; the stretch into the first one is dashed with the estimates.
+    expect(html).toContain('class="linePath lineEstimate"');
+    expect(html).toMatch(/<path class="linePath" d="M[\d.]+,[\d.]+L[\d.]+,[\d.]+"><\/path>/);
+    expect(html).toContain("Recorded</li>");
+    expect(html).toContain("Estimated</li>");
+    expect(html).toContain('<span class="estimateTag">includes estimates</span>');
+    expect(html).toContain("time-weighted over 5 days, 3 of them estimated from before TradePilot began recording (drawn dashed).");
+    expect(html).toContain("Checked against 2 days with a record: 0.4% apart in the middle, within the 2% allowed.");
+    expect(html).toContain('<input type="checkbox" checked=""/>');
+    expect(html).toContain("Estimate earlier days");
+    // The month that includes them carries the dot, and its key.
+    expect(html).toContain('class="monthlyCell up estimated"');
+    expect(html).toContain("Includes estimates</span>");
+    expect(html).toContain("September 2026: +4.00%, from Sep 1, 2026 to Sep 5, 2026, includes estimated days");
+  });
+
+  it("says so in Chinese, and why none are shown", () => {
+    const html = render(data, "zh-CN");
+    expect(html).toContain("按 5 天计算的时间加权收益，其中 3 天是 TradePilot 开始记录之前的估算值（虚线部分）。");
+    expect(html).toContain("已与 2 个有记录的日子核对：误差中位数为 0.4%，在允许的 2% 以内。");
+    const recordedOnly = { ...data, valueHistory: valueHistory.slice(3), timeWeighted: undefined };
+    const rejected = render({ ...recordedOnly, valueEstimate: { status: "rejected", missing: "check", check: { days: 12, medianError: 0.083, limit: 0.02 } } } as PerformanceSummary);
+    expect(rejected).toContain("on the 12 days with both a record and an estimate they were 8.3% apart in the middle, more than the 2% allowed.");
+    expect(rejected).not.toContain("lineEstimate");
+    const off = render({ ...recordedOnly, valueEstimate: { status: "off" } } as PerformanceSummary, "zh-CN");
+    expect(off).toContain("估算已关闭，只显示 TradePilot 记录的日子。");
+    expect(off).toContain('<input type="checkbox"/>');
+    // Without a value chart, the reason stands in its place.
+    const none = render({ ...recordedOnly, valueHistory: [], valueEstimate: { status: "unavailable", missing: "provider" } } as PerformanceSummary);
+    expect(none).toContain("Earlier days cannot be estimated: no quote provider gives daily closes for the holdings.");
+    // A host without the switch shows the note alone.
+    expect(render({ ...recordedOnly, valueEstimate: { status: "off" } } as PerformanceSummary, "en", null)).not.toContain("Estimate earlier days");
+  });
+
+  it("says the drawdown includes them", () => {
+    const note = renderToStaticMarkup(createElement(DrawdownNote, { returns: { ...twr, drawdown: { max: -0.1, peak: days[1]!, trough: days[2]!, current: 0, estimated: true } }, data, locale: "en", t: createTranslator("en") }));
+    expect(note).toContain("Includes estimated days.");
+  });
+});

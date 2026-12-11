@@ -55,6 +55,11 @@ export interface QuoteProvider {
   history?(instrument: Instrument, from: Date): Promise<PriceHistory | undefined>;
   /** How many days back `history` reaches, when the plan limits it, whatever `from` asks for. */
   historyDays?: number;
+  /**
+   * Daily closes of an exchange rate from `start` to the latest, oldest first: units of `to` per 1 `from`, for ISO
+   * currencies. Absent when the provider's free plan has no daily rates; undefined when it has none for the pair.
+   */
+  fxHistory?(from: string, to: string, start: Date): Promise<PricePoint[] | undefined>;
 }
 
 const CACHE_MS = 60_000;
@@ -298,6 +303,37 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
         historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...(failure ? { failure } : {}) });
         if (failure) throw new Error(failure);
         return history;
+      },
+    } : {}),
+    // Stooq and Twelve Data give daily rates under the same symbols as their quotes; Alpha Vantage's free plan keeps its
+    // 25 requests a day for prices, and Finnhub's has none.
+    ...(fetchHistory && (name === "stooq" || name === "twelvedata") ? {
+      async fxHistory(from: string, to: string, start: Date) {
+        const source = from.toUpperCase();
+        const target = to.toUpperCase();
+        if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return undefined;
+        const symbol = fxSymbol(name, source, target)!;
+        const day = isoDay(start);
+        const key = `fx:${symbol}:${day}`;
+        const cached = historyCache.get(key);
+        if (cached && cached.expiresAt > Date.now()) {
+          if (cached.failure) throw new Error(cached.failure);
+          return cached.history?.points;
+        }
+        let history: PriceHistory | undefined;
+        let failure: string | undefined;
+        try {
+          const byDay = new Map((await fetchHistory(symbol, start)).filter((point) => point.date >= day).map((point) => [point.date, point.close]));
+          const points = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, close]) => ({ date, close }));
+          if (points.length >= 2) history = { source: name, symbol, points };
+        } catch (error) {
+          failure = error instanceof Error ? error.message : String(error);
+          console.error(JSON.stringify({ message: "TradePilot FX history failed", provider: name, symbol, error: failure }));
+        }
+        for (const [entry, value] of historyCache) if (value.expiresAt <= Date.now()) historyCache.delete(entry);
+        historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...(failure ? { failure } : {}) });
+        if (failure) throw new Error(failure);
+        return history?.points;
       },
     } : {}),
     async quote(instrument, options) {

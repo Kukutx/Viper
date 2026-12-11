@@ -38,6 +38,7 @@ import { ErrorCard, Icon, SkeletonView } from "./components/common";
 import { Menu, type MenuItem } from "./components/menu";
 import { TipLayer } from "./components/tips";
 import { MAX_FAILURES, readAutoRefresh, refreshDelay, saveAutoRefresh, useAutoRefresh } from "./lib/auto-refresh";
+import { readValueEstimates, saveValueEstimates } from "./lib/estimates";
 import { joinPages } from "./lib/history-pages";
 import { canExport, exportFile, viewContext, type ExportFormat } from "./lib/bridge";
 import { bookFromPayload, mergeBooks, readSavedBook, saveBook, type InstrumentBook } from "./lib/instruments";
@@ -381,6 +382,8 @@ export default function App() {
   const [journalTag, setJournalTag] = useState<string | undefined>(undefined);
   /** The fund the performance tab compares with, once picked; the server's default until then. */
   const [benchmark, setBenchmark] = useState<string | undefined>(undefined);
+  /** Whether the performance tab asks for estimates of the days before recording began; kept in this browser. */
+  const [valueEstimates, setValueEstimates] = useState(readValueEstimates);
   /** The day's moves of the dashboard on screen, read after it: keyed by its account and when it was read. */
   const [today, setToday] = useState<TodayState & { key: string } | null>(null);
   const [tab, setTab] = useState<PortfolioTab>("holdings");
@@ -776,7 +779,7 @@ export default function App() {
   }
 
   /** Read a tab. The journal keeps the tag it shows unless `tag` changes it (null shows every trade). */
-  async function loadInsight(kind: InsightKind, env = environment, range = period, tag?: string | null, compareWith = benchmark, tax = taxSettings, scopes = historyScopes, custom = customRange): Promise<void> {
+  async function loadInsight(kind: InsightKind, env = environment, range = period, tag?: string | null, compareWith = benchmark, tax = taxSettings, scopes = historyScopes, custom = customRange, estimates = valueEstimates): Promise<void> {
     setStatus("loading");
     setProblem(null);
     setInsightError(null);
@@ -794,6 +797,7 @@ export default function App() {
           ...(kind === "trade_history" && scope?.filter?.source ? { source: scope.filter.source } : {}),
           ...(kind === "journal_review" && journalFilter ? { tag: journalFilter } : {}),
           ...(kind === "performance" && compareWith ? { benchmark: compareWith } : {}),
+          ...(kind === "performance" && !estimates ? { estimates: false } : {}),
           // Every fill the page can list, and the orders that never filled.
           ...(kind === "trade_history" ? { limit: 200, includeUnfilled: true } : {}),
           ...(kind === "cash_history" ? { limit: 500 } : {}),
@@ -811,7 +815,7 @@ export default function App() {
       readFor.current = { ...readFor.current, [kind]: scope?.window ? "host" : readKey(custom, range) };
       setInsights((current) => ({ ...current, [kind]: payload }));
     } catch (requestError) {
-      const retry = () => void loadInsight(kind, env, range, tag, compareWith, tax, scopes, custom);
+      const retry = () => void loadInsight(kind, env, range, tag, compareWith, tax, scopes, custom, estimates);
       const failure = problemFrom("errorTitleLoad", requestError, retry);
       // With nothing to show, the error takes the view's place; otherwise the older data stays below it.
       if (insights[kind]) setProblem(failure);
@@ -1740,6 +1744,7 @@ export default function App() {
               <PerformanceView data={insights.performance} book={book} locale={locale} t={t} period={customRange ? null : period} busy={loading} onPeriod={(next) => void changePeriod(next)}
                 onOpen={(ticker) => void openHolding(ticker)}
                 onBenchmark={(choice) => void loadInsight("performance", environment, period, undefined, choice)}
+                onEstimates={(on) => { saveValueEstimates(on); setValueEstimates(on); void loadInsight("performance", environment, period, undefined, benchmark, taxSettings, historyScopes, customRange, on); }}
                 onGoal={(request) => changeGoal(environment, { action: "set", ...request })}
                 onRemoveGoal={async () => { await changeGoal(environment, { action: "remove" }); return true; }} />
             )}

@@ -93,7 +93,7 @@ export const TOOL_OUTPUT: Record<string, ReturnType<typeof payload>> = {
   get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
   get_pie: payload("pies", pies),
   get_portfolio_dashboard: payload("portfolio", dashboard),
-  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
+  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a valueEstimate:o trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
   get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
   get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
   get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),

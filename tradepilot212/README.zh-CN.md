@@ -54,7 +54,7 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - 可选的 webhook 通知（Slack、Discord 或你自己的接口）：计划到期、订单发出、止损止盈成交、价格提醒和账户提醒、结果不确定时都会推送；还可以每天推一条账户摘要，包括当日涨跌、上次摘要以来到账的分红和未来一周预计的分红
 - 界面里的“自动化”页：定投计划、价格提醒和账户提醒、联动的止损止盈、今日额度使用和各项设置一目了然
 - 根据每只持仓过去 12 个月的派息，预计未来 12 个月的股息收入；分红日历按月显示本月已到账和预计金额，列出每笔预计分红的大概日期，持仓页也会显示这只标的接下来的分红
-- 账户市值走势图，来自 TradePilot 自己每天的记录（Trading 212 的 API 没有历史市值）
+- 账户市值走势图，来自 TradePilot 自己每天的记录（Trading 212 的 API 没有历史市值）；开始记录之前的一年根据交易历史和每日收盘价估算，用虚线表示，并与有记录的日子核对（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#estimated-values)）
 - 备份与恢复只有 TradePilot 保存的数据（交易日志、目标权重、自选、投资目标、定投计划、各类提醒和每日账户价值），存成一个 JSON 文件；可以在自动化页、用 `manage_backup` 工具，或在本地服务器上用 `pnpm backup` / `pnpm restore` 操作。恢复前会先预演，恢复的计划也不会自动执行（[docs/zh-CN/AUTOMATION.md](./docs/zh-CN/AUTOMATION.md#backup-and-restore)）
 - 时间加权收益，可以和同期指数基金对比：默认是标普 500，也可以选你持有或自选里的任意 ETF，在收益图上画成第二条线，并给出跑赢或跑输多少个百分点（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md)）
 - 风险指标：业绩页给出年化波动率、收益 ÷ 波动、相对基准的 Beta 和相关系数、单日最大涨跌幅，以及每日涨跌分布图（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#risk)）

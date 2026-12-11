@@ -1,6 +1,6 @@
 import { useContext, useState, type ReactNode } from "react";
 import type { Instrument } from "../../shared/contracts";
-import type { AllocationAnalysis, AllocationDrift, BenchmarkOption, HoldingCovariancePayload, IncomeSummary, PerformanceSummary, ReturnPoint, TimeWeightedReturn, ValuePoint } from "../../shared/history";
+import type { AllocationAnalysis, AllocationDrift, BenchmarkOption, HoldingCovariancePayload, IncomeSummary, PerformanceSummary, ReturnPoint, TimeWeightedReturn, ValueEstimate, ValueEstimateMissing, ValuePoint } from "../../shared/history";
 import type { PricesMissing } from "../../shared/prices";
 import type { MessageKey, SupportedLocale } from "../i18n";
 import { localeTag } from "../i18n";
@@ -23,7 +23,7 @@ import { CashPanel, YieldPanel } from "../components/yields";
 import { RiskPanel } from "../components/risk";
 import { dayLabel, money, pct, signedClass } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { bandPoints, fill, instrumentTypeLabel, tradeEstimateText, type Translator } from "../lib/messages";
+import { bandPoints, fill, instrumentTypeLabel, sentences, tradeEstimateText, type Translator } from "../lib/messages";
 import { radioKeys, radioMoveKeys, radioTab, radioTabOf } from "../lib/radio";
 
 export type InsightPeriod = "1m" | "3m" | "ytd" | "1y" | "all";
@@ -340,6 +340,7 @@ function BenchmarkPicker({ data, busy, t, onBenchmark }: { data: PerformanceSumm
 export function DrawdownChart({ returns, data, controls, locale, t }: {
   returns: TimeWeightedReturn; data: PerformanceSummary; controls: ReactNode; locale: SupportedLocale; t: Translator;
 }) {
+  const estimated = estimatedDays(data);
   const percentAxis = (value: number, grid: Grid) => pct(value, locale, decimalsOf(grid.step * 100), { signed: value !== 0 });
   // Within 0.05% of the high is at it, as in the note.
   const falls = (series: ReturnPoint[]) => drawdownSeries(series).map((point) => (point.return > -0.0005 ? { ...point, return: 0 } : point));
@@ -348,7 +349,7 @@ export function DrawdownChart({ returns, data, controls, locale, t }: {
   const display = (value: number) => value === 0 ? t("drawdownAtHighShort") : pct(value, locale, 2);
   return (
     <LineChart title={t("drawdownTitle")} nameHeader={t("dateColumn")} valueHeader={t("drawdownColumn")} labels={chartLabels(t)} zero flat={0.01} belowZero controls={controls}
-      axis={percentAxis}
+      axis={percentAxis} estimate={estimateNames(t)}
       {...(data.benchmark && benchmark ? {
         compare: {
           name: benchmarkName(data.benchmark),
@@ -359,7 +360,7 @@ export function DrawdownChart({ returns, data, controls, locale, t }: {
           }),
         },
       } : {})}
-      data={fallen.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.return, display: display(point.return), time: Date.parse(`${point.date}T00:00:00Z`) }))} />
+      data={fallen.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.return, display: display(point.return), time: Date.parse(`${point.date}T00:00:00Z`), estimated: estimated.has(point.date) }))} />
   );
 }
 
@@ -379,7 +380,63 @@ export function DrawdownNote({ returns, data, locale, t }: { returns: TimeWeight
         </>
       ) : fill(t("drawdownNone"), { days: String(returns.series.length) })}
       {data.benchmark && fall && <>{" "}{fall.peak ? fill(t("drawdownBenchmark"), { name: benchmarkName(data.benchmark), amount: pct(fall.max, locale, 1) }) : fill(t("drawdownBenchmarkNone"), { name: benchmarkName(data.benchmark) })}</>}
+      {drawdown.estimated && <>{locale === "zh-CN" ? "" : " "}{t("estimateIncludesSentence")}</>}
     </p>
+  );
+}
+
+/** The days of the value history that are estimates, not records. */
+function estimatedDays(data: PerformanceSummary): Set<string> {
+  return new Set((data.valueHistory ?? []).flatMap((point) => (point.estimated ? [point.date] : [])));
+}
+
+const estimateNames = (t: Translator) => ({ name: t("estimateLegend"), recorded: t("estimateRecorded") });
+
+const ESTIMATE_MISSING: Record<ValueEstimateMissing, MessageKey> = {
+  provider: "estimateMissingProvider",
+  closes: "estimateMissingCloses",
+  rate: "estimateMissingRate",
+  history: "estimateMissingHistory",
+  split: "estimateMissingSplit",
+  later: "estimateMissingLater",
+  data: "estimateMissingData",
+  check: "estimateMissingUnchecked",
+  unchecked: "estimateMissingUnchecked",
+  range: "estimateMissingRange",
+};
+
+/** What the estimates of the days before recording began found: how they were checked, or why there are none. */
+export function estimateText(estimate: ValueEstimate, locale: SupportedLocale, t: Translator): string {
+  const check = estimate.check;
+  const figures = check ? { days: String(check.days), error: pct(check.medianError, locale, 1), limit: pct(check.limit, locale, 0) } : undefined;
+  if (estimate.status === "off") return t("estimateOff");
+  if (estimate.status === "rejected" && figures) return fill(t("estimateRejected"), figures);
+  if (estimate.status === "used") {
+    const missing = estimate.missing;
+    return sentences(locale, [
+      figures && fill(t("estimateCheck"), figures),
+      (missing === "closes" || missing === "rate" || missing === "provider") && t("estimateGaps"),
+      (missing === "history" || missing === "split") && t("estimateStop"),
+      missing === "later" && t("estimateMissingLater"),
+    ]);
+  }
+  return t(ESTIMATE_MISSING[estimate.missing ?? "data"]);
+}
+
+/** The estimates' note and the switch that turns them on or off for this browser. */
+function EstimateRow({ estimate, locale, t, busy, onEstimates }: { estimate: ValueEstimate; locale: SupportedLocale; t: Translator; busy: boolean; onEstimates?: (on: boolean) => void }) {
+  const text = estimateText(estimate, locale, t);
+  return (
+    <div className="estimateRow">
+      {text && <p className="panelNote">{text}</p>}
+      {onEstimates && (
+        <label className="toggleField estimateToggle" title={t("estimateToggleHint")}>
+          <input type="checkbox" checked={estimate.status !== "off"} disabled={busy} onChange={(event) => onEstimates(event.target.checked)} />
+          <span className="toggleTrack"><span /></span>
+          <span>{t("estimateToggle")}</span>
+        </label>
+      )}
+    </div>
   );
 }
 
@@ -388,10 +445,15 @@ export function DrawdownNote({ returns, data, locale, t }: { returns: TimeWeight
  * return it opens on that instead, since the value also moves with every deposit and withdrawal, and draws the
  * benchmark's return over the same days beside it; its drawdown view shows the falls from each high.
  */
-function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, onBenchmark }: {
+function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, onBenchmark, onEstimates }: {
   points: ValuePoint[]; returns?: TimeWeightedReturn; data: PerformanceSummary; currency: string; locale: SupportedLocale; t: Translator; busy: boolean;
   onBenchmark?: (choice: string) => void;
+  onEstimates?: (on: boolean) => void;
 }) {
+  const estimated = estimatedDays(data);
+  const estimatedPoints = points.filter((point) => point.estimated);
+  const recordedCount = points.length - estimatedPoints.length;
+  const returnEstimates = returns ? returns.series.filter((point) => estimated.has(point.date)).length : 0;
   const [show, setShow] = useState<"return" | "value" | "drawdown">("return");
   const first = points[0]!;
   const last = points[points.length - 1]!;
@@ -427,20 +489,25 @@ function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, o
               }),
             },
           } : {})}
-          data={returns.series.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.return, display: pct(point.return, locale, 2, { signed: true }), time: time(point.date) }))} />
+          estimate={estimateNames(t)}
+          data={returns.series.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.return, display: pct(point.return, locale, 2, { signed: true }), time: time(point.date), estimated: estimated.has(point.date) }))} />
       ) : (
         <LineChart title={t("valueHistoryTitle")} nameHeader={t("dateColumn")} valueHeader={t("amountColumn")} labels={chartLabels(t)} axis={valueAxis} {...(controls ? { controls } : {})}
-          data={points.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.totalValue, display: money(point.totalValue, currency, locale), time: time(point.date) }))} />
+          estimate={estimateNames(t)}
+          data={points.map((point) => ({ key: point.date, label: dayLabel(point.date, locale), value: point.totalValue, display: money(point.totalValue, currency, locale), time: time(point.date), estimated: Boolean(point.estimated) }))} />
       )}
       {asDrawdown ? <DrawdownNote returns={returns} data={data} locale={locale} t={t} /> : asReturn ? (
         <p className="panelNote">
           <strong className={signedClass(returns.return)}>{pct(returns.return, locale, 1, { signed: true })}</strong>
-          {" · "}{fill(t(returns.netFlows > 0 ? "returnHistoryNoteDeposits" : returns.netFlows < 0 ? "returnHistoryNoteWithdrawals" : "returnHistoryNote"), { days: String(returns.series.length), amount: money(Math.abs(returns.netFlows), currency, locale) })}
+          {" · "}{fill(t(returnNoteKey(returns.netFlows, returnEstimates > 0)), { days: String(returns.series.length), estimated: String(returnEstimates), amount: money(Math.abs(returns.netFlows), currency, locale) })}
         </p>
       ) : (
         <p className="panelNote">
           <strong className={signedClass(change)}>{money(change, currency, locale, { signed: true })}{first.totalValue ? ` (${pct(change / first.totalValue, locale, 1, { signed: true })})` : ""}</strong>
-          {" · "}{fill(t("valueHistoryNote"), { days: String(points.length) })}
+          {" · "}{estimatedPoints.length ? sentences(locale, [
+            fill(t("valueHistoryNoteEstimated"), { days: String(points.length), recorded: String(recordedCount), estimated: String(estimatedPoints.length) }),
+            fill(t("estimateValueNote"), { from: dayLabel(estimatedPoints[0]!.date, locale), to: dayLabel(estimatedPoints[estimatedPoints.length - 1]!.date, locale) }),
+          ]) : fill(t("valueHistoryNote"), { days: String(points.length) })}
         </p>
       )}
       {(asReturn || asDrawdown) && (
@@ -450,11 +517,18 @@ function ValueHistoryPanel({ points, returns, data, currency, locale, t, busy, o
           {onBenchmark && <BenchmarkPicker data={data} busy={busy} t={t} onBenchmark={onBenchmark} />}
         </div>
       )}
+      {data.valueEstimate && <EstimateRow estimate={data.valueEstimate} locale={locale} t={t} busy={busy} {...(onEstimates ? { onEstimates } : {})} />}
     </section>
   );
 }
 
-export function PerformanceView({ data, book, locale, t, period, onPeriod, onBenchmark, onOpen, onGoal, onRemoveGoal, busy }: {
+/** The return note's wording: with or without estimated days, and with net deposits, net withdrawals or neither. */
+function returnNoteKey(netFlows: number, estimated: boolean): MessageKey {
+  if (estimated) return netFlows > 0 ? "returnHistoryNoteEstimatedDeposits" : netFlows < 0 ? "returnHistoryNoteEstimatedWithdrawals" : "returnHistoryNoteEstimated";
+  return netFlows > 0 ? "returnHistoryNoteDeposits" : netFlows < 0 ? "returnHistoryNoteWithdrawals" : "returnHistoryNote";
+}
+
+export function PerformanceView({ data, book, locale, t, period, onPeriod, onBenchmark, onOpen, onGoal, onRemoveGoal, onEstimates, busy }: {
   data: PerformanceSummary; book?: InstrumentBook; locale: SupportedLocale; t: Translator; period: InsightPeriod | null; onPeriod: (next: InsightPeriod) => void; busy: boolean;
   /** Save the investment goal; resolves to it as saved. */
   onGoal?: (request: GoalRequest) => Promise<InvestmentGoal | undefined>;
@@ -463,6 +537,8 @@ export function PerformanceView({ data, book, locale, t, period, onPeriod, onBen
   onBenchmark?: (choice: string) => void;
   /** Open an instrument's page. */
   onOpen?: (ticker: string) => void;
+  /** Turn the estimates of the days before recording began on or off, and read the performance again. */
+  onEstimates?: (on: boolean) => void;
 }) {
   const currency = data.accountCurrency || "EUR";
   const m = (value: number | undefined) => money(value, currency, locale);
@@ -487,6 +563,7 @@ export function PerformanceView({ data, book, locale, t, period, onPeriod, onBen
             <span className="overviewSubline">
               {t("timeWeightedReturn")} · <strong className={signedClass(data.timeWeighted.return)}>{pct(data.timeWeighted.return, locale, 1, { signed: true })}</strong>
               {" · "}<span className="noWrap">{fill(t("timeWeightedRange"), { from: dayLabel(data.timeWeighted.from, locale), to: dayLabel(data.timeWeighted.to, locale) })}</span>
+              {data.timeWeighted.estimated && <>{" · "}<span className="estimateTag">{t("estimateIncludes")}</span></>}
             </span>
           )}
         </div>
@@ -502,10 +579,15 @@ export function PerformanceView({ data, book, locale, t, period, onPeriod, onBen
         <GoalPanel {...(data.goal ? { goal: data.goal } : {})} {...(data.timeWeighted?.risk ? { measured: data.timeWeighted.risk } : {})} {...(data.currentValue === undefined ? {} : { value: data.currentValue })} currency={currency} locale={locale} t={t} busy={busy} onSave={onGoal} onRemove={onRemoveGoal} />
       )}
 
-      {data.valueHistory && data.valueHistory.length >= 2 && (
+      {data.valueHistory && data.valueHistory.length >= 2 ? (
         <ValueHistoryPanel points={data.valueHistory} {...(data.timeWeighted ? { returns: data.timeWeighted } : {})} data={data} currency={currency} locale={locale} t={t} busy={busy}
-          {...(onBenchmark ? { onBenchmark } : {})} />
-      )}
+          {...(onBenchmark ? { onBenchmark } : {})} {...(onEstimates ? { onEstimates } : {})} />
+      ) : data.valueEstimate ? (
+        <section className="dataPanel">
+          <h2 className="panelTitle">{t("valueHistoryTitle")}</h2>
+          <EstimateRow estimate={data.valueEstimate} locale={locale} t={t} busy={busy} {...(onEstimates ? { onEstimates } : {})} />
+        </section>
+      ) : null}
 
       {data.timeWeighted?.risk && (
         <section className="dataPanel">

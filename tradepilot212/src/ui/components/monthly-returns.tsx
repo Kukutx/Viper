@@ -21,9 +21,12 @@ export function MonthlyReturns({ months, years, locale, t }: { months: CalendarR
   const monthName = new Intl.DateTimeFormat(localeTag(locale), { month: "short", timeZone: "UTC" });
   const longMonth = new Intl.DateTimeFormat(localeTag(locale), { month: "long", year: "numeric", timeZone: "UTC" });
   const nameOf = (period: string) => (period.length === 4 ? period : longMonth.format(new Date(`${period}-01T00:00:00Z`)));
-  const describe = (item: CalendarReturn) => fill(t(item.extended ? "monthlyCellExtended" : item.partial ? "monthlyCellPartial" : "monthlyCell"), {
-    period: nameOf(item.period), value: pct(item.return, locale, 2, { signed: true }), from: dayLabel(item.from, locale), to: dayLabel(item.to, locale),
-  });
+  const describe = (item: CalendarReturn) => {
+    const text = fill(t(item.extended ? "monthlyCellExtended" : item.partial ? "monthlyCellPartial" : "monthlyCell"), {
+      period: nameOf(item.period), value: pct(item.return, locale, 2, { signed: true }), from: dayLabel(item.from, locale), to: dayLabel(item.to, locale),
+    });
+    return item.estimated ? fill(t("monthlyCellEstimated"), { cell: text }) : text;
+  };
   /** The tint and the text of one period's cell, or undefined without a return for it. */
   const shade = (period: string) => {
     const item = byPeriod.get(period);
@@ -31,8 +34,8 @@ export function MonthlyReturns({ months, years, locale, t }: { months: CalendarR
     const tone = item.return > 0 ? " up" : item.return < 0 ? " down" : "";
     return {
       item,
-      // Dashed: not exactly the month, either only part of it or reaching back before it.
-      className: `${tone}${item.partial || item.extended ? " partial" : ""}`,
+      // Dashed: not exactly the month, either only part of it or reaching back before it. A dot: estimated days in it.
+      className: `${tone}${item.partial || item.extended ? " partial" : ""}${item.estimated ? " estimated" : ""}`,
       style: { "--tile-strength": strength(item.return, end).toFixed(3) } as CSSProperties,
       text: pct(item.return, locale, 1, { signed: true }),
     };
@@ -56,6 +59,7 @@ export function MonthlyReturns({ months, years, locale, t }: { months: CalendarR
         <span className="mapScale" aria-hidden="true" />
         <span className="mapScaleEnd" aria-hidden="true">{pct(end, locale, 0, { signed: true })}</span>
         {[...months, ...years].some((item) => item.partial || item.extended) && <span className="monthlyPartialKey" aria-hidden="true"><i />{t("monthlyPartialKey")}</span>}
+        {[...months, ...years].some((item) => item.estimated) && <span className="monthlyEstimatedKey" aria-hidden="true"><i />{t("monthlyEstimatedKey")}</span>}
       </p>
       <div className="monthlyWrap">
         <table className="monthlyTable">

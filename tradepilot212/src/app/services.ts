@@ -23,6 +23,7 @@ import { ProtectiveLinks } from "../core/protective-links.js";
 import { DAY_ORDER_PAGES, dayCloseOf, daySessionOf, portfolioToday } from "../core/today.js";
 import { TargetAllocations } from "../core/targets.js";
 import { ValueHistory } from "../core/value-history.js";
+import { ValueBackfill } from "../core/value-backfill.js";
 import { Watchlist } from "../core/watchlist.js";
 import type { StateStore } from "../core/state-store.js";
 import { HistoryLedgers } from "../core/history-ledger.js";
@@ -101,6 +102,8 @@ export function createServices(input: ServiceDependencies) {
         .flatMap((fill) => (fill.filledAt && fill.price ? [{ at: fill.filledAt, price: fill.price }] : [])),
     } : {}),
   });
+  /** The account values before recording began, from the history, the closes and the exchange rates. */
+  const estimates = new ValueBackfill({ config: deps.config, store: deps.store, trading, insights, values, ...(quotes ? { quotes } : {}), priceHistory });
   /** Trading 212's exchange schedules: the trading day a price is from. */
   const schedules = (environment: TradingEnvironment) => insights.schedules(environment);
   /** Previous closes that will not change today, kept across the day's reads. */
@@ -136,7 +139,7 @@ export function createServices(input: ServiceDependencies) {
     lastValue: async (environment, window) => (await values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() })).at(-1)?.totalValue,
     ...(notify ? { notify } : {}),
   });
-  /** One scheduler tick: settle protective pairs first, then how open orders ended, the daily value record and the goal measured against it, due plans, price, account and listing alerts, target drift and the daily digest. */
+  /** One scheduler tick: settle protective pairs first, then how open orders ended, the daily value record and the goal measured against it, due plans, price, account and listing alerts, target drift, the daily digest and reports, and the day's estimate of the values before recording began. */
   // Each stage runs even when an earlier one fails, so one broken read cannot stop the others.
   const stage = async <T>(name: string, run: () => Promise<T[]>): Promise<T[]> => {
     try {
@@ -164,6 +167,8 @@ export function createServices(input: ServiceDependencies) {
       targets: await stage("targets", () => targets.check()),
       digest: await stage("digest", () => digest.run()),
       reports: await stage("reports", () => reports.run()),
+      // At most once a day, and only while the recorded days reach back less than a year.
+      estimates: await stage("value estimates", () => estimates.scheduled()),
       notifications: await stage("notifications", () => notifications?.flush() ?? Promise.resolve([])),
     };
   };
@@ -230,5 +235,5 @@ export function createServices(input: ServiceDependencies) {
       timestamp: new Date().toISOString(),
     };
   };
-  return { changes, trading, insights, automation, links, orders, values, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview, backups };
+  return { changes, trading, insights, automation, links, orders, values, estimates, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview, backups };
 }

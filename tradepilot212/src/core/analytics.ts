@@ -254,12 +254,42 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
   // move is not a day's.
   const today = now.toISOString().slice(0, 10);
   const risk = riskOf(series, today);
-  return {
+  const measured: TimeWeightedReturn = {
     return: round(growth - 1, 6), from: readings[0]!.point.date, to: readings[readings.length - 1]!.point.date, netFlows: round(netFlows), series,
     ...(drawdown ? { drawdown } : {}),
     months: calendarReturns(series, "month", today),
     years: calendarReturns(series, "year", today),
     ...(risk ? { risk } : {}),
+  };
+  return withEstimates(measured, new Set(readings.filter((reading) => reading.point.estimated).map((reading) => reading.point.date)));
+}
+
+/**
+ * Marks what of a time-weighted return rests on estimated days: a stretch between two readings is estimated when
+ * either end is, and a figure includes estimates when any stretch it runs over is one.
+ */
+export function withEstimates(returns: TimeWeightedReturn, estimated: ReadonlySet<string>): TimeWeightedReturn {
+  const { series } = returns;
+  const flagged = series.filter((point) => estimated.has(point.date));
+  if (!flagged.length) return returns;
+  const touches = (from: string | undefined, to: string | undefined) => {
+    if (!from || !to) return false;
+    for (let index = 1; index < series.length; index++) {
+      const start = series[index - 1]!, end = series[index]!;
+      if (start.date >= from && end.date <= to && (estimated.has(start.date) || estimated.has(end.date))) return true;
+    }
+    return false;
+  };
+  const mark = <T extends { from: string; to: string }>(item: T): T => (touches(item.from, item.to) ? { ...item, estimated: true as const } : item);
+  const { drawdown, risk } = returns;
+  const fallEstimated = drawdown && (touches(drawdown.peak, drawdown.trough) || touches(drawdown.currentPeak, returns.to));
+  return {
+    ...returns,
+    ...(drawdown ? { drawdown: fallEstimated ? { ...drawdown, estimated: true as const } : drawdown } : {}),
+    ...(returns.months ? { months: returns.months.map(mark) } : {}),
+    ...(returns.years ? { years: returns.years.map(mark) } : {}),
+    ...(risk ? { risk: mark(risk) } : {}),
+    estimated: { from: flagged[0]!.date, to: flagged[flagged.length - 1]!.date, days: flagged.length },
   };
 }
 
