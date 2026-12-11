@@ -10,12 +10,11 @@ import html
 import json
 import re
 from hashlib import sha256
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
-from .engines import PALACE_NAMES, BirthInput, calculate_bazi, calculate_ziwei
+from .engines import BirthInput, PalaceName, calculate_bazi, calculate_ziwei
 from .features import AnnualRequest, annual_transformations
 from .quality import QualityAuditRequest, calculation_quality_audit
 from .reference import PALACE_TOPICS
@@ -102,7 +101,7 @@ def _markdown_literal(value: str) -> str:
 class DeepReviewRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     birth: BirthInput
-    focus_palace: Literal[tuple(PALACE_NAMES)] = '命宫'
+    focus_palace: PalaceName = '命宫'
     lunar_year: int | None = Field(default=None, ge=1901, le=2099)
     include_quality: bool = True
     question: str | None = Field(default=None, max_length=200)

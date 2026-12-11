@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -186,7 +187,7 @@ def daily_almanac(req: DailyAlmanacRequest) -> dict:
     (current_name, current_start), (next_name, next_start) = term_neighbors(instant)
     current_local, next_local = current_start.astimezone(instant.tzinfo), next_start.astimezone(instant.tzinfo)
     span = (next_start - current_start).total_seconds()
-    result = {
+    result: dict[str, Any] = {
         'system': 'daily-almanac',
         'moment': instant.isoformat(timespec='minutes'),
         'timezone': req.timezone,

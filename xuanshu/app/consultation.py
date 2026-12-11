@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from . import __version__
 from .advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
-from .engines import PALACE_NAMES, BirthInput
+from .engines import BirthInput, PalaceName
 from .evidence import DeepReviewRequest, deep_evidence_review
 from .features import AnnualRequest, PairInput, RuleComparisonRequest, annual_transformations, compare_charts, rule_comparison
 from .qimen import QimenRequest, qimen_chart
@@ -111,7 +111,7 @@ class Continuation(BaseModel):
     """Client-transported topic cursor, never an authentication token."""
     model_config = ConfigDict(extra='forbid')
     intent: ResolvedIntent
-    focus_palace: Literal[tuple(PALACE_NAMES)] = '命宫'
+    focus_palace: PalaceName = '命宫'
     turns: int = Field(default=1, ge=1, le=12)
     # A named lunar year is sufficient to continue a *topic*, not recover a chart.
     lunar_year: int | None = Field(default=None, ge=1901, le=2099)
@@ -142,7 +142,7 @@ class ConsultationRequest(BaseModel):
     real_world_facts: list[RealWorldFact] = Field(default_factory=list, max_length=8)
     alternative_birth: BirthInput | None = None
     lunar_year: int | None = Field(default=None, ge=1901, le=2099)
-    focus_palace: Literal[tuple(PALACE_NAMES)] | None = None
+    focus_palace: PalaceName | None = None
     candidate_times: list[BirthInput] = Field(default_factory=list, max_length=5)
     matrix: DecisionMatrixRequest | None = None
     include_full_report: bool = False

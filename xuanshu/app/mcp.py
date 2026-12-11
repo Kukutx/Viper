@@ -128,7 +128,7 @@ def complete(params: dict) -> dict:
     return {'completion': {'values': values[:COMPLETION_LIMIT], 'total': len(values), 'hasMore': len(values) > COMPLETION_LIMIT}}
 
 
-PROMPTS = [
+PROMPTS: list[dict[str, Any]] = [
     {'name': 'deep-evidence-review', 'title': '有来源的结构推演与反证', 'description': 'Use computed BaZi and Zi Wei to trace each conclusion to rule and field evidence.', 'arguments': [{'name': 'focus', 'description': 'Selected palace or specific question', 'required': False}]},
     {'name':'explain-qimen', 'title':'奇门九宫结构解读', 'description':'Explain the specified rotating school labels without predicting outcomes.', 'arguments':[{'name':'focus','description':'Optional palace or rule','required':False}]},
     {'name': 'explain-bazi', 'title': '八字结构解释', 'description': 'Explain stems, branches, hidden stems and rules from a computed BaZi chart.', 'arguments': [{'name': 'focus', 'description': 'Optional focus, e.g. 藏干 / 节气', 'required': False}]},
@@ -202,7 +202,7 @@ def _prompt_get(params: dict) -> dict:
         'audit-solar-time': '先确认出生时区及出生地经度，再调用 time_basis_audit 比较三种时制的有效时间与四柱/命宫差异。',
         'audit-quality': '先核对出生信息、时区及流派配置，再调用 chart_quality_audit；如位于香港天文台发布的远期不确定新月区间，必须披露差异，禁止未经证实地调整日期。',
     }
-    body = prompts[name] + f'\n关注点：{focus}\n严格区分算法结果、传统象征和未经证实的推断；不预测现实人生结果。'
+    body = prompts[prompt['name']] + f'\n关注点：{focus}\n严格区分算法结果、传统象征和未经证实的推断；不预测现实人生结果。'
     return {'description': prompt['description'], 'messages': [{'role': 'user', 'content': {'type': 'text', 'text': body}}]}
 
 
@@ -247,6 +247,7 @@ def _dispatch(payload: Any, protocol: str | None) -> dict | None:
     params = raw_params
     if modern and method in ('initialize', 'ping', 'resources/subscribe', 'resources/unsubscribe'):
         return error_response(id_, -32601, f'Method retired in {MODERN_PROTOCOL}: {method}')
+    result: dict[str, Any] | None
     if method == 'server/discover':
         result = {
             'supportedVersions': sorted(SUPPORTED_PROTOCOLS, reverse=True),

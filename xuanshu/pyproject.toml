@@ -73,3 +73,27 @@ split-on-trailing-comma = false
 # Charts are always computed on aware instants in app/; scripts and tests build naive reference dates on purpose.
 "scripts/**" = ["DTZ"]
 "tests/**" = ["DTZ"]
+
+# Types: `mypy` (version pinned in requirements-lint.txt) checks app/ with untyped function bodies included.
+[tool.mypy]
+python_version = "3.11"
+files = ["app"]
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+strict_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+strict_equality = true
+extra_checks = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
+
+[[tool.mypy.overrides]]
+# Optional or untyped third-party packages: Swiss Ephemeris bindings, the AI SDKs, iztro-py and tzdata ship no type information.
+module = ["swisseph", "anthropic", "anthropic.*", "openai", "openai.*", "iztro_py", "iztro_py.*", "tzdata"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true

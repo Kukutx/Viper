@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .engines import BRANCHES, PALACE_NAMES, STEMS, BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
 from .hours import day_hours
+from .localtime import utc_offset
 from .reference import FOUR_TYPES
 from .ziwei_extensions import BODYMASTER_BY_YEAR_BRANCH, BRIGHTNESS_LEVELS, LIFEMASTER_BY_BRANCH
 
@@ -95,7 +97,7 @@ def parse_chart_text(text: str) -> dict:
         if m:
             parsed['shen_branch'] = m.group(1)
 
-    transformations = {}
+    transformations: dict[str, str] = {}
     for m in re.finditer('(' + '|'.join(TRANSFORMING_STARS) + r')\s*化\s*([禄权科忌])', text):
         transformations.setdefault('化' + m.group(2), m.group(1))
     if transformations:
@@ -105,7 +107,8 @@ def parse_chart_text(text: str) -> dict:
     # Life/Body master mentions are blanked first so a master star is not read as a star of the palace.
     body = re.sub(r'[命身]主\s*[：:]?\s*[一-鿿]{2}', lambda m: ' ' * len(m.group()), text)
     body = re.sub(r'[命身]宫\s*(?:在|位于|落)', lambda m: ' ' * len(m.group()), body)
-    palaces, brightness = {}, {}
+    palaces: dict[str, list[str]] = {}
+    brightness: dict[str, dict[str, str]] = {}
     for line in body.splitlines():
         found = list(PALACE_PATTERN.finditer(line))
         for i, m in enumerate(found):
@@ -165,7 +168,7 @@ def _compare(parsed: dict, bazi: dict, ziwei: dict) -> list[dict]:
 def _variants(birth: BirthInput) -> list[tuple[str, BirthInput]]:
     """Rule choices that commonly differ between programs, as alternative inputs."""
     base = birth.model_dump()
-    options = [('23:00 换日（早晚子时）' if not birth.late_zi_day_rollover else '00:00 换日',
+    options: list[tuple[str, dict[str, Any]]] = [('23:00 换日（早晚子时）' if not birth.late_zi_day_rollover else '00:00 换日',
                 {'late_zi_day_rollover': not birth.late_zi_day_rollover}),
                ('闰月整月按本月' if birth.leap_month_second_half_as_next else '闰月后半月按下月',
                 {'leap_month_second_half_as_next': not birth.leap_month_second_half_as_next})]
@@ -173,12 +176,13 @@ def _variants(birth: BirthInput) -> list[tuple[str, BirthInput]]:
         modes = {'clock': '钟表时间', 'mean_solar': '平太阳时', 'apparent_solar': '真太阳时'}
         options += [(modes[mode], {'time_mode': mode}) for mode in modes if mode != birth.time_mode]
     dt = normalized_dt(birth)
-    if dt.dst():
-        standard = (dt - dt.dst()).replace(tzinfo=None).isoformat(timespec='minutes')
+    dst = dt.dst()
+    if dst:
+        standard = (dt - dst).replace(tzinfo=None).isoformat(timespec='minutes')
         # Read the same instant on standard time: a fixed-offset zone keeps the instant and avoids
         # nonexistent wall times. Etc/GMT zones exist for whole hours only (their sign is inverted).
-        hours, rest = divmod(int((dt.utcoffset() - dt.dst()).total_seconds()), 3600)
-        change = {'birth_datetime': standard}
+        hours, rest = divmod(int((utc_offset(dt) - dst).total_seconds()), 3600)
+        change: dict[str, Any] = {'birth_datetime': standard}
         if not rest:
             change['timezone'] = f'Etc/GMT{-hours:+d}' if hours else 'Etc/GMT'
         options.append(('扣除夏令时（按标准时）', change))
@@ -260,7 +264,7 @@ def chart_import_check(req: ChartImportRequest) -> dict:
     bazi, ziwei = calculate_bazi(req.birth), calculate_ziwei(req.birth)
     fields = _compare(parsed, bazi, ziwei)
     mismatched = [f for f in fields if not f['match']]
-    variants = []
+    variants: list[dict[str, Any]] = []
     # Rule variants move stars; when only brightness grades differ there is nothing for them to explain.
     if any(not f['key'].startswith('ziwei.brightness') for f in mismatched):
         for label, alternative in _variants(req.birth):
@@ -276,7 +280,8 @@ def chart_import_check(req: ChartImportRequest) -> dict:
     reproducing = [v for v in variants if v['mismatched'] == 0]
     # Only worth a row of hours when a field the hour can change disagrees, and when the hours tell something
     # apart: if every hour differs by as much, none stands out.
-    hours, missing_hours = [], []
+    hours: list[dict] = []
+    missing_hours: list[str] = []
     if any(_hour_sensitive(f['key'], req.birth) for f in mismatched):
         hours, missing_hours = _hour_alternatives(req.birth, parsed, bazi)
         if len({h['mismatched'] for h in hours}) < 2:

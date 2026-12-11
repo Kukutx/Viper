@@ -3,7 +3,7 @@ reading names exactly one instant (daylight-saving gaps and repeats, and whole s
 day begins."""
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -20,6 +20,14 @@ def valid_zone(value: str) -> str:
 
 
 IanaZone = Annotated[str, AfterValidator(valid_zone)]
+
+
+def utc_offset(moment: datetime) -> timedelta:
+    """The UTC offset of an aware datetime; every chart instant is aware, so a naive one is refused."""
+    offset = moment.utcoffset()
+    if offset is None:
+        raise ValueError('An aware datetime is required')
+    return offset
 
 
 def local_time_issue(reading: datetime, zone) -> str | None:

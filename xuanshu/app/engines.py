@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime, timedelta
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -41,7 +41,9 @@ ELEMENTS = tuple('木火土金水')
 STEM_ELEMENT = tuple('木木火火土土金金水水')
 BRANCH_ELEMENT = tuple('水土木木土火火土金金土水')
 ANIMALS = tuple('鼠牛虎兔龙蛇马羊猴鸡狗猪')
-PALACE_NAMES = ('命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫')
+# The twelve palace names, in order from 命宫; request models use the Literal type, code the tuple.
+PalaceName = Literal['命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫']
+PALACE_NAMES: tuple[PalaceName, ...] = get_args(PalaceName)
 NAYIN_ELEMENT_30 = tuple('金火木土金火水土金木水土火木水金火木土金火水土金木水土火木水')
 BUREAU_NUM = {'水': 2, '木': 3, '金': 4, '土': 5, '火': 6}
 ZIWEI_STARS = (('紫微', 0), ('天机', -1), ('太阳', -3), ('武曲', -4), ('天同', -5), ('廉贞', -8))
@@ -271,7 +273,7 @@ def calculate_bazi(inp: BirthInput) -> dict:
         surface_elements[pillar['branch_element']] += 1
 
     hidden_elements = Counter({e: 0 for e in ELEMENTS})
-    ten_god_counts = Counter()
+    ten_god_counts: Counter[str] = Counter()
     for pillar in pillars.values():
         if pillar['ten_god_of_stem'] != '日主':
             ten_god_counts[pillar['ten_god_of_stem']] += 1
@@ -452,7 +454,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         for j in range(12):
             starts[(ming + j * step) % 12] = {'start_age': bureau_value + 10*j, 'end_age': bureau_value + 10*j + 9}
 
-    on_branch = {branch: [] for branch in range(12)}
+    on_branch: dict[int, list[str]] = {branch: [] for branch in range(12)}
     for name, idx in stars.items():
         on_branch[idx].append(name)
     palaces = []

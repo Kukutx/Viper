@@ -1,3 +1,6 @@
 # Lint and type-check tools for CI and local use (pinned; not runtime or test dependencies).
-# python -m pip install -r requirements-lint.txt && ruff check .
+# mypy reads the runtime packages' types, so install requirements.txt alongside:
+#   python -m pip install -r requirements.txt -r requirements-lint.txt
+#   ruff check . && mypy
 ruff==0.17.7
+mypy==2.4.1

@@ -149,8 +149,10 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
     month_number = lunar['month'] + (1 if leap_next else 0)  # 13 for the second half of a leap twelfth month
     month_stem, month_branch = (2 * (year_stem % 5) + 2 + month_number - 1) % 10, (2 + month_number - 1) % 12
     day_idx = day_index(day)
-    hour_branch = hour_branch_index(hour) if hour is not None else None
-    hour_stem = (2 * (day_idx % 5) + hour_branch) % 10 if hour is not None else None
+    hour_ganzhi = None  # (stem, branch) of the target hour, when a target time is given
+    if hour is not None:
+        hour_branch = hour_branch_index(hour)
+        hour_ganzhi = ((2 * (day_idx % 5) + hour_branch) % 10, hour_branch)
 
     layers: dict[str, dict] = {}
     decades = [p for p in chart['palaces'] if p['decade']]
@@ -193,9 +195,10 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
         day_palace = (month_palace + lunar['day'] - 1) % 12
         layers['day'] = _layer('流日', f"{day.isoformat()} · {month_name}{LUNAR_DAYS[lunar['day'] - 1]} · {STEMS[day_idx % 10]}{BRANCHES[day_idx % 12]}日",
                                day_palace, STEMS[day_idx % 10], BRANCHES[day_idx % 12], chart, 'day')
-        if hour is None:
+        if hour_ganzhi is None:
             layers['hour'] = _unavailable('流时', '没有填写时刻（target_time），不列流时。')
         else:
+            hour_stem, hour_branch = hour_ganzhi
             layers['hour'] = _layer('流时', f"{req.target_time} · {STEMS[hour_stem]}{BRANCHES[hour_branch]}时",
                                     (day_palace + hour_branch) % 12, STEMS[hour_stem], BRANCHES[hour_branch], chart, 'hour')
 
@@ -212,7 +215,7 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
         'birth_datetime': chart['birth_datetime'], 'timezone': birth.timezone,
         'target': {'date': target.isoformat(), 'time': req.target_time, 'calendar_day': day.isoformat(), 'lunar_date': lunar,
                    'year': _ganzhi(year_stem, year_branch), 'month': _ganzhi(month_stem, month_branch),
-                   'day': _ganzhi(day_idx, day_idx), 'hour': _ganzhi(hour_stem, hour_branch) if hour is not None else None},
+                   'day': _ganzhi(day_idx, day_idx), 'hour': _ganzhi(*hour_ganzhi) if hour_ganzhi is not None else None},
         'nominal_age': age,
         'hour_unknown': req.hour_unknown,
         'layers': {key: layers[key] for key in LAYER_KEYS},

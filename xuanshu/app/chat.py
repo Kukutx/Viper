@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -88,7 +88,7 @@ class ChatRequest(BaseModel):
     verify: bool = True
     # 'panel' asks one specialist per school, each limited to its own tools, then a synthesizer.
     mode: Mode = 'single'
-    panel_agents: list[Specialist] = Field(default_factory=lambda: ['bazi', 'ziwei', 'qimen'], min_length=1, max_length=3)
+    panel_agents: list[Specialist] = Field(default_factory=lambda: list(get_args(Specialist)), min_length=1, max_length=3)
 
     @model_validator(mode='after')
     def ends_with_user(self):
@@ -527,7 +527,7 @@ def _openai_round(client: Any, config: ChatConfig, messages: list[dict], tool_de
                  for c in choice.message.tool_calls or []]
         return choice.message.content or '', calls, choice.finish_reason or 'stop'
     text: list[str] = []
-    calls: dict[int, dict] = {}
+    pieces: dict[int, dict] = {}
     finish = 'stop'
     stream = client.chat.completions.create(stream=True, **params)
     try:
@@ -544,7 +544,7 @@ def _openai_round(client: Any, config: ChatConfig, messages: list[dict], tool_de
                     emit({'type': 'text', 'text': delta.content})
             # Tool calls arrive in pieces keyed by index: the id and name first, then argument text.
             for part in delta.tool_calls or []:
-                slot = calls.setdefault(part.index, {'id': '', 'name': '', 'arguments': ''})
+                slot = pieces.setdefault(part.index, {'id': '', 'name': '', 'arguments': ''})
                 slot['id'] = part.id or slot['id']
                 if part.function is not None:
                     slot['name'] += part.function.name or ''
@@ -552,7 +552,7 @@ def _openai_round(client: Any, config: ChatConfig, messages: list[dict], tool_de
             finish = choice.finish_reason or finish
     finally:
         stream.close()
-    return ''.join(text), [calls[i] for i in sorted(calls)], finish
+    return ''.join(text), [pieces[i] for i in sorted(pieces)], finish
 
 
 def openai_loop(config: ChatConfig, system: list[str], history: list[dict], tools: list[dict],

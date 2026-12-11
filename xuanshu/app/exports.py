@@ -8,7 +8,8 @@ from .astronomy import get_solar_terms
 
 def _fold(line: str) -> list[str]:
     """RFC 5545 line folding: at most 75 octets per line, never splitting a UTF-8 character."""
-    parts, current, size = [], '', 0
+    parts: list[str] = []
+    current, size = '', 0
     for char in line:
         width = len(char.encode('utf-8'))
         if size + width > (75 if not parts else 74):

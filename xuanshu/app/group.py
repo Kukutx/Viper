@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from itertools import combinations
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -200,11 +201,11 @@ def _luck(m: GroupMember, member: dict, year: int, period_cases: list[list[dict]
     year within the birth day, so the period is taken at the first and the last minute of that day: when both
     give one pillar but different start years, ``start_years`` has both and ``start_year`` is None; when the
     pillars differ, both cases are listed under ``options``."""
-    empty = {'status': None, 'pillar': None, 'ten_god': None, 'sequence': None, 'start_year': None, 'start_years': [],
+    empty: dict[str, Any] = {'status': None, 'pillar': None, 'ten_god': None, 'sequence': None, 'start_year': None, 'start_years': [],
              'changes_this_year': None, 'options': []}
     if m.birth.gender == 'unspecified':
         return {**empty, 'status': 'needs_gender'}
-    if {'year', 'month'} & set(member['uncertain_pillars']):
+    if {'year', 'month'} & set(member['uncertain_pillars']) or period_cases is None:
         # The month pillar the luck pillars count from (or the year stem that sets their direction) is unknown.
         return {**empty, 'status': 'uncertain_pillars'}
     cases = [_luck_case(periods, year) for periods in period_cases]
@@ -248,8 +249,7 @@ def _timeline_row(m: GroupMember, member: dict, period_cases: list[list[dict]] |
     return row
 
 
-def _year_view(req: GroupRequest, members: list[dict]) -> dict:
-    year = req.year
+def _year_view(req: GroupRequest, members: list[dict], year: int) -> dict:
     pillar = SEXAGENARY[year_index(year)]
     rows = []
     timeline = []
@@ -324,5 +324,5 @@ def group_relations(req: GroupRequest) -> dict:
             'compatibility_score': None,
         },
         'notes': notes,
-        'year_view': _year_view(req, members) if req.year is not None else None,
+        'year_view': _year_view(req, members, req.year) if req.year is not None else None,
     }

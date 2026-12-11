@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta, timezone
 from functools import lru_cache
 
@@ -136,7 +137,7 @@ def _new_moons_between(jd_start: float, jd_end: float) -> list[float]:
     return [new_moon_jd(k) for k in range(k0, k1 + 1)]
 
 
-def _find_month_index(moons: list[date], day: date) -> int:
+def _find_month_index(moons: Sequence[date], day: date) -> int:
     for i in range(len(moons) - 1):
         if moons[i] <= day < moons[i + 1]:
             return i

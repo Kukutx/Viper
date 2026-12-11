@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from datetime import date
+from typing import Any
 
 from . import __version__
 from .advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
@@ -74,6 +75,7 @@ def main(argv=None) -> int:
     sub.add_parser('tools');sub.add_parser('version')
     args=parser.parse_args(argv)
     try:
+        out: dict[str, Any]
         if args.command == 'version': out={'version':__version__}
         elif args.command == 'tools': out={'tools':[x['name'] for x in TOOL_DEFS]}
         elif args.command == 'lunar': out={'date':args.date,'lunar':chinese_lunar_date(date.fromisoformat(args.date))}

@@ -160,7 +160,9 @@ def needs_network(header: str) -> bool:
     """Whether checking this header may block on the issuer's JWKS (OAuth on and the token not verified recently);
     the web server then runs the check in a worker thread instead of on the event loop."""
     supplied = bearer_token(header)
-    cfg = config() if supplied is not None else None
+    if supplied is None:
+        return False
+    cfg = config()
     return cfg is not None and not _recently_verified(supplied, cfg)
 
 

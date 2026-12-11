@@ -48,7 +48,7 @@ def _openapi() -> dict:
     return app.openapi_schema
 
 
-app.openapi = _openapi
+app.openapi = _openapi  # type: ignore[method-assign]  # FastAPI's documented way to customise the schema
 MAX_REQUEST_BYTES = 64 * 1024
 CHAT_PATHS = ('/api/chat', '/api/chat/stream')
 
@@ -84,7 +84,7 @@ def _validate_host(request: Request) -> bool:
     allowed = {x.strip().lower() for x in os.environ.get('ASTRO_ALLOWED_HOSTS', '').split(',') if x.strip()}
     if os.environ.get('DEPLOYMENT_MODE') != 'public':
         allowed.update({'localhost', '127.0.0.1', '::1', 'testserver'})
-    return bool(host) and host.lower() in allowed
+    return bool(host and host.lower() in allowed)
 
 
 def _validate_local_peer(request: Request) -> bool:
@@ -197,24 +197,25 @@ def plain_json(result) -> Response:
         raise RuntimeError(str(exc)) from exc
 
 
-def _rest_endpoint(tool: Tool):
+def _rest_endpoint(tool: Tool, handler: str):
     """The REST handler of a registry tool: the request body is the tool's model, a ValueError from the calculation
-    is a 422 with its message, and the result is returned as JSON. Named after ``tool.handler``, from which FastAPI
-    takes the OpenAPI operationId and summary."""
+    is a 422 with its message, and the result is returned as JSON. Named after ``handler`` (``tool.handler``), from
+    which FastAPI takes the OpenAPI operationId and summary."""
     def endpoint(request):
         try:
             result = tool.run(request)
         except ValueError as exc:
             raise HTTPException(422, detail=str(exc)) from exc
         return plain_json(result)
-    endpoint.__name__ = endpoint.__qualname__ = tool.handler
-    endpoint.__signature__ = inspect.Signature(
+    endpoint.__name__ = endpoint.__qualname__ = handler
+    endpoint.__signature__ = inspect.Signature(  # type: ignore[attr-defined]  # FastAPI reads the request model from it
         [inspect.Parameter('request', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=tool.model)])
     return endpoint
 
 
 for _tool in REST_TOOLS:
-    app.post(_tool.route)(_rest_endpoint(_tool))
+    if _tool.route is not None and _tool.handler is not None:  # every REST tool has both (Tool checks they go together)
+        app.post(_tool.route)(_rest_endpoint(_tool, _tool.handler))
 
 
 @app.get('/health')
@@ -501,7 +502,8 @@ async def mcp(request: Request):
         accept = request.headers.get('accept', '')
         if 'application/json' not in accept or 'text/event-stream' not in accept:
             return _mcp_http_error(payload, -32020, 'MCP Accept must include application/json and text/event-stream')
-        field = {'tools/call':'name', 'prompts/get':'name', 'resources/read':'uri'}.get(payload.get('method'))
+        method = payload.get('method')
+        field = {'tools/call':'name', 'prompts/get':'name', 'resources/read':'uri'}.get(method) if isinstance(method, str) else None
         if field:
             raw = request.headers.get('mcp-name')
             try:

@@ -79,6 +79,10 @@ class Tool:
     partner_field: str | None = None   # argument holding another person's birth data: needs consent in chat
     input_schema: dict | None = None   # published JSON schema, when it is not the model's own
 
+    def __post_init__(self) -> None:
+        if (self.route is None) != (self.handler is None):
+            raise ValueError(f'{self.name}: a REST route and its handler name go together')
+
     def schema(self) -> dict:
         return self.input_schema if self.input_schema is not None else self.model.model_json_schema()
 
