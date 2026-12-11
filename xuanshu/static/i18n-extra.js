@@ -4254,6 +4254,18 @@ const UI_EXTRA = {
 "Vol. 1 gives the phases as Fire and Metal",
 "巻一は五行を火・金とする"
 ],
+"卷一作「主掌造化樞機」": [
+"Vol. 1 says instead that it “holds the pivot of creation” (主掌造化樞機)",
+"巻一は「主掌造化樞機」とする"
+],
+"卷一作「為司爵之宿」": [
+"Vol. 1 calls it “the lodge in charge of rank” (為司爵之宿)",
+"巻一は「為司爵之宿」とする"
+],
+"卷一作「為財帛之主宰」": [
+"Vol. 1 calls it “the master of wealth” (為財帛之主宰)",
+"巻一は「為財帛之主宰」とする"
+],
 "卷一作为田宅主": [
 "Vol. 1 calls it the ruler of the Property Palace",
 "巻一は田宅宮の主とする"
@@ -4261,6 +4273,10 @@ const UI_EXTRA = {
 "卷一作化贵、化禄": [
 "Vol. 1 says it transforms into both Nobility and Prosperity (Lu)",
 "巻一は化貴・化禄とする"
+],
+"卷一化气作「化囚為殺」": [
+"Vol. 1 words the transformed nature as “turning Confinement into Killing” (化囚為殺)",
+"巻一は化気を「化囚為殺」とする"
 ],
 "卷一化气作荫、福寿": [
 "Vol. 1 gives the transformed nature as Shelter, and as blessings and longevity",
@@ -9106,9 +9122,9 @@ const UI_EXTRA = {
 "The star notes could not be loaded",
 "星曜の説明を取得できませんでした"
 ],
-"星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主，附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶": [
-"The star notes give what the Zi Wei Dou Shu Quan Shu writes of each star in vol. 2 (On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases): its phase, dipper, transformed nature and what it governs, with what vol. 1 (Questions and Answers on the Stars) says and where it differs. Quotations keep the characters of a public online transcription that names no edition. Neither chapter gives a yin-yang polarity, so none is listed. This is a comparison of texts only, with no good-or-bad reading",
-"星曜の説明は『紫微斗数全書』巻二〈論諸星分属南北斗化吉凶并分属五行〉に書かれた五行・南北斗・化気・主るものをそのまま示し、巻一〈諸星問答論〉の記述と異なる点を添えます。引用はネット上で公開されている翻刻（底本の記載なし）の字のままです。両章とも陰陽を書いていないので、ここでも示しません。文献の対照にすぎず、吉凶は判断しません"
+"星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主（左辅、右弼在卷二录文里那一句文字错乱，取卷一歌诀），附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶": [
+"The star notes give what the Zi Wei Dou Shu Quan Shu writes of each star in vol. 2 (On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases): its phase, dipper, transformed nature and what it governs (for Zuo Fu and You Bi, whose line in the transcribed vol. 2 is garbled, the phase comes from the verse in vol. 1), with what vol. 1 (Questions and Answers on the Stars) says and where it differs. Quotations keep the characters of a public online transcription that names no edition. Neither chapter gives a yin-yang polarity, so none is listed. This is a comparison of texts only, with no good-or-bad reading",
+"星曜の説明は『紫微斗数全書』巻二〈論諸星分属南北斗化吉凶并分属五行〉に書かれた五行・南北斗・化気・主るものをそのまま示し（左輔・右弼は翻刻の巻二の一文が乱れているため、五行を巻一の歌訣による）、巻一〈諸星問答論〉の記述と異なる点を添えます。引用はネット上で公開されている翻刻（底本の記載なし）の字のままです。両章とも陰陽を書いていないので、ここでも示しません。文献の対照にすぎず、吉凶は判断しません"
 ],
 "星曜说明（《紫微斗数全书》）": [
 "Star notes (Zi Wei Dou Shu Quan Shu)",

@@ -17,24 +17,25 @@ JUAN2 = '卷二〈论诸星分属南北斗化吉凶并分属五行〉'
 JUAN1 = '卷一〈诸星问答论〉'
 SOURCE = '《紫微斗数全书》，据网上公开录文（未注明底本）'
 # One literal: the interface translates whole strings.
-BASIS = '星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主，附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶'
+BASIS = '星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主（左辅、右弼在卷二录文里那一句文字错乱，取卷一歌诀），附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶'
 GARBLED = '卷二录文这一句文字错乱，这里不用；五行取卷一歌诀'
 HUO_ZHU = '卷一五行作火金'
 
 # The structured fields, as the chapter words them: (element, dipper, star class, 化气, what it governs, chapter of
-# these fields and of the quoted line, difference in 卷一 or a remark). None where the chapter says nothing.
+# these fields and of the quoted line, difference in 卷一 or a remark). None where the chapter says nothing. Where a
+# difference repeats 卷一's own words it puts them in 「」 in the transcription's characters, as the quoted lines are.
 FIELDS = {
-    '紫微': ('土', '南北斗', '中天星', '化帝座', '为官禄主', JUAN2, None),
+    '紫微': ('土', '南北斗', '中天星', '化帝座', '为官禄主', JUAN2, '卷一作「主掌造化樞機」'),
     '天机': ('木', '南斗', None, '化善', '为兄弟主', JUAN2, None),
     '太阳': ('火', '南北斗', None, '化贵', '为官禄主', JUAN2, '卷一作化贵、化禄'),
     '武曲': ('金', '北斗', None, '化财', '为财帛主', JUAN2, None),
     '天同': ('水金', '南斗', None, '化福', '为福德主', JUAN2, '卷一五行作水'),
-    '廉贞': ('火', '北斗', None, '化杀囚', '在官禄为官禄主，在身命为次桃花', JUAN2, None),
-    '天府': ('土', '南斗', None, '化令星', '为财帛田宅主', JUAN2, None),
+    '廉贞': ('火', '北斗', None, '化杀囚', '在官禄为官禄主，在身命为次桃花', JUAN2, '卷一化气作「化囚為殺」'),
+    '天府': ('土', '南斗', None, '化令星', '为财帛田宅主', JUAN2, '卷一作「為財帛之主宰」'),
     '太阴': ('水', '南北斗', None, '化富', '为财帛田宅主', JUAN2, '卷一作为田宅主'),
     '贪狼': ('水木', '北斗', None, '化桃花杀', '主祸福', JUAN2, '卷一五行作水，化气作桃花'),
     '巨门': ('水', '北斗', None, '化暗', '主是非', JUAN2, '卷一五行作水、金'),
-    '天相': ('水', '南斗', None, '化印', '为官禄主', JUAN2, None),
+    '天相': ('水', '南斗', None, '化印', '为官禄主', JUAN2, '卷一作「為司爵之宿」'),
     '天梁': ('土', '南斗', None, '化荫', '主寿星', JUAN2, '卷一化气作荫、福寿'),
     '七杀': ('火金', '南斗', '降星', None, None, JUAN2, None),
     '破军': ('水', '北斗', None, '化耗', '司夫妻子女奴仆', JUAN2, None),

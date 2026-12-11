@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import re
 
 from fastapi.testclient import TestClient
 
@@ -56,6 +57,19 @@ def test_fields_as_the_text_writes_them():
         assert STAR_NOTES[star]['chapter'] == JUAN1 and STAR_NOTES[star]['remark'] and STAR_NOTES[star]['qa'] is None
     assert [STAR_NOTES[t]['element'] for t in TRANSFORMATIONS] == ['土', '木', '水', '水']
     assert notes_for(['八座', '天魁', '天魁', '化科']) == [STAR_NOTES['天魁'], STAR_NOTES['化科']]
+
+
+def test_every_star_whose_juan1_line_says_otherwise_names_the_difference():
+    # 卷一 words the phase, the transformed nature or what the star governs differently for these stars.
+    differing = {star for star, note in STAR_NOTES.items() if note['qa'] and note['qa']['difference']}
+    assert differing == {'紫微', '太阳', '天同', '廉贞', '天府', '太阴', '贪狼', '巨门', '天相', '天梁', '擎羊', '陀罗'}
+    assert STAR_NOTES['紫微']['qa']['difference'] == '卷一作「主掌造化樞機」'
+    assert STAR_NOTES['天府']['qa']['difference'] == '卷一作「為財帛之主宰」'
+    assert STAR_NOTES['廉贞']['qa']['difference'] == '卷一化气作「化囚為殺」'
+    # Words given in 「」 are 卷一's own, in the transcription's characters, so they stand in the quoted 卷一 line.
+    for star in differing:
+        for words in re.findall('「(.*?)」', STAR_NOTES[star]['qa']['difference']):
+            assert words in STAR_NOTES[star]['qa']['quote'], star
 
 
 def test_callers_get_copies_and_cannot_change_the_notes():
