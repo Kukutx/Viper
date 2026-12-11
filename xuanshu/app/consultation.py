@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import re
 from datetime import date
+from functools import lru_cache
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -92,7 +93,10 @@ def _en_pattern(word: str) -> re.Pattern:
     return re.compile(r'(?<![a-z])' + body + ('' if stem else r'(?:s|es|ed|ing)?(?![a-z])'), re.I)
 
 
-_EN_PATTERNS = {key: [(word, _en_pattern(word)) for word in words] for key, words in EN_SIGNALS.items()}
+@lru_cache(maxsize=1)
+def _en_patterns() -> dict[str, list[tuple[str, re.Pattern]]]:
+    """The English signal patterns, compiled on first use (about a hundred; compiling them at import slows start-up)."""
+    return {key: [(word, _en_pattern(word)) for word in words] for key, words in EN_SIGNALS.items()}
 # Traditional forms too, so a follow-up typed in 繁體 (or shown that way by the interface) carries the topic on.
 FOLLOWUP_CUES = ('那', '那么', '那麼', '再看', '然后', '然後', '继续', '繼續', '也', '呢', '刚才', '剛才', '之前', '接着', '接著',
                  'では', 'じゃ', 'それなら', 'それでは', 'それと', 'あと', 'ついでに', 'さっき')
@@ -178,8 +182,9 @@ def route(question: str, *, chosen: Intent = 'auto', continuation: Continuation 
         return 'decision', ['matrix supplied']
     if has_candidates:
         return 'timing', ['candidate_times supplied']
+    en_patterns = _en_patterns()
     matched = {key: [word for word in words if word in question]
-                    + [word for word, pattern in _EN_PATTERNS[key] if pattern.search(question)]
+                    + [word for word, pattern in en_patterns[key] if pattern.search(question)]
                for key, words in SIGNALS.items()}
     for key in ('rules', 'timing', 'relationship', 'decision', 'career', 'natal'):
         if matched[key]:

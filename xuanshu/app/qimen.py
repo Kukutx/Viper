@@ -6,14 +6,16 @@ including center-palace lodging, so alternative schools are never implicit.
 """
 from __future__ import annotations
 
-from datetime import timedelta, timezone
+from bisect import bisect_right
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .astronomy import TERMS, from_jd, solar_term_jd
-from .engines import (BirthInput, BRANCHES, STEMS, _sexagenary_by_pair,
-                      calculate_bazi, normalized_dt)
+from .engines import (BirthInput, BRANCHES, STEMS, _sexagenary, _sexagenary_by_pair,
+                      chart_lunar_date, normalized_dt, pillar_indices)
 
 # The 24 terms each have an upper/middle/lower bureau. Table values are the
 # standard published 時家拆補三元局数 table. Grouping is a convention, not astronomy.
@@ -51,16 +53,23 @@ class QimenRequest(BaseModel):
     step_days: int = Field(default=0, ge=-7, le=7, description='Cast the same double hour this many days away instead (same time zone and time basis; days counted on the day the chart uses)')
 
 
+@lru_cache(maxsize=256)
+def _term_window(year: int) -> tuple[tuple[tuple[datetime, str], ...], tuple[datetime, ...]]:
+    """The 72 solar terms of year-1..year+1 sorted by instant, and their instants for bisect."""
+    events = tuple(sorted(
+        ((from_jd(solar_term_jd(y, lon)), name) for y in (year - 1, year, year + 1) for name, lon, _, _ in TERMS),
+        key=lambda item: item[0],
+    ))
+    return events, tuple(time for time, _ in events)
+
+
 def _term_at(instant):
-    events = [
-        (from_jd(solar_term_jd(year, lon)), name)
-        for year in (instant.year - 1, instant.year, instant.year + 1)
-        for name, lon, _, _ in TERMS
-    ]
-    earlier = [(time, name) for time, name in events if time <= instant]
-    if not earlier:
+    """The latest solar term at or before an instant, as (instant, name)."""
+    events, instants = _term_window(instant.year)
+    i = bisect_right(instants, instant)
+    if i == 0:
         raise ValueError('No previous solar term')
-    return max(earlier, key=lambda item: item[0])
+    return events[i - 1]
 
 
 def _ground(bureau: int, yang: bool) -> dict[int, str]:
@@ -93,16 +102,23 @@ def _dark_stems(hour_stem: str, xun_instrument: str, raw_door_palace: int,
     return result, anchor
 
 
+def _pillars(moment: BirthInput) -> tuple[dict, dict, dict]:
+    """Day and hour pillars and the time basis of a moment, computed and range-checked as calculate_bazi does."""
+    (_, _, day_idx, hour_idx), effective, time_meta = pillar_indices(
+        normalized_dt(moment), moment.late_zi_day_rollover, moment.time_mode, moment.longitude)
+    chart_lunar_date(effective, moment.late_zi_day_rollover)  # calculate_bazi refuses readings it cannot date
+    return _sexagenary(day_idx), _sexagenary(hour_idx), time_meta
+
+
 def qimen_chart(req: QimenRequest) -> dict:
     """Hour-based decomposed 3-yuan rotating plate with explicit uncertainty."""
     stepped = None
     if req.step_days:
         from .hours import same_hour_on_day
-        moment, stepped = same_hour_on_day(req.moment, calculate_bazi(req.moment)['time_basis'], req.step_days)
+        moment, stepped = same_hour_on_day(req.moment, _pillars(req.moment)[2], req.step_days)
         req = QimenRequest(moment=moment, include_day_hours=req.include_day_hours)
     instant = normalized_dt(req.moment)
-    bazi = calculate_bazi(req.moment)
-    day = bazi['pillars']['day']; hour = bazi['pillars']['hour']
+    day, hour, time_meta = _pillars(req.moment)
     day_index = _sexagenary_by_pair(STEMS.index(day['stem']), BRANCHES.index(day['branch']))
     hour_index = _sexagenary_by_pair(STEMS.index(hour['stem']), BRANCHES.index(hour['branch']))
     term_time, term = _term_at(instant.astimezone(timezone.utc))
@@ -163,7 +179,7 @@ def qimen_chart(req: QimenRequest) -> dict:
                         'center_lodged_here':index==2 and (original_raw==5 or destination_raw==5 or door_raw==5)})
     chart = {
         'system':'hour-qimen-chabu-rotating', 'method':'时家拆补 · 转盘外环 · 中五寄二',
-        'instant':instant.isoformat(), 'time_basis':bazi['time_basis'],
+        'instant':instant.isoformat(), 'time_basis':time_meta,
         'solar_term':term, 'solar_term_instant':term_time.isoformat(),
         'dun':dun+'遁', 'bureau':bureau, 'yuan':yuan,
         'day_pillar':day['text'], 'hour_pillar':hour['text'],
@@ -183,8 +199,8 @@ def qimen_chart(req: QimenRequest) -> dict:
         ],
     }
     if req.include_day_hours:
-        chart['day_hours'], chart['missing_hours'] = _day_hours(req.moment, bazi['time_basis'])
-        chart['day_hours_date'] = bazi['time_basis']['effective_local_reading'][:10]
+        chart['day_hours'], chart['missing_hours'] = _day_hours(req.moment, time_meta)
+        chart['day_hours_date'] = time_meta['effective_local_reading'][:10]
     if stepped:
         chart['stepped'] = stepped
     return chart

@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
 from .astronomy import chinese_lunar_date
-from .engines import BirthInput, _sexagenary, calculate_bazi, normalized_dt, pillar_indices
+from .engines import BirthInput, _sexagenary, calculate_bazi, calculate_ziwei, normalized_dt, pillar_indices
 from .features import AnnualRequest, annual_transformations
 from .reference import BRANCH_CLASH, BRANCH_HARMONY
 
@@ -72,13 +72,17 @@ def life_path_review(req: LifePathRequest) -> dict:
     born = normalized_dt(req.birth).date()  # local date in the stated zone, as the chart engines use
     rows = []
     zone = ZoneInfo(req.birth.timezone)
+    natal_ziwei = None  # the natal Zi Wei chart every annual overlay reads, built once
     for event in sorted(req.events, key=lambda e: e.date):
         # Local noon of the event day, as an instant even on a day the zone's clock skipped or repeated (Samoa
         # skipped 30 December 2011): the solar year pillar only changes at the Lichun instant.
         noon = datetime.combine(event.date, time(12), tzinfo=zone)
         year_pillar = _sexagenary(pillar_indices(noon)[0][0])['text']
         lunar_year = chinese_lunar_date(event.date)['year']
-        annual = annual_transformations(AnnualRequest(birth=req.birth, lunar_year=lunar_year))
+        annual_request = AnnualRequest(birth=req.birth, lunar_year=lunar_year)
+        if natal_ziwei is None:
+            natal_ziwei = calculate_ziwei(req.birth)
+        annual = annual_transformations(annual_request, natal_ziwei)
         dayun = None
         if periods is not None:
             moment = event.date.isoformat()

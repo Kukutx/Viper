@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -407,7 +407,30 @@ def _star_positions(lunar_day: int, bureau: int, adjusted_month: int,
     return stars
 
 
-def calculate_ziwei(inp: BirthInput) -> dict:
+MAIN_STAR_NAMES = frozenset(name for name, _ in ZIWEI_STARS + TIANFU_STARS)
+
+
+class ZiweiCore(NamedTuple):
+    """The placements a Zi Wei chart is built on: lunar reading, Ming and Shen palaces, birth-year stem and branch, bureau."""
+    dt: datetime
+    time_meta: dict
+    lunar: dict
+    month: int
+    time_index: int
+    ming: int
+    shen: int
+    year_idx: int
+    year_stem: int
+    year_branch: int
+    bureau_element: str
+    bureau_value: int
+
+    @property
+    def bureau_label(self) -> str:
+        return self.bureau_element + '二三四五六'[self.bureau_value - 2] + '局'
+
+
+def ziwei_core(inp: BirthInput) -> ZiweiCore:
     dt = normalized_dt(inp)
     effective, time_meta = time_basis(dt, inp.time_mode, inp.longitude)
     # With the 23:00 day change, 23:00-23:59 takes the next day's whole lunar date, as the
@@ -424,11 +447,19 @@ def calculate_ziwei(inp: BirthInput) -> dict:
     year_stem, year_branch = year_idx % 10, year_idx % 12
     ming_stem = _month_stem_for_branch(year_stem, ming)
     bureau_el, bureau_value = _bureau(ming_stem, ming)
+    return ZiweiCore(dt, time_meta, lunar, month, time_index, ming, shen, year_idx, year_stem, year_branch,
+                     bureau_el, bureau_value)
+
+
+def calculate_ziwei(inp: BirthInput) -> dict:
+    core = ziwei_core(inp)
+    dt, time_meta, lunar, month, time_index = core.dt, core.time_meta, core.lunar, core.month, core.time_index
+    ming, shen, year_idx, year_stem, year_branch = core.ming, core.shen, core.year_idx, core.year_stem, core.year_branch
+    bureau_value = core.bureau_value
     stars = _star_positions(lunar['day'], bureau_value, month, time_index, year_stem, year_branch)
     # Preserve canonical insertion order across interpreter runs and hash seeds.
     # A frozenset here made auxiliary_star_groups nondeterministic in exported JSON.
-    main_star_names = {name for name, _ in ZIWEI_STARS + TIANFU_STARS}
-    legacy_auxiliary = tuple(name for name in stars if name not in main_star_names)
+    legacy_auxiliary = tuple(name for name in stars if name not in MAIN_STAR_NAMES)
     adjectives = adjunct_stars(lunar['day'], month, time_index, year_stem,
                                year_branch, ming, shen, stars)
     stars.update(adjectives)
@@ -448,6 +479,9 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         for j in range(12):
             starts[(ming + j * step) % 12] = {'start_age': bureau_value + 10*j, 'end_age': bureau_value + 10*j + 9}
 
+    on_branch = {branch: [] for branch in range(12)}
+    for name, idx in stars.items():
+        on_branch[idx].append(name)
     palaces = []
     for branch in range(12):
         # Palace name sequence decreases by earthly branch from 命宫.
@@ -470,10 +504,10 @@ def calculate_ziwei(inp: BirthInput) -> dict:
             'stem': STEMS[stem_idx],
             'is_ming': branch == ming,
             'is_shen': branch == shen,
-            'main_stars': [name for name, idx in stars.items() if idx == branch and name in dict(ZIWEI_STARS + TIANFU_STARS)],
-            'auxiliary_stars': [name for name, idx in stars.items() if idx == branch and name not in dict(ZIWEI_STARS + TIANFU_STARS)],
-            'star_brightness': {name: BRIGHTNESS[name][branch] for name, idx in stars.items()
-                                if idx == branch and name in BRIGHTNESS and BRIGHTNESS[name][branch]},
+            'main_stars': [name for name in on_branch[branch] if name in MAIN_STAR_NAMES],
+            'auxiliary_stars': [name for name in on_branch[branch] if name not in MAIN_STAR_NAMES],
+            'star_brightness': {name: BRIGHTNESS[name][branch] for name in on_branch[branch]
+                                if name in BRIGHTNESS and BRIGHTNESS[name][branch]},
             'auxiliary_star_groups': {
                 'original_selected': [name for name in legacy_auxiliary if stars[name] == branch],
                 'additional_named': [name for name in adjectives if stars[name] == branch],
@@ -493,7 +527,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         'adjusted_lunar_month': month,
         'ming_palace': BRANCHES[ming],
         'shen_palace': BRANCHES[shen],
-        'five_elements_bureau': bureau_el + '二三四五六'[bureau_value-2] + '局',
+        'five_elements_bureau': core.bureau_label,
         'bureau_number': bureau_value,
         'palaces': palaces,
         'star_positions': {name: BRANCHES[branch] for name, branch in stars.items()},

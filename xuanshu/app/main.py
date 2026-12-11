@@ -20,11 +20,10 @@ from .asset_paths import resource_root
 from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.openapi.utils import get_openapi
-from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
-from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__
 from .analysis import symbolic_reading
@@ -39,6 +38,7 @@ from .evidence import DeepReviewRequest, deep_evidence_review
 from .consultation import ConsultationRequest, execute_consultation
 from .extended import LunarToGregorianRequest, BirthWindowRequest, lunar_to_gregorian, birth_window
 from .astronomy import get_solar_terms, chinese_lunar_date
+from .static_cache import CachedStaticFiles
 from .exports import solar_terms_ics
 from .report import ReportRequest, structured_report
 from .quality import QualityAuditRequest, calculation_quality_audit
@@ -190,37 +190,33 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-class StaticGzip:
-    """Compress the page and its static files only. API and MCP responses stay as they are:
-    the chat stream must not be buffered, and responses that echo user input are never compressed."""
-
-    def __init__(self, app):
-        self.app = app
-        self.gzip = GZipMiddleware(app, minimum_size=1024)
-
-    async def __call__(self, scope, receive, send):
-        path = scope.get('path', '') if scope['type'] == 'http' else ''
-        if path in ('/', '/docs') or path.startswith('/static/'):
-            await self.gzip(scope, receive, send)
-        else:
-            await self.app(scope, receive, send)
-
-
-app.add_middleware(StaticGzip)
-
-
-app.mount('/static', StaticFiles(directory=ROOT/'static'), name='static')
+# The page and its static files are compressed once per file version (see static_cache). API and MCP responses are
+# never compressed: the chat stream must not be buffered, and responses that echo user input stay as they are.
+static_files = CachedStaticFiles(directory=ROOT/'static')
+app.mount('/static', static_files, name='static')
 
 
 @app.get('/', include_in_schema=False)
-def home():
-    return FileResponse(ROOT/'static'/'index.html')
+def home(request: Request):
+    return static_files.page('index.html', request.scope)
 
 
 @app.get('/docs', include_in_schema=False)
-def api_docs():
+def api_docs(request: Request):
     # Self-hosted instead of FastAPI's Swagger UI, whose CDN scripts the CSP blocks.
-    return FileResponse(ROOT/'static'/'api.html')
+    return static_files.page('api.html', request.scope)
+
+
+def plain_json(result) -> Response:
+    """A tool result as JSON. Engine results are already plain JSON values, so they are rendered directly instead of
+    through FastAPI's recursive jsonable_encoder (0.5-4 ms per large response); the bytes are the same. A value json
+    cannot encode as it is (a date, say) still goes through the encoder."""
+    try:
+        return JSONResponse(result)
+    except TypeError:
+        return JSONResponse(jsonable_encoder(result))
+    except ValueError as exc:  # NaN or infinity: a server error, as FastAPI's own rendering raised, never a 422
+        raise RuntimeError(str(exc)) from exc
 
 
 @app.get('/health')
@@ -231,25 +227,28 @@ def health():
 @app.post('/api/qimen')
 def qimen(request: QimenRequest):
     try:
-        return qimen_chart(request)
+        result = qimen_chart(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/bazi')
 def bazi(request: BirthInput):
     try:
-        return calculate_bazi(request)
+        result = calculate_bazi(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/consultation')
 def consultation(request: ConsultationRequest):
     try:
-        return execute_consultation(request)
+        result = execute_consultation(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.get('/api/chat/status')
@@ -350,242 +349,272 @@ async def chat_stream(request: ChatRequest):
 @app.post('/api/date-scan')
 def date_scan(request: DateScanRequest):
     try:
-        return date_candidate_scan(request)
+        result = date_candidate_scan(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/life-path')
 def life_path(request: LifePathRequest):
     try:
-        return life_path_review(request)
+        result = life_path_review(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/deep-review')
 def deep_review(request: DeepReviewRequest):
     try:
-        return deep_evidence_review(request)
+        result = deep_evidence_review(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/ziwei-professional')
 def ziwei_professional(request: ProfessionalZiweiRequest):
     try:
-        return professional_ziwei_chart(request)
+        result = professional_ziwei_chart(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/qimen-reference-audit')
 def audit_qimen_reference(request: QimenAuditRequest):
     try:
-        return qimen_reference_audit(request)
+        result = qimen_reference_audit(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/ziwei')
 def ziwei(request: BirthInput):
     try:
-        return calculate_ziwei(request)
+        result = calculate_ziwei(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/combined')
 def combined(request: BirthInput):
     try:
-        return combined_chart(request)
+        result = combined_chart(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/analyze')
 def analysis(request: BirthInput):
     try:
-        return symbolic_reading(request)
+        result = symbolic_reading(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/calendar')
 def calendar(request: CalendarRequest):
     try:
-        return calendar_days(request)
+        result = calendar_days(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/pair')
 def pair(request: PairComparisonInput):
     try:
-        return compare_charts(request)
+        result = compare_charts(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/ziwei-pair')
 def ziwei_pair(request: PairInput):
     try:
-        return ziwei_pair_overlay(request)
+        result = ziwei_pair_overlay(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/palace')
 def palace(request: PalaceRequest):
     try:
-        return palace_detail(request)
+        result = palace_detail(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 
 @app.post('/api/quality-audit')
 def quality_audit(request: QualityAuditRequest):
     try:
-        return calculation_quality_audit(request)
+        result = calculation_quality_audit(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/report')
 def report(request: ReportRequest):
     try:
-        return structured_report(request)
+        result = structured_report(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/annual')
 def annual(request: AnnualRequest):
     try:
-        return annual_transformations(request)
+        result = annual_transformations(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/time-audit')
 def audit(request: TimeAuditRequest):
     try:
-        return time_audit(request)
+        result = time_audit(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/rules-compare')
 def rules_compare(request: RuleComparisonRequest):
     try:
-        return rule_comparison(request)
+        result = rule_comparison(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/lunar-to-gregorian')
 def inverse_lunar(request: LunarToGregorianRequest):
     try:
-        return lunar_to_gregorian(request)
+        result = lunar_to_gregorian(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/pillars-to-dates')
 def pillar_search(request: PillarSearchRequest):
     try:
-        return pillars_to_dates(request)
+        result = pillars_to_dates(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/chart-import-check')
 def import_check(request: ChartImportRequest):
     try:
-        return chart_import_check(request)
+        result = chart_import_check(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/daily-almanac')
 def almanac(request: DailyAlmanacRequest):
     try:
-        return daily_almanac(request)
+        result = daily_almanac(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/group-relations')
 def group(request: GroupRequest):
     try:
-        return group_relations(request)
+        result = group_relations(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/rule-matrix')
 def rules_matrix(request: RuleMatrixRequest):
     try:
-        return rule_matrix(request)
+        result = rule_matrix(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/ziwei-horoscope')
 def ziwei_periods(request: ZiweiHoroscopeRequest):
     try:
-        return ziwei_horoscope(request)
+        result = ziwei_horoscope(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/birth-window')
 def time_window(request: BirthWindowRequest):
     try:
-        return birth_window(request)
+        result = birth_window(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/dayun')
 def dayun_api(request: DayunRequest):
     try:
-        return dayun_sequence(request)
+        result = dayun_sequence(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/birth-boundaries')
 def birth_boundaries_api(request: BirthBoundaryRequest):
     try:
-        return birth_boundary_map(request)
+        result = birth_boundary_map(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/day-officers')
 def day_officers(request: DayOfficerRequest):
     try:
-        return day_officer_calendar(request)
+        result = day_officer_calendar(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/annual-timeline')
 def annual_timeline_api(request: TimelineRequest):
     try:
-        return annual_timeline(request)
+        result = annual_timeline(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.post('/api/decision-matrix')
 def decision_matrix_api(request: DecisionMatrixRequest):
     try:
-        return decision_matrix(request)
+        result = decision_matrix(request)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    return plain_json(result)
 
 
 @app.get('/api/lunar/{day}')

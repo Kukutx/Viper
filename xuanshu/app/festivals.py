@@ -78,11 +78,15 @@ def _geng_from(day: date, n: int) -> date:
 
 
 @lru_cache(maxsize=256)
-def sanfu(year: int) -> dict[str, date]:
-    """The first days of the first, middle and last fu periods, and the day after the last fu day."""
+def _sanfu(year: int) -> dict[str, date]:
     first = _geng_from(_term_day(year, '夏至'), 3)
     last = _geng_from(_term_day(year, '立秋'), 1)
     return {'初伏': first, '中伏': first + timedelta(days=10), '末伏': last, '出伏': last + timedelta(days=10)}
+
+
+def sanfu(year: int) -> dict[str, date]:
+    """The first days of the first, middle and last fu periods, and the day after the last fu day (a new dict)."""
+    return dict(_sanfu(year))
 
 
 def _shujiu_start(day: date) -> tuple[int, date]:
@@ -107,7 +111,7 @@ def day_marks(day: date, lunar: dict | None = None, next_lunar: dict | None = No
             next_lunar = None
     if next_lunar and next_lunar['month'] == 1 and next_lunar['day'] == 1 and not next_lunar['is_leap_month']:
         marks.append({'name': '除夕', 'kind': 'festival', 'rule': EVE_RULE})
-    fu = sanfu(day.year)
+    fu = _sanfu(day.year)  # only read here
     if fu['初伏'] <= day <= fu['出伏']:
         if day == fu['出伏']:
             mark = {'name': '出伏', 'kind': 'sanfu', 'rule': SANFU_RULES['出伏']}
@@ -133,9 +137,14 @@ def day_marks(day: date, lunar: dict | None = None, next_lunar: dict | None = No
     return marks
 
 
-@lru_cache(maxsize=8)
 def starts_of_year(year: int) -> tuple[tuple[date, dict], ...]:
-    """The days in a civil year where a festival falls or a fu period or nine begins, for a calendar file."""
+    """The days in a civil year where a festival falls or a fu period or nine begins, for a calendar file.
+    The marks are new dicts on every call; callers may change them."""
+    return tuple((day, dict(mark)) for day, mark in _starts_of_year(year))
+
+
+@lru_cache(maxsize=8)
+def _starts_of_year(year: int) -> tuple[tuple[date, dict], ...]:
     day, end = date(year, 1, 1), date(year, 12, 31)
     lunar = lunar_or_rollover(day)
     out = []

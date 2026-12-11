@@ -192,15 +192,17 @@ def _lunar_year_span(lunar_year: int) -> dict:
     return {'start': start.isoformat(), 'end': end.isoformat() if end else None}
 
 
-def annual_transformations(request: AnnualRequest) -> dict:
+def annual_transformations(request: AnnualRequest, chart: dict | None = None) -> dict:
     """Four-transformations for the given *named lunar year* mapped onto natal palaces.
 
     Year-branch / flow-palace, annual stars, traditional timing and interpretation
-    are NOT implied by these labels.
+    are NOT implied by these labels. ``chart`` is the natal Zi Wei chart of ``request.birth`` when the
+    caller already has it (it is only read).
     """
     from .engines import PALACE_NAMES
     from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
-    chart = calculate_ziwei(request.birth)
+    if chart is None:
+        chart = calculate_ziwei(request.birth)
     stem_idx = (request.lunar_year - 1984) % 10
     stem = STEMS[stem_idx]
     year_branch = BRANCHES[(request.lunar_year - 1984) % 12]
