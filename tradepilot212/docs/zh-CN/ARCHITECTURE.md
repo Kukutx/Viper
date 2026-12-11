@@ -130,7 +130,7 @@ src/
 <a id="piesservice-pricealerts-accountalerts-and-notifications"></a>
 ### `PiesService`、`PriceAlerts`、`AccountAlerts` 和通知
 
-`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。Pie 列表（或列表里某个 Pie 的详情）返回 404、405 或 410 时，会把 Pies 接口标记为已停用 24 小时（`pies-retired:<env>`）：此时列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
+`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。只有 Pie 列表会把 Pies 接口标记为已停用 24 小时（`pies-retired:<账户>`，示例账户和真实模拟盘账户分开）：返回 410 时立即标记，返回 404 或 405 时要在第一次之后至少三分钟再次出现、中间没有正常返回才标记；某个 Pie 的详情或某次 Pie 修改返回 404 都不会标记，带 `fresh` 的读取（`list_pies`、`app_list_pies`、`check_connection`）会清除标记并重新检查。标记之后，列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
 
 `PriceAlerts`（`alerts.ts`）在每次定时检查中、处理完联动保护单和计划之后运行。它每个环境只读一次持仓，用纯函数 `evaluateAlert` 评估每个已启用的提醒，并写入一条 `price_alert_triggered` 事件。它从不向券商写入。
 
@@ -164,7 +164,7 @@ Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQL
 
 ### `Backups`
 
-`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除；恢复到另一个环境需要 `allowOtherEnvironment`。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
+`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除，来自另一个 Trading 212 账户的日期会被跳过，也永远不会恢复到另一个账户（另一个环境，或样例账户和真实账户之间）；恢复到另一个环境需要 `allowOtherEnvironment`。`MAX_BACKUP_BYTES`（shared/backup.ts）是唯一的大小上限：界面用它检查文件，`parseBackup` 拒绝更大的备份并说明大小，两个 MCP 接口接收的请求体上限 `MAX_MCP_REQUEST_BYTES`（core/mcp.ts）也由它算出。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
 
 <a id="mcp-layer"></a>
 ### MCP 层

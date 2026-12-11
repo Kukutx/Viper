@@ -63,9 +63,10 @@ export function asStructuredError(error: unknown): StructuredError {
 }
 
 /**
- * A request Trading 212 refused: 401, the key or secret is wrong or revoked; 403, the key lacks a permission, named by
- * Trading 212's answer or else by the operation (shared/broker-scopes.ts). Never retried, so the message says what to
- * change in Trading 212.
+ * A request Trading 212 refused: 401, the key or secret is wrong or revoked; 403, the key lacks the permission Trading
+ * 212's answer names (shared/broker-scopes.ts), or the reports' unnamed one. A 403 that names none may as well be the
+ * key's IP restriction, so no permission is claimed for it (`details.scope` is left out). Never retried, so the message
+ * says what to change in Trading 212.
  */
 function refusal(error: Trading212ApiError): StructuredError {
   const environment = error.request?.environment;
@@ -87,8 +88,8 @@ function refusal(error: Trading212ApiError): StructuredError {
       ? `The ${account}API key does not have the "${scope}" permission (${scopeLabel(scope)}), so Trading 212 refused ${what}(403). Turn on "${scope}" for the key in Trading 212's API key settings, or create a key with it${keys}.`
       : scope === null
         ? `Trading 212 refused ${what}(403 Missing Permissions) and names no permission. Reports hold orders, dividends and transactions: check that the ${account}API key has the history permissions (${HISTORY_SCOPES.join(", ")}) in Trading 212's API key settings.`
-        : `Trading 212 refused ${what}(403): the ${account}API key lacks a permission it needs. Check the key's permissions in Trading 212's API key settings.`,
-    details: { ...where, scope: scope ?? null },
+        : `Trading 212 refused ${what}(403) without naming a permission. The ${account}API key may lack the permission it needs, or its IP restriction may not include this server's address: check both in Trading 212's API key settings.`,
+    details: { ...where, ...(scope === undefined ? {} : { scope }) },
   };
 }
 

@@ -136,6 +136,50 @@ describe("the connection check", () => {
     expect(row(checked, "account").status).toBe("ok");
   });
 
+  it("calls a 403 that names no permission a failure to check, claiming no permission missing", async () => {
+    const { connection } = setup({ refuse: { "/equity/positions": { status: 403, body: "Forbidden" } } });
+    const checked = await connection.environment("demo");
+    expect(row(checked, "portfolio")).toMatchObject({ status: "failed", error: { code: "BROKER_FORBIDDEN", message: expect.stringMatching(/IP restriction/) } });
+    expect(row(checked, "portfolio").error!.details).not.toHaveProperty("scope");
+    expect(checked.missing).toEqual([]);
+    // What the answer said of the key is kept, and nothing of the permission.
+    const client = new Trading212Client("demo", createConfig(KEYS));
+    expect(client.access("key")).toMatchObject({ ok: true });
+    expect(client.access("portfolio")).toBeUndefined();
+  });
+
+  it("says the key is refused after a 401 since earlier answers, never ok from what they said", async () => {
+    const refuse: Record<string, { status: number; body?: string }> = {};
+    const broker = fake({ refuse });
+    const { connection } = createServices({ config: createConfig(KEYS), store: new MemoryStateStore(), fetcher: broker.fetcher });
+    expect((await connection.environment("demo")).status).toBe("ok");
+    // The key is revoked; another read finds it refused.
+    for (const path of ["/equity/account/summary", "/equity/positions"]) refuse[path] = { status: 401, body: "Bad API key" };
+    await new Trading212Client("demo", createConfig(KEYS), broker.fetcher).getPositions().catch(() => undefined);
+    const opened = await connection.environment("demo", { read: false });
+    expect(opened.status).toBe("unauthorized");
+    expect(Object.values(statuses(opened))).not.toContain("ok");
+    // A check within the minutes it would take earlier answers reads the account again, past every cache.
+    const summaries = () => broker.calls.filter((call) => call.path === "/equity/account/summary").length;
+    const before = summaries();
+    const checked = await connection.environment("demo");
+    expect(summaries()).toBe(before + 1);
+    expect(checked).toMatchObject({ status: "unauthorized", error: { code: "BROKER_UNAUTHORIZED" } });
+    expect(Object.values(statuses(checked))).not.toContain("ok");
+    // A key that works again is said so at the next check.
+    for (const path of Object.keys(refuse)) delete refuse[path];
+    expect((await connection.environment("demo")).status).toBe("ok");
+  });
+
+  it("leaves a report request an answer after taking the report list's one read a minute", async () => {
+    const { connection, insights, calls } = setup({ limits: { "/equity/history/exports": { remaining: 0, limit: 1, resetInMs: 60_000 } } });
+    expect(row(await connection.environment("demo"), "reports").status).toBe("ok");
+    const started = Date.now();
+    await insights.requestExport("demo", { from: new Date("2026-01-01T00:00:00Z"), to: new Date("2026-12-01T00:00:00Z") });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(calls.filter((call) => call.path === "/equity/history/exports").map((call) => call.method)).toEqual(["GET", "POST"]);
+  });
+
   it("stops at a refused key: nothing more is read", async () => {
     const { connection, calls } = setup({ refuse: { "/equity/account/summary": { status: 401, body: "Bad API key" } } });
     const checked = await connection.environment("demo");
@@ -197,6 +241,20 @@ describe("the connection check", () => {
     expect(row(checked, "pies:read").status).toBe("retired");
     expect(row(checked, "pies:write").status).toBe("retired");
     expect(checked.status).toBe("ok");
+  });
+
+  it("asks the pie list again on a fresh check after the pies API was found retired", async () => {
+    const refuse: Record<string, { status: number; body?: string }> = { "/equity/pies": { status: 410, body: "Gone" } };
+    const { connection, calls, pies } = setup({ refuse });
+    expect(row(await connection.environment("demo"), "pies:read").status).toBe("retired");
+    delete refuse["/equity/pies"];
+    const pieReads = () => calls.filter((call) => call.path === "/equity/pies").length;
+    expect(row(await connection.environment("demo"), "pies:read").status).toBe("retired");
+    expect(pieReads()).toBe(1);
+    const fresh = await connection.environment("demo", { fresh: true });
+    expect(pieReads()).toBe(2);
+    expect(statuses(fresh)).toMatchObject({ "pies:read": "ok", "pies:write": "untested" });
+    expect(await pies.retired("demo")).toBeUndefined();
   });
 
   it("checks the sample account with what its switches make it refuse", async () => {

@@ -1,9 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { BackupImportReport } from "../../shared/backup";
+import type { BackupDocument, BackupImportReport } from "../../shared/backup";
 import { createTranslator } from "../i18n";
-import { backupDoneText, backupNoteTexts, BackupPanel, backupRowText } from "./backup";
+import { formatProblem } from "../lib/messages";
+import { backupDoneText, backupFileContents, backupNoteTexts, BackupPanel, backupRowText } from "./backup";
 
 const en = createTranslator("en");
 const zh = createTranslator("zh-CN");
@@ -28,6 +29,30 @@ describe("the backup panel", () => {
     expect(notes).toHaveLength(2);
     expect(notes[1]).toContain("Journal notes");
     expect(backupDoneText(report, en, "en")).toContain("2 new, 1 replaced, 2 removed");
+  });
+
+  it("says why the account value is left out, in both languages", () => {
+    const left: BackupImportReport = { ...report, notes: [{ code: "days_other_environment", kind: "valueHistory", count: 1 }, { code: "other_account_days", kind: "valueHistory", count: 2 }] };
+    expect(backupNoteTexts(left, en)).toEqual([
+      "The daily account value is left out: it is the record of another account (the other one, or sample data), and days are never moved between accounts.",
+      "Days of the account value read from another Trading 212 account than the days recorded here are left out; the recorded days stay.",
+    ]);
+    expect(backupNoteTexts(left, zh).every((text) => /账户/.test(text))).toBe(true);
+  });
+
+  it("saves the backup as compact JSON, which a restore reads back", () => {
+    const backup = { format: "tradepilot212-backup", schemaVersion: 1, exportedAt: "2026-12-11T10:00:00.000Z", app: { name: "TradePilot 212", version: "2.102.0" }, environment: "demo", data: { journal: [] } } as BackupDocument;
+    const text = backupFileContents(backup);
+    expect(text).toBe(`${JSON.stringify(backup)}\n`);
+    expect(text).not.toMatch(/\n./);
+    expect(JSON.parse(text)).toEqual(backup);
+  });
+
+  it("says how large a backup is against the limit, and never echoes a schema version", () => {
+    expect(formatProblem({ code: "BACKUP_INVALID", message: "x", details: { reason: "too_large", size: 17_345_678, max: 16_000_000 } }, en, "en")).toBe("The backup is 17.3 MB, more than the 16 MB a restore reads.");
+    expect(formatProblem({ code: "BACKUP_INVALID", message: "x", details: { reason: "too_large", size: 17_345_678, max: 16_000_000 } }, zh, "zh-CN")).toBe("备份有 17.3 MB，超过了恢复能读取的 16 MB。");
+    expect(formatProblem({ code: "BACKUP_INVALID", message: "x", details: { reason: "schema_version", version: 1 } }, en, "en")).toBe("This backup's format is not one TradePilot reads; it reads format 1.");
+    expect(formatProblem({ code: "BACKUP_INVALID", message: "x", details: { reason: "schema_version", found: 3, version: 1 } }, zh, "zh-CN")).toContain("格式 3");
   });
 
   it("offers saving only where the host takes a file, and opens the file window from its own button", () => {

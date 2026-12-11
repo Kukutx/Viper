@@ -13,7 +13,8 @@ import { DEFAULT_HISTORY_PAGES, MAX_EXPORT_RECORDS, MAX_HISTORY_PAGES, parseWind
 import { MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
 import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
-import { backupExportText, backupReportText, MAX_BACKUP_CHARS } from "./backup.js";
+import { backupExportText, backupReportText } from "./backup.js";
+import { MAX_BACKUP_BYTES } from "../shared/backup.js";
 import type { PieChangeDraft, PiesPayload } from "../shared/pies.js";
 import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix, ValueEstimate } from "../shared/history.js";
 import { TRADE_SOURCES } from "../shared/history.js";
@@ -199,6 +200,19 @@ const registerWatchedTool = (ui: boolean) => ((server: McpServer, name: string, 
 
 /** The widget's refreshes (app_get_*, app_list_*): the same reads as the model's tools, shaped for the widget. */
 const UI_ONLY_TOOL = /^app_(get|list)_/;
+
+/**
+ * The largest request body the MCP endpoints take (the app's and the headless server's). A backup is the largest thing
+ * a request carries (manage_backup's content). Sent as a JSON string it grows: its quotes, backslashes and line breaks
+ * are escaped, and a client may write non-ASCII text as \uXXXX, which can double it. So twice the backup's limit, and
+ * a megabyte for the rest of the request; well under what Cloudflare Workers takes (100 MB).
+ */
+export const MAX_MCP_REQUEST_BYTES = 2 * MAX_BACKUP_BYTES + 1_048_576;
+/** The answer to a larger request: what the limit is, and that a backup within its own limit always fits. */
+export const REQUEST_TOO_LARGE = {
+  error: "request_too_large",
+  error_description: `The request is larger than ${Math.floor(MAX_MCP_REQUEST_BYTES / 1_000_000)} MB, the most this server takes. A backup of up to ${MAX_BACKUP_BYTES / 1_000_000} MB always fits.`,
+} as const;
 
 export interface McpServerOptions {
   /**
@@ -1586,11 +1600,12 @@ export function createMcpServer(
     "manage_backup",
     {
       title: "Back Up or Restore TradePilot Data",
-      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident. Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
       inputSchema: z.object({
         action: z.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
-        content: z.string().min(1).max(MAX_BACKUP_CHARS).optional().describe("The backup file's JSON text; required for preview and import"),
+        // Its size is checked by the restore, which says how large it is and what the limit is.
+        content: z.string().min(1).optional().describe(`The backup file's JSON text, ${MAX_BACKUP_BYTES / 1_000_000} MB at most; required for preview and import`),
         mode: z.enum(["merge", "replace"]).default("merge").describe("merge keeps entries the backup lacks; replace removes them (never a recorded day of the account value)"),
         allowOtherEnvironment: z.boolean().optional().describe("Required to restore into the other account than the backup's; only when the user asks for it"),
       }),

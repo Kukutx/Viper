@@ -50,14 +50,19 @@ export function resourcesOfKey(key: string, value?: unknown): Array<[TradingEnvi
   return [];
 }
 
-/** The store, saying what each write changed once it is written. Reads pass straight through. */
+/** The store, saying what each write changed once it is written; a batch says each resource once. Reads pass straight through. */
 export function watchingStore(store: StateStore, changes: ResourceChanges): StateStore {
   const said = (key: string, value?: unknown) => { for (const [environment, name] of resourcesOfKey(key, value)) changes.emit(environment, name); };
+  const saidOnce = (writes: StateWrite[]) => {
+    const resources = new Map<string, [TradingEnvironment, ResourceName]>();
+    for (const write of writes) for (const resource of resourcesOfKey(write.key, "delete" in write ? undefined : write.value)) resources.set(resource.join("/"), resource);
+    for (const [environment, name] of resources.values()) changes.emit(environment, name);
+  };
   return new Proxy(store, {
     get(target, property, receiver) {
       if (property === "put") return async (key: string, value: unknown, expiresAt?: number) => { await target.put(key, value, expiresAt); said(key, value); };
       if (property === "delete") return async (key: string) => { await target.delete(key); said(key); };
-      if (property === "batch" && target.batch) return async (writes: StateWrite[]) => { await target.batch!(writes); for (const write of writes) said(write.key, "delete" in write ? undefined : write.value); };
+      if (property === "batch" && target.batch) return async (writes: StateWrite[]) => { await target.batch!(writes); saidOnce(writes); };
       if (property === "consume") return async (key: string) => { const value = await target.consume(key); if (value !== undefined) said(key, value); return value; };
       const member = Reflect.get(target, property, receiver);
       return typeof member === "function" ? member.bind(target) : member;

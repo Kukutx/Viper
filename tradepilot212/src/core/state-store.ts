@@ -60,11 +60,21 @@ export class MemoryStateStore implements StateStore {
   async delete(key: string): Promise<void> { await this.serialize(async () => { this.values.delete(key); await this.changed(); }); }
   async batch(writes: StateWrite[]): Promise<void> {
     await this.serialize(async () => {
+      // What the keys held before, so a batch whose write fails (the file store's) leaves them as they were: all or none.
+      const before = new Map(writes.map((write) => [write.key, this.values.get(write.key)]));
       for (const write of writes) {
         if ("delete" in write) this.values.delete(write.key);
         else this.values.set(write.key, { value: write.value, ...(write.expiresAt === undefined ? {} : { expiresAt: write.expiresAt }) });
       }
-      await this.changed();
+      try {
+        await this.changed();
+      } catch (error) {
+        for (const [key, item] of before) {
+          if (item === undefined) this.values.delete(key);
+          else this.values.set(key, item);
+        }
+        throw error;
+      }
     });
   }
   async list<T>(prefix: string): Promise<Array<{ key: string; value: T }>> {

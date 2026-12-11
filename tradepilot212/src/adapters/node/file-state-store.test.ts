@@ -32,6 +32,25 @@ describe("file state shared between processes", () => {
   });
 });
 
+describe("file state batches", () => {
+  it("leave the store as it was when the file cannot be written, in memory too", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tp-state-"));
+    const file = path.join(dir, "state.json");
+    const store = await FileStateStore.open(file);
+    await store.put("plan:1", { label: "A" });
+    // The temporary file the write goes through is a folder: the write fails.
+    const temp = `${file}.${process.pid}.tmp`;
+    await fs.mkdir(temp);
+    await expect(store.batch([{ key: "plan:1", value: { label: "B" } }, { key: "plan:2", value: { label: "C" } }])).rejects.toThrow();
+    await fs.rm(temp, { recursive: true });
+    expect(await store.list("plan:")).toEqual([{ key: "plan:1", value: { label: "A" } }]);
+    // A later write does not carry the failed batch into the file either.
+    await store.put("alert:1", { ticker: "X" });
+    expect(Object.keys(JSON.parse(await fs.readFile(file, "utf8")) as object).sort()).toEqual(["alert:1", "plan:1"]);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
 describe("file state recovery", () => {
   it("sets an unreadable file aside and continues from the last good copy", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tp-state-"));

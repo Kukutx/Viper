@@ -198,9 +198,10 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
       switch (details.reason) {
         case "not_json": return t("errorBackupNotJson");
         case "not_backup": return t("errorBackupNotBackup");
-        case "too_large": return t("errorBackupTooLarge");
+        case "too_large": return typeof details.size === "number" && typeof details.max === "number"
+          ? fill(t("errorBackupTooLarge"), { size: num(Math.round(details.size / 100_000) / 10, locale, 1), max: num(details.max / 1_000_000, locale, 0) }) : problem.message;
         case "schema_version": return typeof details.found === "number" && typeof details.version === "number" && details.found > details.version
-          ? fill(t("errorBackupNewer"), { found, version: String(details.version) }) : fill(t("errorBackupVersion"), { found });
+          ? fill(t("errorBackupNewer"), { found, version: String(details.version) }) : fill(t("errorBackupVersion"), { version: String(details.version ?? "") });
         case "invalid": return typeof details.issue === "string" ? fill(t("errorBackupInvalid"), { issue: details.issue }) : problem.message;
         default: return problem.message;
       }

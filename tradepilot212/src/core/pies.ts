@@ -4,8 +4,13 @@
 //
 // The pie endpoints are rate limited hard (list 1 per 30 s, detail 1 per 5 s), so reads are cached.
 //
-// Trading 212 marks every pies endpoint deprecated. When it stops serving them (a pies read answered 404, 405 or 410),
-// that is kept for a day under `pies-retired:<environment>` and the endpoints are not asked again until it expires:
+// Trading 212 marks every pies endpoint deprecated. Only the pie list says that it stopped serving them: a 410 (gone)
+// at once, a 404 or 405 when the list answers so again at least three minutes after the first time with no answer
+// between that served it, as one 404 can be a passing fault. A pie's detail or a pie change answered 404 says nothing
+// of the API (the pie may have been deleted since the list was read): a detail's makes the list be read again where its
+// limit allows, and a change's is the change's refusal. Once retired, that is kept for a day under
+// `pies-retired:<account>` (the simulated account apart from a real Demo account on the same store) and the endpoints
+// are not asked again until it expires or a fresh read (list_pies, app_list_pies or check_connection with fresh) asks:
 // the Pies page shows what the account summary and the holdings say is in pies, and every pie change is refused with
 // PIES_RETIRED before anything is sent.
 
@@ -50,11 +55,19 @@ const LIST_CACHE_MS = 30_000;
 const DETAIL_CACHE_MS = 60_000;
 /** How long Trading 212's retirement of the pies API is believed before the list is asked again. */
 export const PIES_RETIRED_RECHECK_MS = 24 * 3_600_000;
+/**
+ * A 404 or 405 from the pie list is taken as the pies API retired when the list answers so again at least this long
+ * after the first time: long past its 30-second cache and limit, so the second answer is a new one.
+ */
+export const PIES_RETIRED_CONFIRM_MS = 3 * 60_000;
+/** A first 404 or 405 with no second one this long is forgotten, and the next one is a first again. */
+const PIES_FIRST_ANSWER_KEEP_MS = 6 * 3_600_000;
 /** What Trading 212 answers for an endpoint it no longer serves: not found, method not allowed, gone. */
 const RETIRED_STATUSES: ReadonlySet<number> = new Set([404, 405, 410]);
+/** Gone: the one answer that says at once that an endpoint is no longer served. */
+const GONE = 410;
 /** The account summary a retired Pies page shows the cash in pies from: one read in the last minute is used as it is. */
 const IN_PIES_SUMMARY_MS = 60_000;
-const retiredKey = (environment: TradingEnvironment) => `pies-retired:${environment}`;
 const SHARE_DIGITS = 4;
 
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -128,14 +141,42 @@ export class PiesService {
     requireCredentials(this.deps.config, environment);
   }
 
-  /** When Trading 212 was found to have retired the pies API, in the last day; undefined while it serves it. */
-  async retired(environment: TradingEnvironment): Promise<PiesRetirement | undefined> {
-    return (await this.deps.store.get<PiesRetirement>(retiredKey(environment))) ?? undefined;
+  /**
+   * The account the pies' keys are kept for: the simulated account apart from a real Demo account, as both may use one
+   * store in turn (the value record is kept apart the same way).
+   */
+  private account(environment: TradingEnvironment): string {
+    return this.deps.config.sampleData && environment === "demo" ? "sample" : environment;
   }
 
-  /** Reads the pie list (or takes the one of the last 30 seconds), for the connection check: throws what a read would. */
-  async reachable(environment: TradingEnvironment): Promise<void> {
-    await this.summaries(environment);
+  private retiredKey(environment: TradingEnvironment): string {
+    return `pies-retired:${this.account(environment)}`;
+  }
+
+  /** Where the first 404 or 405 of the pie list is kept until a second one confirms it, or an answer that served it. */
+  private firstAnswerKey(environment: TradingEnvironment): string {
+    return `pies-retired:${this.account(environment)}:first`;
+  }
+
+  private listKey(environment: TradingEnvironment): string {
+    return `pies-cache:${this.account(environment)}`;
+  }
+
+  private detailKey(environment: TradingEnvironment, id: number): string {
+    return `pie-cache:${this.account(environment)}:${id}`;
+  }
+
+  /** When Trading 212 was found to have retired the pies API, in the last day; undefined while it serves it. */
+  async retired(environment: TradingEnvironment): Promise<PiesRetirement | undefined> {
+    return (await this.deps.store.get<PiesRetirement>(this.retiredKey(environment))) ?? undefined;
+  }
+
+  /**
+   * Reads the pie list (or takes the one of the last 30 seconds), for the connection check: throws what a read would.
+   * `fresh` reads it again, a retirement found before included.
+   */
+  async reachable(environment: TradingEnvironment, fresh = false): Promise<void> {
+    await this.summaries(environment, fresh);
   }
 
   /** Stops with PIES_RETIRED when Trading 212 was found to have retired the pies API in the last day. */
@@ -147,14 +188,31 @@ export class PiesService {
   /** Keep that Trading 212 retired the pies API, for a day, and drop what was kept of its pies. */
   private async retire(environment: TradingEnvironment, status: number): Promise<never> {
     const retirement: PiesRetirement = { at: new Date().toISOString(), status };
-    await this.deps.store.put(retiredKey(environment), retirement, Date.now() + PIES_RETIRED_RECHECK_MS);
-    await this.deps.store.delete(`pies-cache:${environment}`);
+    await this.deps.store.put(this.retiredKey(environment), retirement, Date.now() + PIES_RETIRED_RECHECK_MS);
+    await this.deps.store.delete(this.firstAnswerKey(environment));
+    await this.deps.store.delete(this.listKey(environment));
     return retiredError(retirement);
   }
 
+  /**
+   * The pie list answered 404, 405 or 410. A 410 retires the pies API at once, and so does any of them right after a
+   * fresh read cleared a retirement (`wasRetired`): it was found before. A 404 or 405 retires it when the first one
+   * was at least PIES_RETIRED_CONFIRM_MS ago; otherwise it is kept as the first, and the read fails as it is.
+   */
+  private async listAnswered(environment: TradingEnvironment, status: number, wasRetired: boolean): Promise<void> {
+    if (status === GONE || wasRetired) await this.retire(environment, status);
+    const key = this.firstAnswerKey(environment);
+    const first = await this.deps.store.get<PiesRetirement>(key);
+    if (first && Date.now() - Date.parse(first.at) >= PIES_RETIRED_CONFIRM_MS) await this.retire(environment, status);
+    if (!first) await this.deps.store.put(key, { at: new Date().toISOString(), status } satisfies PiesRetirement, Date.now() + PIES_FIRST_ANSWER_KEEP_MS);
+  }
+
+  /** `fresh` reads the list now, even when the pies API was found retired: the answer decides again. */
   private async summaries(environment: TradingEnvironment, fresh = false): Promise<PieSummary[]> {
-    await this.assertServed(environment);
-    const key = `pies-cache:${environment}`;
+    const retired = await this.retired(environment);
+    if (retired && !fresh) retiredError(retired);
+    if (retired) await this.deps.store.delete(this.retiredKey(environment));
+    const key = this.listKey(environment);
     if (!fresh) {
       const cached = await this.deps.store.get<PieSummary[]>(key);
       if (cached) return cached;
@@ -162,20 +220,34 @@ export class PiesService {
     try {
       const pies = await this.client(environment).getPies();
       await this.deps.store.put(key, pies, Date.now() + LIST_CACHE_MS);
+      // Served: a first 404 is not followed by a second in a row.
+      if (await this.deps.store.get(this.firstAnswerKey(environment))) await this.deps.store.delete(this.firstAnswerKey(environment));
       return pies;
     } catch (error) {
-      if (error instanceof Trading212ApiError && RETIRED_STATUSES.has(error.status)) return this.retire(environment, error.status);
+      if (error instanceof Trading212ApiError && RETIRED_STATUSES.has(error.status)) await this.listAnswered(environment, error.status, Boolean(retired));
+      // A fresh read that got no answer on the pies (a limit, a fault) leaves the retirement found before as it was.
+      else if (retired) await this.deps.store.put(this.retiredKey(environment), retired, Date.parse(retired.at) + PIES_RETIRED_RECHECK_MS);
       throw error;
     }
   }
 
   /**
-   * One pie's detail. A 404 for a pie the list just named is the endpoint gone, not the pie; for any other it is the
-   * pie that is not found.
+   * The pie list read again after a pie's detail answered 404, 405 or 410, where its limit allows a read now (it never
+   * waits for it); undefined where it does not. Its own answer decides whether the pies API is retired.
    */
-  private async detail(environment: TradingEnvironment, id: number, fresh = false, listed = false): Promise<PieDetail> {
+  private async relist(environment: TradingEnvironment): Promise<PieSummary[] | undefined> {
+    if (this.client(environment).waitBeforeSending("GET", "/equity/pies") > 0) return undefined;
+    return this.summaries(environment, true);
+  }
+
+  /**
+   * One pie's detail. Its 404, 405 or 410 never says the pies API is retired: the pie may have been deleted since the
+   * list was read. The list is read again where its limit allows, and that answer decides; a pie it no longer names, or
+   * a 404, is the pie not found.
+   */
+  private async detail(environment: TradingEnvironment, id: number, fresh = false): Promise<PieDetail> {
     await this.assertServed(environment);
-    const key = `pie-cache:${environment}:${id}`;
+    const key = this.detailKey(environment, id);
     if (!fresh) {
       const cached = await this.deps.store.get<PieDetail>(key);
       if (cached) return cached;
@@ -185,8 +257,9 @@ export class PiesService {
       await this.deps.store.put(key, pie, Date.now() + DETAIL_CACHE_MS);
       return pie;
     } catch (error) {
-      if (error instanceof Trading212ApiError && (error.status === 405 || error.status === 410 || (error.status === 404 && listed))) return this.retire(environment, error.status);
-      if (error instanceof Trading212ApiError && error.status === 404) fail("PIE_NOT_FOUND", `Pie ${id} was not found`, { pieId: id });
+      if (!(error instanceof Trading212ApiError) || !RETIRED_STATUSES.has(error.status)) throw error;
+      const listed = await this.relist(environment);
+      if (error.status === 404 || (listed && !listed.some((item) => item.id === id))) fail("PIE_NOT_FOUND", `Pie ${id} was not found`, { pieId: id });
       throw error;
     }
   }
@@ -230,8 +303,8 @@ export class PiesService {
   }
 
   private async forget(environment: TradingEnvironment, id?: number) {
-    await this.deps.store.delete(`pies-cache:${environment}`);
-    if (id !== undefined) await this.deps.store.delete(`pie-cache:${environment}:${id}`);
+    await this.deps.store.delete(this.listKey(environment));
+    if (id !== undefined) await this.deps.store.delete(this.detailKey(environment, id));
   }
 
   /** All pies with totals. Details (names, slices) are read for up to `details` pies, newest first. */
@@ -259,7 +332,7 @@ export class PiesService {
       let detail: PieDetail | undefined;
       if (index < limit) {
         try {
-          detail = await this.detail(environment, summary.id, options.fresh, true);
+          detail = await this.detail(environment, summary.id, options.fresh);
         } catch (error) {
           if (isRetired(error)) throw error;
           notes.push(`Pie ${summary.id}: details unavailable (${asStructuredError(error).message}).`);
@@ -283,7 +356,7 @@ export class PiesService {
   async getPie(environment: TradingEnvironment, id: number): Promise<PieOverview> {
     this.assertCredentials(environment);
     const summaries = await this.summaries(environment);
-    const detail = await this.detail(environment, id, false, summaries.some((item) => item.id === id));
+    const detail = await this.detail(environment, id);
     const pie = pieOverview(summaries.find((item) => item.id === id), detail, id);
     const currency = await this.deps.trading.accountCurrency(environment);
     return currency ? { ...pie, currency } : pie;
@@ -412,10 +485,12 @@ export class PiesService {
       await this.forget(pending.environment, pending.pieId);
       const unknown = error instanceof ExecutionStatusUnknownError;
       await this.deps.trading.recordActivity(unknown ? "pie_status_unknown" : "pie_rejected", pending.environment, { outcome: pending.action, ...(pending.pieId ? { pieId: pending.pieId } : {}) });
-      // A create, or a change of a pie the list names, answered as an endpoint gone: the pies API is retired. Trading 212
-      // carried nothing out, so the result is a refusal, not unknown.
-      const gone = !unknown && error instanceof Trading212ApiError && (error.status === 405 || error.status === 410 || (error.status === 404 && pending.action === "create"));
-      const refusal = gone ? asStructuredError(await this.retire(pending.environment, (error as Trading212ApiError).status).catch((retired: unknown) => retired)) : unknown ? undefined : asStructuredError(error);
+      // A refusal of the change itself, whatever its status: a 404 is the pie gone (deleted since the review), never the
+      // pies API retired, which only the pie list says. Trading 212 carried nothing out.
+      const missing = !unknown && error instanceof Trading212ApiError && error.status === 404 && pending.pieId !== undefined;
+      const refusal = unknown ? undefined
+        : missing ? { code: "PIE_NOT_FOUND" as const, message: `Pie ${pending.pieId} was not found at Trading 212 (404): it may have been deleted since the review. Nothing was changed; refresh your pies.`, details: { pieId: pending.pieId!, status: 404 } }
+          : asStructuredError(error);
       const message = unknown ? "Trading 212 did not clearly confirm the pie change. Refresh your pies before trying again." : refusal!.message;
       return { ...base, ok: false, status: unknown ? "unknown" : "rejected", ...(pending.pieId ? { pieId: pending.pieId } : {}), message, ...(refusal ? { error: refusal } : {}) };
     }

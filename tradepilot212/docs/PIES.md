@@ -44,10 +44,10 @@ The Public API cannot deposit into a pie. Buy the slices with an order basket (`
 
 ## When Trading 212 retires the pies API
 
-When the pie list answers 404, 405 or 410, or a pie the list just named answers 404 or 410, TradePilot takes it that Trading 212 has retired the pies API. It remembers that for 24 hours per account (the store key `pies-retired:<env>`, which a backup leaves out) and asks again a day later, so it does not spend requests on endpoints that are gone. Until then:
+Only the pie list says that Trading 212 has retired the pies API: at once when it answers 410 (gone), and for a 404 or 405 when it answers so again at least three minutes after the first time with no answer between that served it, as a single 404 can be a passing fault. Until then a 404 or 405 is that read's failure. A pie's detail answered 404, 405 or 410 never counts (the pie may have been deleted since the list was read): the list is read again where its limit allows, and a pie it no longer names, or a 404, is `PIE_NOT_FOUND`. TradePilot remembers a retirement for 24 hours per account (the store key `pies-retired:<account>`, kept apart for the sample account and a real Demo account on the same data folder; a backup leaves it out) and asks again a day later, so it does not spend requests on endpoints that are gone. A fresh read asks again at once: `list_pies` with `fresh`, and **Check permissions** in the Connection panel (`check_connection` with `fresh`); a list that answers again with 404, 405 or 410 keeps it retired. Until then:
 
 - the Pies page says Trading 212 has retired the Pies API and since when, and still shows the cash in pies from the account summary and each holding's shares in pies (with their value) from the holdings; `list_pies` and `get_pie` return the same, with `retired` set;
-- `review_pie_change` and the widget's pie change refuse with `PIES_RETIRED` before anything is sent, and a change confirmed just before is refused the same way if Trading 212 answers it with 405 or 410;
+- `review_pie_change` and the widget's pie change refuse with `PIES_RETIRED` before anything is sent. A change that Trading 212 answers with 404, 405 or 410 is reported as that change's refusal (a 404 for a pie as `PIE_NOT_FOUND`: it was deleted since the review), never as the pies API retired;
 - the connection check reports `pies:read` and `pies:write` as retired;
 - every other page is unaffected.
 
