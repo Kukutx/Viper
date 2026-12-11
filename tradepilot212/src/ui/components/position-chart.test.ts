@@ -34,6 +34,15 @@ describe("position chart", () => {
     expect(renderToStaticMarkup(createElement(PositionChart, { history, currency: "GBP", quoteCurrency: "GBX", locale: "en", t: createTranslator("en") }))).not.toContain("exchange rate");
   });
 
+  it("says how each kind of corporate action was counted in the net put in, as an estimate", () => {
+    const counted = { ...history, counted: ["free" as const, "parent" as const] };
+    const html = renderToStaticMarkup(createElement(PositionChart, { history: counted, currency: "EUR", locale: "en", t: createTranslator("en") }));
+    expect(html).toContain("Free shares count as put in at no cost. A spin-off&#x27;s new line took part of the value, which shows here as a fall. These corporate action rules are estimates.");
+    const zh = renderToStaticMarkup(createElement(PositionChart, { history: counted, currency: "EUR", locale: "zh-CN", t: createTranslator("zh-CN") }));
+    expect(zh).toContain("免费获得的股份按零投入计。分拆出的新股带走了一部分市值，这里显示为下跌。这些公司行动的计法是估算。");
+    expect(renderToStaticMarkup(createElement(PositionChart, { history, currency: "EUR", locale: "en", t: createTranslator("en") }))).not.toContain("estimate");
+  });
+
   it("says it without shares at the start, in Chinese", () => {
     const html = renderToStaticMarkup(createElement(PositionChart, { history: { ...history, startShares: 0 }, currency: "EUR", locale: "zh-CN", t: createTranslator("zh-CN") }));
     expect(html).toContain("持仓走势");

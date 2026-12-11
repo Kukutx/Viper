@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CashHistory, TaxYearSummary, TradeHistory } from "../../shared/history";
+import type { CashHistory, TaxYearSummary, TradeHistory, UkMatching } from "../../shared/history";
 import { createTranslator } from "../i18n";
 import { cashSigned, cashTypeLabel, CashHistoryView, TaxYearView, taxRuleOf, TradeHistoryView } from "./HistoryView";
 
@@ -159,6 +159,65 @@ describe("the tax year page", () => {
     expect(whole).toContain("these figures can change");
     // Without it (a calendar year), nothing is added.
     expect(renderToStaticMarkup(createElement(TaxYearView, { data: year, locale: "en", t: createTranslator("en"), busy: false, onKind: noop, onYear: noop, onRule: noop }))).not.toContain("UK matching");
+  });
+
+  it("names each corporate action by its kind, leaving it out of the buys and sells", () => {
+    const fills = [
+      { orderId: "7", ticker: "NVDA_US_EQ", name: "NVIDIA", side: "BUY", type: "MARKET", fillType: "STOCK_DIVIDENDS", filledAt: "2026-10-20T00:00:00Z", quantity: 0.4, price: 0, priceCurrency: "USD", netValue: 0, accountCurrency: "EUR", costs: 0 },
+      { orderId: "8", ticker: "AAPL_US_EQ", name: "Apple", side: "SELL", type: "MARKET", fillType: "FOP", filledAt: "2026-10-21T00:00:00Z", quantity: -3, price: 0, priceCurrency: "USD", netValue: 0, accountCurrency: "EUR", costs: 0 },
+      ...trades.fills,
+    ];
+    const html = renderToStaticMarkup(createElement(TradeHistoryView, { data: { ...trades, fills, count: 5, totals: undefined } as unknown as TradeHistory, locale: "en", t: createTranslator("en"), period: "ytd", busy: false, onPeriod: noop, onKind: noop }));
+    expect(html).toContain('<b class="orderSide action">Stock dividend</b> +0.4');
+    expect(html).toContain('<b class="orderSide action">Transfer out</b> −3');
+    expect(html).toContain("2 buys, 1 sells");
+    const zh = renderToStaticMarkup(createElement(TradeHistoryView, { data: { ...trades, fills, count: 5 }, locale: "zh-CN", t: createTranslator("zh-CN"), period: "ytd", busy: false, onPeriod: noop, onKind: noop }));
+    expect(zh).toContain('<b class="orderSide action">股票股息</b>');
+    expect(zh).toContain('<b class="orderSide action">转出</b>');
+  });
+
+  it("lists each instrument's corporate actions with their rules, and marks only the instruments that cannot be trusted", () => {
+    const ukMatching: UkMatching = {
+      rule: "uk" as const, currency: "GBP", complete: false, gains: 230, losses: -150, net: 80, realizedProfitLoss: 250,
+      byTicker: [
+        { ticker: "KO_US_EQ", disposals: 1, quantity: 10, proceeds: 900, cost: 670, gain: 230, sameDay: 0, thirtyDay: 0, pool: 10, unmatched: 0, realizedProfitLoss: 200,
+          corporateActions: [
+            { on: "2026-07-14", type: "SCRIP_STOCK_DIVIDENDS", rule: "scrip" as const, quantity: 0.2, cost: 11.3 },
+            { on: "2026-08-03", type: "SPIN_OFF", rule: "spinOff" as const, role: "parent" as const, quantity: 0, cost: -52.01, costShare: 0.178, counterparts: ["CCEP_US_EQ"] },
+          ] },
+        { ticker: "TSLA_US_EQ", disposals: 1, quantity: 5, proceeds: 2000, cost: 2150, gain: -150, sameDay: 0, thirtyDay: 0, pool: 5, unmatched: 0, realizedProfitLoss: 50, incomplete: true as const,
+          corporateActions: [{ on: "2026-05-01", type: "FOP", rule: "transfer" as const, role: "in" as const, quantity: 3, problem: "cost" as const }] },
+      ],
+      notes: [],
+    };
+    const render = (data: UkMatching, locale: "en" | "zh-CN" = "en") =>
+      renderToStaticMarkup(createElement(TaxYearView, { data: { ...year, income: { ...year.income, scripDividends: 11.3 }, ukMatching: data }, locale, t: createTranslator(locale), busy: false, onKind: noop, onYear: noop, onRule: noop }));
+    const html = render(ukMatching);
+    expect(html).toContain("<small>Scrip dividend on Jul 14, 2026: 0.2 shares at the £11.30 dividend given up</small>");
+    expect(html).toContain("<small>Spin-off on Aug 3, 2026: 17.8% of the cost (£52.01) moved to CCEP, by first-day values</small>");
+    expect(html).toContain("<small>Transfer in on May 1, 2026: 3 shares, not a purchase (cost not known)</small>");
+    expect(html).toContain('<small class="ukProblem">incomplete</small>');
+    expect(html.match(/class="ukProblem"/g)).toHaveLength(1);
+    // One instrument's transfer does not put the whole matching in doubt: no warning, a note naming it, and the rest compared.
+    expect(html).not.toContain("Not every sale could be matched");
+    expect(html).toContain("Marked incomplete: TSLA.");
+    expect(html).toContain("Over the instruments not marked incomplete, the UK rules give £30.00 more gain than Trading 212");
+    expect(html).toContain("Scrip dividends");
+    // A history not read to its start still puts all of it in doubt.
+    const cut = render({ ...ukMatching, incompleteBecause: ["history"] });
+    expect(cut).toContain("Not every sale could be matched");
+    expect(cut).toContain("The trade history was not read to its start");
+    expect(cut).not.toContain("Marked incomplete");
+    expect(cut).not.toContain("than Trading 212");
+    const zh = render(ukMatching, "zh-CN");
+    expect(zh).toContain("2026年7月14日以股代息：0.2 股，成本为放弃的股息 £11.30");
+    expect(zh).toContain("2026年5月1日转入：3 股，不算买入（成本不详）");
+    expect(zh).toContain("标为不完整：TSLA。这些标的的卖出没能全部匹配、估值或与持仓核对，请在 Trading 212 的对账单里核对。其他标的不受影响。");
+    // With every instrument marked, there are no others to speak of.
+    const all = render({ ...ukMatching, byTicker: ukMatching.byTicker.map((row) => ({ ...row, incomplete: true as const })) });
+    expect(all).toContain("Marked incomplete: KO, TSLA.");
+    expect(all).not.toContain("The other instruments");
+    expect(all).not.toContain("than Trading 212");
   });
 
   it("reads the rule back from the year's first day, and keeps a year that starts on another day as it is", () => {
