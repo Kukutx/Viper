@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import threading
 import time
 from datetime import date, timedelta, timezone
@@ -174,18 +175,92 @@ def test_unexpected_tool_error_goes_back_to_the_model(monkeypatch):
     assert response.json()['trace'][0]['ok'] is False
 
 
-def test_provider_failure_is_502_on_both_chat_routes(monkeypatch):
+def _chat_failure_on_both_routes(monkeypatch, error):
+    """(status, detail) of /api/chat and of the stream's error event when the model loop raises ``error``."""
     chat = _chat_enabled(monkeypatch)
 
     def loop(config, system, history, tools, execute, emit=None, cancelled=None):
-        raise ConnectionError('provider unreachable')
+        raise error
 
     monkeypatch.setitem(chat.LOOPS, 'openai', loop)
     body = {'messages': [{'role': 'user', 'content': 'hi'}], 'verify': False}
     response = client.post('/api/chat', json=body)
-    assert response.status_code == 502 and response.json()['detail'] == 'ConnectionError: provider unreachable'
     events = [json.loads(line) for line in client.post('/api/chat/stream', json=body).text.splitlines() if line]
-    assert events[-1] == {'type': 'error', 'status': 502, 'detail': 'ConnectionError: provider unreachable'}
+    assert events[-1]['type'] == 'error' and (events[-1]['status'], events[-1]['detail']) == (response.status_code, response.json()['detail'])
+    return response.status_code, response.json()['detail']
+
+
+def test_provider_failure_is_502_on_both_chat_routes(monkeypatch):
+    status, detail = _chat_failure_on_both_routes(monkeypatch, ConnectionError('provider unreachable at 10.0.0.7'))
+    assert (status, detail) == (502, 'ConnectionError: the model provider could not be reached')
+
+
+def _fake_sdk(name, base):
+    """A stand-in SDK module with the exception classes the server classifies (no network, no real SDK needed)."""
+    import types
+    sdk = types.ModuleType(name)
+    sdk.__dict__[base] = type(base, (Exception,), {})
+    sdk.APIError = type('APIError', (sdk.__dict__[base],), {})
+    sdk.APIConnectionError = type('APIConnectionError', (sdk.APIError,), {})
+    sdk.APITimeoutError = type('APITimeoutError', (sdk.APIConnectionError,), {})
+
+    class APIStatusError(sdk.APIError):
+        def __init__(self, message, status_code):
+            super().__init__(message)
+            self.status_code = status_code
+
+    sdk.APIStatusError = APIStatusError
+    sdk.RateLimitError = type('RateLimitError', (APIStatusError,), {})
+    sdk.APIResponseValidationError = type('APIResponseValidationError', (sdk.APIError,), {})
+    return sdk
+
+
+@pytest.mark.parametrize(('module', 'base'), [('anthropic', 'AnthropicError'), ('openai', 'OpenAIError')])
+def test_sdk_errors_are_502_with_a_fixed_reason(monkeypatch, module, base):
+    import sys
+    sdk = _fake_sdk(module, base)
+    monkeypatch.setitem(sys.modules, module, sdk)
+    body = "Error code: 429 - {'error': {'message': 'key sk-secret over quota'}}"
+    cases = [
+        (sdk.RateLimitError(body, 429), 'RateLimitError: the model provider answered HTTP 429'),
+        (sdk.APITimeoutError('timed out reading https://internal.example/v1'), 'APITimeoutError: the model provider could not be reached'),
+        (sdk.APIConnectionError('connection refused sk-secret'), 'APIConnectionError: the model provider could not be reached'),
+        (sdk.APIResponseValidationError('unexpected body sk-secret'), 'APIResponseValidationError: the model provider request failed'),
+        (sdk.__dict__[base]('The api_key client option must be set: sk-secret'), f'{base}: the model provider request failed'),
+    ]
+    for error, expected in cases:
+        assert _chat_failure_on_both_routes(monkeypatch, error) == (502, expected)
+
+
+def test_network_errors_are_502_with_a_fixed_reason(monkeypatch):
+    import httpx
+    request = httpx.Request('POST', 'https://llm.internal.example/v1/chat?key=sk-secret')
+    cases = [
+        (httpx.ConnectTimeout('timed out sk-secret', request=request), 'ConnectTimeout: the model provider could not be reached'),
+        (httpx.ConnectError('refused sk-secret', request=request), 'ConnectError: the model provider could not be reached'),
+        (httpx.HTTPStatusError('sk-secret', request=request, response=httpx.Response(503, request=request)),
+         'HTTPStatusError: the model provider answered HTTP 503'),
+        (httpx.DecodingError('bad gzip sk-secret', request=request), 'DecodingError: the model provider request failed'),
+        (TimeoutError('read timed out sk-secret'), 'TimeoutError: the model provider could not be reached'),
+    ]
+    for error, expected in cases:
+        assert _chat_failure_on_both_routes(monkeypatch, error) == (502, expected)
+
+
+@pytest.mark.parametrize('error', [KeyError('secret'), AttributeError("'NoneType' object has no attribute 'secret'"),
+                                   RuntimeError('secret'), ZeroDivisionError('secret')])
+def test_unexpected_chat_error_is_a_generic_500_and_logged(monkeypatch, caplog, error):
+    with caplog.at_level(logging.ERROR, logger='app.main'):
+        status, detail = _chat_failure_on_both_routes(monkeypatch, error)
+    assert (status, detail) == (500, 'Internal server error') and 'secret' not in detail
+    logged = [record for record in caplog.records if record.name == 'app.main' and record.exc_info]
+    assert len(logged) == 2 and all(record.exc_info[1] is error for record in logged)  # both routes, with the traceback
+
+
+def test_value_errors_and_unavailable_keep_their_status(monkeypatch):
+    assert _chat_failure_on_both_routes(monkeypatch, ValueError('conversation too long')) == (422, 'conversation too long')
+    import app.chat as chat
+    assert _chat_failure_on_both_routes(monkeypatch, chat.ChatUnavailable('未配置')) == (503, '未配置')
 
 
 def test_chat_runs_on_its_own_bounded_pool(monkeypatch):

@@ -178,7 +178,7 @@ export XUANSHU_LLM_PROVIDER=openai XUANSHU_LLM_MODEL=deepseek-chat XUANSHU_LLM_B
 
 全部环境变量、密钥轮换规则和代理设置见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#ai-对话可选)。
 
-- REST：`GET /api/chat/status`、`POST /api/chat`，以及同样参数的 `POST /api/chat/stream`（逐行 JSON：工具调用开始与完成、命盘卡片、回答文字、最后是完整结果；断开连接即停止）。错误状态：429 同时进行的对话已满（附 `Retry-After`），499 已停止生成，503 未配置模型或缺少 SDK，502 模型服务或网络出错，422 请求内容无效；流式接口以最后一个 `error` 事件给出同样的状态。不提供 MCP 版本：MCP 客户端本身就是模型，直接调用 34 个工具即可。
+- REST：`GET /api/chat/status`、`POST /api/chat`，以及同样参数的 `POST /api/chat/stream`（逐行 JSON：工具调用开始与完成、命盘卡片、回答文字、最后是完整结果；断开连接即停止）。错误状态：429 同时进行的对话已满（附 `Retry-After`），499 已停止生成，503 未配置模型或缺少 SDK，502 模型服务或网络出错，500 其他意外错误（异常原文只写进服务器日志），422 请求内容无效；流式接口以最后一个 `error` 事件给出同样的状态。不提供 MCP 版本：MCP 客户端本身就是模型，直接调用 34 个工具即可。
 - 对话体验：回答边写边显示，可随时停止（Esc）或重新回答、编辑上一个问题；回答按 Markdown 排版；模型排出的八字、紫微、奇门盘以小卡片嵌在回答里；每条回答后按本次用到的工具给出追问建议。
 - 人生事件回溯：档案里记录人生事件后可一键对照（`POST /api/life-path`，MCP `life_path_review`），把每个事件与大运、流年干支、年度四化和本命地支关系并列，不需要配置模型。
 - 回答语言：简体中文、繁體中文、English、日本語。
