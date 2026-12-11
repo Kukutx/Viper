@@ -349,6 +349,7 @@ export const KEY_FAMILIES: readonly KeyFamily[] = [
   exclude("notify-outbox:", "Notifications waiting to be sent."),
   exclude("pies-cache:", "Cached pie list."),
   exclude("pie-cache:", "Cached pie details."),
+  exclude("pies-retired:", "That Trading 212 retired the pies API: asked again a day later."),
   exclude("ledger:", "Copy of Trading 212's history, read again from Trading 212."),
   exclude("value-estimate:", "The last estimate of the days before recording began: made again from the history."),
   exclude("value-estimate-slot:", "Daily slot of the value estimate."),

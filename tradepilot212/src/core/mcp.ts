@@ -14,7 +14,7 @@ import { MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
 import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
 import { backupExportText, backupReportText, MAX_BACKUP_CHARS } from "./backup.js";
-import type { PieChangeDraft } from "../shared/pies.js";
+import type { PieChangeDraft, PiesPayload } from "../shared/pies.js";
 import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix, ValueEstimate } from "../shared/history.js";
 import { TRADE_SOURCES } from "../shared/history.js";
 import type { TradeTotals } from "../shared/trade-cost.js";
@@ -216,6 +216,12 @@ export interface McpServerOptions {
 }
 
 
+/** The one-line summary of a pie list: how many, or that Trading 212 has retired the pies API. */
+function piesText(data: PiesPayload): string {
+  if (data.retired) return `Trading 212 has retired the pies API (${data.retired.status} at ${data.retired.at}): no pies can be read or changed; ${data.environment.toUpperCase()} holds ${data.retired.holdings.length} holding(s) with shares in pies${data.retired.cashInPies === undefined ? "" : ` and ${data.retired.cashInPies}${data.currency ? ` ${data.currency}` : ""} cash in pies`}.`;
+  return `${data.pies.length} ${data.environment.toUpperCase()} pie(s).`;
+}
+
 /** "1–200 of 950", or "40 of 40" for a whole first page: which of a window's entries a page lists. */
 function listedRange(listed: number, offset: number | undefined, count: number): string {
   if (!offset) return `${listed} of ${count}`;
@@ -223,7 +229,7 @@ function listedRange(listed: number, offset: number | undefined, count: number):
 }
 
 export function createMcpServer(
-  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications, backups }: Services,
+  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications, backups, connection }: Services,
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
@@ -973,7 +979,7 @@ export function createMcpServer(
     "list_pies",
     {
       title: "Trading 212 Pies",
-      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly.",
+      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly. Trading 212 marks the pies API deprecated: once it stops serving it, the result has `retired` (when, and the HTTP status) with the cash in pies and each holding's shares in pies from the account, no pies, and TradePilot asks again a day later.",
       inputSchema: z.object({
         environment: environmentWithDefault,
         details: z.number().int().min(0).max(30).default(10).describe("How many pies to read slices for, newest first"),
@@ -985,7 +991,7 @@ export function createMcpServer(
     async ({ environment, details, fresh }) => {
       try {
         const data = { ...(await pies.listPies(environment, { details, fresh })), writeEnabled: canWrite };
-        return result(data, `${data.pies.length} ${environment.toUpperCase()} pie(s).`);
+        return result(data, piesText(data));
       } catch (error) {
         return toolError(error);
       }
@@ -1004,6 +1010,11 @@ export function createMcpServer(
     },
     async ({ environment, pieId }) => {
       try {
+        // Retired: the page of what is in pies, from the account, as list_pies gives it.
+        if (await pies.retired(environment)) {
+          const data = { ...(await pies.listPies(environment)), writeEnabled: canWrite };
+          return result(data, piesText(data));
+        }
         const pie = await pies.getPie(environment, pieId);
         const data = { kind: "pies", environment, credentials: credentialStatus(config), writeEnabled: canWrite, pies: [pie], totals: { value: pie.value, invested: pie.invested, result: pie.result, cash: pie.cash }, notes: [], timestamp: new Date().toISOString() };
         return result(data, `${pie.name}: ${pie.instruments?.length ?? 0} slice(s).`);
@@ -1027,6 +1038,33 @@ export function createMcpServer(
       try {
         const data = { ...(await automationOverview(environment)), writeEnabled: canWrite };
         return result(data, `${environment.toUpperCase()}: ${data.plans.length} plan(s), ${data.alerts.length} price alert(s), ${data.accountAlerts?.length ?? 0} account alert(s), ${data.links.length} linked pair(s); ${data.usageToday.orders} order(s) sent today.`);
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
+    "check_connection",
+    {
+      title: "Check the Trading 212 Connection",
+      description: "Check each Trading 212 account with an API key (or the one asked for): whether Trading 212 accepts the key, which of its permissions work and which are missing, with the permission to turn on in Trading 212's API key settings, and how many requests each endpoint's limit has left. It reads one cheap endpoint per read permission (account summary, positions, pending orders, one record of each history, the report list, exchanges, the pie list), takes answers of the last minutes instead of reading again, and leaves an endpoint whose limit is used up, so it does not take requests from other reads; fresh reads each endpoint again whose limit allows it. Write permissions (orders:execute, pies:write) are never tested with a write: they are known at the first order or pie change. Use it when a read fails with BROKER_UNAUTHORIZED or BROKER_FORBIDDEN, or the user asks whether the key is set up. Read-only; sends no order.",
+      inputSchema: z.object({
+        environment: environmentEnum.optional().describe("The account to check; both accounts when left out"),
+        fresh: z.boolean().default(false).describe("Read every endpoint again whose limit allows it, rather than taking answers of the last 15 minutes"),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+      _meta: { ui: { resourceUri: WIDGET_URI } },
+    },
+    async ({ environment, fresh }) => {
+      try {
+        const data = await connection.report({ ...(environment ? { environment } : {}), fresh });
+        const configured = data.environments.filter((item) => item.status !== "not_configured");
+        const summary = configured.length
+          ? configured.map((item) => `${item.environment.toUpperCase()} ${item.status === "missing" ? `missing ${item.missing.join(", ") || "the reports' permission"}` : item.status}`).join("; ")
+          : "no account has an API key";
+        return result(data, `Trading 212 connection: ${summary}.`);
       } catch (error) {
         return toolError(error);
       }
@@ -1147,6 +1185,7 @@ export function createMcpServer(
       async (draft) => {
         try {
           if (draft.action !== "create" && !draft.pieId) return toolError(new Error(`pieId is required to ${draft.action} a pie; list_pies shows the ids.`));
+          await pies.assertServed(draft.environment);
           const current = draft.action === "create" || !draft.pieId ? undefined : await pies.getPie(draft.environment, draft.pieId);
           const data = { kind: "pie_change_draft", draft: draft as PieChangeDraft, ...(current ? { current } : {}), credentials: credentialStatus(config), writeEnabled: true };
           return result(data, `Opened a pie ${draft.action} for review. Nothing has been changed.`);
@@ -1932,7 +1971,7 @@ export function createMcpServer(
     async ({ environment, fresh }) => {
       try {
         const data = { ...(await pies.listPies(environment, { fresh: fresh === true })), writeEnabled: canWrite };
-        return result(data, "Pies refreshed.");
+        return result(data, data.retired ? piesText(data) : "Pies refreshed.");
       } catch (error) {
         return toolError(error);
       }

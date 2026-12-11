@@ -2,13 +2,17 @@ import type { AccountSummary, Instrument, OrderDraft, PendingOrder, Position, Tr
 import type { RuntimeConfig } from "./config.js";
 import type { Exchange, ExportReport, HistoryDividendItem, HistoryOrderItem, HistoryTransactionItem, Page } from "../shared/history.js";
 import type { PieDetail, PieRequest, PieSummary } from "../shared/pies.js";
-import { endpointOf, limitKey, recordLimit, waitFor, waitIfSent } from "./rate-limit.js";
+import { endpointOf, limitKey, limitOf, recordLimit, waitFor, waitIfSent } from "./rate-limit.js";
+import { accessOf, noteAccess, type Access, type AccessSubject } from "./broker-access.js";
 
 export type HistoryKind = "orders" | "dividends" | "transactions";
 type HistoryItem<K extends HistoryKind> = K extends "orders" ? HistoryOrderItem : K extends "dividends" ? HistoryDividendItem : HistoryTransactionItem;
 
+/** The request a broker error answered: its account and its operation, with ids as `{id}` (rate-limit.ts's `endpointOf`). */
+export interface BrokerRequest { environment: TradingEnvironment; operation: string }
+
 export class Trading212ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly responseBody: unknown) { super(message); this.name = "Trading212ApiError"; }
+  constructor(message: string, readonly status: number, readonly responseBody: unknown, readonly request?: BrokerRequest) { super(message); this.name = "Trading212ApiError"; }
 }
 export class ExecutionStatusUnknownError extends Error {
   constructor(message: string, readonly causeValue?: unknown) { super(message); this.name = "ExecutionStatusUnknownError"; }
@@ -121,10 +125,25 @@ export class Trading212Client {
     // Asked again after each wait: another caller's response may have said what the new window has meanwhile.
     for (let wait = waitFor(key); wait > 0; wait = waitFor(key)) {
       if (Date.now() + wait > most) {
-        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null);
+        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null, this.requestOf(method, path));
       }
       await sleep(wait + 100);
     }
+  }
+  private requestOf(method: string, path: string): BrokerRequest {
+    return { environment: this.environment, operation: endpointOf(method, path) };
+  }
+  /** What Trading 212's answers to this account have said of `subject` (broker-access.ts), if any did. */
+  access(subject: AccessSubject): Access | undefined {
+    return accessOf(this.account, subject);
+  }
+  /** Where this account's limit for a request stands (rate-limit.ts), when a response said. */
+  limitFor(method: "GET" | "POST" | "DELETE", path: string): ReturnType<typeof limitOf> {
+    return limitOf(limitKey(this.account, method, path));
+  }
+  /** How long a request would wait for its limit if it were sent now, without counting it. */
+  waitBeforeSending(method: "GET" | "POST" | "DELETE", path: string): number {
+    return waitIfSent(limitKey(this.account, method, path));
   }
   private shared(): Map<string, SharedRead> {
     let shared = reads.get(this.fetcher);
@@ -195,7 +214,7 @@ export class Trading212Client {
       // A redirect (an opaque one where the runtime hides it) is not Trading 212's answer: a write's outcome is unknown.
       if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
         if (method !== "GET") throw new ExecutionStatusUnknownError(`Trading 212's address answered a write with a redirect (${response.status}), which is not followed. The order/cancel status is unknown; verify the order list, and check T212_${this.environment.toUpperCase()}_BASE_URL.`, null);
-        throw new Trading212ApiError(`Trading 212 ${method} ${path} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null);
+        throw new Trading212ApiError(`Trading 212 ${method} ${path} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null, this.requestOf(method, path));
       }
       let parsed: unknown;
       try {
@@ -205,8 +224,10 @@ export class Trading212Client {
         if (method !== "GET" && (response.ok || response.status === 408 || response.status >= 500))
           throw new ExecutionStatusUnknownError(`Trading 212 returned ${response.status} but the response could not be read. The order/cancel status is unknown; verify the order list before trying again.`, error);
         if (method === "GET" && attempt < attempts) { await sleep(retryDelayMs(response, attempt)); continue; }
-        throw new Trading212ApiError(`Trading 212 ${method} ${path} failed (${response.status}) and the response could not be read`, response.status, null);
+        throw new Trading212ApiError(`Trading 212 ${method} ${path} failed (${response.status}) and the response could not be read`, response.status, null, this.requestOf(method, path));
       }
+      // What the answer says of the key's permissions, for the connection check and the next error message.
+      noteAccess(this.account, endpointOf(method, path), response.status, parsed);
       if (response.ok) return parsed as T;
       if (method !== "GET" && (response.status === 408 || response.status >= 500))
         throw new ExecutionStatusUnknownError(`Trading 212 returned ${response.status} after a write. Execution status is unknown; refresh orders before trying again.`, parsed);
@@ -219,7 +240,7 @@ export class Trading212Client {
         if (wait <= WRITE_RETRY_MAX_MS) { await sleep(Math.max(wait, WRITE_RETRY_MIN_MS)); continue; }
       }
       const detail = parsed == null || parsed === "" ? "" : typeof parsed === "string" ? parsed : JSON.stringify(parsed);
-      throw new Trading212ApiError(`Trading 212 ${method} ${path} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed);
+      throw new Trading212ApiError(`Trading 212 ${method} ${path} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed, this.requestOf(method, path));
     }
     throw new Error("Unreachable Trading 212 request state");
   }
@@ -244,9 +265,10 @@ export class Trading212Client {
 
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
-  async getHistoryPage<K extends HistoryKind>(kind: K, pagePath?: string, ticker?: string): Promise<Page<HistoryItem<K>>> {
+  /** `limit`: records on the first page, 50 at most (the connection check reads one). */
+  async getHistoryPage<K extends HistoryKind>(kind: K, pagePath?: string, ticker?: string, limit = 50): Promise<Page<HistoryItem<K>>> {
     const filter = ticker && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker)}` : "";
-    const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=50${filter}`;
+    const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}${filter}`;
     const page = await this.request<Page<HistoryItem<K>> | HistoryItem<K>[]>("GET", path);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }

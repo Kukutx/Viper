@@ -9,12 +9,14 @@ import { describe, expect, it } from "vitest";
 import { createServices } from "../app/services.js";
 import { createConfig } from "./config.js";
 import { InsightsService, parseWindow } from "./insights-service.js";
+import { OPERATION_SCOPES } from "../shared/broker-scopes.js";
+import { endpointOf } from "./rate-limit.js";
 import { createSampleBroker } from "./sample-broker.js";
 import { MemoryStateStore } from "./state-store.js";
 import { Trading212Client } from "./trading212-client.js";
 
 interface ApiDocument {
-  operations: Array<{ method: string; path: string; query: string[]; rateLimit: string }>;
+  operations: Array<{ method: string; path: string; query: string[]; rateLimit: string; scope: string | null }>;
   responses: Record<string, string[]>;
   requests: Record<string, string[]>;
   enums: Record<string, string[]>;
@@ -150,6 +152,12 @@ describe("Trading 212's published API", () => {
     expect(checked).toEqual(new Set(Object.keys(api.responses)));
   });
 
+  it("names each operation's permission as TradePilot's table of them does", () => {
+    // The scope a 403 names ("Scope( history:orders ) missing for API key"), null for the reports, which name none.
+    const recorded = Object.fromEntries(api.operations.map((item) => [endpointOf(item.method, item.path.replace(/^\/api\/v0/, "")), item.scope]));
+    expect(OPERATION_SCOPES).toEqual(recorded);
+  });
+
   it("is answered with the document's enums by the sample account", async () => {
     const sent = await everyRequest();
     const orders = sent.filter((item) => item.operation === "GET /api/v0/equity/orders").flatMap((item) => item.response as Array<Record<string, unknown>>);
@@ -169,5 +177,14 @@ describe("Trading 212's published API", () => {
     const types = sent.filter((item) => item.operation === "GET /api/v0/equity/history/transactions").flatMap((item) => (item.response as { items: Array<{ type: string }> }).items.map((entry) => entry.type));
     expect(types.length).toBeGreaterThan(0);
     expect(types.filter((type) => !api.enums["Transaction.type"]!.includes(type))).toEqual([]);
+    // The pies' progress and their slices' issues.
+    const pies = sent.find((item) => item.operation === "GET /api/v0/equity/pies")!.response as Array<{ status?: string }>;
+    expect(pies.length).toBeGreaterThan(0);
+    for (const pie of pies) if (pie.status !== undefined) expect(api.enums["Pie.status"]).toContain(pie.status);
+    const pie = sent.find((item) => item.operation === "GET /api/v0/equity/pies/{id}")!.response as { instruments: Array<{ issues?: Array<{ name: string; severity: string }> }> };
+    for (const issue of pie.instruments.flatMap((slice) => slice.issues ?? [])) {
+      expect(api.enums["InstrumentIssue.name"]).toContain(issue.name);
+      expect(api.enums["InstrumentIssue.severity"]).toContain(issue.severity);
+    }
   });
 });

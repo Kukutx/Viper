@@ -8,6 +8,7 @@ import { DEFAULT_FX_FEE_RATE, MAX_FX_FEE_RATE } from "../shared/trade-cost.js";
 import { parseYearStart, validTimeZone } from "../shared/time-zone.js";
 import { REPORT_KINDS, type ReportKind } from "../shared/automation.js";
 import { parseNotifyLocale, parseNotifyTargets, parseQuietHours, type NotifyLocale, type NotifyTarget, type QuietHours } from "./notify.js";
+import { parseScopeList, type BrokerScope } from "../shared/broker-scopes.js";
 
 /** `URL.hostname` keeps the brackets around an IPv6 address, so both spellings are accepted. */
 export function isLoopbackHost(hostname: string): boolean {
@@ -61,6 +62,12 @@ export interface RuntimeConfig {
   taxYearStart: string;
   /** Serve a simulated Demo account instead of Trading 212 (TRADEPILOT_SAMPLE_DATA). Live is off. */
   sampleData: boolean;
+  /**
+   * How the sample account misbehaves, to try how TradePilot copes: an API key without some permissions
+   * (TRADEPILOT_SAMPLE_MISSING_SCOPES, "history" for the three history ones) or the pies API retired
+   * (TRADEPILOT_SAMPLE_PIES_RETIRED). Only with sample data; absent when neither is set.
+   */
+  sampleScenario?: SampleScenario;
   /** OAuth redirect hosts clients may register (OAUTH_REDIRECT_HOSTS); empty allows any HTTPS host. Loopback is always allowed. */
   oauthRedirectHosts: string[];
   /** Trading 212's currency conversion fee, for the estimates of what a rebalance converts (FX_FEE_RATE, default 0.0015). */
@@ -68,6 +75,13 @@ export interface RuntimeConfig {
   /** History records kept of each kind (HISTORY_MAX_RECORDS, default 50,000); 0 keeps every one. */
   historyMaxRecords: number;
   trading212: Record<TradingEnvironment, { baseUrl: string; apiKey: string; apiSecret: string }>;
+}
+
+export interface SampleScenario {
+  /** Permissions the sample API key lacks: Trading 212's 403 for each operation that needs one. */
+  missingScopes: BrokerScope[];
+  /** The pies endpoints answer 410, as once Trading 212 stops serving them. */
+  piesRetired: boolean;
 }
 
 export type RuntimeEnv = Partial<Record<
@@ -81,7 +95,8 @@ export type RuntimeEnv = Partial<Record<
   | "AUTOMATION_DEMO_ENABLED" | "PROTECTIVE_OCO" | "ORDER_WATCH"
   | "NOTIFY_WEBHOOK_URL" | "NOTIFY_WEBHOOK_SECRET" | "NOTIFY_EVENTS" | "NOTIFY_LOCALE" | "NOTIFY_QUIET_HOURS" | "REPORTS"
   | "QUOTE_PROVIDER" | "QUOTE_API_KEY" | "QUOTE_SYMBOLS" | "BENCHMARK" | "DIGEST_HOUR_UTC" | "TRADEPILOT_SAMPLE_DATA"
-  | "OAUTH_REDIRECT_HOSTS" | "FX_FEE_RATE" | "HISTORY_MAX_RECORDS" | "TIMEZONE" | "TAX_YEAR_START" | "DIGEST_HOUR" | "T212_DEMO_BASE_URL" | "T212_LIVE_BASE_URL",
+  | "OAUTH_REDIRECT_HOSTS" | "FX_FEE_RATE" | "HISTORY_MAX_RECORDS" | "TIMEZONE" | "TAX_YEAR_START" | "DIGEST_HOUR" | "T212_DEMO_BASE_URL" | "T212_LIVE_BASE_URL"
+  | "TRADEPILOT_SAMPLE_MISSING_SCOPES" | "TRADEPILOT_SAMPLE_PIES_RETIRED",
   string
 >>;
 
@@ -136,6 +151,13 @@ function list(env: RuntimeEnv, name: keyof RuntimeEnv): string[] {
 
 function flag(env: RuntimeEnv, name: keyof RuntimeEnv): boolean {
   return /^(1|true|yes|on)$/i.test(env[name] ?? "");
+}
+
+/** The sample account's misbehaviour, when any is asked for; ignored without sample data. */
+function sampleScenario(env: RuntimeEnv): SampleScenario | undefined {
+  const missingScopes = parseScopeList(env.TRADEPILOT_SAMPLE_MISSING_SCOPES ?? "");
+  const piesRetired = flag(env, "TRADEPILOT_SAMPLE_PIES_RETIRED");
+  return missingScopes.length || piesRetired ? { missingScopes, piesRetired } : undefined;
 }
 
 function weight(env: RuntimeEnv, name: keyof RuntimeEnv, fallback: number): number {
@@ -267,6 +289,7 @@ export function createConfig(env: RuntimeEnv, requestOrigin?: string): RuntimeCo
     ...(timeZone(env) ? { timeZone: timeZone(env)! } : {}),
     taxYearStart: taxYearStart(env),
     sampleData,
+    ...(sampleData && sampleScenario(env) ? { sampleScenario: sampleScenario(env)! } : {}),
     oauthRedirectHosts: list(env, "OAUTH_REDIRECT_HOSTS").map((item) => item.toLowerCase()),
     fxFeeRate: fxFeeRate(env),
     historyMaxRecords: historyMaxRecords(env),

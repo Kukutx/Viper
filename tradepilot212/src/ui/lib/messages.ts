@@ -1,6 +1,7 @@
 import type { AlertCondition, BasketDraftPayload, BasketExecutionResult, BasketLeg, BasketPurpose, PolicyCheck, RebalanceNote, RebalancePlan } from "../../shared/automation";
 import type { ActivityEvent, ExecutionVerificationResult, Instrument, OrderNotice, OrderSizing, OrderType, StructuredError, TimeValidity, TradingEnvironment } from "../../shared/contracts";
 import type { PieChangePreview, PieChangeResult, PieInstrumentIssue } from "../../shared/pies";
+import { isBrokerScope, type BrokerScope } from "../../shared/broker-scopes";
 import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
 import { amount, dateTime, money, num, pct, qty } from "./format";
 import { instrumentLabel, type InstrumentBook } from "./instruments";
@@ -117,6 +118,25 @@ export function quoteProviderLabel(provider: string, t: Translator): string {
   return PROVIDER_NAMES[provider] ?? provider;
 }
 
+const SCOPE_KEYS: Record<BrokerScope | "reports", MessageKey> = {
+  account: "scopeAccount",
+  portfolio: "scopePortfolio",
+  "orders:read": "scopeOrdersRead",
+  "orders:execute": "scopeOrdersExecute",
+  "history:orders": "scopeHistoryOrders",
+  "history:dividends": "scopeHistoryDividends",
+  "history:transactions": "scopeHistoryTransactions",
+  metadata: "scopeMetadata",
+  "pies:read": "scopePiesRead",
+  "pies:write": "scopePiesWrite",
+  reports: "scopeReports",
+};
+
+/** What a Trading 212 API key permission lets TradePilot do ("Order history"), in the widget's language. */
+export function scopeText(scope: BrokerScope | "reports", t: Translator): string {
+  return t(SCOPE_KEYS[scope]);
+}
+
 export function formatProblem(problem: StructuredError, t: Translator, locale: SupportedLocale): string {
   const details = problem.details ?? {};
   const number = (key: string) => typeof details[key] === "number" ? num(details[key] as number, locale) : String(details[key] ?? "—");
@@ -145,6 +165,16 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
     case "VERIFICATION_NOT_FOUND": return t("errorVerificationMissing");
     case "BROKER_RATE_LIMITED": return t("errorBrokerRateLimit");
     case "BROKER_REQUEST_FAILED": return t("errorBroker");
+    case "BROKER_UNAUTHORIZED": {
+      const env = typeof details.environment === "string" ? details.environment.toUpperCase() : undefined;
+      return sentences(locale, [t("errorBrokerUnauthorized"), env && fill(t("errorBrokerUnauthorizedKeys"), { key: `T212_${env}_API_KEY`, secret: `T212_${env}_API_SECRET` })]);
+    }
+    case "BROKER_FORBIDDEN": {
+      if (details.scope === null) return t("errorBrokerForbiddenReports");
+      const scope = typeof details.scope === "string" && isBrokerScope(details.scope) ? details.scope : undefined;
+      return scope ? fill(t("errorBrokerForbidden"), { scope, what: scopeText(scope, t) }) : t("errorBrokerForbiddenOther");
+    }
+    case "PIES_RETIRED": return t("errorPiesRetired");
     case "EXECUTION_STATUS_UNKNOWN": return t("errorUnknownExecution");
     case "EXECUTION_BUSY": return t("errorExecutionBusy");
     case "RISK_CHANGED": {
@@ -596,9 +626,10 @@ export function pieNoticeText(notice: string, preview: PieChangePreview, t: Tran
   return notice;
 }
 
-export function pieResultText(result: PieChangeResult, t: Translator): string {
+export function pieResultText(result: PieChangeResult, t: Translator, locale: SupportedLocale): string {
   if (result.ok) return fill(t("pieResultSent"), { env: envLabel(result.environment, t) });
   if (result.status === "unknown") return t("pieResultUnknown");
+  if (result.error) return formatProblem(result.error, t, locale);
   if (result.message.includes("(403)")) return t("pieResult403");
   return result.message;
 }

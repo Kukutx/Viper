@@ -61,6 +61,7 @@ import type { PlanRequest, PlanSaveResult } from "./components/plans";
 import { AutomationView, type NotifyTestResult } from "./views/AutomationView";
 import type { BackupStatus } from "./components/backup";
 import type { BackupExport, BackupImportReport, BackupMode } from "../shared/backup";
+import type { ConnectionEnvironment, ConnectionReport } from "../shared/connection";
 import { HoldingView } from "./views/HoldingView";
 import { JournalReviewView } from "./views/JournalView";
 import { WatchlistView } from "./views/WatchlistView";
@@ -150,7 +151,7 @@ const TABS = ["holdings", "watchlist", "allocation", "performance", "income", "h
  * Tool results shown on a page the widget already has, read for that page: the automation page for alerts, plans and
  * the trading rules, the allocation for targets, and the account, with its activity, for recent activity.
  */
-const ROUTES = { price_alerts: "automation", investment_plans: "automation", trading_policy: "automation", target_allocation: "allocation", activity: "holdings", new_listings: "watchlist", goal: "performance" } as const;
+const ROUTES = { price_alerts: "automation", investment_plans: "automation", trading_policy: "automation", connection: "automation", target_allocation: "allocation", activity: "holdings", new_listings: "watchlist", goal: "performance" } as const;
 type RoutedPayload = {
   kind: keyof typeof ROUTES; environment?: TradingEnvironment; defaultEnvironment?: TradingEnvironment; timestamp?: string; targets?: unknown;
   alerts?: Array<{ environment?: TradingEnvironment }>; plans?: Array<{ environment?: TradingEnvironment }>;
@@ -993,6 +994,19 @@ export default function App() {
   }
 
   /**
+   * Check the account's API key and permissions again, reading each endpoint whose limit allows it; the panel shows what
+   * came back, or a failure's words. It sends no order and no pie change.
+   */
+  async function checkConnection(env: TradingEnvironment): Promise<ConnectionEnvironment | string | undefined> {
+    try {
+      const report = await callTool<ConnectionReport>("check_connection", { environment: env, fresh: true });
+      return report.environments.find((item) => item.environment === env);
+    } catch (requestError) {
+      return problemFrom("errorTitleLoad", requestError).message;
+    }
+  }
+
+  /**
    * One manage_backup call with the shared busy state; a failure comes back as its words, for the backup panel to say
    * beside the file. Nothing here trades.
    */
@@ -1573,7 +1587,7 @@ export default function App() {
   const askItems: MenuItem[] = !canAsk || !pageName || reviewing ? [] : [
     { id: "general", label: t("askGeneral") },
     ...(base?.kind === "holding" ? [{ id: "page", label: fill(t("askHolding"), { name: base.instrument.shortName || base.instrument.name || base.ticker }) }]
-      : portfolioLike ? [{ id: "page", label: t(ASK_KEYS[tab]) }] : []),
+      : portfolioLike ? [{ id: "page", label: t(tab === "pies" && insights.pies?.retired ? "askPiesRetired" : ASK_KEYS[tab]) }] : []),
   ];
 
   return (
@@ -1848,6 +1862,7 @@ export default function App() {
             {portfolioLike && tab === "automation" && insights.automation && (
               <AutomationView data={insights.automation} book={book} locale={locale} t={t} busy={loading}
                 onTestNotifications={insights.automation.writeEnabled ? testNotifications : undefined}
+                onCheckConnection={credentials[insights.automation.environment] ? () => checkConnection(insights.automation!.environment) : undefined}
                 onDeleteAlert={(alertId) => void changeAlert({ action: "delete", alertId })}
                 onRearmAlert={(alertId) => void changeAlert({ action: "rearm", alertId })}
                 onSaveAccountAlert={(request) => changeAccountAlert({ action: "create", ...request })}
