@@ -1,5 +1,14 @@
 # XuanShu v.0.1.0 · 实际测试及正式验收边界
 
+## 2026-12-11 全面检修后的验证（Linux 云端容器，Python 3.12）
+
+- **pytest**：1,260 passed、1 skipped（未安装 iztro-py 时不适用的专业引擎测试）。
+- **ruff、mypy**：无问题（50 个源文件；版本固定在 `requirements-lint.txt`，CI 的 lint 任务同样检查）。
+- **HTTP 冒烟**：真实 Uvicorn 上 REST、静态页面和 MCP 共 47 个请求通过；**wheel 隔离安装**：Web、REST、MCP HTTP 与 stdio、CLI、18 个 Skills 通过。
+- **浏览器冒烟**：Chromium 158 真实交互、340 个请求，四种语言逐页溢出检测、「特大」字号、焦点可见性、吸顶目录栏遮挡与链接可点、换盘竞态等检查全部通过，无页面脚本错误。
+- **其他**：浏览器加密备份（vault_smoke）、文档数量核对（sync_inventory）、界面词条缺口检查通过；神煞交叉核验重跑后两个参考库全部一致，每种神煞都有正例。
+- 版本仍为 **v.0.1.0**，没有创建 Release；以上是自动化测试结果，不代表任何术数方法的预测有效。
+
 ## 2026-10-10 最新 XuanShu v.0.1.0 验收
 
 - **Windows Python 3.15.0**：723 passed、1 skipped，skip 为已安装专业依赖时不适用的负向环境条件测试；另有 FastAPI TestClient 的 1 条第三方弃用警告，非失败。
