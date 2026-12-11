@@ -8,13 +8,15 @@
 import type { TradingEnvironment } from "../shared/contracts.js";
 import type { ValuePoint } from "../shared/history.js";
 import { credentialStatus, type RuntimeConfig } from "./config.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore, type StateWrite } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 const HOUR_MS = 3_600_000;
-const WEEK_MS = 7 * 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 /** Points are kept for about six years. */
-export const VALUE_KEEP_MS = 6 * 366 * 86_400_000;
+export const VALUE_KEEP_MS = 6 * 366 * DAY_MS;
 const KEEP_MS = VALUE_KEEP_MS;
 // One key per month keeps each stored value small (Durable Object values are capped).
 export const valueMonthKey = (series: string, date: string) => `value-history:${series}:${date.slice(0, 7)}`;
@@ -28,7 +30,7 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 export interface StoredPoint extends ValuePoint { account?: number }
 
 /** Estimates are made again every day; ones left this long (the server stopped) go. */
-const ESTIMATE_KEEP_MS = 30 * 86_400_000;
+const ESTIMATE_KEEP_MS = 30 * DAY_MS;
 
 /** Whether a point is on the right side of a bound: a date compares whole days, a time compares when the value was read. */
 function within(point: ValuePoint, bound: string | undefined, side: "from" | "to"): boolean {
@@ -57,7 +59,7 @@ export class ValueHistory {
     const credentials = credentialStatus(this.deps.config);
     const recorded: Array<{ environment: TradingEnvironment; point: ValuePoint }> = [];
     const started = Date.now();
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const slot = await this.deps.store.increment(`value-snapshot:${environment}`, HOUR_MS, now.getTime());
       if (slot.count > 1) continue;
@@ -66,7 +68,7 @@ export class ValueHistory {
       // The value is as of when Trading 212 answered: a read that starts before midnight UTC and ends after it belongs to the new day.
       const read = new Date(now.getTime() + Date.now() - started);
       const point: StoredPoint = {
-        date: read.toISOString().slice(0, 10),
+        date: isoDay(read),
         totalValue: round(account.totalValue),
         ...(typeof account.cash?.availableToTrade === "number" ? { cash: round(account.cash.availableToTrade) } : {}),
         ...(typeof account.investments?.currentValue === "number" ? { invested: round(account.investments.currentValue) } : {}),
@@ -99,8 +101,10 @@ export class ValueHistory {
       const key = monthKey(series, point.date);
       months.set(key, [...(months.get(key) ?? []), { ...point, estimated: true, ...(account === undefined ? {} : { account }) }]);
     }
-    for (const entry of await this.deps.store.list(`value-history:${series}:`)) if (!months.has(entry.key)) await this.deps.store.delete(entry.key);
-    for (const [key, month] of months) await this.deps.store.put(key, month.sort((a, b) => a.date.localeCompare(b.date)), now + ESTIMATE_KEEP_MS);
+    // One batch, so a reader never finds the old estimates half replaced.
+    const stale: StateWrite[] = (await this.deps.store.list(`value-history:${series}:`)).filter((entry) => !months.has(entry.key)).map((entry) => ({ key: entry.key, delete: true }));
+    const kept: StateWrite[] = [...months].map(([key, month]) => ({ key, value: month.sort((a, b) => a.date.localeCompare(b.date)), expiresAt: now + ESTIMATE_KEEP_MS }));
+    await writeAll(this.deps.store, [...stale, ...kept]);
   }
 
   /**

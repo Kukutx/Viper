@@ -197,11 +197,11 @@ export function createServices(input: ServiceDependencies) {
   };
   /** Plans, alerts, linked pairs, today's usage and the automation settings for one environment. */
   const automationOverview = async (environment: TradingEnvironment): Promise<AutomationOverview> => {
-    const plans = await automation.listPlans(environment);
-    const priceAlerts = await alerts.list(environment);
-    const onAccount = await accountAlerts.list(environment);
-    const pairs = (await links.list()).filter((link) => link.environment === environment);
-    const saved = await targets.get(environment);
+    // Five reads of the store that do not depend on each other, made together.
+    const [plans, priceAlerts, onAccount, allPairs, saved] = await Promise.all([
+      automation.listPlans(environment), alerts.list(environment), accountAlerts.list(environment), links.list(), targets.get(environment),
+    ]);
+    const pairs = allPairs.filter((link) => link.environment === environment);
     const instruments = await namedInstruments(environment, [
       ...plans.flatMap((plan) => plan.legs.map((leg) => leg.ticker)), ...priceAlerts.map((alert) => alert.ticker), ...pairs.map((link) => link.ticker),
       ...(saved?.targets.map((target) => target.ticker) ?? []),

@@ -1,6 +1,7 @@
 // A holding's unrealized result in the account currency, split into what the price did and what the exchange rate did.
 
 import type { Position } from "./contracts.js";
+import { currencyOfAccount } from "./currency.js";
 
 export interface ResultSplit {
   /** Trading 212's unrealized P/L. */
@@ -19,7 +20,7 @@ export interface ResultSplit {
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const round = (value: number) => Math.round(value * 100) / 100;
 /** Pence are pounds: a GBX instrument in a GBP account has no exchange rate. */
-const major = (currency: unknown) => (typeof currency === "string" && currency ? (currency.toUpperCase() === "GBX" ? "GBP" : currency.toUpperCase()) : undefined);
+const major = (currency: unknown) => (typeof currency === "string" && currency ? currencyOfAccount(currency) : undefined);
 
 /**
  * The split, when Trading 212 gives the unrealized P/L and either its fxImpact or a wallet currency the instrument is

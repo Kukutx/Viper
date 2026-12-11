@@ -141,7 +141,7 @@ Claude 在网页、桌面和移动端都能渲染 MCP Apps。在这些地方使�
 
 ```bash
 pnpm build:plugin
-node scripts/smoke-stdio.mjs
+pnpm smoke:stdio
 ```
 
 如果提交的打包文件不是最新的，CI 会失败。

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import dotenv from "dotenv";
+import { isPlaceholderSecret } from "../src/core/config.js";
 
 const root = process.cwd();
 const ignoredDirs = new Set([".git", "node_modules", "dist", ".data", ".wrangler", "coverage"]);
@@ -30,7 +31,7 @@ const sensitiveNames = [
 ];
 const sensitiveValues = sensitiveNames
   .map((name) => [name, process.env[name] ?? ""])
-  .filter(([, value]) => value.length >= 8 && !value.startsWith("change-this") && !value.startsWith("replace-with"));
+  .filter(([, value]) => value.length >= 8 && !isPlaceholderSecret(value));
 
 let failed = false;
 for (const file of walk(root)) {

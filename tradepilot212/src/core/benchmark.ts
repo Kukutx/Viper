@@ -11,8 +11,8 @@ import type { RuntimeConfig } from "./config.js";
 import { settleWithin, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import { resolveInstrumentFromList, type TradingService } from "./trading-service.js";
 import type { Watchlist } from "./watchlist.js";
+import { DAY_MS, startOfDay } from "../shared/day.js";
 
-const DAY_MS = 86_400_000;
 /** The first close must be at most this many days before the first recorded day, else the start is not covered. */
 const START_SLACK_DAYS = 7;
 /** How long the comparison waits for Trading 212's instrument list and holdings. */
@@ -43,7 +43,7 @@ export function benchmarkReturns(series: ReturnPoint[], points: PricePoint[], th
     return index >= 0 ? points[index]! : undefined;
   };
   const base = closeOn(first.date);
-  if (!base || !(base.close > 0) || Date.parse(`${first.date}T00:00:00Z`) - Date.parse(`${base.date}T00:00:00Z`) > START_SLACK_DAYS * DAY_MS) return undefined;
+  if (!base || !(base.close > 0) || startOfDay(first.date) - startOfDay(base.date) > START_SLACK_DAYS * DAY_MS) return undefined;
   const out = series.map((point) => ({ date: point.date, return: round(closeOn(point.date)!.close / base.close - 1) }));
   const drawdown = drawdownOf(out);
   const risk = through ? benchmarkRiskOf(series, out, through) : undefined;
@@ -115,7 +115,7 @@ export async function compareWithBenchmark(deps: BenchmarkDeps, environment: Tra
 
   // A year back at least, from the start of today (UTC) as the holding page's chart asks: periods share one read.
   const yearAgo = Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS;
-  const from = new Date(Math.min(yearAgo, Date.parse(`${summary.timeWeighted.from}T00:00:00Z`) - START_SLACK_DAYS * DAY_MS));
+  const from = new Date(Math.min(yearAgo, startOfDay(summary.timeWeighted.from) - START_SLACK_DAYS * DAY_MS));
   // The sample account draws its funds' closes through its own price, offline.
   const read = await deps.priceHistory({
     instrument,

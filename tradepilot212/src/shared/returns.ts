@@ -2,6 +2,7 @@
 // before it to its last recorded day, so deposits and withdrawals stay out of them as they do of the return itself.
 
 import type { CalendarReturn, ReturnPoint } from "./history.js";
+import { isoDay } from "./day.js";
 
 const round = (value: number) => Math.round(value * 1e6) / 1e6 || 0;
 
@@ -9,14 +10,14 @@ const round = (value: number) => Math.round(value * 1e6) / 1e6 || 0;
 function lastDay(period: string): string {
   if (period.length === 4) return `${period}-12-31`;
   const [year, month] = period.split("-").map(Number) as [number, number];
-  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  return isoDay(Date.UTC(year, month, 0));
 }
 
 /** The last day before the month ("2026-05") or year ("2026") begins. */
 function dayBefore(period: string): string {
   if (period.length === 4) return `${Number(period) - 1}-12-31`;
   const [year, month] = period.split("-").map(Number) as [number, number];
-  return new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10);
+  return isoDay(Date.UTC(year, month - 1, 0));
 }
 
 /**

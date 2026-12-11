@@ -40,53 +40,38 @@ The React MCP App UI is served as an MCP App resource. It calls app-only MCP too
 
 ```text
 src/
-├─ adapters/
-│  ├─ node/
-│  │  ├─ index.ts
-│  │  ├─ file-state-store.ts
-│  │  └─ local-runtime.ts  settings, state files, audit log and scheduler shared by the stdio and headless servers
-│  ├─ stdio/
-│  │  └─ index.ts          local MCP over stdio (Claude Code plugin)
-│  ├─ mcp/
-│  │  ├─ index.ts          headless MCP server: plain tools, no widget, stdio or HTTP (docs/MCP_SERVER.md)
-│  │  └─ settings.ts       its settings: TRADEPILOT_WRITES, HTTP port, token and host
-│  └─ cloudflare/
-│     └─ index.ts
+├─ adapters/                 one folder per runtime; nothing else imports from here
+│  ├─ node/                  HTTP server (index.ts), atomic file store (file-state-store.ts), what the stdio and
+│  │                         headless servers share: settings, state files, audit log, scheduler (local-runtime.ts),
+│  │                         and pnpm backup / restore (backup-cli.ts, backup-file.ts)
+│  ├─ stdio/                 local MCP over stdio (Claude Code plugin)
+│  ├─ mcp/                   headless MCP server: plain tools, stdio or HTTP (docs/MCP_SERVER.md), and its settings
+│  ├─ cloudflare/            the Worker, its Durable Object store and Cron Trigger
+│  └─ preview/               pnpm preview: the widget in a minimal MCP Apps host on the sample account
 ├─ app/
-│  ├─ create-app.ts
-│  └─ services.ts          shared service wiring for every transport
-├─ core/
-│  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
-│  ├─ automation.ts        standing plans and the due-plan scheduler
-│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
-│  ├─ config.ts
-│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
-│  ├─ errors.ts
-│  ├─ insights-service.ts  paginated history reads feeding analytics
-│  ├─ mcp.ts
-│  ├─ oauth.ts
-│  ├─ order-watch.ts       reports how open orders ended once they leave the book
-│  ├─ policy.ts            pure policy rules shared by every order path
-│  ├─ protective-links.ts  one-cancels-other emulation for stop-loss / take-profit pairs
-│  ├─ rebalance.ts         pure target-weight rebalance planner
-│  ├─ state-store.ts
-│  ├─ trading-service.ts
-│  ├─ value-history.ts     daily account value record for the performance chart
-│  ├─ value-backfill.ts    estimated account values before the record began
-│  ├─ trading212-client.ts
-│  └─ web-utils.ts
-├─ shared/
-│  ├─ automation.ts        policy, basket, rebalance and plan contracts
-│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
-│  ├─ connection.ts        the connection check's result
-│  ├─ contracts.ts
-│  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
-│  ├─ history.ts
-│  └─ meta.ts
-└─ ui/
-   ├─ i18n/
-   ├─ App.tsx
-   └─ styles.css
+│  ├─ create-app.ts          the Hono app: OAuth, the MCP endpoint, health
+│  └─ services.ts            shared service wiring for every transport
+├─ core/                     runtime-neutral: no Node or Workers APIs
+│  ├─ setup and plumbing     config.ts (RUNTIME_ENV_NAMES, flag, the secret rule), errors.ts, state-store.ts,
+│  │                         ttl-cache.ts, request-context.ts, web-utils.ts
+│  ├─ Trading 212            trading212-client.ts (requests, retries, shared reads), rate-limit.ts, broker-access.ts,
+│  │                         connection.ts (check_connection), sample-broker.ts (TRADEPILOT_SAMPLE_DATA)
+│  ├─ orders                 trading-service.ts, policy.ts, order-confirm.ts, order-replace.ts, rebalance.ts,
+│  │                         protective-links.ts, order-watch.ts, fx.ts
+│  ├─ history and analytics  insights-service.ts, history-ledger.ts, analytics.ts, attribution.ts, benchmark.ts,
+│  │                         dividends.ts, holding.ts, holding-risk.ts, today.ts, uk-matching.ts, action-closes.ts,
+│  │                         export-csv.ts, value-history.ts, value-backfill.ts
+│  ├─ prices                 quotes.ts (QUOTE_PROVIDER), price-history.ts
+│  ├─ the scheduler's        automation.ts (plans), alerts.ts, account-alerts.ts, listing-watch.ts, new-listings.ts,
+│  │                         goals.ts, targets.ts, digest.ts, reports.ts, notify.ts
+│  ├─ TradePilot's own data  journal.ts, journal-review.ts, watchlist.ts, pies.ts, backup.ts
+│  └─ MCP and sign-in        mcp.ts (tools), tool-output.ts, text-summary.ts, mcp-prompts.ts, skill-prompts.ts
+│                            (generated), skill-parse.ts, resource-changes.ts, oauth.ts, oauth-page.ts
+├─ shared/                   contracts, one-list constants and pure functions the server and the widget both use:
+│                            contracts.ts, automation.ts, history.ts, broker-scopes.ts, corporate-actions.ts,
+│                            quote-providers.ts, meta.ts, numbers.ts, time-zone.ts, and one module per feature
+│                            (goal, journal, watchlist, listings, pies, backup, splits, risk, holding-risk, ...)
+└─ ui/                       the React widget: App.tsx, views/, components/, lib/, i18n/, styles.css
 ```
 
 ## Core boundaries
@@ -151,7 +136,7 @@ Read-only. `InsightsService` walks Trading 212's newest-first history pages with
 
 Provides the small durable state API used by OAuth, confirmations, rate limits, activity, and verification records.
 
-Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations. An optional `batch(writes)` puts and deletes many keys in one write (one file rewrite on Node, one SQLite transaction on Cloudflare); `writeAll` uses it where the store has it and writes one key at a time otherwise.
+Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations. An optional `batch(writes)` puts and deletes many keys in one write (one file rewrite on Node, one SQLite transaction on Cloudflare); `writeAll` uses it where the store has it and writes one key at a time otherwise. The history ledger's chunks, the activity trim and the estimated account values are written this way. `list(prefix)` on Cloudflare reads the prefix as a range of the primary key (`prefixRange`, exact and case-sensitive like the other stores, where `LIKE` was neither) and leaves expired rows out; they are deleted at most every ten minutes rather than on every read.
 
 ### `Backups`
 

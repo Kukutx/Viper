@@ -8,7 +8,7 @@
 
 import { z } from "zod";
 import type { TradingEnvironment } from "../shared/contracts.js";
-import { MAX_PLAN_RUNS, type AccountAlert, type DcaPlan, type PriceAlert, type TargetAllocation } from "../shared/automation.js";
+import { ACCOUNT_ALERT_CONDITIONS, type AccountAlert, ALERT_CONDITIONS, type DcaPlan, MAX_ALERT_NOTE, MAX_PLAN_LABEL, MAX_PLAN_RUNS, PLAN_FREQUENCIES, PLAN_ORDER_TYPES, PLAN_RUN_BY, PLAN_RUN_OUTCOMES, type PriceAlert, type TargetAllocation } from "../shared/automation.js";
 import {
   BACKUP_FORMAT, BACKUP_KINDS, BACKUP_SCHEMA_VERSION, MAX_BACKUP_BYTES, utf8Length,
   type BackupDocument, type BackupExport, type BackupImportReport, type BackupKind, type BackupKindReport, type BackupMode, type BackupNote, type BackupNoteCode,
@@ -33,6 +33,9 @@ import { MAX_BASKET_LEGS } from "./trading-service.js";
 import { VALUE_KEEP_MS, valueMonthKey, valueSeries, type StoredPoint } from "./value-history.js";
 import { watchKey } from "./watchlist.js";
 import { randomToken } from "./web-utils.js";
+import { ORDER_SIDES, ORDER_TYPES, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { GOAL_LIMITS, MAX_GOAL_NAME } from "../shared/goal.js";
+import { isoDay } from "../shared/day.js";
 
 /** Days of the account value one backup holds: more than the record keeps. */
 const MAX_VALUE_DAYS = 5_000;
@@ -45,7 +48,7 @@ type Stored = { environment: TradingEnvironment };
 
 // ---- What each kind's entries look like: the checks a restore makes, which an export makes too. ----
 
-const environment = z.enum(["demo", "live"]);
+const environment = z.enum(TRADING_ENVIRONMENTS);
 const time = z.string().max(40).refine((value) => Number.isFinite(Date.parse(value)), "Expected an ISO date-time");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
 /** Ids end up in store keys: letters, digits, _ and - only. */
@@ -56,7 +59,7 @@ const positive = z.number().positive();
 const journalEntry = z.object({
   id, environment, ticker,
   orderId: z.string().regex(/^\d{1,20}$/).optional(),
-  order: z.object({ side: z.enum(["buy", "sell"]), type: z.enum(["market", "limit", "stop", "stop_limit"]), quantity: z.number(), unconfirmed: z.literal(true).optional() }).optional(),
+  order: z.object({ side: z.enum(ORDER_SIDES), type: z.enum(ORDER_TYPES), quantity: z.number(), unconfirmed: z.literal(true).optional() }).optional(),
   thesis: z.string().max(MAX_JOURNAL_TEXT).optional(),
   review: z.string().max(MAX_JOURNAL_TEXT).optional(),
   tags: z.array(z.string().max(MAX_JOURNAL_TAG)).max(MAX_JOURNAL_TAGS).optional(),
@@ -80,12 +83,12 @@ const investmentGoal = z.object({
   target: positive,
   by: day,
   monthly: z.number().min(0),
-  expectedReturn: z.number().min(-0.5).max(0.3),
-  volatility: z.number().min(0).max(1),
-  inflation: z.number().min(0).max(0.2).optional(),
+  expectedReturn: z.number().min(GOAL_LIMITS.expectedReturn.min).max(GOAL_LIMITS.expectedReturn.max),
+  volatility: z.number().min(GOAL_LIMITS.volatility.min).max(GOAL_LIMITS.volatility.max),
+  inflation: z.number().min(GOAL_LIMITS.inflation.min).max(GOAL_LIMITS.inflation.max).optional(),
   start: z.object({ value: z.number(), at: time }).optional(),
   currency: z.string().min(3).max(8).optional(),
-  name: z.string().max(80).optional(),
+  name: z.string().max(MAX_GOAL_NAME).optional(),
   createdAt: time,
   updatedAt: time,
 });
@@ -99,23 +102,23 @@ const watchItem = z.object({
 
 const planLeg = z.object({
   ticker, amount: positive,
-  orderType: z.enum(["market", "limit"]).optional(),
+  orderType: z.enum(PLAN_ORDER_TYPES).optional(),
   limitOffsetPercent: z.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional(),
 });
 const planRun = z.object({
   dueAt: time, at: time,
-  outcome: z.enum(["submitted", "partial", "stopped", "rejected", "nothing", "left_out"]),
+  outcome: z.enum(PLAN_RUN_OUTCOMES),
   submitted: z.number().int().min(0).optional(),
   legs: z.number().int().min(0).optional(),
-  by: z.enum(["you", "scheduler"]).optional(),
+  by: z.enum(PLAN_RUN_BY).optional(),
   message: z.string().max(1000),
 });
 const dcaPlan = z.object({
   id, environment,
-  label: z.string().max(80),
+  label: z.string().max(MAX_PLAN_LABEL),
   legs: z.array(planLeg).max(MAX_PLAN_LEGS),
   targetAmount: positive.optional(),
-  frequency: z.enum(["daily", "weekly", "biweekly", "monthly"]),
+  frequency: z.enum(PLAN_FREQUENCIES),
   dayOfMonth: z.number().int().min(1).max(31).optional(),
   weekday: z.number().int().min(1).max(7).optional(),
   hour: z.number().int().min(0).max(23),
@@ -136,11 +139,11 @@ const dcaPlan = z.object({
 
 const priceAlert = z.object({
   id, environment, ticker,
-  condition: z.enum(["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"]),
+  condition: z.enum(ALERT_CONDITIONS),
   price: positive.optional(),
   percent: positive.optional(),
   highWatermark: z.number().optional(),
-  note: z.string().max(200).optional(),
+  note: z.string().max(MAX_ALERT_NOTE).optional(),
   createdAt: time,
   lastPrice: z.number().optional(),
   lastCheckedAt: time.optional(),
@@ -154,11 +157,11 @@ const priceAlert = z.object({
 
 const accountAlert = z.object({
   id, environment,
-  condition: z.enum(["value_above", "value_below", "cash_above", "cash_below", "day_move"]),
+  condition: z.enum(ACCOUNT_ALERT_CONDITIONS),
   amount: positive.optional(),
   percent: positive.optional(),
   currency: z.string().min(3).max(8).optional(),
-  note: z.string().max(200).optional(),
+  note: z.string().max(MAX_ALERT_NOTE).optional(),
   createdAt: time,
   lastValue: z.number().optional(),
   lastCheckedAt: time.optional(),
@@ -189,7 +192,7 @@ const storedValuePoint = z.object({
   account: z.number().int().optional(),
 });
 /** A day in a backup: its value is the last one read that UTC day, so its reading falls on that day. */
-const valuePoint = storedValuePoint.refine((point) => new Date(Date.parse(point.at)).toISOString().slice(0, 10) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
+const valuePoint = storedValuePoint.refine((point) => isoDay(Date.parse(point.at)) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
 /** A reading later than this server's clock allows was never made. */
 const readLater = (point: StoredPoint, now: Date) => Date.parse(point.at) > now.getTime() + VALUE_CLOCK_SKEW_MS;
 
@@ -494,7 +497,7 @@ export class Backups {
       data,
     };
     return {
-      kind: "backup_export", environment, fileName: `tradepilot212-backup-${environment}-${now.toISOString().slice(0, 10)}.json`,
+      kind: "backup_export", environment, fileName: `tradepilot212-backup-${environment}-${isoDay(now)}.json`,
       counts, ...(leftOut ? { leftOut } : {}), backup, timestamp: now.toISOString(),
     };
   }
@@ -741,7 +744,7 @@ export class Backups {
 }
 
 /** Each kind in words, for the model and the command line. */
-export const BACKUP_KIND_WORDS: Record<BackupKind, string> = {
+const BACKUP_KIND_WORDS: Record<BackupKind, string> = {
   journal: "journal notes", targets: "target weights", goal: "goal", watchlist: "watchlist instruments", plans: "investment plans",
   priceAlerts: "price alerts", accountAlerts: "account alerts", listingAlert: "listing alert", valueHistory: "days of account value",
 };

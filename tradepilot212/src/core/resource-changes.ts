@@ -5,9 +5,10 @@
 
 import type { TradingEnvironment } from "../shared/contracts.js";
 import type { StateStore, StateWrite } from "./state-store.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 export type ResourceName = "holdings" | "journal" | "targets" | "goal" | "watchlist";
-const ENVIRONMENTS: TradingEnvironment[] = ["demo", "live"];
+const ENVIRONMENTS: readonly TradingEnvironment[] = TRADING_ENVIRONMENTS;
 
 export const resourceUri = (environment: TradingEnvironment, name: ResourceName) => `tradepilot://${environment}/${name}`;
 

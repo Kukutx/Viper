@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createServices } from "../app/services.js";
 import { createConfig, type RuntimeEnv } from "./config.js";
@@ -38,6 +39,17 @@ describe("the headless MCP server", () => {
     expect(resources.some((uri) => uri.startsWith("ui://"))).toBe(false);
     expect(resources).toContain("tradepilot://demo/holdings");
     expect(instructions).not.toMatch(/widget/i);
+  });
+
+  it("has as many tools as docs/MCP_SERVER.md says, in English and Chinese, beside the app's", async () => {
+    const app = (await (await connect({ ui: true })).client.listTools()).tools.length;
+    const plain = (await (await connect({})).client.listTools()).tools.length;
+    const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    const en = /^\| Tools \| (\d+), (\w+) of them the widget's own refreshes \| (\d+): /m.exec(read("docs/MCP_SERVER.md"));
+    expect(en?.slice(1)).toEqual([String(app), words[app - plain], String(plain)]);
+    const zh = /^\| 工具 \| (\d+) 个，其中 (\d+) 个是组件自己的刷新 \| (\d+) 个/m.exec(read("docs/zh-CN/MCP_SERVER.md"));
+    expect(zh?.slice(1)).toEqual([String(app), String(app - plain), String(plain)]);
   });
 
   it("reads the account and sends a confirmed Demo order", async () => {

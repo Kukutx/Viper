@@ -149,7 +149,7 @@ The deployment command:
 
 1. validates the local configuration and project,
 2. opens Cloudflare authentication when required,
-3. synchronizes the instance settings through Worker Secrets,
+3. synchronizes the instance settings through Worker Secrets: every setting the server reads (`RUNTIME_ENV_NAMES` in `src/core/config.ts`) except `PUBLIC_BASE_URL`, which the Worker takes from each request; a setting no longer in `.env.local` is deleted from the Worker, so it falls back to its default,
 4. builds the app,
 5. deploys the Worker,
 6. prints the App and MCP endpoints.

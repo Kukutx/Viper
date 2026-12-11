@@ -30,6 +30,7 @@ import type { PiesService } from "./pies.js";
 import { endpointOf } from "./rate-limit.js";
 import type { TradingService } from "./trading-service.js";
 import { Trading212ApiError, Trading212Client } from "./trading212-client.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 export interface ConnectionDeps {
   config: RuntimeConfig;
@@ -40,7 +41,7 @@ export interface ConnectionDeps {
 }
 
 /** An answer this recent is taken as the check's own, unless it is asked to be fresh. */
-export const KNOWN_FOR_MS = 15 * 60_000;
+const KNOWN_FOR_MS = 15 * 60_000;
 /** The account summary the check takes when one was read in the last minute. */
 const SUMMARY_REUSE_MS = 60_000;
 
@@ -80,7 +81,7 @@ export class ConnectionCheck {
    * said, for a page that opens without spending requests. `fresh` reads each endpoint again whose limit allows it.
    */
   async report(options: { environment?: TradingEnvironment; read?: boolean; fresh?: boolean } = {}): Promise<ConnectionReport> {
-    const environments: TradingEnvironment[] = options.environment ? [options.environment] : ["demo", "live"];
+    const environments: TradingEnvironment[] = options.environment ? [options.environment] : [...TRADING_ENVIRONMENTS];
     const checked = [];
     for (const environment of environments) checked.push(await this.environment(environment, options));
     return {

@@ -207,6 +207,7 @@ function config(): RuntimeConfig {
     maxOrderQuantity: 100000,
     defaultTradingEnvironment: "demo",
     policy: createConfig({}).policy,
+    policyAppliesTo: "live",
     demoAutomationEnabled: false,
     protectiveLinking: true,
     orderWatch: true,

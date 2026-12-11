@@ -46,7 +46,7 @@ export const HISTORY_SCOPES = ["history:orders", "history:dividends", "history:t
 export const WRITE_SCOPES = ["orders:execute", "pies:write"] as const satisfies readonly BrokerScope[];
 
 /** The write that first uses each write permission: until one is sent, whether the key holds it is not known. */
-export const FIRST_WRITE: Readonly<Record<(typeof WRITE_SCOPES)[number], "order" | "pie_change">> = { "orders:execute": "order", "pies:write": "pie_change" };
+const FIRST_WRITE: Readonly<Record<(typeof WRITE_SCOPES)[number], "order" | "pie_change">> = { "orders:execute": "order", "pies:write": "pie_change" };
 
 /** The write that first uses a write permission, or undefined for a read permission. */
 export function firstWriteOf(scope: string): "order" | "pie_change" | undefined {

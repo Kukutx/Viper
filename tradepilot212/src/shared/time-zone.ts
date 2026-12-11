@@ -1,7 +1,7 @@
 // Days and hours in a time zone (an IANA name such as Europe/London), without a time-zone library: the offset is read
 // from Intl at each instant, so summer time is followed.
 
-const DAY_MS = 86_400_000;
+import { DAY_MS, isoDay } from "./day.js";
 
 /** "MM-DD" → month and day; the default is the calendar year. */
 export function parseYearStart(value: string | undefined): { month: number; day: number; text: string } {
@@ -31,7 +31,7 @@ export function zoneOffset(instant: number, timeZone: string): number {
 
 /** The local calendar date of an instant in `timeZone`, as YYYY-MM-DD. */
 export function localDay(instant: number, timeZone: string): string {
-  return new Date(instant + zoneOffset(instant, timeZone)).toISOString().slice(0, 10);
+  return isoDay(instant + zoneOffset(instant, timeZone));
 }
 
 /** The instant a local calendar day starts in `timeZone`. */
@@ -42,7 +42,7 @@ export function localMidnight(year: number, month: number, day: number, timeZone
   const midnight = guess - zoneOffset(first, timeZone);
   // Where clocks jump forward at midnight (Santiago, Havana) there is no 00:00: that lands on the previous day's last
   // hour, and the day starts when the clocks jump, the jump later.
-  const target = new Date(guess).toISOString().slice(0, 10);
+  const target = isoDay(guess);
   if (localDay(midnight, timeZone) >= target) return midnight;
   return midnight + zoneOffset(midnight + 6 * 3_600_000, timeZone) - zoneOffset(midnight, timeZone);
 }

@@ -28,6 +28,9 @@
 //   shares: a part disposal whose cost split is not given) cannot be told from the fill: no rule ("type").
 
 import type { HistoryOrderItem } from "./history.js";
+import { DAY_MS, isoDay, startOfDay } from "./day.js";
+import { isSell } from "./side.js";
+import { currencyOfAccount, unitsPerMajor } from "./currency.js";
 
 /**
  * How a kind of fill is counted. "trade" a buy or a sell; "split" the same holding in other units; "free" shares at
@@ -135,7 +138,7 @@ export interface CorporateAction {
 /** Shares as signed: fewer than 0 for a sale, told by its side or by the shares it took away. */
 export function signedQuantity(quantity: number | undefined, side: string | undefined): number {
   const shares = Math.abs(quantity ?? 0);
-  return String(side ?? "").toUpperCase() === "SELL" || (quantity ?? 0) < 0 ? -shares : shares;
+  return isSell(side, quantity) ? -shares : shares;
 }
 
 /**
@@ -147,12 +150,10 @@ export function scripValue(fill: { quantity?: number; price?: number; netValue?:
   if (fill.netValue !== undefined && Number.isFinite(fill.netValue) && Math.abs(fill.netValue) > EPSILON) return Math.abs(fill.netValue);
   const quantity = Math.abs(fill.quantity ?? 0);
   if (!(quantity > 0) || !fill.price || !(fill.price > 0)) return undefined;
-  const priced = fill.priceCurrency?.toUpperCase();
-  const account = fill.accountCurrency?.toUpperCase();
-  if (!priced || !account) return undefined;
-  if (priced === account) return quantity * fill.price;
-  if (priced === "GBX" && account === "GBP") return (quantity * fill.price) / 100;
-  return undefined;
+  const priced = fill.priceCurrency;
+  const account = fill.accountCurrency;
+  if (!priced || !account || currencyOfAccount(priced) !== currencyOfAccount(account)) return undefined;
+  return (quantity * fill.price * unitsPerMajor(account)) / unitsPerMajor(priced);
 }
 
 /** A history fill as the reading needs it, under `key` (its ticker, or the key grouping its tickers). */
@@ -233,13 +234,13 @@ export interface CorporateActionsRead<T> {
 }
 
 /** One action's fills are listed within this of its first. */
-const EVENT_MS = 86_400_000;
+const EVENT_MS = DAY_MS;
 const EPSILON = 1e-9;
 
 /** A close and its currency in comparable terms: pence as pounds. */
 function comparable(point: DayClose): { value: number; currency?: string } {
-  const currency = point.currency?.toUpperCase();
-  return currency === "GBX" ? { value: point.close / 100, currency: "GBP" } : { value: point.close, ...(currency ? { currency } : {}) };
+  const currency = currencyOfAccount(point.currency || undefined);
+  return { value: point.close / unitsPerMajor(point.currency), ...(currency ? { currency } : {}) };
 }
 
 /**
@@ -372,7 +373,7 @@ function splitCost(parent: CorporateAction, children: CorporateAction[], options
   if (!shares || !(shares > EPSILON)) return mark();
   let best: { parent: number; values: number[]; gap: number } | undefined;
   for (const offset of [0, 1]) {
-    const dayOf = (event: CorporateAction) => new Date(Date.parse(`${event.at.slice(0, 10)}T00:00:00Z`) + offset * EVENT_MS).toISOString().slice(0, 10);
+    const dayOf = (event: CorporateAction) => isoDay(startOfDay(event.at.slice(0, 10)) + offset * EVENT_MS);
     const parentClose = closeOn(parent.ticker, dayOf(parent));
     if (!parentClose || !(parentClose.close > 0)) continue;
     const base = comparable(parentClose);
@@ -402,6 +403,3 @@ export function spinOffCloseDays(events: readonly CorporateAction[]): Array<{ ti
   return events.filter((event) => event.rule === "spinOff" && event.counterparts?.length && (event.role === "parent" || event.role === "child"))
     .map((event) => ({ ticker: event.ticker, day: event.at.slice(0, 10) }));
 }
-
-/** Whether an event's figures are incomplete: its rule could not be applied in full. */
-export const actionIncomplete = (event: Pick<CorporateAction, "problem">): boolean => event.problem !== undefined;

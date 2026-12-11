@@ -7,6 +7,7 @@ import { isTradeType } from "./corporate-actions.js";
 import type { HoldingDetail } from "./holding.js";
 import type { PricePoint } from "./prices.js";
 import { adjustCloses, freeShareSplits, freeSplitEvents, splitFactor } from "./splits.js";
+import { isSell } from "./side.js";
 
 /**
  * How a fill that was not a trade counts in the net put in (shared/corporate-actions.ts): "free" shares at no cost (a
@@ -149,7 +150,7 @@ export function holdingPositionHistory(data: HoldingDetail): PositionHistory | P
   const read: PositionFill[] = [
     ...traded.flatMap((fill) => {
       if (!fill.filledAt || !fill.price || !fill.quantity) return [];
-      const sell = String(fill.side ?? "").toUpperCase() === "SELL" || fill.quantity < 0;
+      const sell = isSell(fill.side, fill.quantity);
       return [today(fill.filledAt, sell ? -Math.abs(fill.quantity) : Math.abs(fill.quantity), fill.price)];
     }),
     ...(history.olderFills ?? []).map((fill) => today(fill.filledAt, fill.side === "SELL" ? -fill.quantity : fill.quantity, fill.price)),

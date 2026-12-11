@@ -8,11 +8,12 @@ import type { OrderType, PendingOrder, TradingEnvironment } from "../shared/cont
 import { credentialStatus, type RuntimeConfig } from "./config.js";
 import type { StateStore } from "./state-store.js";
 import type { OrderOutcome, TradingService } from "./trading-service.js";
+import { MAX_OUTCOME_LENGTH, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { DAY_MS } from "../shared/day.js";
 
 export const ORDER_WATCH_INTERVAL_MS = 5 * 60_000;
 /** Checks an order may be missing from the book without a final history entry before it is reported as unclear. */
 export const MAX_MISSING_CHECKS = 3;
-const DAY_MS = 86_400_000;
 const watchKey = (environment: TradingEnvironment) => `order-watch:${environment}`;
 // Fill times of the last two days, kept apart from the activity log, which keeps only its newest events.
 const fillsKey = (environment: TradingEnvironment) => `order-fills:${environment}`;
@@ -54,7 +55,7 @@ type Outcome = Pick<OrderWatchReport, "result" | "message"> & { outcome?: OrderO
 const ORDER_TYPES: Record<string, OrderType> = { MARKET: "market", LIMIT: "limit", STOP: "stop", STOP_LIMIT: "stop_limit" };
 const amount = (value: number) => String(Math.round(value * 1e8) / 1e8);
 
-export function watchedOrder(order: PendingOrder): WatchedOrder | undefined {
+function watchedOrder(order: PendingOrder): WatchedOrder | undefined {
   if (order.id === undefined || order.id === null || !order.ticker) return undefined;
   const quantity = typeof order.quantity === "number" && Number.isFinite(order.quantity) ? order.quantity : undefined;
   const value = typeof order.value === "number" && Number.isFinite(order.value) ? order.value : undefined;
@@ -114,7 +115,7 @@ export class OrderWatch {
     if (!this.deps.config.orderWatch) return [];
     const credentials = credentialStatus(this.deps.config);
     const reports: OrderWatchReport[] = [];
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const slot = await this.deps.store.increment(`order-watch-slot:${environment}`, ORDER_WATCH_INTERVAL_MS, now.getTime());
       if (slot.count > 1) continue;
@@ -167,7 +168,7 @@ export class OrderWatch {
       ...(filled && outcome && outcome.filledQuantity > 0 ? { filledQuantity: outcome.filledQuantity } : {}),
       ...(filled && outcome?.averagePrice !== undefined ? { price: outcome.averagePrice } : {}),
       ...(filled && outcome?.filledValue !== undefined ? { value: outcome.filledValue, ...(outcome.filledValueCurrency ? { valueCurrency: outcome.filledValueCurrency } : {}) } : {}),
-      outcome: found.message.slice(0, 200),
+      outcome: found.message.slice(0, MAX_OUTCOME_LENGTH),
     });
     if (filled) {
       const times = ((await this.deps.store.get<string[]>(fillsKey(environment))) ?? []).filter((time) => Date.parse(time) > now.getTime() - 2 * DAY_MS);

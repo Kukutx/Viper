@@ -31,6 +31,10 @@ import { fillRule, historyActionFill, scripDividendEntries, type CloseOn } from 
 import { isTradeFill } from "../shared/splits.js";
 import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStart, type PaidDividend } from "./dividends.js";
 import { ukShareMatching } from "./uk-matching.js";
+import { maxOf, minOf } from "../shared/numbers.js";
+import { DAY_MS, isoDay, startOfDay } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
+import { currencyOfAccount } from "../shared/currency.js";
 
 const UK_ZONE = "Europe/London";
 
@@ -109,7 +113,7 @@ export function analyzeAllocation(
   const group = (key: (item: (typeof holdings)[number]) => string) =>
     sumBy(holdings, key, (item) => item.value).map(({ key: k, amount }) => ({ k, value: amount, weight: ratio(amount, totalValue) }));
   // Pence and pounds are one currency. Exposure includes cash, held in the account currency.
-  const holdingCurrencies = group((item) => item.currency === "GBX" ? "GBP" : item.currency);
+  const holdingCurrencies = group((item) => currencyOfAccount(item.currency));
   const accountCurrency = (account.currency ?? "").toUpperCase();
   const exposure = new Map(holdingCurrencies.map((item) => [item.k, item.value]));
   if (cash > 0 && accountCurrency) exposure.set(accountCurrency, (exposure.get(accountCurrency) ?? 0) + cash);
@@ -176,7 +180,7 @@ function fillTicker(item: HistoryOrderItem): string {
   return item.order?.ticker ?? item.order?.instrument?.ticker ?? "?";
 }
 
-const YEAR_MS = 365.25 * 86_400_000;
+const YEAR_MS = 365.25 * DAY_MS;
 
 /**
  * Money-weighted annual return (XIRR): the yearly rate at which the dated cash flows net to zero.
@@ -186,7 +190,7 @@ const YEAR_MS = 365.25 * 86_400_000;
 export function moneyWeightedReturn(flows: Array<{ at: number; amount: number }>): number | undefined {
   const usable = flows.filter((flow) => Number.isFinite(flow.at) && Number.isFinite(flow.amount) && flow.amount !== 0);
   if (!usable.some((flow) => flow.amount < 0) || !usable.some((flow) => flow.amount > 0)) return undefined;
-  const start = Math.min(...usable.map((flow) => flow.at));
+  const start = minOf(usable.map((flow) => flow.at));
   const value = (rate: number) => usable.reduce((sum, flow) => sum + flow.amount / (1 + rate) ** ((flow.at - start) / YEAR_MS), 0);
   let low = -0.9999, high = 100;
   let atLow = value(low), atHigh = value(high);
@@ -232,8 +236,8 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
     const empty = (value: number) => value < Math.max(MIN_INVESTED, EMPTY_SHARE * inside.reduce((sum, flow) => sum + Math.abs(flow.amount), 0));
     const deposits = inside.filter((flow) => flow.amount > 0).map((flow) => flow.at);
     const withdrawals = inside.filter((flow) => flow.amount < 0).map((flow) => flow.at);
-    const from = empty(start.point.totalValue) && deposits.length ? Math.min(...deposits) : start.at;
-    const to = empty(end.point.totalValue) && withdrawals.length ? Math.max(...withdrawals) : end.at;
+    const from = empty(start.point.totalValue) && deposits.length ? minOf(deposits) : start.at;
+    const to = empty(end.point.totalValue) && withdrawals.length ? maxOf(withdrawals) : end.at;
     const length = to - from;
     const share = (at: number) => length > 0 ? Math.min(1, Math.max(0, (to - at) / length)) : 1;
     const weighted = inside.reduce((sum, flow) => sum + flow.amount * share(flow.at), 0);
@@ -252,7 +256,7 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
   const drawdown = drawdownOf(series);
   // Today's reading is the latest of a day not over yet, so the month and year it ends are not over either, and its
   // move is not a day's.
-  const today = now.toISOString().slice(0, 10);
+  const today = isoDay(now);
   const risk = riskOf(series, today);
   const measured: TimeWeightedReturn = {
     return: round(growth - 1, 6), from: readings[0]!.point.date, to: readings[readings.length - 1]!.point.date, netFlows: round(netFlows), series,
@@ -268,7 +272,7 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
  * Marks what of a time-weighted return rests on estimated days: a stretch between two readings is estimated when
  * either end is, and a figure includes estimates when any stretch it runs over is one.
  */
-export function withEstimates(returns: TimeWeightedReturn, estimated: ReadonlySet<string>): TimeWeightedReturn {
+function withEstimates(returns: TimeWeightedReturn, estimated: ReadonlySet<string>): TimeWeightedReturn {
   const { series } = returns;
   const flagged = series.filter((point) => estimated.has(point.date));
   if (!flagged.length) return returns;
@@ -345,12 +349,11 @@ export function summarizePerformance(input: {
     const pnl = wallet?.realisedProfitLoss ?? 0;
     realized += pnl;
     tickerRow(ticker).realizedProfitLoss += pnl;
-    const side = (item.order?.side ?? "").toUpperCase();
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
     // A split or another corporate action moved shares without a trade: neither a buy, a sell nor turnover.
     if (isTradeFill(item)) {
       turnover += Math.abs(wallet?.netValue ?? (item.fill?.price ?? 0) * (item.fill?.quantity ?? 0));
-      if (side === "SELL" || quantity < 0) sells++; else buys++;
+      if (isSell(item.order?.side, quantity)) sells++; else buys++;
     }
     for (const tax of wallet?.taxes ?? []) {
       const amount = Math.abs(tax.quantity ?? 0);
@@ -394,8 +397,8 @@ export function summarizePerformance(input: {
     }).filter((flow) => Number.isFinite(flow.at));
     // The year is counted from the first deposit; an earlier withdrawal (after a transfer in) still counts as a flow.
     const deposits = flows.filter((flow) => flow.amount < 0);
-    const first = deposits.length ? Math.min(...deposits.map((flow) => flow.at)) : undefined;
-    if (first !== undefined && window.to.getTime() - first >= 365 * 86_400_000) {
+    const first = deposits.length ? minOf(deposits.map((flow) => flow.at)) : undefined;
+    if (first !== undefined && window.to.getTime() - first >= 365 * DAY_MS) {
       const rate = moneyWeightedReturn([...flows, { at: window.to.getTime(), amount: currentValue! }]);
       if (rate !== undefined) annualized = { rate, since: new Date(first).toISOString() };
     } else if (first !== undefined) {
@@ -407,8 +410,8 @@ export function summarizePerformance(input: {
   // History is read newest first, so after a cut-off it is complete back to the oldest record read.
   let timeWeighted: TimeWeightedReturn | undefined;
   if (input.values && input.values.length >= 2) {
-    const firstReading = Math.min(...input.values.map((point) => Date.parse(point.at)).filter(Number.isFinite));
-    const oldestRead = Math.min(...input.transactions.map((item) => Date.parse(item.dateTime ?? "")).filter(Number.isFinite));
+    const firstReading = minOf(input.values.map((point) => Date.parse(point.at)).filter(Number.isFinite));
+    const oldestRead = minOf(input.transactions.map((item) => Date.parse(item.dateTime ?? "")).filter(Number.isFinite));
     if ((input.transactionsTruncated ?? input.truncated) && !(oldestRead <= firstReading)) {
       notes.push("timeWeighted is omitted because the deposit and withdrawal history stops before the first recorded day; raise maxPages.");
     } else {
@@ -479,7 +482,7 @@ export function expectedDividends(dividends: HistoryDividendItem[], positions: P
     if (!ticker || !schedule || !(position.quantity > 0)) continue;
     expected.push(...expectedPayments(schedule, position.quantity, from, until).map((payment) => ({ ticker, ...payment })));
   }
-  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker, at, amount }) => ({ ticker, on: new Date(at).toISOString().slice(0, 10), amount }));
+  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker, at, amount }) => ({ ticker, on: isoDay(at), amount }));
 }
 
 /**
@@ -520,7 +523,7 @@ export function forwardDividends(dividends: HistoryDividendItem[], positions: Po
   return {
     ...forward,
     calendar,
-    upcoming: upcoming.map(({ ticker, at, amount }) => ({ ticker, on: new Date(at).toISOString().slice(0, 10), amount })),
+    upcoming: upcoming.map(({ ticker, at, amount }) => ({ ticker, on: isoDay(at), amount })),
   };
 }
 
@@ -587,7 +590,7 @@ function idleCash(account: AccountSummary, interest: Array<{ at?: string; amount
   const total = available + inPies + reserved;
   const recorded = days.filter((day) => typeof day.cash === "number" && Number.isFinite(day.cash) && inWindow(day.at, window));
   const since = recorded.reduce<string | undefined>((first, day) => (!first || day.date < first ? day.date : first), undefined);
-  const span = since ? (window.to.getTime() - Date.parse(`${since}T00:00:00Z`)) / 86_400_000 : 0;
+  const span = since ? (window.to.getTime() - startOfDay(since)) / DAY_MS : 0;
   let rate: IdleCash["rate"] = null;
   if (since && span >= RATE_MIN_DAYS && recorded.length >= span * RATE_COVERAGE) {
     const averageCash = recorded.reduce((sum, day) => sum + day.cash!, 0) / recorded.length;
@@ -626,7 +629,7 @@ export function summarizeIncome(input: {
       .map((item) => ({ at: item.dateTime, amount: item.amount ?? 0, ticker: "INTEREST", dividend: false, lending: (item.type ?? "").toUpperCase() === "LENDING_INTEREST" })),
   ];
   const windowed = events.filter((item) => inWindow(item.at, input.window));
-  const yearAgo = new Date(input.window.to.getTime() - 365 * 86_400_000);
+  const yearAgo = new Date(input.window.to.getTime() - 365 * DAY_MS);
   const trailing = events.filter((item) => inWindow(item.at, { from: yearAgo, to: input.window.to }));
   const dividends = windowed.filter((item) => item.dividend).reduce((sum, item) => sum + item.amount, 0);
   const interest = windowed.filter((item) => !item.dividend).reduce((sum, item) => sum + item.amount, 0);
@@ -761,7 +764,7 @@ export function summarizeTaxYear(input: {
     for (const tax of wallet?.taxes ?? []) costs.push({ key: tax.name ?? "OTHER", amount: Math.abs(tax.quantity ?? 0) });
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
     // The shares a split or another corporate action took away were not sold: no disposal.
-    if (((item.order?.side ?? "").toUpperCase() !== "SELL" && quantity >= 0) || !isTradeFill(item)) continue;
+    if (!isSell(item.order?.side, quantity) || !isTradeFill(item)) continue;
     const pnl = wallet?.realisedProfitLoss ?? 0;
     // Only Trading 212's account-currency value counts; price × quantity would be in the instrument's currency.
     const value = wallet?.netValue === undefined ? 0 : Math.abs(wallet.netValue);

@@ -3,7 +3,8 @@
 
 import type { CredentialStatus, StructuredError, TradingEnvironment } from "./contracts.js";
 
-export type DividendCashAction = "REINVEST" | "TO_ACCOUNT_CASH";
+export const DIVIDEND_CASH_ACTIONS = ["REINVEST", "TO_ACCOUNT_CASH"] as const;
+export type DividendCashAction = (typeof DIVIDEND_CASH_ACTIONS)[number];
 export type PieStatus = "AHEAD" | "ON_TRACK" | "BEHIND";
 
 export interface PieResult {

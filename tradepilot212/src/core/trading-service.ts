@@ -35,7 +35,7 @@ import { crossRate, knownFxRates, toAccountCurrency, type FxRates } from "./fx.j
 import { planRebalance, type RebalanceOptions } from "./rebalance.js";
 import { addUsage, blockingChecks, EMPTY_USAGE, evaluatePolicy, usageKey, type DailyUsage } from "./policy.js";
 import type { Notifier } from "./notify.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 import { ExecutionStatusUnknownError, readsOnTheirWayShared, Trading212ApiError, Trading212Client } from "./trading212-client.js";
 import { readCancelled, readWatch } from "./request-context.js";
 import { randomToken } from "./web-utils.js";
@@ -84,6 +84,8 @@ export interface OrderOutcome {
 }
 
 import type { OrderStatusReport } from "../shared/contracts.js";
+import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
+import { APP_META } from "../shared/meta.js";
 export type { OrderStatusReport };
 export interface BasketRequest {
   environment: TradingEnvironment;
@@ -203,7 +205,7 @@ export function basketNotes(plan: Pick<RebalancePlan, "notes" | "skipped">): str
 }
 
 /** How well an instrument matches an upper-case query, lower is better; undefined when it does not. */
-export function searchRank(item: Instrument, q: string): number | undefined {
+function searchRank(item: Instrument, q: string): number | undefined {
   const ticker = item.ticker.toUpperCase();
   const symbol = (item.shortName ?? "").toUpperCase();
   const name = (item.name ?? "").toUpperCase();
@@ -418,7 +420,7 @@ function riskShown(notices: OrderNotice[]): { risk?: RiskShown } {
  * larger loss the preview named. A price under the stop-loss the preview did not show stops it too. Either
  * way nothing is sent, and a new review shows the order at the new price.
  */
-export function assertRiskAsShown(notices: OrderNotice[], shown: RiskShown | undefined) {
+function assertRiskAsShown(notices: OrderNotice[], shown: RiskShown | undefined) {
   for (const notice of notices) {
     if (notice.code === "RISK_STOP_ABOVE_PRICE" && !shown?.stopAbove)
       fail("RISK_CHANGED", `${notice.message} The price moved after the review; review the order again.`, notice.details ?? {});
@@ -509,16 +511,19 @@ export class TradingService {
     return cached && cached.expiresAt > Date.now() ? cached.instruments : undefined;
   }
 
+  /** How long a read instrument list is used before it is read again. */
+  private static readonly INSTRUMENTS_MS = 600_000;
+
   /** Instrument-list reads under way: Trading 212 allows few, so callers at the same moment share one. */
   private readonly instrumentReads = new Map<TradingEnvironment, Promise<Instrument[]>>();
 
   async instruments(environment: TradingEnvironment) {
-    const cached = this.cache.get(environment);
-    if (cached && cached.expiresAt > Date.now()) return cached.instruments;
+    const cached = this.cachedInstruments(environment);
+    if (cached) return cached;
     const pending = readsOnTheirWayShared() ? this.instrumentReads.get(environment) : undefined;
     if (pending) return pending;
     const read: Promise<Instrument[]> = this.client(environment).getInstruments().then((instruments) => {
-      this.cache.set(environment, { instruments, expiresAt: Date.now() + 600_000 });
+      this.cache.set(environment, { instruments, expiresAt: Date.now() + TradingService.INSTRUMENTS_MS });
       return instruments;
     }).finally(() => { if (this.instrumentReads.get(environment) === read) this.instrumentReads.delete(environment); });
     this.instrumentReads.set(environment, read);
@@ -530,8 +535,7 @@ export class TradingService {
    * cached, without fetching the (rate-limited) instrument list just for the dashboard.
    */
   private namedOrders(environment: TradingEnvironment, orders: PendingOrder[], positions: Position[]): PendingOrder[] {
-    const cached = this.cache.get(environment);
-    const known = cached && cached.expiresAt > Date.now() ? cached.instruments : [];
+    const known = this.cachedInstruments(environment) ?? [];
     return orders.map((order) => {
       if (order.instrument || typeof order.ticker !== "string") return order;
       // A holding names it without a short name; the cached list has one.
@@ -617,7 +621,7 @@ export class TradingService {
         const stale = existing
           .sort((a, b) => a.value.timestamp.localeCompare(b.value.timestamp))
           .slice(0, existing.length - 100);
-        await Promise.all(stale.map((item) => this.deps.store.delete(item.key)));
+        await writeAll(this.deps.store, stale.map((item) => ({ key: item.key, delete: true as const })));
       }
     } catch (error) {
       console.error(JSON.stringify({ message: "TradePilot activity persistence failed", error: error instanceof Error ? error.message : String(error) }));
@@ -693,7 +697,7 @@ export class TradingService {
     if (!credentials[environment]) {
       return {
         kind: "portfolio",
-        appName: "TradePilot 212",
+        appName: APP_META.name,
         environment,
         credentials,
         account: null,
@@ -706,7 +710,7 @@ export class TradingService {
     }
     const client = this.client(environment);
     const [account, positions, orders, activity] = await Promise.all([client.getAccountSummary(), client.getPositions(), client.getOrders(), this.getActivity(environment)]);
-    return { kind: "portfolio", appName: "TradePilot 212", environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: new Date().toISOString() };
+    return { kind: "portfolio", appName: APP_META.name, environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: new Date().toISOString() };
   }
 
   async getTradePlan(environment: TradingEnvironment, candidates: TradeCandidate[]): Promise<TradePlanPayload> {
@@ -1851,13 +1855,13 @@ export class TradingService {
   async cancelLinkedOrder(environment: TradingEnvironment, orderId: string, reason: string, options: { quiet?: boolean } = {}): Promise<"cancelled" | "gone" | "unknown" | "rejected"> {
     try {
       await this.client(environment).cancelOrder(orderId).finally(() => this.wrote(environment));
-      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, 200) });
+      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return "cancelled";
     } catch (error) {
       // The order already left the book (filled or cancelled elsewhere): nothing is left to cancel.
       if (error instanceof Trading212ApiError && error.status === 404) return "gone";
       const unknown = error instanceof ExecutionStatusUnknownError;
-      if (!options.quiet) await this.recordActivity(unknown ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, 200) });
+      if (!options.quiet) await this.recordActivity(unknown ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return unknown ? "unknown" : "rejected";
     }
   }

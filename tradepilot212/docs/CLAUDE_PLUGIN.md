@@ -133,7 +133,7 @@ After changing `src/`, run:
 
 ```bash
 pnpm build:plugin
-node scripts/smoke-stdio.mjs
+pnpm smoke:stdio
 ```
 
 CI fails if the committed bundle is out of date.

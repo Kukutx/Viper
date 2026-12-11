@@ -1,7 +1,8 @@
 // When dividends come: each holding's usual spacing between payments, read from its payments of the last year, and
 // the payments that spacing implies at the current quantity. Pure functions; the clock is passed in.
 
-const DAY = 86_400_000;
+import { DAY_MS } from "../shared/day.js";
+
 /** Entries this close to a payday's first are part of it. */
 const SAME_PAYDAY_DAYS = 10;
 /** The same for a holding that pays every week or two, whose paydays are closer than that. */
@@ -41,7 +42,7 @@ export const monthStart = (at: number) => {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
 };
 
-const dayStart = (at: number) => Math.floor(at / DAY) * DAY;
+const dayStart = (at: number) => Math.floor(at / DAY_MS) * DAY_MS;
 const monthEnd = (at: number) => {
   const date = new Date(at);
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0);
@@ -70,7 +71,7 @@ function paydays(entries: PaidDividend[], days: number): PaidDividend[] {
   const groups: PaidDividend[][] = [];
   for (const item of entries) {
     const group = groups[groups.length - 1];
-    if (group && item.at - group[0]!.at <= days * DAY) group.push(item);
+    if (group && item.at - group[0]!.at <= days * DAY_MS) group.push(item);
     else groups.push([item]);
   }
   const result: PaidDividend[] = [];
@@ -82,7 +83,7 @@ function paydays(entries: PaidDividend[], days: number): PaidDividend[] {
   return result.filter((day) => day.perShare > 0);
 }
 
-const spacings = (payments: PaidDividend[]) => payments.slice(1).map((item, index) => (item.at - payments[index]!.at) / DAY).sort((a, b) => a - b);
+const spacings = (payments: PaidDividend[]) => payments.slice(1).map((item, index) => (item.at - payments[index]!.at) / DAY_MS).sort((a, b) => a - b);
 
 /** A holding's schedule from its payments since `scheduleStart`; none without a payday that paid. */
 export function dividendSchedule(paid: PaidDividend[]): DividendSchedule | undefined {
@@ -116,7 +117,7 @@ function stepper(last: number, frequency: DividendFrequency, atMonthEnd: boolean
   const from = dayStart(last);
   if (frequency >= 26) {
     const days = 364 / frequency;
-    return { step: (k) => from + k * days * DAY, days, yearBefore: (at) => at - 364 * DAY };
+    return { step: (k) => from + k * days * DAY_MS, days, yearBefore: (at) => at - 364 * DAY_MS };
   }
   const months = 12 / frequency;
   return {
@@ -160,7 +161,7 @@ export function expectedPayments(schedule: DividendSchedule, quantity: number, f
     let match: PaidDividend | undefined;
     for (const item of schedule.payments) {
       const distance = Math.abs(dayStart(item.at) - before);
-      if (distance <= (days / 2) * DAY && (!match || distance < Math.abs(dayStart(match.at) - before))) match = item;
+      if (distance <= (days / 2) * DAY_MS && (!match || distance < Math.abs(dayStart(match.at) - before))) match = item;
     }
     return match?.perShare ?? average;
   });

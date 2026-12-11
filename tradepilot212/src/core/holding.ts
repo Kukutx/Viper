@@ -19,8 +19,9 @@ import type { TargetAllocations } from "./targets.js";
 import { dayMove, fillsOfDay, sessionFinder, type TodayDeps } from "./today.js";
 import { resolveInstrumentFromList, type TradingService } from "./trading-service.js";
 import type { Watchlist } from "./watchlist.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
+import { isSell } from "../shared/side.js";
 
-const DAY_MS = 86_400_000;
 /** Fills and dividends listed; the dividend total covers the whole window. */
 const MAX_FILLS = 20;
 /** Fills the price chart marks: the listed ones and, with only what a mark needs, older ones up to this many. */
@@ -130,7 +131,7 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
   const splitRead = Array.isArray(history)
     ? readSplits(history[0].fills, (fill) => {
       const quantity = Math.abs(fill.quantity ?? 0);
-      return { key: ticker, time: Date.parse(fill.filledAt ?? ""), quantity: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? -quantity : quantity, split: isSplitType(fill.fillType) };
+      return { key: ticker, time: Date.parse(fill.filledAt ?? ""), quantity: isSell(fill.side, fill.quantity) ? -quantity : quantity, split: isSplitType(fill.fillType) };
     }, { held: () => position?.quantity ?? 0 })
     : undefined;
   const splits = splitRead?.events.get(ticker);
@@ -228,7 +229,7 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
             })),
             ...(history[0].fills.length > MAX_FILLS ? {
               olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => (fill.filledAt && fill.price && isTradeType(fill.fillType)
-                ? [{ filledAt: fill.filledAt, side: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }]
+                ? [{ filledAt: fill.filledAt, side: isSell(fill.side, fill.quantity) ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }]
                 : [])),
             } : {}),
             dividends: history[1].items.map((item) => ({
@@ -246,7 +247,7 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
             ...(splits ? { splits } : {}),
             ...(actions.length ? { corporateActions: actions } : {}),
             dividendsTruncated: history[1].truncated,
-            ...(nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: new Date(payment.at).toISOString().slice(0, 10), amount: payment.amount })) } : {}),
+            ...(nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: isoDay(payment.at), amount: payment.amount })) } : {}),
             ...(nextDividends.length && schedule?.frequency ? { dividendFrequency: schedule.frequency } : {}),
           },
         }
