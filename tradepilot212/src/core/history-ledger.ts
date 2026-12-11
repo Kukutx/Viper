@@ -18,7 +18,7 @@
 // is in two chunks and is counted once. Once there are many chunks they are merged, the merged ones deleted after.
 
 import type { HistoryDividendItem, HistoryOrderItem, HistoryTransactionItem } from "../shared/history.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore, type StateWrite } from "./state-store.js";
 import type { HistoryKind } from "./trading212-client.js";
 
 export type LedgerItem = HistoryOrderItem | HistoryDividendItem | HistoryTransactionItem;
@@ -163,10 +163,13 @@ export class HistoryLedgers {
     const capped = this.maxRecords > 0 && items.length > this.maxRecords;
     let floor = await this.floor(prefix);
     let segments = meta.segments;
+    // Every write below goes as one batch, in this order: a store without batches writes the merged chunks before it
+    // deletes the old ones, and the meta last.
+    const writes: StateWrite[] = [];
     // A floor left by a lower limit than the one set now: the way back opens again, and the runs that stopped at it
     // go, so later reads walk down past it (their records stay).
     if (floor !== undefined && !capped && (this.maxRecords === 0 || items.length < this.maxRecords * 0.8)) {
-      await this.store.delete(`${prefix}floor`);
+      writes.push({ key: `${prefix}floor`, delete: true });
       floor = undefined;
       segments = segments.filter((segment) => segment.next !== null || segment.complete);
     }
@@ -179,7 +182,7 @@ export class HistoryLedgers {
         items = items.filter((item) => !(times.place(item) < cut) || !(times.time(item) < cut));
         floor = Math.max(floor ?? cut, cut);
         // Kept apart from the meta, which another process may write from what it loaded before this.
-        await this.store.put(`${prefix}floor`, floor);
+        writes.push({ key: `${prefix}floor`, value: floor });
       }
     }
     const chunks = ledger?.chunks ?? [];
@@ -188,10 +191,10 @@ export class HistoryLedgers {
     // Merged past MAX_CHUNKS more than the records need, so a large ledger is not written again on every read.
     const freshChunks = split(fresh);
     if (capped || (chunks.length + freshChunks.length > MAX_CHUNKS && chunks.length + freshChunks.length > split(items).length + MAX_CHUNKS)) {
-      for (const chunk of split(items)) await this.store.put(chunkKey(prefix), chunk);
-      for (const key of chunks) await this.store.delete(key);
+      for (const chunk of split(items)) writes.push({ key: chunkKey(prefix), value: chunk });
+      for (const key of chunks) writes.push({ key, delete: true });
     } else {
-      for (const chunk of freshChunks) await this.store.put(chunkKey(prefix), chunk);
+      for (const chunk of freshChunks) writes.push({ key: chunkKey(prefix), value: chunk });
     }
     const kept: LedgerMeta = {
       version: 3,
@@ -199,7 +202,8 @@ export class HistoryLedgers {
       pending: meta.pending,
       updatedAt: new Date().toISOString(),
     };
-    await this.store.put<LedgerMeta>(`${prefix}meta`, kept);
+    writes.push({ key: `${prefix}meta`, value: kept });
+    await writeAll(this.store, writes);
     return { items, meta: kept };
   }
 }

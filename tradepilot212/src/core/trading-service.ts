@@ -35,7 +35,7 @@ import { crossRate, knownFxRates, toAccountCurrency, type FxRates } from "./fx.j
 import { planRebalance, type RebalanceOptions } from "./rebalance.js";
 import { addUsage, blockingChecks, EMPTY_USAGE, evaluatePolicy, usageKey, type DailyUsage } from "./policy.js";
 import type { Notifier } from "./notify.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 import { ExecutionStatusUnknownError, readsOnTheirWayShared, Trading212ApiError, Trading212Client } from "./trading212-client.js";
 import { readCancelled, readWatch } from "./request-context.js";
 import { randomToken } from "./web-utils.js";
@@ -612,7 +612,7 @@ export class TradingService {
         const stale = existing
           .sort((a, b) => a.value.timestamp.localeCompare(b.value.timestamp))
           .slice(0, existing.length - 100);
-        await Promise.all(stale.map((item) => this.deps.store.delete(item.key)));
+        await writeAll(this.deps.store, stale.map((item) => ({ key: item.key, delete: true as const })));
       }
     } catch (error) {
       console.error(JSON.stringify({ message: "TradePilot activity persistence failed", error: error instanceof Error ? error.message : String(error) }));

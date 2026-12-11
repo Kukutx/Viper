@@ -27,6 +27,24 @@ export async function writeAll(store: StateStore, writes: StateWrite[]): Promise
   }
 }
 
+/**
+ * The keys starting with `prefix` as a range of the key itself, from `from` (inclusive) to `to` (exclusive; absent when
+ * nothing bounds it): a comparison a primary-key index answers, as `LIKE` is not (it ignores ASCII case and takes `_`
+ * and `%` as wildcards, and tickers hold `_`). Keys compare as UTF-8 bytes, which is code point order, so the range ends
+ * at the prefix with its last code point one higher.
+ */
+export function prefixRange(prefix: string): { from: string; to?: string } {
+  const points = Array.from(prefix);
+  while (points.length) {
+    const last = points.pop()!.codePointAt(0)!;
+    if (last >= 0x10ffff) continue;
+    // Surrogates are not code points of their own: the next one after them.
+    const next = last + 1 >= 0xd800 && last + 1 <= 0xdfff ? 0xe000 : last + 1;
+    return { from: prefix, to: points.join("") + String.fromCodePoint(next) };
+  }
+  return { from: prefix };
+}
+
 export class MemoryStateStore implements StateStore {
   protected readonly values = new Map<string, StoredValue<unknown>>();
   private queue: Promise<void> = Promise.resolve();

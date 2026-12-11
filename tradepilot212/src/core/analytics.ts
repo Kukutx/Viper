@@ -31,6 +31,7 @@ import { fillRule, historyActionFill, scripDividendEntries, type CloseOn } from 
 import { isTradeFill } from "../shared/splits.js";
 import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStart, type PaidDividend } from "./dividends.js";
 import { ukShareMatching } from "./uk-matching.js";
+import { maxOf, minOf } from "../shared/numbers.js";
 
 const UK_ZONE = "Europe/London";
 
@@ -186,7 +187,7 @@ const YEAR_MS = 365.25 * 86_400_000;
 export function moneyWeightedReturn(flows: Array<{ at: number; amount: number }>): number | undefined {
   const usable = flows.filter((flow) => Number.isFinite(flow.at) && Number.isFinite(flow.amount) && flow.amount !== 0);
   if (!usable.some((flow) => flow.amount < 0) || !usable.some((flow) => flow.amount > 0)) return undefined;
-  const start = Math.min(...usable.map((flow) => flow.at));
+  const start = minOf(usable.map((flow) => flow.at));
   const value = (rate: number) => usable.reduce((sum, flow) => sum + flow.amount / (1 + rate) ** ((flow.at - start) / YEAR_MS), 0);
   let low = -0.9999, high = 100;
   let atLow = value(low), atHigh = value(high);
@@ -232,8 +233,8 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
     const empty = (value: number) => value < Math.max(MIN_INVESTED, EMPTY_SHARE * inside.reduce((sum, flow) => sum + Math.abs(flow.amount), 0));
     const deposits = inside.filter((flow) => flow.amount > 0).map((flow) => flow.at);
     const withdrawals = inside.filter((flow) => flow.amount < 0).map((flow) => flow.at);
-    const from = empty(start.point.totalValue) && deposits.length ? Math.min(...deposits) : start.at;
-    const to = empty(end.point.totalValue) && withdrawals.length ? Math.max(...withdrawals) : end.at;
+    const from = empty(start.point.totalValue) && deposits.length ? minOf(deposits) : start.at;
+    const to = empty(end.point.totalValue) && withdrawals.length ? maxOf(withdrawals) : end.at;
     const length = to - from;
     const share = (at: number) => length > 0 ? Math.min(1, Math.max(0, (to - at) / length)) : 1;
     const weighted = inside.reduce((sum, flow) => sum + flow.amount * share(flow.at), 0);
@@ -394,7 +395,7 @@ export function summarizePerformance(input: {
     }).filter((flow) => Number.isFinite(flow.at));
     // The year is counted from the first deposit; an earlier withdrawal (after a transfer in) still counts as a flow.
     const deposits = flows.filter((flow) => flow.amount < 0);
-    const first = deposits.length ? Math.min(...deposits.map((flow) => flow.at)) : undefined;
+    const first = deposits.length ? minOf(deposits.map((flow) => flow.at)) : undefined;
     if (first !== undefined && window.to.getTime() - first >= 365 * 86_400_000) {
       const rate = moneyWeightedReturn([...flows, { at: window.to.getTime(), amount: currentValue! }]);
       if (rate !== undefined) annualized = { rate, since: new Date(first).toISOString() };
@@ -407,8 +408,8 @@ export function summarizePerformance(input: {
   // History is read newest first, so after a cut-off it is complete back to the oldest record read.
   let timeWeighted: TimeWeightedReturn | undefined;
   if (input.values && input.values.length >= 2) {
-    const firstReading = Math.min(...input.values.map((point) => Date.parse(point.at)).filter(Number.isFinite));
-    const oldestRead = Math.min(...input.transactions.map((item) => Date.parse(item.dateTime ?? "")).filter(Number.isFinite));
+    const firstReading = minOf(input.values.map((point) => Date.parse(point.at)).filter(Number.isFinite));
+    const oldestRead = minOf(input.transactions.map((item) => Date.parse(item.dateTime ?? "")).filter(Number.isFinite));
     if ((input.transactionsTruncated ?? input.truncated) && !(oldestRead <= firstReading)) {
       notes.push("timeWeighted is omitted because the deposit and withdrawal history stops before the first recorded day; raise maxPages.");
     } else {

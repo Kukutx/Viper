@@ -27,6 +27,7 @@ import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
 import { readsOnTheirWayShared } from "./trading212-client.js";
 import type { ValueHistory } from "./value-history.js";
+import { minOf } from "../shared/numbers.js";
 
 const DAY_MS = 86_400_000;
 /** Estimates reach back a year from the start of today (UTC), as the holding page's closes do: one cached read. */
@@ -763,7 +764,7 @@ export class ValueBackfill {
     const accountCurrency = account.currency ?? "";
     if (!accountCurrency) return { flows: known, unvalued: fresh.length };
     const today = dayOf(now.getTime());
-    const earliest = Math.min(...fresh.map((item) => Date.parse(item.fill!.filledAt!)));
+    const earliest = minOf(fresh.map((item) => Date.parse(item.fill!.filledAt!)));
     const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS, startOfDay(dayOf(earliest)) - (STALE_DAYS + 1) * DAY_MS));
     const tickers = [...new Set(fresh.map((item) => tickerOf(item)!))];
     const market = await this.readMarket(environment, { tickers, positions, orders, accountCurrency, from, today, deadline });

@@ -8,7 +8,7 @@
 import type { TradingEnvironment } from "../shared/contracts.js";
 import type { ValuePoint } from "../shared/history.js";
 import { credentialStatus, type RuntimeConfig } from "./config.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore, type StateWrite } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
 
 const HOUR_MS = 3_600_000;
@@ -99,8 +99,10 @@ export class ValueHistory {
       const key = monthKey(series, point.date);
       months.set(key, [...(months.get(key) ?? []), { ...point, estimated: true, ...(account === undefined ? {} : { account }) }]);
     }
-    for (const entry of await this.deps.store.list(`value-history:${series}:`)) if (!months.has(entry.key)) await this.deps.store.delete(entry.key);
-    for (const [key, month] of months) await this.deps.store.put(key, month.sort((a, b) => a.date.localeCompare(b.date)), now + ESTIMATE_KEEP_MS);
+    // One batch, so a reader never finds the old estimates half replaced.
+    const stale: StateWrite[] = (await this.deps.store.list(`value-history:${series}:`)).filter((entry) => !months.has(entry.key)).map((entry) => ({ key: entry.key, delete: true }));
+    const kept: StateWrite[] = [...months].map(([key, month]) => ({ key, value: month.sort((a, b) => a.date.localeCompare(b.date)), expiresAt: now + ESTIMATE_KEEP_MS }));
+    await writeAll(this.deps.store, [...stale, ...kept]);
   }
 
   /**

@@ -151,7 +151,7 @@ Read-only. `InsightsService` walks Trading 212's newest-first history pages with
 
 Provides the small durable state API used by OAuth, confirmations, rate limits, activity, and verification records.
 
-Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations. An optional `batch(writes)` puts and deletes many keys in one write (one file rewrite on Node, one SQLite transaction on Cloudflare); `writeAll` uses it where the store has it and writes one key at a time otherwise.
+Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations. An optional `batch(writes)` puts and deletes many keys in one write (one file rewrite on Node, one SQLite transaction on Cloudflare); `writeAll` uses it where the store has it and writes one key at a time otherwise. The history ledger's chunks, the activity trim and the estimated account values are written this way. `list(prefix)` on Cloudflare reads the prefix as a range of the primary key (`prefixRange`, exact and case-sensitive like the other stores, where `LIKE` was neither) and leaves expired rows out; they are deleted at most every ten minutes rather than on every read.
 
 ### `Backups`
 

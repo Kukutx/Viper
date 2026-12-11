@@ -14,6 +14,7 @@ import { eachLimited, quoteUnitProblem, settleWithin, unitReference, type PriceH
 import type { StateStore } from "./state-store.js";
 import { sessionFinder } from "./today.js";
 import { resolveInstrumentFromList, type TradingService } from "./trading-service.js";
+import { maxOf, minOf } from "../shared/numbers.js";
 
 const DAY_MS = 86_400_000;
 /** Rows read at once: each asks the quote provider for at most a price and a year of closes, both cached. */
@@ -161,8 +162,8 @@ export function watchFigures({ price, day, points }: WatchCloses): Pick<WatchRow
   const closes = [...before.map((point) => point.close), price];
   return {
     changes,
-    high: Math.max(...closes),
-    low: Math.min(...closes),
+    high: maxOf(closes),
+    low: minOf(closes),
     // Closes short of a year (a recent listing, or a provider's 100 days) give the range from their first day.
     ...(rangeCovered(points, PERIOD_DAYS["1y"]) ? {} : { rangeFrom: before[0]!.date }),
     spark: { from: recent[0]!.date, closes: [...recent.map((point) => point.close), price] },

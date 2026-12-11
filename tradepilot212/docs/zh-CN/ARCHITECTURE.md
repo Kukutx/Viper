@@ -160,7 +160,7 @@ src/
 
 提供一个小型持久化状态 API，供 OAuth、确认、限流、操作记录和核对记录使用。
 
-Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。
+Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。历史记录账本的分块、活动记录的裁剪和估算的账户价值都这样写入。Cloudflare 上的 `list(prefix)` 把前缀当作主键的一个范围来读（`prefixRange`，与其他存储一样精确且区分大小写，`LIKE` 两者都做不到），并跳过已过期的行；过期的行最多每十分钟删除一次，而不是每次读取都删。
 
 ### `Backups`
 
