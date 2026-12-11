@@ -127,6 +127,8 @@ form.addEventListener('submit', async event => {
     else render();
     announce('命盘已生成：' + data.birth_datetime.replace('T', ' '));
     if (compactScreen && compactScreen.matches) {setBirthPanelCollapsed(true); $('#workspace').scrollIntoView({block: 'start'});}
+    // On a desk the form stays open and starts again from its top, unless a field in it has the focus.
+    else if (!(document.activeElement && document.activeElement.matches('#input-panel :is(input,select,textarea)'))) $('#input-panel').scrollTo({top: 0});
   } catch (err) {
     importRecheck = false; importFocusAfter = false;
     // The message or question sits in the form, so a folded form opens to show it.
@@ -139,6 +141,9 @@ form.addEventListener('submit', async event => {
   // A newer cast still out keeps the button busy.
   finally {if (castSlot.pending === null) {run.disabled = false; run.removeAttribute('aria-busy'); run.querySelector('span').textContent = '生成命盘';}}
 });
+// A mouse press on the main button, which keeps to the sidebar's bottom edge, would scroll the form to the button's own
+// place at its end; it takes the focus where it is instead.
+$('#run-btn').addEventListener('mousedown', event => {if (event.button === 0) {event.preventDefault(); event.currentTarget.focus({preventScroll: true});}});
 $('#download-json').addEventListener('click', () => {
   if (!current || (currentInput && JSON.stringify(readInput()) !== JSON.stringify(currentInput))) return;
   // The file name never carries the birth date: a downloads folder or a shared file list would show it.

@@ -376,6 +376,9 @@ kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--
 #result.is-entering{animation:xs-enter .26s var(--ease) backwards}
 @keyframes xs-enter{from{opacity:0;transform:translateY(6px)}}
 @keyframes xs-sheet{from{transform:translateY(40px);opacity:.4}}
+/* A run whose result starts below the fold scrolls its heading into view (app/view.js) and marks it for a moment. */
+.xs-landed{animation:xs-landed 1.6s var(--ease)}
+@keyframes xs-landed{0%,35%{background:var(--accent-soft);box-shadow:0 0 0 8px var(--accent-soft)}}
 .empty-state{text-align:center;padding:96px 20px}
 .empty-orbit{width:112px;height:112px;margin:0 auto;display:grid;place-items:center;border-radius:50%;line-height:0;color:var(--gold);border:1px solid var(--accent-line);background:radial-gradient(circle,var(--accent-soft) 30%,transparent 72%);box-shadow:0 0 0 10px color-mix(in srgb,var(--accent-soft) 60%,transparent),0 0 60px -10px var(--accent-line)}
 .empty-state h3{font-size:var(--fs-2xl);font-weight:600;margin:22px 0 6px}
@@ -2394,6 +2397,10 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   body.has-chart .hero h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   body.has-chart .hero{padding:12px 0 10px}
   body.has-chart .hero-hide{display:none}
+  /* On a phone the main button keeps to the bottom of the screen while the open form scrolls past, clear of the
+     home indicator. */
+  .input-panel{overflow:visible}
+  .run-bar{position:sticky;bottom:0;z-index:2;margin:0 -18px -18px;padding:6px 18px max(14px,env(safe-area-inset-bottom));border-radius:0 0 var(--radius-xl) var(--radius-xl);background:linear-gradient(transparent,var(--panel) 16px)}
   .main-grid{grid-template-columns:1fr;gap:12px}
   /* The folded birth form right above the workspace already names the chart. */
   .birth-chip{display:none}
@@ -2443,6 +2450,11 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   .tool-all{display:inline-flex}
   .tab{font-size:var(--fs-sm);padding:5px 11px}
   #result{padding:16px}
+  /* A tool's run button stays in reach under a long form: its row of buttons keeps to the bottom of the screen while
+     the fields above it scroll past (only within its own section, so never over the result below it). A row that
+     also holds fields is left in place. */
+  #result :is(div,section):has(>button[id$="-run"]):not(:has(input,select,textarea)){position:sticky;bottom:0;z-index:4;margin-inline:-16px;padding:8px 16px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--border);background:var(--panel)}
+  #result .result-card>button[id$="-run"]{position:sticky;bottom:max(10px,env(safe-area-inset-bottom));z-index:4;box-shadow:0 0 0 10px var(--panel)}
   .stale-birth-warning{margin:0 16px 10px}
   /* The list of every tool rises from the bottom of the screen. */
   .tool-sheet{width:100%;max-width:100%;max-height:85vh;max-height:85dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:var(--radius-xl) var(--radius-xl) 0 0;padding-bottom:env(safe-area-inset-bottom)}

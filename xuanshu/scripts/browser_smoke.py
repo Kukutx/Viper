@@ -347,8 +347,8 @@ def wait_js(page, expression: str, timeout: float = 10000) -> None:
 
 
 def first_tool_and_results(browser, client: TestClient, errors: list[str], screenshot_dir: Path) -> None:
-    """The first tool a visit opens and the folded introduction of a returning visitor, on the real page from the real
-    app."""
+    """The first tool a visit opens, the folded introduction of a returning visitor, the sidebar after a cast and a
+    result that lands below the fold, on the real page from the real app."""
 
     def visit(address: str, status: dict | None = None, hold: bool = False, intro: str | None = None, size=(1280, 900)):
         """The page at ``address``. The chat service answers ``status`` (by default the real one); with ``hold`` its
@@ -427,6 +427,40 @@ def first_tool_and_results(browser, client: TestClient, errors: list[str], scree
     assert page.locator('#hero').is_hidden() and page.locator('#intro-show').is_visible() and page.locator('#today-chip').is_visible()
     assert page.locator('#intro-show').get_attribute('aria-expanded') == 'false'
     page.screenshot(path=str(screenshot_dir / '60-introduction-folded.png'))
+    # On a desk the birth form scrolls back to its top once a chart is cast from its sticky button, scrolled down.
+    page.evaluate("document.getElementById('input-panel').scrollTop = 400")
+    scrolled = page.evaluate("document.getElementById('input-panel').scrollTop")
+    page.locator('#run-btn').click()
+    wait_js(page, "currentInput && castSlot.pending === null", timeout=30000)
+    wait_js(page, "document.getElementById('input-panel').scrollTop === 0", timeout=5000)
+    assert scrolled > 0 and page.locator('#input-panel.collapsed').count() == 0
+    # A run whose result starts below the fold brings it up to just under the tool strip and marks it for a moment;
+    # the page scrolls instantly when motion is reduced.
+    page.emulate_media(reduced_motion='reduce')
+    open_tool(page, 'decision')
+    page.locator('#decision-run').wait_for(timeout=30000)
+    page.evaluate("scrollTo(0, 0)")
+    page.evaluate("""() => {window.smokeLanded = null; new MutationObserver(list => {for (const m of list) if (m.target.classList.contains('xs-landed'))
+      window.smokeLanded = m.target.id || m.target.className;}).observe(document.getElementById('result'), {subtree: true, attributes: true, attributeFilter: ['class']});}""")
+    # The button at the bottom edge of the window: what it brings starts below the fold.
+    page.evaluate("scrollTo(0, document.getElementById('decision-run').getBoundingClientRect().bottom + scrollY - innerHeight + 8)")
+    before = page.evaluate('scrollY')
+    page.locator('#decision-run').click()
+    wait_js(page, "window.smokeLanded", timeout=10000)
+    landed = page.evaluate("""() => {const out = document.getElementById('decision-output').getBoundingClientRect(), strip = document.getElementById('tool-strip').getBoundingClientRect();
+      return {top: out.top, strip: strip.bottom, y: scrollY};}""")
+    assert landed['y'] > before and landed['strip'] <= landed['top'] <= landed['strip'] + 40, (before, landed)
+    # A run whose result is already in view moves nothing.
+    page.evaluate("window.smokeLanded = null")
+    open_tool(page, 'quality')
+    page.locator('#quality-run').wait_for(timeout=30000)
+    page.locator('#quality-run').evaluate("b => b.scrollIntoView({block: 'center'})")
+    still = page.evaluate('scrollY')
+    page.locator('#quality-run').click()
+    wait_js(page, "!document.getElementById('quality-run').disabled", timeout=30000)
+    page.wait_for_timeout(400)
+    assert page.evaluate('scrollY') == still and page.evaluate('window.smokeLanded') is None
+    page.emulate_media(reduced_motion='no-preference')
     page.close()
 
 
@@ -3498,6 +3532,23 @@ def main() -> None:
             page.locator('#ws-more').click()
             page.locator('#ws-title').click()  # a press outside the menu closes it
             assert page.locator('#print-view').is_hidden() and page.locator('#ws-more').get_attribute('aria-expanded') == 'false'
+            # The open birth form keeps its main button at the bottom of the screen, clear of the home indicator.
+            folded = page.locator('#input-panel.collapsed').count() == 1
+            if folded:
+                page.locator('#birth-summary-toggle').click()
+            page.locator('#birth_datetime').wait_for(timeout=5000)
+            page.evaluate("scrollTo(0, document.getElementById('input-panel').getBoundingClientRect().top + scrollY - 60)")
+            run_box = page.locator('#run-btn').bounding_box()
+            assert run_box['y'] + run_box['height'] <= 844 and run_box['y'] > 600, run_box
+            if folded:
+                page.locator('#birth-summary-toggle').click()
+                assert page.locator('#input-panel.collapsed').count() == 1
+            # A tool's own run button under a long form stays in reach the same way.
+            open_tool(page, 'report')
+            page.locator('#report-run').wait_for(timeout=30000)
+            page.evaluate("document.getElementById('result').scrollIntoView()")
+            run_box = page.locator('#report-run').bounding_box()
+            assert run_box['y'] + run_box['height'] <= 844 and run_box['y'] > 700, run_box
             open_tool(page, 'quality')
             # No page is wider than a phone screen, and no field sticks out of its label (a year field used to cover
             # the next-year button).

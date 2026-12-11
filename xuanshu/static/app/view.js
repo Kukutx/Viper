@@ -284,6 +284,46 @@ function activateTab(tab, updateUrl = true) {
   refreshQimenNow();
 }
 tabs.forEach(tab => tab.addEventListener('click', () => activateTab(tab)));
+// A tool's run button (its id ends in -run) whose result lands below the fold: once the run is over (the button is
+// enabled again and no placeholder is left), what follows the button's block is scrolled up to just under the tool
+// strip (html's scroll-padding-top) and its heading marked for a moment (style.css .xs-landed). Nothing moves if the
+// result already starts in view, the user scrolled meanwhile, another tool was opened or the run took longer than
+// RUN_REVEAL_WAIT.
+const RUN_REVEAL_WAIT = 20000;
+let runReveal = null;
+function revealRun() {
+  const watch = runReveal;
+  if (!watch) return;
+  const button = document.getElementById(watch.id);
+  if (!button || button.disabled || result.querySelector('.xs-ghosts, .xs-empty.is-busy, [aria-busy="true"]')) return;
+  runReveal = null; watch.observer.disconnect(); clearTimeout(watch.timer);
+  if (active !== watch.tool || Math.abs(scrollY - watch.y) > 40) return;
+  let block = button;
+  while (block.parentElement && block.parentElement !== result) block = block.parentElement;
+  let start = block.nextElementSibling;
+  while (start && !start.offsetHeight) start = start.nextElementSibling;
+  if (!start || start.getBoundingClientRect().top < innerHeight - 96) return;
+  start.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  // The mark goes on the result's own heading when it opens with one, else on the block.
+  const lead = start.querySelector('h3, h4');
+  const head = start.matches('h3, h4, .result-intro') ? start
+    : lead && lead.getBoundingClientRect().top - start.getBoundingClientRect().top < 120 ? lead : start;
+  head.classList.remove('xs-landed'); void head.offsetWidth; head.classList.add('xs-landed');
+  setTimeout(() => head.classList.remove('xs-landed'), 1700);
+}
+result.addEventListener('click', event => {
+  const button = event.isTrusted && event.target instanceof Element && event.target.closest('button[id$="-run"]');
+  if (!button || !button.id) return;
+  if (runReveal) {runReveal.observer.disconnect(); clearTimeout(runReveal.timer);}
+  // The page's own handler has already run: the button is disabled while its request is out, or the page redrawn.
+  let settle = 0;
+  const observer = new MutationObserver(() => {clearTimeout(settle); settle = setTimeout(revealRun, 80);});
+  runReveal = {id: button.id, tool: active, y: scrollY, observer,
+    timer: setTimeout(() => {if (runReveal && runReveal.observer === observer) {observer.disconnect(); runReveal = null;}}, RUN_REVEAL_WAIT)};
+  observer.observe(result, {childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-busy', 'class']});
+  // A result drawn at once, during the click, brings no later change to wait for.
+  settle = setTimeout(revealRun, 80);
+});
 // The tool strip stays under the header, so tools switch anywhere; a screen past the top of the workspace a round
 // button brings the page back up to it, and the opened tool's tab takes the focus.
 const toTop = $('#to-top');

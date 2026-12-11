@@ -1,5 +1,5 @@
 """The page chrome: grouped tool navigation that sticks under the header, the workspace bar, the introduction that
-folds away, the first tool opened and the drawn icons."""
+folds away, the first tool opened, results scrolled into view and the drawn icons."""
 import re
 from pathlib import Path
 from frontend_source import workbench_js
@@ -96,6 +96,26 @@ def test_first_tool_without_a_model_is_today_and_the_chat_tab_says_so():
     assert "const off = !!chatStatus && chatStatus.enabled === false && !chatStatus.unread;" in NAV
     assert "append(tab, 'span', 'tab-badge', '未启用');" in NAV
     assert '  markChatTab();\n  return chatStatus;\n}' in CHAT and "{enabled:false, unread:true, reason:'无法连接对话服务'}" in CHAT
+
+
+def test_a_result_below_the_fold_is_brought_into_view():
+    body = APP[APP.index('const RUN_REVEAL_WAIT = 20000;'):APP.index('// The tool strip stays under the header')]
+    # Only for a run the user pressed, after the run is over and only if the user stayed where they were.
+    assert "event.isTrusted && event.target instanceof Element && event.target.closest('button[id$=\"-run\"]')" in body
+    assert "if (active !== watch.tool || Math.abs(scrollY - watch.y) > 40) return;" in body
+    assert "if (!start || start.getBoundingClientRect().top < innerHeight - 96) return;" in body
+    assert "behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'" in body
+    assert '.xs-landed{animation:xs-landed 1.6s var(--ease)}' in CSS
+    # After a chart is cast on a desk the form scrolls back to its top (unless a field there has the focus); a press
+    # on the sticky button does not scroll the form to it first.
+    assert "$('#input-panel').scrollTo({top: 0});" in APP
+    assert "event.currentTarget.focus({preventScroll: true});" in APP
+
+
+def test_run_buttons_stay_in_reach_on_a_phone():
+    assert '.run-bar{position:sticky;bottom:0;z-index:2;margin:0 -18px -18px;padding:6px 18px max(14px,env(safe-area-inset-bottom));' in CSS
+    assert '#result :is(div,section):has(>button[id$="-run"]):not(:has(input,select,textarea)){position:sticky;bottom:0;' in CSS
+    assert 'name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"' in HTML
 
 
 def test_chrome_icons_are_drawn_not_typed():
