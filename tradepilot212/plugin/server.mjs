@@ -36754,21 +36754,22 @@ var Notifications = class {
     const keys = await this.targetKeys();
     const now = this.now();
     const quiet = this.deps.config.notifyQuietHours;
+    let sendTo = this.targets.map((target, index) => ({ target, key: keys[index] }));
     if (quiet && this.deps.store && !URGENT_EVENTS.has(event.type) && !SCHEDULED_EVENTS.has(event.type) && inQuietHours(quiet, now, this.zone)) {
       const dueAt = quietHoursEnd(quiet, now, this.zone);
-      try {
-        await Promise.all(keys.map((target) => this.keep({ event, target, attempts: 0, dueAt, held: true })));
-        return true;
-      } catch (error62) {
-        console.error(JSON.stringify({ message: "TradePilot notification could not be held; sending it now", error: error62 instanceof Error ? error62.message : String(error62) }));
-      }
+      const held = await Promise.allSettled(sendTo.map(({ key }) => this.keep({ event, target: key, attempts: 0, dueAt, held: true })));
+      const refused = held.flatMap((result2) => result2.status === "rejected" ? [result2.reason] : []);
+      if (!refused.length) return true;
+      const error62 = refused[0];
+      console.error(JSON.stringify({ message: "TradePilot notification could not be held; sending it now", error: error62 instanceof Error ? error62.message : String(error62) }));
+      sendTo = sendTo.filter((_, index) => held[index].status === "rejected");
     }
     const message = notificationMessage(event, this.deps.config.notifyLocale);
     const text = notificationText(event, this.deps.config.notifyLocale);
-    const results = await Promise.all(this.targets.map((target) => this.deliver(target, message, text, [event])));
+    const results = await Promise.all(sendTo.map(({ target }) => this.deliver(target, message, text, [event])));
     const accepted = results.some((result2) => result2.ok);
     if (!SCHEDULED_EVENTS.has(event.type) || accepted) {
-      await Promise.all(results.map((result2, index) => result2.ok ? void 0 : this.keepOrSay({ event, target: keys[index], attempts: 1, dueAt: now + RETRY_DELAYS_MS[0] })));
+      await Promise.all(results.map((result2, index) => result2.ok ? void 0 : this.keepOrSay({ event, target: sendTo[index].key, attempts: 1, dueAt: now + RETRY_DELAYS_MS[0] })));
     }
     return accepted;
   };
@@ -38001,6 +38002,7 @@ var USAGE_TTL_MS = 2 * 24 * 60 * 60 * 1e3;
 var LINK_TTL_MS = 400 * 24 * 60 * 60 * 1e3;
 var SEND_LOCK_TTL_MS = 5 * 60 * 1e3;
 var SEND_LOCK_WAIT_MS = 45e3;
+var SEND_LOCK_RENEW_MS = 6e4;
 var REPLACE_POLLS = 8;
 var REPLACE_POLL_MS = 1e3;
 var REPLACE_HISTORY_RETRY_MS = 2e3;
@@ -38944,18 +38946,39 @@ var TradingService = class _TradingService {
   /**
    * Run one send at a time per environment. The daily limits are checked and counted inside, so two
    * confirmations sent together cannot both slip under them. A crashed holder's lock expires.
+   *
+   * The lock is renewed while the send runs, since a long basket waiting on Trading 212's limits can outlast its
+   * lifetime and a lock that ran out would let a second send in beside it. Its holder is named by a token: a holder
+   * that stopped long enough to lose it (a machine asleep) neither renews nor releases the next holder's lock.
    */
   async exclusive(environment2, run) {
+    const store = this.deps.store;
     const key = `send-lock:${environment2}`;
+    const ownerKey = `send-owner:${environment2}`;
     const deadline = Date.now() + SEND_LOCK_WAIT_MS;
-    while ((await this.deps.store.increment(key, SEND_LOCK_TTL_MS)).count > 1) {
+    while ((await store.increment(key, SEND_LOCK_TTL_MS)).count > 1) {
       if (Date.now() > deadline) fail("EXECUTION_BUSY", `Another ${environment2.toUpperCase()} order is still being sent. Try again in a moment; this confirmation is still valid.`);
       await sleep3(200);
     }
+    const owner = randomToken(12);
+    let named2 = false;
+    let renewer;
     try {
+      await store.put(ownerKey, owner, Date.now() + SEND_LOCK_TTL_MS);
+      named2 = true;
+      renewer = setInterval(() => {
+        void (async () => {
+          if (await store.get(ownerKey) !== owner) return;
+          const until = Date.now() + SEND_LOCK_TTL_MS;
+          await writeAll(store, [{ key, value: 1, expiresAt: until }, { key: ownerKey, value: owner, expiresAt: until }]);
+        })().catch(() => void 0);
+      }, SEND_LOCK_RENEW_MS);
+      renewer.unref?.();
       return await run();
     } finally {
-      await this.deps.store.delete(key).catch(() => void 0);
+      if (renewer !== void 0) clearInterval(renewer);
+      const holder = named2 ? await store.get(ownerKey).catch(() => owner) : owner;
+      if (holder === owner) await writeAll(store, [{ key, delete: true }, { key: ownerKey, delete: true }]).catch(() => void 0);
     }
   }
   async executeOrder(confirmationId, options = {}) {
@@ -45198,6 +45221,7 @@ var KEY_FAMILIES = [
   exclude("confirm:", "One-time order confirmation tokens."),
   exclude("pie-confirm:", "One-time pie change confirmation tokens."),
   exclude("send-lock:", "Locks held while an order is sent."),
+  exclude("send-owner:", "Which send holds an environment's send lock."),
   exclude("verify:", "Read-back records for writes whose result was unclear; they belong to the server that sent them."),
   exclude("link:", "Linked protective orders: order ids at Trading 212; restored, one could cancel an order."),
   exclude("activity:", "The activity log: events of this server, kept 90 days."),

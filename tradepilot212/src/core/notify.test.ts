@@ -175,6 +175,32 @@ describe("sending notifications", () => {
     ]);
   });
 
+  it("sends at once only to the endpoints whose quiet-hours hold the store refused", async () => {
+    const { notifications, calls, clock, store } = setup({ NOTIFY_WEBHOOK_URL: "https://a.example/x https://b.example/y", NOTIFY_QUIET_HOURS: "22-07", TIMEZONE: "Europe/London" }, () => 200);
+    clock.now = Date.parse("2026-10-31T23:15:00Z");
+    const put = store.put.bind(store);
+    let holds = 0;
+    let refused = false;
+    // The hold for the second endpoint fails; the first is held.
+    store.put = async (key, value, expiresAt) => {
+      if (key.startsWith("notify-outbox:") && (value as { held?: boolean }).held && ++holds === 2) {
+        refused = true;
+        throw new Error("disk full");
+      }
+      return put(key, value, expiresAt);
+    };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await notifications.send(fill)).toBe(true);
+    expect(refused).toBe(true);
+    expect(calls).toHaveLength(1);
+    clock.now = Date.parse("2026-11-01T07:00:00Z");
+    store.put = put;
+    await notifications.flush();
+    // Each endpoint gets it once: one at once, the other when quiet hours end.
+    expect(calls.map((call) => new URL(call.url).host).sort()).toEqual(["a.example", "b.example"]);
+    vi.restoreAllMocks();
+  });
+
   it("tests each endpoint, saying only its kind and host", async () => {
     const { notifications, calls } = setup({ NOTIFY_WEBHOOK_URL: "https://api.telegram.org/botSECRET/sendMessage?chat_id=1 https://b.example/y" }, (url) => (url.includes("b.example") ? 404 : 200));
     const results = await notifications.test();

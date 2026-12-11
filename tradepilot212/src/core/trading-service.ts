@@ -163,6 +163,8 @@ const LINK_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 // Sends for one environment run one at a time, so two confirmations cannot both pass the daily limits.
 const SEND_LOCK_TTL_MS = 5 * 60 * 1000;
 const SEND_LOCK_WAIT_MS = 45_000;
+/** How often a send renews its lock: well inside its lifetime, so a slow store write cannot let it run out. */
+const SEND_LOCK_RENEW_MS = 60_000;
 /** After a change's cancel, the order is read this often, this many times, before the change stops unconfirmed. */
 const REPLACE_POLLS = 8;
 const REPLACE_POLL_MS = 1000;
@@ -1296,18 +1298,40 @@ export class TradingService {
   /**
    * Run one send at a time per environment. The daily limits are checked and counted inside, so two
    * confirmations sent together cannot both slip under them. A crashed holder's lock expires.
+   *
+   * The lock is renewed while the send runs, since a long basket waiting on Trading 212's limits can outlast its
+   * lifetime and a lock that ran out would let a second send in beside it. Its holder is named by a token: a holder
+   * that stopped long enough to lose it (a machine asleep) neither renews nor releases the next holder's lock.
    */
   private async exclusive<T>(environment: TradingEnvironment, run: () => Promise<T>): Promise<T> {
+    const store = this.deps.store;
     const key = `send-lock:${environment}`;
+    const ownerKey = `send-owner:${environment}`;
     const deadline = Date.now() + SEND_LOCK_WAIT_MS;
-    while ((await this.deps.store.increment(key, SEND_LOCK_TTL_MS)).count > 1) {
+    while ((await store.increment(key, SEND_LOCK_TTL_MS)).count > 1) {
       if (Date.now() > deadline) fail("EXECUTION_BUSY", `Another ${environment.toUpperCase()} order is still being sent. Try again in a moment; this confirmation is still valid.`);
       await sleep(200);
     }
+    const owner = randomToken(12);
+    let named = false;
+    let renewer: ReturnType<typeof setInterval> | undefined;
     try {
+      await store.put(ownerKey, owner, Date.now() + SEND_LOCK_TTL_MS);
+      named = true;
+      renewer = setInterval(() => {
+        void (async () => {
+          if ((await store.get<string>(ownerKey)) !== owner) return;
+          const until = Date.now() + SEND_LOCK_TTL_MS;
+          await writeAll(store, [{ key, value: 1, expiresAt: until }, { key: ownerKey, value: owner, expiresAt: until }]);
+        })().catch(() => undefined);
+      }, SEND_LOCK_RENEW_MS);
+      (renewer as { unref?: () => void }).unref?.();
       return await run();
     } finally {
-      await this.deps.store.delete(key).catch(() => undefined);
+      if (renewer !== undefined) clearInterval(renewer);
+      // A store that cannot say who holds it is taken as still this send's, as before the lock had a holder.
+      const holder = named ? await store.get<string>(ownerKey).catch(() => owner) : owner;
+      if (holder === owner) await writeAll(store, [{ key, delete: true }, { key: ownerKey, delete: true }]).catch(() => undefined);
     }
   }
 

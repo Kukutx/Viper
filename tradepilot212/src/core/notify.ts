@@ -385,24 +385,27 @@ export class Notifications {
     const keys = await this.targetKeys();
     const now = this.now();
     const quiet = this.deps.config.notifyQuietHours;
+    // Every endpoint, or after a hold the store refused only those it did not take: one held is not sent now as well,
+    // or it would come twice, now and when quiet hours end.
+    let sendTo = this.targets.map((target, index) => ({ target, key: keys[index]! }));
     // Quiet hours hold what can wait for one message when they end; a digest or report comes at the hour chosen for it.
     if (quiet && this.deps.store && !URGENT_EVENTS.has(event.type) && !SCHEDULED_EVENTS.has(event.type) && inQuietHours(quiet, now, this.zone)) {
       const dueAt = quietHoursEnd(quiet, now, this.zone);
-      try {
-        await Promise.all(keys.map((target) => this.keep({ event, target, attempts: 0, dueAt, held: true })));
-        return true;
-      } catch (error) {
-        console.error(JSON.stringify({ message: "TradePilot notification could not be held; sending it now", error: error instanceof Error ? error.message : String(error) }));
-      }
+      const held = await Promise.allSettled(sendTo.map(({ key }) => this.keep({ event, target: key, attempts: 0, dueAt, held: true })));
+      const refused = held.flatMap((result) => result.status === "rejected" ? [result.reason as unknown] : []);
+      if (!refused.length) return true;
+      const error = refused[0];
+      console.error(JSON.stringify({ message: "TradePilot notification could not be held; sending it now", error: error instanceof Error ? error.message : String(error) }));
+      sendTo = sendTo.filter((_, index) => held[index]!.status === "rejected");
     }
     const message = notificationMessage(event, this.deps.config.notifyLocale);
     const text = notificationText(event, this.deps.config.notifyLocale);
-    const results = await Promise.all(this.targets.map((target) => this.deliver(target, message, text, [event])));
+    const results = await Promise.all(sendTo.map(({ target }) => this.deliver(target, message, text, [event])));
     const accepted = results.some((result) => result.ok);
     // A digest or report tries again by itself when no endpoint took it; one that some took is tried again here for the rest.
     if (!SCHEDULED_EVENTS.has(event.type) || accepted) {
       await Promise.all(results.map((result, index) => result.ok ? undefined
-        : this.keepOrSay({ event, target: keys[index]!, attempts: 1, dueAt: now + RETRY_DELAYS_MS[0]! })));
+        : this.keepOrSay({ event, target: sendTo[index]!.key, attempts: 1, dueAt: now + RETRY_DELAYS_MS[0]! })));
     }
     return accepted;
   };

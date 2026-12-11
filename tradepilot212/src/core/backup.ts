@@ -333,6 +333,7 @@ export const KEY_FAMILIES: readonly KeyFamily[] = [
   exclude("confirm:", "One-time order confirmation tokens."),
   exclude("pie-confirm:", "One-time pie change confirmation tokens."),
   exclude("send-lock:", "Locks held while an order is sent."),
+  exclude("send-owner:", "Which send holds an environment's send lock."),
   exclude("verify:", "Read-back records for writes whose result was unclear; they belong to the server that sent them."),
   exclude("link:", "Linked protective orders: order ids at Trading 212; restored, one could cancel an order."),
   exclude("activity:", "The activity log: events of this server, kept 90 days."),

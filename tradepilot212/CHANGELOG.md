@@ -11,6 +11,8 @@
 - A long history read whose later page stays unreadable, or whose broker stops answering partway, gives the pages already read, marked as cut short, instead of failing as a whole (as a later page hitting the rate limit already did).
 - If the state file is unreadable and its restore from the backup cannot be written, nothing is lost: the unreadable file and the backup stay as they were, and the restore runs again on the next read. Before, the server could start empty and soon overwrite the backup.
 - A webhook delivery is no longer lost when the store fails partway through sending the waiting deliveries. A delivery that cannot be kept for another try is logged instead of dropped silently.
+- The lock that lets one order or basket be sent at a time per account is renewed while a long send runs, so a basket waiting on Trading 212's limits for more than five minutes can no longer let a second confirmed send in beside it and past the daily limits. A send that lost its lock (a machine that slept) no longer releases the next one's.
+- During quiet hours, when the store refuses to hold a notification for some endpoints, only those get it at once; the others no longer get it twice.
 
 ### Docs and tool texts
 
