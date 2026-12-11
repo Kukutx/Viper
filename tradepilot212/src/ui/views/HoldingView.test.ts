@@ -165,4 +165,39 @@ describe("holding price levels", () => {
     expect(zh).toContain("每季度派息");
     expect(zh).toContain("约 €10.30");
   });
+
+  it("names each corporate action among the fills and says which rule counted it, leaving it off the price chart", () => {
+    const data = {
+      kind: "holding", environment: "demo", credentials: { demo: true, live: false }, ticker: "KO_US_EQ", instrument: { ticker: "KO_US_EQ", name: "Coca-Cola", currencyCode: "USD" },
+      accountCurrency: "EUR", orders: [], alerts: [], journal: [], timestamp: "2026-10-12T09:00:00Z",
+      prices: { source: "stooq", symbol: "KO.US", points: [{ date: "2026-06-01", close: 60 }, { date: "2026-10-09", close: 70 }] },
+      history: {
+        from: "2025-10-12T00:00:00Z", dividends: [], dividendTotal: 0, dividendCount: 0, fillsTruncated: false, dividendsTruncated: false,
+        fills: [
+          { orderId: "4", filledAt: "2026-09-01T00:00:00Z", side: "BUY", quantity: 2, price: 0, fillType: "FOP", rule: "transfer", role: "in" },
+          { orderId: "3", filledAt: "2026-08-03T00:00:00Z", side: "SELL", quantity: -25, price: 0, fillType: "SPIN_OFF", rule: "spinOff", role: "parent" },
+          { orderId: "2", filledAt: "2026-07-14T00:00:00Z", side: "BUY", quantity: 0.2, price: 60.65, priceCurrency: "USD", fillType: "SCRIP_STOCK_DIVIDENDS", rule: "scrip" },
+          { orderId: "1", filledAt: "2026-06-02T14:00:00Z", side: "BUY", quantity: 1, price: 61, priceCurrency: "USD" },
+        ],
+      },
+    } as unknown as HoldingDetail;
+    const render = (locale: "en" | "zh-CN") => renderToStaticMarkup(createElement(HoldingView, {
+      data, locale, t: createTranslator(locale), writeEnabled: false, busy: false,
+      onBack: () => {}, onTrade: () => {}, onCancel: () => {}, onSaveAlert: async () => true, onDeleteAlert: () => {}, onRearmAlert: () => {}, onSaveNote: async () => true, onDeleteNote: () => {},
+    }));
+    const en = render("en");
+    expect(en).toContain('<b class="orderSide action">Transfer in</b>');
+    expect(en).toContain('<b class="orderSide action">Spin-off</b>');
+    expect(en).toContain('<b class="orderSide action">Scrip dividend</b>');
+    expect(en).toContain('<small class="actionRule">Moved in, not bought: what the shares cost is not known.</small>');
+    expect(en).toContain('<small class="actionRule">Part of the cost moves to the new line, by first-day market values.</small>');
+    expect(en).toContain('<small class="actionRule">Taken instead of a cash dividend: they cost the dividend given up.</small>');
+    expect(en).toContain("They are estimates");
+    // Only the trade is marked on the price chart.
+    expect(en.match(/class="tradeMark /g)).toHaveLength(1);
+    const zh = render("zh-CN");
+    expect(zh).toContain('<b class="orderSide action">以股代息</b>');
+    expect(zh).toContain("转入而不是买入：这些股份的成本不详。");
+    expect(zh).toContain("这些都是估算");
+  });
 });

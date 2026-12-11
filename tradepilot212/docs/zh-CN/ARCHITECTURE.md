@@ -77,6 +77,7 @@ src/
 ├─ shared/
 │  ├─ automation.ts        policy, basket, rebalance and plan contracts
 │  ├─ contracts.ts
+│  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
 │  ├─ history.ts
 │  └─ meta.ts
 └─ ui/

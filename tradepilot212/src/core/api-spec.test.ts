@@ -161,6 +161,10 @@ describe("Trading 212's published API", () => {
       expect(api.enums["Order.side"]).toContain(order.side);
       if (order.timeInForce !== undefined) expect(api.enums.timeValidity).toContain(order.timeInForce);
     }
+    // Every kind of fill the sample account's order history has: its trades and its corporate actions.
+    const fills = sent.filter((item) => item.operation === "GET /api/v0/equity/history/orders").flatMap((item) => (item.response as { items: Array<{ fill?: { type?: string } }> }).items.flatMap((entry) => (entry.fill?.type ? [entry.fill.type] : [])));
+    expect(fills.filter((type) => !api.enums["Fill.type"]!.includes(type))).toEqual([]);
+    expect(new Set(fills)).toEqual(new Set(["TRADE", "FOP", "STOCK_DIVIDENDS", "SCRIP_STOCK_DIVIDENDS", "SPIN_OFF"]));
     // Every type the sample account's cash history has, over all its pages.
     const types = sent.filter((item) => item.operation === "GET /api/v0/equity/history/transactions").flatMap((item) => (item.response as { items: Array<{ type: string }> }).items.map((entry) => entry.type));
     expect(types.length).toBeGreaterThan(0);

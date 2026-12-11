@@ -27,6 +27,7 @@ import {
 } from "./analytics.js";
 import type { RuntimeConfig } from "./config.js";
 import { requireCredentials } from "./config.js";
+import { historyActionFill, isTradeType, readCorporateActions, spinOffCloseDays, type DayClose } from "../shared/corporate-actions.js";
 import { scheduleStart } from "./dividends.js";
 import { fail } from "./errors.js";
 import { resolveInstrumentFromList } from "./trading-service.js";
@@ -424,7 +425,11 @@ export class InsightsService {
    * One tax year's sales, dividends, interest and costs. `year` is the calendar year the tax year starts in
    * (the latest one that has started by default); `yearStart` is its first day as MM-DD (UK: 04-06).
    */
-  async taxYear(environment: TradingEnvironment, options: { year?: number; yearStart?: string; timeZone?: string; maxPages?: number } = {}, now = new Date()): Promise<TaxYearSummary> {
+  async taxYear(environment: TradingEnvironment, options: {
+    year?: number; yearStart?: string; timeZone?: string; maxPages?: number;
+    /** The first-day closes of a UK year's spin-offs, to split their cost by (action-closes.ts); without them, each is marked. */
+    closes?: (wanted: Array<{ ticker: string; day: string }>) => Promise<(ticker: string, day: string) => DayClose | undefined>;
+  } = {}, now = new Date()): Promise<TaxYearSummary> {
     const start = parseYearStart(options.yearStart);
     if (options.yearStart?.trim() && start.text !== options.yearStart.trim()) fail("INVALID_INPUT", "yearStart must be a real month and day as MM-DD, such as 04-06", { field: "yearStart" });
     const timeZone = options.timeZone?.trim() || "UTC";
@@ -447,10 +452,13 @@ export class InsightsService {
     const holdings = uk && !orders.truncated
       ? (await client.getPositions()).flatMap((position) => (position.instrument?.ticker ? [{ ticker: position.instrument.ticker, ...(position.instrument.isin ? { isin: position.instrument.isin } : {}), quantity: position.quantity }] : []))
       : undefined;
+    // A spin-off's cost is split by both sides' closes on its first day: read only when a UK year has one.
+    const wanted = uk && options.closes ? spinOffCloseDays(readCorporateActions(orders.items, (item) => historyActionFill(item)).events) : [];
+    const closeOn = wanted.length ? await options.closes!(wanted).catch(() => undefined) : undefined;
     return summarizeTaxYear({
       environment, accountCurrency: account.currency ?? "", year, yearStart: start, timeZone, now,
       orders: orders.items, dividends: dividends.items, transactions: transactions.items,
-      ...(uk ? { ukHistory: { orders: orders.items, complete: !orders.truncated, ...(holdings ? { holdings } : {}) } } : {}),
+      ...(uk ? { ukHistory: { orders: orders.items, complete: !orders.truncated, ...(holdings ? { holdings } : {}), ...(closeOn ? { closeOn } : {}) } } : {}),
       truncated: ordersTruncated || dividends.truncated || transactions.truncated,
     });
   }
@@ -543,7 +551,7 @@ export class InsightsService {
     const inWindow = collected.items
       .filter((item) => !wanted || matches((item.order?.ticker ?? item.order?.instrument?.ticker ?? "").toUpperCase()))
       // A source is where a trade was placed: a split or another corporate action has none to match.
-      .filter((item) => !source || ((!item.fill?.type || item.fill.type.toUpperCase() === "TRADE") && tradeSource(item.order?.initiatedFrom) === source))
+      .filter((item) => !source || (isTradeType(item.fill?.type) && tradeSource(item.order?.initiatedFrom) === source))
       .filter((item) => {
         const time = itemTime("orders", item);
         return Number.isFinite(time) && time <= window.to.getTime() && (!window.from || time >= window.from.getTime());
@@ -603,7 +611,7 @@ export class InsightsService {
       const value = Math.abs(impact?.netValue ?? 0);
       // A sell is told by its side, or by the shares it took away, as everywhere else. A split or another corporate
       // action moved shares without a trade: neither bought nor sold.
-      const trade = !item.fill?.type || item.fill.type.toUpperCase() === "TRADE";
+      const trade = isTradeType(item.fill?.type);
       const sell = String(item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0;
       if (trade && sell) { totals.sells += 1; totals.sold += value; } else if (trade) { totals.buys += 1; totals.bought += value; }
       const placed = trade ? tradeSource(item.order?.initiatedFrom) : undefined;

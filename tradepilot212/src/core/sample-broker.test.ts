@@ -90,7 +90,10 @@ describe("sample data mode", () => {
     expect(all.filter).toBeUndefined();
     const realised = all.fills.reduce((sum, fill) => sum + (fill.realisedProfitLoss ?? 0), 0);
     expect(all.totals.realised).toBeCloseTo(realised, 2);
-    expect(all.totals.buys + all.totals.sells).toBe(all.fills.length);
+    // The sample's six corporate action fills (a transfer in, a stock dividend, a scrip dividend, a spin-off's three)
+    // are neither buys nor sells.
+    expect(all.fills.filter((fill) => fill.fillType && fill.fillType !== "TRADE")).toHaveLength(6);
+    expect(all.totals.buys + all.totals.sells).toBe(all.fills.length - 6);
     expect(all.totals.currency).toBe("EUR");
     // The text the model reads gives the same totals, and says only the newest are listed.
     const text = describePayload(two);

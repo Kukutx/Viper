@@ -1,7 +1,8 @@
 // A simulated Trading 212 account for trying TradePilot without an API key (TRADEPILOT_SAMPLE_DATA).
 // It answers the same endpoints as the real API from in-memory data: a EUR account with a few US
-// stocks, a UK ETF, two pies and a year of history. Market orders fill at once at the sample price;
-// other orders stay pending until cancelled. Nothing leaves the process and no real account is used.
+// stocks, a UK ETF, two pies and a year of history, with a few made-up corporate actions among the
+// fills. Market orders fill at once at the sample price; other orders stay pending until cancelled.
+// Nothing leaves the process and no real account is used.
 
 import type { QuoteProvider } from "./quotes.js";
 
@@ -32,6 +33,8 @@ const INSTRUMENTS: SampleInstrument[] = [
   { ticker: "TSLA_US_EQ", name: "Tesla", shortName: "TSLA", currencyCode: "USD", isin: "US88160R1014", type: "STOCK", price: 244.1, extendedHours: true, workingScheduleId: 1 },
   { ticker: "VUSAl_EQ", name: "Vanguard S&P 500 UCITS ETF (Dist)", shortName: "VUSA", currencyCode: "GBX", isin: "IE00B3XXRP09", type: "ETF", price: 9175, workingScheduleId: 2 },
   { ticker: "EUNLd_EQ", name: "iShares Core MSCI World UCITS ETF (Acc)", shortName: "EUNL", currencyCode: "EUR", isin: "IE00B4L5Y983", type: "ETF", price: 98.42, workingScheduleId: 3 },
+  // Held since a spin-off from Coca-Cola in the sample's history (made up, as the sample's other events are).
+  { ticker: "CCEP_US_EQ", name: "Coca-Cola Europacific Partners", shortName: "CCEP", currencyCode: "USD", isin: "GB00BDCPN049", type: "STOCK", price: 80.1, workingScheduleId: 1 },
   // Not held and never traded: something to watch.
   { ticker: "AMZN_US_EQ", name: "Amazon", shortName: "AMZN", currencyCode: "USD", isin: "US0231351067", type: "STOCK", price: 186.4, extendedHours: true, workingScheduleId: 1 },
   { ticker: "ASMLa_EQ", name: "ASML Holding", shortName: "ASML", currencyCode: "EUR", isin: "NL0010273215", type: "STOCK", price: 642.3, workingScheduleId: 3 },
@@ -104,6 +107,7 @@ export function createSampleBroker(passthrough: typeof fetch = (input, init) => 
     { ticker: "NVDA_US_EQ", quantity: 20, average: 96.3, inPies: 4, createdAt: daysAgo(300) },
     { ticker: "VUSAl_EQ", quantity: 40, average: 8420, inPies: 3, createdAt: daysAgo(350) },
     { ticker: "KO_US_EQ", quantity: 25, average: 64.9, inPies: 7, createdAt: daysAgo(330) },
+    { ticker: "CCEP_US_EQ", quantity: 5.4, average: 62.4, inPies: 0, createdAt: daysAgo(130) },
   ].map((holding) => ({ ...holding, rate: EUR_PER_UNIT_BOUGHT[instrumentOf(holding.ticker)?.currencyCode ?? "EUR"] }));
   let nextId = 90_000;
   const pending: Json[] = [
@@ -142,6 +146,30 @@ export function createSampleBroker(passthrough: typeof fetch = (input, init) => 
     const source = instrument.ticker === "VUSAl_EQ" ? "AUTOINVEST" : sell ? "WEB" : index % 3 === 0 ? "API" : "IOS";
     addHistory(instrument.ticker, sell ? -2 : 3, round(instrument.price * (0.95 - index * 0.013)), daysAgo(20 + index * 24), sell ? 30 + index * 2 : 0, nextId++, source);
   }
+  // Corporate actions, as fills Trading 212 initiates itself (its Fill.type enum; how it fills in their fields is not
+  // documented, see shared/corporate-actions.ts): a stock dividend, a scrip dividend taken in place of a cash dividend
+  // (its netValue the dividend given up), a spin-off listed as the parent's shares closed and reopened beside the new
+  // line's (1 new share for every 5), and a transfer in from another broker, of unknown cost. Ids of their own, so
+  // the orders placed later keep theirs.
+  let actionId = 70_001;
+  const addAction = (ticker: string, quantity: number, type: string, at: string, extra: { price?: number; netValue?: number } = {}) => {
+    const currency = instrumentOf(ticker)?.currencyCode ?? "EUR";
+    const id = actionId++;
+    history.push({
+      order: { id, ticker, side: quantity < 0 ? "SELL" : "BUY", type: "MARKET", status: "FILLED", initiatedFrom: "SYSTEM", quantity, filledQuantity: quantity, currency, createdAt: at, instrument: { ticker, name: instrumentOf(ticker)?.name } },
+      fill: { id, filledAt: at, price: extra.price ?? 0, quantity, type, walletImpact: { currency: "EUR", fxRate: rateOn(currency, at), netValue: extra.netValue ?? 0, realisedProfitLoss: 0, taxes: [] } },
+    });
+  };
+  addAction("AAPL_US_EQ", 3, "FOP", daysAgo(250));
+  addAction("NVDA_US_EQ", 0.4, "STOCK_DIVIDENDS", daysAgo(210));
+  // 0.2 Coca-Cola shares at 60.65 dollars for a dividend of 0.485 a share on 25.
+  addAction("KO_US_EQ", 0.2, "SCRIP_STOCK_DIVIDENDS", daysAgo(150), { price: 60.65, netValue: round(0.2 * 60.65 * rateOn("USD", daysAgo(150))) });
+  // The 27 Coca-Cola shares held then (25 now, 2 sold since) closed and reopened, and 5.4 new shares opened.
+  addAction("KO_US_EQ", -27, "SPIN_OFF", daysAgo(130));
+  addAction("KO_US_EQ", 27, "SPIN_OFF", daysAgo(130));
+  addAction("CCEP_US_EQ", 5.4, "SPIN_OFF", daysAgo(130));
+  // Newest first, as Trading 212 lists them.
+  history.sort((a, b) => String((b.fill as Json).filledAt).localeCompare(String((a.fill as Json).filledAt)));
   const dividends: Json[] = [];
   for (const [ticker, perShare, quantity, firstDay] of [["AAPL_US_EQ", 0.25, 12, 30], ["KO_US_EQ", 0.485, 25, 45], ["MSFT_US_EQ", 0.83, 6, 60], ["VUSAl_EQ", 27, 40, 80]] as const) {
     for (let quarter = 0; quarter < 4; quarter++) {
@@ -340,7 +368,10 @@ export function createSampleBroker(passthrough: typeof fetch = (input, init) => 
     const quote = (text: unknown) => (/[",]/.test(String(text)) ? `"${String(text).replace(/"/g, "\"\"")}"` : String(text ?? ""));
     const rows: Array<[string, string]> = [];
     for (const item of history) {
-      const order = item.order as Json, fill = item.fill as Json, impact = fill.walletImpact as Json;
+      const order = item.order as Json, fill = item.fill as Json | undefined;
+      // Trades only: a cancelled order has no row, and the report's names for corporate actions are not known.
+      if (!fill || (fill.type !== undefined && fill.type !== "TRADE")) continue;
+      const impact = fill.walletImpact as Json;
       const ticker = String(order.ticker), currency = instrumentOf(ticker)?.currencyCode ?? "EUR", quantity = Number(fill.quantity);
       const fee = currency === "EUR" ? "" : round(Number(impact.netValue) * 0.0015);
       rows.push([String(fill.filledAt), [quantity < 0 ? "Market sell" : "Market buy", time(String(fill.filledAt)), instrumentOf(ticker)?.isin ?? "", ticker.split("_")[0], quote(instrumentOf(ticker)?.name), `EOF${fill.id}`, Math.abs(quantity), fill.price, currency, impact.fxRate, quantity < 0 ? impact.realisedProfitLoss : "", quantity < 0 ? "EUR" : "", impact.netValue, "EUR", "", "", fee, fee === "" ? "" : "EUR"].join(",")]);

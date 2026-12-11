@@ -9,7 +9,8 @@ import { amount, dayLabel, money, qty, signedClass, time } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { fill, orderStatusLabel, orderTypeLabel, plural, type Translator } from "../lib/messages";
 import { allTimeAction, chartLabels, costLabel, instrumentDatum, PeriodSwitch, type InsightPeriod } from "./InsightsView";
-import { isSplitType } from "../../shared/splits";
+import { isTradeType } from "../../shared/corporate-actions";
+import { fillTypeLabel } from "../lib/corporate-actions";
 import { taxYearZone } from "../../shared/time-zone";
 import { radioKeys, radioMoveKeys, radioTab, radioTabOf } from "../lib/radio";
 import { UkMatchingPanel } from "../components/uk-matching";
@@ -130,7 +131,7 @@ function totalsOf(fills: TradeFill[]): FillTotals {
   for (const item of fills) {
     const value = Math.abs(item.netValue ?? 0);
     // A split or another corporate action is neither a buy nor a sell, as in the server's totals.
-    const trade = !item.fillType || item.fillType.toUpperCase() === "TRADE";
+    const trade = isTradeType(item.fillType);
     if (trade && sellOf(item)) { sum.sold += value; sum.sells += 1; } else if (trade) { sum.bought += value; sum.buys += 1; }
     sum.realised += item.realisedProfitLoss ?? 0;
     sum.costs += item.costs ?? 0;
@@ -164,7 +165,7 @@ export function TradeHistoryView({ data, book, locale, t, period, busy, onPeriod
   const m = (value: number | undefined, signed = false) => money(value, currency, locale, { signed });
   // The sources the window's trades came from; a choice among them narrows the fills listed, as the filter box does.
   // A split or another corporate action was not placed from anywhere: only trades count.
-  const traded = (item: TradeFill) => !item.fillType || item.fillType.toUpperCase() === "TRADE";
+  const traded = (item: TradeFill) => isTradeType(item.fillType);
   const sources = TRADE_SOURCES.filter((key) => (data.totals?.bySource?.[key] ?? 0) > 0 || data.fills.some((item) => traded(item) && tradeSource(item.initiatedFrom) === key));
   const shownSource = source && sources.includes(source) ? source : null;
   const fills = data.fills.filter((item) => matches(filter, item.ticker, item.name, book) && (!shownSource || (traded(item) && tradeSource(item.initiatedFrom) === shownSource)));
@@ -223,8 +224,8 @@ export function TradeHistoryView({ data, book, locale, t, period, busy, onPeriod
                       <div>
                         {onOpen && ticker ? <button type="button" className="inlineLink reviewName" disabled={busy} title={ticker} onClick={() => onOpen(ticker)}>{label.name}</button> : <strong title={ticker}>{label.name}</strong>}
                         <small>
-                          {item.fillType && item.fillType.toUpperCase() !== "TRADE"
-                            ? <><b className="orderSide action">{isSplitType(item.fillType) ? t("fillSplit") : t("fillCorporateAction")}</b>{` ${sell ? "−" : "+"}${qty(Math.abs(item.quantity ?? 0), locale)}${item.price ? ` × ${amount(item.price, item.priceCurrency, locale, { digits: 4 })}` : ""}`}</>
+                          {item.fillType && !isTradeType(item.fillType)
+                            ? <><b className="orderSide action">{fillTypeLabel(item.fillType, sell, t)}</b>{` ${sell ? "−" : "+"}${qty(Math.abs(item.quantity ?? 0), locale)}${item.price ? ` × ${amount(item.price, item.priceCurrency, locale, { digits: 4 })}` : ""}`}</>
                             : <><b className={`orderSide ${sell ? "sell" : "buy"}`}>{sell ? t("sell") : t("buy")}</b>{` ${qty(Math.abs(item.quantity ?? 0), locale)} × ${amount(item.price, item.priceCurrency, locale, { digits: 4 })}`}</>}
                           {item.filledAt ? ` · ${time(item.filledAt, locale)}` : ""}{item.type ? ` · ${orderTypeLabel(item.type, t)}` : ""}
                           {tradeSource(item.initiatedFrom) ? ` · ${t(SOURCE_KEYS[tradeSource(item.initiatedFrom)!])}` : ""}
@@ -428,6 +429,7 @@ export function TaxYearView({ data, book, locale, t, busy, onKind, onYear, onRul
           <Metric label={t("taxGains")} value={m(data.disposals.gains)} tone={data.disposals.gains ? "positive" : undefined} />
           <Metric label={t("taxLosses")} value={m(data.disposals.losses)} tone={data.disposals.losses ? "negative" : undefined} />
           <Metric label={t("dividends")} value={m(data.income.dividends)} />
+          {data.income.scripDividends ? <Metric label={t("taxScripDividends")} value={m(data.income.scripDividends)} /> : null}
           <Metric label={t("interest")} value={m(data.income.interest)} />
           <Metric label={t("costs")} value={m(data.costs.total)} />
         </div>
