@@ -30,7 +30,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 
 - `ganzhi.py`: stems, branches, the sexagenary cycle (pair/text → index), day-pillar and year-pillar counts, three-harmony and seasonal branch groups, lunar month/day names.
 - `localtime.py`: IANA zone validation (`IanaZone`), `local_time_issue` (skipped/repeated wall-clock readings), `day_exists`, `day_start`. Every daylight-saving or skipped-day check goes through these.
-- `astronomy.py`: `jie_neighbors` and `solar_month_offset` own all Jie event comparisons, including exact event instants; do not introduce a separate floating-angle month calculation. `calendar_zone` decides which civil date a new moon or solar term falls on: the Beijing meridian 116°25'E (UTC+07:45:40) for 1912–1928, UTC+8 otherwise; lunar-calendar code uses `_local_date`, never a fixed UTC+8.
+- `astronomy.py`: `jie_neighbors` and `solar_month_offset` own all Jie event comparisons, including exact event instants; do not introduce a separate floating-angle month calculation. `calendar_zone` decides which civil date a new moon or solar term falls on: the Beijing meridian 116°25'E (UTC+07:45:40) for 1912–1928, UTC+8 otherwise; lunar-calendar code uses `_local_date`, never a fixed UTC+8. Printed times are another matter: every `time_china` goes through `china_time_text` (UTC+8 in every year; an offset with seconds is not RFC 3339).
 - `timebasis.py`: clock, mean solar and apparent solar time. `hours.py`: the double hours of one day under a chart's time basis.
 - `glossary.py` reads `docs/rules/glossary.md`; `workflows.py` holds the twelve day officers. Rule documents in `docs/rules/` are served as MCP resources as they are.
 

@@ -352,6 +352,34 @@ def test_1912_to_1928_terms_use_the_calendar_zone():
     assert [d['jie_boundary_on_date'] for d in officers] == [True, False] and officers[0]['jie_on_date']['name'] == '大雪'
 
 
+# 13b. The day still follows the Beijing meridian, but every time_china is written at UTC+8 (RFC 3339 has no seconds
+# in an offset), the same instant /api/solar-terms gives: 1912-03-06 惊蛰 is 06:20+08:00 there and here.
+def test_1912_to_1928_time_china_is_written_at_utc8():
+    from app.astronomy import BEIJING_MERIDIAN_NOTE
+    calendar = client.post('/api/calendar', json={'start_date': '1912-03-06', 'days': 1}).json()
+    assert calendar['days'][0]['solar_terms'] == [{'name': '惊蛰', 'time_china': '1912-03-06T06:20+08:00'}]
+    assert client.get('/api/solar-terms/1912').json()['terms'][4]['time_china'] == '1912-03-06T06:20:58+08:00'
+    officers = client.post('/api/day-officers', json={'start_date': '1912-03-06', 'days': 1}).json()
+    assert officers['days'][0]['jie_on_date']['time_china'] == '1912-03-06T06:20+08:00'
+    assert BEIJING_MERIDIAN_NOTE in calendar['notes'] and BEIJING_MERIDIAN_NOTE in officers['limitations']
+    scan = client.post('/api/date-scan', json={'start_date': '1912-03-05', 'days': 3}).json()
+    assert BEIJING_MERIDIAN_NOTE in scan['limitations']
+    # A term a few minutes before midnight on the Beijing meridian stays on that day; its UTC+8 time reads the next day.
+    late = client.post('/api/calendar', json={'start_date': '1912-01-06', 'days': 2}).json()['days']
+    assert late[0]['solar_terms'] == [{'name': '小寒', 'time_china': '1912-01-07T00:07+08:00'}] and late[1]['solar_terms'] == []
+    jie = client.post('/api/day-officers', json={'start_date': '1912-01-06', 'days': 1}).json()['days'][0]['jie_on_date']
+    assert jie['name'] == '小寒' and jie['time_china'] == '1912-01-07T00:07+08:00'
+    for year in (1911, 1912, 1920, 1928, 1929):
+        terms = {t['name']: t['time_china'] for t in client.get(f'/api/solar-terms/{year}').json()['terms']}
+        for start in (f'{year}-01-01', f'{year}-07-01'):
+            days = client.post('/api/calendar', json={'start_date': start, 'days': 31}).json()['days']
+            listed = [t for d in days for t in d['solar_terms']]
+            assert listed and all(t['time_china'] == terms[t['name']][:16] + '+08:00' for t in listed), (year, listed)
+    for start, noted in (('1911-12-31', False), ('1912-01-01', True), ('1928-12-31', True), ('1929-01-01', False)):
+        assert (BEIJING_MERIDIAN_NOTE in client.post('/api/calendar', json={'start_date': start, 'days': 1}).json()['notes']) is noted
+    assert BEIJING_MERIDIAN_NOTE in client.post('/api/calendar', json={'start_date': '1911-12-31', 'days': 2}).json()['notes']
+
+
 # 14. A vanishing rating difference does not crash the weight thresholds.
 def test_decision_matrix_ignores_unreachable_crossings():
     body = {'question': 'which one?', 'criteria': [{'name': 'A', 'weight': 1}, {'name': 'B', 'weight': 1}],

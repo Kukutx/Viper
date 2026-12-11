@@ -575,6 +575,10 @@
   "Uses the 120°E meridian (UTC+8) since 1929 and the Beijing meridian 116°25′E for 1912–1928; the Qing calendar before 1912 and regional almanacs may differ.",
   "1929 年以降は東経 120° の子午線（UTC+8）、1912–1928 年は北京子午線（東経 116°25′）を用います。1912 年以前の清代の暦や地方の暦とは異なる場合があります。"
  ],
+ "1912–1928 年节气落在哪一天按当时编历所用的北京地方平时（东经 116°25′）确定，time_china 仍写北京时间（UTC+8）；交节离午夜不到一刻钟时，time_china 的日期会比所在日期晚一天。": [
+  "For 1912–1928 the day a solar term falls on follows the Beijing local mean time (116°25′E) used for the calendar then, while time_china is still given in China Standard Time (UTC+8). When a term falls less than a quarter of an hour before midnight, its time_china therefore reads one day later than the day it is listed under.",
+  "1912–1928 年は、節気がどの日に入るかを当時の暦が用いた北京地方平時（東経 116°25′）で決めていますが、time_china は北京時間（UTC+8）で示します。そのため、真夜中の 15 分足らず前に入る節気では、time_china の日付が掲載日より 1 日後になります。"
+ ],
  "2025 年以后各库用各自的地球自转差（ΔT）预报，差距随年份变大；只有离交节或午夜只差几分钟时才会影响结果。": [
   "After 2025 each library relies on its own forecast of Earth's rotation (ΔT), so the gap grows over the years. It only changes a result when a solar term or midnight is a few minutes away.",
   "2025 年以降は各ライブラリが独自の地球自転差（ΔT）予測を使うため、年を追うごとに差が広がります。節入りや真夜中まで数分しかない場合にだけ結果に影響します。"

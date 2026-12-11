@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .astronomy import TERMS, calendar_time, solar_term_jd
+from .astronomy import TERMS, beijing_meridian_notes, calendar_time, china_time_text, solar_term_jd
 from .engines import PALACE_NAMES, BirthInput, PalaceName, branch_labels, calculate_bazi, calculate_ziwei
 from .festivals import day_marks, lunar_or_rollover
 from .ganzhi import BRANCHES, SEXAGENARY, STEMS, day_index, year_index
@@ -61,10 +61,10 @@ def calendar_days(request: CalendarRequest) -> dict:
     events_by_day: dict[date, list[dict]] = {}
     for year in range(request.start_date.year, last.year + 1):
         for name, longitude, _month, _day in TERMS:
-            # The calendar day and time a term had in the China calendar of its year (Beijing meridian 1912-1928).
+            # The day a term had in the China calendar of its year (Beijing meridian 1912-1928); its time in UTC+8.
             moment = calendar_time(solar_term_jd(year, longitude))
             events_by_day.setdefault(moment.date(), []).append({
-                'name': name, 'time_china': moment.isoformat(timespec='minutes')
+                'name': name, 'time_china': china_time_text(moment)
             })
     days = []
     # One lunar date past the range tells whether its last day is 除夕.
@@ -83,7 +83,8 @@ def calendar_days(request: CalendarRequest) -> dict:
         'timezone': 'Asia/Shanghai', 'start_date': request.start_date.isoformat(),
         'days': days, 'method': 'astronomical-lunar-with-day-cycle',
         'notes': ['此接口只提供农历、日干支、节气与传统节日、三伏、数九的日期；不提供黄历宜忌或吉凶择日结论。',
-                  '传统节日按农历日期（闰月不重复过节），三伏按夏至、立秋起数庚日，数九从冬至当天起数；每项都附推算规则。'],
+                  '传统节日按农历日期（闰月不重复过节），三伏按夏至、立秋起数庚日，数九从冬至当天起数；每项都附推算规则。',
+                  *beijing_meridian_notes(request.start_date, last)],
     }
 
 

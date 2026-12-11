@@ -93,7 +93,7 @@ def solar_term_jd(year: int, longitude: int) -> float:
 
 def get_solar_terms(year: int) -> list[dict]:
     return [
-        {"name": name, "longitude": lon, "time_china": from_jd(solar_term_jd(year, lon)).astimezone(CHINA).isoformat(timespec="seconds")}
+        {"name": name, "longitude": lon, "time_china": china_time_text(from_jd(solar_term_jd(year, lon)), "seconds")}
         for name, lon, _, __ in TERMS
     ]
 
@@ -120,6 +120,24 @@ def calendar_time(jd: float) -> datetime:
     """An event instant in the zone whose dates the Chinese calendar used then (see ``calendar_zone``)."""
     moment = from_jd(jd)
     return moment.astimezone(calendar_zone(moment))
+
+
+# Said wherever a range of China calendar days with solar-term times touches 1912-1928.
+BEIJING_MERIDIAN_NOTE = '1912–1928 年节气落在哪一天按当时编历所用的北京地方平时（东经 116°25′）确定，time_china 仍写北京时间（UTC+8）；交节离午夜不到一刻钟时，time_china 的日期会比所在日期晚一天。'
+
+
+def beijing_meridian_notes(first: date, last: date) -> list[str]:
+    """``[BEIJING_MERIDIAN_NOTE]`` when the days ``first``..``last`` reach into 1912-1928, else nothing."""
+    return [BEIJING_MERIDIAN_NOTE] if first < date(1929, 1, 1) and last >= date(1912, 1, 1) else []
+
+
+def china_time_text(moment: datetime, timespec: str = 'minutes') -> str:
+    """An instant as China standard time text (UTC+8), as every ``time_china`` field gives it.
+
+    For 1912-1928 the day a term is placed on still follows ``calendar_zone`` (the Beijing meridian), but its time is
+    written at UTC+8 like any other year: an offset with seconds (+07:45:40) is not valid RFC 3339.
+    """
+    return moment.astimezone(CHINA).isoformat(timespec=timespec)
 
 
 def day_calendar_zone(day: date) -> timezone:
