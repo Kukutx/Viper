@@ -38,7 +38,7 @@ export function globToRegExp(pattern) {
       source += inner.startsWith('!') ? `[^${inner.slice(1)}]` : `[${inner}]`;
       i = close;
     } else {
-      source += char.replace(/[.^$|(){}\\/]/g, '\\$&');
+      source += (char ?? '').replace(/[.^$|(){}\\/]/g, '\\$&');
     }
   }
   return new RegExp(`^${source}$`);

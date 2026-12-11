@@ -18,19 +18,23 @@ The table is generated from [`tools/projects.json`](tools/projects.json), the on
 
 ## Working on a project
 
-Open the project's folder and follow its own README. Commands, lockfiles and settings are per project.
+Open the project's folder and follow its own README. Commands, lockfiles and settings are per project. These commands check each one locally:
 
+<!-- commands:start (generated from tools/projects.json by `node tools/viper.mjs readme --write`) -->
 ```text
 cd devmate       && npm ci && npm run check && npm run test:unit
 cd tradepilot212 && pnpm install && pnpm check
-cd xuanshu       && python -m pytest -q
 cd superskills   && python tools/check.py
+cd xuanshu       && python -m pytest -q
 ```
+<!-- commands:end -->
+
+`node tools/viper.mjs verify` runs them for the projects your branch changed (`verify <folder>` or `verify --all` to choose).
 
 Changes outside the project folders (workflows, this README, the registry) are checked by the root tooling, which needs Node.js 22.18 or later:
 
 ```text
-cd tools && npm ci && npm test && node viper.mjs check
+cd tools && npm ci && npm run typecheck && npm test && node viper.mjs check
 ```
 
 ## Installing
@@ -81,7 +85,7 @@ cd tools && npm ci && cd ..
 node tools/viper.mjs new weather-mcp --description "Weather forecasts for any city, over MCP."
 ```
 
-This creates `weather-mcp/` from the `mcp-server` template (a TypeScript MCP server on the official SDK, bundled into one file and packaged as a Claude Code plugin) and wires it into the registry, this README, `viper.yml`, Dependabot and the issue forms. `--template mcp-server-python` starts a Python server instead (official SDK, run with uv); `node tools/viper.mjs templates` lists them all, and [tools/templates/README.md](tools/templates/README.md) describes them. To bring in an existing repository with its history instead, follow [CONTRIBUTING.md](CONTRIBUTING.md#bringing-in-an-existing-repository).
+This creates `weather-mcp/` from the `mcp-server` template (a TypeScript MCP server on the official SDK, bundled into one file and packaged as a Claude Code plugin) and wires it into the registry, this README, `viper.yml`, Dependabot and the issue forms. `--template mcp-app` starts an MCP App, a tool with an interactive view that hosts such as Claude and ChatGPT render in the conversation, and `--template mcp-server-python` a Python server (official SDK, run with uv); run `node tools/viper.mjs new` alone in a terminal to be asked for each choice; `node tools/viper.mjs templates` lists them all, and [tools/templates/README.md](tools/templates/README.md) describes them. To bring in an existing repository with its history instead, follow [CONTRIBUTING.md](CONTRIBUTING.md#bringing-in-an-existing-repository).
 
 ## Contributing and security
 

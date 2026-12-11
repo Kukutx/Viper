@@ -6,12 +6,14 @@ import { runChecks } from '../lib/check.mjs';
 import { DEFAULT_ROOT } from '../lib/registry.mjs';
 import { copyRepository, edit } from './helpers.mjs';
 
+/** @param {string} root */
 const messages = (root) => runChecks(root).problems.map(({ file, message }) => `${file}: ${message}`).join('\n');
 
 test('this repository passes its own checks', () => {
   assert.equal(messages(DEFAULT_ROOT), '');
 });
 
+/** @type {ReturnType<typeof copyRepository>} */
 let scratch;
 before(() => {
   scratch = copyRepository();

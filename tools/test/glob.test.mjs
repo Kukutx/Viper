@@ -27,9 +27,9 @@ test('character classes and negation follow GitHub', () => {
 });
 
 test('patterns GitHub would read differently are rejected', () => {
-  assert.match(validatePattern('file?.txt'), /\?/);
-  assert.match(validatePattern('/abs/**'), /relative/);
-  assert.match(validatePattern('a\\b'), /separator/);
-  assert.match(validatePattern('a[b'), /unclosed/);
+  assert.match(validatePattern('file?.txt') ?? '', /\?/);
+  assert.match(validatePattern('/abs/**') ?? '', /relative/);
+  assert.match(validatePattern('a\\b') ?? '', /separator/);
+  assert.match(validatePattern('a[b') ?? '', /unclosed/);
   assert.equal(validatePattern('devmate/**'), null);
 });

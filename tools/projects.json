@@ -21,6 +21,11 @@
       ],
       "dependabot": [
         "npm"
+      ],
+      "verify": [
+        "npm ci",
+        "npm run check",
+        "npm run test:unit"
       ]
     },
     {
@@ -38,6 +43,10 @@
       "dependabot": [
         "npm",
         "docker"
+      ],
+      "verify": [
+        "pnpm install",
+        "pnpm check"
       ]
     },
     {
@@ -53,7 +62,12 @@
         ".agents/**",
         ".github/workflows/superskills*.yml"
       ],
-      "dependabot": ["pip"]
+      "dependabot": [
+        "pip"
+      ],
+      "verify": [
+        "python tools/check.py"
+      ]
     },
     {
       "id": "xuanshu",
@@ -69,6 +83,9 @@
       "dependabot": [
         "pip",
         "docker"
+      ],
+      "verify": [
+        "python -m pytest -q"
       ]
     }
   ]

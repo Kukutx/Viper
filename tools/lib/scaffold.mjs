@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { readRegistry, serializeRegistry, validateRegistry, ROOT_FOLDERS, REGISTRY_PATH } from './registry.mjs';
-import { withTable } from './readme.mjs';
+import { withGenerated } from './readme.mjs';
 
 export const TEMPLATES = 'tools/templates';
 const BINARY = /\.(png|jpe?g|gif|ico|webp|woff2?|zip|gz|vsix)$/i;
@@ -46,6 +46,31 @@ export function readTemplate(root, template) {
 }
 
 /**
+ * Why a folder name cannot be used for a new project, or null when it can.
+ * @param {string} root @param {string} id
+ */
+export function validateId(root, id) {
+  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id)) {
+    return 'The folder name must be lower-case letters, digits and single hyphens, like weather-mcp.';
+  }
+  const taken = ROOT_FOLDERS.has(id) || fs.existsSync(path.join(root, id)) || readRegistry(root).projects.some((p) => p.id === id);
+  return taken ? `${id} is taken: a folder or project with that name already exists.` : null;
+}
+
+/** The display name a folder name gives when none is chosen: weather-mcp → Weather Mcp. @param {string} id */
+export function defaultName(id) {
+  return id
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+/** Why a description cannot be used, or null when it can. @param {string} description */
+export function validateDescription(description) {
+  return /[|\n]/.test(description) ? 'The description must be one line without |.' : null;
+}
+
+/**
  * @param {string} root
  * @param {{ id: string, template: string, name?: string, description?: string, marketplace?: boolean }} options
  * @returns {{ created: string[], changed: string[] }}
@@ -53,36 +78,38 @@ export function readTemplate(root, template) {
 export function scaffold(root, { id, template, name, description, marketplace = false }) {
   const manifest = readTemplate(root, template);
   const registry = readRegistry(root);
-  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id)) {
-    throw new Error('The folder name must be lower-case letters, digits and single hyphens, like weather-mcp.');
-  }
-  if (ROOT_FOLDERS.has(id) || fs.existsSync(path.join(root, id)) || registry.projects.some((p) => p.id === id)) {
-    throw new Error(`${id} is taken: a folder or project with that name already exists.`);
-  }
+  const invalidId = validateId(root, id);
+  if (invalidId) throw new Error(invalidId);
   if (marketplace && !manifest.claudePlugin) {
     throw new Error(`The ${template} template is not a Claude Code plugin, so it cannot join the marketplace.`);
   }
-  const displayName = name?.trim() || id.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
+  const displayName = name?.trim() || defaultName(id);
   const summary = description?.trim() || manifest.description;
-  if (/[|\n]/.test(summary)) throw new Error('The description must be one line without |.');
+  const invalidDescription = validateDescription(summary);
+  if (invalidDescription) throw new Error(invalidDescription);
 
+  const { placeholders } = manifest;
+  /** @type {[string, string][]} */
   const replacements = [
-    [manifest.placeholders.description, summary],
-    [manifest.placeholders.name, displayName],
-    [manifest.placeholders.id, id],
-    ...(manifest.placeholders.module ? [[manifest.placeholders.module, id.replaceAll('-', '_')]] : []),
-    ...(manifest.placeholders.year ? [[`Copyright (c) ${manifest.placeholders.year}`, `Copyright (c) ${new Date().getFullYear()}`]] : []),
-  ].sort((a, b) => b[0].length - a[0].length);
+    [placeholders.description, summary],
+    [placeholders.name, displayName],
+    [placeholders.id, id],
+  ];
+  if (placeholders.module) replacements.push([placeholders.module, id.replaceAll('-', '_')]);
+  if (placeholders.year) replacements.push([`Copyright (c) ${placeholders.year}`, `Copyright (c) ${new Date().getFullYear()}`]);
+  replacements.sort((a, b) => b[0].length - a[0].length);
   /** @param {string} text */
   const fill = (text) => replacements.reduce((result, [from, to]) => result.split(from).join(to), text);
 
   /** @type {Map<string, string | Buffer>} every file to write, relative to root */
   const writes = new Map();
+  /** @param {string} file */
   const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
   // 1. The project folder.
   const source = path.join(root, TEMPLATES, template);
   const exclude = new Set(manifest.exclude ?? ['node_modules', 'dist']);
+  /** @param {string} relative */
   const copy = (relative) => {
     for (const entry of fs.readdirSync(path.join(source, relative), { withFileTypes: true })) {
       if (exclude.has(entry.name)) continue;
@@ -113,13 +140,14 @@ export function scaffold(root, { id, template, name, description, marketplace = 
     workflow: `${id}.yml`,
     paths: [`${id}/**`, workflow],
     dependabot: [...manifest.dependabot],
+    verify: [...(manifest.verify ?? [])],
   });
   const invalid = validateRegistry(registry);
   if (invalid.length) throw new Error(`The new registry entry is not valid:\n${invalid.join('\n')}`);
   writes.set(REGISTRY_PATH, serializeRegistry(registry));
-  const readme = withTable(read('README.md'), registry);
-  if (readme === null) throw new Error('README.md has no project table markers.');
-  writes.set('README.md', readme);
+  const readme = withGenerated(read('README.md'), registry);
+  if (readme.missing.length) throw new Error(`README.md has no markers for the ${readme.missing.join(' and ')}.`);
+  writes.set('README.md', readme.text);
 
   // 4. Routing in viper.yml and Dependabot.
   writes.set('.github/workflows/viper.yml', addToRouting(read('.github/workflows/viper.yml'), id));
@@ -130,12 +158,14 @@ export function scaffold(root, { id, template, name, description, marketplace = 
     const file = '.claude-plugin/marketplace.json';
     const data = JSON.parse(read(file));
     const entry = { name: id, source: `./${id}`, description: summary };
-    const firstGenerated = data.plugins.findIndex((plugin) => String(plugin.name).startsWith('superskills-'));
+    const firstGenerated = data.plugins.findIndex((/** @type {{ name: unknown }} */ plugin) => String(plugin.name).startsWith('superskills-'));
     data.plugins.splice(firstGenerated === -1 ? data.plugins.length : firstGenerated, 0, entry);
     writes.set(file, `${JSON.stringify(data, null, 2)}\n`);
   }
 
+  /** @type {string[]} */
   const created = [];
+  /** @type {string[]} */
   const changed = [];
   for (const [file, content] of writes) {
     const target = path.join(root, file);
@@ -154,6 +184,7 @@ export function scaffold(root, { id, template, name, description, marketplace = 
  */
 export function actionPins(root) {
   const folder = path.join(root, '.github/workflows');
+  /** @type {Map<string, number>} */
   const counts = new Map();
   for (const name of fs.readdirSync(folder).filter((file) => /\.ya?ml$/.test(file))) {
     for (const match of fs.readFileSync(path.join(folder, name), 'utf8').matchAll(/uses: ([\w.-]+\/[\w./-]+)@([0-9a-f]{40})( # \S+)?/g)) {
@@ -161,9 +192,10 @@ export function actionPins(root) {
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
+  /** @type {Map<string, string>} */
   const best = new Map();
-  for (const [key, count] of [...counts].sort((a, b) => b[1] - a[1])) {
-    const [action, pin] = key.split('\0');
+  for (const [key] of [...counts].sort((a, b) => b[1] - a[1])) {
+    const [action = '', pin = ''] = key.split('\0');
     if (!best.has(action)) best.set(action, pin);
   }
   return best;
@@ -202,7 +234,7 @@ export function addToRouting(text, id) {
   );
   const needsAt = lines.findIndex((line, index) => index > gateAt && /^ {4}needs: \[.*\]$/.test(line));
   if (needsAt === -1) throw new Error('viper.yml: the needs list of the Validation Gate was not found.');
-  lines[needsAt] = lines[needsAt].replace(/\]$/, `, ${id}]`);
+  lines[needsAt] = (lines[needsAt] ?? '').replace(/\]$/, `, ${id}]`);
 
   const result = lines.join('\n');
   const jobs = YAML.parse(result).jobs;
@@ -241,7 +273,7 @@ export function addToDependabot(text, id, ecosystems) {
       ? `${text.replace(/\n*$/, '\n')}\n${blocks.join('\n')}`
       : `${text.slice(0, anchor)}${blocks.join('\n')}\n${text.slice(anchor)}`;
   const updates = YAML.parse(result).updates;
-  if (!ecosystems.every((ecosystem) => updates.some((u) => u['package-ecosystem'] === ecosystem && u.directory === `/${id}`))) {
+  if (!ecosystems.every((ecosystem) => updates.some((/** @type {Record<string, unknown>} */ u) => u['package-ecosystem'] === ecosystem && u.directory === `/${id}`))) {
     throw new Error('dependabot.yml: adding the project did not give the expected updates.');
   }
   return result.replace(/\n+$/, '\n');

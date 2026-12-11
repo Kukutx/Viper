@@ -23,7 +23,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "summary", "stack", "license", "workflow", "paths", "dependabot"],
+        "required": ["id", "name", "summary", "stack", "license", "workflow", "paths", "dependabot", "verify"],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -51,12 +51,18 @@
             "items": { "type": "string" }
           },
           "dependabot": {
-            "description": "Dependabot package ecosystems of the manifests at the top of the folder.",
+            "description": "Dependabot package ecosystems updated in the folder or in folders inside it.",
             "type": "array",
             "uniqueItems": true,
             "items": {
               "enum": ["bun", "bundler", "cargo", "composer", "docker", "docker-compose", "dotnet-sdk", "gomod", "gradle", "maven", "npm", "nuget", "pip", "pub", "swift", "terraform", "uv"]
             }
+          },
+          "verify": {
+            "description": "Shell commands, run in the folder one after another, that check the project locally. The README's \"Working on a project\" block and node tools/viper.mjs verify use them.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^[^\\n\\r]+$" }
           }
         }
       }

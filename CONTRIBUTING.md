@@ -5,7 +5,7 @@ Viper holds independent projects, one per folder. This guide covers what they sh
 ## How a change gets to main
 
 1. Branch from `main`. Keep one pull request about one thing; a pull request may touch several projects when the change belongs together.
-2. Run the checks of each project you touched, with the commands in its README. If you changed anything outside the project folders, run the root checks too (below).
+2. Run the checks of each project you touched: `node tools/viper.mjs verify` runs the local checks of every project your branch changed, as `tools/projects.json` lists them. If you changed anything outside the project folders, run the root checks too (below).
 3. Open a pull request. `viper.yml` lists the changed files, runs the checks of the projects they belong to, runs the repository checks, and reports one **Validation Gate**. Branch protection requires that check, and resolved review threads.
 4. Merge when the gate is green.
 
@@ -13,16 +13,17 @@ Which files belong to which project is written once, in [`tools/projects.json`](
 
 ## Root tooling
 
-The tooling in [`tools/`](tools/README.md) needs Node.js 22.18 or later and one dependency:
+The tooling in [`tools/`](tools/README.md) needs Node.js 22.18 or later and one runtime dependency:
 
 ```bash
 cd tools && npm ci
+npm run typecheck              # TypeScript checks the tooling through its JSDoc types
 npm test                       # tests of the tooling itself
 node viper.mjs check           # the repository agrees with tools/projects.json and the conventions below
-node viper.mjs check --fix     # also rewrite what is generated (the README project table)
+node viper.mjs check --fix     # also rewrite what is generated (the README project table and project commands)
 ```
 
-`check` reports each problem against the file to change. It covers the registry, the README table, every project's workflow and its job in `viper.yml`, Dependabot coverage of every manifest, the issue forms, the plugin marketplaces, workflow hygiene, root text files and the links in root Markdown files.
+`check` reports each problem against the file to change. It covers the registry, the generated README sections, every project's workflow and its job in `viper.yml`, Dependabot coverage of every manifest, the issue forms, the plugin marketplaces, workflow hygiene, root text files and the links in root Markdown files.
 
 ## Adding a project
 
@@ -30,7 +31,8 @@ node viper.mjs check --fix     # also rewrite what is generated (the README proj
 
 ```bash
 node tools/viper.mjs templates                   # what is available
-node tools/viper.mjs new <folder> --description "One line on what it does." [--name "Display Name"] [--marketplace]
+node tools/viper.mjs new                         # in a terminal: asks for the folder, template, name and description
+node tools/viper.mjs new <folder> --template <name> --description "One line on what it does." [--name "Display Name"] [--marketplace] [--yes]
 ```
 
 `new` copies the template into `<folder>/`, writes `.github/workflows/<folder>.yml` and its issue forms, and adds the project to the registry, the README table, `viper.yml` and Dependabot. `--marketplace` also lists it in the Claude Code marketplace. It prints the next steps, and `node tools/viper.mjs check` passes straight away.
@@ -49,7 +51,7 @@ git mv <folder>/.github/workflows/<file>.yml .github/workflows/<folder>.yml
 
 Then:
 
-1. Add the project to `tools/projects.json`: `paths` must include `<folder>/**` and the workflow itself, plus any root file the project reads.
+1. Add the project to `tools/projects.json`: `paths` must include `<folder>/**` and the workflow itself, plus any root file the project reads; `verify` lists the commands that check it locally.
 2. In the moved workflow, keep the `push` trigger for `main` with exactly those `paths`, replace its `pull_request` trigger with `workflow_call`, and add `defaults.run.working-directory: <folder>`. Prefix the paths that actions read from the repository root (cache dependency paths, Docker build context, artifact paths) with the folder.
 3. In `viper.yml`, add the project to the outputs of `changes`, add its job (`needs: changes`, `if: needs.changes.outputs.<folder> == 'true'`, `uses: ./.github/workflows/<folder>.yml`) and add it to the `needs` of the Validation Gate.
 4. Add Dependabot entries for its manifests, issue forms `.github/ISSUE_TEMPLATE/<folder>-bug.yml` and `<folder>-feature.yml`, and run `node tools/viper.mjs readme --write`.

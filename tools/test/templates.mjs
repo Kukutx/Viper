@@ -9,6 +9,7 @@ import { listTemplates, readTemplate } from '../lib/scaffold.mjs';
 
 const root = DEFAULT_ROOT;
 const viper = path.join(root, 'tools/viper.mjs');
+/** @param {string} title */
 const group = (title) => process.env.GITHUB_ACTIONS === 'true' && console.log(`::group::${title}`);
 const endGroup = () => process.env.GITHUB_ACTIONS === 'true' && console.log('::endgroup::');
 

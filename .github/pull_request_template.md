@@ -6,8 +6,8 @@ What changed, and why.
 
 The Validation Gate runs the checks of every project this pull request touches, and the repository checks on every pull request.
 
-- [ ] The checks of each touched project pass locally (the commands are in its README or AGENTS.md)
-- [ ] `node tools/viper.mjs check` passes, if anything outside the project folders changed
+- [ ] `node tools/viper.mjs verify` passes: the local checks of every project this branch touches
+- [ ] `cd tools && npm run typecheck && npm test && node viper.mjs check` passes, if anything outside the project folders changed
 - [ ] README, CHANGELOG or other documentation updated where behavior people see has changed
 
 ## Security

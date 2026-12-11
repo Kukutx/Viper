@@ -1,0 +1,21 @@
+{
+  "description": "TypeScript MCP App: a tool with an interactive view that hosts render inline, over stdio or local HTTP, packaged as a Claude Code plugin",
+  "stack": "TypeScript, Node.js, MCP Apps",
+  "license": "MIT",
+  "dependabot": ["npm"],
+  "claudePlugin": true,
+  "placeholders": {
+    "id": "mcp-app-template",
+    "name": "MCP App Template",
+    "description": "An MCP App built from the Viper template: a tool with an interactive view that hosts render inline, over stdio or local HTTP.",
+    "year": "2026"
+  },
+  "exclude": ["node_modules", "dist"],
+  "verify": ["npm ci", "npm run check", "npm test", "npm run build", "npm run smoke"],
+  "next": [
+    "cd {{id}} && npm install && npm run build && npm test",
+    "Replace the example tool and its view (src/tools/, src/insights.ts, src/view/) with your own, and describe them in {{id}}/README.md.",
+    "Try the view in a host: npm run dev, then connect the host to http://127.0.0.1:3001/mcp.",
+    "Commit {{id}}/dist/ with the sources: the plugin runs from it."
+  ]
+}
