@@ -21,6 +21,23 @@ function refreshQimenNow() {
   run.click();
   if (first && run.disabled) ghostWhileBusy(run, 'board');
 }
+// One key above the board for every palace: where the deity, star and door and the three stems sit, and what the
+// coloured tags on a palace's edge mean. Drawn as a small palace, with the same words as a sentence for screen readers.
+function qimenLegend(parent) {
+  const legend = append(parent, 'div', 'qimen-legend');
+  append(legend, 'p', 'visually-hidden', '每宫自上而下：八神、九星、八门；右侧一列自上而下：天干、暗干、地干。');
+  const key = append(legend, 'div', 'qimen-key'); key.setAttribute('aria-hidden', 'true');
+  const names = append(key, 'span', 'qimen-key-names');
+  ['八神', '九星', '八门'].forEach((label, i) => append(names, 'span', i === 2 ? 'q-door' : null, label));
+  const stems = append(key, 'span', 'qimen-key-stems');
+  ['天干', '暗干', '地干'].forEach(label => append(stems, 'span', null, label));
+  const tags = append(legend, 'ul', 'qimen-key-tags');
+  [['qimen-tag is-zhifu', '值符', '值符星所在宫'], ['qimen-tag is-zhishi', '值使', '值使门所在宫'], ['qimen-tag void', '旬空', '空亡地支所在宫（虚线框）']].forEach(([cls, tag, what]) => {
+    const item = append(tags, 'li');
+    append(item, 'span', cls, tag).setAttribute('aria-hidden', 'true');
+    append(item, 'span', null, what);
+  });
+}
 function renderQimen() {
   if (qimenResult && qimenFingerprint && qimenFingerprint !== JSON.stringify(readInput())) qimenResult = null;
   // An hour stepped to from the birth moment keeps the birth zone and solar time only while the birth data stays the same.
@@ -66,30 +83,42 @@ function renderQimen() {
     {label:'值使门及宫位', value:q.zhi_shi_door, detail:palaceLabel(q.zhi_shi_palace)},
     {label:'空亡地支', value:q.void_branches.join('、')},
   ]);
-  append(result, 'p', 'qimen-legend', '每宫右侧一列自上而下：天干、暗干、地干。');
-  const board=append(result,'div','qimen-board');
+  const split = append(append(result, 'div', 'qimen-layout'), 'div', 'qimen-split');
+  qimenLegend(split);
+  const board=append(split,'div','qimen-board');
   const order=[4,9,2,3,5,7,8,1,6];
   order.forEach(n=>{
     const p=q.palaces.find(x=>x.number===n);
     const zhifu=p.number===q.zhi_fu_palace, zhishi=p.number===q.zhi_shi_palace;
     const cell=append(board,'div','qimen-cell' + (n===5?' center':'') + (p.void?' empty':'') + (zhifu?' zhifu':'') + (zhishi?' zhishi':''));
+    // 值符 and 值使 sit on the top edge of their palace, coloured, so the two duty palaces are found at a glance.
+    if (zhifu || zhishi) {
+      const corner = append(cell, 'span', 'qimen-corner');
+      if (zhifu) append(corner, 'span', 'qimen-tag is-zhifu', '值符');
+      if (zhishi) append(corner, 'span', 'qimen-tag is-zhishi', '值使');
+    }
     // Palace name and direction as their own words, so each translates whole; the centre reads 中央, not 中.
-    const name = append(cell, 'strong'); name.append(n + ' · '); append(name, 'span', null, p.trigram + '宫');
-    name.append(' · '); append(name, 'span', null, p.direction === '中' ? '中央' : p.direction);
-    // Traditional reading order: deity over star over door, heaven stem over earth stem.
+    const name = append(cell, 'strong', 'qimen-head'); name.append(n + ' · '); append(name, 'span', null, p.trigram + '宫');
+    name.append(' · '); append(name, 'span', 'qimen-dir', p.direction === '中' ? '中央' : p.direction);
+    // Laid out as the palace is read: deity over star over door, the door largest at the foot; the stems in a column
+    // beside them, heaven over hidden over earth. The legend above the board names the places once; each value keeps
+    // its name for screen readers.
     const grid=append(cell,'div','qimen-grid');
-    const pair=(label,name,stemLabel,stem)=>{
-      const left=append(grid,'div','q-name'); append(left,'span','q-label',label); left.append(name || '—');
-      const right=append(grid,'div','q-stem'); if(stemLabel){append(right,'span','q-label',stemLabel); append(right,'span',stemClass(stem),stem).dataset.noI18n='';}
-    };
-    pair('八神',p.deity,'天干',p.heaven_stem);
-    pair('九星',p.star,'暗干',p.dark_stem);
-    pair('八门',p.door,'地干',p.earth_stem);
-    const tags=append(cell,'div','qimen-tags');
-    if(zhifu) append(tags,'span','qimen-tag','值符');
-    if(zhishi) append(tags,'span','qimen-tag','值使');
-    if(p.void) append(tags,'small','qimen-tag void','旬空');
-    if(p.center_lodged_here) append(tags,'small','qimen-tag','中宫寄宫');
+    const named = (parent, label, value) => {append(parent, 'span', 'visually-hidden', label + ' '); parent.append(value || '—');};
+    named(append(grid,'div','q-name q-deity'), '八神', p.deity);
+    named(append(grid,'div','q-name q-star'), '九星', p.star);
+    named(append(grid,'div','q-name q-door'), '八门', p.door);
+    const stems = append(grid, 'div', 'q-stems');
+    [['天干', p.heaven_stem, 'q-heaven'], ['暗干', p.dark_stem, 'q-dark'], ['地干', p.earth_stem, 'q-earth']].forEach(([label, stem, cls]) => {
+      const box = append(stems, 'span', 'q-stem ' + cls);
+      append(box, 'span', 'visually-hidden', label + ' ');
+      append(box, 'span', stemClass(stem), stem).dataset.noI18n = '';
+    });
+    if (p.void || p.center_lodged_here) {
+      const tags=append(cell,'div','qimen-tags');
+      if(p.void) append(tags,'small','qimen-tag void','旬空');
+      if(p.center_lodged_here) append(tags,'small','qimen-tag','中宫寄宫');
+    }
   });
   q.limitations.forEach(x=>note(result,x));
 }

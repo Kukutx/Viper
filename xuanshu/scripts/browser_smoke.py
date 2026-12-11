@@ -1701,6 +1701,16 @@ def main() -> None:
             assert '时家拆补转盘' in page.locator('#result').inner_text()
             assert '地干' in page.locator('.qimen-cell').first.inner_text()
             assert page.locator('.qimen-cell').get_by_text('暗干', exact=False).count() == 9
+            # One key beside the board says where each value sits, so a palace repeats no visible labels (each value
+            # keeps its name for screen readers); deity over star over door, the stems in a column at the side, and
+            # 值符 / 值使 as coloured tags on the edge of their palace. The cells are near-square.
+            assert page.locator('.qimen-legend').count() == 1 and page.locator('.qimen-cell .visually-hidden').count() == 54
+            assert page.locator('.qimen-corner .is-zhifu').count() == 1 and page.locator('.qimen-corner .is-zhishi').count() == 1
+            assert page.locator('.qimen-cell.zhifu .qimen-corner .is-zhifu').count() == 1 and page.locator('.qimen-cell.zhishi .qimen-corner .is-zhishi').count() == 1
+            assert page.evaluate('''[...document.querySelectorAll('.qimen-cell')].every(c => {
+              const at = s => c.querySelector(s).getBoundingClientRect(), box = c.getBoundingClientRect();
+              return at('.q-deity').top < at('.q-star').top && at('.q-star').top < at('.q-door').top && at('.q-stems').left > at('.q-door').right - 1
+                && box.height >= box.width - 1 && box.height <= box.width * 1.25;})''')
             page.screenshot(path=str(screenshot_dir / '19-qimen-desktop.png'), full_page=True)
             page.locator('#birth_datetime').fill('2024-06-15T14:30')
             page.locator('[data-tab="ziwei"]').click()

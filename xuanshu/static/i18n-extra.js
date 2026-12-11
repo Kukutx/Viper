@@ -2690,6 +2690,10 @@ const UI_EXTRA = {
 "Zhi Shi (chief door) and palace",
 "値使門と宮位"
 ],
+"值使门所在宫": [
+"Palace of the Zhi Shi (duty) door",
+"値使門のある宮"
+],
 "值日": [
 "Day officer",
 "値日"
@@ -2717,6 +2721,10 @@ const UI_EXTRA = {
 "值符星及宫位": [
 "Zhi Fu (chief star) and palace",
 "値符星と宮位"
+],
+"值符星所在宫": [
+"Palace of the Zhi Fu (chief) star",
+"値符星のある宮"
 ],
 "值符星随时干落宫转动，值使门按时辰在九宫中飞行；中宫寄坤二宫。": [
 "The Zhi Fu star turns with the palace of the hour stem, and the Zhi Shi door flies through the nine palaces by the hour; the centre palace lodges in Kun 2.",
@@ -10334,6 +10342,10 @@ const UI_EXTRA = {
 "In each palace the right-hand column reads, top to bottom: heaven stem, hidden stem, earth stem.",
 "各宮の右の列は上から天干・暗干・地干です。"
 ],
+"每宫自上而下：八神、九星、八门；右侧一列自上而下：天干、暗干、地干。": [
+"In each palace, top to bottom: deity, star, door; the column on the right, top to bottom: heaven stem, hidden stem, earth stem.",
+"各宮は上から八神・九星・八門、右の列は上から天干・暗干・地干。"
+],
 "每年行一宫的运限，按虚岁排列。": [
 "A one-year period moving one palace a year, arranged by nominal age.",
 "一年ごとに一宮ずつ進む運限。数え年で並べます。"
@@ -11685,6 +11697,10 @@ const UI_EXTRA = {
 "空亡地支": [
 "Void (Kong Wang) branches",
 "空亡の地支"
+],
+"空亡地支所在宫（虚线框）": [
+"Palace of a void branch (dashed frame)",
+"空亡の地支がある宮（破線枠）"
 ],
 "空亡：": [
 "Void: ",

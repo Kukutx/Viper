@@ -1151,7 +1151,7 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .wuxing-detail h5{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 8px;font-size:var(--fs-lg)}
 .wuxing-detail h5 b{font-family:var(--serif);font-size:var(--fs-4xl)}
 /* English names of the phases, stars and months are set in the sans face rather than the Chinese serif's Latin (often Times). */
-:lang(en) :is(.wuxing-detail h5 b,.wuxing-flow b,.element-bar>b,.qimen-grid .q-label,.transform-star,.today-lunar,.cal-title,.share-text){font-family:var(--sans)}
+:lang(en) :is(.wuxing-detail h5 b,.wuxing-flow b,.element-bar>b,.qimen-grid .q-door,.transform-star,.today-lunar,.cal-title,.share-text){font-family:var(--sans)}
 .wuxing-master{font-size:var(--fs-sm);color:var(--gold2);border:1px solid var(--accent-line);border-radius:999px;padding:1px 8px}
 .wuxing-line{display:grid;grid-template-columns:8.5em 1.4em minmax(0,1fr);gap:0 6px;align-items:baseline;margin:6px 0;font-size:var(--fs-md);line-height:1.6;color:var(--text2)}
 .wuxing-label{color:var(--muted)}
@@ -1358,26 +1358,64 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
 }
 
 /* ---- Qimen ---- */
-.qimen-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0}
-.qimen-cell{position:relative;min-height:150px;overflow-wrap:anywhere;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-md);color:var(--text2)}
-.qimen-cell strong{display:block;color:var(--gold2);font-size:var(--fs-md);padding-bottom:6px;border-bottom:1px solid var(--border)}
+/* The nine palaces as near-square cells, each laid out as it is read: deity at the top, star in the middle, the door
+   largest at the foot, and the heaven, hidden and earth stems in a column beside them. One key beside the board (above
+   it where there is no room) names those places, instead of labels repeated in every palace; 值符 and 值使 are coloured
+   tags on the top edge of their palace. */
+.qimen-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3) var(--sp-2);margin:var(--sp-4) 0;max-width:660px}
+.qimen-cell{position:relative;aspect-ratio:1;min-width:0;overflow-wrap:anywhere;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-md);color:var(--text2)}
+.qimen-head{display:block;color:var(--gold2);font-size:var(--fs-sm);font-weight:600;line-height:1.35}
+.qimen-head .qimen-dir{font-weight:400;color:var(--muted)}
 .qimen-cell.center{background:var(--panel3);border-color:var(--accent-line)}
 .qimen-cell.empty{border-style:dashed}
 .qimen-cell.zhifu{border-color:var(--gold)}
 .qimen-cell.zhishi{box-shadow:inset 0 0 0 1px var(--green)}
+.qimen-cell.zhishi:not(.zhifu){border-color:var(--green)}
+.qimen-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;column-gap:var(--sp-2);row-gap:2px}
+.qimen-grid .q-name{grid-column:1;min-width:0;color:var(--text);overflow-wrap:anywhere;hyphens:auto;line-height:1.35}
+.qimen-grid .q-deity{font-size:var(--fs-md);color:var(--text2)}
+.qimen-grid .q-star{align-self:center;font-size:var(--fs-base)}
+.qimen-grid .q-door{align-self:end;font-family:var(--serif);font-size:var(--fs-3xl);font-weight:600;line-height:1.2}
+.qimen-grid .q-stems{grid-column:2;grid-row:1/4;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding-left:var(--sp-2);border-left:1px solid var(--border)}
+.qimen-grid .q-stem{font-family:var(--serif);font-size:var(--fs-3xl);line-height:1.15}
+.qimen-grid .q-stem.q-dark{font-size:var(--fs-lg);opacity:.8}
+.qimen-corner{position:absolute;top:0;right:var(--sp-2);transform:translateY(-55%);display:flex;gap:2px;z-index:1}
+.qimen-corner .qimen-tag{padding:0 6px;font-weight:600;line-height:1.5;border-radius:var(--radius-pill)}
+.qimen-tag.is-zhifu{background:var(--gold);border-color:var(--gold);color:var(--on-gold)}
+.qimen-tag.is-zhishi{background:var(--green);border-color:var(--green);color:var(--panel)}
 .qimen-cell small{color:var(--warn)}
-.qimen-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline}
-.qimen-grid .q-name{min-width:0;font-size:var(--fs-base);color:var(--text);overflow-wrap:anywhere;hyphens:auto}
-.qimen-grid .q-stem{font-family:var(--serif);font-size:var(--fs-2xl);color:var(--gold2);text-align:right}
-.qimen-grid .q-label{font-size:var(--fs-xs);color:var(--muted);margin-right:6px;letter-spacing:.04em}
-.qimen-legend{margin:14px 0 6px;font-size:var(--fs-sm);color:var(--text2)}
-/* A narrow palace (a phone, or the sidebar beside a mid-width window) has no room for the stem labels, English ones
-   above all: they move into screen-reader text and the legend above the board says what the column holds. */
+/* The key: a small palace with the names where the values sit, then what each coloured tag means. */
+.qimen-layout{container-type:inline-size;margin:var(--sp-4) 0}
+.qimen-split{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
+.qimen-split .qimen-board{margin:0}
+@container (min-width:880px){.qimen-split{grid-template-columns:minmax(0,660px) minmax(180px,240px);align-items:start}.qimen-split .qimen-legend{grid-column:2;grid-row:1}.qimen-split .qimen-board{grid-row:1;grid-column:1}.qimen-legend{flex-direction:column;align-items:stretch}}
+.qimen-legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);font-size:var(--fs-sm);color:var(--text2)}
+.qimen-key{display:grid;grid-template-columns:auto auto;gap:var(--sp-3);width:max-content;max-width:100%;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--panel2);color:var(--muted);font-size:var(--fs-xs);line-height:1.5}
+.qimen-key-names,.qimen-key-stems{display:flex;flex-direction:column;justify-content:space-between;gap:2px}
+.qimen-key-names .q-door{color:var(--text);font-weight:600;font-size:var(--fs-sm)}
+.qimen-key-stems{align-items:center;padding-left:var(--sp-2);border-left:1px solid var(--border)}
+.qimen-key-tags{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin:0;padding:0;list-style:none}
+.qimen-key-tags li{display:flex;align-items:center;gap:6px}
+.qimen-key-tags .qimen-tag{flex:none;white-space:nowrap}
+@container (min-width:880px){.qimen-key{grid-template-columns:minmax(0,1fr) auto;width:auto}.qimen-key-tags{flex-direction:column}}
+/* A narrow palace (a phone, or the sidebar beside a mid-width window): smaller type, and its tags on one line. */
 .qimen-cell{container-type:inline-size}
-@container (max-width:180px){.qimen-grid .q-stem .q-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@container (max-width:150px){
+  .qimen-head{font-size:var(--fs-xs)}
+  .qimen-grid .q-deity{font-size:var(--fs-xs)}
+  .qimen-grid .q-star{font-size:var(--fs-sm)}
+  .qimen-grid .q-door{font-size:var(--fs-xl)}
+  .qimen-grid .q-stem{font-size:var(--fs-2xl)}
+  .qimen-grid .q-stem.q-dark{font-size:var(--fs-md)}
+  .qimen-grid .q-stems{padding-left:var(--sp-1)}
+}
+/* English names are words, not two glyphs: the door stays bold but at text size, and the star a step smaller. */
+:lang(en) .qimen-grid .q-door{font-size:var(--fs-lg);line-height:1.3}
+@container (max-width:150px){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}}
 .qimen-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
 .qimen-tag{font-size:var(--fs-xs);border-radius:3px;padding:1px 6px;border:1px solid var(--accent-line);color:var(--gold2)}
-.qimen-tag.void{border-color:var(--warn-line);color:var(--warn)}
+.qimen-tag.void{border-color:var(--warn-line);color:var(--warn);border-style:dashed}
+@media (forced-colors:active){.qimen-corner .qimen-tag{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:CanvasText}}
 /* 当日十二时辰: the day of the chart shown, a cell per double hour with its bureau and duty star and door. */
 .qh-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:14px 0 6px}
 .qh-head .subheading{margin:0}
@@ -2386,11 +2424,8 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   /* A date and time, or a time zone, needs the whole row to be read in full. */
   .inline-control>label:has(>input[type=datetime-local],>select.zone-select){flex:1 1 100%}
   .data-table{font-size:var(--fs-sm)}
-  .qimen-board{gap:4px}
-  .qimen-cell{padding:6px;min-height:128px;font-size:var(--fs-sm);gap:3px}
-  .qimen-cell strong{font-size:var(--fs-sm)}
-  .qimen-grid .q-name{font-size:var(--fs-sm)}.qimen-grid .q-stem{font-size:var(--fs-lg)}
-  .qimen-grid .q-stem .q-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .qimen-board{gap:var(--sp-3) var(--sp-1)}
+  .qimen-cell{padding:var(--sp-2) 6px;font-size:var(--fs-sm);gap:var(--sp-1)}
   .element-bars{grid-template-columns:minmax(24px,max-content) minmax(0,1fr) minmax(64px,max-content)}
 }
 @media(max-width:510px){
