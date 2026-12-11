@@ -646,7 +646,8 @@ def run_chat(req: ChatRequest, config: ChatConfig | None = None, loop: LoopFn | 
         if not status['enabled']:
             raise ChatUnavailable(status['reason'])
         config = chat_config()
-    assert config is not None
+        if config is None:  # the environment changed after chat_status() read it
+            raise ChatUnavailable(chat_status()['reason'])
     run = ChatRun(partner_authorized=req.partner_authorized, emit=emit)
     history = with_profile([m.model_dump() for m in req.messages], req)
     loop = loop or LOOPS[config.provider]

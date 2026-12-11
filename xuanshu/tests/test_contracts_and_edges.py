@@ -362,3 +362,16 @@ def test_resource_root_prefers_the_checkout_then_the_wheel_copy(tmp_path, monkey
     (tmp_path / 'static' / 'index.html').write_text('<!doctype html>', encoding='utf-8')
     (tmp_path / 'docs' / 'rules').mkdir(parents=True)
     assert asset_paths.resource_root() == tmp_path
+
+
+# Internal invariants are explicit checks, not asserts that `python -O` would drop.
+def test_invariant_checks_survive_optimised_bytecode(monkeypatch):
+    from app import chat
+    from app.ziwei_extensions import adjunct_stars
+    with pytest.raises(ValueError, match='out of range'):
+        adjunct_stars(31, 1, 0, 0, 0, 0, 0, {})
+    statuses = iter([{'enabled': True}, {'enabled': False, 'reason': 'configuration removed'}])
+    monkeypatch.setattr(chat, 'chat_status', lambda: next(statuses))
+    monkeypatch.setattr(chat, 'chat_config', lambda: None)
+    with pytest.raises(chat.ChatUnavailable, match='configuration removed'):
+        chat.run_chat(chat.ChatRequest(messages=[{'role': 'user', 'content': '你好'}]))

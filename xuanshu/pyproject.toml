@@ -54,6 +54,7 @@ select = [
   "SIM",     # simplify
   "I",       # import order (isort-compatible)
   "DTZ",     # timezone-naive datetimes (app/ only, see below)
+  "S",       # bandit security checks (app/ only, see below)
   "RUF100",  # noqa comments that suppress nothing
 ]
 ignore = [
@@ -71,8 +72,9 @@ split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 # Charts are always computed on aware instants in app/; scripts and tests build naive reference dates on purpose.
-"scripts/**" = ["DTZ"]
-"tests/**" = ["DTZ"]
+# Scripts and tests run subprocesses, fixed local URLs and asserts on purpose.
+"scripts/**" = ["DTZ", "S"]
+"tests/**" = ["DTZ", "S"]
 
 # Types: `mypy` (version pinned in requirements-lint.txt) checks app/ with untyped function bodies included.
 [tool.mypy]
