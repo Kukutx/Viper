@@ -990,6 +990,14 @@ const UI_EXTRA = {
 ". Dates in China Standard Time.",
 "。中国標準時の日付。"
 ],
+"《三命通会》卷三·总论诸神煞（孤鸾寡鹄煞）（据网上公开录文，未注明底本）": [
+"San Ming Tong Hui, vol. 3: General discussion of the Shen Sha (Gu Luan Gua Hu Sha) (from a public online transcription that names no edition)",
+"『三命通会』巻三・総論諸神煞（孤鸞寡鵠煞）（ネット上で公開されている翻刻による。底本の記載なし）"
+],
+"《三命通会》卷三·总论诸神煞；卷十〈玉井奥诀〉（均据网上公开录文，未注明底本）": [
+"San Ming Tong Hui, vol. 3: General discussion of the Shen Sha; vol. 10: Yu Jing Ao Jue (both from a public online transcription that names no edition)",
+"『三命通会』巻三・総論諸神煞、巻十〈玉井奥訣〉（いずれもネット上で公開されている翻刻による。底本の記載なし）"
+],
 "《三命通会》卷三·论劫煞亡神": [
 "San Ming Tong Hui, vol. 3: On Jie Sha and Wang Shen",
 "『三命通会』巻三・論劫煞亡神"
@@ -997,6 +1005,10 @@ const UI_EXTRA = {
 "《三命通会》卷三·论十干禄": [
 "San Ming Tong Hui, vol. 3: On the Lu of the ten stems",
 "『三命通会』巻三・論十干禄"
+],
+"《三命通会》卷三·论十恶大败；《渊海子平》卷一（均据网上公开录文，未注明底本）": [
+"San Ming Tong Hui, vol. 3: On Shi E Da Bai; Yuan Hai Zi Ping, vol. 1 (both from a public online transcription that names no edition)",
+"『三命通会』巻三・論十悪大敗、『淵海子平』巻一（いずれもネット上で公開されている翻刻による。底本の記載なし）"
 ],
 "《三命通会》卷三·论天乙贵人": [
 "San Ming Tong Hui, vol. 3: On the Tian Yi Noble",
@@ -1050,6 +1062,10 @@ const UI_EXTRA = {
 "San Ming Tong Hui, vol. 2: On Jiang Xing and Hua Gai",
 "『三命通会』巻二・論将星華蓋"
 ],
+"《三命通会》卷六·金神；《渊海子平》卷二「夫金神者，止有三时，癸酉己巳乙丑」（均据网上公开录文，未注明底本）": [
+"San Ming Tong Hui, vol. 6: Jin Shen; Yuan Hai Zi Ping, vol. 2: “Jin Shen has only three hours: 癸酉, 己巳 and 乙丑” (both from a public online transcription that names no edition)",
+"『三命通会』巻六・金神、『淵海子平』巻二「夫れ金神は、ただ三時のみ、癸酉・己巳・乙丑」（いずれもネット上で公開されている翻刻による。底本の記載なし）"
+],
 "《三命通会》卷六·魁罡": [
 "San Ming Tong Hui, vol. 6: Kui Gang",
 "『三命通会』巻六・魁罡"
@@ -1057,6 +1073,10 @@ const UI_EXTRA = {
 "《全书》系公开十干四化表 · 流派差异需核对": [
 "Quan Shu (Complete Book) public Ten Stems Four Transformations table · school differences must be checked",
 "『全書』系の公開十干四化表 · 流派差は要確認"
+],
+"《渊海子平》卷一·天厨歌诀「甲丙爱行双女游，乙丁狮子己金牛，戊坐阴阳庚鱼腹……癸用天蝎壬人马，辛到宝瓶禄自由」（据网上公开录文，未注明底本）": [
+"Yuan Hai Zi Ping, vol. 1: the Tian Chu verse, which places 甲 and 丙 in Virgo, 乙 and 丁 in Leo, 己 in Taurus, 戊 in Gemini, 庚 in Pisces … 癸 in Scorpio, 壬 in Sagittarius and 辛 in Aquarius (from a public online transcription that names no edition)",
+"『淵海子平』巻一・天厨の歌訣「甲丙は双女に遊び、乙丁は獅子、己は金牛、戊は陰陽、庚は魚腹……癸は天蝎、壬は人馬、辛は宝瓶に至りて禄自由なり」（ネット上で公開されている翻刻による。底本の記載なし）"
 ],
 "「四化入对方盘」是合盘常见读法之一：用一方生年天干的四化星，在另一方命盘中找该星所在宫位；其他流派可能改用宫干飞化或流年四化。": [
 "\"Four Transformations into the partner's chart\" is one common reading in synastry: take the Four Transformation stars of one person's birth-year stem and find the palaces where those stars sit in the other person's chart; other schools may instead use palace-stem flying transformations or annual Four Transformations.",
@@ -3962,6 +3982,10 @@ const UI_EXTRA = {
 "Ten-year stem-branch Luck Pillars (not predictive)",
 "十年干支の大運（予測ではない）"
 ],
+"十恶大败": [
+"Shi E Da Bai",
+"十悪大敗"
+],
 "十月": [
 "Month 10",
 "十月"
@@ -4365,6 +4389,10 @@ const UI_EXTRA = {
 "只收在古籍里查得到安法的二十一种，每种列出查法与出处；不分吉神凶煞。": [
 "Only the twenty-one whose placement rules can be found in classical texts are included, each with its rule and source; they are not split into lucky and unlucky.",
 "古典で配置法を確認できる二十一種だけを収め、それぞれに配置法と出典を示します。吉神・凶殺には分けません。"
+],
+"只收在古籍里查得到安法的二十六种，每种列出查法与出处；不分吉神凶煞。": [
+"Only the twenty-six whose placement rules can be found in classical texts are included, each with its rule and source; they are not split into lucky and unlucky.",
+"古典で配置法を確認できる二十六種だけを収め、それぞれに配置法と出典を示します。吉神・凶殺には分けません。"
 ],
 "只是提议：用户在浏览器里点击确认后才会保存。不要提议保存出生资料以外的敏感信息。": [
 "Only a proposal: it is saved only after the user clicks confirm in the browser. Do not propose saving sensitive information other than birth data.",
@@ -5001,6 +5029,10 @@ const UI_EXTRA = {
 "四柱没有所收二十一种神煞。": [
 "None of the twenty-one listed Shen Sha falls on the four pillars.",
 "収録している二十一種の神煞は四柱にありません。"
+],
+"四柱没有所收二十六种神煞。": [
+"None of the twenty-six listed Shen Sha falls on the four pillars.",
+"収録している二十六種の神煞は四柱にありません。"
 ],
 "四柱都不计入": [
 "No pillar counted",
@@ -5694,6 +5726,10 @@ const UI_EXTRA = {
 "Tian Chu",
 "天厨"
 ],
+"天厨贵人": [
+"Tian Chu Noble",
+"天厨貴人"
+],
 "天同": [
 "Tian Tong",
 "天同"
@@ -6049,6 +6085,10 @@ const UI_EXTRA = {
 "孤辰": [
 "Gu Chen",
 "孤辰"
+],
+"孤鸾": [
+"Gu Luan",
+"孤鸞"
 ],
 "学习、职业与公共角色": [
 "Study, career and public roles",
@@ -6701,6 +6741,10 @@ const UI_EXTRA = {
 "已知的年、月、日三柱没有所收二十一种神煞。": [
 "None of the twenty-one stars falls on the known year, month and day pillars.",
 "判明している年・月・日の三柱には、収録した二十一種の神煞がありません。"
+],
+"已知的年、月、日三柱没有所收二十六种神煞。": [
+"None of the twenty-six stars falls on the known year, month and day pillars.",
+"判明している年・月・日の三柱には、収録した二十六種の神煞がありません。"
 ],
 "已获对方同意使用其出生资料（双人或多人）": [
 "The other person or people agreed to use their birth data",
@@ -8290,9 +8334,21 @@ const UI_EXTRA = {
 "Day pillar",
 "日柱"
 ],
+"日柱为丙子、丁丑、戊寅、辛卯、壬辰、癸巳、丙午、丁未、戊申、辛酉、壬戌、癸亥；只看日柱，卷十〈玉井奥诀〉也以日辰论；原文不分男女，有的软件按男女分作阴差、阳错两组，这里不分": [
+"Day pillar 丙子, 丁丑, 戊寅, 辛卯, 壬辰, 癸巳, 丙午, 丁未, 戊申, 辛酉, 壬戌 or 癸亥; the day pillar only, and vol. 10 (Yu Jing Ao Jue) also reads it from the day; the text does not divide it by sex, while some software splits it into a Yin Cha group and a Yang Cuo group for women and men; it is not split here",
+"日柱が丙子・丁丑・戊寅・辛卯・壬辰・癸巳・丙午・丁未・戊申・辛酉・壬戌・癸亥。日柱のみを見る。巻十〈玉井奥訣〉も日辰で論じる。原文は男女を分けないが、ソフトによっては男女で陰差・陽錯の二組に分ける。ここでは分けない"
+],
+"日柱为乙巳、丁巳、辛亥、戊申、甲寅、丙午、戊午、壬子：歌诀「木火逢蛇大不祥，金猪何必强猖狂；土猴木虎夫何在，时对孤鸾舞一场」，木火逢蛇为乙巳、丁巳，金猪为辛亥，土猴为戊申，木虎为甲寅（只取六十甲子里有的干支），又「丙午、戊午、壬子等日」；只看日柱": [
+"Day pillar 乙巳, 丁巳, 辛亥, 戊申, 甲寅, 丙午, 戊午 or 壬子: the verse names Wood and Fire meeting the Snake, the Metal Pig, the Earth Monkey and the Wood Tiger, which are 乙巳 and 丁巳, 辛亥, 戊申 and 甲寅 (only pairs that exist in the sixty-pillar cycle), and adds “also days such as 丙午, 戊午 and 壬子”; the day pillar only",
+"日柱が乙巳・丁巳・辛亥・戊申・甲寅・丙午・戊午・壬子。歌訣は「木火が蛇に逢う」「金の猪」「土の猿」「木の虎」を挙げ、それぞれ乙巳・丁巳、辛亥、戊申、甲寅にあたる（六十干支にある組み合わせのみ）。さらに「丙午・戊午・壬子などの日」とある。日柱のみを見る"
+],
 "日柱为庚辰、壬辰、戊戌、庚戌": [
 "Day pillar 庚辰, 壬辰, 戊戌 or 庚戌",
 "日柱が庚辰・壬辰・戊戌・庚戌"
+],
+"日柱为甲辰、乙巳、丙申、丁亥、戊戌、己丑、庚辰、辛巳、壬申、癸亥：原文「六甲旬中十个日值、禄入空亡」，即日干之禄落在本旬空亡的十日；原文「命中犯者，当以日上见之为是，其余不论」，所以只看日柱；《渊海子平》歌诀此处列乙丑，按禄入空亡算应为己丑（乙禄在卯，乙丑在甲子旬，空戌亥；己禄在午，己丑在甲申旬，空午未），这里取己丑": [
+"Day pillar 甲辰, 乙巳, 丙申, 丁亥, 戊戌, 己丑, 庚辰, 辛巳, 壬申 or 癸亥: the text speaks of ten days in the six 甲 decades whose Lu falls into the void, that is, days whose stem has its Lu on a void branch of its own decade; it says a chart has it only when it is seen on the day, so only the day pillar is read; the Yuan Hai Zi Ping verse prints 乙丑 here, but the Lu-in-the-void rule gives 己丑 (the Lu of 乙 is 卯, and 乙丑 lies in the 甲子 decade, void 戌亥; the Lu of 己 is 午, and 己丑 lies in the 甲申 decade, void 午未), so 己丑 is used",
+"日柱が甲辰・乙巳・丙申・丁亥・戊戌・己丑・庚辰・辛巳・壬申・癸亥。原文「六甲旬中十個の日、禄が空亡に入る」、つまり日干の禄がその旬の空亡に落ちる十日。原文は「日上に見るものを是とし、その他は論じない」とするので日柱のみを見る。『淵海子平』の歌訣はここを乙丑とするが、禄入空亡で計算すると己丑になる（乙の禄は卯、乙丑は甲子旬で空亡は戌亥。己の禄は午、己丑は甲申旬で空亡は午未）。ここでは己丑を取る"
 ],
 "日柱从 2000-01-01 戊午日起逐日累计。": [
 "The day pillar counts day by day from 2000-01-01, a Wu Wu day.",
@@ -10998,6 +11054,10 @@ const UI_EXTRA = {
 "Ten ordinal signs, Jia, Yi, Bing, Ding, Wu, Ji, Geng, Xin, Ren and Gui, paired in turn with wood, fire, earth, metal and water; odd ones are yang, even ones yin.",
 "甲・乙・丙・丁・戊・己・庚・辛・壬・癸の十の序数。二つずつ順に木・火・土・金・水に配し、奇数が陽、偶数が陰。"
 ],
+"甲丙见巳，乙丁见午，戊见申，己见酉，庚见亥，辛见子，壬见寅，癸见卯；歌诀用黄道十二宫名记位，这里按宫名与地支的通常对应读出（双女巳、狮子午、金牛酉、阴阳申、鱼腹即双鱼亥、天蝎卯、人马寅、宝瓶子），这一对应歌诀里没有写；歌诀也没写以哪一干查，这里同天乙贵人以日干、年干查四柱地支": [
+"甲丙 → 巳, 乙丁 → 午, 戊 → 申, 己 → 酉, 庚 → 亥, 辛 → 子, 壬 → 寅, 癸 → 卯; the verse names the places by zodiac signs, read here through the usual correspondence of signs and branches (Virgo 巳, Leo 午, Taurus 酉, Gemini 申, Pisces 亥, Scorpio 卯, Sagittarius 寅, Aquarius 子), which the verse itself does not give; the verse does not say which stem either, so, as for the Tian Yi Noble, the day and year stems are looked up in the four branches",
+"甲丙は巳、乙丁は午、戊は申、己は酉、庚は亥、辛は子、壬は寅、癸は卯。歌訣は黄道十二宮の名で位置を記すので、宮名と地支の通常の対応（双女は巳、獅子は午、金牛は酉、陰陽は申、魚腹すなわち双魚は亥、天蝎は卯、人馬は寅、宝瓶は子）で読む。この対応は歌訣には書かれていない。どの干で見るかも記されないため、天乙貴人と同じく日干・年干から四柱の地支を見る"
+],
 "甲乙丙丁戊己庚辛壬癸": [
 "Jia Yi Bing Ding Wu Ji Geng Xin Ren Gui",
 "甲乙丙丁戊己庚辛壬癸"
@@ -11041,6 +11101,10 @@ const UI_EXTRA = {
 "甲戌旬": [
 "甲戌 decade",
 "甲戌旬"
+],
+"甲日时柱为乙丑、己巳、癸酉：原文「止有三时，乃癸酉、己巳、乙丑」，「此格六甲日为主」；原文又说己日也可论，这里只标甲日；原文还论月令与火等成格条件，这里不评估，只标出时柱；以日干查时柱": [
+"On a 甲 day, an hour pillar of 乙丑, 己巳 or 癸酉: the text says there are only three hours, 癸酉, 己巳 and 乙丑, and that the pattern rests on the six 甲 days; it adds that 己 days may also be considered, but only 甲 days are marked here; the text also discusses further conditions such as the month and Fire, which are not evaluated here: only the hour pillar is labelled; looked up from the day stem",
+"甲日で時柱が乙丑・己巳・癸酉。原文「ただ三時のみ、癸酉・己巳・乙丑」「この格は六甲日を主とする」。原文は己日も論じうるとするが、ここでは甲日のみ示す。原文は月令や火などの成格条件も論じるが、ここでは評価せず時柱にラベルを付けるだけにする。日干から時柱を見る"
 ],
 "甲申旬": [
 "甲申 decade",
@@ -11266,6 +11330,10 @@ const UI_EXTRA = {
 "Shen Sha are traditional labels. Only the twenty-one whose placement can be found in a classical text are included, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars; the hour pillar is never a starting point. Tables for the same star differ between schools (for example whether yin stems have a Yang Ren, or some stems of Hong Yan); these follow the sources listed. Names only, with no good-or-bad reading.",
 "神煞は伝統的なラベルです。古典で配置法を確認できる二十一種だけを収め、日干・年干・年支・日支・月支と年柱の納音から四柱を見ます。時柱は起点にしません。同じ神煞でも流派により表が異なり（陰干に羊刃があるか、紅艶の一部の干など）、ここでは掲げた出典に従います。名称のみで吉凶は判断しません。"
 ],
+"神煞是传统标签：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处。只列名称，不断吉凶。": [
+"Shen Sha are traditional labels. Only the twenty-six whose placement can be found in a classical text are included, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars; the hour pillar is never a starting point. Tables for the same star differ between schools (for example whether yin stems have a Yang Ren, or some stems of Hong Yan); these follow the sources listed. Names only, with no good-or-bad reading.",
+"神煞は伝統的なラベルです。古典で配置法を確認できる二十六種だけを収め、日干・年干・年支・日支・月支と年柱の納音から四柱を見ます。時柱は起点にしません。同じ神煞でも流派により表が異なり（陰干に羊刃があるか、紅艶の一部の干など）、ここでは掲げた出典に従います。名称のみで吉凶は判断しません。"
+],
 "神煞：": [
 "Shen Sha: ",
 "神煞："
@@ -11273,6 +11341,10 @@ const UI_EXTRA = {
 "神煞：只收能在古籍里查到安法的二十一种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，只作标签，不断吉凶": [
 "Shen Sha: only the twenty-one whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source, as labels only, with no good-or-bad reading",
 "神煞：古典で配置法を確認できる二十一種のみ。日干・年干・年支・日支・月支と年柱の納音から四柱を見て、時柱は起点にしない。各々に求め方と出典を付け、ラベルとしてのみ扱い吉凶は判断しない"
+],
+"神煞：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，只作标签，不断吉凶": [
+"Shen Sha: only the twenty-six whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source, as labels only, with no good-or-bad reading",
+"神煞：古典で配置法を確認できる二十六種のみ。日干・年干・年支・日支・月支と年柱の納音から四柱を見て、時柱は起点にしない。各々に求め方と出典を付け、ラベルとしてのみ扱い吉凶は判断しない"
 ],
 "神煞：随时辰而定": [
 "Auxiliary stars: depend on the hour",
@@ -13526,6 +13598,10 @@ const UI_EXTRA = {
 "Metal Fire Wood Earth Metal Fire Water Earth Metal Wood Water Earth Fire Wood Water Metal Fire Wood Earth Metal Fire Water Earth Metal Wood Water Earth Fire Wood Water",
 "金火木土金火水土金木水土火木水金火木土金火水土金木水土火木水"
 ],
+"金神": [
+"Jin Shen",
+"金神"
+],
 "金箔金": [
 "Gold Leaf Metal (Jin Bo Jin)",
 "金箔金"
@@ -13653,6 +13729,10 @@ const UI_EXTRA = {
 "阴": [
 "Yin",
 "陰"
+],
+"阴差阳错": [
+"Yin Cha Yang Cuo",
+"陰差陽錯"
 ],
 "阴煞": [
 "Yin Sha",
