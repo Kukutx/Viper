@@ -1351,9 +1351,10 @@ h2[tabindex="-1"]:focus { outline: none; }
 .tabStrip::before { left: 1px; border-radius: calc(var(--tp-radius-lg) - 1px) 0 0 calc(var(--tp-radius-lg) - 1px); background: linear-gradient(to right, var(--tp-bg-soft) 30%, transparent); }
 .tabStrip::after { right: 1px; border-radius: 0 calc(var(--tp-radius-lg) - 1px) calc(var(--tp-radius-lg) - 1px) 0; background: linear-gradient(to left, var(--tp-bg-soft) 30%, transparent); }
 .tabStrip.fadeStart::before, .tabStrip.fadeEnd::after { opacity: 1; }
-.tabScroll { display: none; position: absolute; top: 1px; bottom: 1px; z-index: calc(var(--tp-z-raised) + 1); width: 30px; place-items: center; padding: 0; border: 0; background: none; color: var(--tp-muted); cursor: pointer; }
-.tabScroll.start { left: 1px; }
-.tabScroll.end { right: 1px; }
+/* Out to the strip's edge, its border too: a tab half scrolled away lies under the arrow, never under the strip. */
+.tabScroll { display: none; position: absolute; top: 0; bottom: 0; z-index: calc(var(--tp-z-raised) + 1); width: 31px; place-items: center; padding: 0; border: 0; background: none; color: var(--tp-muted); cursor: pointer; }
+.tabScroll.start { left: 0; }
+.tabScroll.end { right: 0; }
 .tabScroll.start .icon { transform: scaleX(-1); }
 .tabScroll .icon { width: 16px; height: 16px; }
 .tabScroll:hover { color: var(--tp-text); }
