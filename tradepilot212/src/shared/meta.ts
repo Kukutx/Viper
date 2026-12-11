@@ -1,6 +1,6 @@
 export const APP_META = {
   name: "TradePilot 212",
-  version: "2.102.0",
+  version: "2.103.0",
   websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212",
 } as const;
 

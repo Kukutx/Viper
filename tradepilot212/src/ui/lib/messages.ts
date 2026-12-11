@@ -245,6 +245,7 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
     case "CONFIRMATION_DECLINED": return t("errorConfirmationDeclined");
     case "CONFIRMATION_UNAVAILABLE": return t("errorConfirmationUnavailable");
     case "LIVE_WRITES_DISABLED": return fill(t("errorWritesDisabled"), { env: envLabel(details.environment === "demo" ? "demo" : "live", t) });
+    case "WRITE_ACCESS_REQUIRED": return t("errorWriteAccessRequired");
     case "INVALID_INPUT": {
       // An order that can't be changed says why with a reason; other input errors only have the server's words.
       const key = INPUT_REASON_KEYS[String(details.reason ?? "")];

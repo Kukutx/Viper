@@ -761,6 +761,7 @@ export const en = {
   errorConfirmationDeclined: "Nothing was sent: the send was not confirmed in the chat's own form.",
   errorConfirmationUnavailable: "Nothing was sent: a Live change needs a confirmation form, and this chat can't show one.",
   errorWritesDisabled: "This server does not change the {env} account: its writes are turned off (TRADEPILOT_WRITES).",
+  errorWriteAccessRequired: "Restoring a backup needs order tools turned on for this connection, as it can replace what is saved. Saving a backup and its dry run work without them.",
   liveAckLabel: "I understand this sends a real order with real money to Trading 212 LIVE.",
   activityPlanSkipped: "Investment plan skipped",
   errorPolicyBlocked: "Blocked by the trading policy:",

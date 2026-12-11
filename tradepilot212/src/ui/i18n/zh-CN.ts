@@ -763,6 +763,7 @@ export const zhCN: Record<MessageKey, string> = {
   errorConfirmationDeclined: "未发送：对话里的确认表单没有确认这次发送。",
   errorConfirmationUnavailable: "未发送：实盘操作需要确认表单，但当前对话无法显示。",
   errorWritesDisabled: "此服务器不会更改{env}账户：该账户的写入已关闭（TRADEPILOT_WRITES）。",
+  errorWriteAccessRequired: "恢复备份可能覆盖已保存的数据，需要这个连接开启下单工具。保存备份和预演不需要。",
   liveAckLabel: "我明白这会向 Trading 212 实盘账户发送使用真实资金的真实订单。",
   activityPlanSkipped: "定投计划已跳过",
   errorPolicyBlocked: "被交易规则拦截：",
