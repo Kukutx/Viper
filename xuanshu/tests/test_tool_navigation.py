@@ -40,10 +40,12 @@ def test_the_navigation_sticks_under_the_header_and_keeps_headings_clear():
     assert '.tool-nav.is-compact .tool-groups{display:none}' in CSS
     assert "toolNav.classList.toggle('is-compact', bar.scrollWidth > bar.clientWidth + 1);" in NAV
     assert "root.style.setProperty('--strip-h', Math.ceil(toolStrip.getBoundingClientRect().height) + 'px');" in NAV
-    # A heading scrolled to or a field reached with Tab is never left under the header and the strip.
-    assert 'html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + 14px)}' in CSS
+    # A heading scrolled to or a field reached with Tab is never left under the header, the strip or a page's sticky
+    # contents bar (--page-index-h, core/dom.js).
+    assert ('html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + '
+            'var(--page-index-h, 0px) + 14px)}') in CSS
     # The workspace itself, scrolled to, starts at its top edge.
-    assert 'scroll-margin-top:calc(-1 * var(--strip-h, 0px))' in CSS
+    assert 'scroll-margin-top:calc(-1 * (var(--strip-h, 0px) + var(--page-index-h, 0px)))' in CSS
 
 
 def test_every_tool_is_listed_in_one_dialog():
