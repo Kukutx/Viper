@@ -422,9 +422,9 @@ const megabytes = (bytes: number) => Math.round(bytes / 100_000) / 10;
 export function parseBackup(content: unknown, now = new Date()): BackupDocument {
   let raw = content;
   if (typeof content === "string") {
-    const size = content.length > MAX_BACKUP_BYTES ? content.length : utf8Length(content);
-    if (size > MAX_BACKUP_BYTES)
-      invalid("too_large", `The backup is ${megabytes(utf8Length(content))} MB, more than the ${MAX_BACKUP_BYTES / 1_000_000} MB a restore reads.`, { size: utf8Length(content), max: MAX_BACKUP_BYTES });
+    // Counted in bytes, as the file the widget checks is: text in Chinese takes three a character.
+    const size = utf8Length(content);
+    if (size > MAX_BACKUP_BYTES) invalid("too_large", `The backup is ${megabytes(size)} MB, more than the ${MAX_BACKUP_BYTES / 1_000_000} MB a restore reads.`, { size, max: MAX_BACKUP_BYTES });
     try {
       raw = JSON.parse(content.replace(/^﻿/, ""));
     } catch {
