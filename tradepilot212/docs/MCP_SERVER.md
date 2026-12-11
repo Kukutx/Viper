@@ -91,7 +91,7 @@ Refusals come back as tool errors with a code: `LIVE_WRITES_DISABLED`, `CONFIRMA
 
 ## What it serves
 
-- Tools: the account (dashboard, today's moves, holdings, orders, history, cash, income, tax year), analysis (allocation and risk, performance against a benchmark, attribution, trade plans, rebalancing to targets, quotes and market hours), saved state (targets, goal, watchlist, price, account and listing alerts, journal, investment plans) and, with writes on, the order flow above. Each result has a text summary for the model and `structuredContent` with an `outputSchema`.
+- Tools: the account (dashboard, today's moves, holdings, orders, history, cash, income, tax year), analysis (allocation and risk, performance against a benchmark, attribution, trade plans, rebalancing to targets, quotes and market hours), saved state (targets, goal, watchlist, price, account and listing alerts, journal, investment plans) and its backup and restore (`manage_backup`, [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)) and, with writes on, the order flow above. Each result has a text summary for the model and `structuredContent` with an `outputSchema`.
 - Resources `tradepilot://<demo|live>/holdings`, `journal`, `targets`, `watchlist` and `goal`, with subscriptions over stdio.
 - Prompts: the plugin's skills (portfolio review, daily brief, risk check, rebalance, trade journal, order follow-up, tax year).
 

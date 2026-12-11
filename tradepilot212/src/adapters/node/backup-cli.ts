@@ -37,13 +37,14 @@ const exists = (file: string) => fs.access(file).then(() => true, () => false);
 async function dataDirectory(root: string, flag: string | undefined): Promise<string> {
   if (flag) return path.resolve(flag);
   if (process.env.TRADEPILOT_DATA_DIR) return path.resolve(process.env.TRADEPILOT_DATA_DIR);
-  // The HTTP server (pnpm start, Docker) keeps it in .data; the plugin and the headless server in ~/.tradepilot212.
+  // The HTTP server (pnpm start, Docker) keeps it in .data; the stdio and headless servers in ~/.tradepilot212. The
+  // Claude Code plugin keeps it in its plugin data folder, which only --data reaches.
   const places = [path.join(root, ".data"), path.join(os.homedir(), ".tradepilot212")];
   const found: string[] = [];
   for (const place of places) if (await exists(path.join(place, "state.json"))) found.push(place);
   if (found.length === 1) return found[0]!;
-  if (!found.length) throw new Error(`No TradePilot state found in ${places.join(" or ")}. Pass --data <folder> with the folder that has state.json.`);
-  throw new Error(`TradePilot state found in both ${found.join(" and ")} (the HTTP server keeps it in .data, the plugin and the headless server in ~/.tradepilot212). Pass --data <folder> to choose one.`);
+  if (!found.length) throw new Error(`No TradePilot state found in ${places.join(" or ")}. Pass --data <folder> with the folder that has state.json (for the Claude Code plugin, its plugin data folder).`);
+  throw new Error(`TradePilot state found in both ${found.join(" and ")} (the HTTP server keeps it in .data, the stdio and headless servers in ~/.tradepilot212). Pass --data <folder> to choose one.`);
 }
 
 function environmentOf(value: string | undefined): TradingEnvironment | undefined {

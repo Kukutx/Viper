@@ -257,6 +257,36 @@ Set `REPORTS=weekly`, `monthly` or `weekly,monthly` together with `DIGEST_HOUR` 
 
 `get_automation_overview` opens the widget on everything the scheduler acts on for an environment: plans with their next due time and last outcome, alerts with the last price seen, linked stop-loss / take-profit pairs, saved target weights, today's orders and value against the policy budgets, and which automation settings are on.
 
+## Backup and restore
+
+Journal notes, target weights, the watchlist, the investment goal, investment plans, price, account and listing alerts and the daily account-value record are kept only in TradePilot's state store; Trading 212 has no copy of them. The value record cannot be rebuilt: Trading 212 gives only today's value, and the value chart, the time-weighted return and the drawdown are built from the days the scheduler recorded. A backup saves all of them for one account (Demo or Live) in one JSON file, which also says its format, `schemaVersion` (now 1), when it was made, the TradePilot version and the account.
+
+What a backup holds is one table in `src/core/backup.ts` (`KEY_FAMILIES`): each key family the app writes is either backed up or left out, with the reason, and a test fails when the code writes a family the table does not name. Never in a backup: the Trading 212 API keys (settings, not stored data), OAuth clients, codes and tokens, confirmation tokens, send and plan locks, rate-limit counters, caches (pies, the history ledger), the activity log, notification queues and the scheduler's own bookkeeping, such as what it already sent or checked.
+
+**Making a backup**
+
+- In the widget: Automation tab → Backup → **Save backup**, where the host can save a file. Elsewhere the panel says to ask the model.
+- In the chat: `manage_backup` with `action: "export"` (and `environment`, the server's default account otherwise). The JSON comes back in the result, to save as a file.
+- On a local Node server: `pnpm backup` writes `tradepilot212-backup-<account>-<date>.json` for each account that has data; `--env demo|live` writes one account's, and `--out <folder or file.json>` says where. The file is readable only by you.
+
+**Restoring**
+
+A restore is always a dry run first: for each kind, how many entries would be added, replaced, left unchanged, left out or removed, with notes on what changes on the way in. Nothing is written until you confirm, and then everything is written in one batch.
+
+- `merge` (the default) adds what the backup has and takes the backup's copy of anything both have; what only this account has stays.
+- `replace` makes each kind the backup holds the same as the backup for this account: entries the backup does not have are removed. Kinds missing from the backup are left as they are.
+- The account value merges by day in both modes: a day only one side has is kept, a day both have keeps the later reading, and a restore never removes a recorded day. Days older than the record keeps (about six years) are left out.
+- Plans never come back running unattended. `autoExecute` is off on every restored plan, Demo or Live, until you turn it on again on a Demo plan, and each restored plan passes the same check as a saved one (`assertAutoExecuteAllowed`). A plan whose next run has passed is due at its next date from now, so a restore does not start a run at once. Through MCP, plans are restored only when the server has order tools (`trade:write` and writes on); otherwise they are left out and the dry run says so.
+- A backup goes back into its own account. Restoring it into the other one (a Demo backup into Live, or the reverse) needs `allowOtherEnvironment: true`, the tick box in the widget or `--other-env` on the command line; without it the restore is refused. An entry whose id is in use in the other account gets a new id, so neither account's entries are moved or overwritten, and journal notes lose their link to an order, as the order ids belong to the first account.
+- The limits are those of saving: 50 watchlist instruments per account, and 2,000 journal notes, 50 plans, 50 price alerts and 50 account alerts per server; one journal note per order. What does not fit is left out and counted.
+- A file from a newer TradePilot (a higher `schemaVersion`) is refused with a request to update TradePilot. A file that fails validation is refused with the first problems found. Either way nothing is written.
+
+In the widget, Automation tab → Backup → **Restore from file** opens the file window; the dry run then shows in the panel, with merge or replace and a button to restore. If the host opens no file window, attach the file in the chat and ask the model to restore it: it calls `manage_backup` with `action: "preview"`, shows you the result, and calls `action: "import"` once you agree.
+
+On a local Node server, `pnpm restore <file>` prints the dry run and asks before writing. `--dry-run` only prints it, `--yes` skips the question (needed when there is no terminal to ask in), and `--mode replace`, `--env demo|live` and `--other-env` work as above.
+
+`pnpm backup` and `pnpm restore` read the state in `--data <folder>`, else in `TRADEPILOT_DATA_DIR`, else in whichever of `.data` (the HTTP server: `pnpm start` and Docker) and `~/.tradepilot212` (the stdio and headless servers) has a `state.json`. The Claude Code plugin keeps its state in its plugin data folder: pass that folder with `--data`, or use the widget or `manage_backup`. Both commands are safe while a server runs, as the state file is locked for each write. In the Docker image, run `node dist/node/adapters/node/backup-cli.js backup` (or `restore <file>`) in `/app`. A Cloudflare deployment has no command line: use the widget or `manage_backup`.
+
 ## Scheduled research (L0)
 
 Research and market news still belong to a scheduled ChatGPT or Claude task, not the server. Here is a prompt for that task:
