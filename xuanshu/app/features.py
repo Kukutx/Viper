@@ -13,6 +13,7 @@ from .astronomy import CHINA, from_jd, solar_term_jd, TERMS, chinese_lunar_date
 from .engines import BirthInput, calculate_bazi, calculate_ziwei, STEMS, BRANCHES
 from .festivals import day_marks, lunar_or_rollover
 from .reference import BRANCH_HARMONY, BRANCH_CLASH, PALACE_TOPICS
+from .ziwei_star_notes import BASIS as STAR_NOTES_BASIS, notes_for
 
 
 class CalendarRequest(BaseModel):
@@ -156,6 +157,10 @@ def palace_detail(request: PalaceRequest) -> dict:
         'palace': found,
         'topic': PALACE_TOPICS[request.palace],
         'year_transformations_here': found['birth_year_transformations'],
+        # What the 紫微斗数全书 says each star here is (and each birth-year transformation here): text, not a reading.
+        'star_notes': notes_for([*found['main_stars'], *found['auxiliary_stars'],
+                                 *(t['type'] for t in found['birth_year_transformations'])]),
+        'star_notes_basis': STAR_NOTES_BASIS,
         'school': chart['transformation_school'],
         'follow_up_questions': [
             f'{request.palace}在传统命盘中通常关联什么话题？',

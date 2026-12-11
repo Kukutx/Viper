@@ -1078,6 +1078,10 @@ const UI_EXTRA = {
 "Yuan Hai Zi Ping, vol. 1: the Tian Chu verse, which places 甲 and 丙 in Virgo, 乙 and 丁 in Leo, 己 in Taurus, 戊 in Gemini, 庚 in Pisces … 癸 in Scorpio, 壬 in Sagittarius and 辛 in Aquarius (from a public online transcription that names no edition)",
 "『淵海子平』巻一・天厨の歌訣「甲丙は双女に遊び、乙丁は獅子、己は金牛、戊は陰陽、庚は魚腹……癸は天蝎、壬は人馬、辛は宝瓶に至りて禄自由なり」（ネット上で公開されている翻刻による。底本の記載なし）"
 ],
+"《紫微斗数全书》，据网上公开录文（未注明底本）": [
+"Zi Wei Dou Shu Quan Shu, from a public online transcription that names no edition",
+"『紫微斗数全書』（ネット上で公開されている翻刻による。底本の記載なし）"
+],
 "「四化入对方盘」是合盘常见读法之一：用一方生年天干的四化星，在另一方命盘中找该星所在宫位；其他流派可能改用宫干飞化或流年四化。": [
 "\"Four Transformations into the partner's chart\" is one common reading in synastry: take the Four Transformation stars of one person's birth-year stem and find the palaces where those stars sit in the other person's chart; other schools may instead use palace-stem flying transformations or annual Four Transformations.",
 "「四化を相手の盤に入れる」は合盤でよく用いられる読み方の一つです。一方の生年天干の四化星について、もう一方の命盤でその星がある宮を探します。他の流派では宮干飛化や流年四化を用いることもあります。"
@@ -1818,6 +1822,10 @@ const UI_EXTRA = {
 "China",
 "中国"
 ],
+"中天星": [
+"Central Heaven star",
+"中天星"
+],
 "中央": [
 "Center",
 "中央"
@@ -1862,6 +1870,30 @@ const UI_EXTRA = {
 "Why they differ",
 "違いの理由"
 ],
+"为兄弟主": [
+"Ruler of the Siblings Palace",
+"兄弟宮の主"
+],
+"为官禄主": [
+"Ruler of the Career Palace",
+"官禄宮の主"
+],
+"为福德主": [
+"Ruler of the Fortune Palace",
+"福徳宮の主"
+],
+"为财帛主": [
+"Ruler of the Wealth Palace",
+"財帛宮の主"
+],
+"为财帛田宅主": [
+"Ruler of the Wealth and Property Palaces",
+"財帛宮・田宅宮の主"
+],
+"主寿星": [
+"The longevity star",
+"寿星を主る"
+],
 "主星": [
 "major stars",
 "主星"
@@ -1881,6 +1913,18 @@ const UI_EXTRA = {
 "主星：": [
 "Main stars: ",
 "主星："
+],
+"主是非": [
+"Governs disputes",
+"是非を主る"
+],
+"主祸福": [
+"Governs fortune and misfortune",
+"禍福を主る"
+],
+"主科甲": [
+"Governs examination honours",
+"科甲を主る"
 ],
 "之前": [
 "before",
@@ -3810,6 +3854,10 @@ const UI_EXTRA = {
 "Outlined palaces hold this year's transformations; \"Year branch\" marks the natal palace on the year's earthly branch.",
 "枠付きの宮にその年の四化があります。「年支」はその年の地支にある本命の宮です。"
 ],
+"助星": [
+"Assisting star",
+"助星"
+],
 "劫煞": [
 "Jie Sha",
 "劫煞"
@@ -3834,13 +3882,49 @@ const UI_EXTRA = {
 "Hua",
 "化"
 ],
+"化令星": [
+"Command Star",
+"化令星"
+],
+"化刑": [
+"Punishment",
+"化刑"
+],
+"化印": [
+"Seal",
+"化印"
+],
+"化善": [
+"Goodness",
+"化善"
+],
+"化富": [
+"Riches",
+"化富"
+],
+"化帝座": [
+"Imperial Seat",
+"化帝座"
+],
 "化忌": [
 "Hua Ji (Obstacle)",
 "化忌"
 ],
+"化暗": [
+"Darkness",
+"化暗"
+],
+"化杀囚": [
+"Killing and Confinement",
+"化殺囚"
+],
 "化权": [
 "Hua Quan (Authority)",
 "化権"
+],
+"化桃花杀": [
+"Peach Blossom Killer",
+"化桃花殺"
 ],
 "化禄": [
 "Hua Lu (Prosperity)",
@@ -3850,9 +3934,29 @@ const UI_EXTRA = {
 "Four labels, Hua Lu, Hua Quan, Hua Ke and Hua Ji: from a given stem, four stars each get one.",
 "化禄・化権・化科・化忌の四つのラベル。ある天干に従い、四つの星にそれぞれ付けます。"
 ],
+"化福": [
+"Blessings",
+"化福"
+],
 "化科": [
 "Hua Ke (Fame)",
 "化科"
+],
+"化耗": [
+"Depletion",
+"化耗"
+],
+"化荫": [
+"Shelter",
+"化蔭"
+],
+"化财": [
+"Wealth",
+"化財"
+],
+"化贵": [
+"Nobility",
+"化貴"
 ],
 "北": [
 "North",
@@ -3861,6 +3965,10 @@ const UI_EXTRA = {
 "北京": [
 "Beijing",
 "北京"
+],
+"北斗": [
+"Northern Dipper",
+"北斗"
 ],
 "北方小年": [
 "Little New Year (north)",
@@ -4050,9 +4158,17 @@ const UI_EXTRA = {
 "Nanjing",
 "南京"
 ],
+"南北斗": [
+"Southern and Northern Dippers",
+"南北斗"
+],
 "南宁": [
 "Nanning",
 "南寧"
+],
+"南斗": [
+"Southern Dipper",
+"南斗"
 ],
 "南方小年": [
 "Little New Year (south)",
@@ -4097,6 +4213,46 @@ const UI_EXTRA = {
 "危": [
 "Wei (Danger)",
 "危"
+],
+"卷一〈诸星问答论〉": [
+"Vol. 1: Questions and Answers on the Stars",
+"巻一〈諸星問答論〉"
+],
+"卷一五行作水": [
+"Vol. 1 gives the phase as Water",
+"巻一は五行を水とする"
+],
+"卷一五行作水、金": [
+"Vol. 1 gives the phases as Water and Metal",
+"巻一は五行を水・金とする"
+],
+"卷一五行作水，化气作桃花": [
+"Vol. 1 gives the phase as Water and the transformed nature as Peach Blossom",
+"巻一は五行を水、化気を桃花とする"
+],
+"卷一五行作火金": [
+"Vol. 1 gives the phases as Fire and Metal",
+"巻一は五行を火・金とする"
+],
+"卷一作为田宅主": [
+"Vol. 1 calls it the ruler of the Property Palace",
+"巻一は田宅宮の主とする"
+],
+"卷一作化贵、化禄": [
+"Vol. 1 says it transforms into both Nobility and Prosperity (Lu)",
+"巻一は化貴・化禄とする"
+],
+"卷一化气作荫、福寿": [
+"Vol. 1 gives the transformed nature as Shelter, and as blessings and longevity",
+"巻一は化気を蔭とし、また福寿とする"
+],
+"卷二〈论诸星分属南北斗化吉凶并分属五行〉": [
+"Vol. 2: On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases",
+"巻二〈論諸星分属南北斗化吉凶并分属五行〉"
+],
+"卷二录文这一句文字错乱，这里不用；五行取卷一歌诀": [
+"The line for this star in the transcribed vol. 2 is garbled and is not used; the phase comes from the verse in vol. 1",
+"翻刻の巻二ではこの一文が乱れているため用いず、五行は巻一の歌訣による"
 ],
 "历史时区和地理太阳时校正取决于输入是否准确。": [
 "Historical time zones and solar-time correction depend on accurate input.",
@@ -4549,6 +4705,18 @@ const UI_EXTRA = {
 "右弼": [
 "You Bi",
 "右弼"
+],
+"司夫妻子女奴仆": [
+"Oversees spouse, children and servants",
+"夫妻・子女・奴僕を司る"
+],
+"司爵贵寿星": [
+"The star that oversees rank, nobility and longevity",
+"爵位・貴・寿を司る星"
+],
+"司科甲，乃文魁之首": [
+"Oversees examination honours; first among the literary stars",
+"科甲を司り、文魁の首とされる"
 ],
 "各人（四柱天干地支，不含藏干）：": [
 "Each person (stems and branches of the four pillars, without hidden stems):",
@@ -5113,6 +5281,10 @@ const UI_EXTRA = {
 "在奇门页打开": [
 "Open on the Qimen page",
 "奇門ページで開く"
+],
+"在官禄为官禄主，在身命为次桃花": [
+"In the Career Palace, the ruler of the Career Palace; in the Life or Body Palace, a secondary peach blossom",
+"官禄宮にあれば官禄の主、命宮・身宮にあれば次の桃花とされる"
 ],
 "在敏感窗口内": [
 "Within the sensitivity window",
@@ -8866,6 +9038,10 @@ const UI_EXTRA = {
 "Star coverage: ",
 "星曜カバー範囲："
 ],
+"星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主，附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶": [
+"The star notes give what the Zi Wei Dou Shu Quan Shu writes of each star in vol. 2 (On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases): its phase, dipper, transformed nature and what it governs, with what vol. 1 (Questions and Answers on the Stars) says and where it differs. Quotations keep the characters of a public online transcription that names no edition. Neither chapter gives a yin-yang polarity, so none is listed. This is a comparison of texts only, with no good-or-bad reading",
+"星曜の説明は『紫微斗数全書』巻二〈論諸星分属南北斗化吉凶并分属五行〉に書かれた五行・南北斗・化気・主るものをそのまま示し、巻一〈諸星問答論〉の記述と異なる点を添えます。引用はネット上で公開されている翻刻（底本の記載なし）の字のままです。両章とも陰陽を書いていないので、ここでも示しません。文献の対照にすぎず、吉凶は判断しません"
+],
 "星期": [
 "Weekday",
 "曜日"
@@ -10210,6 +10386,14 @@ const UI_EXTRA = {
 "Water Earth Wood Wood Earth Fire Fire Earth Metal Metal Earth Water",
 "水土木木土火火土金金土水"
 ],
+"水木": [
+"Water and Wood",
+"水・木"
+],
+"水金": [
+"Water and Metal",
+"水・金"
+],
 "沈阳": [
 "Shenyang",
 "瀋陽"
@@ -10582,6 +10766,10 @@ const UI_EXTRA = {
 "Not enough browser storage; nothing was changed",
 "ブラウザの保存容量が足りないため、何も変更していません"
 ],
+"浮星": [
+"Floating star",
+"浮星"
+],
 "海中金": [
 "Sea Metal (Hai Zhong Jin)",
 "海中金"
@@ -10665,6 +10853,10 @@ const UI_EXTRA = {
 "火星": [
 "Huo Xing",
 "火星"
+],
+"火金": [
+"Fire and Metal",
+"火・金"
 ],
 "灾煞": [
 "Zai Sha",
@@ -13757,6 +13949,10 @@ const UI_EXTRA = {
 "附带出生信息": [
 "Include birth details",
 "出生情報を含める"
+],
+"降星": [
+"Descending star",
+"降星"
 ],
 "限制条件": [
 "Constraint",
