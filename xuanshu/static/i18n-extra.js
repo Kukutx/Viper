@@ -946,14 +946,6 @@ const UI_EXTRA = {
 "“＝” means the same as the current settings; highlighted cells are results that change under that rule. Apply writes the rule into the birth details and recalculates. Removing daylight saving time changes how the birth time itself is read, so it cannot be applied directly; once you have confirmed the record used summer time, edit the birth time by hand.",
 "「＝」は現在の設定と同じ、色付きのセルはその規則で変わる結果です。「適用」は規則を出生情報に書き込んで再計算します。夏時間を差し引く規則は出生時刻そのものの読み方を変えるため直接適用できません。記録が夏時間だったと確認できたら、出生時刻を手動で修正してください。"
 ],
-"‹ 上一年": [
-"‹ Previous year",
-"‹ 前年"
-],
-"‹ 早五年": [
-"‹ 5 years earlier",
-"‹ 5年前へ"
-],
 "← 前一天": [
 "← Previous day",
 "← 前日"
@@ -1370,10 +1362,6 @@ const UI_EXTRA = {
 "Next year",
 "翌年"
 ],
-"下一年 ›": [
-"Next year ›",
-"翌年 ›"
-],
 "下一节令": [
 "Next solar term",
 "次の節令"
@@ -1414,14 +1402,6 @@ const UI_EXTRA = {
 "Download CSV",
 "CSV をダウンロード"
 ],
-"下载 JSON ↓": [
-"Download JSON ↓",
-"JSON をダウンロード ↓"
-],
-"下载 Markdown 报告 ↓": [
-"Download Markdown report ↓",
-"Markdown レポートをダウンロード ↓"
-],
 "下载 PNG": [
 "Download PNG",
 "PNG をダウンロード"
@@ -1429,10 +1409,6 @@ const UI_EXTRA = {
 "下载 TXT": [
 "Download TXT",
 "TXT をダウンロード"
-],
-"下载全部 JSON ↓": [
-"Download all JSON ↓",
-"JSON をすべてダウンロード ↓"
 ],
 "下载失败：": [
 "Download failed: ",
@@ -1445,10 +1421,6 @@ const UI_EXTRA = {
 "下载本节": [
 "Download section",
 "この節をダウンロード"
-],
-"下载本节 ↓": [
-"Download section ↓",
-"この節をダウンロード ↓"
 ],
 "下面列出与问题相关的": [
 "listed below as relevant to the question:",
@@ -4582,10 +4554,6 @@ const UI_EXTRA = {
 "Only places each person's four pillars side by side and marks the traditional ten-god, stem-combination, six-harmony, six-clash, six-harm, punishment and three-harmony labels. It does not judge any relationship and gives no compatibility score or ranking.",
 "各人の四柱を並べ、十神・天干五合・地支六合・六冲・六害・相刑・三合という伝統的なラベルを示すだけです。関係の良し悪しは評価せず、相性スコアや順位も出しません。"
 ],
-"只收在古籍里查得到安法的二十一种，每种列出查法与出处；不分吉神凶煞。": [
-"Only the twenty-one whose placement rules can be found in classical texts are included, each with its rule and source; they are not split into lucky and unlucky.",
-"古典で配置法を確認できる二十一種だけを収め、それぞれに配置法と出典を示します。吉神・凶殺には分けません。"
-],
 "只收在古籍里查得到安法的二十六种，每种列出查法与出处；不分吉神凶煞。": [
 "Only the twenty-six whose placement rules can be found in classical texts are included, each with its rule and source; they are not split into lucky and unlucky.",
 "古典で配置法を確認できる二十六種だけを収め、それぞれに配置法と出典を示します。吉神・凶殺には分けません。"
@@ -5241,10 +5209,6 @@ const UI_EXTRA = {
 "四柱旬空": [
 "Void branches of the four pillars",
 "四柱の旬空"
-],
-"四柱没有所收二十一种神煞。": [
-"None of the twenty-one listed Shen Sha falls on the four pillars.",
-"収録している二十一種の神煞は四柱にありません。"
 ],
 "四柱没有所收二十六种神煞。": [
 "None of the twenty-six listed Shen Sha falls on the four pillars.",
@@ -6334,10 +6298,6 @@ const UI_EXTRA = {
 "The full technical report uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
 "完全な技術レポートには出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
 ],
-"完整报告与重跑方法 ↗": [
-"Full report and how to rerun ↗",
-"完全なレポートと再実行方法 ↗"
-],
 "官府": [
 "Guan Fu (Officials)",
 "官府"
@@ -6602,17 +6562,9 @@ const UI_EXTRA = {
 "Import failed: this is not a XuanShu encrypted backup file.",
 "インポートに失敗しました：玄枢の暗号化バックアップファイルではありません。"
 ],
-"导出咨询报告 Markdown ↓": [
-"Export consultation report Markdown ↓",
-"相談レポートを Markdown でエクスポート ↓"
-],
 "导出多工具结构化报告": [
 "Export multi-tool structured report",
 "複数ツールの構造化レポートをエクスポート"
-],
-"导出带证据的 Markdown ↓": [
-"Export Markdown with evidence ↓",
-"根拠付き Markdown をエクスポート ↓"
 ],
 "导出日历": [
 "Export calendar",
@@ -6973,10 +6925,6 @@ const UI_EXTRA = {
 "已用玄枢的盘填入": [
 "Filled from XuanShu's chart:",
 "玄枢の盤から入力："
-],
-"已知的年、月、日三柱没有所收二十一种神煞。": [
-"None of the twenty-one stars falls on the known year, month and day pillars.",
-"判明している年・月・日の三柱には、収録した二十一種の神煞がありません。"
 ],
 "已知的年、月、日三柱没有所收二十六种神煞。": [
 "None of the twenty-six stars falls on the known year, month and day pillars.",
@@ -7758,10 +7706,6 @@ const UI_EXTRA = {
 "Open XuanShu's Zi Wei chart",
 "ネイティブの紫微盤を開く"
 ],
-"打开参考来源 ↗": [
-"Open reference ↗",
-"参考出典を開く ↗"
-],
 "打开四柱八字": [
 "Open BaZi",
 "四柱八字を開く"
@@ -8429,10 +8373,6 @@ const UI_EXTRA = {
 "方法": [
 "Method",
 "方法"
-],
-"方法出处 ↗": [
-"Method source ↗",
-"方法の出典 ↗"
 ],
 "方法规则、隐私和限制说明": [
 "Methods, rules, privacy and limitations",
@@ -9246,10 +9186,6 @@ const UI_EXTRA = {
 "Number of luck pillars to show (1–12)",
 "表示する運柱の数（1–12）"
 ],
-"晚五年 ›": [
-"5 years later ›",
-"5年後へ ›"
-],
 "晚子": [
 "Late Zi",
 "晩子"
@@ -9718,10 +9654,6 @@ const UI_EXTRA = {
 "The Zi Wei Dou Shu Quan Shu, vols. 1 and 2, gives nothing to list for the stars in this palace.",
 "この宮の星曜について、『紫微斗数全書』巻一・巻二に示せる記述はありません。"
 ],
-"本宫飞化与古籍注解 ↓": [
-"This palace's flying transformations and classical notes ↓",
-"この宮の飛化と古典の注釈 ↓"
-],
 "本工具只标记数据与计算边界，不替代权威历书或完整紫微流派审查。": [
 "This tool only flags data and calculation boundaries; it does not replace an authoritative almanac or a full Zi Wei school review.",
 "本ツールはデータと計算の境界を示すのみで、権威ある暦書や紫微の流派の完全な審査に代わるものではありません。"
@@ -9917,10 +9849,6 @@ const UI_EXTRA = {
 "查看公开方法文档": [
 "View public method documentation",
 "公開手法ドキュメントを見る"
-],
-"查看公开方法文档 ↗": [
-"View public method documentation ↗",
-"公開手法ドキュメントを見る ↗"
 ],
 "查看这天的四柱、月相和与命盘的关系": [
 "See this day's four pillars, moon phase and labels against the chart",
@@ -11642,21 +11570,13 @@ const UI_EXTRA = {
 "Shen Sha: rules and sources",
 "神煞の求め方と出典"
 ],
-"神煞是传统标签：只收能在古籍里查到安法的二十一种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处。只列名称，不断吉凶。": [
-"Shen Sha are traditional labels. Only the twenty-one whose placement can be found in a classical text are included, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars; the hour pillar is never a starting point. Tables for the same star differ between schools (for example whether yin stems have a Yang Ren, or some stems of Hong Yan); these follow the sources listed. Names only, with no good-or-bad reading.",
-"神煞は伝統的なラベルです。古典で配置法を確認できる二十一種だけを収め、日干・年干・年支・日支・月支と年柱の納音から四柱を見ます。時柱は起点にしません。同じ神煞でも流派により表が異なり（陰干に羊刃があるか、紅艶の一部の干など）、ここでは掲げた出典に従います。名称のみで吉凶は判断しません。"
-],
-"神煞是传统标签：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处。只列名称，不断吉凶。": [
-"Shen Sha are traditional labels. Only the twenty-six whose placement can be found in a classical text are included, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars; the hour pillar is never a starting point. Tables for the same star differ between schools (for example whether yin stems have a Yang Ren, or some stems of Hong Yan); these follow the sources listed. Names only, with no good-or-bad reading.",
-"神煞は伝統的なラベルです。古典で配置法を確認できる二十六種だけを収め、日干・年干・年支・日支・月支と年柱の納音から四柱を見ます。時柱は起点にしません。同じ神煞でも流派により表が異なり（陰干に羊刃があるか、紅艶の一部の干など）、ここでは掲げた出典に従います。名称のみで吉凶は判断しません。"
+"神煞是传统标签：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处，引文由繁体原书或录文转为简体。只列名称，不断吉凶。": [
+"Shen Sha are traditional labels. Only the twenty-six whose placement can be found in a classical text are included, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars; the hour pillar is never a starting point. Tables for the same star differ between schools (for example whether yin stems have a Yang Ren, or some stems of Hong Yan); these follow the sources listed, with quotations converted from the traditional-character texts to simplified characters. Names only, with no good-or-bad reading.",
+"神煞は伝統的なラベルです。古典で配置法を確認できる二十六種だけを収め、日干・年干・年支・日支・月支と年柱の納音から四柱を見ます。時柱は起点にしません。同じ神煞でも流派により表が異なり（陰干に羊刃があるか、紅艶の一部の干など）、ここでは掲げた出典に従い、引用は繁体字の原書や翻刻から簡体字に改めています。名称のみで吉凶は判断しません。"
 ],
 "神煞：": [
 "Shen Sha: ",
 "神煞："
-],
-"神煞：只收能在古籍里查到安法的二十一种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，只作标签，不断吉凶": [
-"Shen Sha: only the twenty-one whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source, as labels only, with no good-or-bad reading",
-"神煞：古典で配置法を確認できる二十一種のみ。日干・年干・年支・日支・月支と年柱の納音から四柱を見て、時柱は起点にしない。各々に求め方と出典を付け、ラベルとしてのみ扱い吉凶は判断しない"
 ],
 "神煞：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，引文由原书或录文的繁体转成简体，只作标签，不断吉凶": [
 "Shen Sha: only the twenty-six whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source (Chinese quotations converted from the traditional characters of the book or transcription to simplified ones), as labels only, with no good-or-bad reading",

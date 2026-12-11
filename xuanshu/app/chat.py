@@ -388,7 +388,7 @@ class ChatRun:
             return entry['error'], True
         except Exception as exc:  # an unexpected tool failure is reported to the model, never ends the whole turn
             logging.getLogger(__name__).exception('chat tool %s failed', name)
-            entry.update(ok=False, error=f'工具运行出错：{type(exc).__name__}: {str(exc)[:300]}')
+            entry.update(ok=False, error=f'工具运行出错：{type(exc).__name__}')  # details only in the server log
             self._record(entry)
             return entry['error'], True
         text = json.dumps(result, ensure_ascii=False, default=str, sort_keys=True)

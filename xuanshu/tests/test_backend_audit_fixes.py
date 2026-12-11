@@ -474,3 +474,19 @@ def test_route_titles_and_target_date_range():
     early = client.post('/api/ziwei-horoscope', json={'birth': {'birth_datetime': '1901-01-01T00:10', 'gender': 'male'},
                                                       'target_date': '1901-01-05'})
     assert early.status_code == 200
+
+
+def test_unexpected_chat_tool_failure_keeps_exception_text_out_of_trace(monkeypatch, caplog):
+    """An unexpected tool error reaches the model and the trace as its type only; the text stays in the server log."""
+    import app.chat as chat
+
+    def boom(name, args):
+        raise KeyError('sk-secret-detail')
+
+    monkeypatch.setattr(chat, 'call_tool', boom)
+    run = chat.ChatRun()
+    with caplog.at_level('ERROR', logger='app.chat'):
+        message, failed = run.execute('daily_almanac', {'date': '2024-02-10'})
+    assert failed and message == '工具运行出错：KeyError'
+    assert 'sk-secret' not in json.dumps(run.trace, ensure_ascii=False)
+    assert any('sk-secret' in (r.exc_text or '') for r in caplog.records)

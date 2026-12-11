@@ -264,8 +264,10 @@ const DAY_OFFICER_ORDER = [...'建除满平定执破危成收开闭'];
 // The noon officer is one of the two on a jie day: the one before the term when it falls after noon, the one after it
 // when it falls before. The other one is what the day adds.
 function officerJie(d) {
-  const j = d.jie_on_date, after = d.officer === j.officer_before;
-  return {name: j.name, time: j.time_china.slice(11, 16), after, other: after ? j.officer_after : j.officer_before};
+  const j = d.jie_on_date, after = d.officer === j.officer_before, t = j.time_china;
+  // time_china is UTC+8 while 1912–1928 days follow the Beijing meridian: a term just before that midnight reads as the next day.
+  const time = t.slice(0, 10) === d.date ? t.slice(11, 16) : t.slice(5, 10).replace('-', '/') + ' ' + t.slice(11, 16);
+  return {name: j.name, time, after, other: after ? j.officer_after : j.officer_before};
 }
 // English officer names are a pinyin and a gloss, Po (Destruction); a day cell keeps the pinyin.
 const officerShort = o => calLang() === 'en' ? calT(o).replace(/\s*\([^)]*\)$/, '') : o;
