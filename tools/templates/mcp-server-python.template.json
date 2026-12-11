@@ -1,0 +1,27 @@
+{
+  "description": "Python MCP server over stdio on the official SDK v2, run with uv and packaged as a Claude Code plugin",
+  "stack": "Python",
+  "license": "MIT",
+  "dependabot": ["uv"],
+  "claudePlugin": true,
+  "placeholders": {
+    "id": "mcp-server-python-template",
+    "module": "mcp_server_python_template",
+    "name": "Python MCP Server Template",
+    "description": "A Python MCP server built from the Viper template: one example tool over stdio, packaged as a Claude Code plugin.",
+    "year": "2026"
+  },
+  "exclude": [".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "dist"],
+  "verify": [
+    "uv sync --locked",
+    "uv run ruff check",
+    "uv run ruff format --check",
+    "uv run mypy",
+    "uv run pytest",
+    "uv run python scripts/smoke.py"
+  ],
+  "next": [
+    "cd {{id}} && uv sync && uv run pytest",
+    "Replace the example tool in {{id}}/src/ with your own, and describe it in {{id}}/README.md."
+  ]
+}

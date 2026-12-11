@@ -1,0 +1,75 @@
+{
+  "$schema": "./projects.schema.json",
+  "repository": "Kukutx/Viper",
+  "shared": [
+    ".github/workflows/viper.yml"
+  ],
+  "projects": [
+    {
+      "id": "devmate",
+      "name": "DevMate",
+      "summary": "a local-first MCP runtime that lets ChatGPT, Claude and any MCP client work on your own computer (files, search, Git, commands, editor diagnostics, local coding agents), as a VS Code extension, an Obsidian plugin and a command line",
+      "stack": "Node.js",
+      "license": "MIT",
+      "workflow": "devmate.yml",
+      "paths": [
+        "devmate/**",
+        "manifest.json",
+        "versions.json",
+        "tools/obsidian-manifest.mjs",
+        ".github/workflows/devmate.yml"
+      ],
+      "dependabot": [
+        "npm"
+      ]
+    },
+    {
+      "id": "tradepilot212",
+      "name": "TradePilot 212",
+      "summary": "a self-hosted Trading 212 MCP app with portfolio views, analytics, rebalancing and order preparation, Demo/Live separation and an explicit confirmation for every Live order; also a headless MCP server (`mcp/server.mjs`) with the same tools for any MCP host",
+      "stack": "TypeScript, Cloudflare Workers",
+      "license": "MIT",
+      "workflow": "tradepilot212.yml",
+      "paths": [
+        "tradepilot212/**",
+        ".claude-plugin/**",
+        ".github/workflows/tradepilot212.yml"
+      ],
+      "dependabot": [
+        "npm",
+        "docker"
+      ]
+    },
+    {
+      "id": "superskills",
+      "name": "Superskills",
+      "summary": "my everyday Agent Skills, one plugin per category (writing, research, development, design, finance and more), with a router for hosts without a Skill registry, behavioral evals and per-Skill claude.ai ZIPs",
+      "stack": "Markdown, Python tooling",
+      "license": "MIT",
+      "workflow": "superskills.yml",
+      "paths": [
+        "superskills/**",
+        ".claude-plugin/**",
+        ".agents/**",
+        ".github/workflows/superskills*.yml"
+      ],
+      "dependabot": ["pip"]
+    },
+    {
+      "id": "xuanshu",
+      "name": "玄枢 XuanShu",
+      "summary": "an auditable Chinese calendar, BaZi, Zi Wei and Qimen engine with a local web workbench, a REST API and an MCP server",
+      "stack": "Python, vanilla JS",
+      "license": "AGPL-3.0-only",
+      "workflow": "xuanshu.yml",
+      "paths": [
+        "xuanshu/**",
+        ".github/workflows/xuanshu.yml"
+      ],
+      "dependabot": [
+        "pip",
+        "docker"
+      ]
+    }
+  ]
+}

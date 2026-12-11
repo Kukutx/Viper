@@ -1,0 +1,37 @@
+name: mcp-server-python-template
+
+on:
+  push:
+    branches: [main]
+    paths: ['mcp-server-python-template/**', '.github/workflows/mcp-server-python-template.yml']
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: mcp-server-python-template
+
+jobs:
+  validate:
+    name: Lint, type check, test and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: mcp-server-python-template/uv.lock
+      - name: Install the locked dependencies
+        run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - run: uv run pytest
+      - name: The server answers over stdio
+        run: uv run python scripts/smoke.py

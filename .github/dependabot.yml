@@ -1,7 +1,12 @@
+# Weekly dependency updates, one grouped pull request per folder and ecosystem. tools/projects.json says which
+# ecosystems each project has; `node tools/viper.mjs check` fails when this file misses one of them.
+#
+# Every entry waits seven days after a release before proposing it: a compromised or broken publication is usually
+# withdrawn within days. Security updates are not delayed. Updates that are not a new major version merge by
+# themselves once the Validation Gate passes (.github/workflows/dependabot-auto-merge.yml); DevMate's are left to
+# its maintainer.
 version: 2
 updates:
-  # DevMate: work lands on main through pull requests. A release is proposed only after it has been public for a
-  # week: a compromised or broken publication is usually withdrawn within days. Security updates are not delayed.
   - package-ecosystem: npm
     directory: /devmate
     target-branch: main
@@ -21,8 +26,80 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       tradepilot212-npm:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /tradepilot212
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      tradepilot212-docker:
+        patterns:
+          - "*"
+
+  # requirements*.txt and pyproject.toml give version ranges: only a release outside a range needs a change.
+  - package-ecosystem: pip
+    directory: /xuanshu
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    versioning-strategy: increase-if-necessary
+    cooldown:
+      default-days: 7
+    groups:
+      xuanshu-pip:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /xuanshu
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      xuanshu-docker:
+        patterns:
+          - "*"
+
+  # The repository's own tooling and the project templates, which `node tools/viper.mjs new` copies.
+  - package-ecosystem: npm
+    directories:
+      - /tools
+      - /tools/templates/mcp-server
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      tools-npm:
+        patterns:
+          - "*"
+
+  - package-ecosystem: uv
+    directory: /tools/templates/mcp-server-python
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      tools-uv:
         patterns:
           - "*"
 

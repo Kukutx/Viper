@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Kukutx/Viper/blob/main/tools/projects.schema.json",
+  "title": "Viper project registry",
+  "description": "The projects of the Viper repository. node tools/viper.mjs check validates this file and everything that must agree with it.",
+  "type": "object",
+  "required": ["repository", "shared", "projects"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "repository": {
+      "description": "owner/name on GitHub, for links and badges.",
+      "type": "string",
+      "pattern": "^[\\w.-]+/[\\w.-]+$"
+    },
+    "shared": {
+      "description": "Path patterns whose change runs the checks of every project.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "projects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "summary", "stack", "license", "workflow", "paths", "dependabot"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The folder name; also the job in viper.yml and the prefix of the project's issue forms.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "name": { "description": "Display name.", "type": "string", "minLength": 1 },
+          "summary": {
+            "description": "One sentence for the README table. Markdown, without | or line breaks.",
+            "type": "string",
+            "pattern": "^[^|\\n]+$"
+          },
+          "stack": { "description": "Languages and platforms, for the README table.", "type": "string", "minLength": 1 },
+          "license": { "description": "SPDX identifier of the folder's LICENSE.", "type": "string", "minLength": 1 },
+          "workflow": {
+            "description": "File name of the project's checks in .github/workflows.",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*\\.yml$"
+          },
+          "paths": {
+            "description": "The on.push.paths of that workflow, which also route pull requests to it. Must include <id>/** and the workflow itself.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          },
+          "dependabot": {
+            "description": "Dependabot package ecosystems of the manifests at the top of the folder.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": ["bun", "bundler", "cargo", "composer", "docker", "docker-compose", "dotnet-sdk", "gomod", "gradle", "maven", "npm", "nuget", "pip", "pub", "swift", "terraform", "uv"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

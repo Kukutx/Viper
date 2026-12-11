@@ -1,0 +1,42 @@
+name: MCP Server Template bug report
+description: Report a reproducible problem in MCP Server Template
+title: "[mcp-server-template] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include tokens, passwords, API keys, private URLs or personal data. Redact logs before pasting them.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest reliable sequence of steps, including the tool call and its arguments if one failed.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Node.js version, and the MCP host and its version (Claude Code, Claude Desktop, Codex, VS Code or another).
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized logs
+      description: The server writes its log to standard error; most hosts show it in their MCP log. Paste only redacted lines.
+      render: text

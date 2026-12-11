@@ -1,0 +1,32 @@
+{
+  "name": "mcp-server-template",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An MCP server built from the Viper template: one example tool over stdio, packaged as a Claude Code plugin.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "mcp-server-template": "dist/server.mjs"
+  },
+  "scripts": {
+    "dev": "node src/main.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "inspect": "npx --yes @modelcontextprotocol/inspector@2 node dist/server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
