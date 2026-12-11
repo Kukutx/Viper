@@ -130,7 +130,7 @@ src/
 <a id="piesservice-pricealerts-accountalerts-and-notifications"></a>
 ### `PiesService`、`PriceAlerts`、`AccountAlerts` 和通知
 
-`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。Pie 列表（或列表里某个 Pie 的详情）返回 404、405 或 410 时，会把 Pies 接口标记为已停用 24 小时（`pies-retired:<env>`）：此时列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
+`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。只有 Pie 列表会把 Pies 接口标记为已停用 24 小时（`pies-retired:<账户>`，示例账户和真实模拟盘账户分开）：返回 410 时立即标记，返回 404 或 405 时要在第一次之后至少三分钟再次出现、中间没有正常返回才标记；某个 Pie 的详情或某次 Pie 修改返回 404 都不会标记，带 `fresh` 的读取（`list_pies`、`app_list_pies`、`check_connection`）会清除标记并重新检查。标记之后，列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
 
 `PriceAlerts`（`alerts.ts`）在每次定时检查中、处理完联动保护单和计划之后运行。它每个环境只读一次持仓，用纯函数 `evaluateAlert` 评估每个已启用的提醒，并写入一条 `price_alert_triggered` 事件。它从不向券商写入。
 
