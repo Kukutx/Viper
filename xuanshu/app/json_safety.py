@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 
 
 def _constant(value: str):
@@ -63,3 +64,30 @@ def strict_json_loads(value: bytes | str):
             except UnicodeEncodeError as exc:
                 raise ValueError('Invalid Unicode surrogate in JSON string') from exc
     return result
+
+
+_LONE_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
+def scrub_chat_surrogates(body: bytes) -> bytes | None:
+    """A chat request body whose message texts had lone UTF-16 surrogates, with each replaced by U+FFFD.
+
+    A browser that cut a long message by UTF-16 units can split an emoji and send half of it. Only the
+    ``messages[].content`` strings are repaired; None when anything else is wrong, so the request is refused as
+    before. The repaired body still passes ``strict_json_loads``."""
+    try:
+        data = json.loads(body, parse_constant=_constant, parse_float=_finite_float, object_pairs_hook=_unique_keys)
+    except (ValueError, RecursionError):
+        return None
+    messages = data.get('messages') if isinstance(data, dict) else None
+    if not isinstance(messages, list):
+        return None
+    for message in messages:
+        if isinstance(message, dict) and isinstance(message.get('content'), str):
+            message['content'] = _LONE_SURROGATE.sub('\ufffd', message['content'])
+    repaired = json.dumps(data, ensure_ascii=False)
+    try:
+        strict_json_loads(repaired)
+        return repaired.encode('utf-8')
+    except (ValueError, UnicodeError):
+        return None

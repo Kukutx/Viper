@@ -7,9 +7,10 @@ import logging
 import os
 import base64
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import binascii
 import re
-from .json_safety import strict_json_loads
+from .json_safety import scrub_chat_surrogates, strict_json_loads
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -49,7 +50,8 @@ from .workflows import (DayOfficerRequest, TimelineRequest, DecisionMatrixReques
 from .mcp import process_rpc, SUPPORTED_PROTOCOLS, MODERN_PROTOCOL, error_response, unsupported_version
 from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart, professional_provider_available
 from .chart_audit import QimenAuditRequest, qimen_reference_audit
-from .oauth_resource import config as oauth_config, is_authorized, challenge as oauth_challenge, metadata as oauth_metadata
+from .oauth_resource import (config as oauth_config, is_authorized, challenge as oauth_challenge, metadata as oauth_metadata,
+                             needs_network)
 from .qimen import QimenRequest, qimen_chart
 from .date_selection import DateScanRequest, date_candidate_scan
 from .life_path import LifePathRequest, life_path_review
@@ -70,6 +72,7 @@ def _openapi() -> dict:
 
 app.openapi = _openapi
 MAX_REQUEST_BYTES = 64 * 1024
+CHAT_PATHS = ('/api/chat', '/api/chat/stream')
 
 
 def _public_configuration_error() -> str | None:
@@ -137,7 +140,7 @@ async def security_headers(request: Request, call_next):
         return JSONResponse({'error': 'Local mode requires a loopback peer; enable public mode for remote access'}, status_code=403)
     if request.url.path.startswith('/api/') and not _validate_origin(request):
         return JSONResponse({'error': 'Forbidden Origin'}, status_code=403)
-    if request.url.path.startswith('/api/') and not _validate_auth(request):
+    if request.url.path.startswith('/api/') and not await _authorized(request):
         return JSONResponse({'error': 'Unauthorized'}, status_code=401, headers={'WWW-Authenticate': oauth_challenge()})
     if request.method in ('POST', 'PUT', 'PATCH'):
         content_length = request.headers.get('content-length')
@@ -163,7 +166,12 @@ async def security_headers(request: Request, call_next):
             except (ValueError, UnicodeError) as exc:
                 if request.url.path == '/mcp':
                     return JSONResponse(error_response(None, -32700, 'Parse error'), status_code=400)
-                return JSONResponse({'detail': f'Invalid JSON request: {exc}'}, status_code=400)
+                # Half an emoji left by a client that cut a chat message by UTF-16 units must not lock the
+                # conversation: in chat message texts only, a lone surrogate becomes U+FFFD.
+                repaired = scrub_chat_surrogates(request._body) if request.url.path in CHAT_PATHS else None
+                if repaired is None:
+                    return JSONResponse({'detail': f'Invalid JSON request: {exc}'}, status_code=400)
+                request._body = repaired
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'no-referrer'
@@ -229,9 +237,7 @@ def qimen(request: QimenRequest):
 
 
 @app.post('/api/bazi')
-def bazi(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def bazi(request: BirthInput):
     try:
         return calculate_bazi(request)
     except ValueError as exc:
@@ -251,14 +257,57 @@ def chat_status_api():
     return chat_status()
 
 
-@app.post('/api/chat')
-def chat(request: ChatRequest):
+def _chat_workers() -> int:
     try:
-        return run_chat(request)
-    except ChatUnavailable as exc:
-        raise HTTPException(503, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
+        return min(64, max(1, int(os.environ.get('XUANSHU_CHAT_CONCURRENCY', '4'))))
+    except ValueError:
+        return 4
+
+
+# A conversation can take minutes (panel mode makes up to ~26 model calls). Chats run on their own bounded pool, so
+# they never occupy the threads that serve chart requests, and a request beyond the limit is refused with 429
+# instead of queueing without end. A slot is freed when the run itself ends, even if the client left earlier.
+CHAT_WORKERS = _chat_workers()
+_chat_pool = ThreadPoolExecutor(max_workers=CHAT_WORKERS, thread_name_prefix='xuanshu-chat')
+_chat_slots = threading.BoundedSemaphore(CHAT_WORKERS)
+CHAT_BUSY = 'Too many conversations are running on this server; try again shortly'
+
+
+def _start_chat(work, *args) -> 'asyncio.Future | None':
+    if not _chat_slots.acquire(blocking=False):
+        return None
+    try:
+        future = _chat_pool.submit(work, *args)
+    except BaseException:
+        _chat_slots.release()
+        raise
+    future.add_done_callback(lambda _: _chat_slots.release())
+    return asyncio.wrap_future(future)
+
+
+def _chat_failure(exc: Exception) -> tuple[int, str]:
+    """HTTP status and short reason for a failed run, the same for /api/chat and the stream's error event."""
+    if isinstance(exc, ChatCancelled):
+        return 499, '已停止生成'
+    if isinstance(exc, ChatUnavailable):
+        return 503, str(exc)
+    if isinstance(exc, ValueError):
+        return 422, str(exc)
+    # A provider or network failure; the browser shows a short reason.
+    logging.getLogger(__name__).error('chat failed', exc_info=exc)
+    return 502, f'{type(exc).__name__}: {str(exc)[:300]}'
+
+
+@app.post('/api/chat')
+async def chat(request: ChatRequest):
+    running = _start_chat(run_chat, request)
+    if running is None:
+        raise HTTPException(429, detail=CHAT_BUSY, headers={'Retry-After': '10'})
+    try:
+        return await running
+    except Exception as exc:
+        status, detail = _chat_failure(exc)
+        raise HTTPException(status, detail=detail) from exc
 
 
 @app.post('/api/chat/stream')
@@ -276,20 +325,16 @@ async def chat_stream(request: ChatRequest):
     def work() -> None:
         try:
             emit({'type': 'done', 'result': run_chat(request, emit=emit, cancelled=stop.is_set)})
-        except ChatCancelled:
-            emit({'type': 'error', 'status': 499, 'detail': '已停止生成'})
-        except ChatUnavailable as exc:
-            emit({'type': 'error', 'status': 503, 'detail': str(exc)})
-        except ValueError as exc:
-            emit({'type': 'error', 'status': 422, 'detail': str(exc)})
-        except Exception as exc:  # provider or network failure; the browser shows a short reason
-            logging.getLogger(__name__).exception('chat stream failed')
-            emit({'type': 'error', 'status': 502, 'detail': f'{type(exc).__name__}: {str(exc)[:300]}'})
+        except Exception as exc:
+            status, detail = _chat_failure(exc)
+            emit({'type': 'error', 'status': status, 'detail': detail})
         finally:
             emit(None)
 
+    if _start_chat(work) is None:
+        raise HTTPException(429, detail=CHAT_BUSY, headers={'Retry-After': '10'})
+
     async def events():
-        loop.run_in_executor(None, work)
         try:
             while True:
                 event = await queue.get()
@@ -343,9 +388,7 @@ def audit_qimen_reference(request: QimenAuditRequest):
 
 
 @app.post('/api/ziwei')
-def ziwei(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def ziwei(request: BirthInput):
     try:
         return calculate_ziwei(request)
     except ValueError as exc:
@@ -353,9 +396,7 @@ def ziwei(request: BirthInput, http_request: Request):
 
 
 @app.post('/api/combined')
-def combined(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def combined(request: BirthInput):
     try:
         return combined_chart(request)
     except ValueError as exc:
@@ -363,9 +404,7 @@ def combined(request: BirthInput, http_request: Request):
 
 
 @app.post('/api/analyze')
-def analysis(request: BirthInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def analysis(request: BirthInput):
     try:
         return symbolic_reading(request)
     except ValueError as exc:
@@ -373,9 +412,7 @@ def analysis(request: BirthInput, http_request: Request):
 
 
 @app.post('/api/calendar')
-def calendar(request: CalendarRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def calendar(request: CalendarRequest):
     try:
         return calendar_days(request)
     except ValueError as exc:
@@ -383,9 +420,7 @@ def calendar(request: CalendarRequest, http_request: Request):
 
 
 @app.post('/api/pair')
-def pair(request: PairComparisonInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def pair(request: PairComparisonInput):
     try:
         return compare_charts(request)
     except ValueError as exc:
@@ -393,9 +428,7 @@ def pair(request: PairComparisonInput, http_request: Request):
 
 
 @app.post('/api/ziwei-pair')
-def ziwei_pair(request: PairInput, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def ziwei_pair(request: PairInput):
     try:
         return ziwei_pair_overlay(request)
     except ValueError as exc:
@@ -403,9 +436,7 @@ def ziwei_pair(request: PairInput, http_request: Request):
 
 
 @app.post('/api/palace')
-def palace(request: PalaceRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def palace(request: PalaceRequest):
     try:
         return palace_detail(request)
     except ValueError as exc:
@@ -414,9 +445,7 @@ def palace(request: PalaceRequest, http_request: Request):
 
 
 @app.post('/api/quality-audit')
-def quality_audit(request: QualityAuditRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def quality_audit(request: QualityAuditRequest):
     try:
         return calculation_quality_audit(request)
     except ValueError as exc:
@@ -424,9 +453,7 @@ def quality_audit(request: QualityAuditRequest, http_request: Request):
 
 
 @app.post('/api/report')
-def report(request: ReportRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def report(request: ReportRequest):
     try:
         return structured_report(request)
     except ValueError as exc:
@@ -434,9 +461,7 @@ def report(request: ReportRequest, http_request: Request):
 
 
 @app.post('/api/annual')
-def annual(request: AnnualRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def annual(request: AnnualRequest):
     try:
         return annual_transformations(request)
     except ValueError as exc:
@@ -444,9 +469,7 @@ def annual(request: AnnualRequest, http_request: Request):
 
 
 @app.post('/api/time-audit')
-def audit(request: TimeAuditRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def audit(request: TimeAuditRequest):
     try:
         return time_audit(request)
     except ValueError as exc:
@@ -454,9 +477,7 @@ def audit(request: TimeAuditRequest, http_request: Request):
 
 
 @app.post('/api/rules-compare')
-def rules_compare(request: RuleComparisonRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def rules_compare(request: RuleComparisonRequest):
     try:
         return rule_comparison(request)
     except ValueError as exc:
@@ -464,9 +485,7 @@ def rules_compare(request: RuleComparisonRequest, http_request: Request):
 
 
 @app.post('/api/lunar-to-gregorian')
-def inverse_lunar(request: LunarToGregorianRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def inverse_lunar(request: LunarToGregorianRequest):
     try:
         return lunar_to_gregorian(request)
     except ValueError as exc:
@@ -474,9 +493,7 @@ def inverse_lunar(request: LunarToGregorianRequest, http_request: Request):
 
 
 @app.post('/api/pillars-to-dates')
-def pillar_search(request: PillarSearchRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def pillar_search(request: PillarSearchRequest):
     try:
         return pillars_to_dates(request)
     except ValueError as exc:
@@ -484,9 +501,7 @@ def pillar_search(request: PillarSearchRequest, http_request: Request):
 
 
 @app.post('/api/chart-import-check')
-def import_check(request: ChartImportRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def import_check(request: ChartImportRequest):
     try:
         return chart_import_check(request)
     except ValueError as exc:
@@ -494,9 +509,7 @@ def import_check(request: ChartImportRequest, http_request: Request):
 
 
 @app.post('/api/daily-almanac')
-def almanac(request: DailyAlmanacRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def almanac(request: DailyAlmanacRequest):
     try:
         return daily_almanac(request)
     except ValueError as exc:
@@ -504,9 +517,7 @@ def almanac(request: DailyAlmanacRequest, http_request: Request):
 
 
 @app.post('/api/group-relations')
-def group(request: GroupRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def group(request: GroupRequest):
     try:
         return group_relations(request)
     except ValueError as exc:
@@ -514,9 +525,7 @@ def group(request: GroupRequest, http_request: Request):
 
 
 @app.post('/api/rule-matrix')
-def rules_matrix(request: RuleMatrixRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def rules_matrix(request: RuleMatrixRequest):
     try:
         return rule_matrix(request)
     except ValueError as exc:
@@ -524,9 +533,7 @@ def rules_matrix(request: RuleMatrixRequest, http_request: Request):
 
 
 @app.post('/api/ziwei-horoscope')
-def ziwei_periods(request: ZiweiHoroscopeRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def ziwei_periods(request: ZiweiHoroscopeRequest):
     try:
         return ziwei_horoscope(request)
     except ValueError as exc:
@@ -534,9 +541,7 @@ def ziwei_periods(request: ZiweiHoroscopeRequest, http_request: Request):
 
 
 @app.post('/api/birth-window')
-def time_window(request: BirthWindowRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def time_window(request: BirthWindowRequest):
     try:
         return birth_window(request)
     except ValueError as exc:
@@ -544,7 +549,7 @@ def time_window(request: BirthWindowRequest, http_request: Request):
 
 
 @app.post('/api/dayun')
-def dayun_api(request: DayunRequest, http_request: Request):
+def dayun_api(request: DayunRequest):
     try:
         return dayun_sequence(request)
     except ValueError as exc:
@@ -552,7 +557,7 @@ def dayun_api(request: DayunRequest, http_request: Request):
 
 
 @app.post('/api/birth-boundaries')
-def birth_boundaries_api(request: BirthBoundaryRequest, http_request: Request):
+def birth_boundaries_api(request: BirthBoundaryRequest):
     try:
         return birth_boundary_map(request)
     except ValueError as exc:
@@ -560,9 +565,7 @@ def birth_boundaries_api(request: BirthBoundaryRequest, http_request: Request):
 
 
 @app.post('/api/day-officers')
-def day_officers(request: DayOfficerRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def day_officers(request: DayOfficerRequest):
     try:
         return day_officer_calendar(request)
     except ValueError as exc:
@@ -570,9 +573,7 @@ def day_officers(request: DayOfficerRequest, http_request: Request):
 
 
 @app.post('/api/annual-timeline')
-def annual_timeline_api(request: TimelineRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def annual_timeline_api(request: TimelineRequest):
     try:
         return annual_timeline(request)
     except ValueError as exc:
@@ -580,9 +581,7 @@ def annual_timeline_api(request: TimelineRequest, http_request: Request):
 
 
 @app.post('/api/decision-matrix')
-def decision_matrix_api(request: DecisionMatrixRequest, http_request: Request):
-    if not _validate_auth(http_request):
-        raise HTTPException(401, detail='Unauthorized')
+def decision_matrix_api(request: DecisionMatrixRequest):
     try:
         return decision_matrix(request)
     except ValueError as exc:
@@ -676,6 +675,14 @@ def _validate_auth(request: Request) -> bool:
     return is_authorized(request.headers.get('authorization', ''))
 
 
+async def _authorized(request: Request) -> bool:
+    # A JWT check may fetch the issuer's signing keys (up to a 5 s timeout): never on the event loop, where it
+    # would stall every other request. Static tokens and recently verified JWTs are checked in place.
+    if needs_network(request.headers.get('authorization', '')):
+        return await run_in_threadpool(_validate_auth, request)
+    return _validate_auth(request)
+
+
 @app.get('/.well-known/oauth-protected-resource')
 @app.get('/.well-known/oauth-protected-resource/mcp')
 def oauth_protected_resource():
@@ -707,7 +714,7 @@ def _decode_mcp_name(value: str) -> str:
 async def mcp(request: Request):
     if not _validate_origin(request):
         return JSONResponse({'error': 'Forbidden Origin'}, status_code=403)
-    if not _validate_auth(request):
+    if not await _authorized(request):
         return JSONResponse({'error': 'Unauthorized'}, status_code=401, headers={'WWW-Authenticate': oauth_challenge()})
     try:
         payload = await request.json()
@@ -761,7 +768,7 @@ async def mcp(request: Request):
 async def mcp_get(request: Request):
     if not _validate_origin(request):
         return JSONResponse({'error': 'Forbidden Origin'}, status_code=403)
-    if not _validate_auth(request):
+    if not await _authorized(request):
         return JSONResponse({'error': 'Unauthorized'}, status_code=401, headers={'WWW-Authenticate': oauth_challenge()})
     return Response(status_code=405, headers={'Allow': 'POST'})
 

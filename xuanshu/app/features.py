@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .astronomy import CHINA, from_jd, solar_term_jd, TERMS, chinese_lunar_date
+from .astronomy import calendar_time, from_jd, solar_term_jd, TERMS, chinese_lunar_date
 from .engines import BirthInput, calculate_bazi, calculate_ziwei, STEMS, BRANCHES
 from .festivals import day_marks, lunar_or_rollover
 from .reference import BRANCH_HARMONY, BRANCH_CLASH, PALACE_TOPICS
@@ -63,7 +63,8 @@ def calendar_days(request: CalendarRequest) -> dict:
     events_by_day: dict[date, list[dict]] = {}
     for year in range(request.start_date.year, last.year + 1):
         for name, longitude, _month, _day in TERMS:
-            moment = from_jd(solar_term_jd(year, longitude)).astimezone(CHINA)
+            # The calendar day and time a term had in the China calendar of its year (Beijing meridian 1912-1928).
+            moment = calendar_time(solar_term_jd(year, longitude))
             events_by_day.setdefault(moment.date(), []).append({
                 'name': name, 'time_china': moment.isoformat(timespec='minutes')
             })

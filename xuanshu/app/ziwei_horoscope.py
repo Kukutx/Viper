@@ -60,7 +60,7 @@ FLOW_STAR_NAMES = {
 class ZiweiHoroscopeRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     birth: BirthInput
-    target_date: date | None = Field(default=None, description='Gregorian date to read the periods for (YYYY-MM-DD, 1901-02-19 to 2099-12-31); default today in the birth time zone')
+    target_date: date | None = Field(default=None, description='Gregorian date to read the periods for (YYYY-MM-DD, 1901-01-01 to 2099-12-31, not before the birth date); default today in the birth time zone')
     target_time: str | None = Field(default=None, pattern=r'^([01]\d|2[0-3]):[0-5]\d$',
                                     description='Optional clock time HH:MM for the hour layer; with the 23:00 day change, 23:00-23:59 counts as the next day')
     hour_unknown: bool = Field(default=False, description='Birth hour unknown: the decade, month, day and hour layers depend on it and are '

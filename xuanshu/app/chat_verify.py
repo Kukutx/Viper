@@ -14,7 +14,7 @@ Two independent layers, both returned with each answer:
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import timedelta, timezone
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,7 +29,13 @@ Tier = Literal['high', 'medium', 'low']
 
 
 def _facts_at(birth: BirthInput, shift_minutes: int) -> dict[str, str] | None:
-    moment = normalized_dt(birth) + timedelta(minutes=shift_minutes)
+    # Shift the instant, not the wall clock: across a daylight-saving change, local-time arithmetic would land on
+    # the same instant twice or skip an hour. The offset written with the result names exactly one instant.
+    birth_time = normalized_dt(birth)
+    try:
+        moment = (birth_time.astimezone(timezone.utc) + timedelta(minutes=shift_minutes)).astimezone(birth_time.tzinfo)
+    except OverflowError:
+        return None
     shifted = birth.model_copy(update={'birth_datetime': moment.isoformat()})
     try:
         pillars = calculate_bazi(shifted)['pillars']

@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from functools import lru_cache
 
-from .astronomy import CHINA, ROLLOVER_DAY_AFTER_RANGE, TERMS, chinese_lunar_date, from_jd, solar_term_jd
+from .astronomy import ROLLOVER_DAY_AFTER_RANGE, TERMS, calendar_time, chinese_lunar_date, solar_term_jd
 from .engines import STEMS
 
 # Lunar month and day of each festival. A leap month repeats the month's number but not its festivals: 闰五月初五 is
@@ -50,11 +50,12 @@ def _stem(day: date) -> str:
 
 @lru_cache(maxsize=512)
 def _term_moment(year: int, name: str):
-    return from_jd(solar_term_jd(year, _LONGITUDE[name])).astimezone(CHINA)
+    # In the zone of the China calendar of that year: the Beijing meridian 1912-1928, as the lunar engine uses.
+    return calendar_time(solar_term_jd(year, _LONGITUDE[name]))
 
 
 def _term_day(year: int, name: str) -> date:
-    """The China-time calendar day of a solar term."""
+    """The China calendar day of a solar term."""
     return _term_moment(year, name).date()
 
 

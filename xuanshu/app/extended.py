@@ -87,10 +87,20 @@ def birth_window(request: BirthWindowRequest) -> dict:
     Works in UTC before converting back to the stated IANA timezone to handle
     DST changes without creating nonexistent or ambiguous wall-clock times.
     """
+    from .advanced import CLIPPED_WINDOW_NOTE, within_supported_years
     original = normalized_dt(request.birth)
     center = original.astimezone(timezone.utc)
     radius = request.uncertainty_minutes
     offsets = sorted(set(range(-radius, radius + 1, request.sample_every_minutes)) | {-radius, 0, radius})
+    # Like the boundary map, a window reaching past the supported years keeps the side that can be charted.
+    if not within_supported_years(center, request.birth):
+        raise ValueError('Supported birth years: 1901–2099')
+    clipped = []
+    for side, outer in (('start', offsets[0]), ('end', offsets[-1])):
+        if not within_supported_years(center + timedelta(minutes=outer), request.birth):
+            clipped.append(side)
+    if clipped:
+        offsets = [offset for offset in offsets if within_supported_years(center + timedelta(minutes=offset), request.birth)]
     groups: dict[tuple, dict] = {}
     sample_trace = []
     for offset in offsets:
@@ -126,9 +136,10 @@ def birth_window(request: BirthWindowRequest) -> dict:
         'variant_count': len(groups),
         'variants': list(groups.values()),
         'samples': sample_trace,
+        'clipped_to_supported_range': clipped,
         'limitations': [
             '只比较了采样点：两个采样点之间的切换可能漏掉，这不是完整的边界检查；精确的切换时刻用生时边界地图（birth_boundary_map）。',
             '传统命盘标签的变化不代表任何现实预测。',
             '历史时区和地理太阳时校正取决于输入是否准确。',
-        ],
+        ] + ([CLIPPED_WINDOW_NOTE] if clipped else []),
     }

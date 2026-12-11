@@ -113,9 +113,19 @@ def calendar_zone(moment: datetime) -> timezone:
     return BEIJING_MEAN if BEIJING_MERIDIAN_START <= moment < BEIJING_MERIDIAN_END else CHINA
 
 
-def _local_date(jd: float) -> date:
+def calendar_time(jd: float) -> datetime:
+    """An event instant in the zone whose dates the Chinese calendar used then (see ``calendar_zone``)."""
     moment = from_jd(jd)
-    return moment.astimezone(calendar_zone(moment)).date()
+    return moment.astimezone(calendar_zone(moment))
+
+
+def day_calendar_zone(day: date) -> timezone:
+    """The zone of a China calendar day: Beijing local mean time for 1912-1928 days, UTC+8 otherwise."""
+    return BEIJING_MEAN if date(1912, 1, 1) <= day < date(1929, 1, 1) else CHINA
+
+
+def _local_date(jd: float) -> date:
+    return calendar_time(jd).date()
 
 
 def _new_moons_between(jd_start: float, jd_end: float) -> list[float]:
@@ -133,16 +143,27 @@ def _find_month_index(moons: list[date], day: date) -> int:
 
 # 2099-12-31 23:00-23:59 with the 23:00 day change reads the next day's lunar date.
 ROLLOVER_DAY_AFTER_RANGE = date(2100, 1, 1)
+# A birth early on 1901-01-01 read in solar time west of its zone's meridian can fall on a December 1900 day.
+FIRST_READING_DAY = date(1900, 12, 1)
+
+
+def reading_day_supported(day: date) -> bool:
+    """Whether a chart's effective reading (clock or solar time) falls on a day the engines can place: 1901-2099,
+    plus the December 1900 days a solar-time reading of an early-1901 birth reaches."""
+    return FIRST_READING_DAY <= day and day.year <= 2099
 
 
 @lru_cache(maxsize=512)
-def chinese_lunar_date(solar_date: date, allow_rollover_day: bool = False) -> dict:
+def chinese_lunar_date(solar_date: date, allow_rollover_day: bool = False, allow_december_1900: bool = False) -> dict:
     """Computes modern Chinese lunar day/month/year, including leap month.
 
     ``allow_rollover_day`` also accepts 2100-01-01, the day a 23:00 day change
     moves the last supported hour to; it lies in a lunar year already computed.
+    ``allow_december_1900`` accepts the December 1900 days a chart's solar-time
+    reading of a birth early on 1901-01-01 can fall on.
     """
-    if not (1901 <= solar_date.year <= 2099 or (allow_rollover_day and solar_date == ROLLOVER_DAY_AFTER_RANGE)):
+    if not (1901 <= solar_date.year <= 2099 or (allow_rollover_day and solar_date == ROLLOVER_DAY_AFTER_RANGE)
+            or (allow_december_1900 and FIRST_READING_DAY <= solar_date < date(1901, 1, 1))):
         raise ValueError("Supported Gregorian years: 1901–2099")
     solstice_this_year = _local_date(solar_term_jd(solar_date.year, 270))
     prior_year = solar_date.year if solar_date >= solstice_this_year else solar_date.year - 1

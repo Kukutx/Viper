@@ -8,12 +8,12 @@ and 10-year palace periods. No fortune telling by a language model.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import chinese_lunar_date, from_jd, solar_term_jd, solar_month_offset, nearest_jie
 
@@ -40,6 +40,18 @@ LUCUN_BY_STEM = (2, 3, 5, 6, 5, 6, 8, 9, 11, 0)
 KUI_YUE_BY_STEM = ((1, 7), (0, 8), (11, 9), (11, 9), (1, 7), (0, 8), (1, 7), (6, 2), (3, 5), (3, 5))
 # 天马 by branch triad: 申子辰 寅, 巳酉丑 亥, 寅午戌 申, 亥卯未 巳.
 TIANMA_BY_BRANCH = tuple((2, 11, 8, 5)[branch % 4] for branch in range(12))
+
+
+def valid_zone(value: str) -> str:
+    """An IANA time zone name the server's tz database knows."""
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError(f'Unknown IANA timezone: {value}') from exc
+    return value
+
+
+IanaZone = Annotated[str, AfterValidator(valid_zone)]
 
 
 class BirthInput(BaseModel):
@@ -87,20 +99,33 @@ def _offset_text(delta) -> str:
     return text + (f':{seconds % 60:02d}' if seconds % 60 else '')
 
 
+def local_time_issue(reading: datetime, zone) -> str | None:
+    """Whether a naive wall-clock reading names exactly one instant in ``zone``: 'skipped' when a daylight-saving
+    (or calendar) jump leaves it out, 'repeated' when a fall-back shows it twice, None when it is unambiguous."""
+    local = reading.replace(tzinfo=zone, fold=0)
+    if local.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None) != reading.replace(fold=0):
+        return 'skipped'
+    if local.utcoffset() != local.replace(fold=1).utcoffset():
+        return 'repeated'
+    return None
+
+
 def normalized_dt(inp: BirthInput) -> datetime:
     zone = ZoneInfo(inp.timezone)
     raw = datetime.fromisoformat(inp.birth_datetime)
-    result = raw.replace(tzinfo=zone) if raw.tzinfo is None else raw.astimezone(zone)
+    try:
+        result = raw.replace(tzinfo=zone) if raw.tzinfo is None else raw.astimezone(zone)
+    except OverflowError:  # an offset that pushes year 1 or 9999 past the datetime range
+        raise ValueError('Supported birth years: 1901–2099') from None
     if not 1901 <= result.year <= 2099:
         raise ValueError('Supported birth years: 1901–2099')
     # Eliminate invalid wall times during DST transitions. Both messages name the two offsets the clock could have
     # shown (before and after the change), so a client can offer them and send the chosen one with the time.
-    if raw.tzinfo is None:
+    if raw.tzinfo is None and (issue := local_time_issue(raw, zone)):
         offsets = f' (UTC offsets {_offset_text(result.replace(fold=0).utcoffset())} or {_offset_text(result.replace(fold=1).utcoffset())})'
-        if result.astimezone(ZoneInfo('UTC')).astimezone(zone).replace(tzinfo=None) != raw:
+        if issue == 'skipped':
             raise ValueError('Birth time falls in a nonexistent daylight-saving hour; specify a valid local time' + offsets)
-        if result.replace(fold=0).utcoffset() != result.replace(fold=1).utcoffset():
-            raise ValueError('Ambiguous daylight-saving local time; supply an explicit UTC offset' + offsets)
+        raise ValueError('Ambiguous daylight-saving local time; supply an explicit UTC offset' + offsets)
     return result
 
 
@@ -174,6 +199,18 @@ def hour_branch_index(hour: int) -> int:
     return ((hour + 1) // 2) % 12
 
 
+def chart_day(effective: datetime, late_zi_day_rollover: bool = False) -> date:
+    """The civil day a chart counts: the effective reading's date, or the next day for 23:00-23:59 with the
+    23:00 day change. The day pillar and the lunar date of both engines use this one day."""
+    return effective.date() + (timedelta(days=1) if late_zi_day_rollover and effective.hour == 23 else timedelta())
+
+
+def chart_lunar_date(effective: datetime, late_zi_day_rollover: bool = False) -> dict:
+    """The lunar date of the day a chart counts (see ``chart_day``)."""
+    late = late_zi_day_rollover and effective.hour == 23
+    return chinese_lunar_date(chart_day(effective, late_zi_day_rollover), allow_rollover_day=late, allow_december_1900=True)
+
+
 def _ten_god(day_stem: int, other_stem: int) -> str:
     if day_stem == other_stem:
         return '比肩'
@@ -211,7 +248,7 @@ def pillar_indices(dt: datetime, late_zi_day_rollover: bool = False, time_mode: 
     month_stem = (2 + 2 * (year_stem % 5) + month_offset) % 10
     month_idx = _sexagenary_by_pair(month_stem, month_branch)
 
-    day_date = effective.date() + (timedelta(days=1) if late_zi_day_rollover and effective.hour == 23 else timedelta())
+    day_date = chart_day(effective, late_zi_day_rollover)
     # Independently verified anchor: 2000-01-01 is 戊午日 (index 54).
     day_idx = (54 + (day_date - date(2000,1,1)).days) % 60
     hour_branch = hour_branch_index(effective.hour)
@@ -303,7 +340,8 @@ def calculate_bazi(inp: BirthInput) -> dict:
         'branch_groups': branch_groups,
         'shensha_rules': rule_notes(shensha_names),
         'time_basis': time_meta,
-        'lunar_date': chinese_lunar_date(effective.date()),
+        # The lunar date of the day the day pillar counts (the next day for 23:00-23:59 with the 23:00 day change).
+        'lunar_date': chart_lunar_date(effective, inp.late_zi_day_rollover),
         'jie_boundaries': nearest_jie(dt),
         'rules': {
             'year_boundary': '立春',
@@ -374,8 +412,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
     effective, time_meta = time_basis(dt, inp.time_mode, inp.longitude)
     # With the 23:00 day change, 23:00-23:59 takes the next day's whole lunar date, as the
     # bazi day pillar does. (iztro's late-Zi hour adds a day but keeps the month; see docs/evals.)
-    late_zi = inp.late_zi_day_rollover and effective.hour == 23
-    lunar = chinese_lunar_date(effective.date() + (timedelta(days=1) if late_zi else timedelta()), allow_rollover_day=late_zi)
+    lunar = chart_lunar_date(effective, inp.late_zi_day_rollover)
     month = lunar['month']
     if lunar['is_leap_month'] and inp.leap_month_second_half_as_next and lunar['day'] > 15:
         month = month % 12 + 1

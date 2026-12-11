@@ -14,7 +14,7 @@
 ```bash
 # Claude（官方 Anthropic SDK，默认 claude-opus-5-5）
 python -m pip install '.[chat]'
-export ANTHROPIC_API_KEY=...            # 可选：XUANSHU_LLM_MODEL、XUANSHU_LLM_EFFORT=low|medium|high|xhigh|max
+export ANTHROPIC_API_KEY=...            # 可选：XUANSHU_LLM_MODEL、XUANSHU_LLM_EFFORT=low|medium|high|xhigh|max、XUANSHU_CHAT_CONCURRENCY（同时进行的对话数，默认 4，超出时返回 429）
 # 几把密钥轮着用：每个文件放一把，逗号分隔；一把额度用完、被限流或被拒就换下一把
 export XUANSHU_LLM_API_KEY_FILES=~/.config/ai-keys/key-01.key,~/.config/ai-keys/key-02.key
 # 可选：密钥都用不了时改用 Google Vertex AI 上的 Claude（python -m pip install '.[chat-vertex]'，用本机的 Google 应用默认凭据）

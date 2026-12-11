@@ -8,14 +8,15 @@ is no luck score, no do-and-avoid list and no forecast.
 from __future__ import annotations
 
 import math
-from datetime import datetime, time, timedelta, timezone as dt_timezone
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
 from .astronomy import TERMS, chinese_lunar_date, from_jd, moon_data, signed_degrees, solar_term_jd, sun_data, to_jd
-from .engines import ANIMALS, BRANCHES, STEMS, STEM_ELEMENT, BirthInput, _ten_god, calculate_bazi, normalized_dt, pillar_indices
+from .engines import (ANIMALS, BRANCHES, STEMS, STEM_ELEMENT, BirthInput, _ten_god, calculate_bazi, local_time_issue,
+                      normalized_dt, pillar_indices)
 from .festivals import day_marks
 from .life_path import _relations
 from .workflows import DAY_OFFICERS
@@ -61,14 +62,13 @@ class DailyAlmanacRequest(BaseModel):
     @model_validator(mode='after')
     def real_moment_and_birth_before_it(self):
         if self.moment is not None:
-            raw, zone = datetime.fromisoformat(self.moment), ZoneInfo(self.timezone)
-            if raw.tzinfo is None:
-                # Same checks as birth times: a skipped or repeated daylight-saving reading has no single instant.
-                local = raw.replace(tzinfo=zone)
-                if local.astimezone(dt_timezone.utc).astimezone(zone).replace(tzinfo=None) != raw:
-                    raise ValueError('moment falls in a skipped daylight-saving hour; give a time that exists in timezone')
-                if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
-                    raise ValueError('moment is a repeated daylight-saving hour; add its UTC offset, e.g. 2026-10-25T02:30+02:00')
+            raw = datetime.fromisoformat(self.moment)
+            # Same checks as birth times: a skipped or repeated daylight-saving reading has no single instant.
+            issue = local_time_issue(raw, ZoneInfo(self.timezone)) if raw.tzinfo is None else None
+            if issue == 'skipped':
+                raise ValueError('moment falls in a skipped daylight-saving hour; give a time that exists in timezone')
+            if issue == 'repeated':
+                raise ValueError('moment is a repeated daylight-saving hour; add its UTC offset, e.g. 2026-10-25T02:30+02:00')
             if not 1901 <= self.instant().year <= 2099:
                 raise ValueError('moment must fall between 1901 and 2099')
         if self.birth is not None and normalized_dt(self.birth) > self.instant():
@@ -80,7 +80,10 @@ class DailyAlmanacRequest(BaseModel):
         if self.moment is None:
             return datetime.now(zone).replace(second=0, microsecond=0)
         raw = datetime.fromisoformat(self.moment)
-        return raw.astimezone(zone) if raw.tzinfo is not None else raw.replace(tzinfo=zone)
+        try:
+            return raw.astimezone(zone) if raw.tzinfo is not None else raw.replace(tzinfo=zone)
+        except OverflowError:  # an offset that pushes year 1 or 9999 past the datetime range
+            raise ValueError('moment must fall between 1901 and 2099') from None
 
 
 def lunar_label(lunar: dict) -> str:

@@ -13,9 +13,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .astronomy import TERMS, from_jd, solar_term_jd, jie_months, jie_neighbors
-from .engines import (BirthInput, BRANCHES, STEMS, normalized_dt, calculate_bazi,
-                      calculate_ziwei, hour_branch_index, natal_interactions, pillar_indices)
+from .astronomy import TERMS, from_jd, reading_day_supported, solar_term_jd, jie_months, jie_neighbors
+from .engines import (BirthInput, BRANCHES, STEMS, normalized_dt, calculate_bazi, calculate_ziwei, chart_day,
+                      hour_branch_index, natal_interactions, pillar_indices)
 from .features import _day_pillar
 from .shensha import rule_notes
 from .timebasis import time_basis
@@ -215,14 +215,16 @@ class BirthBoundaryRequest(BaseModel):
 def _wall_state(instant_utc: datetime, birth: BirthInput) -> tuple:
     local = instant_utc.astimezone(ZoneInfo(birth.timezone))
     effective, _ = time_basis(local, birth.time_mode, birth.longitude)
-    date_roll = effective.date() + (timedelta(days=1) if birth.late_zi_day_rollover and effective.hour == 23 else timedelta())
+    date_roll = chart_day(effective, birth.late_zi_day_rollover)
     return (effective.date(), date_roll, hour_branch_index(effective.hour), int(local.utcoffset().total_seconds()))
 
 
-def _within_supported_years(instant_utc: datetime, birth: BirthInput) -> bool:
+def within_supported_years(instant_utc: datetime, birth: BirthInput) -> bool:
+    """Whether an instant can be charted with the birth record's rules: its local time in 1901-2099 and the
+    reading the charts use (clock or solar time) on a day the engines place."""
     local = instant_utc.astimezone(ZoneInfo(birth.timezone))
     effective, _ = time_basis(local, birth.time_mode, birth.longitude)
-    return 1901 <= local.year <= 2099 and 1901 <= effective.year <= 2099
+    return 1901 <= local.year <= 2099 and reading_day_supported(effective.date())
 
 
 def _supported_edge(outside: datetime, inside: datetime, supported) -> datetime:
@@ -284,7 +286,7 @@ def birth_boundary_map(request: BirthBoundaryRequest) -> dict:
     end = midpoint + timedelta(minutes=request.uncertainty_minutes)
     # A birth within the window of the supported years' edge keeps the side that can be charted: the interval stops
     # where the reading the charts use (clock or solar time) leaves 1901–2099, and the response names the side cut.
-    supported = lambda moment: _within_supported_years(moment, request.birth)
+    supported = lambda moment: within_supported_years(moment, request.birth)
     if not supported(midpoint):
         raise ValueError('Supported birth years: 1901–2099')
     clipped = []

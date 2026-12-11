@@ -14,8 +14,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .astronomy import chinese_lunar_date, from_jd, solar_term_jd
-from .engines import BRANCHES, STEMS, pillar_indices
+from .astronomy import from_jd, solar_term_jd
+from .engines import BRANCHES, STEMS, chart_lunar_date, pillar_indices
 
 STEP = timedelta(minutes=15)
 MAX_MATCHES = 40
@@ -196,7 +196,8 @@ def pillars_to_dates(req: PillarSearchRequest) -> dict:
             'duration_minutes': round((end - start).total_seconds() / 60, 1),
             # A clock reading safely inside the interval, ready for the birth form; None if no reading is unambiguous.
             'suggested_local': _form_reading(start, end, zone),
-            'lunar_date': chinese_lunar_date(effective.date()),
+            # As bazi_chart prints it: the lunar date of the day the day pillar counts.
+            'lunar_date': chart_lunar_date(effective, req.late_zi_day_rollover),
         }
         if req.time_mode != 'clock':
             record['effective_start'] = effective.isoformat(timespec='seconds')

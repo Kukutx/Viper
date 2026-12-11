@@ -6,8 +6,11 @@ an external, independently secured authorization server (OIDC/OAuth).
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
+import threading
+import time
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -65,6 +68,8 @@ def token_ok(value: str) -> bool:
     cfg = config()
     if not cfg or not value or len(value) > 8192:
         return False
+    if _recently_verified(value, cfg):
+        return True
     try:
         header = jwt.get_unverified_header(value)
         if header.get('alg') not in ('RS256', 'ES256') or not isinstance(header.get('kid'), str):
@@ -83,21 +88,80 @@ def token_ok(value: str) -> bool:
             scopes = scopes.split(' ')
         if not isinstance(scopes, list) or SCOPE not in scopes:
             return False
+        _remember(value, cfg, float(claims['exp']))
         return True
     except (PyJWTError, ValueError, TypeError, OSError):
         return False
 
 
+def bearer_token(header: str) -> str | None:
+    """The credentials of an ``Authorization: Bearer <token>`` header; the scheme is case-insensitive (RFC 9110)."""
+    scheme, _, supplied = header.partition(' ')
+    if scheme.lower() != 'bearer' or not supplied.strip():
+        return None
+    return supplied.strip()
+
+
+def static_token_ok(supplied: str) -> bool:
+    """Constant-time comparison with MCP_BEARER_TOKEN. Bytes, not str: compare_digest refuses non-ASCII text."""
+    static_token = os.environ.get('MCP_BEARER_TOKEN', '')
+    return bool(static_token) and hmac.compare_digest(supplied.encode('utf-8', 'surrogateescape'),
+                                                      static_token.encode('utf-8', 'surrogateescape'))
+
+
+# Tokens verified recently: sha256(token) -> monotonic deadline. A browser or agent sends the same token with
+# every request, so a short cache spares a signature check (and a possible JWKS fetch) per call. A token stays
+# valid here for at most VERIFIED_TTL seconds and never past its own exp claim.
+VERIFIED_TTL = 60
+_VERIFIED_MAX = 256
+_verified: dict[str, float] = {}
+_verified_lock = threading.Lock()
+
+
+def _cache_key(value: str, cfg: dict) -> str:
+    # The issuer settings are part of the key: a token checked under one configuration proves nothing under another.
+    material = '\n'.join((cfg['issuer'], cfg['jwks'], cfg['audience'], value))
+    return hashlib.sha256(material.encode('utf-8', 'surrogateescape')).hexdigest()
+
+
+def _remember(value: str, cfg: dict, exp: float) -> None:
+    deadline = time.monotonic() + max(0.0, min(VERIFIED_TTL, exp - time.time()))
+    key = _cache_key(value, cfg)
+    with _verified_lock:
+        if len(_verified) >= _VERIFIED_MAX:
+            now = time.monotonic()
+            for stale in [k for k, until in _verified.items() if until <= now] or list(_verified)[:_VERIFIED_MAX // 4]:
+                _verified.pop(stale, None)
+        _verified[key] = deadline
+
+
+def _recently_verified(value: str, cfg: dict) -> bool:
+    key = _cache_key(value, cfg)
+    with _verified_lock:
+        until = _verified.get(key)
+        if until is not None and until <= time.monotonic():
+            del _verified[key]
+            until = None
+    return until is not None
+
+
 def is_authorized(header: str) -> bool:
-    if not header.startswith('Bearer '):
+    supplied = bearer_token(header)
+    if supplied is None:
         return False
-    supplied = header[7:]
     # An enabled external OAuth issuer is the only authority in public mode:
     # a stale static development token must not bypass scope/audience checks.
     if config() is not None:
         return token_ok(supplied)
-    static_token = os.environ.get('MCP_BEARER_TOKEN', '')
-    return bool(static_token and hmac.compare_digest(supplied, static_token))
+    return static_token_ok(supplied)
+
+
+def needs_network(header: str) -> bool:
+    """Whether checking this header may block on the issuer's JWKS (OAuth on and the token not verified recently);
+    the web server then runs the check in a worker thread instead of on the event loop."""
+    supplied = bearer_token(header)
+    cfg = config() if supplied is not None else None
+    return cfg is not None and not _recently_verified(supplied, cfg)
 
 
 def challenge() -> str:

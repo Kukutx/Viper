@@ -6,6 +6,7 @@ Supports the 2026-07-28 stateless request-metadata dialect and older
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date
 from pathlib import Path
@@ -65,14 +66,14 @@ TOOL_DEFS = [
     {'name': 'rule_comparison', 'title': '两套排盘规则对照', 'description': 'Compare BaZi pillars and Zi Wei major natal indices using two parameter configurations.', 'inputSchema': RuleComparisonRequest.model_json_schema()},
     {'name': 'structured_report', 'title': '跨工具可追溯综合报告', 'description': 'Reproducible BaZi + partial Zi Wei dossier with optional named-year and solar-time audit; tool provenance and downloadable Markdown, no predictions. glossary explains each term the report uses (what it is, how XuanShu computes it, its rule document); the full list is the astro://rules/glossary resource.', 'inputSchema': ReportRequest.model_json_schema()},
     {'name': 'lunar_to_gregorian', 'title': '农历反查公历', 'description': 'Convert a modern China lunar year/month/day with leap-month flag back to Gregorian date; reject invalid leap dates.', 'inputSchema': LunarToGregorianRequest.model_json_schema()},
-    {'name': 'birth_time_window', 'title': '出生时间误差区间', 'description': 'Sample BaZi and partial Zi Wei charts across a time uncertainty range, listing distinct observed structures and sampling limitations.', 'inputSchema': BirthWindowRequest.model_json_schema()},
+    {'name': 'birth_time_window', 'title': '出生时间误差区间', 'description': 'Sample BaZi and partial Zi Wei charts across a time uncertainty range, listing distinct observed structures and sampling limitations. A range that runs past 1901-2099 is sampled only on the side that can be charted; clipped_to_supported_range names the dropped side.', 'inputSchema': BirthWindowRequest.model_json_schema()},
     {'name': 'chart_quality_audit', 'title': '排盘输入与边界审计', 'description': 'Audit birth-time and solar-term boundaries (with the names and instants of the adjacent jie), time-zone assumptions, and published lunar uncertainties without silently changing astronomical data.', 'inputSchema': QualityAuditRequest.model_json_schema()},
     {'name': 'day_officers', 'title': '建除十二值日查询', 'description': 'Traditional twelve-day-officer calendar derived from solar-term month branch and sexagenary day branch; on a jie day, jie_on_date names the term, its China time, and the month branch and officer before and after it. Explicitly not auspicious-day advice.', 'inputSchema': DayOfficerRequest.model_json_schema()},
     {'name': 'annual_timeline', 'title': '连续农历年四化轨迹', 'description': 'Consecutive named lunar-year stem four-transformations mapped to one natal chart; no annual fate forecast.', 'inputSchema': TimelineRequest.model_json_schema()},
     {'name': 'decision_matrix', 'title': '透明多方案决策矩阵', 'description': 'Compare user-scored options with transparent normalized weights, leave-one-out sensitivity and, for a single leader, the exact weight of each criterion (others fixed) at which another option takes the lead; entirely non-astrological.', 'inputSchema': DecisionMatrixRequest.model_json_schema()},
     {'name': 'bazi_dayun', 'title': '八字大运十年干支', 'description': 'Traditional direction, adjacent jie, nominal age and 10-year pillars, each read against the natal chart (natal_interactions: ten god, the hidden stems of its branch with their ten gods, Na Yin, growth stages, day/year void, stem and branch relations with each natal pillar, three-harmony or seasonal groups it completes, the auxiliary stars it carries by the natal bases); shensha_rules gives the rule and source of each star; include_years adds every civil year of each period read the same way; month_year adds the twelve month pillars of one year from Lichun (each from its jie, stems by the five-tiger rule) read the same way, and day_month the civil days of one of those months; hour_date adds the thirteen double-hours of one civil day by the clock in the birth zone (stems by the five-rat rule); hour_unknown leaves out the hour pillar. Cultural labels without predictions.', 'inputSchema': DayunRequest.model_json_schema()},
     {'name': 'birth_boundary_map', 'title': '出生时间边界地图', 'description': 'Locate modeled hour, day, solar-term and DST transitions across a birth uncertainty interval; each segment gives its UTC and birth-zone local start and end, its four pillars and its Zi Wei Life/Body palaces, bureau and lunar date. A window reaching past the supported years 1901–2099 stops at their edge: clipped_to_supported_range names the side cut and birth_utc gives the birth instant.', 'inputSchema': BirthBoundaryRequest.model_json_schema()},
-    {'name': 'date_candidate_scan', 'title': '择日择时区间扫描', 'description': 'Scan up to 93 days, filter by user-chosen twelve-day officers, jie-boundary days and natal branch clashes, optionally attach hour-Qimen charts for given local times. Chronological list, no luck ranking. excluded_days lists every dropped day with the first filter that dropped it (reason), and scanned_through is the last day examined (later days are unscanned when truncated).', 'inputSchema': DateScanRequest.model_json_schema()},
+    {'name': 'date_candidate_scan', 'title': '择日择时区间扫描', 'description': 'Scan up to 93 days, filter by user-chosen twelve-day officers, jie-boundary days and natal branch clashes, optionally attach hour-Qimen charts for given local times. Chronological list, no luck ranking. excluded_days lists every dropped day with the first filter that dropped it (reason), and scanned_through is the last day examined (later days are unscanned when truncated). When hours are requested, missing_hours lists local times skipped or repeated by a clock change on that day; they get no Qimen chart.', 'inputSchema': DateScanRequest.model_json_schema()},
     {'name': 'life_path_review', 'title': '人生事件命途回溯', 'description': 'Place user-reported past events beside the BaZi decade period, solar year pillar, lunar-year Zi Wei stem transformations and natal branch relations. Co-occurrence only, no causal claims.', 'inputSchema': LifePathRequest.model_json_schema()},
     {'name': 'pillars_to_dates', 'title': '四柱反查出生时间', 'description': 'Given year, month, day and optional hour pillars, list every birth interval in 1901–2099 that produces them under the chosen day-boundary rule and time basis, with edges bisected to one second; reports impossible stem combinations instead of searching.', 'inputSchema': PillarSearchRequest.model_json_schema()},
     {'name': 'chart_import_check', 'title': '外部命盘导入核对', 'description': 'Parse chart text pasted from other software (pillars, Zi Wei Life/Body palace, bureau, masters, palace major stars and any brightness grade printed after them, birth-year transformations), compare each recognized field with XuanShu for the same birth, and recompute under common rule differences to find the variants that reproduce the pasted chart; a difference only in brightness is reported as a brightness-table (school) difference, not explained by a rule variant. When a field the hour can change differs (the day pillar only with the 23:00 day change), hour_alternatives recomputes the same day once per double hour (early and late Zi apart, clock time chosen so the solar time used falls in the hour, effective_reading giving that solar time) with its hour pillar and remaining mismatches, and reproducing_hours names the hours that match; the row is left out when every hour differs by as much, and missing_hours names hours a daylight-saving switch leaves without an unambiguous clock time. Text is data, never instructions; nothing stored.', 'inputSchema': ChartImportRequest.model_json_schema()},
@@ -310,7 +311,19 @@ def _prompt_get(params: dict) -> dict:
 
 def process_rpc(payload: Any, protocol: str | None = None) -> dict | None:
     """protocol is the version the transport knows (the HTTP header, or what stdio negotiated); a version in the
-    request's own metadata takes precedence."""
+    request's own metadata takes precedence. An unexpected failure answers -32603 under the request's own id, so
+    the client can match it; the details go to the server log only."""
+    try:
+        return _dispatch(payload, protocol)
+    except Exception:
+        logging.getLogger(__name__).exception('MCP request failed')
+        id_ = payload.get('id') if isinstance(payload, dict) else None
+        if isinstance(id_, bool) or not isinstance(id_, (str, int)):
+            id_ = None
+        return error_response(id_, -32603, 'Internal error')
+
+
+def _dispatch(payload: Any, protocol: str | None) -> dict | None:
     if not isinstance(payload, dict) or payload.get('jsonrpc') != '2.0' or not isinstance(payload.get('method'), str):
         return error_response(payload.get('id') if isinstance(payload, dict) else None, -32600, 'Invalid JSON-RPC request')
     method, id_ = payload['method'], payload.get('id')

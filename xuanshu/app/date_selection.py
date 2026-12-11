@@ -7,13 +7,14 @@ ranks candidates, so the user's own criteria decide what remains.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import chinese_lunar_date
-from .engines import BirthInput, calculate_bazi
+from .engines import BirthInput, IanaZone, calculate_bazi, local_time_issue
 from .qimen import QimenRequest, qimen_chart
 from .reference import BRANCH_CLASH
 from .workflows import DayOfficerRequest, day_officer_calendar
@@ -21,6 +22,7 @@ from .workflows import DayOfficerRequest, day_officer_calendar
 Officer = Literal['建', '除', '满', '平', '定', '执', '破', '危', '成', '收', '开', '闭']
 
 MAX_QIMEN_CHARTS = 40
+MISSING_HOURS_NOTE = '时钟拨动的日子（夏令时切换或整天跳过）里被跳过（skipped）或重复（repeated）的钟点不对应唯一的时刻，不排奇门盘，列在当天的 missing_hours 里。'
 
 
 class DateScanRequest(BaseModel):
@@ -33,7 +35,7 @@ class DateScanRequest(BaseModel):
     birth: BirthInput | None = Field(default=None, description='Optional natal chart for branch-clash labels')
     exclude_natal_clash: bool = Field(default=False, description='Drop days whose branch clashes with the natal year or day branch; requires birth')
     hours: list[str] = Field(default_factory=list, max_length=4, description='Optional local times HH:MM for hour-Qimen charts on each remaining day')
-    timezone: str = Field(default='Asia/Shanghai', description='IANA timezone for the hour charts')
+    timezone: IanaZone = Field(default='Asia/Shanghai', description='IANA timezone for the hour charts')
     max_results: int = Field(default=30, ge=1, le=60)
 
     @field_validator('start_date')
@@ -66,6 +68,7 @@ class DateScanRequest(BaseModel):
 
 
 def date_candidate_scan(req: DateScanRequest) -> dict:
+    zone = ZoneInfo(req.timezone)
     calendar = day_officer_calendar(DayOfficerRequest(start_date=req.start_date, days=req.days))
     natal = None
     if req.birth is not None:
@@ -93,7 +96,16 @@ def date_candidate_scan(req: DateScanRequest) -> dict:
         lunar = chinese_lunar_date(date.fromisoformat(day['date']))
         entry = {**day, 'lunar_date': {k: lunar[k] for k in ('year', 'month', 'day', 'is_leap_month')},
                  'natal_clashes': clashes, 'hour_charts': []}
+        if req.hours:
+            # A clock time that a daylight-saving (or calendar) switch skips or repeats on this day names no single
+            # instant: it gets no chart and is listed instead, and the rest of the scan goes on.
+            entry['missing_hours'] = []
         for hour in req.hours:
+            reading = datetime.fromisoformat(f"{day['date']}T{hour}")
+            issue = local_time_issue(reading, zone)
+            if issue:
+                entry['missing_hours'].append({'local_time': hour, 'reason': issue})
+                continue
             chart = qimen_chart(QimenRequest(moment=BirthInput(birth_datetime=f"{day['date']}T{hour}", timezone=req.timezone)))
             charts += 1
             entry['hour_charts'].append({key: chart[key] for key in (
@@ -119,5 +131,6 @@ def date_candidate_scan(req: DateScanRequest) -> dict:
             '建除值日以北京时间正午归类；交节当天前后的值日可能不同。',
             '地支六冲只对照本命年支和日支，是传统标签，不代表现实冲突。',
             f'时家奇门只覆盖时家拆补转盘一种流派，每次最多排 {MAX_QIMEN_CHARTS} 张盘；达到上限时停止扫描并标记 truncated，不输出缺盘的候选日。',
-        ] + calendar['limitations'][2:],
+        ] + ([MISSING_HOURS_NOTE] if any(entry.get('missing_hours') for entry in candidates) else [])
+          + calendar['limitations'][2:],
     }
