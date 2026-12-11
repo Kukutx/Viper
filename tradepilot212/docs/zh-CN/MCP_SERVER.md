@@ -7,7 +7,7 @@
 | | 应用（Worker、Node、插件） | 无界面 MCP 服务 |
 | --- | --- | --- |
 | 界面 | MCP App 组件，加文字 | 只有文字和结构化内容 |
-| 工具 | 62 个，其中 7 个是组件自己的刷新 | 55 个：模型用的全部工具，没有 `app_get_*` / `app_list_*` |
+| 工具 | 63 个，其中 7 个是组件自己的刷新 | 56 个：模型用的全部工具，没有 `app_get_*` / `app_list_*` |
 | 传输 | 带 OAuth 的 HTTP，或 stdio | stdio，或带 Bearer 令牌的 HTTP |
 | 写操作 | 在组件里确认，或在纯文字宿主里由模型调用 | `TRADEPILOT_WRITES=off`（默认）、`demo` 或 `live`（见下文） |
 

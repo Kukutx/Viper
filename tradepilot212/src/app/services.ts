@@ -4,6 +4,7 @@ import { ListingWatches } from "../core/listing-watch.js";
 import { Goals } from "../core/goals.js";
 import { AccountAlerts } from "../core/account-alerts.js";
 import { AutomationService } from "../core/automation.js";
+import { Backups } from "../core/backup.js";
 import { credentialStatus, type RuntimeConfig } from "../core/config.js";
 import type { AutomationOverview } from "../shared/automation.js";
 import type { Instrument, TradingEnvironment } from "../shared/contracts.js";
@@ -118,6 +119,8 @@ export function createServices(input: ServiceDependencies) {
   const accountAlerts = new AccountAlerts({ config: deps.config, store: deps.store, trading, today: (environment, now) => today(environment, now) });
   const listings = new ListingWatches({ config: deps.config, store: deps.store, trading });
   const goals = new Goals({ config: deps.config, store: deps.store, trading });
+  /** Backups of TradePilot's own data, through the watched store so a restore reaches the resources' subscribers. */
+  const backups = new Backups({ config: deps.config, store: deps.store });
   const digest = new DailyDigest({
     config: deps.config, store: deps.store, trading, targets: (environment) => targets.get(environment), today,
     // A year of dividends is a page or two of Trading 212's history; at most as many pages as the Income tab reads.
@@ -227,5 +230,5 @@ export function createServices(input: ServiceDependencies) {
       timestamp: new Date().toISOString(),
     };
   };
-  return { changes, trading, insights, automation, links, orders, values, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview };
+  return { changes, trading, insights, automation, links, orders, values, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview, backups };
 }

@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { createApp } from "../../app/create-app.js";
 import { createServices, type Services } from "../../app/services.js";
 import { createConfig, type RuntimeEnv } from "../../core/config.js";
-import type { StateStore } from "../../core/state-store.js";
+import type { StateStore, StateWrite } from "../../core/state-store.js";
 import type { InstrumentCache } from "../../core/trading-service.js";
 import { shareReadsOnTheirWay } from "../../core/trading212-client.js";
 
@@ -20,6 +20,8 @@ export class TradePilotState extends DurableObject<WorkerEnv> {
   get(key: string): unknown { const row = this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key=?",key).toArray()[0]; if (!row) return undefined; if (row.expires_at !== null && row.expires_at <= Date.now()) { this.ctx.storage.sql.exec("DELETE FROM state WHERE key=?",key); return undefined; } return JSON.parse(row.value) as unknown; }
   consume(key: string): unknown { const row = this.ctx.storage.sql.exec<Row>("DELETE FROM state WHERE key=? AND (expires_at IS NULL OR expires_at>?) RETURNING key,value,expires_at",key,Date.now()).toArray()[0]; return row ? JSON.parse(row.value) as unknown : undefined; }
   delete(key: string): void { this.ctx.storage.sql.exec("DELETE FROM state WHERE key=?",key); }
+  /** Several writes in one transaction: all or none. */
+  batch(writes: StateWrite[]): void { this.ctx.storage.transactionSync(() => { for (const write of writes) { if ("delete" in write) this.delete(write.key); else this.put(write.key, write.value, write.expiresAt); } }); }
   list(prefix: string): Array<{key:string;value:unknown}> { this.ctx.storage.sql.exec("DELETE FROM state WHERE expires_at IS NOT NULL AND expires_at<=?",Date.now()); return this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key LIKE ?",`${prefix}%`).toArray().map((r) => ({key:r.key,value:JSON.parse(r.value) as unknown})); }
   increment(key: string, windowMs: number, now: number): {count:number;retryAfterSeconds:number} { this.ctx.storage.sql.exec("DELETE FROM state WHERE key=? AND expires_at<=?",key,now); const existing = this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key=?",key).toArray()[0], count = existing ? Number(JSON.parse(existing.value))+1 : 1, expiresAt = existing?.expires_at ?? now+windowMs; this.put(key,count,expiresAt); return {count,retryAfterSeconds:Math.max(1,Math.ceil((expiresAt-now)/1000))}; }
 }
@@ -27,7 +29,7 @@ export class TradePilotState extends DurableObject<WorkerEnv> {
 class DurableStateStore implements StateStore {
   constructor(private readonly env: WorkerEnv) {}
   private get stub() { return this.env.TRADEPILOT_STATE.getByName("global"); }
-  put<T>(k:string,v:T,e?:number){return this.stub.put(k,v,e)} get<T>(k:string){return this.stub.get(k) as Promise<T|undefined>} consume<T>(k:string){return this.stub.consume(k) as Promise<T|undefined>} delete(k:string){return this.stub.delete(k)} list<T>(p:string){return this.stub.list(p) as Promise<Array<{key:string;value:T}>>} increment(k:string,w:number,n=Date.now()){return this.stub.increment(k,w,n)}
+  put<T>(k:string,v:T,e?:number){return this.stub.put(k,v,e)} get<T>(k:string){return this.stub.get(k) as Promise<T|undefined>} consume<T>(k:string){return this.stub.consume(k) as Promise<T|undefined>} delete(k:string){return this.stub.delete(k)} list<T>(p:string){return this.stub.list(p) as Promise<Array<{key:string;value:T}>>} increment(k:string,w:number,n=Date.now()){return this.stub.increment(k,w,n)} batch(w:StateWrite[]){return this.stub.batch(w)}
 }
 // Built once per isolate (and per public origin), so instrument, exchange, FX and quote caches
 // survive between requests instead of being rebuilt for every MCP call.

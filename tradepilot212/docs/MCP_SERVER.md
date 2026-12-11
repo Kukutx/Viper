@@ -7,7 +7,7 @@ English · [简体中文](./zh-CN/MCP_SERVER.md)
 | | App (Worker, Node, plugin) | Headless MCP server |
 | --- | --- | --- |
 | Interface | MCP App widget, plus text | Text and structured content only |
-| Tools | 62, seven of them the widget's own refreshes | 55: every model tool, no `app_get_*` / `app_list_*` |
+| Tools | 63, seven of them the widget's own refreshes | 56: every model tool, no `app_get_*` / `app_list_*` |
 | Transport | HTTP with OAuth, or stdio | stdio, or HTTP with a bearer token |
 | Writes | confirmed in the widget, or by the model in a text-only host | `TRADEPILOT_WRITES=off` (default), `demo` or `live` (see below) |
 
