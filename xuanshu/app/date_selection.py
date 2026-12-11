@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Literal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -18,9 +18,9 @@ from .engines import BirthInput, calculate_bazi
 from .localtime import IanaZone, local_time_issue
 from .qimen import QimenRequest, qimen_chart
 from .reference import BRANCH_CLASH
-from .workflows import DAY_OFFICERS, DayOfficerRequest, day_officer_calendar
+from .workflows import DayOfficer, DayOfficerRequest, day_officer_calendar
 
-Officer = Literal[DAY_OFFICERS]
+Officer = DayOfficer
 
 MAX_QIMEN_CHARTS = 40
 MISSING_HOURS_NOTE = '时钟拨动的日子（夏令时切换或整天跳过）里被跳过（skipped）或重复（repeated）的钟点不对应唯一的时刻，不排奇门盘，列在当天的 missing_hours 里。'
@@ -76,7 +76,9 @@ def date_candidate_scan(req: DateScanRequest) -> dict:
         pillars = calculate_bazi(req.birth)['pillars']
         natal = {'year': pillars['year']['branch'], 'day': pillars['day']['branch']}
     excluded = {'officer_not_included': 0, 'officer_excluded': 0, 'jie_boundary': 0, 'natal_clash': 0}
-    candidates, excluded_days, charts, truncated, scanned_through = [], [], 0, False, None
+    candidates: list[dict[str, Any]] = []
+    excluded_days: list[dict[str, Any]] = []
+    charts, truncated, scanned_through = 0, False, None
     for day in calendar['days']:
         clashes = [{'with': f'natal_{key}_branch', 'natal_branch': branch, 'day_branch': day['day_branch']}
                    for key, branch in (natal or {}).items() if frozenset((branch, day['day_branch'])) in BRANCH_CLASH]

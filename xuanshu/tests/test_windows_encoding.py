@@ -1,5 +1,6 @@
 """UTF-8 must not depend on Windows ANSI/GBK locale."""
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[1]
 def test_all_project_python_text_reads_state_utf8_explicitly():
     for folder in ("app", "tests", "scripts"):

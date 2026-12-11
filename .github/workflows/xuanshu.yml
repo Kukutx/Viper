@@ -12,6 +12,22 @@ defaults:
     working-directory: xuanshu
 
 jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            xuanshu/requirements.txt
+            xuanshu/requirements-lint.txt
+      # mypy reads the runtime packages' own types (Pydantic plugin, FastAPI, Starlette), so they are installed too.
+      - run: python -m pip install -r requirements.txt -r requirements-lint.txt
+      - run: ruff check --output-format=github .
+      - run: mypy
   python:
     runs-on: ubuntu-24.04
     strategy:

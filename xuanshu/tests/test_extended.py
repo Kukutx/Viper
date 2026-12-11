@@ -4,17 +4,16 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.astronomy import chinese_lunar_date
 from app.engines import BirthInput
-from app.extended import (BirthWindowRequest, LunarToGregorianRequest, birth_window,
-                          lunar_month_catalog, lunar_to_gregorian)
+from app.extended import BirthWindowRequest, LunarToGregorianRequest, birth_window, lunar_month_catalog, lunar_to_gregorian
 from app.main import app
-from app.mcp import MODERN_PROTOCOL, inventory, process_rpc, TOOL_DEFS, RESOURCES, PROMPTS
+from app.mcp import MODERN_PROTOCOL, PROMPTS, RESOURCES, inventory, process_rpc
 from frontend_source import workbench_js
 
 client = TestClient(app)

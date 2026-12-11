@@ -2,6 +2,7 @@
 folds away, the first tool opened, results scrolled into view and the drawn icons."""
 import re
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]

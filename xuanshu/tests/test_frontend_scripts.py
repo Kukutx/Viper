@@ -7,7 +7,6 @@ top-level declarations.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from frontend_source import STATIC, WORKBENCH_DIRS, page_scripts, workbench_scripts
 

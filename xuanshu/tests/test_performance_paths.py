@@ -5,7 +5,7 @@ import gzip
 import os
 import subprocess
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -47,7 +47,7 @@ def _jie_brute(instant: datetime):
 @pytest.mark.parametrize('year', [1901, 1912, 1928, 1984, 2026, 2099])
 def test_bisected_term_lookups_match_a_linear_scan_at_exact_instants(year):
     tick = timedelta(microseconds=1)
-    for name, event in _jie_around_year(year):
+    for _name, event in _jie_around_year(year):
         for instant in (event - tick, event, event + tick):
             assert jie_neighbors(instant) == _jie_brute(instant)
     for name, longitude, _, _ in TERMS:
@@ -58,7 +58,7 @@ def test_bisected_term_lookups_match_a_linear_scan_at_exact_instants(year):
 
 def _window_by_full_charts(request: BirthWindowRequest) -> list[tuple]:
     """The variant signatures as the full BaZi and Zi Wei charts give them."""
-    center = normalized_dt(request.birth).astimezone(timezone.utc)
+    center = normalized_dt(request.birth).astimezone(UTC)
     out = []
     for sample in birth_window(request)['samples']:
         local = (center + timedelta(minutes=sample['offset_minutes'])).astimezone(normalized_dt(request.birth).tzinfo)

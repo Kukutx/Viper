@@ -13,11 +13,12 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -87,7 +88,7 @@ class ChatRequest(BaseModel):
     verify: bool = True
     # 'panel' asks one specialist per school, each limited to its own tools, then a synthesizer.
     mode: Mode = 'single'
-    panel_agents: list[Specialist] = Field(default_factory=lambda: ['bazi', 'ziwei', 'qimen'], min_length=1, max_length=3)
+    panel_agents: list[Specialist] = Field(default_factory=lambda: list(get_args(Specialist)), min_length=1, max_length=3)
 
     @model_validator(mode='after')
     def ends_with_user(self):
@@ -95,7 +96,7 @@ class ChatRequest(BaseModel):
             raise ValueError('panel_agents must not repeat')
         if self.messages[0].role != 'user' or self.messages[-1].role != 'user':
             raise ValueError('conversation must start and end with a user message')
-        if self.today is not None and abs((self.today - datetime.now(timezone.utc).date()).days) > 1:
+        if self.today is not None and abs((self.today - datetime.now(UTC).date()).days) > 1:
             raise ValueError('today must be within one day of the current UTC date')
         return self
 
@@ -254,7 +255,7 @@ def with_profile(history: list[dict], req: ChatRequest) -> list[dict]:
 def build_system(req: ChatRequest) -> list[str]:
     """Stable instructions first (cacheable), then per-request context written by the server, never by the user:
     the profile's own text goes into the first user message (``with_profile``)."""
-    today = req.today.isoformat() + '（用户本地日期）' if req.today else datetime.now(timezone.utc).date().isoformat() + '（UTC）'
+    today = req.today.isoformat() + '（用户本地日期）' if req.today else datetime.now(UTC).date().isoformat() + '（UTC）'
     consent = '用户已勾选：已获对方同意（双人或多人）。' if req.partner_authorized else '用户未勾选对方同意。'
     context = [f"本次回答语言：{LANGUAGE_NAMES[req.language]}。今天日期：{today}。{consent}"]
     profile = req.profile
@@ -493,7 +494,7 @@ def anthropic_loop(config: ChatConfig, system: list[str], history: list[dict], t
             served_by = connection.name
             return response
 
-        response = llm_router.call(config, attempt, committed=lambda: streamed, start=served_by)
+        response = llm_router.call(config, attempt, committed=lambda: streamed, start=served_by)  # noqa: B023 - read during this round's call
         if response.stop_reason == 'refusal':
             return '这个请求被模型拒绝回答。请换一种问法，或只询问传统文化层面的结构说明。', 'refusal'
         tool_uses = [b for b in response.content if b.type == 'tool_use']
@@ -526,7 +527,7 @@ def _openai_round(client: Any, config: ChatConfig, messages: list[dict], tool_de
                  for c in choice.message.tool_calls or []]
         return choice.message.content or '', calls, choice.finish_reason or 'stop'
     text: list[str] = []
-    calls: dict[int, dict] = {}
+    pieces: dict[int, dict] = {}
     finish = 'stop'
     stream = client.chat.completions.create(stream=True, **params)
     try:
@@ -543,7 +544,7 @@ def _openai_round(client: Any, config: ChatConfig, messages: list[dict], tool_de
                     emit({'type': 'text', 'text': delta.content})
             # Tool calls arrive in pieces keyed by index: the id and name first, then argument text.
             for part in delta.tool_calls or []:
-                slot = calls.setdefault(part.index, {'id': '', 'name': '', 'arguments': ''})
+                slot = pieces.setdefault(part.index, {'id': '', 'name': '', 'arguments': ''})
                 slot['id'] = part.id or slot['id']
                 if part.function is not None:
                     slot['name'] += part.function.name or ''
@@ -551,7 +552,7 @@ def _openai_round(client: Any, config: ChatConfig, messages: list[dict], tool_de
             finish = choice.finish_reason or finish
     finally:
         stream.close()
-    return ''.join(text), [calls[i] for i in sorted(calls)], finish
+    return ''.join(text), [pieces[i] for i in sorted(pieces)], finish
 
 
 def openai_loop(config: ChatConfig, system: list[str], history: list[dict], tools: list[dict],
@@ -617,7 +618,7 @@ def _run_panel(req: ChatRequest, config: ChatConfig, loop: LoopFn, history: list
     with ThreadPoolExecutor(max_workers=len(req.panel_agents)) as pool:
         outcomes = list(pool.map(consult, req.panel_agents))
     reports = []
-    for agent, (sub, reply, stop) in zip(req.panel_agents, outcomes):
+    for agent, (sub, reply, stop) in zip(req.panel_agents, outcomes, strict=True):
         offset = len(run.trace)  # renumber so steps stay unique across specialists
         for entry in sub.trace:
             run.trace.append({**entry, 'step': entry['step'] + offset})
@@ -645,7 +646,8 @@ def run_chat(req: ChatRequest, config: ChatConfig | None = None, loop: LoopFn | 
         if not status['enabled']:
             raise ChatUnavailable(status['reason'])
         config = chat_config()
-    assert config is not None
+        if config is None:  # the environment changed after chat_status() read it
+            raise ChatUnavailable(chat_status()['reason'])
     run = ChatRun(partner_authorized=req.partner_authorized, emit=emit)
     history = with_profile([m.model_dump() for m in req.messages], req)
     loop = loop or LOOPS[config.provider]

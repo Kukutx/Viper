@@ -38,7 +38,7 @@ def _landing(branch: str, other: dict[str, dict]) -> dict:
 def _transformations_into(source: dict, target: dict, target_palaces: dict[str, dict]) -> list[dict]:
     stem = source['year_pillar'][0]
     rows = []
-    for kind, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+    for kind, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
         branch = target['star_positions'].get(star)
         rows.append({'type': kind, 'star': star, 'source_year_stem': stem,
                      'target_branch': branch,

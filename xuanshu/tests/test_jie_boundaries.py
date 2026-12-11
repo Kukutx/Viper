@@ -8,8 +8,8 @@ from datetime import timedelta, timezone
 
 import pytest
 
-from app.astronomy import TERMS, from_jd, jie_neighbors, solar_month_offset, solar_term_jd
 from app.advanced import DayunRequest, dayun_sequence
+from app.astronomy import TERMS, from_jd, jie_neighbors, solar_month_offset, solar_term_jd
 from app.engines import BRANCHES, BirthInput, calculate_bazi
 
 

@@ -1,8 +1,10 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
+
 import pytest
+from pydantic import ValidationError
 
 from app.astronomy import chinese_lunar_date, get_solar_terms
-from app.engines import BirthInput, calculate_bazi, calculate_ziwei, combined_chart
+from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 
 
 def birth(d: str, **kw) -> BirthInput:
@@ -109,9 +111,9 @@ def test_calendar_broad_period_no_crashes():
 
 
 def test_invalid_birth_data():
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         BirthInput(birth_datetime='nope')
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         BirthInput(birth_datetime='2024-02-10T12:00',timezone='Mars/Phobos')
     with pytest.raises(ValueError):
         calculate_bazi(birth('2100-02-10T12:00'))

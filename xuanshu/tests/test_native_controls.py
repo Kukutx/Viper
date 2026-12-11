@@ -1,5 +1,6 @@
 """The browser's own control parts are drawn in the project's style: scrollbars, selects, the text-box grip, hints."""
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 CSS = (Path(__file__).resolve().parents[1] / 'static/style.css').read_text(encoding='utf-8')

@@ -552,7 +552,7 @@ const CROSSCHECK_FIELDS = {lunar: '农历日期', day: '日柱', year: '年柱',
   jie_month: '交节前后月柱', jie_year: '立春前后年柱', solar_terms: '节气时刻', moon_phases: '月相时刻',
   ming: '命宫', shen: '身宫', bureau: '五行局', stars: '十四主星落宫', transformations: '生年四化',
   other_stars: '其余辅星、杂曜落宫', cycles: '长生、博士、岁前、将前十二神', brightness: '主星与昌曲、火铃、羊陀庙旺利陷',
-  natal: '原局四柱神煞', fortune: '大运流年干支神煞'};
+  natal: '原局四柱神煞', fortune: '大运流年干支神煞', char8ex: '后加五种原局神煞'};
 const CROSSCHECK_FLOW_FIELDS = {flow_decade: '大限流曜', flow_year: '流年流曜（含年解）', flow_month: '流月流曜',
   flow_day: '流日流曜', flow_hour: '流时流曜', year_twelve: '流年岁前、将前十二神'};
 const CROSSCHECK_CAUSES = {
@@ -612,8 +612,13 @@ function renderCrosscheck(dialog) {
     append(dialog, 'h4', null, '八字神煞对照');
     texts(append(dialog, 'p', 'field-help'), '共', ' ' + d.shensha.charts.toLocaleString('en-US') + ' ', '张盘（每天一张）', ' · ', d.shensha.stars + ' ', '种神煞逐柱比较',
       ...(d.shensha.generated ? [' · ', '这一节单独重跑于', ' ' + d.shensha.generated] : []));
-    countRows(dialog, ['natal', 'fortune'].map(field => ({field, reference: '@soul-atelier/bazi', ...d.shensha[field]})));
+    // The five stars @soul-atelier/bazi does not have are checked against @lunisolar/plugin-char8ex, on the natal chart only.
+    const char8ex = d.shensha.char8ex;
+    const shenshaTable = countRows(dialog, [...['natal', 'fortune'].map(field => ({field, reference: '@soul-atelier/bazi', ...d.shensha[field]})),
+      ...(char8ex ? [{field: 'char8ex', reference: '@lunisolar/plugin-char8ex', ...char8ex.natal}] : [])]);
+    shenshaTable.id = 'crosscheck-shensha';
     append(dialog, 'p', 'field-help', '参考库给阴干也排羊刃、孤辰寡宿兼以日支查、大运流年也标魁罡、太极贵人戊己只取辰戌丑未、红艳按今通行表、学堂词馆按日干查，与玄枢所引规则不同，这几处不比较。');
+    if (char8ex) append(dialog, 'p', 'field-help', '后加的天厨贵人、十恶大败、阴差阳错、孤鸾、金神另与 @lunisolar/plugin-char8ex 对照，只比原局。它的孤鸾要日柱和时柱都在八个干支里才标，金神不论日干都标，与玄枢所引规则不同：这两种只比日柱或时柱，规则不同的盘不比较。');
   }
   append(dialog, 'h4', null, '仍有差异的月份');
   const list = append(dialog, 'ul', 'crosscheck-list'); list.id = 'crosscheck-differences';

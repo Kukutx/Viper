@@ -8,10 +8,9 @@ substitute for a live calculator or OAuth login.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT.parent / 'xuanshu-chatgpt-plugin-v.0.1.0.zip'

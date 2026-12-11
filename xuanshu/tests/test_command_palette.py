@@ -1,5 +1,6 @@
 """The tool finder as a command palette: typed words list matching tools and page actions, chosen by keyboard."""
 from pathlib import Path
+
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,8 @@ def test_keys_choose_and_run_and_typing_methods_are_respected():
     assert "} else if (event.key === 'Enter' && paletteItems.length) {" in APP
     # An IME composition's Enter confirms the characters, not a palette choice.
     assert 'if (event.isComposing) return;' in APP
+    # Escape closes the palette at once, also with text in the box.
+    assert "if (event.key === 'Escape') {event.preventDefault(); event.currentTarget.value = ''; hidePalette(); paletteDialog.close(); return;}" in APP
     # Running a choice clears the search and closes the dialog first, so the focus is back before the choice moves it.
     assert "$('#tool-search').value = ''; hidePalette(); paletteDialog.close();\n  item.run();" in APP
     # Ctrl+K opens the palette from anywhere but a text area; pressed again it selects the typed text.

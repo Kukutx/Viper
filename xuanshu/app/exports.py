@@ -1,12 +1,15 @@
 """Portable exports that contain no private birth records."""
 from __future__ import annotations
-from datetime import datetime, timedelta, timezone
+
+from datetime import UTC, datetime, timedelta
+
 from .astronomy import get_solar_terms
 
 
 def _fold(line: str) -> list[str]:
     """RFC 5545 line folding: at most 75 octets per line, never splitting a UTF-8 character."""
-    parts, current, size = [], '', 0
+    parts: list[str] = []
+    current, size = '', 0
     for char in line:
         width = len(char.encode('utf-8'))
         if size + width > (75 if not parts else 74):
@@ -35,7 +38,7 @@ def solar_terms_ics(year: int, moon: bool = False, festivals: bool = False) -> s
     ]
     for term in get_solar_terms(year):
         china_time = datetime.fromisoformat(term['time_china'])
-        instant = china_time.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        instant = china_time.astimezone(UTC).strftime('%Y%m%dT%H%M%SZ')
         rows += [
             'BEGIN:VEVENT', f'UID:jieqi-{year}-{term["longitude"]}@xuanshu.local',
             'DTSTAMP:20000101T000000Z', f'DTSTART:{instant}',
@@ -46,7 +49,7 @@ def solar_terms_ics(year: int, moon: bool = False, festivals: bool = False) -> s
     if moon:
         from .almanac import moon_phases
         for phase in moon_phases(year):
-            instant = phase['instant'].astimezone(timezone.utc)
+            instant = phase['instant'].astimezone(UTC)
             rows += [
                 'BEGIN:VEVENT', f'UID:moon-{instant:%Y%m%d}-{phase["elongation"]}@xuanshu.local',
                 'DTSTAMP:20000101T000000Z', f'DTSTART:{instant:%Y%m%dT%H%M%SZ}',

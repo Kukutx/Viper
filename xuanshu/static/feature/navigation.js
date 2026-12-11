@@ -341,6 +341,8 @@ $('#tool-palette').addEventListener('pointerdown', event => event.preventDefault
 $('#tool-search').addEventListener('input', showPalette);
 $('#tool-search').addEventListener('keydown', event => {
   if (event.isComposing) return;
+  // Escape closes the palette at once, also with text in the box (a search field would only clear it first).
+  if (event.key === 'Escape') {event.preventDefault(); event.currentTarget.value = ''; hidePalette(); paletteDialog.close(); return;}
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!paletteItems.length) return;
     event.preventDefault();

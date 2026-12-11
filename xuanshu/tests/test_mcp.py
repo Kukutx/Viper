@@ -1,10 +1,9 @@
 import json
-import os
 import subprocess
 import sys
 
-import pytest
 from fastapi.testclient import TestClient
+
 from app.main import app
 from frontend_source import workbench_js
 
@@ -178,7 +177,6 @@ def test_completion_suggests_prompt_focus_and_template_years():
 
 
 def test_agent_page_reads_templates_and_follows_rule_links():
-    from pathlib import Path
     app_js=workbench_js()
     assert "step('resources/templates/list', false, plain('resources/templates/list')" in app_js
     assert "docRow(list, 'integration-template-' + t.name, example, t.uriTemplate, t.title || t.name);" in app_js

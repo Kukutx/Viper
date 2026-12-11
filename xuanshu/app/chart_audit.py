@@ -4,7 +4,9 @@ This is a tool for validating reported plates, NOT evidence that all schools
 produce the same result. Only compare fields the reference actually provides.
 """
 from __future__ import annotations
+
 from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .engines import BirthInput

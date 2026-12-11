@@ -15,13 +15,13 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from itertools import combinations
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .advanced import DayunRequest, dayun_sequence
-from .engines import (ANIMALS, BRANCH_ELEMENT, ELEMENTS, STEM_ELEMENT, BirthInput, _ten_god, branch_labels as _labels,
-                      calculate_bazi, natal_interactions)
+from .engines import ANIMALS, BRANCH_ELEMENT, ELEMENTS, STEM_ELEMENT, BirthInput, _ten_god, branch_labels as _labels, calculate_bazi, natal_interactions
 from .ganzhi import BRANCHES, SEXAGENARY, STEMS, year_index
 from .localtime import day_start as _day_start
 from .reference import BRANCH_TRIADS, STEM_COMBINATIONS
@@ -201,11 +201,11 @@ def _luck(m: GroupMember, member: dict, year: int, period_cases: list[list[dict]
     year within the birth day, so the period is taken at the first and the last minute of that day: when both
     give one pillar but different start years, ``start_years`` has both and ``start_year`` is None; when the
     pillars differ, both cases are listed under ``options``."""
-    empty = {'status': None, 'pillar': None, 'ten_god': None, 'sequence': None, 'start_year': None, 'start_years': [],
+    empty: dict[str, Any] = {'status': None, 'pillar': None, 'ten_god': None, 'sequence': None, 'start_year': None, 'start_years': [],
              'changes_this_year': None, 'options': []}
     if m.birth.gender == 'unspecified':
         return {**empty, 'status': 'needs_gender'}
-    if {'year', 'month'} & set(member['uncertain_pillars']):
+    if {'year', 'month'} & set(member['uncertain_pillars']) or period_cases is None:
         # The month pillar the luck pillars count from (or the year stem that sets their direction) is unknown.
         return {**empty, 'status': 'uncertain_pillars'}
     cases = [_luck_case(periods, year) for periods in period_cases]
@@ -240,7 +240,7 @@ def _timeline_row(m: GroupMember, member: dict, period_cases: list[list[dict]] |
     if period_cases is None or any([p['pillar'] for p in c] != [p['pillar'] for p in period_cases[0]] for c in period_cases):
         return {**row, 'status': 'uncertain_pillars'}
     master = member['day_master']
-    for found in zip(*period_cases):
+    for found in zip(*period_cases, strict=True):
         starts = sorted({p['start_year'] for p in found})
         ends = sorted({p['end_year'] for p in found})
         pillar = found[0]['pillar']
@@ -249,12 +249,11 @@ def _timeline_row(m: GroupMember, member: dict, period_cases: list[list[dict]] |
     return row
 
 
-def _year_view(req: GroupRequest, members: list[dict]) -> dict:
-    year = req.year
+def _year_view(req: GroupRequest, members: list[dict], year: int) -> dict:
     pillar = SEXAGENARY[year_index(year)]
     rows = []
     timeline = []
-    for m, member in zip(req.members, members):
+    for m, member in zip(req.members, members, strict=True):
         luck_known = m.birth.gender != 'unspecified' and not {'year', 'month'} & set(member['uncertain_pillars'])
         period_cases = _period_cases(m, member) if luck_known else None
         timeline.append(_timeline_row(m, member, period_cases))
@@ -325,5 +324,5 @@ def group_relations(req: GroupRequest) -> dict:
             'compatibility_score': None,
         },
         'notes': notes,
-        'year_view': _year_view(req, members) if req.year is not None else None,
+        'year_view': _year_view(req, members, req.year) if req.year is not None else None,
     }

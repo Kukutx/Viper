@@ -5,17 +5,18 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+from itertools import pairwise
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, birth_boundary_map
+from app.advanced import BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
 from app.astronomy import from_jd, solar_term_jd
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 from app.main import app
-from app.mcp import call_tool, inventory, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
+from app.mcp import MODERN_PROTOCOL, TOOL_DEFS, call_tool, inventory, process_rpc
 from app.report import ReportRequest, structured_report
 
 CLIENT = TestClient(app)
@@ -60,9 +61,9 @@ def test_dayun_nominal_age_ratio_and_period_monotonicity():
     assert out['start_age_years_nominal']==pytest.approx(out['birth_to_jie_days']/3,abs=1e-6)
     assert len(set(x['pillar'] for x in out['periods']))==12
     assert all(b['approx_start_age_years']-a['approx_start_age_years']==pytest.approx(10)
-               for a,b in zip(out['periods'],out['periods'][1:]))
+               for a,b in pairwise(out['periods']))
     assert all(datetime.fromisoformat(b['approx_start_local'])>datetime.fromisoformat(a['approx_start_local'])
-               for a,b in zip(out['periods'],out['periods'][1:]))
+               for a,b in pairwise(out['periods']))
 
 
 def test_dayun_unspecified_is_not_inferred():
@@ -127,7 +128,7 @@ def test_boundary_map_jiestart_astro_second_precision():
     found=[b for b in out['boundaries'] if any('白露' in t for t in b['types'])]
     assert len(found)==1
     actual=datetime.fromisoformat(found[0]['utc'])
-    assert abs((actual-instant.astimezone(timezone.utc)).total_seconds())<=1.1
+    assert abs((actual-instant.astimezone(UTC)).total_seconds())<=1.1
     a,b=out['segments'][0],out['segments'][-1]
     assert a['bazi_pillars']['month']!=b['bazi_pillars']['month']
 
@@ -139,7 +140,7 @@ def test_boundary_map_dst_spring_in_rome():
     # Each segment's local ends follow the zone's own offset on either side of the switch.
     assert out['segments'][0]['start_local_inclusive']=='2024-03-31T00:58:00+01:00'
     assert out['segments'][-1]['end_local_exclusive']=='2024-03-31T03:58:00+02:00'
-    for before,after in zip(out['segments'],out['segments'][1:]):
+    for before,after in pairwise(out['segments']):
         assert before['end_local_exclusive']==after['start_local_inclusive'] and before['end_utc_exclusive']==after['start_utc_inclusive']
 
 

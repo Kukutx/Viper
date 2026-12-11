@@ -64,7 +64,9 @@ class _CachedFile(Response):
         self.background = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        entry = cached(self.path, self.stat_result) or await anyio.to_thread.run_sync(load, self.path, self.stat_result)
+        entry = cached(self.path, self.stat_result)
+        if entry is None:
+            entry = await anyio.to_thread.run_sync(load, self.path, self.stat_result)
         headers = MutableHeaders(raw=list(self.raw_headers))
         body = entry.raw
         headers.add_vary_header('Accept-Encoding')

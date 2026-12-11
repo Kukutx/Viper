@@ -28,7 +28,106 @@ function title(parent, heading, detail = '') {
   append(box, 'h3', null, heading);
   append(box, 'span', null, detail);
 }
-function note(parent, text) {append(parent, 'p', 'disclaimer', text);}
+// A rule or limitation of what a page shows. One about the input in use (an hour not known, a person left out, a
+// rule that could not be applied) is marked as current: it stays in sight when the notes around it fold.
+const CURRENT_NOTE = /时辰不详|未指定性别|无法排盘/;
+function note(parent, text, current = CURRENT_NOTE.test(text)) {
+  const node = append(parent, 'p', 'disclaimer', text);
+  if (current) node.classList.add('is-current');
+  return node;
+}
+// Two or more notes in a row fold into one 规则与限制 section, its head showing how many and the start of the first;
+// the text stays in the page (and in print, which opens it). Notes marked as current move out in front of it. Called
+// after a page has drawn (registerFeature) and after a part of a page redraws by itself. Which sections are open
+// survives a redraw.
+const NOTES_FOLD_MIN = 2;
+const notesFoldOpen = new Set();
+function foldNotes(root = result) {
+  const done = new Set();
+  root.querySelectorAll('p.disclaimer').forEach(first => {
+    if (done.has(first) || first.parentElement.closest('.notes-fold')) return;
+    const run = [], siblings = [...first.parentElement.children];
+    for (let i = siblings.indexOf(first); i < siblings.length && siblings[i].matches('p.disclaimer'); i++) {run.push(siblings[i]); done.add(siblings[i]);}
+    const rules = run.filter(n => !n.classList.contains('is-current'));
+    if (rules.length < NOTES_FOLD_MIN) return;
+    const owner = first.parentElement.closest('[id]');
+    const base = owner && owner !== result ? owner.id + '-notes' : 'notes-fold-' + active;
+    let id = base;
+    for (let i = 2; document.getElementById(id); i++) id = base + '-' + i;
+    const fold = elt('details', 'notes-fold'); fold.id = id;
+    fold.open = notesFoldOpen.has(id);
+    fold.addEventListener('toggle', () => {if (fold.open) notesFoldOpen.add(id); else notesFoldOpen.delete(id);});
+    const head = append(fold, 'summary', 'notes-fold-head'); head.id = id + '-head';
+    append(head, 'span', 'notes-fold-title', '规则与限制');
+    append(head, 'span', 'notes-fold-count', rules.length);
+    // A preview for the eye only: the notes themselves are inside, read once.
+    append(head, 'span', 'notes-fold-lead', rules[0].textContent).setAttribute('aria-hidden', 'true');
+    const body = append(fold, 'div', 'notes-fold-body');
+    first.before(fold);
+    fold.before(...run.filter(n => n.classList.contains('is-current')));
+    body.append(...rules);
+  });
+}
+// Printing opens the folded sections that hold text a printout must keep (print CSS cannot open a closed <details>)
+// and closes them again afterwards.
+const PRINT_OPENS = 'details.notes-fold,details.ev-more';
+addEventListener('beforeprint', () => document.querySelectorAll(PRINT_OPENS).forEach(d => {if (!d.open) {d.open = true; d.dataset.printOpened = '';}}));
+addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
+// The contents bar of a long page (built by pageIndex in app/view.js; sticky on a wide screen) marks the section being
+// read. A section counts once its heading has passed under the bar; an IntersectionObserver says when a heading crosses
+// that line, and another when the end of the page comes into view (the last sections may be too short to reach the line).
+// A click marks its link at once. Set up again after each draw, and when the bar's height or position changes.
+let pageIndexWatch = null, pageIndexLine = null;
+// The line sits a little below where a jump puts a heading: the page's scroll padding (under the header) plus, while the
+// bar is sticky, the bar (the heading's scroll margin).
+function pageIndexGeometry(nav) {
+  const stuck = getComputedStyle(nav).position === 'sticky', root = getComputedStyle(document.documentElement);
+  const padding = parseFloat(root.scrollPaddingTop) || (parseFloat(root.getPropertyValue('--header-h')) || 0) + 14;
+  const height = stuck ? nav.offsetHeight : 0;
+  return {height, line: Math.round(padding + (stuck ? height + 4 : 0) + 10)};
+}
+function watchPageIndex() {
+  if (pageIndexWatch) pageIndexWatch.forEach(o => o.disconnect());
+  pageIndexWatch = pageIndexLine = null;
+  const nav = document.getElementById('page-index');
+  if (!nav || typeof IntersectionObserver !== 'function') return;
+  const links = [...nav.querySelectorAll('.page-index-link')];
+  const heads = links.map(link => document.getElementById(link.getAttribute('aria-controls')));
+  if (!heads.length || heads.some(head => !head)) return;
+  const {height, line} = pageIndexGeometry(nav);
+  pageIndexLine = line;
+  // Jumping to a section leaves it under the bar's lower edge, not behind it.
+  result.style.setProperty('--page-index-h', height + 'px');
+  // A sticky bar is one row that scrolls sideways when its links do not fit: the marked link is brought into view.
+  const mark = index => {
+    links.forEach((link, i) => {if (i === index) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');});
+    const link = links[index];
+    if (link && (link.offsetLeft < nav.scrollLeft || link.offsetLeft + link.offsetWidth > nav.scrollLeft + nav.clientWidth))
+      nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+  };
+  const update = () => {
+    let index = -1;
+    heads.forEach((head, i) => {if (head.getBoundingClientRect().top < line + 1) index = i;});
+    if (result.getBoundingClientRect().bottom <= innerHeight + 2)
+      heads.forEach((head, i) => {if (i > index && head.getBoundingClientRect().top < innerHeight - 40) index = i;});
+    mark(index);
+  };
+  // Threshold 1: a heading's top edge passing the line takes it from wholly to partly inside the observed area.
+  const crossing = new IntersectionObserver(update, {rootMargin: `-${line}px 0px 0px 0px`, threshold: [0, 1]});
+  heads.forEach(head => crossing.observe(head));
+  const end = new IntersectionObserver(update);
+  if (result.lastElementChild) end.observe(result.lastElementChild);
+  // The bar's height changes when the translator puts another language in or the window narrows: measure again.
+  const size = new ResizeObserver(() => {if (pageIndexGeometry(nav).line !== pageIndexLine) watchPageIndex();});
+  size.observe(nav);
+  links.forEach((link, i) => link.addEventListener('click', () => mark(i)));
+  pageIndexWatch = [crossing, end, size];
+}
+let pageIndexResize = 0;
+addEventListener('resize', () => {clearTimeout(pageIndexResize); pageIndexResize = setTimeout(() => {
+  const nav = document.getElementById('page-index');
+  if (nav && pageIndexGeometry(nav).line !== pageIndexLine) watchPageIndex();
+}, 150);});
 function meta(parent, items) {
   const el = append(parent, 'div', 'meta-tags');
   items.forEach(item => append(el, 'span', null, item));

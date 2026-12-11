@@ -1,7 +1,7 @@
 """Regression checks for prior release capabilities."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,13 +9,10 @@ from pydantic import ValidationError
 
 from app.astronomy import CHINA, TERMS, from_jd, solar_term_jd
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
-from app.features import (
-    CalendarRequest, PairInput, PalaceRequest, _branch_relation,
-    calendar_days, compare_charts, palace_detail,
-)
+from app.features import CalendarRequest, PairInput, PalaceRequest, _branch_relation, calendar_days, compare_charts, palace_detail
 from app.main import app
-from app.mcp import inventory, process_rpc, PROTOCOL
-from app.reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, NAYIN_NAMES, HIDDEN_STEMS
+from app.mcp import PROTOCOL, inventory, process_rpc
+from app.reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, HIDDEN_STEMS, NAYIN_NAMES
 
 client = TestClient(app)
 

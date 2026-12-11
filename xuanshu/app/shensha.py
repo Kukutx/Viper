@@ -22,7 +22,9 @@ not state, from the day and the year stem like 天乙贵人, since the verse nam
 """
 from __future__ import annotations
 
-from .ganzhi import BRANCHES as BRANCH_ORDER, SEASONS, SEXAGENARY, STEMS, TRIADS  # noqa: F401
+from typing import Any
+
+from .ganzhi import BRANCHES as BRANCH_ORDER, SEASONS, SEXAGENARY, STEMS, TRIADS
 from .reference import NAYIN_NAMES
 
 KUIGANG = ('庚辰', '壬辰', '戊戌', '庚戌')
@@ -45,11 +47,11 @@ def _true_seat(places: dict[str, str]) -> dict[str, str]:
 
 def _by_group(groups: tuple[str, ...], targets: str) -> dict[str, str]:
     """Each branch of a group mapped to that group's target."""
-    return {branch: target for group, target in zip(groups, targets) for branch in group}
+    return {branch: target for group, target in zip(groups, targets, strict=True) for branch in group}
 
 
 # 禄 of each stem: the 禄神 table below, and the basis of 十恶大败.
-STEM_LU = dict(zip(STEMS, '寅卯巳午巳午申酉亥子'))
+STEM_LU = dict(zip(STEMS, '寅卯巳午巳午申酉亥子', strict=True))
 
 
 def _lu_in_void() -> tuple[str, ...]:
@@ -72,7 +74,7 @@ GU_LUAN = ('乙巳', '丁巳', '辛亥', '戊申', '甲寅', '丙午', '戊午',
 # looks_at: which part of each pillar is compared with the table entry: its branch, its stem, either, the whole
 # pillar (魁罡 and the other day-pillar stars, 学堂 and 词馆), or the whole hour pillar (金神, read from the day stem).
 # bases: the natal values the table is read from, in the order they are tried.
-RULES = (
+RULES: tuple[dict[str, Any], ...] = (
     {'name': '天乙贵人', 'bases': ('day_stem', 'year_stem'), 'looks_at': 'branch',
      'table': {'甲': '丑未', '戊': '丑未', '庚': '丑未', '乙': '子申', '己': '子申', '丙': '亥酉', '丁': '亥酉',
                '辛': '寅午', '壬': '卯巳', '癸': '卯巳'},

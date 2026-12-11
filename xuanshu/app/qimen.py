@@ -6,7 +6,7 @@ including center-palace lodging, so alternative schools are never implicit.
 """
 from __future__ import annotations
 
-from datetime import timedelta, timezone
+from datetime import UTC
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -100,7 +100,7 @@ def qimen_chart(req: QimenRequest) -> dict:
     day, hour, time_meta = _pillars(req.moment)
     day_index = sexagenary_by_pair(STEMS.index(day['stem']), BRANCHES.index(day['branch']))
     hour_index = sexagenary_by_pair(STEMS.index(hour['stem']), BRANCHES.index(hour['branch']))
-    (term, term_time), _ = term_neighbors(instant.astimezone(timezone.utc))
+    (term, term_time), _ = term_neighbors(instant.astimezone(UTC))
     # The symbolic head of each 5-day group is 甲 or 己. Its earthly branch
     # determines the upper/middle/lower grouping.
     preceding_in_group = day_index % 5

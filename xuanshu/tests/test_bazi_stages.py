@@ -38,7 +38,7 @@ def test_yin_day_master_runs_backward_and_relations_are_listed():
 def test_growth_stage_table():
     # 帝旺 of each stem, from the traditional table: 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥.
     peaks = '卯寅午巳午巳酉申子亥'
-    for stem, branch in zip(STEMS, peaks):
+    for stem, branch in zip(STEMS, peaks, strict=True):
         assert growth_stage(STEMS.index(stem), BRANCHES.index(branch)) == '帝旺', stem
     for stem in range(10):
         assert len({growth_stage(stem, branch) for branch in range(12)}) == 12

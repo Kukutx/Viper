@@ -7,9 +7,9 @@ be silently replaced. Token remains in .env (ignored by Git), never printed.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import secrets
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 

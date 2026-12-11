@@ -404,6 +404,52 @@ function dateScanStale(input) {
 }
 // No criteria are preselected: every exclusion is the user's own choice.
 let dateScanDraft = {start_date: localToday(), days: 30, include:[], exclude:[], skipJie:false, natal:false, hours:''};
+// The twelve officers as one row of chips, each with three states: no condition, keep (✓) or exclude (✕); a press moves
+// it on to the next. Kept officers are the only ones a scan lists (none kept: any officer); excluded ones are dropped.
+// Each chip is a toggle button, pressed while it sets a condition, its state also said in words for screen readers.
+const OFFICER_STATES = {any: ['不限', ''], keep: ['保留', '✓'], drop: ['排除', '✕']};
+const OFFICER_NEXT = {any: 'keep', keep: 'drop', drop: 'any'};
+const officerState = o => dateScanDraft.include.includes(o) ? 'keep' : dateScanDraft.exclude.includes(o) ? 'drop' : 'any';
+function officerChips() {
+  const box = append(result, 'div', 'ds-officers'); box.id = 'scan-officers';
+  box.setAttribute('role', 'group'); box.setAttribute('aria-labelledby', 'scan-officers-label'); box.setAttribute('aria-describedby', 'scan-officers-help');
+  const head = append(box, 'div', 'ds-officers-head');
+  append(head, 'strong', null, '十二值日').id = 'scan-officers-label';
+  append(head, 'span', 'small-text', '点一下只保留（✓），再点排除（✕），第三下恢复不限；一个都不保留时不限值日。').id = 'scan-officers-help';
+  const reset = append(head, 'button', 'tiny-button', '全部恢复不限'); reset.type = 'button'; reset.id = 'scan-officers-reset';
+  reset.dataset.focusFallback = 'scan-officer-0';
+  const list = append(box, 'div', 'ds-officer-list');
+  const shows = DAY_OFFICER_ORDER.map((o, i) => {
+    const chip = append(list, 'button', 'ds-officer'); chip.type = 'button'; chip.id = 'scan-officer-' + i; chip.dataset.officer = o;
+    const mark = append(chip, 'span', 'ds-officer-mark'); mark.setAttribute('aria-hidden', 'true');
+    append(chip, 'span', 'ds-officer-name', o);
+    chip.append(' ');
+    const said = append(chip, 'span', 'visually-hidden');
+    const show = () => {
+      const state = officerState(o);
+      chip.dataset.state = state; chip.setAttribute('aria-pressed', String(state !== 'any'));
+      mark.textContent = OFFICER_STATES[state][1]; said.textContent = OFFICER_STATES[state][0];
+    };
+    chip.addEventListener('click', () => {
+      const next = OFFICER_NEXT[officerState(o)], keep = new Set(dateScanDraft.include), drop = new Set(dateScanDraft.exclude);
+      keep.delete(o); drop.delete(o);
+      if (next === 'keep') keep.add(o); else if (next === 'drop') drop.add(o);
+      dateScanDraft = {...dateScanDraft, include: DAY_OFFICER_ORDER.filter(x => keep.has(x)), exclude: DAY_OFFICER_ORDER.filter(x => drop.has(x))};
+      show(); showReset();
+      announce(o + ' ' + calT(OFFICER_STATES[next][0]));
+    });
+    show();
+    return show;
+  });
+  const showReset = () => {reset.disabled = !dateScanDraft.include.length && !dateScanDraft.exclude.length;};
+  reset.addEventListener('click', () => {
+    dateScanDraft = {...dateScanDraft, include: [], exclude: []};
+    shows.forEach(show => show()); showReset();
+    announce(calT('十二值日全部恢复不限'));
+    $('#scan-officer-0').focus();
+  });
+  showReset();
+}
 function renderDateScan() {
   title(result,'择日择时','按你选的传统条件筛选候选日，可附加每个候选日指定时刻的时家奇门盘 · 按日期排列，不打吉凶分');
   const row=append(result,'div','inline-control');
@@ -411,28 +457,17 @@ function renderDateScan() {
   const count=append(append(row,'label',null,'扫描天数'),'select');count.id='scan-days';
   [7,14,30,60,93].forEach(x=>{const op=texts(append(count,'option'),x,' 天');op.value=String(x);});count.value=String(dateScanDraft.days);
   const hours=createInput('候选时刻（选填，逗号分隔，如 09:00,15:00）','text',dateScanDraft.hours,row);hours.id='scan-hours';hours.maxLength=40;
-  const officers=['建','除','满','平','定','执','破','危','成','收','开','闭'];
-  const pick=(label,key,id)=>{
-    const box=append(result,'div','consult-shortcuts');box.id=id;append(box,'small','small-text',label);
-    officers.forEach(o=>{const l=append(box,'label','check-line');const c=append(l,'input');c.type='checkbox';c.value=o;c.checked=dateScanDraft[key].includes(o);l.append(' '+o);});
-    return box;
-  };
-  const inc=pick('只保留这些值日（不选=不限）','include','scan-include');
-  const exc=pick('排除这些值日','exclude','scan-exclude');
-  // One officer cannot be both kept and excluded: ticking it on one side clears it on the other.
-  [[inc,exc],[exc,inc]].forEach(([from,to])=>from.addEventListener('change',event=>{
-    if(event.target.checked){const other=to.querySelector(`input[value="${event.target.value}"]`);if(other)other.checked=false;}
-  }));
+  officerChips();
   const opts=append(result,'div','consult-shortcuts');
   const jl=append(opts,'label','check-line');const jie=append(jl,'input');jie.type='checkbox';jie.id='scan-skip-jie';jie.checked=dateScanDraft.skipJie;jl.append(' 排除交节当天');
   const nl=append(opts,'label','check-line');const natal=append(nl,'input');natal.type='checkbox';natal.id='scan-natal';natal.checked=dateScanDraft.natal;nl.append(' 排除与本命年支、日支相冲的日子');
   const run=append(opts,'button','scan-run','扫描候选日');run.id='scan-run';run.type='button';
   const msg=append(result,'p','inline-msg');
   // The draft follows every edit, so choosing a candidate or switching views keeps what was typed but not yet scanned.
-  const checked=box=>[...box.querySelectorAll('input:checked')].map(x=>x.value);
-  const sync=()=>{dateScanDraft={start_date:start.value,days:Number(count.value),include:checked(inc),exclude:checked(exc),skipJie:jie.checked,natal:natal.checked,hours:hours.value};};
+  // The officers' states are written into the draft by their chips as they are pressed.
+  const sync=()=>{dateScanDraft={...dateScanDraft,start_date:start.value,days:Number(count.value),skipJie:jie.checked,natal:natal.checked,hours:hours.value};};
   [start,hours].forEach(x=>x.addEventListener('input',sync));
-  [count,inc,exc,opts].forEach(x=>x.addEventListener('change',sync));
+  [count,opts].forEach(x=>x.addEventListener('change',sync));
   run.addEventListener('click',async()=>{
     sync();
     const payload={start_date:dateScanDraft.start_date,days:dateScanDraft.days,include_officers:dateScanDraft.include,exclude_officers:dateScanDraft.exclude,
@@ -660,7 +695,12 @@ function renderTimeline() {
         announce('紫微盘已切到 ' + year.lunar_year + ' 年流年层');
       });
     });
-    // The palace column stays put while the years scroll, so a year reached by the keyboard is brought out from under it.
+    // The palace column stays put while the years scroll, so a year reached by the keyboard is brought out from under
+    // it: the browser's own scrolling keeps clear of the column (scroll padding as wide as it, measured again whenever
+    // the column changes width: laid out in the interface language, or the grid given another width), and a focused
+    // year still under it or past the far edge is moved into view.
+    const keepClear = () => {wrap.style.scrollPaddingInlineStart = table.querySelector('.yt-corner').offsetWidth + 'px';};
+    new ResizeObserver(keepClear).observe(table.querySelector('.yt-corner'));
     wrap.addEventListener('focusin', e => {
       const cell = e.target.closest('.yt-year-cell'); if (!cell) return;
       const left = cell.offsetLeft - table.querySelector('.yt-corner').offsetWidth, right = cell.offsetLeft + cell.offsetWidth - wrap.clientWidth;

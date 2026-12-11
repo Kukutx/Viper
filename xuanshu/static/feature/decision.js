@@ -267,6 +267,7 @@ function renderDecisionOutput(out) {
     });
   }
   d.limitations.forEach(x => note(out, x));
+  foldNotes(out);
 }
 // Rule sensitivity matrix: the current chart recomputed under each common rule choice, cell by cell.
 registerFeature('decision', {pages: {decision: renderDecision}, exports: {decision_matrix: ['方案决策', () => decisionResult]}});

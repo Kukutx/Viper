@@ -6,19 +6,30 @@ school-neutral charts. The boundary map inventories discontinuities in the
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone, date
-from math import floor, ceil
+from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
+from math import ceil, floor
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .astronomy import TERMS, from_jd, reading_day_supported, solar_term_jd, jie_months, jie_neighbors
-from .engines import (BirthInput, BRANCHES, STEMS, normalized_dt, calculate_bazi, calculate_ziwei, chart_day,
-                      hour_branch_index, natal_interactions, pillar_indices)
+from .astronomy import TERMS, from_jd, jie_months, jie_neighbors, reading_day_supported, solar_term_jd
+from .engines import (
+    BRANCHES,
+    STEMS,
+    BirthInput,
+    calculate_bazi,
+    calculate_ziwei,
+    chart_day,
+    hour_branch_index,
+    natal_interactions,
+    normalized_dt,
+    pillar_indices,
+)
 from .features import _day_pillar
 from .ganzhi import SEXAGENARY, year_index
-from .localtime import day_exists, local_time_issue
+from .localtime import day_exists, local_time_issue, utc_offset
 from .shensha import rule_notes
 from .timebasis import time_basis
 
@@ -122,12 +133,12 @@ def dayun_sequence(request: DayunRequest) -> dict:
     distance_seconds = abs((target - birthday).total_seconds())
     traditional_years = distance_seconds / (3 * 86400)
     # Not calendrical precision: numeric year age is an idealized 365.2425 days.
-    start_utc = birthday.astimezone(timezone.utc) + timedelta(days=traditional_years * 365.2425)
+    start_utc = birthday.astimezone(UTC) + timedelta(days=traditional_years * 365.2425)
     month_pillar = natal['pillars']['month']['text']
     index = SEXAGENARY.index(month_pillar)
     sign = 1 if direction == 'forward' else -1
     keys = ('year', 'month', 'day') if request.hour_unknown else ('year', 'month', 'day', 'hour')
-    periods = []
+    periods: list[dict[str, Any]] = []
     for i in range(request.periods):
         from_age = traditional_years + i * 10
         begin = start_utc + timedelta(days=i * 10 * 365.2425)
@@ -217,7 +228,7 @@ def _wall_state(instant_utc: datetime, birth: BirthInput) -> tuple:
     local = instant_utc.astimezone(ZoneInfo(birth.timezone))
     effective, _ = time_basis(local, birth.time_mode, birth.longitude)
     date_roll = chart_day(effective, birth.late_zi_day_rollover)
-    return (effective.date(), date_roll, hour_branch_index(effective.hour), int(local.utcoffset().total_seconds()))
+    return (effective.date(), date_roll, hour_branch_index(effective.hour), int(utc_offset(local).total_seconds()))
 
 
 def within_supported_years(instant_utc: datetime, birth: BirthInput) -> bool:
@@ -282,7 +293,7 @@ def birth_boundary_map(request: BirthBoundaryRequest) -> dict:
     deterministic numerical inventory for implemented rules only.
     """
     original = normalized_dt(request.birth)
-    midpoint = original.astimezone(timezone.utc)
+    midpoint = original.astimezone(UTC)
     start = midpoint - timedelta(minutes=request.uncertainty_minutes)
     end = midpoint + timedelta(minutes=request.uncertainty_minutes)
     # A birth within the window of the supported years' edge keeps the side that can be charted: the interval stops
@@ -329,7 +340,7 @@ def birth_boundary_map(request: BirthBoundaryRequest) -> dict:
     boundaries = sorted(event for event in raw_events if start < event < end)
     times = [start, *boundaries, end]
     segments = []
-    for i, (begin, finish) in enumerate(zip(times[:-1], times[1:]), 1):
+    for i, (begin, finish) in enumerate(pairwise(times), 1):
         instant = begin + (finish - begin) / 2
         local = instant.astimezone(original.tzinfo)
         variant = request.birth.model_copy(update={'birth_datetime': local.isoformat(timespec='microseconds')})

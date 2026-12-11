@@ -58,7 +58,7 @@ TEXT_CHART = """玄枢命盘 · 本地确定性计算
 XuanShu · 开源 · 确定性计算，可复现"""
 
 # Simplified -> traditional, the inverse of the parser's table, so the traditional chart text from zh-TW parses too.
-TRADITIONAL_PAIRS = tuple(''.join(chr(c) for c in pair) for pair in zip(*((v, k) for k, v in TRADITIONAL.items())))
+TRADITIONAL_PAIRS = tuple(''.join(chr(c) for c in pair) for pair in zip(*((v, k) for k, v in TRADITIONAL.items()), strict=True))
 
 
 def test_text_chart_parses_every_field():
@@ -85,7 +85,6 @@ def test_hour_unknown_text_chart_compares_three_pillars():
 
 
 def test_share_dialog_wiring():
-    from pathlib import Path
     app_js = workbench_js()
     for marker in ("function shareChartText()", "'share-copy-text'", "'share-download-text'", "'share-system'", "['gender', '显示乾造 / 坤造']"):
         assert marker in app_js, marker

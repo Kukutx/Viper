@@ -1,5 +1,6 @@
 """UX contract tests for the question-first XuanShu console."""
 from pathlib import Path
+
 from frontend_source import workbench_js, workbench_scripts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,7 @@ def test_mcp_onboarding_snippet_is_copyable_and_portable():
 def test_integration_catalogue_groups_every_mcp_tool_and_links_real_pages():
     """Every tool the server lists has a purpose group, and every workbench link names an existing tab."""
     import re
+
     from app.mcp import TOOLS
     js=workbench_js()
     html=(ROOT/'static/index.html').read_text(encoding='utf-8')

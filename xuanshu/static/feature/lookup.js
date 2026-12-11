@@ -208,7 +208,7 @@ function renderPillarSearch() {
       const mark = e.target.closest('.ps-mark'); if (!mark) return;
       e.preventDefault(); const card = $(mark.getAttribute('href')); card.scrollIntoView({block: 'nearest'}); card.focus({preventScroll: true});
     });
-    if (r.truncated) note(result, '结果较多，只列出前 40 个时段。');
+    if (r.truncated) note(result, '结果较多，只列出前 40 个时段。', true);
   }
   r.limitations.forEach(x => note(result, x));
 }

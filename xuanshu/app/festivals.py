@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from functools import lru_cache
+from typing import Any
 
 from .astronomy import ROLLOVER_DAY_AFTER_RANGE, TERMS, calendar_time, chinese_lunar_date, solar_term_jd
 from .ganzhi import LUNAR_DAY_NAMES as DAY_NAMES, LUNAR_MONTH_NAMES as MONTH_NAMES, STEMS, day_index
@@ -110,7 +111,7 @@ def day_marks(day: date, lunar: dict | None = None, next_lunar: dict | None = No
     fu = _sanfu(day.year)  # only read here
     if fu['初伏'] <= day <= fu['出伏']:
         if day == fu['出伏']:
-            mark = {'name': '出伏', 'kind': 'sanfu', 'rule': SANFU_RULES['出伏']}
+            mark: dict[str, Any] = {'name': '出伏', 'kind': 'sanfu', 'rule': SANFU_RULES['出伏']}
         else:
             period = '初伏' if day < fu['中伏'] else '中伏' if day < fu['末伏'] else '末伏'
             following = {'初伏': '中伏', '中伏': '末伏', '末伏': '出伏'}[period]

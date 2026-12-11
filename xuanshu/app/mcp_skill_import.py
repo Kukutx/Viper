@@ -8,7 +8,7 @@ from the exact UTF-8 response text, never from a stale manifest.
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
+from typing import Any
 
 from .asset_paths import resource_root
 
@@ -65,7 +65,7 @@ def list_importable_skills(cursor: str | None = None) -> dict:
     else:
         raise ValueError('Invalid skills/list cursor')
     entries = [skill_entry(name) for name in IMPORTABLE[position:position+PAGE_SIZE]]
-    result = {'skills': entries}
+    result: dict[str, Any] = {'skills': entries}
     if position + PAGE_SIZE < len(IMPORTABLE):
         result['nextCursor'] = str(position + PAGE_SIZE)
     return result

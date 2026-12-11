@@ -779,6 +779,76 @@ function renderDateLayerStep(bar, z, layer) {
   if (layer.unavailable) append(bar, 'small', 'layer-hint', layer.unavailable);
   else append(bar, 'b', 'layer-label', layer.label);
 }
+// One palace's contents, drawn in its board cell and again, for the selected palace, under the compact phone board.
+// Stars carrying a transformation are marked, so the compact cell can keep them while it leaves the other minor stars out.
+function palaceContent(node, p, index, {z, live, stacked, selected}) {
+  const head = append(node, 'div', 'palace-head');
+  append(head, 'b', null, p.name.replace('宫', '')); append(head, 'span', 'palace-ganzhi', p.stem + p.branch);
+  if (live) {
+    const tag = append(node, 'div', 'palace-layer');
+    // A narrow palace breaks the tag after its dot (Annual· / Siblings), not inside a word.
+    append(tag, 'span', null, LAYER_NAMES[live.mode]); tag.append('·', document.createElement('wbr')); append(tag, 'span', null, live.layerName(index).replace('宫', ''));
+  }
+  const holders = {};
+  const birthHua = star => p.birth_year_transformations.filter(t => t.star === star).forEach(t => {
+    huaBadge(holders[star], t.type); holders[star].classList.add('has-hua');
+  });
+  const layerHua = star => {
+    if (!live) return;
+    live.hua.filter(t => t.star === star).forEach(t => {huaBadge(holders[star], t.type, live.mode); holders[star].classList.add('has-hua');});
+    if (stacked.has(star)) {holders[star].classList.add('hua-stack'); tip(holders[star], '四化叠加：' + stacked.get(star).join('、'));}
+  };
+  const stars = append(node, 'div', 'star-primary');
+  if (!p.main_stars.length) append(stars, 'span', 'star', '—');
+  const bright = p.star_brightness || {};
+  p.main_stars.forEach(star => {
+    holders[star] = append(stars, 'span', 'star', star);
+    brightMark(holders[star], bright[star]);
+    birthHua(star);
+    layerHua(star);
+  });
+  const aux = append(node, 'div', 'star-secondary');
+  p.auxiliary_stars.forEach((star, i) => {
+    if (i) append(aux, 'span', 'star-sep', ' · ');
+    holders[star] = append(aux, 'span', 'star', star);
+    brightMark(holders[star], bright[star]);
+    birthHua(star);
+    layerHua(star);
+  });
+  // The layer's own 流曜, outlined like its 四化: 禄 and the 羊陀 pair get their own colours.
+  const flow = live && live.flow ? live.flow.filter(f => f.index === index) : [];
+  if (flow.length) {
+    const line = append(node, 'div', 'star-flow');
+    flow.forEach(f => append(line, 'span', 'flow-star' + (/[禄]$/.test(f.name) ? ' flow-lu' : /[羊陀]$/.test(f.name) ? ' flow-sha' : ''), f.name));
+  }
+  const cycles = p.natal_cycles || {};
+  // On the 流年 layer that year's 岁前 takes the place of the natal one.
+  const suiqian = live && live.twelve ? live.twelve[index][0] : cycles.natal_suiqian;
+  // 长生 and 博士 need a gender; 岁前 follows the year branch alone, so it shows either way.
+  const gendered = [cycles.changsheng, cycles.boshi].filter(Boolean);
+  if (gendered.length || suiqian) {
+    // Each name is its own text, so a one-character stage (养, 死) translates as a word.
+    const line = append(node, 'div', 'palace-cycles');
+    const names = gendered.map(name => [name, null]).concat(suiqian ? [[suiqian, live && live.twelve ? 'layer-cycle' : null]] : []);
+    names.forEach(([name, cls], i) => {if (i) line.append(' · '); append(line, 'span', cls, name);});
+  }
+  const foot = append(node, 'div', 'palace-foot');
+  const marks = append(foot, 'span');
+  if (p.is_ming) append(marks, 'span', 'palace-mark', '命');
+  if (p.is_shen) append(marks, 'span', 'palace-mark shen-mark', '身');
+  if (live && live.mode === 'year' && live.currentDecade === p) append(marks, 'span', 'palace-mark layer-mark', '大限');
+  if (live && live.mode === 'year' && live.smallLimit === p) append(marks, 'span', 'palace-mark layer-mark', '小限');
+  if (live && live.marks) live.marks.filter(m => m.index === index).forEach(m => append(marks, 'span', 'palace-mark layer-mark', m.text));
+  if (showFlying) selected.palace_flying_transformations.filter(t => t.target_palace === p.name).forEach(t => {
+    const mark = elt('span', 'palace-mark fly-mark fly-' + (HUA_CLASS[t.type] || 'lu'), FLY_MARKS[t.type][t.self_transform ? 1 : 0]);
+    tip(mark, `${selected.name}：${t.star}${t.type}→${p.name}${t.self_transform ? '（自化）' : ''}`);
+    marks.append(mark);
+  });
+  if (p.decade) append(foot, 'span', 'decade', `${p.decade.start_age}–${p.decade.end_age}岁`);
+  return node;
+}
+// The full board on a phone, chosen with the button above the compact one; it lasts until pressed again.
+let ziweiFullBoard = false;
 function renderZiwei(z) {
   title(result, '紫微十二宫', '点击宫位：高亮三方四正并查看宫干飞化；上方切换本命、大限、流年、流月、流日');
   meta(result, [`命宫 ${z.ming_palace}`, `身宫 ${z.shen_palace}`, z.five_elements_bureau, `命主 ${z.ming_master}`, `身主 ${z.shen_master}`, z.transformation_school]);
@@ -794,10 +864,18 @@ function renderZiwei(z) {
     selected.three_harmonies_and_opposite.trine.forEach(x => related.add(x.palace));
     related.add(selected.three_harmonies_and_opposite.opposite.palace);
   }
-  const wrap = append(result, 'div', 'ziwei-wrap');
+  // On a phone the board is compact (palace name, main stars and transformation badges, one tap per palace) and the
+  // selected palace is drawn in full under it; the full board, swiped sideways, is one press away.
+  const wrap = append(result, 'div', 'ziwei-wrap' + (ziweiFullBoard ? ' is-full' : ''));
+  const view = append(wrap, 'div', 'ziwei-view');
+  append(view, 'p', 'ziwei-compact-hint', '轻点宫位，下方显示该宫的全部星曜');
+  const full = append(view, 'button', 'tiny-button ziwei-view-toggle', '完整宫盘（左右滑动）'); full.type = 'button'; full.id = 'ziwei-view-toggle';
+  full.setAttribute('aria-pressed', String(ziweiFullBoard));
+  full.addEventListener('click', () => {ziweiFullBoard = !ziweiFullBoard; render();});
   append(wrap, 'p', 'ziwei-scroll-hint', '← 左右滑动查看完整十二宫 →');
   const board = append(wrap, 'div', 'ziwei-board' + (live ? ' layered' : ''));
   board.id = 'ziwei-board';
+  const cell = {z, live, stacked, selected};
   z.palaces.forEach((p, index) => {
     const node = append(board, 'button', 'palace palace-btn' + (p.is_ming ? ' ming' : '') + (p.is_shen ? ' shen' : '')
       + (selected.name === p.name ? ' selected' : '') + (related.has(p.name) ? ' sanfang' : '') + (live && index === live.anchor ? ' layer-anchor' : ''));
@@ -809,65 +887,7 @@ function renderZiwei(z) {
     // One tab stop for the board: Tab reaches the selected palace and the arrow keys move between palaces.
     node.tabIndex = selected.name === p.name ? 0 : -1;
     node.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
-    const head = append(node, 'div', 'palace-head');
-    append(head, 'b', null, p.name.replace('宫', '')); append(head, 'span', 'palace-ganzhi', p.stem + p.branch);
-    if (live) {
-      const tag = append(node, 'div', 'palace-layer');
-      append(tag, 'span', null, LAYER_NAMES[live.mode]); tag.append('·'); append(tag, 'span', null, live.layerName(index).replace('宫', ''));
-    }
-    const holders = {};
-    const layerHua = star => {
-      if (!live) return;
-      live.hua.filter(t => t.star === star).forEach(t => huaBadge(holders[star], t.type, live.mode));
-      if (stacked.has(star)) {holders[star].classList.add('hua-stack'); tip(holders[star], '四化叠加：' + stacked.get(star).join('、'));}
-    };
-    const stars = append(node, 'div', 'star-primary');
-    if (!p.main_stars.length) append(stars, 'span', 'star', '—');
-    const bright = p.star_brightness || {};
-    p.main_stars.forEach(star => {
-      holders[star] = append(stars, 'span', 'star', star);
-      brightMark(holders[star], bright[star]);
-      p.birth_year_transformations.filter(t => t.star === star).forEach(t => huaBadge(holders[star], t.type));
-      layerHua(star);
-    });
-    const aux = append(node, 'div', 'star-secondary');
-    p.auxiliary_stars.forEach((star, i) => {
-      if (i) aux.append(' · ');
-      holders[star] = append(aux, 'span', 'star', star);
-      brightMark(holders[star], bright[star]);
-      p.birth_year_transformations.filter(t => t.star === star).forEach(t => huaBadge(holders[star], t.type));
-      layerHua(star);
-    });
-    // The layer's own 流曜, outlined like its 四化: 禄 and the 羊陀 pair get their own colours.
-    const flow = live && live.flow ? live.flow.filter(f => f.index === index) : [];
-    if (flow.length) {
-      const line = append(node, 'div', 'star-flow');
-      flow.forEach(f => append(line, 'span', 'flow-star' + (/[禄]$/.test(f.name) ? ' flow-lu' : /[羊陀]$/.test(f.name) ? ' flow-sha' : ''), f.name));
-    }
-    const cycles = p.natal_cycles || {};
-    // On the 流年 layer that year's 岁前 takes the place of the natal one.
-    const suiqian = live && live.twelve ? live.twelve[index][0] : cycles.natal_suiqian;
-    // 长生 and 博士 need a gender; 岁前 follows the year branch alone, so it shows either way.
-    const gendered = [cycles.changsheng, cycles.boshi].filter(Boolean);
-    if (gendered.length || suiqian) {
-      // Each name is its own text, so a one-character stage (养, 死) translates as a word.
-      const line = append(node, 'div', 'palace-cycles');
-      const names = gendered.map(name => [name, null]).concat(suiqian ? [[suiqian, live && live.twelve ? 'layer-cycle' : null]] : []);
-      names.forEach(([name, cls], i) => {if (i) line.append(' · '); append(line, 'span', cls, name);});
-    }
-    const foot = append(node, 'div', 'palace-foot');
-    const marks = append(foot, 'span');
-    if (p.is_ming) append(marks, 'span', 'palace-mark', '命');
-    if (p.is_shen) append(marks, 'span', 'palace-mark shen-mark', '身');
-    if (live && live.mode === 'year' && live.currentDecade === p) append(marks, 'span', 'palace-mark layer-mark', '大限');
-    if (live && live.mode === 'year' && live.smallLimit === p) append(marks, 'span', 'palace-mark layer-mark', '小限');
-    if (live && live.marks) live.marks.filter(m => m.index === index).forEach(m => append(marks, 'span', 'palace-mark layer-mark', m.text));
-    if (showFlying) selected.palace_flying_transformations.filter(t => t.target_palace === p.name).forEach(t => {
-      const mark = elt('span', 'palace-mark fly-mark fly-' + (HUA_CLASS[t.type] || 'lu'), FLY_MARKS[t.type][t.self_transform ? 1 : 0]);
-      tip(mark, `${selected.name}：${t.star}${t.type}→${p.name}${t.self_transform ? '（自化）' : ''}`);
-      marks.append(mark);
-    });
-    if (p.decade) append(foot, 'span', 'decade', `${p.decade.start_age}–${p.decade.end_age}岁`);
+    palaceContent(node, p, index, cell);
     if (p.small_limit_nominal_ages) tip(node, '小限虚岁：' + p.small_limit_nominal_ages.slice(0, 6).join('、') + '…');
     node.addEventListener('click', () => {selectedPalace = p.name; render();});
     node.addEventListener('keydown', event => {
@@ -879,6 +899,19 @@ function renderZiwei(z) {
       const target = document.getElementById('palace-' + next);
       if (target) {target.focus({preventScroll: true}); target.scrollIntoView({block: 'nearest', inline: 'nearest'});}
     });
+  });
+  // The selected palace in full, shown only under the compact board: every star, the cycles, the ages and the marks.
+  const zoom = append(wrap, 'section', 'ziwei-zoom' + (selected.is_ming ? ' ming' : ''));
+  zoom.id = 'ziwei-zoom'; zoom.setAttribute('aria-label', '所选宫位');
+  const selectedIndex = z.palaces.indexOf(selected);
+  palaceContent(zoom, selected, selectedIndex, cell);
+  if (selected.small_limit_nominal_ages) texts(append(zoom, 'p', 'ziwei-zoom-line'), '小限虚岁：', selected.small_limit_nominal_ages.slice(0, 6).join('、') + '…');
+  const more = append(zoom, 'button', 'tiny-button ziwei-zoom-more', '本宫飞化与古籍注解 ↓'); more.type = 'button'; more.id = 'ziwei-zoom-more';
+  more.addEventListener('click', () => {
+    const head = result.querySelector('.palace-panel h4');
+    if (!head) return;
+    head.tabIndex = -1; head.focus({preventScroll: true});
+    head.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   });
   ziweiLines(board, z, selected, live);
   const center = append(board, 'div', 'board-center see-through');

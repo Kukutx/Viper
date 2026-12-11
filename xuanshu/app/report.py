@@ -5,16 +5,17 @@ not a claim of autonomous reasoning or scientific prediction.
 """
 from __future__ import annotations
 
+from typing import Any, Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from typing import Literal
-from .advanced import DayunRequest, BirthBoundaryRequest, CLIPPED_WINDOW_NOTE, dayun_sequence, birth_boundary_map
 
 from . import __version__
+from .advanced import CLIPPED_WINDOW_NOTE, BirthBoundaryRequest, DayunRequest, birth_boundary_map, dayun_sequence
 from .engines import BirthInput, calculate_bazi, calculate_ziwei
-from .features import AnnualRequest, TimeAuditRequest, annual_transformations, time_audit
-from .quality import QualityAuditRequest, calculation_quality_audit
 from .evidence import DeepReviewRequest, deep_evidence_review
+from .features import AnnualRequest, TimeAuditRequest, annual_transformations, time_audit
 from .glossary import GLOSSARY_DOC, terms_in
+from .quality import QualityAuditRequest, calculation_quality_audit
 
 
 class ReportRequest(BaseModel):
@@ -51,7 +52,7 @@ def structured_report(request: ReportRequest) -> dict:
         {'step': 1, 'tool': 'bazi_chart', 'engine': 'calculate_bazi', 'status': 'computed'},
         {'step': 2, 'tool': 'ziwei_chart', 'engine': 'calculate_ziwei', 'status': 'computed'},
     ]
-    sections = [
+    sections: list[dict[str, Any]] = [
         {'id': 'method', 'title': '时制与节令方法', 'facts': [
             '出生日时基：' + TIME_MODE_NAMES.get(bazi['time_basis']['mode'], bazi['time_basis']['mode']),
             '有效传统钟点：' + bazi['time_basis']['effective_local_reading'],
@@ -135,7 +136,7 @@ def structured_report(request: ReportRequest) -> dict:
         '这是一份确定性多工具计算报告，未运行外部大语言模型，不是自主推理结果。',
         '出生记录不保存到服务器；报告由请求即时生成。',
     ]
-    lines = ['# 传统历法与命盘 · 可核验计算报告', '', f"引擎版本：{__version__}",
+    lines: list[str] = ['# 传统历法与命盘 · 可核验计算报告', '', f"引擎版本：{__version__}",
              f"时区：{request.birth.timezone}", '']
     for section in sections:
         lines += ['## ' + section['title'], '']

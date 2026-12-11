@@ -8,25 +8,25 @@ from __future__ import annotations
 import math
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import day_calendar_zone, jie_neighbors, solar_month_offset
 from .engines import PALACE_NAMES, BirthInput, calculate_ziwei
-from .ganzhi import BRANCHES, STEMS, year_index
 from .features import _day_pillar
+from .ganzhi import BRANCHES, STEMS, year_index
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
 
-
-DAY_OFFICERS = tuple('建除满平定执破危成收开闭')
+DayOfficer = Literal['建', '除', '满', '平', '定', '执', '破', '危', '成', '收', '开', '闭']
+DAY_OFFICERS: tuple[DayOfficer, ...] = get_args(DayOfficer)
 
 
 class DayOfficerRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     start_date: date = Field(description='Gregorian date in Asia/Shanghai, 1901–2099')
     days: int = Field(default=14, ge=1, le=93)
-    filter_officers: list[Literal[DAY_OFFICERS]] = Field(default_factory=list, max_length=12)
+    filter_officers: list[DayOfficer] = Field(default_factory=list, max_length=12)
 
     @field_validator('start_date')
     @classmethod
@@ -135,7 +135,7 @@ def annual_timeline(request: TimelineRequest) -> dict:
         stem = STEMS[year_index(year) % 10]
         branch = BRANCHES[year_index(year) % 12]
         overlays = []
-        for label, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+        for label, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
             target_branch = chart['star_positions'][star]
             palace = PALACE_NAMES[(ming_idx - BRANCHES.index(target_branch)) % 12]
             occurrence_count[palace] += 1
@@ -242,8 +242,8 @@ def _weight_thresholds(request: DecisionMatrixRequest, leaders: list[str]) -> li
     for criterion in request.criteria:
         rest = sum(c.weight for c in request.criteria if c.name != criterion.name)
         def others(option):
-            return sum(c.weight * option.ratings[c.name] for c in request.criteria if c.name != criterion.name)
-        sides = {'lower': [], 'upper': []}
+            return sum(c.weight * option.ratings[c.name] for c in request.criteria if c.name != criterion.name)  # noqa: B023 - used in this iteration only
+        sides: dict[str, list[tuple[float, DecisionOption]]] = {'lower': [], 'upper': []}
         for option in request.options:
             slope = option.ratings[criterion.name] - leader.ratings[criterion.name]
             if option is leader or slope == 0:
@@ -276,9 +276,9 @@ def decision_matrix(request: DecisionMatrixRequest) -> dict:
     """Transparent, user-specified weighted scoring; never occult prediction."""
     total = sum(c.weight for c in request.criteria)
     weights = {c.name: c.weight / total for c in request.criteria}
-    computed = []
+    computed: list[dict[str, Any]] = []
     for position, option in enumerate(request.options):
-        contributions = [
+        contributions: list[dict[str, Any]] = [
             {'criterion': c.name, 'rating': option.ratings[c.name],
              'normalized_weight': round(weights[c.name], 8),
              'weighted_contribution': round(weights[c.name] * option.ratings[c.name], 8)}

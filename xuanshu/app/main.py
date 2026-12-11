@@ -2,39 +2,37 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import inspect
 import json
 import logging
 import os
-import base64
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-import binascii
-import re
-from .json_safety import scrub_chat_surrogates, strict_json_loads
+from datetime import date
 from ipaddress import ip_address
 from urllib.parse import urlsplit
-from pathlib import Path
-from .api_docs import enrich_openapi
-from .provenance import runtime_provenance
-from .asset_paths import resource_root
-from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import __version__
+from .api_docs import enrich_openapi
+from .asset_paths import resource_root
 from .astronomy import chinese_lunar_date
-from .static_cache import CachedStaticFiles
-from .exports import solar_terms_ics
-from .mcp import process_rpc, SUPPORTED_PROTOCOLS, MODERN_PROTOCOL, error_response, unsupported_version
-from .professional_ziwei import professional_provider_available
-from .oauth_resource import (config as oauth_config, is_authorized, challenge as oauth_challenge, metadata as oauth_metadata,
-                             needs_network)
 from .chat import ChatCancelled, ChatRequest, ChatUnavailable, chat_status, run_chat
+from .exports import solar_terms_ics
+from .json_safety import scrub_chat_surrogates, strict_json_loads
+from .mcp import MODERN_PROTOCOL, SUPPORTED_PROTOCOLS, error_response, process_rpc, unsupported_version
+from .oauth_resource import challenge as oauth_challenge, config as oauth_config, is_authorized, metadata as oauth_metadata, needs_network
+from .professional_ziwei import professional_provider_available
+from .provenance import runtime_provenance
+from .static_cache import CachedStaticFiles
 from .tools import REST_TOOLS, Tool, solar_terms_of
 
 ROOT = resource_root()
@@ -50,7 +48,7 @@ def _openapi() -> dict:
     return app.openapi_schema
 
 
-app.openapi = _openapi
+app.openapi = _openapi  # type: ignore[method-assign]  # FastAPI's documented way to customise the schema
 MAX_REQUEST_BYTES = 64 * 1024
 CHAT_PATHS = ('/api/chat', '/api/chat/stream')
 
@@ -86,7 +84,7 @@ def _validate_host(request: Request) -> bool:
     allowed = {x.strip().lower() for x in os.environ.get('ASTRO_ALLOWED_HOSTS', '').split(',') if x.strip()}
     if os.environ.get('DEPLOYMENT_MODE') != 'public':
         allowed.update({'localhost', '127.0.0.1', '::1', 'testserver'})
-    return bool(host) and host.lower() in allowed
+    return bool(host and host.lower() in allowed)
 
 
 def _validate_local_peer(request: Request) -> bool:
@@ -199,24 +197,25 @@ def plain_json(result) -> Response:
         raise RuntimeError(str(exc)) from exc
 
 
-def _rest_endpoint(tool: Tool):
+def _rest_endpoint(tool: Tool, handler: str):
     """The REST handler of a registry tool: the request body is the tool's model, a ValueError from the calculation
-    is a 422 with its message, and the result is returned as JSON. Named after ``tool.handler``, from which FastAPI
-    takes the OpenAPI operationId and summary."""
+    is a 422 with its message, and the result is returned as JSON. Named after ``handler`` (``tool.handler``), from
+    which FastAPI takes the OpenAPI operationId and summary."""
     def endpoint(request):
         try:
             result = tool.run(request)
         except ValueError as exc:
             raise HTTPException(422, detail=str(exc)) from exc
         return plain_json(result)
-    endpoint.__name__ = endpoint.__qualname__ = tool.handler
-    endpoint.__signature__ = inspect.Signature(
+    endpoint.__name__ = endpoint.__qualname__ = handler
+    endpoint.__signature__ = inspect.Signature(  # type: ignore[attr-defined]  # FastAPI reads the request model from it
         [inspect.Parameter('request', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=tool.model)])
     return endpoint
 
 
 for _tool in REST_TOOLS:
-    app.post(_tool.route)(_rest_endpoint(_tool))
+    if _tool.route is not None and _tool.handler is not None:  # every REST tool has both (Tool checks they go together)
+        app.post(_tool.route)(_rest_endpoint(_tool, _tool.handler))
 
 
 @app.get('/health')
@@ -248,7 +247,7 @@ _chat_slots = threading.BoundedSemaphore(CHAT_WORKERS)
 CHAT_BUSY = 'Too many conversations are running on this server; try again shortly'
 
 
-def _start_chat(work, *args) -> 'asyncio.Future | None':
+def _start_chat(work, *args) -> asyncio.Future | None:
     if not _chat_slots.acquire(blocking=False):
         return None
     try:
@@ -453,7 +452,7 @@ def oauth_protected_resource():
     try:
         return JSONResponse(oauth_metadata(), headers={'Cache-Control': 'public, max-age=300'})
     except ValueError:
-        raise HTTPException(status_code=404, detail='OAuth is not enabled')
+        raise HTTPException(status_code=404, detail='OAuth is not enabled') from None
 
 
 def _mcp_http_error(payload: dict, code: int, message: str, status: int = 400) -> JSONResponse:
@@ -503,7 +502,8 @@ async def mcp(request: Request):
         accept = request.headers.get('accept', '')
         if 'application/json' not in accept or 'text/event-stream' not in accept:
             return _mcp_http_error(payload, -32020, 'MCP Accept must include application/json and text/event-stream')
-        field = {'tools/call':'name', 'prompts/get':'name', 'resources/read':'uri'}.get(payload.get('method'))
+        method = payload.get('method')
+        field = {'tools/call':'name', 'prompts/get':'name', 'resources/read':'uri'}.get(method) if isinstance(method, str) else None
         if field:
             raw = request.headers.get('mcp-name')
             try:

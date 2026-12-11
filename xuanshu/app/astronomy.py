@@ -12,14 +12,15 @@ calendar (1901-1911) used older astronomy that is not reproduced here.
 """
 from __future__ import annotations
 
-from bisect import bisect_right
-from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache
 import math
+from bisect import bisect_right
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta, timezone
+from functools import lru_cache
+
 import swisseph as swe
 
 CHINA = timezone(timedelta(hours=8))
-UTC = timezone.utc
 # Before 1929 the calendar was computed for the Beijing meridian, 116°25'E
 # (Aslaksen, "The Mathematics of the Chinese Calendar", sections 4.2 and 4.6).
 # Applied from 1912, the first Republican calendar year.
@@ -136,7 +137,7 @@ def _new_moons_between(jd_start: float, jd_end: float) -> list[float]:
     return [new_moon_jd(k) for k in range(k0, k1 + 1)]
 
 
-def _find_month_index(moons: list[date], day: date) -> int:
+def _find_month_index(moons: Sequence[date], day: date) -> int:
     for i in range(len(moons) - 1):
         if moons[i] <= day < moons[i + 1]:
             return i

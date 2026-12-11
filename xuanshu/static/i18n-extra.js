@@ -2686,6 +2686,10 @@ const UI_EXTRA = {
 "Zhi Shi (chief door) and palace",
 "値使門と宮位"
 ],
+"值使门所在宫": [
+"Palace of the Zhi Shi (duty) door",
+"値使門のある宮"
+],
 "值日": [
 "Day officer",
 "値日"
@@ -2713,6 +2717,10 @@ const UI_EXTRA = {
 "值符星及宫位": [
 "Zhi Fu (chief star) and palace",
 "値符星と宮位"
+],
+"值符星所在宫": [
+"Palace of the Zhi Fu (chief) star",
+"値符星のある宮"
 ],
 "值符星随时干落宫转动，值使门按时辰在九宫中飞行；中宫寄坤二宫。": [
 "The Zhi Fu star turns with the palace of the hour stem, and the Zhi Shi door flies through the nine palaces by the hour; the centre palace lodges in Kun 2.",
@@ -3185,6 +3193,10 @@ const UI_EXTRA = {
 "其中": [
 "of which",
 "うち"
+],
+"其中沿用预填": [
+"prefilled and unchanged:",
+"うち事前入力のまま："
 ],
 "其他": [
 "Other",
@@ -3873,6 +3885,10 @@ const UI_EXTRA = {
 "包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在上面的表单里检查。": [
 "Include reference_source, reference_school, root_fields and palaces, each palace with number=1…9 and the fields to compare; an optional moment fills the moment in step 1. After filling, check the values in the form above.",
 "reference_source、reference_school、root_fields と palaces を含め、各宮に number=1…9 と比較する項目を書きます。任意の moment は手順 1 の時刻に入ります。入力後は上のフォームで確認できます。"
+],
+"包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在下面的表单里检查。": [
+"Include reference_source, reference_school, root_fields and palaces, each palace with number=1…9 and the fields to compare; an optional moment fills the time in step 1. After filling, check the form below.",
+"reference_source、reference_school、root_fields、palaces を含め、各宮には number=1…9 と照合する項目を書きます。任意の moment は手順 1 の時刻に入ります。入力後は下のフォームで確認できます。"
 ],
 "包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；填入后可在上面的表单里检查。": [
 "Include reference_source, reference_school, root_fields and palaces; each palace has number=1…9 and the fields to compare. After filling, check the form above.",
@@ -4877,6 +4893,14 @@ const UI_EXTRA = {
 "后一年 →": [
 "Next year →",
 "翌年 →"
+],
+"后加五种原局神煞": [
+"The five later-added Shen Sha, natal",
+"後から加えた五種の神煞（原局）"
+],
+"后加的天厨贵人、十恶大败、阴差阳错、孤鸾、金神另与 @lunisolar/plugin-char8ex 对照，只比原局。它的孤鸾要日柱和时柱都在八个干支里才标，金神不论日干都标，与玄枢所引规则不同：这两种只比日柱或时柱，规则不同的盘不比较。": [
+"The later-added Tian Chu Noble, Shi E Da Bai, Yin Cha Yang Cuo, Gu Luan and Jin Shen are checked against @lunisolar/plugin-char8ex instead, on the natal pillars only. It marks Gu Luan only when both the day and the hour pillar are among the eight, and Jin Shen whatever the day stem; these differ from the rules XuanShu cites, so for these two only the day or the hour pillar is compared and the charts where the rules differ are left out.",
+"後から加えた天厨貴人・十悪大敗・陰差陽錯・孤鸞・金神は、別に @lunisolar/plugin-char8ex と照合し、原局だけを比べます。同ライブラリは孤鸞を日柱と時柱がともに八つの干支にあるときだけ付け、金神を日干にかかわらず付けます。玄枢が引く規則と異なるため、この二つは日柱か時柱だけを比べ、規則の異なる盤は比較しません。"
 ],
 "后辈、教养与创造性表达": [
 "Juniors, upbringing and creative expression",
@@ -6282,6 +6306,14 @@ const UI_EXTRA = {
 "done · ",
 "完了 · "
 ],
+"完整宫盘（左右滑动）": [
+"Full board (swipe sideways)",
+"完全な宮盤（左右にスワイプ）"
+],
+"完整技术报告要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
+"The full technical report uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
+"完全な技術レポートには出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
+],
 "完整报告与重跑方法 ↗": [
 "Full report and how to rerun ↗",
 "完全なレポートと再実行方法 ↗"
@@ -6898,6 +6930,10 @@ const UI_EXTRA = {
 "Cast with the hour chosen in the comparison and checked again.",
 "照合で選んだ時辰で命盤を出し、もう一度照合しました。"
 ],
+"已有参考盘数据？粘贴 JSON 一次填好": [
+"Already have the reference chart as data? Paste JSON to fill everything at once",
+"参照盤のデータがありますか？JSON を貼り付けて一度に入力"
+],
 "已根据问题执行 ": [
 "Ran, based on the question, ",
 "質問に基づき実行："
@@ -6913,6 +6949,10 @@ const UI_EXTRA = {
 "已生成 AES-256-GCM 加密备份；口令不会保存，也不会上传服务器。": [
 "AES-256-GCM encrypted backup created; the passphrase is neither saved nor uploaded to the server.",
 "AES-256-GCM 暗号化バックアップを作成しました。パスフレーズは保存もサーバーへのアップロードもされません。"
+],
+"已用玄枢的盘填入": [
+"Filled from XuanShu's chart:",
+"玄枢の盤から入力："
 ],
 "已知的年、月、日三柱没有所收二十一种神煞。": [
 "None of the twenty-one stars falls on the known year, month and day pillars.",
@@ -8001,6 +8041,10 @@ const UI_EXTRA = {
 "按真实的天文时刻计算，不按节气所在的整天；奇门按当时所在的节气定局。": [
 "Computed at the real astronomical instant, not by the whole day a term falls on; Qimen sets its bureau by the term in force at that moment.",
 "節気がある日単位ではなく、実際の天文時刻で計算します。奇門はその時点の節気で局を決めます。"
+],
+"按第 1 步的时刻用玄枢起局，把空着的格子都填上，再只改与参考盘不同的格子。没改的格子当作与参考盘相同参与比较；参考盘没有或看不清的项目请改回「—」。": [
+"Casts XuanShu's chart for the moment in step 1 and fills every empty cell; then change only the cells where the reference differs. Cells left unchanged count as matching the reference; set anything the reference lacks or you cannot read back to “—”.",
+"手順 1 の時刻で玄枢が盤を作り、空欄をすべて埋めます。参照盤と違うところだけを直してください。直さなかった欄は参照盤と同じとして比較されます。参照盤にない項目や読めない項目は「—」に戻してください。"
 ],
 "按规则链提取八字、紫微结构证据": [
 "Extract BaZi and Zi Wei structural evidence via rule chains",
@@ -9654,6 +9698,10 @@ const UI_EXTRA = {
 "The Zi Wei Dou Shu Quan Shu, vols. 1 and 2, gives nothing to list for the stars in this palace.",
 "この宮の星曜について、『紫微斗数全書』巻一・巻二に示せる記述はありません。"
 ],
+"本宫飞化与古籍注解 ↓": [
+"This palace's flying transformations and classical notes ↓",
+"この宮の飛化と古典の注釈 ↓"
+],
 "本工具只标记数据与计算边界，不替代权威历书或完整紫微流派审查。": [
 "This tool only flags data and calculation boundaries; it does not replace an authoritative almanac or a full Zi Wei school review.",
 "本ツールはデータと計算の境界を示すのみで、権威ある暦書や紫微の流派の完全な審査に代わるものではありません。"
@@ -10138,6 +10186,10 @@ const UI_EXTRA = {
 "Independently verifying the answer…",
 "回答を独立検証中…"
 ],
+"正在用玄枢起局…": [
+"Casting XuanShu's chart…",
+"玄枢で盤を作成中…"
+],
 "正在计算…": [
 "Calculating…",
 "計算中…"
@@ -10326,6 +10378,10 @@ const UI_EXTRA = {
 "In each palace the right-hand column reads, top to bottom: heaven stem, hidden stem, earth stem.",
 "各宮の右の列は上から天干・暗干・地干です。"
 ],
+"每宫自上而下：八神、九星、八门；右侧一列自上而下：天干、暗干、地干。": [
+"In each palace, top to bottom: deity, star, door; the column on the right, top to bottom: heaven stem, hidden stem, earth stem.",
+"各宮は上から八神・九星・八門、右の列は上から天干・暗干・地干。"
+],
 "每年行一宫的运限，按虚岁排列。": [
 "A one-year period moving one palace a year, arranged by nominal age.",
 "一年ごとに一宮ずつ進む運限。数え年で並べます。"
@@ -10501,6 +10557,10 @@ const UI_EXTRA = {
 "没有满足全部条件的日子，可以放宽条件或延长扫描天数。": [
 "No days meet all conditions; relax the conditions or extend the scan period.",
 "すべての条件を満たす日はありません。条件を緩めるかスキャン日数を延ばしてください。"
+],
+"没有空着的格子需要预填": [
+"No empty cells to prefill",
+"事前入力が必要な空欄はありません"
 ],
 "没有符合条件的工具。": [
 "No tool matches.",
@@ -11258,6 +11318,10 @@ const UI_EXTRA = {
 "User research question: ",
 "ユーザーの調査質問："
 ],
+"用玄枢当前盘预填": [
+"Prefill from XuanShu's chart",
+"玄枢の盤で事前入力"
+],
 "用这个时间排盘": [
 "Cast a chart for this time",
 "この時間で命盤を出す"
@@ -11673,6 +11737,10 @@ const UI_EXTRA = {
 "空亡地支": [
 "Void (Kong Wang) branches",
 "空亡の地支"
+],
+"空亡地支所在宫（虚线框）": [
+"Palace of a void branch (dashed frame)",
+"空亡の地支がある宮（破線枠）"
 ],
 "空亡：": [
 "Void: ",
@@ -12570,6 +12638,10 @@ const UI_EXTRA = {
 "rules school difference day-change zi-hour leap-month solar-time daylight-saving comparison sensitivity",
 "ルール 流派 差 日替わり 子の刻 閏月 太陽時 夏時間 対照 感度 rules school"
 ],
+"规则与限制": [
+"Rules and limitations",
+"ルールと制約"
+],
 "规则分歧": [
 "Rule divergence",
 "ルールの相違"
@@ -13234,6 +13306,10 @@ const UI_EXTRA = {
 "Career switch",
 "職種転換"
 ],
+"轻点宫位，下方显示该宫的全部星曜": [
+"Tap a palace to see all its stars below",
+"宮をタップすると、その宮のすべての星が下に表示されます"
+],
 "较早年份的出生地历史法律时制可能与后来的标准时间不同，请核对当时使用的真实钟表记录。": [
 "For earlier years, the birthplace's historical legal time may differ from later standard time; please check the actual clock records used at the time.",
 "古い年代では、出生地の歴史的な法定時刻が後の標準時と異なる場合があります。当時実際に使われていた時計の記録を確認してください。"
@@ -13402,6 +13478,10 @@ const UI_EXTRA = {
 "No local profiles yet. Save one below the birth details and it can be ticked here.",
 "端末内のプロフィールはまだありません。出生情報の下で保存すると、ここでチェックできます。"
 ],
+"还没有结果：设好上面的条件后运行，结果会显示在这里。": [
+"Nothing worked out yet: set the options above and run; the result will appear here.",
+"まだ結果はありません。上の条件を設定して実行すると、ここに表示されます。"
+],
 "还没有记忆。AI 提议的内容或你手动添加的背景会显示在这里，并随每次提问发送给模型。": [
 "No memory yet. Content suggested by the AI or background you add manually will appear here and be sent to the model with each question.",
 "まだ記憶はありません。AI が提案した内容や手動で追加した背景がここに表示され、質問のたびにモデルへ送信されます。"
@@ -13461,6 +13541,10 @@ const UI_EXTRA = {
 "这一项需要填写": [
 "This field is required",
 "この項目は必須です"
+],
+"这个场景要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
+"This scenario uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
+"この場面では出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
 ],
 "这个月暂时算不出来：": [
 "This month cannot be computed right now: ",
@@ -14121,6 +14205,10 @@ const UI_EXTRA = {
 "顺逆规则参考立春年柱阴阳；自选 direction_override 优先。不同流派可按不同起运和顺逆规则排盘。": [
 "The forward/reverse rule refers to the Yin/Yang of the year pillar as bounded by Start of Spring (Lichun); a user-selected direction_override takes precedence. Different schools may chart with different starting-age and direction rules.",
 "順逆の規則は立春基準の年柱の陰陽を参照します。任意指定の direction_override が優先されます。流派によって起運や順逆の規則が異なる場合があります。"
+],
+"预填失败：": [
+"Prefill failed: ",
+"事前入力に失敗しました："
 ],
 "预览文字": [
 "Preview text",

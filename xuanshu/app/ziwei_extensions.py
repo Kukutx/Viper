@@ -11,8 +11,6 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from .reference import FOUR_TYPES
-
 LIFEMASTER_BY_BRANCH = ('贪狼','巨门','禄存','文曲','廉贞','武曲',
                         '破军','武曲','廉贞','文曲','禄存','巨门')
 BODYMASTER_BY_YEAR_BRANCH = ('火星','天相','天梁','天同','文昌','天机',
@@ -73,7 +71,8 @@ def adjunct_stars(lunar_day: int, month: int, hour_branch: int,
                   year_stem: int, year_branch: int, ming: int,
                   shen: int, base: dict[str, int]) -> dict[str, int]:
     """26 additional named placements, never overwriting earlier natal stars."""
-    assert 1 <= lunar_day <= 30 and 1 <= month <= 12
+    if not (1 <= lunar_day <= 30 and 1 <= month <= 12):
+        raise ValueError(f'lunar day {lunar_day} / month {month} out of range')
     group = _horse_group(year_branch)
     fire_bell = ((2, 10), (3, 10), (1, 3), (9, 10))[group]
     # Year-branch groups by contiguous season: 寅卯辰、巳午未、申酉戌、亥子丑.

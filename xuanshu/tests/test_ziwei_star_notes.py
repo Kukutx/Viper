@@ -5,7 +5,7 @@ import random
 
 from fastapi.testclient import TestClient
 
-from app.engines import BirthInput, PALACE_NAMES, calculate_ziwei
+from app.engines import PALACE_NAMES, BirthInput, calculate_ziwei
 from app.features import PalaceRequest, palace_detail
 from app.main import app
 from app.mcp import TOOLS, process_rpc

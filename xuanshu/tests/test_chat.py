@@ -5,6 +5,7 @@ No network: a fake provider loop drives tool calls the way a model would.
 from __future__ import annotations
 
 import json
+from datetime import UTC
 
 import pytest
 from fastapi.testclient import TestClient
@@ -137,8 +138,8 @@ def test_malformed_openai_arguments_are_traced(monkeypatch):
 
 
 def test_today_comes_from_the_browser_within_a_day():
-    from datetime import datetime, timedelta, timezone
-    today = datetime.now(timezone.utc).date()
+    from datetime import datetime, timedelta
+    today = datetime.now(UTC).date()
     req = ChatRequest(messages=[{'role': 'user', 'content': '今天'}], today=today + timedelta(days=1))
     assert f'{(today + timedelta(days=1)).isoformat()}（用户本地日期）' in build_system(req)[1]
     with pytest.raises(ValidationError):

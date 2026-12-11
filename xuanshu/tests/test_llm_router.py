@@ -10,8 +10,7 @@ import types
 
 import pytest
 
-from app import chat as chat_module
-from app import chat_verify, llm_router
+from app import chat as chat_module, chat_verify, llm_router
 from app.chat import ChatConfig, ChatRequest, anthropic_loop, chat_config
 
 

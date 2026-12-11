@@ -7,10 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.main import app
 from app.engines import BirthInput
-from app.report import ReportRequest, structured_report
+from app.main import app
 from app.mcp import inventory, process_rpc
+from app.report import ReportRequest, structured_report
 from frontend_source import workbench_js
 
 BASE = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai'}
@@ -105,6 +105,7 @@ def test_report_frontend_skill_wiring():
 def test_report_explains_the_terms_it_uses():
     """The glossary comes from docs/rules/glossary.md, lists only terms the report uses, and never grades anything."""
     from pathlib import Path
+
     from app.glossary import glossary, terms_in
     entries = glossary()
     assert len(entries) >= 40 and len({e['term'] for e in entries}) == len(entries)

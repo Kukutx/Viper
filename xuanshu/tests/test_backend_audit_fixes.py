@@ -5,7 +5,7 @@ import io
 import json
 import threading
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient

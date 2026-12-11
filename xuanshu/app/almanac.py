@@ -9,17 +9,18 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
 from .astronomy import chinese_lunar_date, from_jd, moon_data, signed_degrees, sun_data, term_neighbors, to_jd
-from .engines import ANIMALS, BRANCHES, STEMS, STEM_ELEMENT, BirthInput, _ten_god, calculate_bazi, normalized_dt, pillar_indices
-from .ganzhi import LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS
-from .localtime import IanaZone, local_time_issue
+from .engines import ANIMALS, BRANCHES, STEM_ELEMENT, STEMS, BirthInput, _ten_god, calculate_bazi, normalized_dt, pillar_indices
 from .festivals import day_marks
+from .ganzhi import LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS
 from .life_path import _relations
+from .localtime import IanaZone, local_time_issue
 from .workflows import DAY_OFFICERS
 
 WEEKDAYS = tuple('一二三四五六日')
@@ -51,14 +52,15 @@ class DailyAlmanacRequest(BaseModel):
     def real_moment_and_birth_before_it(self):
         if self.moment is not None:
             raw = datetime.fromisoformat(self.moment)
+            # The range first: converting a reading in year 1 or 9999 to UTC can leave the datetime range.
+            if not 1901 <= self.instant().year <= 2099:
+                raise ValueError('moment must fall between 1901 and 2099')
             # Same checks as birth times: a skipped or repeated daylight-saving reading has no single instant.
             issue = local_time_issue(raw, ZoneInfo(self.timezone)) if raw.tzinfo is None else None
             if issue == 'skipped':
                 raise ValueError('moment falls in a skipped daylight-saving hour; give a time that exists in timezone')
             if issue == 'repeated':
                 raise ValueError('moment is a repeated daylight-saving hour; add its UTC offset, e.g. 2026-10-25T02:30+02:00')
-            if not 1901 <= self.instant().year <= 2099:
-                raise ValueError('moment must fall between 1901 and 2099')
         if self.birth is not None and normalized_dt(self.birth) > self.instant():
             raise ValueError('birth must not be after the moment')
         return self
@@ -181,12 +183,12 @@ def _personal(birth: BirthInput, instant: datetime, today: dict[str, str]) -> di
 def daily_almanac(req: DailyAlmanacRequest) -> dict:
     instant = req.instant()
     indices, _, _ = pillar_indices(instant)
-    pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices)}
+    pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices, strict=True)}
     lunar = chinese_lunar_date(instant.date())
     (current_name, current_start), (next_name, next_start) = term_neighbors(instant)
     current_local, next_local = current_start.astimezone(instant.tzinfo), next_start.astimezone(instant.tzinfo)
     span = (next_start - current_start).total_seconds()
-    result = {
+    result: dict[str, Any] = {
         'system': 'daily-almanac',
         'moment': instant.isoformat(timespec='minutes'),
         'timezone': req.timezone,

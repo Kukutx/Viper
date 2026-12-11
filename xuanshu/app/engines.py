@@ -9,28 +9,41 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime, timedelta
-from functools import lru_cache
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .astronomy import chinese_lunar_date, from_jd, solar_term_jd, solar_month_offset, nearest_jie
-
-from .reference import (HIDDEN_STEMS, NAYIN_NAMES, FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL, BRANCH_HARMONY, BRANCH_CLASH, BRANCH_HARM, BRANCH_PUNISH,
-                        BRANCH_SEASONS, BRANCH_TRIADS, GROWTH_START, STEM_CLASHES, STEM_COMBINATIONS)
+from .astronomy import chinese_lunar_date, from_jd, nearest_jie, solar_month_offset, solar_term_jd
 from .ganzhi import BRANCHES, STEMS, day_index, sexagenary_by_pair, year_index
 from .localtime import IanaZone, local_time_issue
-from .timebasis import time_basis
+from .reference import (
+    BRANCH_CLASH,
+    BRANCH_HARM,
+    BRANCH_HARMONY,
+    BRANCH_PUNISH,
+    BRANCH_SEASONS,
+    BRANCH_TRIADS,
+    FOUR_TRANSFORMATIONS,
+    FOUR_TYPES,
+    GROWTH_START,
+    HIDDEN_STEMS,
+    NAYIN_NAMES,
+    STEM_CLASHES,
+    STEM_COMBINATIONS,
+    TRANSFORMATION_SCHOOL,
+)
 from .shensha import natal_bases, natal_shensha, rule_notes, stars_on
-from .ziwei_extensions import (BRIGHTNESS, CHANGSHENG, adjunct_stars, cycle_positions, nominal_small_limit_ages,
-                               LIFEMASTER_BY_BRANCH, BODYMASTER_BY_YEAR_BRANCH)
+from .timebasis import time_basis
+from .ziwei_extensions import BODYMASTER_BY_YEAR_BRANCH, BRIGHTNESS, CHANGSHENG, LIFEMASTER_BY_BRANCH, adjunct_stars, cycle_positions, nominal_small_limit_ages
 
 ELEMENTS = tuple('木火土金水')
 STEM_ELEMENT = tuple('木木火火土土金金水水')
 BRANCH_ELEMENT = tuple('水土木木土火火土金金土水')
 ANIMALS = tuple('鼠牛虎兔龙蛇马羊猴鸡狗猪')
-PALACE_NAMES = ('命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫')
+# The twelve palace names, in order from 命宫; request models use the Literal type, code the tuple.
+PalaceName = Literal['命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫']
+PALACE_NAMES: tuple[PalaceName, ...] = get_args(PalaceName)
 NAYIN_ELEMENT_30 = tuple('金火木土金火水土金木水土火木水金火木土金火水土金木水土火木水')
 BUREAU_NUM = {'水': 2, '木': 3, '金': 4, '土': 5, '火': 6}
 ZIWEI_STARS = (('紫微', 0), ('天机', -1), ('太阳', -3), ('武曲', -4), ('天同', -5), ('廉贞', -8))
@@ -260,7 +273,7 @@ def calculate_bazi(inp: BirthInput) -> dict:
         surface_elements[pillar['branch_element']] += 1
 
     hidden_elements = Counter({e: 0 for e in ELEMENTS})
-    ten_god_counts = Counter()
+    ten_god_counts: Counter[str] = Counter()
     for pillar in pillars.values():
         if pillar['ten_god_of_stem'] != '日主':
             ten_god_counts[pillar['ten_god_of_stem']] += 1
@@ -430,7 +443,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
     natal_transformations = [
         {'type': tag, 'star': star, 'palace': BRANCHES[stars[star]],
          'palace_name': PALACE_NAMES[(ming - stars[star]) % 12]}
-        for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[year_stem]])
+        for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[year_stem]], strict=True)
     ]
 
     starts = {}
@@ -441,7 +454,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         for j in range(12):
             starts[(ming + j * step) % 12] = {'start_age': bureau_value + 10*j, 'end_age': bureau_value + 10*j + 9}
 
-    on_branch = {branch: [] for branch in range(12)}
+    on_branch: dict[int, list[str]] = {branch: [] for branch in range(12)}
     for name, idx in stars.items():
         on_branch[idx].append(name)
     palaces = []
@@ -452,7 +465,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         flying = [
             {'type': tag, 'star': star, 'target_branch': BRANCHES[stars[star]],
              'target_palace': PALACE_NAMES[(ming - stars[star]) % 12], 'self_transform': stars[star] == branch}
-            for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[stem_idx]])
+            for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[stem_idx]], strict=True)
         ]
         triangle = [(branch + 4) % 12, (branch + 8) % 12]
         opposite = (branch + 6) % 12

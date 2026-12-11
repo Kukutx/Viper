@@ -10,6 +10,7 @@ rule is correct.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -101,7 +102,7 @@ def rule_matrix(req: RuleMatrixRequest) -> dict:
     fields = [(key, name) for key, name in FIELDS if not (req.hour_unknown and key in HOUR_FIELDS)]
     base = req.birth.model_dump()
     baseline, reading = _values(req.birth)
-    rows = [{'label': '当前设置', 'is_baseline': True, 'changes': {}, 'settings': base,
+    rows: list[dict[str, Any]] = [{'label': '当前设置', 'is_baseline': True, 'changes': {}, 'settings': base,
              'effective_reading': reading, 'values': baseline, 'differs': []}]
     computed, skipped = [], []
     for label, variant in _variants(req.birth):
