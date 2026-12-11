@@ -7830,6 +7830,10 @@ const UI_EXTRA = {
 "Convert and fill in",
 "換算して西暦を入力"
 ],
+"换算期间出生时间已改动，没有填入；需要时请再换算一次。": [
+"The birth time was changed while the date was being converted, so nothing was filled in; convert again if needed.",
+"換算中に出生時刻が変更されたため、入力しませんでした。必要ならもう一度換算してください。"
+],
 "换行": [
 "New line",
 "改行"

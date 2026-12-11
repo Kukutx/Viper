@@ -604,7 +604,7 @@ function renderBirthBoundaries(){
   run.addEventListener('click', async()=>{
     const value=Number(radius.value);if(!Number.isInteger(value)||value<1||value>120){error.textContent='误差范围必须是1–120的整数';return;}
     boundaryDraft={uncertainty_minutes:value};run.disabled=true;error.textContent='';
-    try{const data=await postForChart('/api/birth-boundaries',{birth:readInput(),uncertainty_minutes:value});if(data!==STALE){boundaryResult=data;render();}}
+    try{const data=await postForChart('/api/birth-boundaries',{birth:chartBirth(),uncertainty_minutes:value});if(data!==STALE){boundaryResult=data;render();}}
     catch(e){error.textContent='查询失败：'+e.message;}finally{run.disabled=false;}
   });
   if(!boundaryResult)return;

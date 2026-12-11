@@ -110,6 +110,10 @@ function readInput() {
     longitude: $('#longitude').value.trim() === '' ? null : Number($('#longitude').value),
   };
 }
+// The birth of the chart shown (a copy), or the form's while no chart is shown: what every tool about the chart sends,
+// so edits on the form not yet cast never reach a result that is matched against, and labelled as, the chart shown.
+const chartBirth = () => currentInput ? {...currentInput} : readInput();
+const chartHourUnknown = () => currentInput ? currentHourUnknown : $('#hour_unknown').checked;
 function setInput(data) {
   // A birth time saved with the offset chosen for a daylight-saving hour puts the offset back beside the clock time.
   const offset = typeof data.birth_datetime === 'string' && /([+-]\d{2}:\d{2}(?::\d{2})?|Z)$/.exec(data.birth_datetime.slice(16));

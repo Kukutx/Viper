@@ -33,6 +33,7 @@ function restoreSearchBasis(r) {
   $('#birth_city').value = '';
   updateGeoControls();
 }
+const pillarSlot = requestSlot();
 function renderPillarSearch() {
   title(result, '四柱反查出生时间', '给出四柱，列出 1901–2099 年间所有对得上的出生时段');
   append(result, 'p', 'info-inline', '时区、时制和经度沿用出生资料；边界用和排盘相同的计算逐秒校准。');
@@ -124,12 +125,13 @@ function renderPillarSearch() {
     const body = {year: pillarDraft.year, month: pillarDraft.month, day: pillarDraft.day, hour: pillarDraft.hour || null,
       timezone: input.timezone, time_mode: input.time_mode, longitude: input.longitude,
       late_zi_day_rollover: pillarDraft.late_zi_day_rollover, start_year: pillarDraft.start_year, end_year: pillarDraft.end_year};
-    run.disabled = true; message.className = 'inline-msg progress'; message.textContent = '正在逐年反查…';
-    try {pillarResult = await postJSON('/api/pillars-to-dates', body); if (active === 'pillar-search') {render(); announce('四柱反查完成：' + pillarResult.count + ' 个时段');}}
-    catch (e) {pillarResult = null; message.className = 'inline-msg'; message.textContent = '反查失败：' + e.message;}
-    finally {run.disabled = false;}
+    runSlot(pillarSlot, JSON.stringify(body), signal => postJSON('/api/pillars-to-dates', body, signal), data => {
+      pillarResult = data;
+      if (active === 'pillar-search') {render(); announce('四柱反查完成：' + pillarResult.count + ' 个时段');}
+    }, {button: run, message, busy: '正在逐年反查…', failed: '反查失败：'});
   });
-  if (!pillarResult) {emptyPreview(result, run, ['对得上的年份分布', '每个时段的起止、时长与农历', '用这个时间排盘'], ['table']); return;}
+  slotStatus(pillarSlot, run, message, '正在逐年反查…', '反查失败：');
+  if (!pillarResult) {emptyPreview(result, run, ['对得上的年份分布', '每个时段的起止、时长与农历', '用这个时间排盘'], ['table'], pillarSlot.pending !== null); return;}
   const r = pillarResult;
   r.impossible_combination.forEach(x => append(result, 'p', 'inline-msg', x));
   meta(result, [`${r.pillars.year} ${r.pillars.month} ${r.pillars.day} ${r.pillars.hour || ''}`.trim(), `${r.count} 个时段`,
@@ -215,6 +217,7 @@ function renderPillarSearch() {
 let importDraft = '', importResult = null;
 // What the last check was run on: the birth sent (applied back with a chosen hour) and whether the hour was a placeholder.
 let importBirth = null, importHourUnknown = false, importHourPick = null, importRecheck = false, importFocusAfter = false;
+const importSlot = requestSlot();
 // The birth data was edited after the check: its results, and the rule or hour it offers, belong to the old data.
 function importStale() {return !!importResult && !!importBirth && JSON.stringify(readInput()) !== JSON.stringify(importBirth);}
 function renderImportCheck() {
@@ -231,25 +234,25 @@ function renderImportCheck() {
   const message = append(result, 'p', 'inline-msg');
   run.addEventListener('click', async () => {
     if (!area.value.trim()) {message.textContent = '先粘贴命盘文字。'; return;}
-    run.disabled = true; message.className = 'inline-msg progress'; message.textContent = '正在比对…';
-    const birth = readInput(), hourUnknown = $('#hour_unknown').checked;
-    try {importResult = await postJSON('/api/chart-import-check', {birth, text: area.value}); importBirth = birth; importHourUnknown = hourUnknown; importHourPick = null; render();
+    const birth = readInput(), hourUnknown = $('#hour_unknown').checked, body = {birth, text: area.value};
+    runSlot(importSlot, JSON.stringify(body), signal => postJSON('/api/chart-import-check', body, signal), data => {
+      importResult = data; importBirth = birth; importHourUnknown = hourUnknown; importHourPick = null; render();
       announce(`核对完成：${importResult.summary.matched} 项一致，${importResult.summary.mismatched} 项不同`);
       // After a rule or an hour was applied the button pressed is gone; the new result takes the focus.
       if (importFocusAfter) {
         importFocusAfter = false;
         const target = document.getElementById('import-verdict') || document.querySelector('#import-hours .is-picked') || document.getElementById('import-check-run');
         if (target) target.focus();
-      }}
-    catch (e) {importResult = null; message.className = 'inline-msg'; message.textContent = '核对失败：' + e.message;}
-    finally {run.disabled = false;}
+      }
+    }, {button: run, message, busy: '正在比对…', failed: '核对失败：'});
   });
+  slotStatus(importSlot, run, message, '正在比对…', '核对失败：');
   // After a rule or an hour is applied, the check runs again on the new chart by itself.
   if (importRecheck && !importResult && importDraft.trim() && current && JSON.stringify(readInput()) === JSON.stringify(currentInput)) {
     importRecheck = false;
     setTimeout(() => {if (active === 'import-check' && !run.disabled) run.click();});
   }
-  if (!importResult) {emptyPreview(result, run, ['逐项比对', '能让两边一致的规则', '对得上的出生时辰'], ['table']); return;}
+  if (!importResult) {emptyPreview(result, run, ['逐项比对', '能让两边一致的规则', '对得上的出生时辰'], ['table'], importSlot.pending !== null); return;}
   const r = importResult;
   if (!r.recognized_count) {
     append(result, 'p', 'inline-msg', '没有识别到可以比对的字段。支持的写法：');

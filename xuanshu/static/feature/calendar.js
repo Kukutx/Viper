@@ -375,6 +375,7 @@ function renderDayOfficers() {
 }
 let dateScanResult = null;
 let dateScanFingerprint = null;
+const dateScanSlot = requestSlot();
 // The scan depends on the birth fields (natal filter) and the zone (hour charts).
 function dateScanStamp(natal, hours) {
   return JSON.stringify({birth: natal ? readInput() : null, timezone: hours ? $('#timezone').value : null});
@@ -418,16 +419,16 @@ function renderDateScan() {
     const payload={start_date:dateScanDraft.start_date,days:dateScanDraft.days,include_officers:dateScanDraft.include,exclude_officers:dateScanDraft.exclude,
       exclude_jie_boundary_days:dateScanDraft.skipJie,hours:dateScanDraft.hours.split(/[,，\s]+/).filter(Boolean),timezone:$('#timezone').value};
     if(dateScanDraft.natal){payload.birth=readInput();if(payload.birth.longitude===null)delete payload.birth.longitude;payload.exclude_natal_clash=true;}
-    run.disabled=true;msg.textContent='';
+    msg.textContent='';
     const stamp=dateScanStamp(dateScanDraft.natal,payload.hours.length>0);
-    try{dateScanResult=await postJSON('/api/date-scan',payload);dateScanFingerprint=stamp;render();}
-    catch(e){msg.textContent='扫描失败：'+e.message;}
-    finally{run.disabled=false;}
+    runSlot(dateScanSlot,JSON.stringify([stamp,payload]),signal=>postJSON('/api/date-scan',payload,signal),
+      data=>{dateScanResult=data;dateScanFingerprint=stamp;render();},{button:run,message:msg,failed:'扫描失败：'});
   });
+  slotStatus(dateScanSlot,run,msg,'','扫描失败：');
   if(dateScanStale()){dateScanResult=null;dateScanFingerprint=null;append(result,'p','info-inline','出生参数或时区已更改，旧的扫描结果已清除，请重新扫描。');return;}
   if(!dateScanResult){
     append(result,'p','info-inline','先选条件再扫描。结果只是传统标签筛选，最终取舍以现实安排为准。');
-    emptyPreview(result,run,['公历日与农历','日干支','十二值日','是否与本命相冲','候选时刻的时家奇门盘'],['table']);
+    emptyPreview(result,run,['公历日与农历','日干支','十二值日','是否与本命相冲','候选时刻的时家奇门盘'],['table'],dateScanSlot.pending!==null);
     return;
   }
   renderDateScanResult(dateScanResult);

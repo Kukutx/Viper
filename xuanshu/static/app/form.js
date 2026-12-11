@@ -96,19 +96,26 @@ $('#lunar-entry').addEventListener('keydown', event => {
   event.preventDefault();
   $('#lunar-fill').click();
 });
+// One cast at a time: the same birth asked again while it is on its way waits for that reply, another birth replaces
+// it (the older request is aborted), so the chart shown is always the one asked for last, whichever reply lands first.
+const castSlot = requestSlot();
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  const data = readInput(), hourUnknown = $('#hour_unknown').checked, key = JSON.stringify([data, hourUnknown]);
+  if (castSlot.pending === key) return;
   const run = $('#run-btn'); const error = $('#error');
   error.hidden = true;
   const local = $('#birth_datetime').value, zone = $('#timezone').value, guessed = !chosenOffset();
   $('#dst-choice').hidden = true;
   run.disabled = true; run.setAttribute('aria-busy', 'true'); run.querySelector('span').textContent = '正在计算…';
-  const data = readInput();
   try {
-    const [chart, reading] = await Promise.all([
-      postJSON('/api/combined', data), postJSON('/api/analyze', data),
-    ]);
+    const reply = await castSlot.run(key, signal => Promise.all([
+      postJSON('/api/combined', data, signal), postJSON('/api/analyze', data, signal),
+    ]));
+    if (reply === STALE) return;
+    const [chart, reading] = reply;
     current = {...chart, reading}; currentInput = data; document.body.classList.add('has-chart');
+    Object.values(chartSlots).forEach(slot => slot.reset());
     consultResult=null;consultCursor=null;consultRunKey=null;
     // A pasted-chart check belongs to the chart it ran on, unless this cast is the one its rule or hour asked for.
     if (!importRecheck) {importResult = null; importBirth = null; importHourPick = null; importFocusAfter = false;}
@@ -119,7 +126,7 @@ form.addEventListener('submit', async event => {
     ++groupYearTicket; groupYearPending = false; groupYearError = ''; groupRun = null; groupRunError = ''; luckYearTyped = {};
     ++pairYearTicket; pairYearPending = false; pairYearError = ''; pairRunning = false; pairRunError = '';
     horoscopeResult = null; horoscopeKey = null; horoscopeError = ''; horoscopeResultKey = null;
-    selectedPalace = '命宫'; ziweiLayer.decade = null; currentHourUnknown = $('#hour_unknown').checked;
+    selectedPalace = '命宫'; ziweiLayer.decade = null; currentHourUnknown = hourUnknown;
     $('#result-subtitle').textContent = data.birth_datetime.replace('T',' ') + ' · ' + data.timezone;
     $('#download-json').disabled = false;
     updateStaleBirthNotice();
@@ -136,7 +143,8 @@ form.addEventListener('submit', async event => {
     if (asked && $('#birth_datetime').value === local && $('#timezone').value === zone) showDstChoice(asked);
     else {error.textContent = '计算失败：' + friendlyError(err.message); error.hidden = false; announce(error.textContent);}
   }
-  finally {run.disabled = false; run.removeAttribute('aria-busy'); run.querySelector('span').textContent = '生成命盘';}
+  // A newer cast still out keeps the button busy.
+  finally {if (castSlot.pending === null) {run.disabled = false; run.removeAttribute('aria-busy'); run.querySelector('span').textContent = '生成命盘';}}
 });
 $('#download-json').addEventListener('click', () => {
   if (!current || (currentInput && JSON.stringify(readInput()) !== JSON.stringify(currentInput))) return;
@@ -254,13 +262,18 @@ fillSelect($('#lunar_month'), LUNAR_MONTHS.map((name, i) => [String(i + 1), name
 fillSelect($('#lunar_day'), LUNAR_DAYS.map((name, i) => [String(i + 1), name]));
 fillSelect($('#lunar_hour'), LUNAR_HOURS);
 $('#lunar_hour').value = '12:00';
+// A conversion fills the birth date only if the date was not typed over while it was on its way.
+const lunarSlot = requestSlot();
 $('#lunar-fill').addEventListener('click', async () => {
   const message = $('#lunar-msg'); const button = $('#lunar-fill');
   const request = {lunar_year: Number($('#lunar_year').value), lunar_month: Number($('#lunar_month').value),
     lunar_day: Number($('#lunar_day').value), is_leap_month: $('#lunar_leap').checked};
+  const before = $('#birth_datetime').value;
   button.disabled = true; message.className = 'inline-msg progress'; message.textContent = '正在换算…';
   try {
-    const data = await postJSON('/api/lunar-to-gregorian', request);
+    const data = await lunarSlot.run(JSON.stringify(request), signal => postJSON('/api/lunar-to-gregorian', request, signal));
+    if (data === STALE) return;
+    if ($('#birth_datetime').value !== before) {message.className = 'inline-msg'; message.textContent = '换算期间出生时间已改动，没有填入；需要时请再换算一次。'; return;}
     const hour = $('#lunar_hour').value;
     $('#birth_datetime').value = data.gregorian_date + 'T' + (hour || '12:00');
     $('#hour_unknown').checked = !hour;
@@ -268,7 +281,7 @@ $('#lunar-fill').addEventListener('click', async () => {
     message.className = 'inline-msg ok';
     message.textContent = '已填入公历 ' + data.gregorian_date + (hour ? ' ' + hour : '（时辰不详，按 12:00 占位）') + '，点「生成命盘」计算。';
   } catch (e) {message.className = 'inline-msg'; message.textContent = '换算失败：' + e.message;}
-  finally {button.disabled = false;}
+  finally {if (lunarSlot.pending === null) button.disabled = false;}
 });
 function updateHourUnknown() {$('#hour-unknown-help').hidden = !$('#hour_unknown').checked;}
 $('#hour_unknown').addEventListener('change', () => {

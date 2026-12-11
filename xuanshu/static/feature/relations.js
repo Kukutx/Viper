@@ -884,8 +884,8 @@ const PAIR_ZIWEI_NEEDS_HOURS = '紫微宫位叠盘需要两人的出生时辰，
 // A placeholder noon is not a birth hour: the hour pillar is left out, and Zi Wei needs both hours.
 function pairBody() {
   const b = pairDraft.hour_unknown && pairDraft.birth_datetime ? pairDraft.birth_datetime.slice(0, 10) + 'T12:00' : pairDraft.birth_datetime;
-  return {person_a: readInput(), person_b: {birth_datetime: b, timezone: pairDraft.timezone, gender: pairDraft.gender || 'unspecified'},
-    person_a_hour_unknown: $('#hour_unknown').checked, person_b_hour_unknown: !!pairDraft.hour_unknown};
+  return {person_a: chartBirth(), person_b: {birth_datetime: b, timezone: pairDraft.timezone, gender: pairDraft.gender || 'unspecified'},
+    person_a_hour_unknown: chartHourUnknown(), person_b_hour_unknown: !!pairDraft.hour_unknown};
 }
 function renderPair() {
   title(result, '双人合盘对照', '八字四柱对照 + 紫微宫位叠盘 · 只做结构对照，不评分关系好坏');

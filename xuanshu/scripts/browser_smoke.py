@@ -365,7 +365,88 @@ def workbench_regressions(browser, client: TestClient, errors: list[str], screen
     with page.expect_download() as saved:
         page.locator('#download-json').click()
     assert saved.value.suggested_filename == 'xuanshu-chart.json', saved.value.suggested_filename
+    request_races(page)
     page.close()
+
+
+# Holds back, inside the page, the replies whose address and body match an entry of xsHolds (honouring an abort while
+# held), and records every request sent, so a test can let a newer request overtake an older one.
+HOLD_FETCH = '''() => {
+  if (window.xsHolds) return;
+  window.xsHolds = []; window.xsSent = [];
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (url, options = {}) => {
+    const body = typeof options.body === 'string' ? options.body : '';
+    window.xsSent.push({url: String(url), body});
+    const reply = realFetch(url, options);
+    const hold = window.xsHolds.find(h => String(url).includes(h.path) && (!h.body || body.includes(h.body)));
+    if (!hold) return reply;
+    return reply.then(response => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(response), hold.ms);
+      if (options.signal) options.signal.addEventListener('abort', () => {clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError'));});
+    }));
+  };
+}'''
+
+
+def request_races(page) -> None:
+    """One request per tool: a newer request wins over an older one still out, and a redraw keeps a running button busy."""
+    page.evaluate(HOLD_FETCH)
+    # The slot itself: a newer run aborts the older, whose reply is dropped; only the latest failure is kept.
+    slot = page.evaluate('''async () => {
+      const slot = requestSlot();
+      const held = signal => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve('A'), 200);
+        signal.addEventListener('abort', () => {clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError'));});
+      });
+      const a = slot.run('a', held), pendingA = slot.pending, b = slot.run('b', async () => 'B');
+      const out = {a: await a === STALE, b: await b, pending: slot.pending, pendingA};
+      try {await slot.run('c', async () => {throw new Error('boom');});} catch (e) {out.thrown = e.message;}
+      out.error = slot.error; slot.reset(); out.cleared = slot.error;
+      return out;
+    }''')
+    assert slot == {'a': True, 'b': 'B', 'pending': None, 'pendingA': 'a', 'thrown': 'boom', 'error': 'boom', 'cleared': ''}, slot
+    # Two casts in a row (a saved profile loaded, then another): the later one is the chart shown, even though the
+    # earlier reply lands last, and the same birth asked twice while on its way is sent once.
+    page.evaluate("() => {window.xsHolds = [{path: '/api/combined', body: '1990-03-03T08:00', ms: 1500}]; window.xsSent = [];}")
+    page.evaluate('''() => {
+      setInput({birth_datetime: '1990-03-03T08:00', timezone: 'Asia/Shanghai', gender: 'male'}); form.requestSubmit(); form.requestSubmit();
+      setInput({birth_datetime: '1985-01-01T10:00', timezone: 'Asia/Shanghai', gender: 'female'}); form.requestSubmit();
+    }''')
+    page.wait_for_function("() => currentInput && currentInput.birth_datetime === '1985-01-01T10:00' && !$('#run-btn').disabled", timeout=30000)
+    page.wait_for_timeout(1800)
+    cast = page.evaluate('''() => ({birth: currentInput.birth_datetime, stale: !$('#stale-birth-warning').hidden,
+      sent: window.xsSent.filter(r => r.url.endsWith('/api/combined')).map(r => JSON.parse(r.body).birth_datetime)})''')
+    assert cast == {'birth': '1985-01-01T10:00', 'stale': False, 'sent': ['1990-03-03T08:00', '1985-01-01T10:00']}, cast
+    # Tools about the chart send the chart shown, not edits on the form that were never cast.
+    page.evaluate("() => {window.xsHolds = []; window.xsSent = []; $('#birth_datetime').value = '1970-05-05T05:00'; updateStaleBirthNotice();}")
+    for tab, button, path in (('quality', '#quality-run', '/api/quality-audit'), ('deep', '#deep-run', '/api/deep-review'),
+                              ('boundaries', '#boundary-run', '/api/birth-boundaries')):
+        page.evaluate(f"() => activateTab(tabs.find(t => t.dataset.tab === '{tab}'), false)")
+        page.wait_for_function(f"() => window.xsSent.some(r => r.url.endsWith('{path}'))", timeout=30000)
+        sent = page.evaluate(f"() => JSON.parse(window.xsSent.filter(r => r.url.endsWith('{path}')).pop().body).birth.birth_datetime")
+        assert sent == '1985-01-01T10:00', (tab, sent)
+    page.evaluate("() => {setInput(currentInput); updateStaleBirthNotice();}")
+    # A redraw while a search is out keeps its button disabled and its progress shown; the reply then draws.
+    page.evaluate("() => {window.xsHolds = [{path: '/api/pillars-to-dates', ms: 1200}]; activateTab(tabs.find(t => t.dataset.tab === 'pillar-search'), false);}")
+    page.locator('#pillar-search-run').click()
+    page.evaluate('() => render()')
+    busy = page.evaluate("() => [$('#pillar-search-run').disabled, document.querySelector('#result .inline-msg.progress') !== null]")
+    assert busy == [True, True], busy
+    page.wait_for_function("() => pillarResult && !$('#pillar-search-run').disabled && document.getElementById('pillar-matches')", timeout=30000)
+    page.evaluate("() => {window.xsHolds = [{path: '/api/date-scan', ms: 1200}]; activateTab(tabs.find(t => t.dataset.tab === 'date-scan'), false);}")
+    page.locator('#scan-run').click()
+    page.evaluate('() => render()')
+    assert page.evaluate("() => $('#scan-run').disabled") is True
+    page.wait_for_function("() => dateScanResult && !$('#scan-run').disabled", timeout=30000)
+    # A lunar date converted while the birth date is typed over does not overwrite what was typed.
+    page.evaluate("() => {window.xsHolds = [{path: '/api/lunar-to-gregorian', ms: 800}]; $('#lunar-entry').open = true;}")
+    page.locator('#lunar-fill').click()
+    page.evaluate("() => {$('#birth_datetime').value = '1999-09-09T09:09';}")
+    page.wait_for_function("() => !$('#lunar-fill').disabled", timeout=30000)
+    lunar = page.evaluate("() => [$('#birth_datetime').value, $('#lunar-msg').textContent]")
+    assert lunar[0] == '1999-09-09T09:09' and '没有填入' in lunar[1], lunar
+    page.evaluate("() => {window.xsHolds = []; setInput(currentInput); updateStaleBirthNotice();}")
 
 
 def main() -> None:

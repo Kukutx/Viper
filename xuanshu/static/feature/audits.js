@@ -200,7 +200,7 @@ function renderBirthWindowSection(){
     if (bad) {bad.setAttribute('aria-invalid', 'true'); msg.textContent = calT(bad === radius ? '前后误差需为 5–120 的整数分钟。' : '采样间隔需为 5–60 的整数分钟。'); bad.focus(); return;}
     windowDraft = {radius: r, spacing: s}; go.disabled = true; msg.textContent = '';
     try {
-      const data = await postForChart('/api/birth-window', {birth: currentInput || readInput(), uncertainty_minutes: r, sample_every_minutes: s});
+      const data = await postForChart('/api/birth-window', {birth: chartBirth(), uncertainty_minutes: r, sample_every_minutes: s});
       if (data !== STALE) {windowResult = data; render(); const out = $('#window-summary'); if (out) out.focus();}
     } catch (e) {msg.textContent = calT('采样失败：') + e.message;}
     finally {go.disabled = false;}
@@ -301,11 +301,8 @@ function renderBirthWindowSection(){
   open.addEventListener('click', () => {
     boundaryDraft = {uncertainty_minutes: R}; boundaryResult = null; delete typedValues['boundary-radius'];
     autoOpened.add('boundaries');  // run once below, whether or not the page has opened on this chart before
-    // The boundary map reads the birth form, so with edits not yet cast it would map another birth than this sampling.
-    const edited = JSON.stringify(readInput()) !== JSON.stringify(currentInput);
     activateTab(tabs.find(t => t.dataset.tab === 'boundaries'));
     result.focus({preventScroll: true});
-    if (edited) {announce(calT('已打开生时边界地图。出生资料有尚未排盘的修改，重新生成命盘后再定位。')); return;}
     announce(calT('已打开生时边界地图，正在定位'));
     const run = $('#boundary-run'); if (run) run.click();
   });
@@ -383,7 +380,7 @@ function timeScale(parent, audit, names, lateZi) {
 let timeLongitude = '', timeRun = null;
 function renderTimeAudit() {
   title(result,'出生时间与经度审计','比较三种时制 / 相同天文瞬间');
-  const inp=readInput(), formLongitude = inp.longitude;
+  const inp=chartBirth(), formLongitude = inp.longitude;
   append(result,'p','info-inline','填写出生地经度后，计算钟表时间、地方平太阳时、真太阳时的四柱与命身宫差异。');
   const row=append(result,'div','inline-control');
   let box = null;
@@ -412,7 +409,7 @@ function renderTimeAudit() {
     }
     run.disabled=true; error.textContent='';
     try{
-      const birth = {...readInput(), longitude};
+      const birth = {...chartBirth(), longitude};
       const data = await postForChart('/api/time-audit',{birth});
       if (data !== STALE) {timeResult = data; timeRun = {birth, ownLongitude: formLongitude === null}; render();}
     }
@@ -501,14 +498,14 @@ function renderQualityAudit() {
     try {
       const value = Number(minutes.value);
       qualityMinutesDraft = value;
-      const input = readInput();
+      const input = chartBirth();
       const data = await postForChart('/api/quality-audit', {birth:input, boundary_window_minutes:value});
       if (data !== STALE) {qualityResult = data; qualityRun = {input, window: value}; render();}
     } catch(e) {msg.textContent = '核验失败：' + e.message;}
     finally {run.disabled = false;}
   });
   if (!qualityResult) {append(result, 'p', 'info-inline', '选择核验后列出实测四柱、日期、节令距离和需要复核的输入假设。');return;}
-  const q = qualityResult, snap = q.calculation_snapshot, used = qualityRun || {input: readInput(), window: qualityMinutesDraft};
+  const q = qualityResult, snap = q.calculation_snapshot, used = qualityRun || {input: chartBirth(), window: qualityMinutesDraft};
   const near = used.window, reviews = q.flags.filter(f => f.severity === 'review').length;
   const status = append(result, 'div', 'qa-status ' + (q.review_needed ? 'is-review' : 'is-clear')); status.id = 'quality-status';
   append(status, 'strong', null, q.review_needed ? '存在需人工核对的边界' : '未发现当前规则已知边界问题');
@@ -587,7 +584,7 @@ function renderDeep() {
     deepDraft={focus_palace:palace.value,lunar_year:y,question:question.value.trim()};
     run.disabled=true;msg.textContent='';
     try{
-      const data=await postForChart('/api/deep-review',{birth:readInput(),focus_palace:deepDraft.focus_palace,
+      const data=await postForChart('/api/deep-review',{birth:chartBirth(),focus_palace:deepDraft.focus_palace,
         lunar_year:y?Number(y):null, question:deepDraft.question||null,include_quality:true});
       if(data!==STALE){deepResult=data;render();}
     }catch(e){msg.textContent='分析失败：'+e.message;}
