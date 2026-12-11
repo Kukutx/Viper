@@ -11,6 +11,14 @@ the chapter opens with (by the 纳音 of the year pillar); the readings by stem 
 from the 红艳煞歌 in the 星学大成 and from the table in common use today. Stars with competing tables (文昌, 福星,
 ...) or no classical rule found (国印, 天医) are left out. These are traditional
 labels only: no good-or-bad reading and no score.
+
+Five stars come from a public online transcription of the 三命通会 and the 渊海子平 that names no edition, and their
+``source`` says so: 十恶大败 is computed from the rule the 三命通会 states (the ten days of the six 甲 decades whose
+stem has its 禄 in the void of its own decade), which gives 己丑 where the 渊海子平 verse prints 乙丑; 阴差阳错 and 孤鸾 are the
+day pillars the 三命通会 lists (孤鸾 from its verse, keeping only pairs that exist in the sixty); 金神 is only the label
+of the three hour pillars on a 甲 day, without the month and fire conditions the books go on to discuss; 天厨贵人 reads
+the 渊海子平 verse, whose places are zodiac signs, through the usual sign-to-branch correspondence, which the verse does
+not state, from the day and the year stem like 天乙贵人, since the verse names no stem.
 """
 from __future__ import annotations
 
@@ -40,8 +48,30 @@ def _by_group(groups: tuple[str, ...], targets: str) -> dict[str, str]:
     return {branch: target for group, target in zip(groups, targets) for branch in group}
 
 
-# looks_at: which part of each pillar is compared with the table entry: its branch, its stem, either, or (for
-# 魁罡) the whole day pillar. bases: the natal values the table is read from, in the order they are tried.
+# 禄 of each stem: the 禄神 table below, and the basis of 十恶大败.
+STEM_LU = dict(zip(STEMS, '寅卯巳午巳午申酉亥子'))
+
+
+def _lu_in_void() -> tuple[str, ...]:
+    """十恶大败: 「六甲旬中十个日值、禄入空亡」, the days whose stem has its 禄 on one of the two branches their own
+    甲 decade leaves out (甲辰: the 甲辰 decade lacks 寅卯, and the 禄 of 甲 is 寅). Exactly ten of the sixty.
+    """
+    def void(i: int) -> str:
+        start = i - i % 10
+        return BRANCH_ORDER[(start + 10) % 12] + BRANCH_ORDER[(start + 11) % 12]
+    return tuple(p for i, p in enumerate(SEXAGENARY) if STEM_LU[p[0]] in void(i))
+
+
+SHI_E_DA_BAI = _lu_in_void()
+# 阴差阳错 as the 三命通会 lists the twelve days; 孤鸾 from its verse (木火逢蛇: 乙巳 丁巳, 金猪: 辛亥, 土猴: 戊申,
+# 木虎: 甲寅; only pairs that exist in the sixty) and 「又丙午、戊午、壬子等日」.
+YIN_CHA_YANG_CUO = ('丙子', '丁丑', '戊寅', '辛卯', '壬辰', '癸巳', '丙午', '丁未', '戊申', '辛酉', '壬戌', '癸亥')
+GU_LUAN = ('乙巳', '丁巳', '辛亥', '戊申', '甲寅', '丙午', '戊午', '壬子')
+
+
+# looks_at: which part of each pillar is compared with the table entry: its branch, its stem, either, the whole
+# pillar (魁罡 and the other day-pillar stars, 学堂 and 词馆), or the whole hour pillar (金神, read from the day stem).
+# bases: the natal values the table is read from, in the order they are tried.
 RULES = (
     {'name': '天乙贵人', 'bases': ('day_stem', 'year_stem'), 'looks_at': 'branch',
      'table': {'甲': '丑未', '戊': '丑未', '庚': '丑未', '乙': '子申', '己': '子申', '丙': '亥酉', '丁': '亥酉',
@@ -49,7 +79,7 @@ RULES = (
      'rule': '甲戊庚见丑未，乙己见子申，丙丁见亥酉，辛见寅午，壬癸见卯巳；以日干、年干查四柱地支',
      'source': '《三命通会》卷三·论天乙贵人'},
     {'name': '禄神', 'bases': ('day_stem',), 'looks_at': 'branch',
-     'table': {'甲': '寅', '乙': '卯', '丙': '巳', '丁': '午', '戊': '巳', '己': '午', '庚': '申', '辛': '酉', '壬': '亥', '癸': '子'},
+     'table': STEM_LU,
      'rule': '甲禄寅，乙禄卯，丙戊禄巳，丁己禄午，庚禄申，辛禄酉，壬禄亥，癸禄子；以日干查',
      'source': '《三命通会》卷三·论十干禄'},
     {'name': '羊刃', 'bases': ('day_stem',), 'looks_at': 'branch',
@@ -108,6 +138,10 @@ RULES = (
      'table': {'甲': '午', '乙': '午', '丙': '寅', '丁': '未', '戊': '子', '己': '辰', '庚': '戌', '辛': '酉', '壬': '巳', '癸': '申'},
      'rule': '甲乙见午，丙见寅，丁见未，戊见子，己见辰，庚见戌，辛见酉，壬见巳，癸见申；依原文，与《星学大成》红艳煞歌和今通行表的乙见申、戊见辰、壬见子不同；原文未写以哪一干查，这里同天乙贵人以日干、年干查四柱地支',
      'source': '《三命通会》卷三·论干支诸字杂犯神煞（桃花红艳煞）'},
+    {'name': '天厨贵人', 'bases': ('day_stem', 'year_stem'), 'looks_at': 'branch',
+     'table': {'甲': '巳', '乙': '午', '丙': '巳', '丁': '午', '戊': '申', '己': '酉', '庚': '亥', '辛': '子', '壬': '寅', '癸': '卯'},
+     'rule': '甲丙见巳，乙丁见午，戊见申，己见酉，庚见亥，辛见子，壬见寅，癸见卯；歌诀用黄道十二宫名记位，这里按宫名与地支的通常对应读出（双女巳、狮子午、金牛酉、阴阳申、鱼腹即双鱼亥、天蝎卯、人马寅、宝瓶子），这一对应歌诀里没有写；歌诀也没写以哪一干查，这里同天乙贵人以日干、年干查四柱地支',
+     'source': '《渊海子平》卷一·天厨歌诀「甲丙爱行双女游，乙丁狮子己金牛，戊坐阴阳庚鱼腹……癸用天蝎壬人马，辛到宝瓶禄自由」（据网上公开录文，未注明底本）'},
     {'name': '红鸾', 'bases': ('year_branch',), 'looks_at': 'branch',
      'table': {b: BRANCH_ORDER[(3 - i) % 12] for i, b in enumerate(BRANCH_ORDER)},
      'rule': '子年在卯，逆行十二支（丑年在寅，寅年在丑……亥年在辰）；以年支查',
@@ -119,6 +153,18 @@ RULES = (
     {'name': '魁罡', 'bases': ('day_pillar',), 'looks_at': 'pillar', 'table': {p: p for p in KUIGANG},
      'rule': '日柱为庚辰、壬辰、戊戌、庚戌',
      'source': '《三命通会》卷六·魁罡'},
+    {'name': '十恶大败', 'bases': ('day_pillar',), 'looks_at': 'pillar', 'table': {p: p for p in SHI_E_DA_BAI},
+     'rule': '日柱为甲辰、乙巳、丙申、丁亥、戊戌、己丑、庚辰、辛巳、壬申、癸亥：原文「六甲旬中十个日值、禄入空亡」，即日干之禄落在本旬空亡的十日；原文「命中犯者，当以日上见之为是，其余不论」，所以只看日柱；《渊海子平》歌诀此处列乙丑，按禄入空亡算应为己丑（乙禄在卯，乙丑在甲子旬，空戌亥；己禄在午，己丑在甲申旬，空午未），这里取己丑',
+     'source': '《三命通会》卷三·论十恶大败；《渊海子平》卷一（均据网上公开录文，未注明底本）'},
+    {'name': '阴差阳错', 'bases': ('day_pillar',), 'looks_at': 'pillar', 'table': {p: p for p in YIN_CHA_YANG_CUO},
+     'rule': '日柱为丙子、丁丑、戊寅、辛卯、壬辰、癸巳、丙午、丁未、戊申、辛酉、壬戌、癸亥；只看日柱，卷十〈玉井奥诀〉也以日辰论；原文不分男女，有的软件按男女分作阴差、阳错两组，这里不分',
+     'source': '《三命通会》卷三·总论诸神煞；卷十〈玉井奥诀〉（均据网上公开录文，未注明底本）'},
+    {'name': '孤鸾', 'bases': ('day_pillar',), 'looks_at': 'pillar', 'table': {p: p for p in GU_LUAN},
+     'rule': '日柱为乙巳、丁巳、辛亥、戊申、甲寅、丙午、戊午、壬子：歌诀「木火逢蛇大不祥，金猪何必强猖狂；土猴木虎夫何在，时对孤鸾舞一场」，木火逢蛇为乙巳、丁巳，金猪为辛亥，土猴为戊申，木虎为甲寅（只取六十甲子里有的干支），又「丙午、戊午、壬子等日」；只看日柱',
+     'source': '《三命通会》卷三·总论诸神煞（孤鸾寡鹄煞）（据网上公开录文，未注明底本）'},
+    {'name': '金神', 'bases': ('day_stem',), 'looks_at': 'hour_pillar', 'table': {'甲': ('乙丑', '己巳', '癸酉')},
+     'rule': '甲日时柱为乙丑、己巳、癸酉：原文「止有三时，乃癸酉、己巳、乙丑」，「此格六甲日为主」；原文又说己日也可论，这里只标甲日；原文还论月令与火等成格条件，这里不评估，只标出时柱；以日干查时柱',
+     'source': '《三命通会》卷六·金神；《渊海子平》卷二「夫金神者，止有三时，癸酉己巳乙丑」（均据网上公开录文，未注明底本）'},
 )
 RULE_BY_NAME = {rule['name']: rule for rule in RULES}
 
@@ -130,14 +176,21 @@ def natal_bases(pillars: dict[str, str]) -> dict[str, str]:
             'year_nayin': nayin_phase(pillars['year'])}
 
 
-def stars_on(pillar: str, bases: dict[str, str], day_pillar: bool = False, year_pillar: bool = False) -> list[dict]:
+def stars_on(pillar: str, bases: dict[str, str], day_pillar: bool = False, year_pillar: bool = False,
+             hour_pillar: bool = False) -> list[dict]:
     """The stars a pillar (natal, luck or year) carries, each with the natal values that place it there.
 
-    魁罡 belongs to the day pillar itself, so it is only checked when ``day_pillar`` is true. 学堂 and 词馆 are read
-    from the year's 纳音 and looked for on the other pillars, so the natal year pillar (``year_pillar``) is not one.
+    魁罡, 十恶大败, 阴差阳错 and 孤鸾 belong to the day pillar itself, so they are only checked when ``day_pillar`` is
+    true; 金神 belongs to the natal hour pillar (``hour_pillar``). 学堂 and 词馆 are read from the year's 纳音 and looked
+    for on the other pillars, so the natal year pillar (``year_pillar``) is not one.
     """
     found = []
     for rule in RULES:
+        if rule['looks_at'] == 'hour_pillar':
+            basis = rule['bases'][0]
+            if hour_pillar and pillar in rule['table'].get(bases[basis], ()):
+                found.append({'name': rule['name'], 'by': [{'basis': basis, 'value': bases[basis]}]})
+            continue
         if rule['looks_at'] == 'pillar':
             if rule['bases'] == ('day_pillar',):
                 if day_pillar and pillar in rule['table']:
@@ -156,7 +209,7 @@ def stars_on(pillar: str, bases: dict[str, str], day_pillar: bool = False, year_
 def natal_shensha(pillars: dict[str, str]) -> dict[str, list[dict]]:
     """Stars on each of the four natal pillars."""
     bases = natal_bases(pillars)
-    return {key: stars_on(text, bases, key == 'day', key == 'year') for key, text in pillars.items()}
+    return {key: stars_on(text, bases, key == 'day', key == 'year', key == 'hour') for key, text in pillars.items()}
 
 
 def rule_notes(names) -> list[dict]:

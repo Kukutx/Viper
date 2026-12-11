@@ -438,7 +438,7 @@ function renderShenshaRules(parent, b) {
     append(parent, 'p', 'info-inline', '出生时辰不详，而出生当天交节、按 23:00 换日或按太阳时换算，年柱、月柱或日柱可能随时辰变化，神煞也随之不同，这里不列；确定时辰后再看。');
     return;
   }
-  if (!found.length) {append(parent, 'p', 'info-inline', currentHourUnknown ? '已知的年、月、日三柱没有所收二十一种神煞。' : '四柱没有所收二十一种神煞。'); return;}
+  if (!found.length) {append(parent, 'p', 'info-inline', currentHourUnknown ? '已知的年、月、日三柱没有所收二十六种神煞。' : '四柱没有所收二十六种神煞。'); return;}
   const table = append(append(parent, 'div', 'table-wrap'), 'table', 'data-table shensha-table'); table.id = 'shensha-rules';
   const head = append(append(table, 'thead'), 'tr');
   ['神煞', '所在', '查法', '出处'].forEach(x => {append(head, 'th', null, x).scope = 'col';});
@@ -457,6 +457,6 @@ function renderShenshaRules(parent, b) {
   // The rule is a sentence: under 12em it wraps a few characters to a line, so the rows stack instead.
   table.dataset.fitEm = '12';
   stackTable(table);
-  append(parent, 'p', 'info-inline', '神煞是传统标签：只收能在古籍里查到安法的二十一种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处。只列名称，不断吉凶。');
+  append(parent, 'p', 'info-inline', '神煞是传统标签：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处。只列名称，不断吉凶。');
 }
 registerFeature('bazi', {chartPages: {bazi: () => {if (currentHourUnknown) renderHourUnknown(result); renderBazi(current.bazi);}}});

@@ -48,6 +48,16 @@ Source: https://github.com/soul-atelier/sdks (package `packages/bazi`) · MIT Li
 
 The application does **not** import or depend on it, and no table or code is taken from it: XuanShu's 神煞 tables in `app/shensha.py` follow the classical sources named in each rule. The evaluation script `scripts/bazi_shensha_reference.mjs` (run by `scripts/eval_crosscheck.py`) loads @soul-atelier/bazi 0.9.1 and its dependencies (@soul-atelier/calendar, @soul-atelier/core, tyme4ts; all MIT) through Node.js only to compare results; the version is pinned in `docs/evals/package.json` and installed on request with `npm install --prefix docs/evals`, like iztro above.
 
+## @lunisolar/plugin-char8ex (evaluation only)
+
+Source: https://github.com/lunisolars/plugins (package `plugin-char8ex`, author Natron Kan) · MIT License (declared in its `package.json`; the npm package ships no separate licence file). Its import @lunisolar/plugin-takesound (MIT) and its dependency @lunisolar/utils (MIT) are installed with it.
+
+The application does **not** import or depend on it, and no table or code is taken from it. The evaluation script `scripts/char8ex_shensha_reference.mjs` (run by `scripts/eval_crosscheck.py`) loads @lunisolar/plugin-char8ex 0.2.5 through Node.js only to compare the five 神煞 taken from the transcribed 三命通会 and 渊海子平; it hands the plugin's Char8Ex class plain pillar objects, so the lunisolar core library (GPL-3.0) is neither installed nor used. The versions are pinned in `docs/evals/package.json` and installed on request with `npm install --prefix docs/evals`, like iztro above.
+
+## Classical texts quoted from a public transcription
+
+The 三命通会, 渊海子平 and 紫微斗数全书 are centuries-old public-domain works. The quotations behind five BaZi 神煞 (天厨贵人, 十恶大败, 阴差阳错, 孤鸾, 金神) and the Zi Wei star notes (`app/ziwei_star_notes.py`) were read in a public online transcription on blog.udn.com (for example https://blog.udn.com/DejaVu/3937124, the 紫微斗数全书 contents) that names no printed edition; each such source says so. ctext.org was not used because its terms forbid automated access. The quotations should be checked against a printed edition when one is available.
+
 ## External platform interfaces
 
 No private APIs, accounts, credentials, code, or branding assets from tianfu-ai.com are included.

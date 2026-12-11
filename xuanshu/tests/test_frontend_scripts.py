@@ -16,7 +16,7 @@ from frontend_source import STATIC, WORKBENCH_DIRS, page_scripts, workbench_scri
 # later one only from code that runs after start-up (event handlers, renders).
 WORKBENCH_ORDER = [
     'core/dom.js', 'core/state.js', 'core/input.js', 'core/symbols.js', 'core/fetch.js', 'core/features.js',
-    'feature/navigation.js', 'feature/qimen.js', 'feature/ziwei.js', 'feature/bazi.js', 'feature/calendar.js',
+    'feature/navigation.js', 'feature/qimen.js', 'feature/ziwei.js', 'feature/starnotes.js', 'feature/bazi.js', 'feature/calendar.js',
     'feature/decision.js', 'feature/rules.js', 'feature/relations.js', 'feature/today.js', 'feature/lookup.js',
     'feature/audits.js', 'feature/report.js', 'feature/dayun.js', 'feature/integration.js', 'feature/share.js',
     'app/view.js', 'app/form.js', 'app/init.js',

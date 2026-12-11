@@ -93,7 +93,7 @@ REGISTRY: tuple[Tool, ...] = (
          QimenRequest, qimen_chart, route='/api/qimen', handler='qimen',
          rules=('qimen',), panel=('qimen',)),
     Tool('bazi_chart', '八字排盘与藏干',
-         'BaZi four pillars, hidden stems with ten gods, Na Yin, twelve growth stages (day master per branch and each stem on its own branch), void branches (xun kong, with branches in the day or year void marked), stem combinations and clashes, branch pair labels and three-harmony or seasonal groups, twenty-one traditional auxiliary stars (shensha) per pillar with the natal values that place them and the rule and source of each star (shensha_rules: a San Ming Tong Hui chapter, or the Zi Wei placement table for Hong Luan and Tian Xi), and adjacent jie solar terms; labels only, no good-or-bad reading and no life predictions.',
+         'BaZi four pillars, hidden stems with ten gods, Na Yin, twelve growth stages (day master per branch and each stem on its own branch), void branches (xun kong, with branches in the day or year void marked), stem combinations and clashes, branch pair labels and three-harmony or seasonal groups, twenty-six traditional auxiliary stars (shensha) per pillar with the natal values that place them and the rule and source of each star (shensha_rules: a San Ming Tong Hui or Yuan Hai Zi Ping chapter, or the Zi Wei placement table for Hong Luan and Tian Xi; Tian Chu, Shi E Da Bai, Yin Cha Yang Cuo, Gu Luan and Jin Shen cite a public transcription that names no edition), and adjacent jie solar terms. Shi E Da Bai, Yin Cha Yang Cuo, Gu Luan and Kui Gang are day pillars from a fixed list; Jin Shen marks an hour pillar Yi Chou, Ji Si or Gui You on a Jia day without judging whether the pattern is formed. Labels only, no good-or-bad reading and no life predictions.',
          BirthInput, calculate_bazi, route='/api/bazi', handler='bazi',
          rules=('bazi',), panel=('bazi',)),
     Tool('ziwei_chart', '紫微排盘与四化',
@@ -205,7 +205,7 @@ REGISTRY: tuple[Tool, ...] = (
          ZiweiHoroscopeRequest, ziwei_horoscope, route='/api/ziwei-horoscope', handler='ziwei_periods',
          rules=('ziwei',), panel=('ziwei',)),
     Tool('palace_detail', '十二宫重点查看',
-         'Get a selected palace, included stars, natal transformation markers, flying mappings and traditional topic.',
+         'Get a selected palace, included stars, natal transformation markers, flying mappings and traditional topic. star_notes gives, for each star in the palace and each birth-year transformation here that the Zi Wei Dou Shu Quan Shu describes, what its vol. 2 chapter on the stars of the two dippers writes: five phase, dipper, star class, transformed nature (hua qi, as written: Zi Wei is the imperial seat) and what it governs, with the quoted line in the original characters and, where vol. 1 (questions and answers on the stars) says otherwise, that line and the difference; each note says it comes from a public transcription that names no edition, and star_notes_basis states the same. No yin-yang polarity (neither chapter gives one) and no reading of the chart.',
          PalaceRequest, palace_detail, route='/api/palace', handler='palace',
          rules=('ziwei',), panel=('ziwei',)),
 )

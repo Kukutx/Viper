@@ -191,7 +191,7 @@ def dayun_sequence(request: DayunRequest) -> dict:
                    'month_pillars': 'with month_year: the twelve months of that year from Lichun, the Yin month first, each from its jie to the next; stems from the year stem by the five-tiger rule',
                    'day_pillars': 'with day_month: the civil days of that month, from the day its jie falls on to the day before the next jie; the day pillar changes at midnight',
                    'hour_pillars': 'with hour_date: the thirteen double-hours of that civil day by the clock in the birth time zone, Zi at both ends; stems from the day stem by the five-rat rule, with the natal chart\'s choice of day change at 23:00 or midnight',
-                   'shensha': 'stars on each luck or year pillar, read from the natal day stem, year stem, year and day branches, month branch and the Na Yin phase of the year pillar (Kui Gang belongs to the natal day pillar only)'},
+                   'shensha': 'stars on each luck or year pillar, read from the natal day stem, year stem, year and day branches, month branch and the Na Yin phase of the year pillar (Kui Gang, Shi E Da Bai, Yin Cha Yang Cuo and Gu Luan belong to the natal day pillar and Jin Shen to the natal hour pillar, so luck and year pillars never carry them)'},
         'limitations': [
             '大运是传统十年干支标签，本工具不据此预测真实事件、吉凶、健康、财运或关系。',
             '起运年龄按三日折一岁；起始公历时间采用365.2425日近似年投影，非各流派统一精确交运日。',

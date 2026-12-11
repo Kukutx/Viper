@@ -403,6 +403,8 @@ function renderPalacePanel(parent, palace, layer, interactive = false) {
     const link = palace.three_harmonies_and_opposite;
     append(block, 'p', null, '三方四正：' + link.trine.map(x => `${x.palace}·${x.branch}`).join('、') + '；对宫 ' + link.opposite.palace + '·' + link.opposite.branch);
   }
+  // 《紫微斗数全书》 notes for the stars here (static/feature/starnotes.js), fetched once per chart and palace.
+  loadStarNotes(append(block, 'div', 'sn-box'), palace.name);
 }
 const LAYER_NAMES = {decade: '大限', small_limit: '小限', year: '流年', month: '流月', day: '流日'};
 // Layer transformations get an outlined badge with a 限 / 年 prefix, so they are
