@@ -1208,7 +1208,46 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .element-legend i.secondary{opacity:.35}
 
 /* ---- Zi Wei ---- */
-.ziwei-wrap{position:relative}
+.ziwei-wrap{position:relative;container:ziwei / inline-size}
+/* Above the compact phone board: a hint and the button for the full board. Both, and the selected palace drawn in
+   full under the board, show only where the board is too narrow for the full twelve palaces. */
+.ziwei-view{display:none;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin:0 0 8px}
+.ziwei-compact-hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+.ziwei-view-toggle[aria-pressed="true"]{border-color:var(--gold);color:var(--gold2)}
+.ziwei-zoom{display:none;margin-top:8px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:10px 12px 12px;background:var(--panel2)}
+.ziwei-zoom.ming{border-color:var(--gold)}
+.ziwei-zoom .palace-head{font-size:var(--fs-md)}
+.ziwei-zoom .palace-head b{font-size:var(--fs-md)}
+.ziwei-zoom .star-primary{font-size:var(--fs-xl);margin-top:4px}
+.ziwei-zoom .star-secondary{font-size:var(--fs-md)}
+.ziwei-zoom .palace-cycles,.ziwei-zoom .palace-foot{font-size:var(--fs-sm)}
+.ziwei-zoom-line{margin:6px 0 0;font-size:var(--fs-sm);color:var(--muted)}
+.ziwei-zoom-more{margin-top:10px}
+@container ziwei (max-width:559px){
+  .ziwei-view{display:flex}
+  .ziwei-wrap.is-full .ziwei-compact-hint{visibility:hidden}
+  .ziwei-wrap.is-full .ziwei-scroll-hint{display:block}
+  .ziwei-wrap.is-full .ziwei-board{min-width:580px;gap:4px}
+  /* The compact board: four columns of about 85 px, each palace with its name, its main stars and the stars that carry
+     a transformation; everything else is in the selected palace under the board. */
+  .ziwei-wrap:not(.is-full) .ziwei-zoom{display:block}
+  .ziwei-wrap:not(.is-full)>.ziwei-board{grid-template-rows:repeat(4,minmax(76px,auto));gap:3px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace{padding:4px 4px 5px;overflow-wrap:anywhere}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head{font-size:var(--fs-xs);gap:0 2px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head b{font-size:var(--fs-sm)}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace-layer{font-size:var(--fs-2xs);letter-spacing:0;margin-top:0;overflow-wrap:normal}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .star-primary{font-size:var(--fs-md);line-height:1.35;margin-top:3px;gap:0 4px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary{display:flex;flex-wrap:wrap;gap:0 4px;font-size:var(--fs-xs);margin-top:2px;line-height:1.35}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary>:is(.star:not(.has-hua),.star-sep),
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace :is(.palace-cycles,.star-flow,.decade){display:none}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .hua{font-size:var(--fs-2xs);padding:1px 2px;margin-left:1px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace-foot{padding-top:3px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace-mark{font-size:var(--fs-2xs);padding:0 2px;margin-right:2px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .board-center{padding:6px;gap:1px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .center-symbol .taiji{width:28px;height:28px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .center-title{font-size:var(--fs-md);letter-spacing:1px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board :is(.center-sub,.center-layer){font-size:var(--fs-xs);line-height:1.35}
+}
 /* The four rows share one height (that of the fullest palace), so the board reads as a square grid. */
 .ziwei-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(132px,1fr));gap:6px}
 .ziwei-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
@@ -2418,6 +2457,7 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
 }
 @media(max-width:1000px){.today-hero{grid-template-columns:minmax(150px,1fr) auto}.today-moon{grid-column:1 / -1}}
 @media(max-width:640px){
+  .ziwei-wrap.is-full{overflow-x:auto}
   .today-hero{grid-template-columns:1fr;gap:14px;padding:14px}
   .today-term{grid-template-columns:1fr 1fr}
   .today-term-track{grid-column:1 / -1;grid-row:2}
@@ -2484,10 +2524,8 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   .hidden-stem{font-size:var(--fs-xs)}
   .element-matrix thead th:first-child{width:5.5em}
   .em-cell small{font-size:var(--fs-2xs);letter-spacing:-.01em}
-  /* The twelve-palace board keeps a readable size and scrolls sideways instead of shrinking. */
-  .ziwei-wrap{overflow-x:auto;margin:0 calc(-1 * var(--gutter));padding:0 var(--gutter) 6px}
-  .ziwei-board{min-width:580px;gap:4px}
-  .ziwei-scroll-hint{display:block}
+  /* The full twelve-palace board, when chosen on a phone, keeps a readable size and scrolls sideways instead of shrinking. */
+  .ziwei-wrap.is-full{overflow-x:auto;margin:0 calc(-1 * var(--gutter));padding:0 var(--gutter) 6px}
   .pillar-god,.pillar-sub,.pillar-nayin,.pillar-shensha{font-size:var(--fs-xs)}
   .shensha-tag{padding:0 4px;border-radius:var(--radius-sm);text-align:center;max-width:100%}
   .layer-modes{border-radius:14px}

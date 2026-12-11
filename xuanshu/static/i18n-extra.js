@@ -6310,6 +6310,10 @@ const UI_EXTRA = {
 "done · ",
 "完了 · "
 ],
+"完整宫盘（左右滑动）": [
+"Full board (swipe sideways)",
+"完全な宮盤（左右にスワイプ）"
+],
 "完整技术报告要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
 "The full technical report uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
 "完全な技術レポートには出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
@@ -9701,6 +9705,10 @@ const UI_EXTRA = {
 "本宫的星曜在《紫微斗数全书》卷二、卷一里没有可列的说明。": [
 "The Zi Wei Dou Shu Quan Shu, vols. 1 and 2, gives nothing to list for the stars in this palace.",
 "この宮の星曜について、『紫微斗数全書』巻一・巻二に示せる記述はありません。"
+],
+"本宫飞化与古籍注解 ↓": [
+"This palace's flying transformations and classical notes ↓",
+"この宮の飛化と古典の注釈 ↓"
 ],
 "本工具只标记数据与计算边界，不替代权威历书或完整紫微流派审查。": [
 "This tool only flags data and calculation boundaries; it does not replace an authoritative almanac or a full Zi Wei school review.",
@@ -13313,6 +13321,10 @@ const UI_EXTRA = {
 "转职": [
 "Career switch",
 "職種転換"
+],
+"轻点宫位，下方显示该宫的全部星曜": [
+"Tap a palace to see all its stars below",
+"宮をタップすると、その宮のすべての星が下に表示されます"
 ],
 "较早年份的出生地历史法律时制可能与后来的标准时间不同，请核对当时使用的真实钟表记录。": [
 "For earlier years, the birthplace's historical legal time may differ from later standard time; please check the actual clock records used at the time.",

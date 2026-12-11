@@ -1816,7 +1816,7 @@ def main() -> None:
 
             # Zi Wei time layers relabel the board; focus stays on the control that was used.
             page.locator('[data-tab="ziwei"]').click()
-            assert page.locator('.palace-layer').count() == 0
+            assert page.locator('#ziwei-board .palace-layer').count() == 0
             # Star brightness: one mark per star the engine grades, 紫微 庙 in 午, and the palace panel repeats it.
             bright = page.evaluate('''() => ({
               shown: [...document.querySelectorAll('#ziwei-board .bright')].map(el => el.parentElement.firstChild.data + el.dataset.level + '@' + el.closest('.palace').id).sort(),
@@ -1864,6 +1864,8 @@ def main() -> None:
             page.locator('#palace-6').focus()
             # Arrow keys move between palaces in board order and jump the empty middle; the board is one tab stop.
             assert page.locator('#ziwei-board .palace[tabindex="0"]').count() == 1 and page.locator('#palace-6').get_attribute('tabindex') == '0'
+            # On a wide screen the board is the full one: the phone's compact view, its button and the zoomed palace stay hidden.
+            assert not page.locator('#ziwei-view-toggle').is_visible() and not page.locator('#ziwei-zoom').is_visible()
             page.locator('#palace-6').focus()
             for key, expected in (('ArrowRight', 'palace-7'), ('ArrowDown', 'palace-0'), ('ArrowLeft', 'palace-1'), ('ArrowUp', 'palace-6')):
                 page.keyboard.press(key)
@@ -1872,7 +1874,7 @@ def main() -> None:
             page.keyboard.press('ArrowLeft')  # the edge of the board: nothing moves
             assert page.evaluate('document.activeElement.id') == 'palace-5' and page.locator('#palace-6').get_attribute('aria-pressed') == 'true'
             page.locator('#ziwei-layer-decade').click()
-            assert page.locator('.palace-layer').count() == 12
+            assert page.locator('#ziwei-board .palace-layer').count() == 12
             assert page.locator('.palace.layer-anchor').count() == 1
             assert page.locator('#ziwei-board .hua.layer').count() == 4
             # The layer starts on its own Life palace, whose stem is the decade stem: its curves are the layer's, drawn once.
@@ -2080,7 +2082,7 @@ def main() -> None:
             # Without the hour there is no decade: not as a layer, and not in the year layer's stacked transformations.
             page.locator('[data-tab="ziwei"]').click()
             page.locator('#ziwei-layer-decade').click()
-            assert '时辰不详时无法确定' in page.locator('#result').inner_text() and page.locator('.palace-layer').count() == 0
+            assert '时辰不详时无法确定' in page.locator('#result').inner_text() and page.locator('#ziwei-board .palace-layer').count() == 0
             page.locator('#ziwei-layer-year').click()
             page.locator('.hua-overlap').wait_for(timeout=30000)
             assert '大限' not in page.locator('.hua-overlap').inner_text()
@@ -3360,7 +3362,39 @@ def main() -> None:
             page.screenshot(path=str(screenshot_dir / '08-mobile-bazi.png'), full_page=True)
             page.locator('[data-tab="ziwei"]').click()
             page.screenshot(path=str(screenshot_dir / '09-mobile-ziwei.png'), full_page=True)
-            # The board scrolls sideways on a phone; arrow keys bring the newly selected palace into view.
+            # On a phone the board is compact and fits the screen: no palace overflows, the minor stars stay out unless
+            # they carry a transformation, and the selected palace is drawn in full under the board.
+            compact = '''() => {const wrap = document.querySelector('.ziwei-wrap'), board = document.getElementById('ziwei-board');
+              const shown = el => getComputedStyle(el).display !== 'none';
+              const minor = [...board.querySelectorAll('.star-secondary .star')];
+              return {fits: wrap.scrollWidth <= wrap.clientWidth + 1 && board.getBoundingClientRect().right <= wrap.getBoundingClientRect().right + 1,
+                over: [...board.querySelectorAll('.palace')].filter(p => p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1).map(p => p.id),
+                minor: minor.filter(shown).every(el => el.classList.contains('has-hua')) && minor.some(el => !shown(el)),
+                cycles: [...board.querySelectorAll('.palace-cycles')].some(shown), zoom: shown(document.getElementById('ziwei-zoom')),
+                zoomCycles: !!document.querySelector('#ziwei-zoom .palace-cycles'), head: document.querySelector('#ziwei-zoom .palace-head b').textContent,
+                zoomMinor: [...document.querySelectorAll('#ziwei-zoom .star-secondary .star')].filter(shown).length,
+                minorCount: current.ziwei.palaces.find(p => p.name === selectedPalace).auxiliary_stars.length};}'''
+            state = page.evaluate(compact)
+            assert state['fits'] and not state['over'] and state['minor'] and not state['cycles'] and state['zoom'] and state['zoomCycles'], state
+            assert state['zoomMinor'] == state['minorCount'] > 0, state
+            assert page.locator('#ziwei-view-toggle').get_attribute('aria-pressed') == 'false' and page.locator('.ziwei-compact-hint').is_visible()
+            # A tap selects a palace and fills the zoom; the arrow keys still move between palaces.
+            page.locator('#palace-9').click()
+            assert page.evaluate(compact)['head'] == page.evaluate("current.ziwei.palaces[9].name.replace('宫', '')")
+            assert page.locator('#palace-9').get_attribute('aria-pressed') == 'true'
+            page.locator('#palace-9').focus()
+            page.keyboard.press('ArrowUp')
+            page.wait_for_function("() => document.activeElement.id === 'palace-8' && document.activeElement.getAttribute('aria-pressed') === 'true'", timeout=10000)
+            assert page.evaluate(compact)['head'] == page.evaluate("current.ziwei.palaces[8].name.replace('宫', '')")
+            # The zoom's button leads to the palace's flying transformations and notes.
+            page.locator('#ziwei-zoom-more').click()
+            page.wait_for_function("() => document.activeElement === document.querySelector('.palace-panel h4')", timeout=5000)
+            # The full board is one press away; it scrolls sideways and the arrow keys bring the newly selected palace into view.
+            page.locator('#ziwei-view-toggle').click()
+            page.wait_for_function("() => document.querySelector('.ziwei-wrap.is-full') && document.activeElement.id === 'ziwei-view-toggle'", timeout=5000)
+            assert page.locator('#ziwei-view-toggle').get_attribute('aria-pressed') == 'true' and not page.locator('#ziwei-zoom').is_visible()
+            assert page.locator('.ziwei-scroll-hint').is_visible() and page.evaluate("document.getElementById('ziwei-board').offsetWidth") >= 580
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
             in_view = '''() => {const el = document.activeElement, r = el.getBoundingClientRect(), wrap = el.closest('.ziwei-wrap').getBoundingClientRect();
               return el.classList.contains('palace') && r.left >= wrap.left - 1 && r.right <= wrap.right + 1;}'''
             page.locator('#ziwei-board .palace[tabindex="0"]').focus()
@@ -3368,6 +3402,9 @@ def main() -> None:
                 for _ in range(3):
                     page.keyboard.press(key)
                 assert page.evaluate(in_view), key
+            page.locator('#ziwei-view-toggle').click()
+            page.wait_for_function("() => !document.querySelector('.ziwei-wrap.is-full')", timeout=5000)
+            assert page.evaluate(compact)['fits']
             page.locator('#ziwei-board .palace[aria-label*="命宫"]').click()
             page.locator('[data-tab="deep"]').click()
             assert page.locator('#deep-run').is_visible()
