@@ -1,7 +1,7 @@
 """Every colour token used for text reaches WCAG AA (4.5:1) on every panel colour, in both themes.
 
-The tokens live in static/style.css: the dark theme on :root, the light theme on :root[data-theme="light"] and again
-for a light system preference. Charts colour stems, branches, transformations and labels with these tokens on any of
+The tokens live in static/style.css: the dark theme on :root, the light theme on :root[data-theme="light"] (theme.js
+names the theme shown, picked or followed from the system). Charts colour stems, branches, transformations and labels with these tokens on any of
 the panel colours, so each pair is checked rather than only the main text. The print block is checked the same way."""
 import re
 from pathlib import Path
@@ -30,19 +30,18 @@ def contrast(a: str, b: str) -> float:
 
 
 THEMES = {'dark': tokens(':root{'), 'light': tokens(':root[data-theme="light"]{'),
-          'light (system)': tokens(':root:not([data-theme="dark"]){'),
           # Printing from the dark theme takes these (the light blocks outrank them when the light theme is on).
           'print': tokens('@media print{\n  :root{')}
 
 
-def test_both_light_blocks_define_the_same_colours():
-    assert THEMES['light'] == THEMES['light (system)']
-    # Not only the colours: the two light blocks are the same text, shadows, glass and field tokens included, so the
-    # picked and the followed light theme cannot drift apart.
-    def block(start):
-        i = CSS.index(start) + len(start)
-        return CSS[i:CSS.index('}', i)].strip()
-    assert block(':root[data-theme="light"]{') == block(':root:not([data-theme="dark"]){')
+def test_one_light_block_for_the_picked_and_the_followed_theme():
+    # theme.js always writes the theme shown on <html>, also while it follows the system, so the light colours are
+    # declared once and the picked and the followed light theme cannot drift apart.
+    assert CSS.count('\n:root[data-theme="light"]{') == 1
+    assert 'prefers-color-scheme' not in CSS and ':root:not([data-theme' not in CSS
+    theme = (Path(__file__).resolve().parents[1] / 'static' / 'theme.js').read_text(encoding='utf-8')
+    assert "root.dataset.theme = dark ? 'dark' : 'light';" in theme and 'delete root.dataset.theme' not in theme
+    assert "media.addEventListener('change', () => {if (!choice) apply();});" in theme
 
 
 def test_field_frames_reach_three_to_one():

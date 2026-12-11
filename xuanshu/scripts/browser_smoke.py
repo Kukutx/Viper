@@ -2094,13 +2094,23 @@ def main() -> None:
             page.wait_for_function("() => document.querySelector('#result-subtitle').textContent.startsWith('2000-08-16')", timeout=30000)
             assert page.locator('.hour-unknown').count() == 0
 
-            # Theme toggle cycles system → light → dark → system and stores only an explicit choice.
-            page.locator('#theme-toggle').click()
-            assert page.evaluate('document.documentElement.dataset.theme') == 'light'
-            page.locator('#theme-toggle').click()
-            page.locator('#theme-toggle').click()
+            # Theme toggle cycles system → light → dark → system and stores only an explicit choice. <html> always names
+            # the theme shown (style.css has one block per theme); following the system, it changes with the system.
             # A switch that changes the colours runs as a circular reveal, so the page follows a frame later.
-            page.wait_for_function("document.documentElement.dataset.theme === undefined && localStorage.getItem('xuanshu-theme') === null", timeout=5000)
+            shown = "(theme, stored) => document.documentElement.dataset.theme === theme && localStorage.getItem('xuanshu-theme') === stored"
+            page.emulate_media(color_scheme='dark')
+            page.wait_for_function(shown, arg=['dark', None], timeout=5000)
+            page.locator('#theme-toggle').click()
+            page.wait_for_function(shown, arg=['light', 'light'], timeout=5000)
+            page.locator('#theme-toggle').click()
+            page.wait_for_function(shown, arg=['dark', 'dark'], timeout=5000)
+            # A picked theme stays when the system changes.
+            page.emulate_media(color_scheme='light')
+            page.wait_for_timeout(100)
+            assert page.evaluate("document.documentElement.dataset.theme") == 'dark'
+            page.locator('#theme-toggle').click()
+            page.wait_for_function(shown, arg=['light', None], timeout=5000)
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()") == '#f6f2ea'
 
             # Real Chromium exercise for installed or unavailable optional provider.
             from app.professional_ziwei import professional_provider_available

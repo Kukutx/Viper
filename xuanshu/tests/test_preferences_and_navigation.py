@@ -11,15 +11,14 @@ TIPS = (ROOT / 'static/tips.js').read_text(encoding='utf-8')
 
 
 def test_more_contrast_strengthens_borders_and_secondary_text_in_both_themes():
-    dark = re.search(r'@media \(prefers-contrast:more\)\{\n  :root\{([^}]*)\}\n  :root\[data-theme="light"\]\{([^}]*)\}', CSS)
-    system_light = re.search(r'@media \(prefers-contrast:more\) and \(prefers-color-scheme:light\)\{\n  :root:not\(\[data-theme="dark"\]\)\{([^}]*)\}', CSS)
-    assert dark and system_light
-    # The chosen light theme and the system's light theme get the same values.
-    assert dark.group(2) == system_light.group(1)
-    for block in (dark.group(1), dark.group(2)):
+    found = re.search(r'@media \(prefers-contrast:more\)\{\n  :root\{([^}]*)\}\n  :root\[data-theme="light"\]\{([^}]*)\}', CSS)
+    assert found
+    # One light block serves the chosen and the followed light theme (theme.js names the theme shown).
+    assert 'prefers-color-scheme' not in CSS
+    for block in (found.group(1), found.group(2)):
         assert all(f'--{name}:' in block for name in ('border', 'text2', 'muted', 'faint', 'accent-line', 'ring', 'glass'))
     # After the theme blocks, so it overrides them; before the base rules.
-    assert CSS.index('@media (prefers-color-scheme:light){') < CSS.index('@media (prefers-contrast:more){') < CSS.index('/* ---- base ---- */')
+    assert CSS.index(':root[data-theme="light"]{') < CSS.index('@media (prefers-contrast:more){') < CSS.index('/* ---- base ---- */')
 
 
 def test_less_transparency_also_drops_the_dialog_blur():

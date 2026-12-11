@@ -1,6 +1,6 @@
 /* XuanShu interface. No external fonts or images; every colour is a token so the
    light and dark themes stay in sync. The theme follows the system unless the
-   user picks one with the header toggle (data-theme on <html>). */
+   user picks one with the header toggle; theme.js names the theme shown in data-theme on <html>. */
 :root{
   /* Type: one scale, in rem, so every size follows the reader's browser text size. The half steps the page used to
      have (12.5, 13.5, 14.5 px...) sit on the nearest step. */
@@ -35,9 +35,8 @@
   /* Decision criteria: eight distinct hues with no meaning of their own. */
   --dm-0:#e0b56e;--dm-1:#7fb2ec;--dm-2:#79c792;--dm-3:#ee8a74;--dm-4:#b59ae6;--dm-5:#5ec4c4;--dm-6:#e48fb8;--dm-7:#a9b4c0;
 }
-/* The light theme, picked with the header toggle or followed from the system. CSS cannot apply one block under either
-   condition, so the two blocks below are identical, character for character (tests/test_theme_contrast.py checks it):
-   change both together. */
+/* The light theme. theme.js always names the theme shown on <html> (data-theme="light" or "dark"), the one picked with
+   the header toggle or else the system's, and follows the system as it changes; so one block serves both. */
 :root[data-theme="light"]{
   color-scheme:light;
   --bg:#f6f2ea;--panel:#fffdf8;--panel2:#f4efe5;--panel3:#ece5d7;--border:#e1d8c7;--border-strong:#8f7f60;
@@ -53,32 +52,12 @@
   --lu:#1b6e40;--quan:#7a48b8;--ke:#2563a8;--ji:#b53526;--on-hua:#fff;
   --dm-0:#9a6a1c;--dm-1:#2f6db5;--dm-2:#2e7d4a;--dm-3:#c0482f;--dm-4:#7550b5;--dm-5:#1f7f7f;--dm-6:#b0427a;--dm-7:#5c6877;
 }
-@media (prefers-color-scheme:light){
-:root:not([data-theme="dark"]){
-  color-scheme:light;
-  --bg:#f6f2ea;--panel:#fffdf8;--panel2:#f4efe5;--panel3:#ece5d7;--border:#e1d8c7;--border-strong:#8f7f60;
-  --text:#1d1b18;--text2:#35302a;--muted:#6b6357;--faint:#6b6155;
-  --gold:#825c1e;--gold2:#6e4a14;--on-gold:#fffaf0;--accent-soft:rgba(138,99,34,.07);--accent-line:rgba(138,99,34,.32);
-  --green:#2a6f4e;--red:#b23d2d;--warn:#875610;--warn-soft:rgba(214,150,60,.12);--warn-line:rgba(180,120,40,.45);
-  --code-bg:#f2ede3;--code-text:#2b2722;--hover:#f1eadc;
-  --field:#fffdf8;--field-line:#958466;
-  --shadow:0 1px 2px rgba(70,50,20,.05),0 18px 40px -22px rgba(70,50,20,.22);--shadow-sm:0 1px 2px rgba(70,50,20,.06),0 6px 14px -8px rgba(70,50,20,.16);
-  --ring:rgba(130,92,30,.3);--glass:rgba(246,242,234,.8);
-  --ambient-1:rgba(198,150,80,.10);--ambient-2:rgba(120,150,170,.08);
-  --wood:#237544;--fire:#b03a22;--earth:#706000;--metal:#4f5f70;--water:#2563a6;
-  --lu:#1b6e40;--quan:#7a48b8;--ke:#2563a8;--ji:#b53526;--on-hua:#fff;
-  --dm-0:#9a6a1c;--dm-1:#2f6db5;--dm-2:#2e7d4a;--dm-3:#c0482f;--dm-4:#7550b5;--dm-5:#1f7f7f;--dm-6:#b0427a;--dm-7:#5c6877;
-}
-}
 
 /* Asked for more contrast (macOS "Increase contrast", the matching Windows and Linux settings): borders that read as
    lines, secondary text close to the main text, near-solid glass. Forced-colour modes are handled further down. */
 @media (prefers-contrast:more){
   :root{--border:#5f6977;--text2:#eef0f2;--muted:#c5cbd2;--faint:#b3bbc4;--accent-line:rgba(198,160,108,.62);--ring:rgba(240,203,145,.6);--glass:rgba(11,14,19,.96)}
   :root[data-theme="light"]{--border:#8b7d62;--text2:#1d1b18;--muted:#3d3831;--faint:#463f36;--accent-line:rgba(138,99,34,.62);--ring:rgba(110,74,20,.5);--glass:rgba(246,242,234,.97)}
-}
-@media (prefers-contrast:more) and (prefers-color-scheme:light){
-  :root:not([data-theme="dark"]){--border:#8b7d62;--text2:#1d1b18;--muted:#3d3831;--faint:#463f36;--accent-line:rgba(138,99,34,.62);--ring:rgba(110,74,20,.5);--glass:rgba(246,242,234,.97)}
 }
 /* ---- base ---- */
 *{box-sizing:border-box}
