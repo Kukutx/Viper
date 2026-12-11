@@ -14,11 +14,11 @@
 ## 运行
 
 ```bash
-# 先在模拟账户上试：不需要 Trading 212 Key，不会连接 Trading 212。
+# 先在示例账户上试：不需要 Trading 212 Key，不会连接 Trading 212。
 TRADEPILOT_SAMPLE_DATA=true node tradepilot212/mcp/server.mjs
 ```
 
-在仓库里也可以用 `pnpm mcp` 从源码运行同一个服务。
+在仓库里也可以用 `pnpm mcp` 从源码运行同一个服务；用 `TRADEPILOT_ROOT=. pnpm mcp` 还会读取仓库里的 `.env.local`（Windows 上：PowerShell 用 `$env:TRADEPILOT_ROOT = "."; pnpm mcp`，cmd 用 `set "TRADEPILOT_ROOT=." && pnpm mcp`）。
 
 ### Claude Desktop、Cursor 等使用 `mcpServers` 配置文件的宿主
 
@@ -67,12 +67,13 @@ TRADEPILOT_MCP_TOKEN=$(openssl rand -hex 32) node tradepilot212/mcp/server.mjs -
 
 ## 配置
 
-服务先读环境变量，再读 `TRADEPILOT_ROOT`（默认是当前目录）下的 `.env.local` 和 `.env`。应用的全部配置都适用（见 [README](../../README.zh-CN.md#常用配置)）：Trading 212 Key、`DEFAULT_TRADING_ENV`、下单规则（`MAX_ORDER_NOTIONAL`、`POLICY_APPLY_TO` 等）、行情、通知、`TIMEZONE`、`TRADEPILOT_SAMPLE_DATA`。它自己的配置：
+服务先读启动时的环境变量，再读 `.env.local` 和 `.env`：设置了 `TRADEPILOT_ROOT` 时读那里的，否则读数据目录（`TRADEPILOT_DATA_DIR`，默认 `~/.tradepilot212`）里的；环境变量里已有的值优先。它从不读取启动时所在的目录：宿主会在当前打开的项目里启动它，那里的 `.env` 否则就能把 Trading 212 指向别的地址、打开写操作、放宽下单规则或打开 HTTP 端口。想把配置写在文件里，就放进 `~/.tradepilot212/.env.local`（只让自己可读：`chmod 600`）。应用的全部配置都适用（见 [README](../../README.zh-CN.md#常用配置)）：Trading 212 Key、`DEFAULT_TRADING_ENV`、下单规则（`MAX_ORDER_NOTIONAL`、`POLICY_APPLY_TO` 等）、行情、通知、`TIMEZONE`、`TRADEPILOT_SAMPLE_DATA`。它自己的配置：
 
 | 变量 | 默认值 | 含义 |
 | --- | --- | --- |
-| `TRADEPILOT_WRITES` | `off` | `off`：只读，不列出任何下单工具。`demo`：可以向 Demo 账户下单、撤单、改单、发篮子和改 Pie，所有 Live 写操作都会被拒绝。`live`：Live 也可以，但每一笔都要在宿主自己的确认框里确认。 |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 保存的状态：目标配置、提醒、交易日志、计划、历史账本和 `audit.jsonl`。插件默认用同一个目录，所以两边看到的是同一份日志和计划。 |
+| `TRADEPILOT_WRITES` | `off` | `off`：只读，不列出任何下单工具，`manage_backup` 只能导出和预演备份，不能导入。`demo`：可以向 Demo 账户下单、撤单、改单、发篮子和改 Pie，所有 Live 写操作都会被拒绝。`live`：Live 也可以，但每一笔都要在宿主自己的确认框里确认。 |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 保存的状态：目标配置、提醒、交易日志、计划、历史账本和 `audit.jsonl`，都只有你自己可读；没有设置 `TRADEPILOT_ROOT` 时也从这里读 `.env.local` 和 `.env`。插件默认用同一个目录，所以两边看到的是同一份日志和计划。 |
+| `TRADEPILOT_ROOT` | — | 改从这个目录读取 `.env.local` 和 `.env`，不再读数据目录，比如用 `pnpm mcp` 运行仓库时设为 `.`。只在宿主启动服务的环境里设置。 |
 | `TRADEPILOT_MCP_PORT`、`--http`、`--port=` | stdio | 改用 HTTP，监听这个端口（只写 `--http` 时是 8212）。 |
 | `TRADEPILOT_MCP_TOKEN` | — | HTTP 要求的 Bearer 令牌，至少 32 个字符。 |
 | `TRADEPILOT_MCP_HOST` | `127.0.0.1` | HTTP 监听的地址。不是本机回环地址时，还要设置 `TRADEPILOT_MCP_ALLOW_REMOTE=true`。 |
@@ -83,7 +84,7 @@ TRADEPILOT_MCP_TOKEN=$(openssl rand -hex 32) node tradepilot212/mcp/server.mjs -
 
 流程和应用一样，只是由模型分两步调用：`review_*` 工具和 `plan_portfolio_rebalance` 只起草，不发送；`app_prepare_*` 按账户和规则校验草稿，返回一次性令牌（仍然没有发送）；`app_execute_*` 发送一次，绝不自动重试。结果不确定的写操作用 `app_verify_unknown_execution` 核对。
 
-- **Demo**（`TRADEPILOT_WRITES=demo` 或 `live`）：能弹表单（MCP elicitation）的宿主在发送前先问用户；不能弹的宿主依靠模型的转述和宿主自己对工具调用的审批。
+- **Demo**（`TRADEPILOT_WRITES=demo` 或 `live`）：stdio 模式下，能弹表单（MCP elicitation）的宿主在发送前先问用户；不能弹的宿主依靠模型的转述和宿主自己对工具调用的审批。HTTP 模式下从不弹表单（见 Live），所以 Demo 写操作总是凭模型的调用发送，服务给模型的说明里也这样写。
 - **Live**（只有 `TRADEPILOT_WRITES=live`）：只有用户在宿主自己的确认框里勾选“确认发送”和“我明白这会使用真实资金”后才发送。模型不能代替用户：只传 `liveAcknowledged` 不够，不能弹表单的宿主会收到 `CONFIRMATION_UNAVAILABLE`。HTTP 模式下每个请求单独处理，无法弹确认框，所以 HTTP 永远不会向 Live 发送。
 - 同一个数据目录里由其他进程生成的令牌（比如开了 Live 的插件）在这里会再检查一次：只允许 Demo 的服务不会发送它。
 
@@ -97,4 +98,4 @@ TRADEPILOT_MCP_TOKEN=$(openssl rand -hex 32) node tradepilot212/mcp/server.mjs -
 
 ## 构建
 
-`pnpm build:plugin` 会在插件包旁边生成 `mcp/server.mjs`；提交的文件过期时 CI 会失败。`pnpm smoke:mcp` 在空目录里分别通过 stdio 和 HTTP 启动这个包，在模拟账户上做冒烟检查。入口是 `src/adapters/mcp/index.ts`；让工具变成普通 MCP 工具的是 `src/core/mcp.ts` 里的 `createMcpServer(…, { ui: false })`。
+`pnpm build:plugin` 会在插件包旁边生成 `mcp/server.mjs`；提交的文件过期时 CI 会失败。`pnpm smoke:mcp` 在空目录里分别通过 stdio 和 HTTP 启动这个包，在示例账户上做冒烟检查。入口是 `src/adapters/mcp/index.ts`；让工具变成普通 MCP 工具的是 `src/core/mcp.ts` 里的 `createMcpServer(…, { ui: false })`。

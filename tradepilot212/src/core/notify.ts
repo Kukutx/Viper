@@ -7,7 +7,7 @@
 import type { ActivityEvent, ActivityType } from "../shared/contracts.js";
 import { localDay, localHour, localHourStart } from "../shared/time-zone.js";
 import type { RuntimeConfig } from "./config.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 
 export const DEFAULT_NOTIFY_EVENTS: ActivityType[] = [
   "order_submitted",
@@ -353,9 +353,12 @@ export class Notifications {
     const request = deliveryFor(target, message, text, events);
     if (this.deps.config.notifyWebhookSecret) request.headers["X-TradePilot-Signature"] = `sha256=${await signature(this.deps.config.notifyWebhookSecret, request.body)}`;
     try {
-      const response = await this.deps.fetcher(request.url, { method: "POST", headers: request.headers, body: request.body, signal: AbortSignal.timeout(5000) });
-      if (!response.ok) console.error(JSON.stringify({ message: "TradePilot notification rejected", format: target.format, host: new URL(target.url).hostname, status: response.status }));
-      return { ok: response.ok, status: response.status };
+      // A redirect is never followed: it would carry the event, and the signature, to an address that was not set.
+      const response = await this.deps.fetcher(request.url, { method: "POST", headers: request.headers, body: request.body, redirect: "manual", signal: AbortSignal.timeout(5000) });
+      const redirected = response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
+      const ok = response.ok && !redirected;
+      if (!ok) console.error(JSON.stringify({ message: redirected ? "TradePilot notification redirected, not followed" : "TradePilot notification rejected", format: target.format, host: new URL(target.url).hostname, status: response.status }));
+      return { ok, status: response.status, ...(redirected ? { error: "redirected; redirects are not followed" } : {}) };
     } catch (error) {
       const reason = failureReason(error);
       console.error(JSON.stringify({ message: "TradePilot notification failed", format: target.format, host: new URL(target.url).hostname, error: reason }));
@@ -405,7 +408,7 @@ export class Notifications {
     // Kept to the newest few hundred; one for an endpoint no longer set is dropped.
     const stale = entries.filter((item) => !keys.includes(item.value.target))
       .concat([...entries].sort((a, b) => b.value.event.timestamp.localeCompare(a.value.event.timestamp)).slice(MAX_PENDING));
-    await Promise.all(stale.map((item) => store.delete(item.key)));
+    await writeAll(store, [...new Set(stale.map((item) => item.key))].map((key) => ({ key, delete: true as const })));
     const due = entries.filter((item) => item.value.dueAt <= now && !stale.includes(item));
     const delivered: string[] = [];
     for (const [index, target] of this.targets.entries()) {

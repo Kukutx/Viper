@@ -38,7 +38,7 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 |---|---|
 | `/tradepilot212:portfolio-review` | 某段时间的收益、收入、费用和仓位配置 |
 | `/tradepilot212:daily-brief` | 只读的开盘前简报，附短期、中期和长期思路 |
-| `/tradepilot212:risk-check` | 集中度、货币敞口、现金和有风险的待处理订单 |
+| `/tradepilot212:risk-check` | 集中度、货币敞口、现金和有风险的挂单 |
 | `/tradepilot212:trade-journal` | 对照交易日志里的理由复盘近期成交、费用和汇兑，并保存心得 |
 | `/tradepilot212:order-followup` | 订单是否成交、还有哪些待处理，以及经你确认后撤单 |
 | `/tradepilot212:tax-year` | 一个税务年度的卖出、盈利和亏损、股息、利息和费用，用于准备报税 |
@@ -90,8 +90,12 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 
 ```bash
 pnpm install
-pnpm stdio            # reads .env.local, writes are disabled
+TRADEPILOT_ROOT=. pnpm stdio   # 读取这个仓库的 .env.local，下单工具关闭
 ```
+
+在 Windows 上先设置变量：PowerShell 用 `$env:TRADEPILOT_ROOT = "."; pnpm stdio`，cmd 用 `set "TRADEPILOT_ROOT=." && pnpm stdio`。
+
+服务先读启动时的环境变量，再读 `.env.local` 和 `.env`：设置了 `TRADEPILOT_ROOT` 时读那里的，否则读数据目录里的。它从不读取启动时所在的目录，因为宿主会在当前打开的项目里启动它，那里的 `.env` 否则就能把它指向别的服务器、打开下单工具或放宽下单规则。插件把 `TRADEPILOT_ROOT` 设为它的数据目录。
 
 多个客户端（例如 Claude Desktop 和 Claude Code）可以同时在同一个数据目录上运行服务。每次修改都会锁定状态文件，其他进程写过后会重新加载，所以计划、提醒、联动订单和确认令牌保持一致，一个到期计划也只会由其中一个发送。
 
@@ -115,10 +119,11 @@ pnpm stdio            # reads .env.local, writes are disabled
 
 | 变量 | 默认值 | 含义 |
 |---|---|---|
-| `TRADEPILOT_ALLOW_WRITES` | `false` | 注册订单检查工具和执行工具 |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 确认状态和 `audit.jsonl` |
+| `TRADEPILOT_ALLOW_WRITES` | `false` | 注册订单检查工具和执行工具，并允许 `manage_backup` 导入备份 |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | 确认状态和 `audit.jsonl`，只有你自己可读；没有设置 `TRADEPILOT_ROOT` 时从这里读 `.env.local` 和 `.env` |
+| `TRADEPILOT_ROOT` | — | 改从这个目录读取 `.env.local` 和 `.env` |
 | `TRADEPILOT_WIDGET_HTML` | 打包的 `plugin/widget.html` | 替换界面文件 |
-| `TRADEPILOT_SAMPLE_DATA` | `false` | 用模拟的样例账户代替 Trading 212；Live 关闭 |
+| `TRADEPILOT_SAMPLE_DATA` | `false` | 用模拟的示例账户代替 Trading 212；Live 关闭 |
 
 其余设置（`T212_*`、`DEFAULT_TRADING_ENV`、`MAX_ORDER_*`、`CONFIRMATION_TTL_SECONDS`）的含义与 Worker 中相同。
 
@@ -138,7 +143,7 @@ Claude 在网页、桌面和移动端都能渲染 MCP Apps。在这些地方使�
 
 ```bash
 pnpm build:plugin
-node scripts/smoke-stdio.mjs
+pnpm smoke:stdio
 ```
 
 如果提交的打包文件不是最新的，CI 会失败。

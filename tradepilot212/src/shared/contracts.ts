@@ -2,13 +2,25 @@ import type { PolicyCheck } from "./automation.js";
 import type { ValuePoint } from "./history.js";
 import type { InvestmentGoal } from "./goal.js";
 import type { PortfolioToday } from "./today.js";
+import type { APP_META } from "./meta.js";
 
-export type TradingEnvironment = "demo" | "live";
-export type OrderSide = "buy" | "sell";
-export type OrderType = "market" | "limit" | "stop" | "stop_limit";
-export type TimeValidity = "DAY" | "GOOD_TILL_CANCEL";
-export type Horizon = "short" | "medium" | "long";
-export type CandidateAction = "buy" | "sell" | "watch";
+// The values of each choice, as one list: the type is read from it, and the tools' schemas (z.enum) and the backup's
+// validation take the same list, so a new value is added in one place.
+export const TRADING_ENVIRONMENTS = ["demo", "live"] as const;
+export type TradingEnvironment = (typeof TRADING_ENVIRONMENTS)[number];
+export const ORDER_SIDES = ["buy", "sell"] as const;
+export type OrderSide = (typeof ORDER_SIDES)[number];
+export const ORDER_TYPES = ["market", "limit", "stop", "stop_limit"] as const;
+export type OrderType = (typeof ORDER_TYPES)[number];
+export const TIME_VALIDITIES = ["DAY", "GOOD_TILL_CANCEL"] as const;
+export type TimeValidity = (typeof TIME_VALIDITIES)[number];
+export const HORIZONS = ["short", "medium", "long"] as const;
+export type Horizon = (typeof HORIZONS)[number];
+export const CANDIDATE_ACTIONS = ["buy", "sell", "watch"] as const;
+export type CandidateAction = (typeof CANDIDATE_ACTIONS)[number];
+
+/** The longest outcome text an activity event keeps. */
+export const MAX_OUTCOME_LENGTH = 200;
 
 export type TradePilotErrorCode =
   | "INVALID_INPUT"
@@ -32,6 +44,7 @@ export type TradePilotErrorCode =
   | "CONFIRMATION_DECLINED"
   | "CONFIRMATION_UNAVAILABLE"
   | "LIVE_WRITES_DISABLED"
+  | "WRITE_ACCESS_REQUIRED"
   | "PLAN_NOT_FOUND"
   | "PIE_NOT_FOUND"
   | "ALERT_NOT_FOUND"
@@ -257,6 +270,8 @@ export interface TradeCandidate {
 export interface EnrichedTradeCandidate extends TradeCandidate {
   resolvedInstrument?: Instrument;
   resolutionError?: string;
+  /** The same failure with its code, for the widget's own language. */
+  resolutionProblem?: StructuredError;
   heldQuantity?: number;
   availableToSell?: number;
 }
@@ -566,7 +581,7 @@ export interface ReplaceDraftPayload {
 }
 
 export interface DashboardPayload extends PortfolioSnapshot {
-  appName: "TradePilot 212";
+  appName: typeof APP_META.name;
 }
 
 export interface CancelDraftPayload {

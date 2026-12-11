@@ -22,6 +22,8 @@ const WRITE_RETRY_MIN_MS = 2100;
 const WRITE_RETRY_MAX_MS = 15_000;
 /** A read waits this long at most for its endpoint's limit to reset, as long as a 429's retry would. */
 const READ_PACE_MAX_MS = 60_000;
+/** The most records Trading 212 gives on one history page. */
+export const HISTORY_PAGE_SIZE = 50;
 function basic(value: string): string {
   const bytes = new TextEncoder().encode(value); let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -44,14 +46,28 @@ function normalizePosition(position: Position): Position {
   if (!instrument || instrument.currencyCode || typeof instrument.currency !== "string") return position;
   return { ...position, instrument: { ...instrument, currencyCode: instrument.currency } as Instrument };
 }
+/**
+ * An order id as it goes into a path: Trading 212's ids are digits, so anything else is refused before a request is
+ * made. Unchecked, "." or ".." would name another endpoint once the URL is resolved (DELETE /equity/orders/ for ".").
+ */
+export function orderIdPath(id: string): string {
+  const trimmed = String(id).trim();
+  if (!/^\d{1,20}$/.test(trimmed)) throw new Error("A Trading 212 order id must be digits only");
+  return trimmed;
+}
+/** A pie id as it goes into a path: a positive whole number. */
+function pieIdPath(id: number): string {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("A Trading 212 pie id must be a positive whole number");
+  return String(id);
+}
 /** `nextPagePath` may include the `/api/v0` prefix; the client's base URL already ends with it. */
-export function relativeApiPath(pagePath: string): string {
+function relativeApiPath(pagePath: string): string {
   const path = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
   if (!path.startsWith("/")) throw new Error("Unexpected Trading 212 page path");
   return path.replace(/^\/api\/v0(?=\/)/, "");
 }
 
-export function retryDelayMs(response: Response, attempt: number, now = Date.now()): number {
+function retryDelayMs(response: Response, attempt: number, now = Date.now()): number {
   const retryAfter = response.headers.get("retry-after");
   if (retryAfter) {
     const seconds = Number(retryAfter); if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000 + 100, 60_000);
@@ -82,8 +98,13 @@ interface SharedRead { promise?: Promise<unknown>; started?: number; value?: unk
  * Trading 212's app) are not seen: that is what `fresh` is for.
  */
 const reads = new WeakMap<typeof fetch, Map<string, SharedRead>>();
-/** How old a kept answer may be. Trading 212's tightest read limits are one in five seconds. */
-export const SHARED_READ_MS = 5000;
+/**
+ * How old a kept answer of the account summary, the holdings or the open orders may be: the length of the summary's and
+ * the open orders' limit window (one read in five seconds; the holdings allow one a second). A kept answer is given only
+ * while the endpoint's limit is used up, in place of waiting for it; otherwise the read is made. Other endpoints have
+ * longer windows (the report list one read a minute, below), and most reads are not kept at all.
+ */
+const SHARED_READ_MS = 5000;
 /**
  * The reads whose answer is kept, and how old it may be: what the account holds and owes, read by nearly every view,
  * and the report list, whose limit is one read a minute (a new report request forgets it, as every write does).
@@ -256,7 +277,7 @@ export class Trading212Client {
   async getAccountSummary(options: { fresh?: boolean } = {}) { return { ...await this.request<AccountSummary>("GET", "/equity/account/summary", undefined, options.fresh) }; }
   async getPositions(options: { fresh?: boolean } = {}) { return unwrapArray<Position>(await this.request("GET", "/equity/positions", undefined, options.fresh)).map(normalizePosition); }
   async getOrders(options: { fresh?: boolean } = {}) { return [...unwrapArray<PendingOrder>(await this.request("GET", "/equity/orders", undefined, options.fresh))]; }
-  getOrder(id: string, options: { fresh?: boolean } = {}) { return this.request<PendingOrder>("GET", `/equity/orders/${encodeURIComponent(id)}`, undefined, options.fresh); }
+  async getOrder(id: string, options: { fresh?: boolean } = {}) { return this.request<PendingOrder>("GET", `/equity/orders/${orderIdPath(id)}`, undefined, options.fresh); }
   async getInstruments() { return unwrapArray<Instrument>(await this.request("GET", "/equity/metadata/instruments")); }
   placeOrder(draft: OrderDraft): Promise<unknown> {
     const quantity = draft.side === "buy" ? draft.quantity : -draft.quantity;
@@ -266,16 +287,16 @@ export class Trading212Client {
     if (draft.type === "stop") return this.request("POST", "/equity/orders/stop", { ticker: draft.ticker, quantity, stopPrice: draft.stopPrice, timeValidity });
     return this.request("POST", "/equity/orders/stop_limit", { ticker: draft.ticker, quantity, limitPrice: draft.limitPrice, stopPrice: draft.stopPrice, timeValidity });
   }
-  cancelOrder(id: string) { return this.request<unknown>("DELETE", `/equity/orders/${encodeURIComponent(id)}`); }
+  async cancelOrder(id: string) { return this.request<unknown>("DELETE", `/equity/orders/${orderIdPath(id)}`); }
 
   async getExchanges() { return unwrapArray<Exchange>(await this.request("GET", "/equity/metadata/exchanges")); }
 
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
-  /** `limit`: records on the first page, 50 at most (the connection check reads one). */
-  async getHistoryPage<K extends HistoryKind>(kind: K, pagePath?: string, ticker?: string, limit = 50): Promise<Page<HistoryItem<K>>> {
+  /** `limit`: records on the first page, HISTORY_PAGE_SIZE at most (the connection check reads one). */
+  async getHistoryPage<K extends HistoryKind>(kind: K, pagePath?: string, ticker?: string, limit = HISTORY_PAGE_SIZE): Promise<Page<HistoryItem<K>>> {
     const filter = ticker && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker)}` : "";
-    const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}${filter}`;
+    const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(HISTORY_PAGE_SIZE, Math.floor(limit)))}${filter}`;
     const page = await this.request<Page<HistoryItem<K>> | HistoryItem<K>[]>("GET", path);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }
@@ -287,9 +308,9 @@ export class Trading212Client {
 
   // Pies. Trading 212 marks these endpoints deprecated but still serves them; they need the pies scopes.
   async getPies() { return unwrapArray<PieSummary>(await this.request("GET", "/equity/pies")); }
-  getPie(id: number) { return this.request<PieDetail>("GET", `/equity/pies/${id}`); }
+  async getPie(id: number) { return this.request<PieDetail>("GET", `/equity/pies/${pieIdPath(id)}`); }
   createPie(body: PieRequest) { return this.request<PieDetail>("POST", "/equity/pies", body); }
-  updatePie(id: number, body: PieRequest) { return this.request<PieDetail>("POST", `/equity/pies/${id}`, body); }
-  deletePie(id: number) { return this.request<unknown>("DELETE", `/equity/pies/${id}`); }
-  duplicatePie(id: number, body: { name?: string; icon?: string }) { return this.request<PieDetail>("POST", `/equity/pies/${id}/duplicate`, body); }
+  async updatePie(id: number, body: PieRequest) { return this.request<PieDetail>("POST", `/equity/pies/${pieIdPath(id)}`, body); }
+  async deletePie(id: number) { return this.request<unknown>("DELETE", `/equity/pies/${pieIdPath(id)}`); }
+  async duplicatePie(id: number, body: { name?: string; icon?: string }) { return this.request<PieDetail>("POST", `/equity/pies/${pieIdPath(id)}/duplicate`, body); }
 }

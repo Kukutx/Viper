@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createServices } from "../app/services.js";
 import { createConfig, type RuntimeEnv } from "./config.js";
@@ -40,6 +41,17 @@ describe("the headless MCP server", () => {
     expect(instructions).not.toMatch(/widget/i);
   });
 
+  it("has as many tools as docs/MCP_SERVER.md says, in English and Chinese, beside the app's", async () => {
+    const app = (await (await connect({ ui: true })).client.listTools()).tools.length;
+    const plain = (await (await connect({})).client.listTools()).tools.length;
+    const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    const en = /^\| Tools \| (\d+), (\w+) of them the widget's own refreshes \| (\d+): /m.exec(read("docs/MCP_SERVER.md"));
+    expect(en?.slice(1)).toEqual([String(app), words[app - plain], String(plain)]);
+    const zh = /^\| 工具 \| (\d+) 个，其中 (\d+) 个是组件自己的刷新 \| (\d+) 个/m.exec(read("docs/zh-CN/MCP_SERVER.md"));
+    expect(zh?.slice(1)).toEqual([String(app), String(app - plain), String(plain)]);
+  });
+
   it("reads the account and sends a confirmed Demo order", async () => {
     const { call } = await connect({ writeEnvironments: ["demo"] });
     const dashboard = await call("get_portfolio_dashboard", { environment: "demo" });
@@ -66,6 +78,19 @@ describe("the headless MCP server", () => {
     await store.put(`confirm:${token}`, { kind: "order", draft: { ...leg, environment: "live" } }, Date.now() + 60_000);
     expect((await call("app_execute_order", { token, liveAcknowledged: true })).structuredContent).toMatchObject({ error: { code: "LIVE_WRITES_DISABLED" } });
     expect(await store.get(`confirm:${token}`)).toBeDefined();
+  });
+});
+
+describe("what the instructions promise about the client's own form", () => {
+  it("promises a form on stdio, and over HTTP says that none is shown and Live is refused", async () => {
+    const stdio = (await connect({ writeEnvironments: ["demo", "live"], liveNeedsHostForm: true })).instructions;
+    expect(stdio).toMatch(/A host that can show forms asks the user in its own form/);
+    expect(stdio).not.toMatch(/cannot ask/);
+    const http = (await connect({ writeEnvironments: ["demo", "live"], liveNeedsHostForm: true, hostForms: false })).instructions;
+    expect(http).not.toMatch(/A host that can show forms asks/);
+    expect(http).toMatch(/cannot ask the user in the host's own form/);
+    expect(http).toMatch(/every Live write is refused \(CONFIRMATION_UNAVAILABLE\)/);
+    expect(http).not.toMatch(/widget/i);
   });
 });
 

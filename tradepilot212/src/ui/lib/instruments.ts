@@ -1,5 +1,6 @@
 import type { Instrument, PendingOrder, Position } from "../../shared/contracts";
 import { symbolFromTicker } from "../../shared/ticker";
+import { readStored, saveStored } from "./storage";
 
 /** What the widget has learned about an instrument from any payload it has seen. */
 export interface KnownInstrument {
@@ -117,7 +118,7 @@ export function mergeBooks(base: InstrumentBook, extra: InstrumentBook): Instrum
 /** Names learned in earlier widgets, when the host allows local storage. */
 export function readSavedBook(): InstrumentBook {
   try {
-    const raw = localStorage.getItem(BOOK_STORAGE_KEY);
+    const raw = readStored(BOOK_STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as InstrumentBook) : {};
   } catch {
@@ -125,11 +126,7 @@ export function readSavedBook(): InstrumentBook {
   }
 }
 
+/** Where the host keeps nothing, names come from the current payload only. */
 export function saveBook(book: InstrumentBook): void {
-  try {
-    const entries = Object.entries(book).slice(-BOOK_LIMIT);
-    localStorage.setItem(BOOK_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
-  } catch {
-    // Storage may be unavailable in sandboxed hosts; names then come from the current payload only.
-  }
+  saveStored(BOOK_STORAGE_KEY, JSON.stringify(Object.fromEntries(Object.entries(book).slice(-BOOK_LIMIT))));
 }

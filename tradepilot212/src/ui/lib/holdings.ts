@@ -5,6 +5,7 @@ import type { Position } from "../../shared/contracts";
 import type { DayMove } from "../../shared/today";
 import { instrumentLabel, type InstrumentBook } from "./instruments";
 import { walletNumber } from "./format";
+import { readStored, saveStored } from "./storage";
 
 export type HoldingsSortKey = "value" | "day" | "pnl" | "name";
 /** A column and its direction; none keeps Trading 212's order. */
@@ -77,26 +78,21 @@ export interface HoldingsPrefs { view: HoldingsView; sort: HoldingsSort; measure
 /** The choice made while the widget is open, for hosts that block storage: it then lasts until the widget closes. */
 let unsaved: HoldingsPrefs | undefined;
 
-/** The viewer's last table-or-map choice, order and map colour; the table in Trading 212's order when none is saved. */
+/**
+ * The viewer's last table-or-map choice, order and map colour; the table in Trading 212's order when none is saved.
+ * Where the host keeps nothing, the choice made earlier in this widget.
+ */
 export function readHoldingsPrefs(): HoldingsPrefs {
-  try {
-    return {
-      view: localStorage.getItem(VIEW_KEY) === "map" ? "map" : "table",
-      sort: sortFromId(localStorage.getItem(SORT_KEY) ?? ""),
-      measure: localStorage.getItem(MEASURE_KEY) === "total" ? "total" : "day",
-    };
-  } catch {
-    return unsaved ?? { view: "table", sort: undefined, measure: "day" };
-  }
+  return {
+    view: (readStored(VIEW_KEY) ?? unsaved?.view) === "map" ? "map" : "table",
+    sort: sortFromId(readStored(SORT_KEY) ?? (unsaved ? sortId(unsaved.sort) : "")),
+    measure: (readStored(MEASURE_KEY) ?? unsaved?.measure) === "total" ? "total" : "day",
+  };
 }
 
 export function saveHoldingsPrefs(prefs: HoldingsPrefs): void {
   unsaved = prefs;
-  try {
-    localStorage.setItem(VIEW_KEY, prefs.view);
-    localStorage.setItem(SORT_KEY, sortId(prefs.sort));
-    localStorage.setItem(MEASURE_KEY, prefs.measure);
-  } catch {
-    // Sandboxed hosts may block storage; the choice is kept above instead.
-  }
+  saveStored(VIEW_KEY, prefs.view);
+  saveStored(SORT_KEY, sortId(prefs.sort));
+  saveStored(MEASURE_KEY, prefs.measure);
 }

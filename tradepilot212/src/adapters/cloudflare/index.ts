@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { createApp } from "../../app/create-app.js";
 import { createServices, type Services } from "../../app/services.js";
 import { createConfig, type RuntimeEnv } from "../../core/config.js";
-import type { StateStore, StateWrite } from "../../core/state-store.js";
+import { prefixRange, type StateStore, type StateWrite } from "../../core/state-store.js";
 import type { InstrumentCache } from "../../core/trading-service.js";
 import { shareReadsOnTheirWay } from "../../core/trading212-client.js";
 
@@ -12,6 +12,8 @@ type WorkerEnv = RuntimeEnv & {
   TRADEPILOT_STATE: DurableObjectNamespace<TradePilotState>;
 };
 const instrumentCache: InstrumentCache = new Map();
+/** Expired rows are left out of every read; the ones no read meets are deleted at most this often. */
+const SWEEP_MS = 10 * 60_000;
 // A request's fetch is cancelled once it has answered, so another request must not wait on it: share answers only.
 shareReadsOnTheirWay(false);
 export class TradePilotState extends DurableObject<WorkerEnv> {
@@ -22,7 +24,17 @@ export class TradePilotState extends DurableObject<WorkerEnv> {
   delete(key: string): void { this.ctx.storage.sql.exec("DELETE FROM state WHERE key=?",key); }
   /** Several writes in one transaction: all or none. */
   batch(writes: StateWrite[]): void { this.ctx.storage.transactionSync(() => { for (const write of writes) { if ("delete" in write) this.delete(write.key); else this.put(write.key, write.value, write.expiresAt); } }); }
-  list(prefix: string): Array<{key:string;value:unknown}> { this.ctx.storage.sql.exec("DELETE FROM state WHERE expires_at IS NOT NULL AND expires_at<=?",Date.now()); return this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key LIKE ?",`${prefix}%`).toArray().map((r) => ({key:r.key,value:JSON.parse(r.value) as unknown})); }
+  private sweptAt = 0;
+  /** The keys under a prefix, as a range of the primary key; rows past their expiry are left out. */
+  list(prefix: string): Array<{key:string;value:unknown}> {
+    const now = Date.now();
+    if (now - this.sweptAt >= SWEEP_MS) { this.sweptAt = now; this.ctx.storage.sql.exec("DELETE FROM state WHERE expires_at IS NOT NULL AND expires_at<=?",now); }
+    const { from, to } = prefixRange(prefix);
+    const rows = to === undefined
+      ? this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key>=? AND (expires_at IS NULL OR expires_at>?)",from,now)
+      : this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key>=? AND key<? AND (expires_at IS NULL OR expires_at>?)",from,to,now);
+    return rows.toArray().map((r) => ({key:r.key,value:JSON.parse(r.value) as unknown}));
+  }
   increment(key: string, windowMs: number, now: number): {count:number;retryAfterSeconds:number} { this.ctx.storage.sql.exec("DELETE FROM state WHERE key=? AND expires_at<=?",key,now); const existing = this.ctx.storage.sql.exec<Row>("SELECT key,value,expires_at FROM state WHERE key=?",key).toArray()[0], count = existing ? Number(JSON.parse(existing.value))+1 : 1, expiresAt = existing?.expires_at ?? now+windowMs; this.put(key,count,expiresAt); return {count,retryAfterSeconds:Math.max(1,Math.ceil((expiresAt-now)/1000))}; }
 }
 /** Gets a fresh stub per call, so one store can serve every request in the isolate. */

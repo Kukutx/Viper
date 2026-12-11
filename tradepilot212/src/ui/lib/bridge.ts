@@ -2,7 +2,6 @@
 // CSV, or its data as JSON), a question to ask in the chat, and a short account of what the reader is looking at, so
 // the model knows the page without being told.
 
-import { describePayload } from "../../core/text-summary";
 import type { PortfolioSnapshot, TradingEnvironment } from "../../shared/contracts";
 import type { CashHistory, TaxYearSummary, TradeHistory } from "../../shared/history";
 import { walletNumber } from "./format";
@@ -159,16 +158,35 @@ export function exportFile(payload: Exportable, format: ExportFormat): ExportFil
 /** What a model is told the reader sees: the page, the account, and the page's own summary, kept short. */
 export const CONTEXT_LIMIT = 4000;
 
+// The page's summary is the one the server wrote into the tool result's text, after its first line: the widget does
+// not carry the server's summariser (some 60 KB) to write it again. A payload made in the widget from another (a page
+// of history joined to the one shown, a goal saved) keeps its source's summary, with a note on what changed since.
+const SUMMARIES = new WeakMap<object, string>();
+
+/** A tool result's text, as the server writes it: one line on what was done, then a blank line and the summary. */
+interface ToolText { content?: ReadonlyArray<{ type: string; text?: string }>; structuredContent?: unknown }
+
+/** Keeps the summary a tool result's text gives of its structured content, for viewContext. */
+export function rememberSummary(result: ToolText): void {
+  const payload = result.structuredContent;
+  if (!payload || typeof payload !== "object") return;
+  const text = result.content?.find((item) => item.type === "text" && typeof item.text === "string")?.text ?? "";
+  const gap = text.indexOf("\n\n");
+  SUMMARIES.set(payload, gap < 0 ? "" : text.slice(gap + 2));
+}
+
+/** `next`, made in the widget from `from`, is summed up as `from` was, followed by `note` when it differs. */
+export function carrySummary(next: object, from: object, note?: string): void {
+  const summary = SUMMARIES.get(from);
+  if (summary === undefined) return;
+  SUMMARIES.set(next, note ? (summary ? `${summary}\n${note}` : note) : summary);
+}
+
 export function viewContext(view: { page: string; environment: TradingEnvironment; sample: boolean; note?: string }, payload: unknown): string {
   const account = view.environment === "live" ? "Live (real money)" : view.sample ? "sample (simulated)" : "Demo";
   const lead = `The user is looking at TradePilot's ${view.page} page in the widget, for the ${account} account.${view.note ? ` ${view.note}` : ""}`;
-  const head = payload ? `${lead} What the page shows:` : lead;
-  let summary = "";
-  try {
-    summary = payload ? describePayload(payload) : "";
-  } catch {
-    summary = "";
-  }
+  const summary = payload && typeof payload === "object" ? SUMMARIES.get(payload) ?? "" : "";
+  const head = summary ? `${lead} What the page shows:` : lead;
   const room = CONTEXT_LIMIT - head.length - 2;
   const body = summary.length > room ? `${summary.slice(0, room - 1)}…` : summary;
   return body ? `${head}\n${body}` : head;

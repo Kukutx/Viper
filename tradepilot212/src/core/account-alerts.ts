@@ -14,6 +14,8 @@ import { asStructuredError, fail } from "./errors.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
 import { randomToken } from "./web-utils.js";
+import { MAX_ALERT_NOTE } from "../shared/automation.js";
+import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
 
 export const MAX_ACCOUNT_ALERTS = 50;
 /** How often the day's-move alerts read the day's move: it reads every holding's closes and the day's fills. */
@@ -131,7 +133,7 @@ export class AccountAlerts {
       condition: input.condition,
       ...(byPercent ? { percent: input.percent! } : { amount: input.amount! }),
       ...(currency ? { currency } : {}),
-      ...(input.note?.trim() ? { note: input.note.trim().slice(0, 200) } : {}),
+      ...(input.note?.trim() ? { note: input.note.trim().slice(0, MAX_ALERT_NOTE) } : {}),
       createdAt: now.toISOString(),
     };
     await this.deps.store.put(alertKey(alert.id), alert);
@@ -236,7 +238,7 @@ export class AccountAlerts {
         await this.deps.trading.recordActivity("account_alert_triggered", alert.environment, {
           alertId: alert.id,
           ...(alert.condition !== "day_move" && outcome.value !== undefined ? { value: round(outcome.value), ...(outcome.currency ? { valueCurrency: outcome.currency } : {}) } : {}),
-          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, 200),
+          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, MAX_OUTCOME_LENGTH),
         });
         reports.push({ alertId: alert.id, environment: alert.environment, action: "triggered", message: outcome.message });
       } else {

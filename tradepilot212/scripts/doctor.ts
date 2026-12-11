@@ -7,11 +7,12 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 import { createServices } from "../src/app/services.js";
-import { createConfig, type RuntimeEnv } from "../src/core/config.js";
+import { createConfig, flag, secretProblem, type RuntimeConfig, type RuntimeEnv } from "../src/core/config.js";
 import { MemoryStateStore } from "../src/core/state-store.js";
 import { firstWriteOf, scopeLabel, type BrokerScope } from "../src/shared/broker-scopes.js";
 import type { ConnectionAccess, ConnectionEnvironment } from "../src/shared/connection.js";
 import type { TradingEnvironment } from "../src/shared/contracts.js";
+import { KEYED_QUOTE_PROVIDERS } from "../src/shared/quote-providers.js";
 
 const root = process.cwd();
 dotenv.config({ path: path.join(root, ".env.local"), quiet: true });
@@ -25,41 +26,43 @@ function result(name: string, ok: boolean, detail?: string, warn = false) {
 }
 
 result("Node.js", Number(process.versions.node.split(".")[0]) >= 22, process.versions.node);
-result(".env.local", fs.existsSync(path.join(root, ".env.local")), fs.existsSync(path.join(root, ".env.local")) ? "found" : "run pnpm setup");
+// The web server reads this folder's .env.local; the stdio and headless MCP servers read it only with TRADEPILOT_ROOT set
+// to this folder, and otherwise the data folder's (src/adapters/node/local-runtime.ts).
+const envLocal = fs.existsSync(path.join(root, ".env.local"));
+result(".env.local", envLocal, envLocal ? "found (the stdio and MCP servers read it only with TRADEPILOT_ROOT=.)" : "run pnpm setup");
 
-const password = process.env.APP_LOGIN_PASSWORD ?? "";
-const signing = process.env.AUTH_SIGNING_SECRET ?? "";
-result("OAuth login password", password.length >= 16 && password !== "change-this-password", password ? "configured" : "missing");
-result("OAuth signing secret", signing.length >= 32 && !signing.startsWith("change-this-"), signing ? "configured" : "missing");
-
-const defaultEnvironment = (process.env.DEFAULT_TRADING_ENV ?? "demo").trim().toLowerCase();
-result("Default trading environment", ["demo", "live"].includes(defaultEnvironment), defaultEnvironment);
-
-function nonNegativeSetting(name: string, fallback: number) {
-  const raw = process.env[name] ?? String(fallback);
-  const value = Number(raw);
-  result(name, Number.isFinite(value) && value >= 0, value === 0 ? "app-level cap disabled" : raw);
+const env = process.env as RuntimeEnv;
+for (const [name, label] of [["APP_LOGIN_PASSWORD", "OAuth login password"], ["AUTH_SIGNING_SECRET", "OAuth signing secret"]] as const) {
+  const problem = secretProblem(name, env[name] ?? "");
+  result(label, !problem, problem ?? "configured");
 }
-nonNegativeSetting("MAX_ORDER_NOTIONAL", 5000);
-nonNegativeSetting("MAX_ORDER_QUANTITY", 100000);
-const confirmationTtl = Number(process.env.CONFIRMATION_TTL_SECONDS ?? "90");
-result("CONFIRMATION_TTL_SECONDS", Number.isFinite(confirmationTtl) && confirmationTtl > 0, String(confirmationTtl));
 
-const policyScope = (process.env.POLICY_APPLY_TO || "live").trim().toLowerCase();
-result("POLICY_APPLY_TO", ["live", "demo", "both", "none"].includes(policyScope), `policy rules bind ${policyScope}`);
-const positionCap = Number(process.env.POLICY_MAX_POSITION_WEIGHT || "0.25");
-result("POLICY_MAX_POSITION_WEIGHT", Number.isFinite(positionCap) && positionCap >= 0 && positionCap <= 1, String(positionCap));
-const webhooks = (process.env.NOTIFY_WEBHOOK_URL ?? "").trim().split(/\s+/).filter(Boolean);
-let webhookOk = true;
-for (const entry of webhooks) {
-  try { webhookOk &&= new URL(entry.replace(/^(?:slack|discord|telegram|ntfy|bark|raw):(?=https?:)/i, "")).protocol === "https:"; } catch { webhookOk = false; }
+// Every other setting is read by the server's own config (src/core/config.ts), so pnpm doctor takes exactly what the
+// server takes and says what it refuses in the server's words.
+let config: RuntimeConfig | undefined;
+try {
+  config = createConfig(env);
+} catch (error) {
+  result("Configuration", false, error instanceof Error ? error.message : String(error));
 }
-result("NOTIFY_WEBHOOK_URL", webhookOk, webhooks.length ? (webhookOk ? `notifications on (${webhooks.length} endpoint${webhooks.length === 1 ? "" : "s"})` : "each entry must be an HTTPS URL") : "off (activity log only)");
-const quoteSource = (process.env.QUOTE_PROVIDER || "stooq").trim().toLowerCase();
-const quoteKeyed = ["finnhub", "twelvedata", "alphavantage"].includes(quoteSource);
-result("QUOTE_PROVIDER", ["stooq", "none"].includes(quoteSource) || (quoteKeyed && Boolean(process.env.QUOTE_API_KEY)),
-  quoteSource === "none" ? "off (only held instruments have a price)" : quoteKeyed && !process.env.QUOTE_API_KEY ? `${quoteSource} needs QUOTE_API_KEY` : `${quoteSource} prices instruments you do not hold`);
-result("Demo automation", true, /^(1|true|yes|on)$/i.test(process.env.AUTOMATION_DEMO_ENABLED ?? "") ? "due Demo autoExecute plans run unattended" : "off (plans wait for confirmation)");
+
+if (config) {
+  const cap = (value: number) => value === 0 ? "app-level cap disabled" : String(value);
+  result("Default trading environment", true, config.defaultTradingEnvironment);
+  result("MAX_ORDER_NOTIONAL", true, cap(config.maxOrderNotional));
+  result("MAX_ORDER_QUANTITY", true, cap(config.maxOrderQuantity));
+  result("CONFIRMATION_TTL_SECONDS", true, String(config.confirmationTtlSeconds));
+  const bound = config.policyAppliesTo === "both" ? "demo" : config.policyAppliesTo === "none" ? undefined : config.policyAppliesTo;
+  result("POLICY_APPLY_TO", true, bound ? `policy rules bind ${config.policyAppliesTo}; position cap ${config.policy[bound].maxPositionWeight || "off"}` : "policy rules bind none (built-in checks only)");
+  const webhooks = config.notifyTargets.length;
+  result("NOTIFY_WEBHOOK_URL", true, webhooks ? `notifications on (${webhooks} endpoint${webhooks === 1 ? "" : "s"})` : "off (activity log only)");
+  const quoteSource = config.quoteProvider;
+  const keyMissing = KEYED_QUOTE_PROVIDERS.includes(quoteSource) && !config.quoteApiKey;
+  result("QUOTE_PROVIDER", !keyMissing,
+    quoteSource === "none" ? (config.sampleData ? "off with sample data (the sample account prices its own instruments)" : "off (only held instruments have a price)")
+      : keyMissing ? `${quoteSource} needs QUOTE_API_KEY` : `${quoteSource} prices instruments you do not hold`);
+  result("Demo automation", true, config.demoAutomationEnabled ? "due Demo autoExecute plans run unattended" : "off (plans wait for confirmation)");
+}
 
 function pair(prefix: string) {
   const key = process.env[`T212_${prefix}_API_KEY`] ?? "";
@@ -100,14 +103,8 @@ function report(name: string, item: ConnectionEnvironment, label = `Trading 212 
 
 const environments: Array<[TradingEnvironment, string, ReturnType<typeof pair>]> = [["demo", "DEMO", pair("DEMO")], ["live", "LIVE", pair("LIVE")]];
 
-const sample = /^(1|true|yes|on)$/i.test(process.env.TRADEPILOT_SAMPLE_DATA ?? "");
-let connection: ReturnType<typeof createServices>["connection"] | undefined;
-try {
-  const config = createConfig(process.env as RuntimeEnv);
-  connection = createServices({ config, store: new MemoryStateStore() }).connection;
-} catch (error) {
-  result("Configuration", false, error instanceof Error ? error.message : String(error));
-}
+const sample = flag(env.TRADEPILOT_SAMPLE_DATA);
+const connection = config ? createServices({ config, store: new MemoryStateStore() }).connection : undefined;
 
 for (const [environment, name, credentials] of environments) {
   // Sample data ignores the keys, so nothing is sent to Trading 212; its simulated account is checked like a real one,

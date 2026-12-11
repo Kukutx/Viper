@@ -2,6 +2,7 @@
 // close at that close, plus what was bought since, less what was sold. The gap between them is what the price did for
 // the position, whatever was bought or sold.
 
+import { memo } from "react";
 import type { PositionHistory } from "../../shared/position-history";
 import type { MessageKey, SupportedLocale } from "../i18n";
 import { dayLabel, money, qty, signedClass } from "../lib/format";
@@ -14,9 +15,9 @@ const COUNTED_KEYS: Record<NonNullable<PositionHistory["counted"]>[number], Mess
 };
 
 /** Pence and pounds are one currency. */
-const major = (currency: string) => (currency.toUpperCase() === "GBX" ? "GBP" : currency.toUpperCase());
+const major = (currency: string | undefined) => (currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase());
 
-export function PositionChart({ history, currency, quoteCurrency, locale, t }: { history: PositionHistory; currency: string; quoteCurrency?: string; locale: SupportedLocale; t: Translator }) {
+function PositionChartView({ history, currency, quoteCurrency, locale, t }: { history: PositionHistory; currency: string | undefined; quoteCurrency?: string; locale: SupportedLocale; t: Translator }) {
   const m = (value: number) => money(value, currency, locale);
   const first = history.days[0]!;
   const time = (date: string) => Date.parse(`${date}T00:00:00Z`);
@@ -25,7 +26,7 @@ export function PositionChart({ history, currency, quoteCurrency, locale, t }: {
   const rate = quoteCurrency && major(quoteCurrency) !== major(currency) && t(history.fillRates ? "positionRateFills" : "positionRateToday");
   return (
     <>
-      <LineChart title={t("positionTitle")} nameHeader={t("dateColumn")} valueHeader={t("positionChartValue")} labels={{ table: t("tableView"), chart: t("chartView") }}
+      <LineChart locale={locale} title={t("positionTitle")} nameHeader={t("dateColumn")} valueHeader={t("positionChartValue")} labels={{ table: t("tableView"), chart: t("chartView") }}
         axis={(value: number, grid: Grid) => axisMoney(value, grid, currency, locale)} {...(belowZero ? { zero: true } : {})}
         compare={{ name: t("positionBase"), mainName: t("positionChartValue"), points: history.days.map((day) => ({ value: day.base, display: m(day.base) })) }}
         data={history.days.map((day) => ({ key: day.date, label: dayLabel(day.date, locale), value: day.value, display: m(day.value), time: time(day.date) }))} />
@@ -42,3 +43,6 @@ export function PositionChart({ history, currency, quoteCurrency, locale, t }: {
     </>
   );
 }
+
+/** Skips a render when its props are the same objects, as they are while the page around it changes. */
+export const PositionChart = memo(PositionChartView);

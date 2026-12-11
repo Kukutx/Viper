@@ -118,3 +118,11 @@ pnpm dev:chatgpt
 ```
 
 This creates a temporary Cloudflare Quick Tunnel. The URL changes between runs; it is intended for development, not permanent hosting.
+
+## The stdio or headless server ignores my project's `.env`
+
+The local servers (`plugin/server.mjs`, `mcp/server.mjs`, `pnpm stdio`, `pnpm mcp`) never read `.env` files in the folder they are started in, since hosts start them in whatever project is open. They read the environment the host gives them, then `.env.local` and `.env` in `TRADEPILOT_ROOT` when set, else in the data folder (`~/.tradepilot212`, or `TRADEPILOT_DATA_DIR`). Move the settings there, or run a clone with `TRADEPILOT_ROOT=. pnpm stdio` (or `pnpm mcp`; on Windows set the variable first, `$env:TRADEPILOT_ROOT = "."` in PowerShell). The line the server writes to stderr when it is ready names the folder it read settings from.
+
+## Docker: `EACCES` writing `/app/.data`
+
+The image runs as the `node` user (uid 1000). A volume created by an earlier image, which ran as root, belongs to root: run `chown -R 1000:1000` on it once, for example `docker run --rm -u 0 -v <volume>:/app/.data <image> chown -R 1000:1000 /app/.data`.

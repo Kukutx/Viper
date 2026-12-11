@@ -1,6 +1,27 @@
 import type { Position } from "../../shared/contracts";
 import { localeTag, type SupportedLocale } from "../i18n";
 
+// Formatters are slow to build and the widget formats thousands of figures a render, so each one is built once for its
+// locale and options and kept.
+const NUMBER_FORMATS = new Map<string, Intl.NumberFormat>();
+const DATE_FORMATS = new Map<string, Intl.DateTimeFormat>();
+
+/** The number formatter for a locale and options, built on first use. Throws as Intl does (an unknown currency). */
+export function numberFormat(locale: SupportedLocale, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let format = NUMBER_FORMATS.get(key);
+  if (!format) { format = new Intl.NumberFormat(localeTag(locale), options); NUMBER_FORMATS.set(key, format); }
+  return format;
+}
+
+/** The date formatter for a locale and options, built on first use. */
+export function dateFormat(locale: SupportedLocale, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let format = DATE_FORMATS.get(key);
+  if (!format) { format = new Intl.DateTimeFormat(localeTag(locale), options); DATE_FORMATS.set(key, format); }
+  return format;
+}
+
 export interface MoneyOptions {
   /** Show "+" on gains and "−" on losses, never on zero. For P/L and changes only, not for balances. */
   signed?: boolean;
@@ -8,11 +29,34 @@ export interface MoneyOptions {
   digits?: number;
 }
 
-export function money(value: number | undefined, currency: string, locale: SupportedLocale, options: MoneyOptions = {}): string {
+// Each account's currency as last read, by environment, and the environment of the last result. A result that leaves
+// its currency out (an account read that failed, a host's older saved result) shows its account amounts in its own
+// account's currency rather than a guessed one, never in the other account's; before any is known they are plain
+// numbers.
+const knownAccountCurrencies = new Map<string, string>();
+let currentEnvironment = "";
+
+/** Remembers the account currency a tool result names (`account.currency` or `accountCurrency`), for its environment. */
+export function rememberAccountCurrency(payload: unknown): void {
+  if (!payload || typeof payload !== "object") return;
+  const record = payload as { environment?: unknown; account?: { currency?: unknown } | null; accountCurrency?: unknown };
+  if (typeof record.environment === "string") currentEnvironment = record.environment;
+  const code = record.account?.currency ?? record.accountCurrency;
+  if (typeof code === "string" && /^[A-Z]{3}$/.test(code)) knownAccountCurrencies.set(currentEnvironment, code);
+}
+
+/** A result's own account currency, or else the one last read for the account shown. */
+export function accountCurrency(own: string | null | undefined): string | undefined {
+  return own || knownAccountCurrencies.get(currentEnvironment);
+}
+
+/** An amount in its currency; with none known (an account currency not read yet), a plain number. */
+export function money(value: number | undefined, currency: string | undefined, locale: SupportedLocale, options: MoneyOptions = {}): string {
   if (value === undefined || !Number.isFinite(value)) return "—";
   const signDisplay = options.signed ? "exceptZero" : "auto";
+  if (!currency) return numberFormat(locale, { maximumFractionDigits: options.digits ?? 2, signDisplay }).format(value);
   try {
-    return new Intl.NumberFormat(localeTag(locale), {
+    return numberFormat(locale, {
       style: "currency",
       currency,
       minimumFractionDigits: Math.min(2, options.digits ?? 2),
@@ -26,11 +70,7 @@ export function money(value: number | undefined, currency: string, locale: Suppo
 }
 
 /** A price or amount in its currency when one is known, otherwise a plain number. */
-export function amount(value: number | undefined, currency: string | undefined, locale: SupportedLocale, options: MoneyOptions = {}): string {
-  if (currency) return money(value, currency, locale, options);
-  if (value === undefined || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat(localeTag(locale), { maximumFractionDigits: options.digits ?? 2, signDisplay: options.signed ? "exceptZero" : "auto" }).format(value);
-}
+export const amount = money;
 
 /**
  * An order's total value. London prices are quoted in pence (GBX); a total in pence runs to six
@@ -43,7 +83,7 @@ export function notional(value: number | undefined, currency: string | undefined
 
 export function num(value: number | undefined, locale: SupportedLocale, digits = 4): string {
   if (value === undefined || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat(localeTag(locale), { maximumFractionDigits: digits }).format(value);
+  return numberFormat(locale, { maximumFractionDigits: digits }).format(value);
 }
 
 /**
@@ -58,16 +98,25 @@ export function time(value: string | undefined, locale: SupportedLocale): string
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(localeTag(locale), {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return dateFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+/**
+ * When something happened, for a "last updated" or an activity row: the time alone today (in the viewer's zone), the
+ * date and time on any other day, so a figure read yesterday never reads as this morning's.
+ */
+export function whenText(value: string | undefined, locale: SupportedLocale, now = new Date()): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  return sameDay ? time(value, locale) : dateTime(value, locale);
 }
 
 /** A calendar day such as "Oct 11, 2026" (or "Oct 11" without the year), read in UTC. */
 export function dayLabel(value: string, locale: SupportedLocale, { year = true, weekday = false }: { year?: boolean; weekday?: boolean } = {}): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : new Intl.DateTimeFormat(localeTag(locale), {
+  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : dateFormat(locale, {
     ...(weekday ? { weekday: "short" } : {}), ...(year ? { year: "numeric" } : {}), month: "short", day: "numeric", timeZone: "UTC",
   }).format(date);
 }
@@ -76,12 +125,7 @@ export function dateTime(value: string | undefined, locale: SupportedLocale): st
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(localeTag(locale), {
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return dateFormat(locale, { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
 export function signedClass(value: number | undefined): string {
@@ -96,7 +140,7 @@ export function walletNumber(position: Position, key: string): number | undefine
 
 export function pct(value: number | undefined, locale: SupportedLocale, digits = 1, options: MoneyOptions = {}): string {
   if (value === undefined || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat(localeTag(locale), {
+  return numberFormat(locale, {
     style: "percent",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,

@@ -2,9 +2,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
+import { flag, secretProblem } from "../src/core/config.js";
+import { CREDENTIAL_PAIRS, unsetSettings, workerSecrets } from "./deploy-settings.js";
 
 const root = process.cwd();
 const dryRun = process.argv.includes("--dry-run");
+const prune = process.argv.includes("--prune");
 const workerNameArg = process.argv.find((arg) => arg.startsWith("--name="));
 const workerName = workerNameArg?.slice("--name=".length) || process.env.TRADEPILOT_WORKER_NAME || "tradepilot212";
 
@@ -45,37 +48,21 @@ function run(args, options = {}) {
   return result;
 }
 
-function requireValue(name, min = 1) {
-  const value = process.env[name] ?? "";
-  if (value.length < min) {
-    console.error(`Missing or invalid ${name}. Run pnpm setup and edit .env.local.`);
-    process.exit(1);
-  }
-  return value;
-}
-
 if (!fs.existsSync(path.join(root, ".env.local"))) {
   console.error("Missing .env.local. Run: pnpm setup");
   process.exit(1);
 }
 
-const loginPassword = requireValue("APP_LOGIN_PASSWORD", 16);
-const signingSecret = requireValue("AUTH_SIGNING_SECRET", 32);
-if (loginPassword === "change-this-password") {
-  console.error("APP_LOGIN_PASSWORD is still the example placeholder. Run: pnpm setup");
-  process.exit(1);
-}
-if (signingSecret.startsWith("change-this-")) {
-  console.error("AUTH_SIGNING_SECRET is still the example placeholder. Run: pnpm setup");
-  process.exit(1);
+for (const name of ["APP_LOGIN_PASSWORD", "AUTH_SIGNING_SECRET"]) {
+  const problem = secretProblem(name, process.env[name] ?? "");
+  if (problem) {
+    console.error(`${name} is ${problem}. Run pnpm setup and edit .env.local.`);
+    process.exit(1);
+  }
 }
 
-const pairs = [
-  ["DEMO", "T212_DEMO_API_KEY", "T212_DEMO_API_SECRET"],
-  ["LIVE", "T212_LIVE_API_KEY", "T212_LIVE_API_SECRET"],
-];
 let configured = 0;
-for (const [label, keyName, secretName] of pairs) {
+for (const [label, keyName, secretName] of CREDENTIAL_PAIRS) {
   const key = process.env[keyName] ?? "";
   const secret = process.env[secretName] ?? "";
   if (Boolean(key) !== Boolean(secret)) {
@@ -84,7 +71,7 @@ for (const [label, keyName, secretName] of pairs) {
   }
   if (key && secret) configured += 1;
 }
-const sampleData = /^(1|true|yes|on)$/i.test(process.env.TRADEPILOT_SAMPLE_DATA ?? "");
+const sampleData = flag(process.env.TRADEPILOT_SAMPLE_DATA);
 if (!configured && !sampleData) {
   console.error("Configure at least one Trading 212 environment (Demo or Live) in .env.local, or set TRADEPILOT_SAMPLE_DATA=true to deploy with sample data.");
   process.exit(1);
@@ -114,31 +101,14 @@ if (!authenticated) {
   run(["exec", "wrangler", "login"]);
 }
 
-const secrets = {
-  APP_LOGIN_PASSWORD: process.env.APP_LOGIN_PASSWORD,
-  AUTH_SIGNING_SECRET: process.env.AUTH_SIGNING_SECRET,
-  DEFAULT_TRADING_ENV: process.env.DEFAULT_TRADING_ENV || "demo",
-  MAX_ORDER_NOTIONAL: process.env.MAX_ORDER_NOTIONAL || "5000",
-  MAX_ORDER_QUANTITY: process.env.MAX_ORDER_QUANTITY || "100000",
-  CONFIRMATION_TTL_SECONDS: process.env.CONFIRMATION_TTL_SECONDS || "90",
-};
-// Optional policy and automation settings are synced only when set, so defaults stay in code.
-for (const name of [
-  "POLICY_APPLY_TO", "POLICY_MAX_POSITION_WEIGHT", "POLICY_DAILY_ORDER_LIMIT", "POLICY_DAILY_NOTIONAL_LIMIT",
-  "POLICY_ALLOWED_TICKERS", "POLICY_BLOCKED_TICKERS", "POLICY_ALLOWED_TYPES",
-  "POLICY_MARKET_ORDERS_WHEN_CLOSED", "POLICY_MAX_REFERENCE_AGE_SECONDS", "AUTOMATION_DEMO_ENABLED", "PROTECTIVE_OCO", "ORDER_WATCH",
-  "NOTIFY_WEBHOOK_URL", "NOTIFY_WEBHOOK_SECRET", "NOTIFY_EVENTS", "NOTIFY_LOCALE", "NOTIFY_QUIET_HOURS", "REPORTS",
-  "QUOTE_PROVIDER", "QUOTE_API_KEY", "QUOTE_SYMBOLS", "BENCHMARK", "DIGEST_HOUR_UTC", "TRADEPILOT_SAMPLE_DATA",
-  "OAUTH_REDIRECT_HOSTS", "FX_FEE_RATE", "TIMEZONE", "TAX_YEAR_START", "DIGEST_HOUR", "T212_DEMO_BASE_URL", "T212_LIVE_BASE_URL",
-]) if (process.env[name]) secrets[name] = process.env[name];
-for (const [, keyName, secretName] of pairs) {
-  if (process.env[keyName] && process.env[secretName]) {
-    secrets[keyName] = process.env[keyName];
-    secrets[secretName] = process.env[secretName];
-  } else {
-    secrets[keyName] = null;
-    secrets[secretName] = null;
-  }
+// Every setting in src/core/config.ts's list but the ones handled apart (scripts/deploy-settings.ts). One that
+// .env.local leaves out stays on the Worker as it is, unless --prune deletes it so the default in code applies.
+const secrets = workerSecrets(process.env, { prune });
+const unset = unsetSettings(process.env);
+if (unset.length) {
+  console.log(prune
+    ? `Deleting from the Worker the settings .env.local does not set (their defaults apply): ${unset.join(", ")}`
+    : "Settings .env.local does not set are left on the Worker as they are; `pnpm deploy -- --prune` deletes them so their defaults apply.");
 }
 const secretResult = managerCommand(["exec", "wrangler", "secret", "bulk", "--name", workerName], {
   input: JSON.stringify(secrets),

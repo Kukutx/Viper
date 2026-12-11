@@ -1,6 +1,7 @@
 // How much of each holding a pending sell stop would sell if the price falls.
 
 import type { PendingOrder, Position } from "./contracts.js";
+import { isSell } from "./side.js";
 
 export interface StopProtection {
   ticker: string;
@@ -63,14 +64,14 @@ export function stopOutcome(position: Position, guard: StopProtection): StopOutc
 /** A stop or stop-limit that sells: the orders that protect a holding against a fall. */
 export function isSellStop(order: PendingOrder): boolean {
   if (typeof order.stopPrice !== "number" || !(order.stopPrice > 0)) return false;
-  return String(order.side ?? "").toUpperCase() === "SELL" || (typeof order.quantity === "number" && order.quantity < 0);
+  return isSell(order.side, order.quantity);
 }
 
 /**
  * Whether a sell stop can sell on the way down. A stop-limit whose limit is above its stop places a sell
  * above the price that triggered it, so it fills only if the price climbs back: it does not protect.
  */
-export function sellsOnFall(order: PendingOrder): boolean {
+function sellsOnFall(order: PendingOrder): boolean {
   return !(typeof order.limitPrice === "number" && typeof order.stopPrice === "number" && order.limitPrice > order.stopPrice);
 }
 

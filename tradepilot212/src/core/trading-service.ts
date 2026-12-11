@@ -35,7 +35,7 @@ import { crossRate, knownFxRates, toAccountCurrency, type FxRates } from "./fx.j
 import { planRebalance, type RebalanceOptions } from "./rebalance.js";
 import { addUsage, blockingChecks, EMPTY_USAGE, evaluatePolicy, usageKey, type DailyUsage } from "./policy.js";
 import type { Notifier } from "./notify.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 import { ExecutionStatusUnknownError, readsOnTheirWayShared, Trading212ApiError, Trading212Client } from "./trading212-client.js";
 import { readCancelled, readWatch } from "./request-context.js";
 import { randomToken } from "./web-utils.js";
@@ -84,6 +84,8 @@ export interface OrderOutcome {
 }
 
 import type { OrderStatusReport } from "../shared/contracts.js";
+import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
+import { APP_META } from "../shared/meta.js";
 export type { OrderStatusReport };
 export interface BasketRequest {
   environment: TradingEnvironment;
@@ -203,7 +205,7 @@ export function basketNotes(plan: Pick<RebalancePlan, "notes" | "skipped">): str
 }
 
 /** How well an instrument matches an upper-case query, lower is better; undefined when it does not. */
-export function searchRank(item: Instrument, q: string): number | undefined {
+function searchRank(item: Instrument, q: string): number | undefined {
   const ticker = item.ticker.toUpperCase();
   const symbol = (item.shortName ?? "").toUpperCase();
   const name = (item.name ?? "").toUpperCase();
@@ -277,6 +279,8 @@ export function validateOrderAgainstSnapshot(
   rates: FxRates = {},
   /** The quote of the moment for an instrument you do not hold, when one was read: the last price before a caller's. */
   marketPrice?: number,
+  /** The currencies whose rate in `rates` came from the quote source rather than your holdings ({@link TradingService.ratesFor}). */
+  quotedCurrencies: ReadonlySet<string> = new Set(),
 ) {
   if (!draft.ticker.trim()) throw new Error("Ticker is required");
   positiveNumber("quantity", draft.quantity);
@@ -319,11 +323,14 @@ export function validateOrderAgainstSnapshot(
   const accountCurrency = (account.currency ?? "").toUpperCase();
   const instrumentCurrency = instrument.currencyCode.toUpperCase();
   const sameCurrency = !!accountCurrency && accountCurrency === instrumentCurrency;
-  // The broker's valuation of your holdings wins; a rate the caller supplied fills a currency it lacks.
+  // The broker's valuation of your holdings wins; a rate the caller supplied fills a currency it lacks. Against the
+  // quote source's rate, the one that values the order higher is used, so a rate passed in cannot talk the order's
+  // value down under MAX_ORDER_NOTIONAL or the policy's limits.
   if (draft.fxRate !== undefined) positiveNumber("fxRate", draft.fxRate);
-  const known = draft.fxRate && accountCurrency && !crossRate(rates, accountCurrency, instrumentCurrency)
-    ? { ...rates, [accountCurrency]: 1, [instrumentCurrency]: draft.fxRate }
-    : rates;
+  const otherRate = accountCurrency ? crossRate(rates, accountCurrency, instrumentCurrency) : undefined;
+  const useGiven = !!draft.fxRate && !!accountCurrency
+    && (!otherRate || (quotedCurrencies.has(instrumentCurrency) && draft.fxRate < otherRate));
+  const known = useGiven ? { ...rates, [accountCurrency]: 1, [instrumentCurrency]: draft.fxRate! } : rates;
   // The order's value in the account currency: exact for the same currency, otherwise converted at a
   // known rate (pence and pounds are always convertible).
   const accountNotional = estimatedNotional === undefined
@@ -413,7 +420,7 @@ function riskShown(notices: OrderNotice[]): { risk?: RiskShown } {
  * larger loss the preview named. A price under the stop-loss the preview did not show stops it too. Either
  * way nothing is sent, and a new review shows the order at the new price.
  */
-export function assertRiskAsShown(notices: OrderNotice[], shown: RiskShown | undefined) {
+function assertRiskAsShown(notices: OrderNotice[], shown: RiskShown | undefined) {
   for (const notice of notices) {
     if (notice.code === "RISK_STOP_ABOVE_PRICE" && !shown?.stopAbove)
       fail("RISK_CHANGED", `${notice.message} The price moved after the review; review the order again.`, notice.details ?? {});
@@ -504,16 +511,19 @@ export class TradingService {
     return cached && cached.expiresAt > Date.now() ? cached.instruments : undefined;
   }
 
+  /** How long a read instrument list is used before it is read again. */
+  private static readonly INSTRUMENTS_MS = 600_000;
+
   /** Instrument-list reads under way: Trading 212 allows few, so callers at the same moment share one. */
   private readonly instrumentReads = new Map<TradingEnvironment, Promise<Instrument[]>>();
 
   async instruments(environment: TradingEnvironment) {
-    const cached = this.cache.get(environment);
-    if (cached && cached.expiresAt > Date.now()) return cached.instruments;
+    const cached = this.cachedInstruments(environment);
+    if (cached) return cached;
     const pending = readsOnTheirWayShared() ? this.instrumentReads.get(environment) : undefined;
     if (pending) return pending;
     const read: Promise<Instrument[]> = this.client(environment).getInstruments().then((instruments) => {
-      this.cache.set(environment, { instruments, expiresAt: Date.now() + 600_000 });
+      this.cache.set(environment, { instruments, expiresAt: Date.now() + TradingService.INSTRUMENTS_MS });
       return instruments;
     }).finally(() => { if (this.instrumentReads.get(environment) === read) this.instrumentReads.delete(environment); });
     this.instrumentReads.set(environment, read);
@@ -525,8 +535,7 @@ export class TradingService {
    * cached, without fetching the (rate-limited) instrument list just for the dashboard.
    */
   private namedOrders(environment: TradingEnvironment, orders: PendingOrder[], positions: Position[]): PendingOrder[] {
-    const cached = this.cache.get(environment);
-    const known = cached && cached.expiresAt > Date.now() ? cached.instruments : [];
+    const known = this.cachedInstruments(environment) ?? [];
     return orders.map((order) => {
       if (order.instrument || typeof order.ticker !== "string") return order;
       // A holding names it without a short name; the cached list has one.
@@ -612,7 +621,7 @@ export class TradingService {
         const stale = existing
           .sort((a, b) => a.value.timestamp.localeCompare(b.value.timestamp))
           .slice(0, existing.length - 100);
-        await Promise.all(stale.map((item) => this.deps.store.delete(item.key)));
+        await writeAll(this.deps.store, stale.map((item) => ({ key: item.key, delete: true as const })));
       }
     } catch (error) {
       console.error(JSON.stringify({ message: "TradePilot activity persistence failed", error: error instanceof Error ? error.message : String(error) }));
@@ -688,7 +697,7 @@ export class TradingService {
     if (!credentials[environment]) {
       return {
         kind: "portfolio",
-        appName: "TradePilot 212",
+        appName: APP_META.name,
         environment,
         credentials,
         account: null,
@@ -701,7 +710,7 @@ export class TradingService {
     }
     const client = this.client(environment);
     const [account, positions, orders, activity] = await Promise.all([client.getAccountSummary(), client.getPositions(), client.getOrders(), this.getActivity(environment)]);
-    return { kind: "portfolio", appName: "TradePilot 212", environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: new Date().toISOString() };
+    return { kind: "portfolio", appName: APP_META.name, environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: new Date().toISOString() };
   }
 
   async getTradePlan(environment: TradingEnvironment, candidates: TradeCandidate[]): Promise<TradePlanPayload> {
@@ -713,7 +722,10 @@ export class TradingService {
         credentials,
         account: null,
         timestamp: new Date().toISOString(),
-        candidates: candidates.map((candidate) => ({ ...candidate, resolutionError: `${environment.toUpperCase()} credentials are not configured` })),
+        candidates: candidates.map((candidate) => {
+          const message = `${environment.toUpperCase()} credentials are not configured`;
+          return { ...candidate, resolutionError: message, resolutionProblem: { code: "CREDENTIALS_NOT_CONFIGURED", message, details: { environment } } };
+        }),
       };
     }
     const client = this.client(environment);
@@ -724,7 +736,8 @@ export class TradingService {
         const position = this.positionFor(positions, resolvedInstrument.ticker);
         return { ...candidate, resolvedInstrument, ...(position ? { heldQuantity: position.quantity, availableToSell: position.quantityAvailableForTrading } : {}) };
       } catch (error) {
-        return { ...candidate, resolutionError: error instanceof Error ? error.message : String(error) };
+        // The English words for the model, and the code for the widget to say in its own language.
+        return { ...candidate, resolutionError: error instanceof Error ? error.message : String(error), resolutionProblem: asStructuredError(error) };
       }
     });
     return { kind: "trade_plan", environment, credentials, candidates: enriched, account, timestamp: new Date().toISOString() };
@@ -744,14 +757,16 @@ export class TradingService {
     const instrument = resolveInstrumentFromList(instruments, intent.instrument);
     const position = this.positionFor(positions, instrument.ticker);
     const sizing = intent.sizing;
-    // A rate you pass is used only where your holdings imply none; the quote provider fills the rest.
+    // A rate you pass is used only where your holdings imply none, and over the quote provider's only when it values the
+    // order higher (a smaller rate); the quote provider fills the rest.
     if (intent.fxRate !== undefined) positiveNumber("fxRate", intent.fxRate);
     const accountCode = (account.currency ?? "").toUpperCase();
     const instrumentCode = instrument.currencyCode.toUpperCase();
-    const { rates, quoted } = await this.ratesFor(positions, accountCode, intent.fxRate ? [] : [instrumentCode]);
+    const { rates, quoted } = await this.ratesFor(positions, accountCode, [instrumentCode]);
+    const passedRate = !!intent.fxRate && !!accountCode
+      && (!crossRate(rates, accountCode, instrumentCode) || (quoted.has(instrumentCode) && intent.fxRate < quoted.get(instrumentCode)!.rate));
+    if (passedRate) { rates[instrumentCode] = intent.fxRate!; quoted.delete(instrumentCode); }
     const external = quoted.get(instrumentCode);
-    const passedRate = !!intent.fxRate && !!accountCode && !crossRate(rates, accountCode, instrumentCode);
-    if (passedRate) rates[instrumentCode] = intent.fxRate!;
     const rateSource = external ? ` (${external.source} rate as of ${external.asOf})` : passedRate ? "" : " (implied by your holdings)";
     let quantity: number;
     let note: string;
@@ -970,7 +985,7 @@ export class TradingService {
     };
 
     // Validate what can be validated now. This remains read-only; no order is submitted.
-    validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates);
+    validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, undefined, new Set(quoted.keys()));
 
     return {
       draft,
@@ -1037,7 +1052,8 @@ export class TradingService {
     // never has rates, the review goes on with the draft's rate as before.
     const accountCode = (account.currency ?? "").toUpperCase();
     const instrumentCode = instrument.currencyCode.toUpperCase();
-    const { rates, quoted } = await this.ratesFor(positions, accountCode, draft.fxRate && !risky ? [] : [instrumentCode], lookup);
+    // The quote source is asked even when the draft carries a rate, so a rate passed in is checked against it.
+    const { rates, quoted } = await this.ratesFor(positions, accountCode, [instrumentCode], lookup);
     const fresh = risky && draft.fxRate ? quoted.get(instrumentCode) : undefined;
     if (fresh) {
       draft.fxRate = fresh.rate;
@@ -1058,7 +1074,7 @@ export class TradingService {
       const credit = released === undefined ? 0 : Math.min(released, room);
       if (credit > 0) account = { ...account, cash: { ...account.cash, availableToTrade: account.cash.availableToTrade + credit } };
     }
-    const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, marketPrice);
+    const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, marketPrice, new Set(quoted.keys()));
     // A change cancels the open order before it places this one, so a buy Trading 212 would refuse for want of cash is
     // refused here instead: without the usual tolerance, and with room for the conversion fee and the UK's stamp duty.
     if (held && draft.side === "buy" && checked.accountNotional !== undefined && account.cash?.availableToTrade !== undefined) {
@@ -1487,7 +1503,7 @@ export class TradingService {
    * Validate every leg of a basket against one account snapshot. Sells run before buys, and
    * unless `independentSells` is set, later legs see the shares and cash earlier legs use.
    */
-  private assessBasket(request: Pick<BasketRequest, "environment" | "drafts" | "independentSells">, snapshot: Snapshot, usageBefore: DailyUsage, markets: Map<string, MarketStatus | undefined>, rates: FxRates) {
+  private assessBasket(request: Pick<BasketRequest, "environment" | "drafts" | "independentSells">, snapshot: Snapshot, usageBefore: DailyUsage, markets: Map<string, MarketStatus | undefined>, { rates, quoted }: { rates: FxRates; quoted: ReadonlySet<string> }) {
     const ordered = [...request.drafts].sort((a, b) => (a.side === b.side ? 0 : a.side === "sell" ? -1 : 1));
     const sold = new Map<string, number>();
     // Buys of one instrument split over several legs are checked together, like sells.
@@ -1506,7 +1522,7 @@ export class TradingService {
         const position = base ? { ...base, quantity: base.quantity + (earlier?.quantity ?? 0), quantityAvailableForTrading: base.quantityAvailableForTrading - alreadySold } : undefined;
         const cash = snapshot.account.cash?.availableToTrade;
         const account: AccountSummary = cash === undefined ? snapshot.account : { ...snapshot.account, cash: { ...snapshot.account.cash, availableToTrade: cash + cashDelta } };
-        const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates);
+        const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, undefined, quoted);
         const market = markets.get(instrument.ticker);
         const policy = this.policyFor(draft, instrument, held, snapshot.account, checked.accountNotional, market, usage, earlier?.value);
         if (draft.side === "sell") sold.set(instrument.ticker, alreadySold + draft.quantity);
@@ -1521,13 +1537,13 @@ export class TradingService {
     });
   }
 
-  /** Rates for every leg's currency, except legs that carry their own. */
+  /** Rates for every leg's currency, those of legs that carry their own included, so each of those is checked against the quote source's. */
   private async basketRates(snapshot: Snapshot, drafts: OrderDraft[]) {
     const currencies = drafts.flatMap((draft) => {
-      if (draft.fxRate) return [];
       try { return [resolveInstrumentFromList(snapshot.instruments, draft.ticker).currencyCode]; } catch { return []; }
     });
-    return (await this.ratesFor(snapshot.positions, snapshot.account.currency ?? "", currencies)).rates;
+    const { rates, quoted } = await this.ratesFor(snapshot.positions, snapshot.account.currency ?? "", currencies);
+    return { rates, quoted: new Set(quoted.keys()) };
   }
 
   private async marketsFor(environment: TradingEnvironment, snapshot: Snapshot, drafts: OrderDraft[]) {
@@ -1843,20 +1859,21 @@ export class TradingService {
   async cancelLinkedOrder(environment: TradingEnvironment, orderId: string, reason: string, options: { quiet?: boolean } = {}): Promise<"cancelled" | "gone" | "unknown" | "rejected"> {
     try {
       await this.client(environment).cancelOrder(orderId).finally(() => this.wrote(environment));
-      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, 200) });
+      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return "cancelled";
     } catch (error) {
       // The order already left the book (filled or cancelled elsewhere): nothing is left to cancel.
       if (error instanceof Trading212ApiError && error.status === 404) return "gone";
       const unknown = error instanceof ExecutionStatusUnknownError;
-      if (!options.quiet) await this.recordActivity(unknown ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, 200) });
+      if (!options.quiet) await this.recordActivity(unknown ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return unknown ? "unknown" : "rejected";
     }
   }
 
   async prepareCancel(environment: TradingEnvironment, orderId: string): Promise<CancelPreview> {
-    const id = orderId.trim();
-    if (!id) fail("INVALID_INPUT", "orderId is required", { field: "orderId" });
+    const id = String(orderId).trim();
+    // Digits only: the id goes into the cancel's path, where "." would name the order list itself.
+    if (!/^\d{1,20}$/.test(id)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
     const order = await this.client(environment).getOrder(id);
     const preview = { kind: "cancel_preview" as const, ...(await this.issue({ kind: "cancel", environment, orderId: id })), environment, orderId: id, ...(order && typeof order === "object" ? { order } : {}) };
     await this.recordActivity("cancel_prepared", environment, { orderId: id });

@@ -8,7 +8,7 @@ import type { SupportedLocale } from "../i18n";
 import { dayLabel, money, num, parseAmount, pct, signedClass } from "../lib/format";
 import { fill, sentences, type Translator } from "../lib/messages";
 import { axisMoney, niceTicks, ViewSwitch } from "./charts";
-import { Field, Metric } from "./common";
+import { Field, Metric, useFocusAfter } from "./common";
 import { Select } from "./select";
 import { Slider } from "./slider";
 
@@ -56,7 +56,7 @@ export function defaultGoal(value: number | undefined, now = new Date()): GoalIn
 
 /** The fan: a band from the low to the high line, the middle line, what is added without growth, and the target. */
 export function GoalChart({ projection, target, currency, locale, t }: {
-  projection: GoalProjection; target: number; currency: string; locale: SupportedLocale; t: Translator;
+  projection: GoalProjection; target: number; currency: string | undefined; locale: SupportedLocale; t: Translator;
 }) {
   const [asTable, setAsTable] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -162,7 +162,7 @@ export function GoalChart({ projection, target, currency, locale, t }: {
 const percentText = (fraction: number, locale: SupportedLocale) => num(Math.round(fraction * 1000) / 10, locale, 1);
 
 export function GoalForm({ goal, value, measured, currency, locale, t, busy, onSave, onCancel, onDraft }: {
-  goal?: InvestmentGoal; value?: number; measured?: MeasuredGoalRisk; currency: string; locale: SupportedLocale; t: Translator; busy: boolean;
+  goal?: InvestmentGoal; value?: number; measured?: MeasuredGoalRisk; currency: string | undefined; locale: SupportedLocale; t: Translator; busy: boolean;
   onSave: (request: GoalRequest) => void; onCancel: () => void;
   /** The inputs as typed, when they make a goal, for the chart beside the form. */
   onDraft: (inputs: GoalInputs | undefined) => void;
@@ -276,7 +276,7 @@ export function GoalForm({ goal, value, measured, currency, locale, t, busy, onS
 }
 
 export function GoalPanel({ goal, value, measured, currency, locale, t, busy, onSave, onRemove }: {
-  goal?: InvestmentGoal; value?: number; currency: string; locale: SupportedLocale; t: Translator; busy: boolean;
+  goal?: InvestmentGoal; value?: number; currency: string | undefined; locale: SupportedLocale; t: Translator; busy: boolean;
   /** The account's own return and volatility over the days read, for the form's "use my account's figures". */
   measured?: MeasuredGoalRisk;
   /** Resolves to the goal as saved; rejects with the reason it was not. */
@@ -288,6 +288,10 @@ export function GoalPanel({ goal, value, measured, currency, locale, t, busy, on
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<GoalInputs | undefined>();
+  // Remove asks once more in place, as deleting an alert or a plan does.
+  const [confirming, setConfirming] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const focus = useFocusAfter(panel, [confirming, saved]);
   useEffect(() => setSaved(goal), [goal]);
   const m = (amount: number) => money(amount, currency, locale, { digits: 0 });
   const shown = editing ? draft : saved;
@@ -308,7 +312,9 @@ export function GoalPanel({ goal, value, measured, currency, locale, t, busy, on
     setSaving(true);
     setFailed(null);
     try {
-      if (await onRemove()) { setSaved(undefined); setEditing(false); setDraft(undefined); }
+      // Once removed, the focus goes to the button that sets a goal again, which takes the removed one's place.
+      if (await onRemove()) { setSaved(undefined); setEditing(false); setDraft(undefined); focus("goal-start"); }
+      else focus("goal-remove");
     } catch (error) {
       setFailed(fill(t("goalRemoveFailed"), { reason: error instanceof Error ? error.message : String(error) }));
     } finally {
@@ -318,20 +324,28 @@ export function GoalPanel({ goal, value, measured, currency, locale, t, busy, on
   const disabled = busy || saving;
   const share = shown && value !== undefined ? Math.min(1, Math.max(0, value / shown.target)) : undefined;
   return (
-    <section className="dataPanel goalPanel" aria-labelledby="goal-title">
+    <section ref={panel} className="dataPanel goalPanel" aria-labelledby="goal-title">
       <div className="pieHeader">
         <h2 id="goal-title">{saved?.name ? fill(t("goalTitleNamed"), { name: saved.name }) : t("goalTitle")}</h2>
-        {saved && !editing && (
+        {saved && !editing && (confirming ? (
+          <span className="goalActions" role="group" aria-label={t("goalRemoveConfirm")}>
+            <span className="mutedInline">{t("goalRemoveConfirm")}</span>
+            <button type="button" className="secondaryButton compactButton" data-focus-id="goal-keep" aria-disabled={disabled || undefined}
+              onClick={() => { if (disabled) return; setConfirming(false); focus("goal-remove"); }}>{t("goalKeep")}</button>
+            <button type="button" className="secondaryButton compactButton danger" aria-disabled={disabled || undefined}
+              onClick={() => { if (disabled) return; setConfirming(false); void remove(); }}>{t("goalRemove")}</button>
+          </span>
+        ) : (
           <span className="goalActions">
             <button type="button" className="secondaryButton compactButton" data-reveals="form" disabled={disabled} onClick={() => setEditing(true)}>{t("goalEdit")}</button>
-            <button type="button" className="secondaryButton compactButton" disabled={disabled} onClick={() => void remove()}>{t("goalRemove")}</button>
+            <button type="button" className="secondaryButton compactButton" data-focus-id="goal-remove" disabled={disabled} onClick={() => { setConfirming(true); focus("goal-keep"); }}>{t("goalRemove")}</button>
           </span>
-        )}
+        ))}
       </div>
       {!saved && !editing && (
         <div className="emptyState compact goalEmpty">
           <span>{t("goalEmpty")}</span>
-          <button type="button" className="primaryButton compactButton" data-reveals="form" disabled={disabled} onClick={() => setEditing(true)}>{t("goalStart")}</button>
+          <button type="button" className="primaryButton compactButton" data-focus-id="goal-start" data-reveals="form" disabled={disabled} onClick={() => setEditing(true)}>{t("goalStart")}</button>
         </div>
       )}
       {failed && <div className="notice error compactNotice" role="alert">{failed}</div>}
@@ -370,7 +384,7 @@ export function GoalPanel({ goal, value, measured, currency, locale, t, busy, on
 
 /** The goal's progress under the dashboard's value: a short bar and the share of the target, opening the goal panel. */
 export function GoalProgressLine({ goal, value, currency, locale, t, onOpen }: {
-  goal: InvestmentGoal; value?: number; currency: string; locale: SupportedLocale; t: Translator;
+  goal: InvestmentGoal; value?: number; currency: string | undefined; locale: SupportedLocale; t: Translator;
   /** Opens the Performance tab, where the goal is. */
   onOpen?: () => void;
 }) {

@@ -3,7 +3,7 @@
 // or resume it, change it, delete it, and a form for a new one. Saving a plan places no order; a basket opened from
 // it is sent only once confirmed, as any other.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { DcaLeg, DcaPlan, PlanFrequency, PlanRun } from "../../shared/automation";
 import type { TradingEnvironment } from "../../shared/contracts";
 import { symbolFromTicker } from "../../shared/ticker";
@@ -12,7 +12,7 @@ import { ambiguousComma, amount, dateTime, num, parseAmount } from "../lib/forma
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { fill, type Translator } from "../lib/messages";
 import { readAsHint } from "./alerts";
-import { Choices, Field, Icon } from "./common";
+import { Choices, Field, Icon, useFocusAfter } from "./common";
 import { fieldSelect, Select } from "./select";
 
 /** As the server keeps them: up to ten buys a plan, names of up to 80 characters. */
@@ -74,8 +74,8 @@ export function planSchedule(plan: Pick<DcaPlan, "frequency" | "dayOfMonth" | "w
   const day = plan.dayOfMonth ?? 1;
   const when = plan.frequency === "daily" ? t("planDaily")
     : plan.frequency === "biweekly" ? fill(t("planBiweekly"), { weekday: weekdayName(plan.weekday, locale) })
-    : plan.frequency === "weekly" ? `${t("planWeekly")} ${weekdayName(plan.weekday, locale)}`
-    : day >= 31 ? t("planMonthlyLast") : `${t("planMonthly").replace("{day}", String(day))}${day > 28 ? ` ${t("planOrLastDay")}` : ""}`;
+    : plan.frequency === "weekly" ? fill(t("planWeekly"), { weekday: weekdayName(plan.weekday, locale) })
+    : day >= 31 ? t("planMonthlyLast") : fill(t(day > 28 ? "planMonthlyOrLast" : "planMonthly"), { day: String(day) });
   return `${when} · ${hour}`;
 }
 
@@ -165,17 +165,6 @@ export function planChanges(plan: DcaPlan, request: PlanRequest): Partial<PlanRe
   return changes;
 }
 
-/** Focus the control a form names by its `data-focus-id` once it is drawn, then forget it. */
-function useFocusAfter(scope: RefObject<HTMLElement | null>, deps: unknown[]) {
-  const [target, setTarget] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    if (!target) return;
-    scope.current?.querySelector<HTMLElement>(`[data-focus-id="${target}"]`)?.focus();
-    setTarget(null);
-  }, [target, ...deps]);
-  return setTarget;
-}
-
 export function PlanForm({ plan, environment, currency, hasTargets, defaultZone, book, locale, t, busy, error, onSave, onCancel }: {
   plan?: DcaPlan;
   /** The server's zone (TIMEZONE), for a new plan's days and hour; the reader's own without one. */
@@ -231,7 +220,7 @@ export function PlanForm({ plan, environment, currency, hasTargets, defaultZone,
   };
   const addLeg = () => { set("legs", [...draft.legs, { ticker: "", amount: "" }]); focus(`plan-leg-${draft.legs.length}`); };
   // 29 and 30 are the last day in a shorter month; 31 is always the last day.
-  const days = Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: index === 30 ? t("planLastDay") : index >= 28 ? `${index + 1} ${t("planOrLastDay")}` : String(index + 1) }));
+  const days = Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: index === 30 ? t("planLastDay") : index >= 28 ? fill(t("planDayOrLast"), { day: String(index + 1) }) : String(index + 1) }));
   const weekdays = Array.from({ length: 7 }, (_, index) => ({ value: String(index + 1), label: weekdayName(index + 1, locale) }));
   const hours = Array.from({ length: 24 }, (_, index) => ({ value: String(index), label: `${String(index).padStart(2, "0")}:00` }));
   const zones = [...new Set([draft.timeZone, plan?.timeZone, defaultZone, browserZone(), "UTC"].filter((zone): zone is string => Boolean(zone)))].map((zone) => ({ value: zone, label: zoneLabel(zone) }));
@@ -342,7 +331,7 @@ function PlanActions({ plan, t, busy, onReview, onPause, onSkip, onEdit, onDelet
         </div>
       ) : (
         <div className="alertActions">
-          <button type="button" className="linkButton" title={t("planReviewHint")} {...props(() => onReview(plan.id))}>{t("planReview")}</button>
+          <button type="button" className="linkButton" data-focus-id={`plan-review-${plan.id}`} title={t("planReviewHint")} {...props(() => onReview(plan.id))}>{t("planReview")}</button>
           {!plan.paused && <button type="button" className="linkButton" title={t("planSkipHint")} {...props(() => onSkip(plan.id))}>{t("planSkip")}</button>}
           <button type="button" className="linkButton" {...props(() => onPause(plan.id, !plan.paused))}>{plan.paused ? t("planResume") : t("planPause")}</button>
           <button type="button" className="linkButton" data-focus-id={`plan-change-${plan.id}`} data-reveals="form" {...props(onEdit)}>{t("planChange")}</button>

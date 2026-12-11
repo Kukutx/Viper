@@ -3,22 +3,22 @@ import {
   registerAppTool as registerAppToolBase,
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { TOOL_OUTPUT } from "./tool-output.js";
 import { registerPromptsAndResources } from "./mcp-prompts.js";
 import { credentialStatus, requireCredentials, type RuntimeConfig } from "./config.js";
 import { MAX_BASKET_LEGS, resolveInstrumentFromList } from "./trading-service.js";
 import { DEFAULT_HISTORY_PAGES, MAX_EXPORT_RECORDS, MAX_HISTORY_PAGES, parseWindow } from "./insights-service.js";
-import { MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
+import { DEFAULT_LIMIT_OFFSET_PERCENT, MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
 import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
 import { backupExportText, backupReportText } from "./backup.js";
 import { MAX_BACKUP_BYTES } from "../shared/backup.js";
 import type { PieChangeDraft, PiesPayload } from "../shared/pies.js";
 import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix, ValueEstimate } from "../shared/history.js";
-import { TRADE_SOURCES } from "../shared/history.js";
-import type { TradeTotals } from "../shared/trade-cost.js";
+import { ESTIMATE_CHECK_LIMIT, HISTORY_PERIODS, TRADE_SOURCES } from "../shared/history.js";
+import { DEFAULT_FX_FEE_RATE, type TradeTotals } from "../shared/trade-cost.js";
 import { journalTagFilter, MAX_JOURNAL_TAG, MAX_JOURNAL_TAGS, MAX_JOURNAL_TEXT, MAX_REVIEW_QUOTES, REVIEW_AFTER_DAYS, type JournalPayload } from "../shared/journal.js";
 import type { Services } from "../app/services.js";
 import type { CancelDraftPayload, ReplaceChanges, ReplaceDraftPayload, Instrument, OrderDraft, OrderIntent, Position, Preferences, TradeCandidate, TradingEnvironment } from "../shared/contracts.js";
@@ -35,13 +35,19 @@ import { taxYearZone } from "../shared/time-zone.js";
 import { withTargetVolatility } from "../shared/holding-risk.js";
 import { compareWithBenchmark } from "./benchmark.js";
 import { MAX_WATCH_NOTE, MAX_WATCHLIST } from "../shared/watchlist.js";
-import { LISTING_WATCH_DAYS, MAX_LISTING_DAYS, MAX_LISTINGS, MAX_WATCH_FILTERS, type NewListingsView } from "../shared/listings.js";
+import { DEFAULT_LISTING_DAYS, LISTING_WATCH_DAYS, MAX_LISTING_DAYS, MAX_LISTINGS, MAX_WATCH_FILTERS, type NewListingsView } from "../shared/listings.js";
 import { newListings } from "./new-listings.js";
-import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, projectGoal, type GoalView } from "../shared/goal.js";
+import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, GOAL_LIMITS, type GoalView, MAX_GOAL_NAME, projectGoal } from "../shared/goal.js";
 import { toolCallWatch, watchingReads } from "./request-context.js";
 import { confirmInHost } from "./order-confirm.js";
 import { fail } from "./errors.js";
 import type { PendingDescription } from "./trading-service.js";
+import { CANDIDATE_ACTIONS, HORIZONS, ORDER_SIDES, ORDER_TYPES, TIME_VALIDITIES, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { ACCOUNT_ALERT_CONDITIONS, ALERT_CONDITIONS, DEFAULT_DRIFT_THRESHOLD, MAX_ALERT_NOTE, MAX_PLAN_LABEL, PLAN_FREQUENCIES, PLAN_ORDER_TYPES } from "../shared/automation.js";
+import { DIVIDEND_CASH_ACTIONS } from "../shared/pies.js";
+import { HISTORY_PAGE_SIZE } from "./trading212-client.js";
+import { SUGGESTED_STOP_DROP } from "../shared/protection.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 const WIDGET_URI = "ui://tradepilot212/trading-dashboard.html";
 
@@ -55,7 +61,6 @@ const ORDER_INSTRUCTIONS = [
   "Where it is not shown (a terminal or another text-only host), show the user the draft from the tool's text.",
   "If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing), show them its summary with the amount, notes and policy checks,",
   "and call app_execute_* with that token only after they explicitly confirm in this conversation. For Live, pass liveAcknowledged=true only after they confirm they understand real money is used.",
-  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution.",
 ].join(" ");
 
@@ -64,11 +69,15 @@ const HEADLESS_ORDER_INSTRUCTIONS = [
   "Orders: review_* tools and plan_portfolio_rebalance only draft; they never send anything.",
   "Show the user the draft from the tool's text. If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing),",
   "show them its summary with the amount, notes and policy checks, and call app_execute_* with that token only after they explicitly confirm in this conversation.",
-  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution.",
 ].join(" ");
+// A server that saw the client's initialize knows whether the host can show a form; one made for a single HTTP request
+// never does, so it promises none.
+const HOST_FORM_INSTRUCTIONS = "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.";
+const noHostFormInstructions = (ui: boolean) => `This server answers each request on its own and cannot ask the user in the host's own form, so ${ui ? "where the widget is not shown, " : ""}app_execute_* sends on your call alone: make it only after the user's explicit yes in this conversation.`;
 const DEMO_ONLY_INSTRUCTIONS = "This server changes only the Demo account: reads cover Demo and Live, and any Live write is refused (LIVE_WRITES_DISABLED). Do not draft Live orders for sending.";
 const LIVE_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it, real money included, in the host's own form; a host that cannot show forms gets CONFIRMATION_UNAVAILABLE and nothing is sent. Do not pass liveAcknowledged on the user's behalf.";
+const LIVE_NO_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it in the host's own form, which this server cannot show over HTTP: every Live write is refused (CONFIRMATION_UNAVAILABLE), so do not draft Live orders for sending.";
 
 /** Today's mix's bad week, one in 20, for the allocation's one-line summary. */
 function badWeekText(mix: HoldingMix | undefined): string {
@@ -86,10 +95,13 @@ function driftTradeText(drift: AllocationDrift): string {
   return `, a rebalance to them ${traded(totals)}${over && (over.totals.bought > 0 || over.totals.sold > 0) ? `, only the ${over.tickers.length} over the threshold ${traded(over.totals)}` : ""}`;
 }
 
-/** The text carries the payload's facts too, for hosts that show the model only text. */
+/** A fraction as a percentage, as the tool descriptions state defaults: 0.0015 is "0.15%". */
+const percentOf = (fraction: number) => `${Number((fraction * 100).toFixed(4))}%`;
+
 /** How long the widget's covariance read waits for the holdings' closes: it waits for the answer, unlike the model. */
 const COVARIANCE_BUDGET_MS = 12_000;
 
+/** The text carries the payload's facts too, for hosts that show the model only text. */
 function result(data: unknown, text: string) {
   const detail = describePayload(data);
   return {
@@ -107,13 +119,13 @@ function toolError(error: unknown) {
   };
 }
 
-const environmentEnum = z.enum(["demo", "live"]);
+const environmentEnum = z.enum(TRADING_ENVIRONMENTS);
 const candidateSchema = z.object({
   ticker: z.string().optional(),
   symbol: z.string().optional(),
   name: z.string().optional(),
-  horizon: z.enum(["short", "medium", "long"]),
-  action: z.enum(["buy", "sell", "watch"]),
+  horizon: z.enum(HORIZONS),
+  action: z.enum(CANDIDATE_ACTIONS),
   score: z.number().min(0).max(100),
   rationale: z.string().min(1).max(3000),
   risk: z.enum(["low", "medium", "high"]),
@@ -134,11 +146,11 @@ const fxRateSchema = z.number().positive().optional()
 const orderDraftSchema = z.object({
   environment: environmentEnum,
   ticker: z.string().min(1),
-  side: z.enum(["buy", "sell"]),
-  type: z.enum(["market", "limit", "stop", "stop_limit"]),
+  side: z.enum(ORDER_SIDES),
+  type: z.enum(ORDER_TYPES),
   quantity: z.number().positive(),
   extendedHours: z.boolean().optional(),
-  timeValidity: z.enum(["DAY", "GOOD_TILL_CANCEL"]).optional(),
+  timeValidity: z.enum(TIME_VALIDITIES).optional(),
   limitPrice: z.number().positive().optional(),
   stopPrice: z.number().positive().optional(),
   referencePrice: z.number().positive().optional(),
@@ -173,11 +185,11 @@ const orderSizingSchema = z.discriminatedUnion("mode", [
 
 const dateOrDateTime = z.string().refine((value) => /^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isNaN(Date.parse(value)) && /T/.test(value), "Use YYYY-MM-DD or an ISO date-time");
 const windowSchema = {
-  period: z.enum(["1w", "1m", "3m", "ytd", "1y", "all"]).default("all").describe("Shortcut window ending now. Ignored when from is given."),
+  period: z.enum(HISTORY_PERIODS).default("all").describe("Shortcut window ending now. Ignored when from is given."),
   from: dateOrDateTime.optional().describe("Start: YYYY-MM-DD (start of that UTC day) or an ISO date-time"),
   to: dateOrDateTime.optional().describe("End: YYYY-MM-DD (end of that UTC day) or an ISO date-time"),
   maxPages: z.number().int().min(1).max(MAX_HISTORY_PAGES).default(DEFAULT_HISTORY_PAGES)
-    .describe("History pages of 50 records to read per data set. Trading 212 limits history reads per minute; TradePilot paces them to the limit it reports, and a read cut short by it comes back truncated."),
+    .describe(`History pages of ${HISTORY_PAGE_SIZE} records to read per data set. Trading 212 limits history reads per minute; TradePilot paces them to the limit it reports, and a read cut short by it comes back truncated.`),
 };
 
 /**
@@ -208,6 +220,13 @@ const UI_ONLY_TOOL = /^app_(get|list)_/;
  * a megabyte for the rest of the request; well under what Cloudflare Workers takes (100 MB).
  */
 export const MAX_MCP_REQUEST_BYTES = 2 * MAX_BACKUP_BYTES + 1_048_576;
+/**
+ * The transport an HTTP request is answered with (the app's and the headless server's): stateless, and taking a request
+ * up to MAX_MCP_REQUEST_BYTES. The SDK's own limit (4 MiB) is under the size of a backup a restore takes.
+ */
+export function mcpHttpTransport(): WebStandardStreamableHTTPServerTransport {
+  return new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, maxRequestBodySize: MAX_MCP_REQUEST_BYTES });
+}
 /** The answer to a larger request: what the limit is, and that a backup within its own limit always fits. */
 export const REQUEST_TOO_LARGE = {
   error: "request_too_large",
@@ -227,6 +246,12 @@ export interface McpServerOptions {
    * one cannot send to Live: the model's word that the user agreed is not enough.
    */
   liveNeedsHostForm?: boolean;
+  /**
+   * Whether this server can ask in the host's own form (default): only one that saw the client's initialize knows the
+   * host can. One made for a single HTTP request (the app's /mcp, the headless server's HTTP) cannot, so its
+   * instructions promise no form, and a Live write that needs one is refused.
+   */
+  hostForms?: boolean;
 }
 
 
@@ -247,7 +272,7 @@ export function createMcpServer(
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
-  { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false }: McpServerOptions = {},
+  { ui = true, writeEnvironments = TRADING_ENVIRONMENTS, liveNeedsHostForm = false, hostForms = true }: McpServerOptions = {},
 ): McpServer {
   const canWrite = scopes.has("trade:write");
   const registerAppTool = registerWatchedTool(ui);
@@ -269,8 +294,9 @@ export function createMcpServer(
   const instructions = [
     config.sampleData ? SAMPLE_INSTRUCTIONS : "",
     canWrite ? (ui ? ORDER_INSTRUCTIONS : HEADLESS_ORDER_INSTRUCTIONS) : "",
+    canWrite ? (hostForms ? HOST_FORM_INSTRUCTIONS : noHostFormInstructions(ui)) : "",
     canWrite && !liveWrites ? DEMO_ONLY_INSTRUCTIONS : "",
-    canWrite && liveWrites && liveNeedsHostForm ? LIVE_FORM_INSTRUCTIONS : "",
+    canWrite && liveWrites && liveNeedsHostForm ? (hostForms ? LIVE_FORM_INSTRUCTIONS : LIVE_NO_FORM_INSTRUCTIONS) : "",
   ].filter(Boolean).join("\n\n");
   const server = new McpServer({
     name: "tradepilot212",
@@ -284,7 +310,7 @@ export function createMcpServer(
   /** The dashboard, with the last 30 days of the recorded account value for its trend line and the investment goal. */
   const dashboard = async (environment: TradingEnvironment) => {
     const data = await trading.getDashboard(environment);
-    const from = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const from = isoDay(Date.now() - 30 * DAY_MS);
     // Only the days of the account on screen: after a switch of keys, the old account's days are left out.
     const account = data.account?.id;
     const [trend, goal] = await Promise.all([
@@ -421,10 +447,10 @@ export function createMcpServer(
     {
       title: "New On Trading 212",
       description:
-        "List the instruments Trading 212 added in the last `days` (default 30, up to 365), newest first, from the date its instrument list gives each one (addedOn): name, ticker, type, currency and when it was added, with how many of each type were added in the window. Narrow by `type` (as Trading 212 writes it, e.g. STOCK or ETF) and `currency` (e.g. USD). Renders the watchlist tab with the new listings open, where each can be added to the watchlist. Read-only: it reads the instrument list (kept ten minutes) and places nothing.",
+        `List the instruments Trading 212 added in the last \`days\` (default ${DEFAULT_LISTING_DAYS}, up to ${MAX_LISTING_DAYS}), newest first, from the date its instrument list gives each one (addedOn): name, ticker, type, currency and when it was added, with how many of each type were added in the window. Narrow by \`type\` (as Trading 212 writes it, e.g. STOCK or ETF) and \`currency\` (e.g. USD). Renders the watchlist tab with the new listings open, where each can be added to the watchlist. Read-only: it reads the instrument list (kept ten minutes) and places nothing.`,
       inputSchema: z.object({
         environment: environmentWithDefault,
-        days: z.number().int().min(1).max(MAX_LISTING_DAYS).default(30),
+        days: z.number().int().min(1).max(MAX_LISTING_DAYS).default(DEFAULT_LISTING_DAYS),
         type: z.string().trim().min(1).max(20).optional(),
         currency: z.string().trim().length(3).optional(),
         limit: z.number().int().min(1).max(MAX_LISTINGS).default(50),
@@ -460,7 +486,7 @@ export function createMcpServer(
     {
       title: "Portfolio Allocation Analysis",
       description:
-        "Compute exact portfolio weights (each holding with its unrealized P/L and, as fxImpact, the part of it the exchange rate made since it was bought; 0 in the account currency), cash share, currency and asset-type exposure, concentration (largest holding, top 5, Herfindahl, effective number of holdings) and rule-based flags. When target weights are saved (manage_target_allocation), also how far each holding and cash is from its target, drift.rebalance: what a rebalance to them would buy and sell (by weight, in the account currency, the buys fitted to the cash above the cash target and what the sells raise, with buysScaled the share paid for when that falls short) and the currency conversion fee on the part in other currencies (FX_FEE_RATE, 0.15% by default; at most that, as a trade paid from a balance in the instrument's currency converts nothing), drift.rebalanceOver: the same for only the targets more than the drift threshold off their weight (plan_portfolio_rebalance with band set to drift.threshold), when that trades fewer, and with risk by holding drift.volatility: the holdings and targets measured, together, today and at the targets (a target not held is measured from its own closes over the same weeks, else named in leftOut), and the whole account's (cash counted as not moving) when every holding and target with a weight is measured and the targets, the holdings kept beside them and the cash target come to no more than the account. With a quote provider, also risk by holding (risk): from a year of weekly closes, each in its instrument's own currency, the holdings' volatility together, each holding's share of it beside its share of value (a holding can bring far more of the swings than of the value), its own volatility and correlation with the rest, a diversification ratio, and the correlations between the ten largest; and risk.mix, what today's holdings at today's weights (kept each week) did over those weeks: the return, a bad week one in 20 (the 5% worst weekly return, a 95% value at risk, with the average of those weeks), the worst and best weeks, and the deepest fall; and each row's parity, its equal-risk weight (each holding measured bringing the same share of their risk), with risk.parityVolatility, their volatility at those weights; the text gives the plan_portfolio_rebalance targets that move to them. With a benchmark (BENCHMARK, the S&P 500 through SPY by default), risk.market gives how the holdings measured move with it over the weeks it has closes too: each one's beta and correlation to it, their beta together (their weights times their betas) and correlation, its volatility, and its worst week with what today's mix did that week; the text turns the beta into what a 5%, 10% and 20% fall in it would take, by the beta alone, not a forecast. Holdings whose closes could not be read are in riskMissing. Use this instead of estimating weights or risk yourself. Read-only.",
+        `Compute exact portfolio weights (each holding with its unrealized P/L and, as fxImpact, the part of it the exchange rate made since it was bought; 0 in the account currency), cash share, currency and asset-type exposure, concentration (largest holding, top 5, Herfindahl, effective number of holdings) and rule-based flags. When target weights are saved (manage_target_allocation), also how far each holding and cash is from its target, drift.rebalance: what a rebalance to them would buy and sell (by weight, in the account currency, the buys fitted to the cash above the cash target and what the sells raise, with buysScaled the share paid for when that falls short) and the currency conversion fee on the part in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; at most that, as a trade paid from a balance in the instrument's currency converts nothing), drift.rebalanceOver: the same for only the targets more than the drift threshold off their weight (plan_portfolio_rebalance with band set to drift.threshold), when that trades fewer, and with risk by holding drift.volatility: the holdings and targets measured, together, today and at the targets (a target not held is measured from its own closes over the same weeks, else named in leftOut), and the whole account's (cash counted as not moving) when every holding and target with a weight is measured and the targets, the holdings kept beside them and the cash target come to no more than the account. With a quote provider, also risk by holding (risk): from a year of weekly closes, each in its instrument's own currency, the holdings' volatility together, each holding's share of it beside its share of value (a holding can bring far more of the swings than of the value), its own volatility and correlation with the rest, a diversification ratio, and the correlations between the ten largest; and risk.mix, what today's holdings at today's weights (kept each week) did over those weeks: the return, a bad week one in 20 (the 5% worst weekly return, a 95% value at risk, with the average of those weeks), the worst and best weeks, and the deepest fall; and each row's parity, its equal-risk weight (each holding measured bringing the same share of their risk), with risk.parityVolatility, their volatility at those weights; the text gives the plan_portfolio_rebalance targets that move to them. With a benchmark (BENCHMARK, the S&P 500 through SPY by default), risk.market gives how the holdings measured move with it over the weeks it has closes too: each one's beta and correlation to it, their beta together (their weights times their betas) and correlation, its volatility, and its worst week with what today's mix did that week; the text turns the beta into what a 5%, 10% and 20% fall in it would take, by the beta alone, not a forecast. Holdings whose closes could not be read are in riskMissing. Use this instead of estimating weights or risk yourself. Read-only.`,
       inputSchema: z.object({
         environment: environmentWithDefault,
         maxSingleWeight: z.number().gt(0).max(1).optional().describe("Flag a single holding above this share of invested value. Default 0.2."),
@@ -490,7 +516,7 @@ export function createMcpServer(
     {
       title: "Portfolio Performance",
       description:
-        "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most 2%, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.",
+        `Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most ${percentOf(ESTIMATE_CHECK_LIMIT)}, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.`,
       inputSchema: z.object({
         environment: environmentWithDefault,
         ...windowSchema,
@@ -810,11 +836,11 @@ export function createMcpServer(
         inputSchema: z.object({
           environment: environmentWithDefault,
           instrument: z.string().min(1).describe("Trading 212 ticker, market symbol, company name, or partial name"),
-          side: z.enum(["buy", "sell"]),
-          type: z.enum(["market", "limit", "stop", "stop_limit"]).default("market"),
+          side: z.enum(ORDER_SIDES),
+          type: z.enum(ORDER_TYPES).default("market"),
           sizing: orderSizingSchema,
           extendedHours: z.boolean().optional(),
-          timeValidity: z.enum(["DAY", "GOOD_TILL_CANCEL"]).optional(),
+          timeValidity: z.enum(TIME_VALIDITIES).optional(),
           limitPrice: z.number().positive().optional(),
           stopPrice: z.number().positive().optional(),
           referencePrice: z.number().positive().optional(),
@@ -909,7 +935,7 @@ export function createMcpServer(
     {
       title: "Plan a Rebalance",
       description:
-        "Compute the sells and buys that move the account toward target weights (shares of total account value), using the broker's position prices, the cash on hand and an optional cash reserve. Leave out targets to use the ones saved with manage_target_allocation (and their cash weight). Sells fund buys; buys are scaled down when cash is short. With buyOnly (or investAmount) nothing is sold and only cash above the cash weight is invested, for example after a deposit. This never places orders: with order tools enabled it opens the trades as one basket for the user to review and confirm. Instruments you do not hold are priced from the external quote provider when it can map them; otherwise pass a referencePrice, because Trading 212 has no quote endpoint. totals gives what the buys and sells come to and the currency conversion fee on the trades in other currencies (FX_FEE_RATE, 0.15% by default; none on a trade paid from or into a balance in that currency); the buys leave room for that fee, and cashAfter is net of it. With band, only the targets more than that share of the account off their weight are traded (for example the saved drift threshold, so a rebalance trades only what the drift notice flagged, with fewer trades and fees); cash that would stay more than the band over its target goes to the targets within the band below their weight.",
+        `Compute the sells and buys that move the account toward target weights (shares of total account value), using the broker's position prices, the cash on hand and an optional cash reserve. Leave out targets to use the ones saved with manage_target_allocation (and their cash weight). Sells fund buys; buys are scaled down when cash is short. With buyOnly (or investAmount) nothing is sold and only cash above the cash weight is invested, for example after a deposit. This never places orders: with order tools enabled it opens the trades as one basket for the user to review and confirm. Instruments you do not hold are priced from the external quote provider when it can map them; otherwise pass a referencePrice, because Trading 212 has no quote endpoint. totals gives what the buys and sells come to and the currency conversion fee on the trades in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; none on a trade paid from or into a balance in that currency); the buys leave room for that fee, and cashAfter is net of it. With band, only the targets more than that share of the account off their weight are traded (for example the saved drift threshold, so a rebalance trades only what the drift notice flagged, with fewer trades and fees); cash that would stay more than the band over its target goes to the targets within the band below their weight.`,
       inputSchema: z.object({
         environment: environmentWithDefault,
         targets: z.array(z.object({
@@ -985,7 +1011,7 @@ export function createMcpServer(
     icon: z.string().max(40).optional(),
     goal: z.number().positive().optional().describe("Target value in the account currency"),
     endDate: z.string().datetime().optional(),
-    dividendCashAction: z.enum(["REINVEST", "TO_ACCOUNT_CASH"]).optional(),
+    dividendCashAction: z.enum(DIVIDEND_CASH_ACTIONS).optional(),
     instrumentShares: z.record(z.string(), z.number().positive()).optional()
       .describe(`Ticker, symbol or name to target share, up to ${MAX_PIE_INSTRUMENTS}. Shares are normalised to sum to 1, so {"VUSA": 70, "EIMI": 30} works. On update, omit to keep the current slices.`),
   });
@@ -1121,7 +1147,7 @@ export function createMcpServer(
     "manage_target_allocation",
     {
       title: "Target Allocation",
-      description: "Show, save or clear target weights for an environment. Targets are shares of total account value; cashWeight is the share meant to stay in cash (by default whatever the targets leave over). Once saved, analyze_portfolio_allocation shows how far each holding is from its target, plan_portfolio_rebalance uses them when called without targets, and the scheduler checks about once an hour and notifies (activity log and webhook) at most once a day while any holding or cash is more than driftThreshold (default 0.05, 5 points) from its target; plan_portfolio_rebalance with band set to that threshold trades only the ones over it. With a quote provider, drift.volatility gives the volatility a year the targets would give, beside today's (as analyze_portfolio_allocation). Never places orders.",
+      description: `Show, save or clear target weights for an environment. Targets are shares of total account value; cashWeight is the share meant to stay in cash (by default whatever the targets leave over). Once saved, analyze_portfolio_allocation shows how far each holding is from its target, plan_portfolio_rebalance uses them when called without targets, and the scheduler checks about once an hour and notifies (activity log and webhook) at most once a day while any holding or cash is more than driftThreshold (default ${DEFAULT_DRIFT_THRESHOLD}, ${Math.round(DEFAULT_DRIFT_THRESHOLD * 100)} points) from its target; plan_portfolio_rebalance with band set to that threshold trades only the ones over it. With a quote provider, drift.volatility gives the volatility a year the targets would give, beside today's (as analyze_portfolio_allocation). Never places orders.`,
       inputSchema: z.object({
         action: z.enum(["get", "set", "clear"]),
         environment: environmentWithDefault,
@@ -1260,10 +1286,10 @@ export function createMcpServer(
         alertId: z.string().optional().describe("Required for delete and rearm"),
         environment: environmentWithDefault,
         instrument: z.string().min(1).optional(),
-        condition: z.enum(["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"]).optional(),
+        condition: z.enum(ALERT_CONDITIONS).optional(),
         price: z.number().positive().optional(),
         percent: z.number().positive().optional(),
-        note: z.string().max(200).optional(),
+        note: z.string().max(MAX_ALERT_NOTE).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: {},
@@ -1305,10 +1331,10 @@ export function createMcpServer(
         action: z.enum(["create", "delete", "rearm"]),
         alertId: z.string().optional().describe("Required for delete and rearm"),
         environment: environmentWithDefault,
-        condition: z.enum(["value_above", "value_below", "cash_above", "cash_below", "day_move"]).optional(),
+        condition: z.enum(ACCOUNT_ALERT_CONDITIONS).optional(),
         amount: z.number().positive().optional().describe("In the account currency, for the value and cash conditions"),
         percent: z.number().positive().lt(100).optional().describe("Either way, for day_move"),
-        note: z.string().max(200).optional(),
+        note: z.string().max(MAX_ALERT_NOTE).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: {},
@@ -1352,10 +1378,10 @@ export function createMcpServer(
         target: z.number().positive().optional().describe("Required for set"),
         by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Required for set"),
         monthly: z.number().min(0).optional(),
-        expectedReturn: z.number().min(-0.5).max(0.3).optional().describe("A fraction: 0.06 is 6% a year"),
-        volatility: z.number().min(0).max(1).optional().describe("A fraction: 0.15 is 15% a year"),
-        inflation: z.number().min(0).max(0.2).optional().describe(`A fraction: 0.02 is 2% a year. Above 0, the target and monthly are in today's money. Default ${DEFAULT_GOAL_INFLATION} for a new goal`),
-        name: z.string().max(80).optional(),
+        expectedReturn: z.number().min(GOAL_LIMITS.expectedReturn.min).max(GOAL_LIMITS.expectedReturn.max).optional().describe("A fraction: 0.06 is 6% a year"),
+        volatility: z.number().min(GOAL_LIMITS.volatility.min).max(GOAL_LIMITS.volatility.max).optional().describe("A fraction: 0.15 is 15% a year"),
+        inflation: z.number().min(GOAL_LIMITS.inflation.min).max(GOAL_LIMITS.inflation.max).optional().describe(`A fraction: 0.02 is 2% a year. Above 0, the target and monthly are in today's money. Default ${DEFAULT_GOAL_INFLATION} for a new goal`),
+        name: z.string().max(MAX_GOAL_NAME).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } },
@@ -1602,7 +1628,7 @@ export function createMcpServer(
     "manage_backup",
     {
       title: "Back Up or Restore TradePilot Data",
-      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now. import needs order tools (trade:write), since it can replace what is saved; export and preview only read.${canWrite ? "" : " This server has no order tools: it can export and preview a backup but not import one."} It places no orders.`,
       inputSchema: z.object({
         action: z.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
@@ -1621,6 +1647,9 @@ export function createMcpServer(
           const text = `${backupExportText(exported)} Save the JSON below as ${exported.fileName}; restore it with manage_backup (preview, then import).`;
           return { content: [{ type: "text" as const, text: `${text}\n\n${JSON.stringify(exported.backup)}` }], structuredContent: exported as unknown as Record<string, unknown> };
         }
+        // A restore can replace every note, plan and alert, so it is a write: a read-only grant previews but does not import.
+        if (action === "import" && !canWrite)
+          fail("WRITE_ACCESS_REQUIRED", "Importing a backup needs order tools enabled (trade:write; TRADEPILOT_ALLOW_WRITES=true or TRADEPILOT_WRITES on a local server), since it can replace what is saved. export and preview work without it.", { action: "import" });
         if (!content) return toolError(new Error("content (the backup file's JSON text) is required to preview or import a backup"));
         const options = { ...(environment ? { environment } : {}), mode, ...(allowOtherEnvironment === undefined ? {} : { allowOtherEnvironment }), allowPlans: canWrite };
         const report = action === "preview" ? await backups.preview(content, options) : await backups.restore(content, options);
@@ -1643,15 +1672,15 @@ export function createMcpServer(
           action: z.enum(["create", "update", "skip", "delete"]).describe("skip leaves out the plan's next run (or the run waiting for you): it becomes due on the one after"),
           planId: z.string().optional().describe("Required for update, skip and delete"),
           environment: environmentWithDefault,
-          label: z.string().max(80).optional(),
+          label: z.string().max(MAX_PLAN_LABEL).optional(),
           legs: z.array(z.object({
             ticker: z.string().min(1),
             amount: z.number().positive(),
-            orderType: z.enum(["market", "limit"]).optional().describe("limit = Day Limit buy at the last price plus limitOffsetPercent, so a gap cannot fill it higher. Limit legs can also be placed while the market is closed."),
-            limitOffsetPercent: z.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional().describe("Limit legs: percent above the last broker price (default 0.5)"),
+            orderType: z.enum(PLAN_ORDER_TYPES).optional().describe("limit = Day Limit buy at the last price plus limitOffsetPercent, so a gap cannot fill it higher. Limit legs can also be placed while the market is closed."),
+            limitOffsetPercent: z.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional().describe(`Limit legs: percent above the last broker price (default ${DEFAULT_LIMIT_OFFSET_PERCENT})`),
           })).min(1).max(MAX_PLAN_LEGS).optional(),
           targetAmount: z.number().positive().optional().describe("Instead of legs: amount in the account currency to invest each run across the saved target weights"),
-          frequency: z.enum(["daily", "weekly", "biweekly", "monthly"]).optional().describe("daily = every weekday (Monday to Friday); biweekly = every other week on `weekday`, counted from the first run"),
+          frequency: z.enum(PLAN_FREQUENCIES).optional().describe("daily = every weekday (Monday to Friday); biweekly = every other week on `weekday`, counted from the first run"),
           dayOfMonth: z.number().int().min(1).max(31).optional().describe("Monthly plans: 1 to 31; a day past a month's end is its last day, so 31 is always the last day"),
           weekday: z.number().int().min(1).max(7).optional().describe("Weekly and biweekly plans: 1 = Monday … 7 = Sunday"),
           hour: z.number().int().min(0).max(23).optional().describe("Hour of the day the plan becomes due, in timeZone. Without hour or timeZone a new plan is due at 15:00 UTC, inside the US and EU sessions."),
@@ -1767,7 +1796,7 @@ export function createMcpServer(
         description: `Draft one Good-Till-Cancel Stop sell for every holding whose shares free to sell no pending sell stop covers yet, as one basket the user confirms once (largest first, up to ${MAX_BASKET_LEGS}). A holding that already has a stop below the price gets the same stop price for its uncovered shares; the others get dropPercent below the last price. Review-only; never places an order. Use review_protective_orders for one holding with a chosen price or a take-profit.`,
         inputSchema: z.object({
           environment: environmentWithDefault,
-          dropPercent: z.number().min(1).max(50).optional().describe("Percent below the last price for holdings without a stop (default 8)"),
+          dropPercent: z.number().min(1).max(50).optional().describe(`Percent below the last price for holdings without a stop (default ${Math.round(SUGGESTED_STOP_DROP * 100)})`),
           tickers: z.array(z.string().min(1)).min(1).max(MAX_BASKET_LEGS).optional().describe("Only these holdings; default every holding"),
         }),
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
@@ -1846,7 +1875,7 @@ export function createMcpServer(
           quantity: z.number().positive().optional().describe("The new number of shares"),
           limitPrice: z.number().positive().optional().describe("The new limit price, in the instrument's currency (Limit and Stop-Limit orders)"),
           stopPrice: z.number().positive().optional().describe("The new stop price, in the instrument's currency (Stop and Stop-Limit orders)"),
-          timeValidity: z.enum(["DAY", "GOOD_TILL_CANCEL"]).optional(),
+          timeValidity: z.enum(TIME_VALIDITIES).optional(),
         }),
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } },
@@ -2091,7 +2120,7 @@ export function createMcpServer(
       {
         title: "Prepare order cancellation",
         description: "App-only cancellation validation; does not cancel yet.",
-        inputSchema: z.object({ environment: environmentEnum, orderId: z.string().min(1) }),
+        inputSchema: z.object({ environment: environmentEnum, orderId: z.string().min(1).max(24).describe("The numeric Trading 212 order id") }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } },
       },
@@ -2140,7 +2169,7 @@ export function createMcpServer(
           quantity: z.number().positive().optional(),
           limitPrice: z.number().positive().optional(),
           stopPrice: z.number().positive().optional(),
-          timeValidity: z.enum(["DAY", "GOOD_TILL_CANCEL"]).optional(),
+          timeValidity: z.enum(TIME_VALIDITIES).optional(),
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } },

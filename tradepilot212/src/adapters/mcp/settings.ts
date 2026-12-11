@@ -1,5 +1,6 @@
 // The headless MCP server's settings, read from the environment. Kept apart from the server so they can be tested.
 
+import { flag } from "../../core/config.js";
 import type { McpServerOptions } from "../../core/mcp.js";
 
 export type WriteMode = "off" | "demo" | "live";
@@ -37,7 +38,8 @@ export function headlessSettings(env: Record<string, string | undefined>, argv: 
   if (token.length < MIN_TOKEN_LENGTH) throw new Error(`HTTP needs TRADEPILOT_MCP_TOKEN, a random secret of at least ${MIN_TOKEN_LENGTH} characters (for example: openssl rand -hex 32)`);
   const host = (env.TRADEPILOT_MCP_HOST ?? "127.0.0.1").trim();
   // Another machine may reach it only when asked for by name, and then only with the token.
-  if (!LOOPBACK.has(host) && !/^(1|true|yes)$/i.test(env.TRADEPILOT_MCP_ALLOW_REMOTE ?? ""))
+  if (!LOOPBACK.has(host) && !flag(env.TRADEPILOT_MCP_ALLOW_REMOTE))
     throw new Error(`TRADEPILOT_MCP_HOST=${host} listens beyond this computer; set TRADEPILOT_MCP_ALLOW_REMOTE=true as well, behind HTTPS`);
-  return { ...settings, http: { host, port, token } };
+  // Each HTTP request gets a server of its own, which never sees the client's initialize: it cannot ask in a form.
+  return { ...settings, options: { ...settings.options, hostForms: false }, http: { host, port, token } };
 }

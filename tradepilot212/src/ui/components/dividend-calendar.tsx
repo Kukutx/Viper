@@ -30,7 +30,7 @@ export function DividendCalendar({ calendar, upcoming, total, today, currency, b
   total: number;
   /** When the summary was made (ISO): a payment expected before that day is due and not paid yet. */
   today: string;
-  currency: string;
+  currency: string | undefined;
   book?: InstrumentBook;
   locale: SupportedLocale;
   t: Translator;

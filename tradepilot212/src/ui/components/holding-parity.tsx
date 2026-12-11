@@ -6,8 +6,8 @@
 import { useState } from "react";
 import type { AllocationAnalysis, HoldingRiskRow } from "../../shared/history";
 import { equalRiskTargets, MAX_PARITY_TARGETS, PARITY_MIN_VOLATILITY, type EqualRiskPlan } from "../../shared/holding-risk";
-import { localeTag, type SupportedLocale } from "../i18n";
-import { money, pct } from "../lib/format";
+import type { SupportedLocale } from "../i18n";
+import { money, numberFormat, pct } from "../lib/format";
 import { instrumentLabel, instrumentText, type InstrumentBook } from "../lib/instruments";
 import { fill, sentences, type Translator } from "../lib/messages";
 import { ViewSwitch } from "./charts";
@@ -37,7 +37,7 @@ export function HoldingParityPanel({ data, book, locale, t, onPlan, onUseAsTarge
   // a basket cannot take them all).
   const turnover = onPlan && plan ? plan.sold : rows.reduce((sum, row) => sum + Math.max(0, row.weight - row.parity), 0);
   const share = (value: number) => pct(value, locale, value > 0 && value < 0.1 ? 1 : 0);
-  const points = new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  const points = numberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
   const furthest = rows[0]!;
   const furthestLabel = instrumentLabel(furthest.ticker, book);
   const shown = rows.slice(0, MAX_ROWS);
@@ -95,7 +95,7 @@ export function HoldingParityPanel({ data, book, locale, t, onPlan, onUseAsTarge
         )}
         {((onPlan && plan) || onUseAsTargets) && (
           <div className="parityPlan">
-            {onPlan && plan && <button type="button" className="secondaryButton compactButton" disabled={busy} onClick={() => onPlan(plan)}>{t("holdingParityPlan")}</button>}
+            {onPlan && plan && <button type="button" className="secondaryButton compactButton" data-focus-id="parity-plan" disabled={busy} onClick={() => onPlan(plan)}>{t("holdingParityPlan")}</button>}
             {onUseAsTargets && <button type="button" className="secondaryButton compactButton" disabled={busy} onClick={onUseAsTargets}>{t("targetsUseParity")}</button>}
             {onPlan && plan && <span>{sentences(locale, [t("holdingParityPlanNote"), plan.partial && fill(t("holdingParityPartial"), { count: String(MAX_PARITY_TARGETS) })])}</span>}
           </div>

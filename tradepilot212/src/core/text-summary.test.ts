@@ -180,6 +180,18 @@ describe("text summaries for hosts that only show text", () => {
     expect(text).toContain("last runs: 2026-10-19 15:01 UTC partly sent 1/2 unattended, 2026-10-12 09:00 UTC skipped");
   });
 
+  it("adds up an older result without totals the way the server does, leaving a split out", () => {
+    const text = describePayload({
+      kind: "trade_history", count: 3,
+      fills: [
+        { ticker: "VUSA", side: "BUY", quantity: 1, price: 90, netValue: -90, accountCurrency: "GBP", filledAt: "2026-10-01T10:00:00Z", costs: 0 },
+        { ticker: "VUSA", side: "SELL", quantity: -1, price: 95, netValue: 95, realisedProfitLoss: 5, accountCurrency: "GBP", filledAt: "2026-10-02T10:00:00Z", costs: 0 },
+        { ticker: "AAPL", side: "BUY", quantity: 3, price: 0, netValue: 0, fillType: "STOCK_SPLIT", accountCurrency: "GBP", filledAt: "2026-10-03T10:00:00Z", costs: 0 },
+      ],
+    });
+    expect(text).toContain("Totals over all 3 fill(s) (GBP): 1 buys 90, 1 sells 95, realized P/L +5, fees 0.");
+  });
+
   it("says where each trade was placed", () => {
     const text = describePayload({
       kind: "trade_history", count: 2,

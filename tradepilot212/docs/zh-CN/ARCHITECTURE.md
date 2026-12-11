@@ -42,53 +42,38 @@ React MCP App 界面作为 MCP App 资源提供。它调用仅 App 可见的 MCP
 
 ```text
 src/
-├─ adapters/
-│  ├─ node/
-│  │  ├─ index.ts
-│  │  ├─ file-state-store.ts
-│  │  └─ local-runtime.ts  settings, state files, audit log and scheduler shared by the stdio and headless servers
-│  ├─ stdio/
-│  │  └─ index.ts          local MCP over stdio (Claude Code plugin)
-│  ├─ mcp/
-│  │  ├─ index.ts          headless MCP server: plain tools, no widget, stdio or HTTP (docs/MCP_SERVER.md)
-│  │  └─ settings.ts       its settings: TRADEPILOT_WRITES, HTTP port, token and host
-│  └─ cloudflare/
-│     └─ index.ts
+├─ adapters/                 每个运行时一个目录；其他代码不从这里导入
+│  ├─ node/                  HTTP 服务器（index.ts）、原子写入的文件存储（file-state-store.ts）、stdio 和无界面
+│  │                         服务器共用的设置、状态文件、审计日志和调度器（local-runtime.ts），
+│  │                         以及 pnpm backup / restore（backup-cli.ts、backup-file.ts）
+│  ├─ stdio/                 通过 stdio 的本地 MCP（Claude Code 插件）
+│  ├─ mcp/                   无界面 MCP 服务器：纯工具，stdio 或 HTTP（docs/MCP_SERVER.md），及其设置
+│  ├─ cloudflare/            Worker、它的 Durable Object 存储和 Cron Trigger
+│  └─ preview/               pnpm preview：在示例账户上用最小的 MCP Apps 宿主展示组件
 ├─ app/
-│  ├─ create-app.ts
-│  └─ services.ts          shared service wiring for every transport
-├─ core/
-│  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
-│  ├─ automation.ts        standing plans and the due-plan scheduler
-│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
-│  ├─ config.ts
-│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
-│  ├─ errors.ts
-│  ├─ insights-service.ts  paginated history reads feeding analytics
-│  ├─ mcp.ts
-│  ├─ oauth.ts
-│  ├─ order-watch.ts       reports how open orders ended once they leave the book
-│  ├─ policy.ts            pure policy rules shared by every order path
-│  ├─ protective-links.ts  one-cancels-other emulation for stop-loss / take-profit pairs
-│  ├─ rebalance.ts         pure target-weight rebalance planner
-│  ├─ state-store.ts
-│  ├─ trading-service.ts
-│  ├─ value-history.ts     daily account value record for the performance chart
-│  ├─ value-backfill.ts    estimated account values before the record began
-│  ├─ trading212-client.ts
-│  └─ web-utils.ts
-├─ shared/
-│  ├─ automation.ts        policy, basket, rebalance and plan contracts
-│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
-│  ├─ connection.ts        the connection check's result
-│  ├─ contracts.ts
-│  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
-│  ├─ history.ts
-│  └─ meta.ts
-└─ ui/
-   ├─ i18n/
-   ├─ App.tsx
-   └─ styles.css
+│  ├─ create-app.ts          Hono 应用：OAuth、MCP 接口、健康检查
+│  └─ services.ts            所有传输方式共用的服务组装
+├─ core/                     与运行时无关：不用 Node 或 Workers 的 API
+│  ├─ 配置与基础             config.ts（RUNTIME_ENV_NAMES、flag、密钥规则）、errors.ts、state-store.ts、
+│  │                         ttl-cache.ts、request-context.ts、web-utils.ts
+│  ├─ Trading 212            trading212-client.ts（请求、重试、共享读取）、rate-limit.ts、broker-access.ts、
+│  │                         connection.ts（check_connection）、sample-broker.ts（TRADEPILOT_SAMPLE_DATA）
+│  ├─ 订单                   trading-service.ts、policy.ts、order-confirm.ts、order-replace.ts、rebalance.ts、
+│  │                         protective-links.ts、order-watch.ts、fx.ts
+│  ├─ 历史与分析             insights-service.ts、history-ledger.ts、analytics.ts、attribution.ts、benchmark.ts、
+│  │                         dividends.ts、holding.ts、holding-risk.ts、today.ts、uk-matching.ts、action-closes.ts、
+│  │                         export-csv.ts、value-history.ts、value-backfill.ts
+│  ├─ 价格                   quotes.ts（QUOTE_PROVIDER）、price-history.ts
+│  ├─ 调度器的任务           automation.ts（计划）、alerts.ts、account-alerts.ts、listing-watch.ts、new-listings.ts、
+│  │                         goals.ts、targets.ts、digest.ts、reports.ts、notify.ts
+│  ├─ TradePilot 自己的数据  journal.ts、journal-review.ts、watchlist.ts、pies.ts、backup.ts
+│  └─ MCP 与登录             mcp.ts（工具）、tool-output.ts、text-summary.ts、mcp-prompts.ts、skill-prompts.ts
+│                            （生成的）、skill-parse.ts、resource-changes.ts、oauth.ts、oauth-page.ts
+├─ shared/                   服务器和组件共用的契约、唯一列表常量和纯函数：
+│                            contracts.ts、automation.ts、history.ts、broker-scopes.ts、corporate-actions.ts、
+│                            quote-providers.ts、meta.ts、numbers.ts、time-zone.ts，以及每个功能一个模块
+│                            （goal、journal、watchlist、listings、pies、backup、splits、risk、holding-risk 等）
+└─ ui/                       React 组件：App.tsx、views/、components/、lib/、i18n/、styles.css
 ```
 
 <a id="core-boundaries"></a>
@@ -110,7 +95,7 @@ src/
 负责应用层规则。
 
 - 解析券商标的；
-- 读取账户、持仓和待处理订单；
+- 读取账户、持仓和挂单；
 - 把灵活的下单规模换算成按股数下的订单；
 - 执行配置的应用层限制，以及能在本地检查的券商侧约束；
 - 每笔订单在检查时评估一次规则，写入前再评估一次；
@@ -160,11 +145,11 @@ src/
 
 提供一个小型持久化状态 API，供 OAuth、确认、限流、操作记录和核对记录使用。
 
-Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。
+Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。历史记录账本的分块、活动记录的裁剪和估算的账户价值都这样写入。Cloudflare 上的 `list(prefix)` 把前缀当作主键的一个范围来读（`prefixRange`，与其他存储一样精确且区分大小写，`LIKE` 两者都做不到），并跳过已过期的行；过期的行最多每十分钟删除一次，而不是每次读取都删。
 
 ### `Backups`
 
-`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除，来自另一个 Trading 212 账户的日期会被跳过，也永远不会恢复到另一个账户（另一个环境，或样例账户和真实账户之间）；恢复到另一个环境需要 `allowOtherEnvironment`。`MAX_BACKUP_BYTES`（shared/backup.ts）是唯一的大小上限：界面用它检查文件，`parseBackup` 拒绝更大的备份并说明大小，两个 MCP 接口接收的请求体上限 `MAX_MCP_REQUEST_BYTES`（core/mcp.ts）也由它算出。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
+`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除，来自另一个 Trading 212 账户的日期会被跳过，也永远不会恢复到另一个账户（另一个环境，或示例账户和真实账户之间）；恢复到另一个环境需要 `allowOtherEnvironment`。`MAX_BACKUP_BYTES`（shared/backup.ts）是唯一的大小上限：界面用它检查文件，`parseBackup` 拒绝更大的备份并说明大小，两个 MCP 接口接收的请求体上限 `MAX_MCP_REQUEST_BYTES`（core/mcp.ts）也由它算出。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
 
 <a id="mcp-layer"></a>
 ### MCP 层

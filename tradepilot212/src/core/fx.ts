@@ -3,6 +3,7 @@
 // A rate is instrument-currency units per 1 account-currency unit, e.g. { USD: 1.08 } for a EUR account.
 
 import type { Position } from "../shared/contracts.js";
+import { currencyOfAccount, unitsPerMajor } from "../shared/currency.js";
 
 export type FxRates = Record<string, number>;
 
@@ -47,9 +48,8 @@ export function knownFxRates(positions: Position[], accountCurrency: string): Fx
 export function crossRate(rates: FxRates, from: string, to: string): number | undefined {
   const source = from.toUpperCase();
   const target = to.toUpperCase();
-  if (source === target) return 1;
-  if (source === "GBP" && target === "GBX") return 100;
-  if (source === "GBX" && target === "GBP") return 0.01;
+  // Pence and pounds: one currency, a hundred to one.
+  if (currencyOfAccount(from) === currencyOfAccount(to)) return unitsPerMajor(to) / unitsPerMajor(from);
   const a = rates[source];
   const b = rates[target];
   return a && b ? b / a : undefined;

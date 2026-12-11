@@ -3,15 +3,13 @@
 // send itself (trading-service.ts executeReplace) waits for the cancel to be confirmed, with no fill, before it places
 // anything, and never places the new order a second time on its own.
 
-import type { OrderDraft, OrderSide, OrderType, PendingOrder, ReplaceChanges, TimeValidity, TradingEnvironment } from "../shared/contracts.js";
+import { ORDER_TYPES, TIME_VALIDITIES, type OrderDraft, type OrderSide, type OrderType, type PendingOrder, type ReplaceChanges, type TimeValidity, type TradingEnvironment } from "../shared/contracts.js";
 import { fail } from "./errors.js";
-
-const TYPES: OrderType[] = ["market", "limit", "stop", "stop_limit"];
 
 /** The order's type as a draft names it, from Trading 212's "LIMIT", "STOP_LIMIT" (or "STOP-LIMIT"). */
 export function orderTypeOf(order: PendingOrder): OrderType | undefined {
   const type = String(order.type ?? "").replaceAll("-", "_").toLowerCase();
-  return (TYPES as string[]).includes(type) ? (type as OrderType) : undefined;
+  return (ORDER_TYPES as readonly string[]).includes(type) ? (type as OrderType) : undefined;
 }
 
 /** Buy or sell: Trading 212 gives the side, and a sell's quantity is negative. */
@@ -25,7 +23,7 @@ const filledOf = (order: PendingOrder) => Math.abs(Number(order.filledQuantity ?
 const sizeOf = (order: PendingOrder) => Math.abs(Number(order.quantity ?? 0)) || 0;
 const validityOf = (order: PendingOrder): TimeValidity | undefined => {
   const value = String(order.timeInForce ?? order.timeValidity ?? "").toUpperCase();
-  return value === "DAY" || value === "GOOD_TILL_CANCEL" ? value : undefined;
+  return (TIME_VALIDITIES as readonly string[]).includes(value) ? (value as TimeValidity) : undefined;
 };
 
 /**

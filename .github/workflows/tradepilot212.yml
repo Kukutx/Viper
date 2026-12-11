@@ -24,7 +24,8 @@ jobs:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 11.7.0
+          # The pnpm version is the one packageManager names there.
+          package_json_file: tradepilot212/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: tools/.nvmrc

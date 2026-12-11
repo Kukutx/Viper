@@ -131,4 +131,40 @@ describe("OAuth endpoints", () => {
     const winner = await results.find((response) => response.status === 200)!.json() as { refresh_token: string };
     expect((await refresh(clientId, winner.refresh_token)).status).toBe(400);
   });
+
+  it("reads no body past 64 KiB, declared or chunked, on any OAuth endpoint", async () => {
+    const { app, store } = await setup();
+    const big = JSON.stringify({ redirect_uris: ["https://client.test/cb"], client_name: "x".repeat(70_000) });
+    const declared = await app.request("/oauth/register", { method: "POST", headers: { "content-type": "application/json", "content-length": String(big.length) }, body: big });
+    expect(declared.status).toBe(413);
+    // A chunked body declares no length: it is counted as it arrives and refused once past the limit.
+    const chunk = new TextEncoder().encode("a".repeat(16_384));
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull(controller) { sent += 1; if (sent > 1000) controller.close(); else controller.enqueue(chunk); } });
+    const chunked = await app.request("/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "transfer-encoding": "chunked" }, body: endless, duplex: "half" } as RequestInit);
+    expect(chunked.status).toBe(413);
+    expect(sent).toBeLessThan(10);
+    expect(await chunked.json()).toMatchObject({ error: "invalid_request" });
+    const form = await app.request("/oauth/authorize", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new ReadableStream<Uint8Array>({ start(controller) { for (let i = 0; i < 5; i++) controller.enqueue(chunk); controller.close(); } }), duplex: "half" } as RequestInit);
+    expect(form.status).toBe(413);
+    // Nothing was counted or stored for them.
+    expect(await store.list("")).toEqual([]);
+  });
+
+  it("refuses a flood in this process before it writes the store for every request", async () => {
+    const { app, store } = await setup();
+    const register = () => app.request("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["https://client.test/cb"] }) });
+    const statuses: number[] = [];
+    for (let i = 0; i < 150; i++) statuses.push((await register()).status);
+    expect(statuses.filter((status) => status === 201)).toHaveLength(30);
+    expect(statuses.slice(30).every((status) => status === 429)).toBe(true);
+    // The store counted the first 120 only: the rest were refused here.
+    expect(await store.get("rate:register")).toBe(120);
+    const login = () => app.request("/oauth/authorize", { method: "POST", body: new URLSearchParams({ password: "wrong" }) });
+    for (let i = 0; i < 50; i++) await login();
+    expect(await store.get("rate:login")).toBe(32);
+    const refused = await login();
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
 });

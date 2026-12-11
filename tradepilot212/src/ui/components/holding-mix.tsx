@@ -10,7 +10,7 @@ import { fill, type Translator } from "../lib/messages";
 import { decimalsOf, LineChart, type Grid } from "./charts";
 import { Tile } from "./risk";
 
-export function HoldingMixPanel({ mix, currency, locale, t }: { mix: HoldingMix; currency: string; locale: SupportedLocale; t: Translator }) {
+export function HoldingMixPanel({ mix, currency, locale, t }: { mix: HoldingMix; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   const signed = (value: number, digits = 1) => pct(value, locale, digits, { signed: true });
   const tone = (value: number) => (value > 0 ? "positive" : value < 0 ? "negative" : undefined);
   const day = (date: string | undefined) => (date ? dayLabel(date, locale) : "");
@@ -19,7 +19,7 @@ export function HoldingMixPanel({ mix, currency, locale, t }: { mix: HoldingMix;
   const fall = mix.drawdown?.peak && mix.drawdown.trough ? mix.drawdown : undefined;
   return (
     <section className="dataPanel holdingMix">
-      <LineChart title={t("holdingMixTitle")} nameHeader={t("dateColumn")} valueHeader={t("returnColumn")} labels={{ table: t("tableView"), chart: t("chartView") }}
+      <LineChart locale={locale} title={t("holdingMixTitle")} nameHeader={t("dateColumn")} valueHeader={t("returnColumn")} labels={{ table: t("tableView"), chart: t("chartView") }}
         zero flat={0.01} axis={percentAxis}
         data={mix.series.map((point) => ({ key: point.date, label: day(point.date), value: point.return, display: signed(point.return, 2), time: Date.parse(`${point.date}T00:00:00Z`) }))} />
       <div className="riskGrid four">

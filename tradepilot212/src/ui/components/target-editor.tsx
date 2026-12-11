@@ -2,15 +2,15 @@
 // by a search, and for cash, typed in or filled from today's weights, equal weights or the equal-risk weights. Saved
 // targets drive the drift panel, the rebalance to targets and the scheduler's drift notices; they never trade.
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Instrument } from "../../shared/contracts";
 import type { AllocationAnalysis, HoldingCovariance, HoldingCovariancePayload, HoldingRisk } from "../../shared/history";
 import { equalRiskTargets, OVER_ACCOUNT, targetRiskOf, type TargetRisk } from "../../shared/holding-risk";
 import { DEFAULT_FX_FEE_RATE, knownCurrency, rebalanceEstimate, type TradeTotals } from "../../shared/trade-cost";
-import { localeTag, type SupportedLocale } from "../i18n";
-import { parseAmount, pct } from "../lib/format";
+import type { SupportedLocale } from "../i18n";
+import { numberFormat, parseAmount, pct } from "../lib/format";
 import { instrumentCurrency, instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, tradeEstimateText, type Translator } from "../lib/messages";
+import { fill, listText, sentenceGap, tradeEstimateText, type Translator } from "../lib/messages";
 import { Field, Icon } from "./common";
 import { InstrumentSearch } from "./instrument-search";
 
@@ -318,11 +318,11 @@ export function TargetRiskSummary({ risk, state, weeks, parity, pending, book, l
   book?: InstrumentBook; locale: SupportedLocale; t: Translator;
 }) {
   const titleId = useId();
-  const points = useMemo(() => new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }), [locale]);
+  const points = numberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
   const figures = state.state === "read" && typeof risk === "object" ? risk : undefined;
   const status = state.state !== "read" ? RISK_STATUS[state.state] : typeof risk === "string" ? RISK_STATUS[risk] : undefined;
-  const gap = locale === "zh-CN" ? "" : " ";
-  const list = (tickers: string[]) => tickers.map((ticker) => instrumentLabel(ticker, book).name).join(locale === "zh-CN" ? "、" : ", ");
+  const gap = sentenceGap(locale);
+  const list = (tickers: string[]) => listText(tickers.map((ticker) => instrumentLabel(ticker, book).name), locale);
   // What is left out: the instruments not held still being read, the ones a Refresh reads, and the rest.
   const leftOut = figures?.leftOut ?? [];
   const reading = leftOut.filter((ticker) => pending?.reading.has(ticker));
@@ -586,7 +586,7 @@ export function TargetEditor({ data, book, locale, t, busy, start, onSave, onCle
           </label>
           <p className={`targetTotal${read.problem === "over" ? " over" : ""}`}>
             {fill(t("targetsTotal"), { targets: share(read.total), cash: share(read.cash), total: share(read.total + read.cash) })}
-            {left >= 0.05 && !read.problem && <>{locale === "zh-CN" ? "" : " "}{fill(t(form.sell ? "targetsLeftSold" : "targetsLeftKept"), { share: share(left) })}</>}
+            {left >= 0.05 && !read.problem && <>{sentenceGap(locale)}{fill(t(form.sell ? "targetsLeftSold" : "targetsLeftKept"), { share: share(left) })}</>}
           </p>
           {keptOver && <p className="panelNote targetKeptOver">{fill(t("targetsKeptOver"), { kept: share(kept), total: share(read.total + read.cash + kept) })}</p>}
           {trades && <p className="panelNote targetTrades">{trades}</p>}

@@ -242,7 +242,7 @@ var require_dist2 = __commonJS({
 
 // src/adapters/stdio/index.ts
 import fs3 from "node:fs/promises";
-import path3 from "node:path";
+import path4 from "node:path";
 import process4 from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -1120,10 +1120,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path4) {
-  if (!path4)
+function getElementAtPath(obj, path5) {
+  if (!path5)
     return obj;
-  return path4.reduce((acc, key) => acc?.[key], obj);
+  return path5.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -1463,11 +1463,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path4, issues) {
+function prefixIssues(path5, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path4);
+    iss.path.unshift(path5);
     return iss;
   });
 }
@@ -1929,16 +1929,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path4 = []) => {
+  const processError = (error63, path5 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else {
-        const fullpath = [...path4, ...issue2.path];
+        const fullpath = [...path5, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -1977,17 +1977,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error63, path4 = []) => {
+  const processError = (error63, path5 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else {
-        const fullpath = [...path4, ...issue2.path];
+        const fullpath = [...path5, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -2026,8 +2026,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path4 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path4) {
+  const path5 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path5) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -4161,8 +4161,8 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
     });
   };
 });
-function getDiscriminatedOption(union4, value) {
-  const internals = union4._zod;
+function getDiscriminatedOption(union3, value) {
+  const internals = union3._zod;
   let map2 = internals.bag.optionsMap;
   if (!map2) {
     map2 = discriminatorMap(internals.def);
@@ -16019,8 +16019,8 @@ function encodeJSONPointerSegment(segment) {
   return segment.replace(/~/g, "~0").replace(/\//g, "~1");
 }
 function extractDefs(ctx, schema) {
-  const root2 = ctx.seen.get(schema);
-  if (!root2)
+  const root = ctx.seen.get(schema);
+  if (!root)
     throw new Error("Unprocessed schema. This is a bug in Zod.");
   if (ctx.external && ctx.sharedDefsExtractedFor === ctx.external)
     return;
@@ -16049,7 +16049,7 @@ function extractDefs(ctx, schema) {
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
-    if (entry[1] === root2 && !entry[1].schema.id) {
+    if (entry[1] === root && !entry[1].schema.id) {
       return { ref: uriPrefix };
     }
     const defId = entry[1].schema.id ?? `__schema${ctx.counter++}`;
@@ -16204,12 +16204,12 @@ function foldIntersection(json3) {
   if (!unions.length) {
     folded = foldObjects(allOf);
   } else {
-    const union4 = unions[0];
-    const keyword = UNION_KEYS.find((k) => Array.isArray(union4[k]));
-    if (Object.keys(union4).length !== 1)
+    const union3 = unions[0];
+    const keyword = UNION_KEYS.find((k) => Array.isArray(union3[k]));
+    if (Object.keys(union3).length !== 1)
       return;
-    const rest = allOf.filter((m) => m !== union4);
-    const branches = union4[keyword].map((branch) => foldObjects([...rest, branch]));
+    const rest = allOf.filter((m) => m !== union3);
+    const branches = union3[keyword].map((branch) => foldObjects([...rest, branch]));
     if (branches.some((b) => !b))
       return;
     folded = { [keyword]: branches };
@@ -16220,8 +16220,8 @@ function foldIntersection(json3) {
   assignProps(json3, folded);
 }
 function finalize(ctx, schema) {
-  const root2 = ctx.seen.get(schema);
-  if (!root2)
+  const root = ctx.seen.get(schema);
+  if (!root)
     throw new Error("Unprocessed schema. This is a bug in Zod.");
   const flattenRef = (zodSchema) => {
     const seen = ctx.seen.get(zodSchema);
@@ -16332,7 +16332,7 @@ function finalize(ctx, schema) {
       throw new Error("Schema is missing an `id` property");
     result2.$id = ctx.external.uri(id2);
   }
-  assignProps(result2, root2.defId ? root2.schema : root2.def ?? root2.schema);
+  assignProps(result2, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
   if (rootMetaId !== void 0 && result2.id === rootMetaId)
     delete result2.id;
@@ -19165,13 +19165,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path4 = ref.slice(1).split("/").filter(Boolean);
-  if (path4.length === 0) {
+  const path5 = ref.slice(1).split("/").filter(Boolean);
+  if (path5.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path4[0] === defsKey) {
-    const key = path4[1] === void 0 ? void 0 : decodeJSONPointerSegment(path4[1]);
+  if (path5[0] === defsKey) {
+    const key = path5[1] === void 0 ? void 0 : decodeJSONPointerSegment(path5[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -23599,9 +23599,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta3);
     if (!parsed.success) for (const issue2 of parsed.error.issues) {
-      const path4 = issue2.path.map(String);
-      const key = path4.length > 0 ? path4.join(".") : "_meta";
-      if (path4.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path5 = issue2.path.map(String);
+      const key = path5.length > 0 ? path5.join(".") : "_meta";
+      if (path5.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue2.message
@@ -23909,17 +23909,17 @@ function scanXMcpHeaderDeclarations(inputSchema) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
   let numberFault;
-  const visit2 = (node2, path4, reachable) => {
+  const visit2 = (node2, path5, reachable) => {
     if (node2 === null || typeof node2 !== "object") return void 0;
     const schema = node2;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path4.length === 0) return `${pathName(path4)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path5.length === 0) return `${pathName(path5)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema[X_MCP_HEADER_KEY];
-      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path4)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path4)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path5)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path5)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
       if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) {
-        const fault$1 = `${pathName(path4)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+        const fault$1 = `${pathName(path5)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
         if (type !== "number") return fault$1;
         numberFault ??= fault$1;
       }
@@ -23928,14 +23928,14 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (prior !== void 0) return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower, raw);
       declarations.push({
-        path: path4,
+        path: path5,
         headerName: raw,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path4, key], reachable);
+      const fault$1 = visit2(child, [...path5, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -23943,7 +23943,7 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (sub === void 0) continue;
       const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub) : [sub];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path4, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path5, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -23988,8 +23988,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path4) {
-  return path4.length === 0 ? "<root>" : path4.join(".");
+function pathName(path5) {
+  return path5.length === 0 ? "<root>" : path5.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var INBOUND_VALIDATION_LADDER = [
@@ -24122,17 +24122,17 @@ function standardSchemaToJsonSchema(schema, io = "input") {
   };
 }
 var LOCAL_DEFINITION_REF = /^#\/(\$defs|definitions)\/([^/~%]+)$/;
-function isProvablyObjectShapedRoot(schema, root2 = schema) {
+function isProvablyObjectShapedRoot(schema, root = schema) {
   if ("properties" in schema || "patternProperties" in schema || "additionalProperties" in schema || "required" in schema) return true;
   const ref = typeof schema.$ref === "string" && LOCAL_DEFINITION_REF.exec(schema.$ref);
-  if (ref && root2[ref[1]]?.[ref[2]]?.type === "object") return true;
+  if (ref && root[ref[1]]?.[ref[2]]?.type === "object") return true;
   for (const key of [
     "oneOf",
     "anyOf",
     "allOf"
   ]) {
     const members2 = schema[key];
-    if (Array.isArray(members2) && members2.length > 0) return members2.every((m) => m !== null && typeof m === "object" && (m.type === "object" || isProvablyObjectShapedRoot(m, "$id" in m ? {} : root2)));
+    if (Array.isArray(members2) && members2.length > 0) return members2.every((m) => m !== null && typeof m === "object" && (m.type === "object" || isProvablyObjectShapedRoot(m, "$id" in m ? {} : root)));
   }
   return false;
 }
@@ -24242,7 +24242,7 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node2, path4, vendor, unsupported) {
+function walkProperty(node2, path5, vendor, unsupported) {
   if (!isJsonObject(node2)) return node2;
   const allowedKeys = typeof node2.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node2.type) ? PROPERTY_KEYS_BY_TYPE[node2.type] : void 0;
   if (allowedKeys === void 0) return node2;
@@ -24250,8 +24250,8 @@ function walkProperty(node2, path4, vendor, unsupported) {
   for (const [key, value] of Object.entries(node2)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
   else if (key === "pattern" && node2.type === "string" && typeof node2.format === "string") {
     if (!SUPPORTED_STRING_FORMATS.has(node2.format)) pruned[key] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path4}.${key}`);
-  } else unsupported.push(`${path4}.${key}`);
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path5}.${key}`);
+  } else unsupported.push(`${path5}.${key}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
@@ -24268,11 +24268,11 @@ function describeUnsupportedProperties(pruned, fallback) {
   const offenders = Object.entries(pruned.properties).filter(([, node2]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node2).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
-function findDroppedConstraintPaths(original, parsed, path4 = "") {
-  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path4}[${index}]`));
+function findDroppedConstraintPaths(original, parsed, path5 = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path5}[${index}]`));
   if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
   return Object.entries(original).flatMap(([key, value]) => {
-    const childPath = path4 ? `${path4}.${key}` : key;
+    const childPath = path5 ? `${path5}.${key}` : key;
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
     return findDroppedConstraintPaths(value, parsed[key], childPath);
   });
@@ -28164,24 +28164,24 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
     }
   }
   exports2.compileSchema = compileSchema;
-  function resolveRef2(root2, baseId, ref) {
+  function resolveRef2(root, baseId, ref) {
     var _a3;
     ref = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, ref);
-    const schOrFunc = root2.refs[ref];
+    const schOrFunc = root.refs[ref];
     if (schOrFunc) return schOrFunc;
-    let _sch = resolve.call(this, root2, ref);
+    let _sch = resolve.call(this, root, ref);
     if (_sch === void 0) {
-      const schema = (_a3 = root2.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
+      const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
       const { schemaId } = this.opts;
       if (schema) _sch = new SchemaEnv({
         schema,
         schemaId,
-        root: root2,
+        root,
         baseId
       });
     }
     if (_sch === void 0) return;
-    return root2.refs[ref] = inlineOrCompile.call(this, _sch);
+    return root.refs[ref] = inlineOrCompile.call(this, _sch);
   }
   exports2.resolveRef = resolveRef2;
   function inlineOrCompile(sch) {
@@ -28195,20 +28195,20 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
   function sameSchemaEnv(s1, s2) {
     return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
   }
-  function resolve(root2, ref) {
+  function resolve(root, ref) {
     let sch;
     while (typeof (sch = this.refs[ref]) == "string") ref = sch;
-    return sch || this.schemas[ref] || resolveSchema.call(this, root2, ref);
+    return sch || this.schemas[ref] || resolveSchema.call(this, root, ref);
   }
-  function resolveSchema(root2, ref) {
+  function resolveSchema(root, ref) {
     const p = this.opts.uriResolver.parse(ref);
     const refPath = (0, resolve_1._getFullPath)(this.opts.uriResolver, p);
-    let baseId = (0, resolve_1.getFullPath)(this.opts.uriResolver, root2.baseId, void 0);
-    if (Object.keys(root2.schema).length > 0 && refPath === baseId) return getJsonPointer.call(this, p, root2);
+    let baseId = (0, resolve_1.getFullPath)(this.opts.uriResolver, root.baseId, void 0);
+    if (Object.keys(root.schema).length > 0 && refPath === baseId) return getJsonPointer.call(this, p, root);
     const id2 = (0, resolve_1.normalizeId)(refPath);
     const schOrRef = this.refs[id2] || this.schemas[id2];
     if (typeof schOrRef == "string") {
-      const sch = resolveSchema.call(this, root2, schOrRef);
+      const sch = resolveSchema.call(this, root, schOrRef);
       if (typeof (sch === null || sch === void 0 ? void 0 : sch.schema) !== "object") return;
       return getJsonPointer.call(this, p, sch);
     }
@@ -28222,7 +28222,7 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
       return new SchemaEnv({
         schema,
         schemaId,
-        root: root2,
+        root,
         baseId
       });
     }
@@ -28236,7 +28236,7 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
     "dependencies",
     "definitions"
   ]);
-  function getJsonPointer(parsedRef, { baseId, schema, root: root2 }) {
+  function getJsonPointer(parsedRef, { baseId, schema, root }) {
     var _a3;
     if (((_a3 = parsedRef.fragment) === null || _a3 === void 0 ? void 0 : _a3[0]) !== "/") return;
     for (const part of parsedRef.fragment.slice(1).split("/")) {
@@ -28250,13 +28250,13 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
     let env2;
     if (typeof schema != "boolean" && schema.$ref && !(0, util_1.schemaHasRulesButRef)(schema, this.RULES)) {
       const $ref = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, schema.$ref);
-      env2 = resolveSchema.call(this, root2, $ref);
+      env2 = resolveSchema.call(this, root, $ref);
     }
     const { schemaId } = this.opts;
     env2 = env2 || new SchemaEnv({
       schema,
       schemaId,
-      root: root2,
+      root,
       baseId
     });
     if (env2.schema !== env2.root.schema) return env2;
@@ -28433,8 +28433,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     for (let i = 0; i < str.length; i++) if (str[i] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path4) {
-    let input2 = path4;
+  function removeDotSegments(path5) {
+    let input2 = path5;
     const output2 = [];
     let nextSlash = -1;
     let len = 0;
@@ -28772,8 +28772,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     }
     if (wsComponent.resourceName) {
       const queryIndex = wsComponent.resourceName.indexOf("?");
-      const path4 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-      wsComponent.path = path4 && path4 !== "/" ? path4 : void 0;
+      const path5 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+      wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
       wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
       wsComponent.resourceName = void 0;
     }
@@ -29011,10 +29011,10 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
   }
   function hasMalformedPercentEncoding(component) {
     if (component === void 0) return false;
-    let percent2 = component.indexOf("%");
-    while (percent2 !== -1) {
-      if (percent2 + 2 >= component.length || !/^[\da-f]{2}$/iu.test(component.slice(percent2 + 1, percent2 + 3))) return true;
-      percent2 = component.indexOf("%", percent2 + 3);
+    let percent3 = component.indexOf("%");
+    while (percent3 !== -1) {
+      if (percent3 + 2 >= component.length || !/^[\da-f]{2}$/iu.test(component.slice(percent3 + 1, percent3 + 3))) return true;
+      percent3 = component.indexOf("%", percent3 + 3);
     }
     return false;
   }
@@ -29474,11 +29474,11 @@ var require_core$3 = /* @__PURE__ */ __commonJSMin(((exports2) => {
       while (typeof (sch = getSchEnv.call(this, keyRef)) == "string") keyRef = sch;
       if (sch === void 0) {
         const { schemaId } = this.opts;
-        const root2 = new compile_1.SchemaEnv({
+        const root = new compile_1.SchemaEnv({
           schema: {},
           schemaId
         });
-        sch = compile_1.resolveSchema.call(this, root2, keyRef);
+        sch = compile_1.resolveSchema.call(this, root, keyRef);
         if (!sch) return;
         this.refs[keyRef] = sch;
       }
@@ -29783,16 +29783,16 @@ var require_ref = /* @__PURE__ */ __commonJSMin(((exports2) => {
     code(cxt) {
       const { gen, schema: $ref, it } = cxt;
       const { baseId, schemaEnv: env2, validateName, opts, self } = it;
-      const { root: root2 } = env2;
-      if (($ref === "#" || $ref === "#/") && baseId === root2.baseId) return callRootRef();
-      const schOrEnv = compile_1.resolveRef.call(self, root2, baseId, $ref);
+      const { root } = env2;
+      if (($ref === "#" || $ref === "#/") && baseId === root.baseId) return callRootRef();
+      const schOrEnv = compile_1.resolveRef.call(self, root, baseId, $ref);
       if (schOrEnv === void 0) throw new ref_error_1.default(it.opts.uriResolver, baseId, $ref);
       if (schOrEnv instanceof compile_1.SchemaEnv) return callValidate(schOrEnv);
       return inlineRefSchema(schOrEnv);
       function callRootRef() {
-        if (env2 === root2) return callRef(cxt, validateName, env2, env2.$async);
-        const rootName = gen.scopeValue("root", { ref: root2 });
-        return callRef(cxt, (0, codegen_1._)`${rootName}.validate`, root2, root2.$async);
+        if (env2 === root) return callRef(cxt, validateName, env2, env2.$async);
+        const rootName = gen.scopeValue("root", { ref: root });
+        return callRef(cxt, (0, codegen_1._)`${rootName}.validate`, root, root.$async);
       }
       function callValidate(sch) {
         callRef(cxt, getValidate(cxt, sch), sch, sch.$async);
@@ -31507,12 +31507,12 @@ var require_dynamicAnchor = /* @__PURE__ */ __commonJSMin(((exports2) => {
   exports2.dynamicAnchor = dynamicAnchor;
   function _getValidate(cxt) {
     const { schemaEnv, schema, self } = cxt.it;
-    const { root: root2, baseId, localRefs, meta: meta3 } = schemaEnv.root;
+    const { root, baseId, localRefs, meta: meta3 } = schemaEnv.root;
     const { schemaId } = self.opts;
     const sch = new compile_1.SchemaEnv({
       schema,
       schemaId,
-      root: root2,
+      root,
       baseId,
       localRefs,
       meta: meta3
@@ -34732,155 +34732,17 @@ var StdioServerTransport = class {
   }
 };
 
-// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextpr_fb5c80dda1a266aabc30a0f021c945eb/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
-var D = "ui/resourceUri";
-var L = "text/html;profile=mcp-app";
-function j(B, Q, F, V) {
-  let q = F._meta, J = q.ui, Z = q[D], $ = q;
-  if (J?.resourceUri && !Z) $ = { ...q, [D]: J.resourceUri };
-  else if (Z && !J?.resourceUri) $ = { ...q, ui: { ...J, resourceUri: Z } };
-  return B.registerTool(Q, { ...F, _meta: $ }, V);
-}
-function G(B, Q, F, V, q) {
-  return B.registerResource(Q, F, { mimeType: L, ...V }, q);
-}
-var W = "io.modelcontextprotocol/ui";
-function H(B) {
-  if (!B) return;
-  return B.extensions?.[W];
-}
-
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
-var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
-
-// src/core/tool-output.ts
-var TYPES = {
-  s: () => external_exports.string(),
-  // Any number: a figure that cannot be computed is NaN, which is still a result (JSON carries it as null).
-  n: () => external_exports.unknown().refine((value) => typeof value === "number", "Expected a number").meta({ type: "number" }),
-  b: () => external_exports.boolean(),
-  o: () => external_exports.looseObject({}),
-  a: () => external_exports.array(external_exports.unknown()),
-  u: () => external_exports.unknown()
-};
-var FIELDS = {
-  environment: "demo or live: the Trading 212 account read.",
-  credentials: "Which accounts have API keys set.",
-  writeEnabled: "Whether order tools are enabled on this server.",
-  timestamp: "When the figures were read.",
-  accountCurrency: "The account's currency; amounts are in it unless a field says otherwise.",
-  currency: "The account's currency.",
-  truncated: "History was cut short at the page limit, so older records are not counted.",
-  period: "The window the figures cover.",
-  token: "One-time confirmation token for the matching app_execute_* tool.",
-  expiresAt: "When the token expires.",
-  ok: "Whether Trading 212 accepted it.",
-  status: "What became of it; when unknown, never send it again before checking.",
-  message: "What happened, in words.",
-  legs: "The orders, each with its draft and checks.",
-  notes: "Notes on what the figures leave out or assume.",
-  policy: "The order policy and its checks.",
-  account: "The account summary: value, cash and investments.",
-  positions: "The holdings.",
-  orders: "Open orders.",
-  draft: "The order or change as drafted, for the user to review."
-};
-function payload(kinds, fields) {
-  const kind = kinds.split("|");
-  return external_exports.looseObject({
-    kind: external_exports.string().describe(`The payload: ${kind.join(" or ")}.`),
-    ...Object.fromEntries(fields.split(" ").filter(Boolean).map((field) => {
-      const [name, type] = field.split(":");
-      const schema = TYPES[type]().nullish();
-      return [name, FIELDS[name] ? schema.describe(FIELDS[name]) : schema];
-    }))
-  });
-}
-var drafted = "environment:s purpose:s title:s legs:a notes:a credentials:o writeEnabled:b";
-var dashboard = "appName:s environment:s credentials:o account:o positions:a orders:a activity:a preferences:o timestamp:s writeEnabled:b";
-var holding = "environment:s credentials:o ticker:s instrument:o accountCurrency:s accountRate:n position:o watching:o weight:n orders:a alerts:a journal:a market:o history:o prices:o day:o timestamp:s writeEnabled:b";
-var pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a retired:o writeEnabled:b";
-var plan = "environment:s credentials:o candidates:a account:o timestamp:s writeEnabled:b";
-var automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o connection:o settings:o timestamp:s writeEnabled:b";
-var execution = "environment:s ok:b status:s order:u message:s";
-var TOOL_OUTPUT = {
-  analyze_portfolio_allocation: payload("allocation", "environment:s accountCurrency:s totalValue:n investedValue:n cash:n availableCash:n cashWeight:n holdings:a byCurrency:a byType:a concentration:o flags:a drift:o risk:o fxFeeRate:n timestamp:s credentials:o writeEnabled:b"),
-  app_execute_basket: payload("basket_execution", "environment:s purpose:s ok:b status:s legs:a message:s"),
-  app_execute_cancel: payload("order_execution", execution),
-  app_execute_order: payload("order_execution", `${execution} verificationId:s`),
-  app_execute_replace: payload("replace_execution", "environment:s orderId:s ok:b stage:s reason:s order:u newOrderId:s draft:o message:s verificationId:s"),
-  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s error:o"),
-  app_get_automation: payload("automation", automation),
-  app_get_dashboard: payload("portfolio", dashboard),
-  app_get_holding: payload("holding", holding),
-  app_get_holding_covariance: payload("holding_covariance", "environment:s covariance:o weeks:n to:s"),
-  app_get_today: payload("portfolio_today", "environment:s accountCurrency:s moves:a total:o invested:n timestamp:s"),
-  app_get_trade_plan: payload("trade_plan", plan),
-  app_list_pies: payload("pies", pies),
-  app_prepare_basket: payload("basket_preview", "token:s expiresAt:s snapshotAt:s environment:s purpose:s title:s accountCurrency:s legs:a notes:a"),
-  app_prepare_cancel: payload("cancel_preview", "token:s expiresAt:s environment:s orderId:s order:o"),
-  app_prepare_order: payload("order_preview", "token:s expiresAt:s snapshotAt:s draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
-  app_prepare_replace: payload("replace_preview", "token:s expiresAt:s snapshotAt:s environment:s orderId:s original:o draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
-  app_prepare_pie_change: payload("pie_change_preview", "token:s expiresAt:s environment:s action:s pieId:n request:o current:o changes:a notices:a"),
-  app_verify_unknown_execution: payload("execution_verification", "verificationId:s environment:s operation:s status:s message:s"),
-  check_connection: payload("connection", "credentials:o environment:s environments:a timestamp:s"),
-  get_automation_overview: payload("automation", automation),
-  get_cash_history: payload("cash_history", "environment:s period:o items:a count:n offset:n maxPages:n totals:o currency:s filter:o truncated:b timestamp:s"),
-  get_holding_detail: payload("holding", holding),
-  get_income_summary: payload("income", "environment:s accountCurrency:s period:o total:n dividends:n interest:n byMonth:a byTicker:a trailing12Months:n forwardAnnual:o yields:o cash:o truncated:b timestamp:s credentials:o writeEnabled:b"),
-  get_journal_review: payload("journal_review", "environment:s accountCurrency:s period:o fills:n withNote:n overall:o tags:a reviewed:n due:n trades:a tradesTotal:n unmatched:n withoutOrder:n unpriced:a notQuoted:a truncated:b timestamp:s credentials:o writeEnabled:b"),
-  get_market_hours: payload("market_status", "environment:s ticker:s exchange:s session:s isOpen:b nextOpen:s nextClose:s checkedAt:s"),
-  get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
-  get_pie: payload("pies", pies),
-  get_portfolio_dashboard: payload("portfolio", dashboard),
-  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a valueEstimate:o trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
-  get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
-  get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
-  get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),
-  get_tax_year_summary: payload("tax_year", "environment:s accountCurrency:s year:n yearStart:s timeZone:s firstDay:s lastDay:s period:o ended:b disposals:o byTicker:a income:o costs:o ukMatching:o truncated:b notes:a timestamp:s"),
-  get_trade_history: payload("trade_history", "environment:s period:o fills:a count:n limit:n offset:n maxPages:n totals:o unfilled:a filter:o journal:a truncated:b timestamp:s"),
-  get_trading_policy: payload("trading_policy", "environment:s policy:o maxOrderNotional:n maxOrderQuantity:n usageToday:o demoAutomationEnabled:b timestamp:s"),
-  get_watchlist: payload("watchlist", "environment:s accountCurrency:s items:a timestamp:s credentials:o writeEnabled:b"),
-  list_investment_plans: payload("investment_plans", "environment:s defaultEnvironment:s plans:a demoAutomationEnabled:b timestamp:s"),
-  list_pies: payload("pies", pies),
-  list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
-  manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
-  manage_backup: payload("backup_export|backup_preview|backup_import", "environment:s fileName:s counts:o leftOut:n backup:o from:o mode:s crossEnvironment:b applied:b kinds:a notes:a timestamp:s"),
-  manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
-  manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
-  manage_price_alerts: payload("price_alert", "alert:o deleted:u"),
-  manage_target_allocation: payload("target_allocation", "environment:s timestamp:s"),
-  manage_trade_journal: payload("trade_journal|journal_entry", "environment:s entries:a total:n entry:o deleted:u"),
-  manage_watchlist: payload("watchlist_change", "environment:s action:s item:o added:b"),
-  plan_portfolio_rebalance: payload("basket_draft", `${drafted} rebalance:o`),
-  review_investment_plan: payload("basket_draft", drafted),
-  review_order_basket: payload("basket_draft", drafted),
-  review_order_cancel: payload("cancel_draft", "environment:s orderId:s order:o credentials:o writeEnabled:b"),
-  review_order_change: payload("replace_draft", "environment:s orderId:s order:o changes:o credentials:o writeEnabled:b"),
-  review_pie_change: payload("pie_change_draft", "draft:o current:o credentials:o writeEnabled:b"),
-  review_portfolio_stops: payload("basket_draft", drafted),
-  review_protective_orders: payload("basket_draft", drafted),
-  review_trading212_order: payload("order_draft", "draft:o resolvedInstrument:o credentials:o writeEnabled:b"),
-  review_trading212_order_intent: payload("order_draft", "draft:o resolvedInstrument:o resolution:o note:s credentials:o writeEnabled:b"),
-  search_trading212_instruments: payload("instrument_search", "environment:s query:s instruments:a credentials:o"),
-  list_new_instruments: payload("new_listings", "environment:s days:n from:s listings:a total:n types:o catalogue:n undated:n timestamp:s credentials:o"),
-  manage_listing_alert: payload("listing_alert", "environment:s watch:u webhook:b timestamp:s"),
-  manage_goal: payload("goal", "environment:s value:n currency:s goal:o projection:o timestamp:s credentials:o"),
-  show_daily_trade_plan: payload("trade_plan", plan),
-  test_notifications: payload("notification_test", "results:a locale:s quietHours:u timestamp:s")
-};
-
 // src/core/rate-limit.ts
 var windows = /* @__PURE__ */ new Map();
 var MAX_WINDOWS = 500;
 var MAX_RESET_MS = 5 * 6e4;
 var PROBE_MS = 2e3;
-function endpointOf(method, path4) {
-  const bare = path4.split("?")[0].replace(/\/(\d+|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)(?=\/|$)/g, "/{id}");
+function endpointOf(method, path5) {
+  const bare = path5.split("?")[0].replace(/\/(\d+|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)(?=\/|$)/g, "/{id}");
   return `${method} ${bare}`;
 }
-function limitKey(account, method, path4) {
-  return `${account} ${endpointOf(method, path4)}`;
+function limitKey(account, method, path5) {
+  return `${account} ${endpointOf(method, path5)}`;
 }
 function recordLimit(key, headers, now = Date.now()) {
   const remaining = Number(headers.get("x-ratelimit-remaining") ?? NaN);
@@ -34986,8 +34848,8 @@ function isBrokerScope(value) {
 }
 function scopeFromRefusal(body) {
   const text = typeof body === "string" ? body : body == null ? "" : JSON.stringify(body);
-  const named = /Scope\(\s*([a-z]+(?::[a-z]+)?)\s*\)\s*missing/i.exec(text)?.[1]?.toLowerCase();
-  return named && isBrokerScope(named) ? named : void 0;
+  const named2 = /Scope\(\s*([a-z]+(?::[a-z]+)?)\s*\)\s*missing/i.exec(text)?.[1]?.toLowerCase();
+  return named2 && isBrokerScope(named2) ? named2 : void 0;
 }
 function parseScopeList(raw) {
   const scopes2 = /* @__PURE__ */ new Set();
@@ -34997,6 +34859,18 @@ function parseScopeList(raw) {
     else throw new Error(`Unknown Trading 212 permission "${item}": use ${BROKER_SCOPES.join(", ")} or history`);
   }
   return BROKER_SCOPES.filter((scope) => scopes2.has(scope));
+}
+
+// src/shared/day.ts
+var DAY_MS = 864e5;
+function isoDay(time4) {
+  return new Date(time4).toISOString().slice(0, 10);
+}
+function startOfDay(day3) {
+  return Date.parse(`${day3}T00:00:00Z`);
+}
+function addDays(day3, days) {
+  return isoDay(startOfDay(day3) + days * DAY_MS);
 }
 
 // src/core/sample-broker.ts
@@ -35022,11 +34896,11 @@ var INSTRUMENTS = [
 ];
 var EUR_PER_UNIT = { EUR: 1, USD: 0.92, GBX: 0.0118 };
 var EUR_PER_UNIT_BOUGHT = { USD: 0.95, GBX: 0.0114 };
-var RATE_DRIFT_MS = 400 * 864e5;
+var RATE_DRIFT_MS = 400 * DAY_MS;
 function sampleRate(currency, ago) {
   if (currency === "GBP") {
-    const pence2 = sampleRate("GBX", ago);
-    return pence2 === void 0 ? void 0 : pence2 * 100;
+    const pence = sampleRate("GBX", ago);
+    return pence === void 0 ? void 0 : pence * 100;
   }
   const now = EUR_PER_UNIT[currency];
   if (now === void 0) return void 0;
@@ -35057,14 +34931,14 @@ function createSampleQuotes() {
       const source = from.toUpperCase();
       const target = to.toUpperCase();
       if (source === target || sampleRate(source, 0) === void 0 || sampleRate(target, 0) === void 0) return void 0;
-      const day3 = 864e5;
+      const day3 = DAY_MS;
       const now = Date.now();
       const points3 = [];
       for (let time4 = Math.floor(start.getTime() / day3) * day3; time4 <= now; time4 += day3) {
         const weekday2 = new Date(time4).getUTCDay();
         if (weekday2 === 0 || weekday2 === 6) continue;
         const ago = Math.max(0, now - (time4 + day3 / 2));
-        points3.push({ date: new Date(time4).toISOString().slice(0, 10), close: Math.round(sampleRate(source, ago) / sampleRate(target, ago) * 1e6) / 1e6 });
+        points3.push({ date: isoDay(time4), close: Math.round(sampleRate(source, ago) / sampleRate(target, ago) * 1e6) / 1e6 });
       }
       return points3;
     }
@@ -35082,9 +34956,9 @@ function weekdaySchedule(openHour, closeHour, now) {
   }
   return events;
 }
-function scenarioRefusal(scenario, method, path4) {
+function scenarioRefusal(scenario, method, path5) {
   if (!scenario) return void 0;
-  const operation = endpointOf(method, path4);
+  const operation = endpointOf(method, path5);
   if (scenario.piesRetired && operation.split(" ")[1].startsWith("/equity/pies")) return new Response("Gone", { status: 410, headers: { "content-type": "text/plain" } });
   const scope = scopeOfOperation(operation);
   const text = (body) => new Response(body, { status: 403, headers: { "content-type": "text/plain" } });
@@ -35094,7 +34968,7 @@ function scenarioRefusal(scenario, method, path4) {
 }
 function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(input2, init), scenario) {
   const started = Date.now();
-  const daysAgo = (days) => new Date(started - days * 864e5).toISOString();
+  const daysAgo = (days) => new Date(started - days * DAY_MS).toISOString();
   const byTicker = new Map(INSTRUMENTS.map((item) => [item.ticker, item]));
   const instrumentOf = (ticker2) => byTicker.get(ticker2);
   const eur = (ticker2, amount2) => amount2 * (EUR_PER_UNIT[instrumentOf(ticker2)?.currencyCode ?? "EUR"] ?? 1);
@@ -35238,22 +35112,22 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     addHistory(ticker2, quantity, instrument.price, (/* @__PURE__ */ new Date()).toISOString(), 0, orderId);
     return {};
   };
-  const handle = async (method, path4, query, body) => {
-    if (method === "GET" && path4 === "/equity/account/summary") {
+  const handle = async (method, path5, query, body) => {
+    if (method === "GET" && path5 === "/equity/account/summary") {
       const invested = holdings.reduce((sum, item) => sum + position(item).walletImpact.currentValue, 0);
       const cost = holdings.reduce((sum, item) => sum + position(item).walletImpact.totalCost, 0);
       const pieCash = [...pies3.values()].reduce((sum, pie) => sum + pie.cash, 0);
       const reserved = pending.reduce((sum, order) => sum + reservation(order), 0);
       return json2({ id: 212e5, currency: "EUR", totalValue: round(invested + cash + pieCash + reserved), cash: { availableToTrade: round(cash), inPies: round(pieCash), reservedForOrders: round(reserved) }, investments: { currentValue: round(invested), totalCost: round(cost), unrealizedProfitLoss: round(invested - cost), realizedProfitLoss: realized } });
     }
-    if (method === "GET" && path4 === "/equity/positions") return json2(holdings.map(position));
-    if (method === "GET" && path4 === "/equity/orders") return json2(pending);
-    if (method === "GET" && path4.startsWith("/equity/orders/")) {
-      const order = pending.find((item) => String(item.id) === path4.split("/").pop());
+    if (method === "GET" && path5 === "/equity/positions") return json2(holdings.map(position));
+    if (method === "GET" && path5 === "/equity/orders") return json2(pending);
+    if (method === "GET" && path5.startsWith("/equity/orders/")) {
+      const order = pending.find((item) => String(item.id) === path5.split("/").pop());
       return order ? json2(order) : json2({ code: "OrderNotFound" }, 404);
     }
-    if (method === "GET" && path4 === "/equity/metadata/instruments") return json2(INSTRUMENTS.map(({ price, addedDaysAgo, ...meta3 }) => ({ ...meta3, maxOpenQuantity: 1e4, addedOn: addedDaysAgo === void 0 ? "2019-01-01T00:00:00.000Z" : daysAgo(addedDaysAgo) })));
-    if (method === "GET" && path4 === "/equity/metadata/exchanges") {
+    if (method === "GET" && path5 === "/equity/metadata/instruments") return json2(INSTRUMENTS.map(({ price, addedDaysAgo, ...meta3 }) => ({ ...meta3, maxOpenQuantity: 1e4, addedOn: addedDaysAgo === void 0 ? "2019-01-01T00:00:00.000Z" : daysAgo(addedDaysAgo) })));
+    if (method === "GET" && path5 === "/equity/metadata/exchanges") {
       const now = /* @__PURE__ */ new Date();
       return json2([
         { id: 1, name: "NASDAQ", workingSchedules: [{ id: 1, timeEvents: weekdaySchedule(13.5, 20, now) }] },
@@ -35261,8 +35135,8 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
         { id: 3, name: "Xetra", workingSchedules: [{ id: 3, timeEvents: weekdaySchedule(8, 16.5, now) }] }
       ]);
     }
-    if (method === "GET" && path4.startsWith("/equity/history/") && path4 !== "/equity/history/exports") {
-      const kind = path4.split("/").pop();
+    if (method === "GET" && path5.startsWith("/equity/history/") && path5 !== "/equity/history/exports") {
+      const kind = path5.split("/").pop();
       const items = kind === "orders" ? history : kind === "dividends" ? dividends : kind === "transactions" ? transactions : void 0;
       if (!items) return json2({ code: "NotFound" }, 404);
       const ticker2 = query.get("ticker");
@@ -35272,14 +35146,14 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       const next = new URLSearchParams({ limit: String(size), cursor: String(start + size), ...ticker2 ? { ticker: ticker2 } : {}, ...kind === "transactions" ? { time: String(matching[start + size - 1]?.dateTime ?? "") } : {} });
       return json2({ items: matching.slice(start, start + size), nextPagePath: start + size < matching.length ? `/api/v0/equity/history/${kind}?${next}` : null });
     }
-    if (method === "GET" && path4 === "/equity/history/exports") return json2(exports2);
-    if (method === "POST" && path4 === "/equity/history/exports") {
+    if (method === "GET" && path5 === "/equity/history/exports") return json2(exports2);
+    if (method === "POST" && path5 === "/equity/history/exports") {
       const reportId = nextId++;
       exports2.unshift({ reportId, status: "Finished", downloadLink: `https://sample.tradepilot.invalid/report-${reportId}.csv`, timeFrom: body.timeFrom, timeTo: body.timeTo, dataIncluded: body.dataIncluded });
       return json2({ reportId });
     }
-    if (method === "POST" && path4.startsWith("/equity/orders/")) {
-      const type = path4.split("/").pop().toUpperCase();
+    if (method === "POST" && path5.startsWith("/equity/orders/")) {
+      const type = path5.split("/").pop().toUpperCase();
       const ticker2 = String(body.ticker ?? "");
       const quantity = Number(body.quantity);
       if (!instrumentOf(ticker2)) return json2({ code: "InstrumentNotFound" }, 404);
@@ -35298,8 +35172,8 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       pending.push(order);
       return json2(order);
     }
-    if (method === "DELETE" && path4.startsWith("/equity/orders/")) {
-      const index = pending.findIndex((item) => String(item.id) === path4.split("/").pop());
+    if (method === "DELETE" && path5.startsWith("/equity/orders/")) {
+      const index = pending.findIndex((item) => String(item.id) === path5.split("/").pop());
       if (index < 0) return json2({ code: "OrderNotFound" }, 404);
       const order = pending[index];
       cash += reservation(order);
@@ -35307,9 +35181,9 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       history.unshift({ order: { ...order, side: Number(order.quantity) < 0 ? "SELL" : "BUY", status: "CANCELLED", currency: instrumentOf(String(order.ticker))?.currencyCode, instrument: { ticker: order.ticker, name: instrumentOf(String(order.ticker))?.name } } });
       return new Response(null, { status: 200 });
     }
-    if (method === "GET" && path4 === "/equity/pies") return json2([...pies3.keys()].map(pieSummary));
-    const pieMatch = /^\/equity\/pies\/(\d+)(\/duplicate)?$/.exec(path4);
-    if (method === "POST" && path4 === "/equity/pies") {
+    if (method === "GET" && path5 === "/equity/pies") return json2([...pies3.keys()].map(pieSummary));
+    const pieMatch = /^\/equity\/pies\/(\d+)(\/duplicate)?$/.exec(path5);
+    if (method === "POST" && path5 === "/equity/pies") {
       const id2 = nextPieId++;
       pies3.set(id2, { name: String(body.name ?? "New pie"), icon: String(body.icon ?? "Home"), ...typeof body.goal === "number" ? { goal: body.goal } : {}, dividendCashAction: String(body.dividendCashAction ?? "REINVEST"), shares: body.instrumentShares ?? {}, cash: 0, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       return json2(pieDetail(id2));
@@ -35333,7 +35207,7 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
         return json2(pieDetail(id2));
       }
     }
-    return json2({ code: "NotFound", path: path4 }, 404);
+    return json2({ code: "NotFound", path: path5 }, 404);
   };
   const report = (from, to) => {
     const header = "Action,Time,ISIN,Ticker,Name,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),Withholding tax,Currency (Withholding tax),Currency conversion fee,Currency (Currency conversion fee)";
@@ -35371,13 +35245,70 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     if (url2.host !== base.host) return passthrough(input2, init);
     const method = (init?.method ?? "GET").toUpperCase();
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    const path4 = url2.pathname.replace(/^\/api\/v0/, "");
-    return scenarioRefusal(scenario, method, path4) ?? handle(method, path4, url2.searchParams, body);
+    const path5 = url2.pathname.replace(/^\/api\/v0/, "");
+    return scenarioRefusal(scenario, method, path5) ?? handle(method, path5, url2.searchParams, body);
   };
 }
 
-// src/core/quotes.ts
+// src/shared/quote-providers.ts
 var QUOTE_PROVIDERS = ["stooq", "finnhub", "twelvedata", "alphavantage", "none"];
+var DEFAULT_QUOTE_PROVIDER = "stooq";
+var KEYED_QUOTE_PROVIDERS = ["finnhub", "twelvedata", "alphavantage"];
+var QUOTE_PROVIDER_LABELS = {
+  stooq: "Stooq",
+  finnhub: "Finnhub",
+  twelvedata: "Twelve Data",
+  alphavantage: "Alpha Vantage"
+};
+
+// src/core/ttl-cache.ts
+var TtlCache = class {
+  constructor(maxEntries = Infinity) {
+    this.maxEntries = maxEntries;
+  }
+  maxEntries;
+  entries = /* @__PURE__ */ new Map();
+  /** The value while it has not expired; an expired one is dropped. */
+  get(key, now = Date.now()) {
+    const entry = this.entries.get(key);
+    if (!entry) return void 0;
+    if (entry.expiresAt > now) return entry.value;
+    this.entries.delete(key);
+    return void 0;
+  }
+  /** Keeps `value` for `ttlMs`, as the newest entry. */
+  set(key, value, ttlMs, now = Date.now()) {
+    for (const [entry, { expiresAt }] of this.entries) if (expiresAt <= now) this.entries.delete(entry);
+    this.entries.delete(key);
+    this.entries.set(key, { value, expiresAt: now + ttlMs });
+    while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value);
+  }
+  delete(key) {
+    this.entries.delete(key);
+  }
+  /** Drops every entry whose key matches. */
+  deleteWhere(matches) {
+    for (const key of [...this.entries.keys()]) if (matches(key)) this.entries.delete(key);
+  }
+  /** Entries held, expired ones not yet dropped included. */
+  get size() {
+    return this.entries.size;
+  }
+};
+
+// src/shared/currency.ts
+function isPence(code) {
+  return !!code && (code.toUpperCase() === "GBX" || code === "GBp");
+}
+function unitsPerMajor(code) {
+  return isPence(code) ? 100 : 1;
+}
+function currencyOfAccount(code) {
+  if (code === void 0) return void 0;
+  return isPence(code) ? "GBP" : code.toUpperCase();
+}
+
+// src/core/quotes.ts
 var CACHE_MS = 6e4;
 var HISTORY_CACHE_MS = 30 * 6e4;
 function usSymbol(ticker2) {
@@ -35414,7 +35345,7 @@ function providerFetcher(name, key, fetcher) {
     case "stooq":
       return async (symbol2) => {
         const response = await fetcher(`https://stooq.com/q/l/?s=${encodeURIComponent(symbol2.toLowerCase())}&f=sd2t2c&h&e=csv`, { signal: AbortSignal.timeout(8e3) });
-        if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
+        if (!response.ok) throw new Error(`${QUOTE_PROVIDER_LABELS.stooq} returned ${response.status}`);
         const [, row] = (await response.text()).trim().split(/\r?\n/);
         const [, date5, time4, close] = (row ?? "").split(",");
         const price = positive(close);
@@ -35444,7 +35375,6 @@ function providerFetcher(name, key, fetcher) {
       };
   }
 }
-var isoDay = (date5) => date5.toISOString().slice(0, 10);
 function closes(rows2) {
   return rows2.flatMap(({ date: date5, close }) => {
     const price = positive(close);
@@ -35461,12 +35391,12 @@ function historyFetcher(name, key, fetcher) {
       return async (symbol2, from) => {
         const range = `d1=${isoDay(from).replaceAll("-", "")}&d2=${isoDay(/* @__PURE__ */ new Date()).replaceAll("-", "")}`;
         const response = await fetcher(`https://stooq.com/q/d/l/?s=${encodeURIComponent(symbol2.toLowerCase())}&${range}&i=d`, { signal: AbortSignal.timeout(8e3) });
-        if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
+        if (!response.ok) throw new Error(`${QUOTE_PROVIDER_LABELS.stooq} returned ${response.status}`);
         const [header = "", ...rows2] = (await response.text()).trim().split(/\r?\n/);
         const columns = header.split(",");
         const close = columns.indexOf("Close");
         if (/^no data/i.test(header)) return [];
-        if (columns[0] !== "Date" || close < 0) throw providerSays("Stooq", key, /^\s*</.test(header) ? "answered with a web page instead of prices" : header);
+        if (columns[0] !== "Date" || close < 0) throw providerSays(QUOTE_PROVIDER_LABELS.stooq, key, /^\s*</.test(header) ? "answered with a web page instead of prices" : header);
         return closes(rows2.map((row) => {
           const cells = row.split(",");
           return { date: cells[0], close: cells[close] };
@@ -35475,14 +35405,14 @@ function historyFetcher(name, key, fetcher) {
     case "twelvedata":
       return async (symbol2, from) => {
         const body = await getJson(fetcher, `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol2)}&interval=1day&start_date=${isoDay(from)}&outputsize=5000&apikey=${encodeURIComponent(key)}`);
-        if (body?.status === "error") throw providerSays("Twelve Data", key, body.message ?? "error");
+        if (body?.status === "error") throw providerSays(QUOTE_PROVIDER_LABELS.twelvedata, key, body.message ?? "error");
         return closes((body.values ?? []).map((row) => ({ date: row.datetime?.slice(0, 10), close: row.close })));
       };
     case "alphavantage":
       return async (symbol2) => {
         const body = await getJson(fetcher, `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(symbol2)}&outputsize=compact&apikey=${encodeURIComponent(key)}`);
         const said = body?.Note ?? body?.Information ?? body?.["Error Message"];
-        if (said !== void 0) throw providerSays("Alpha Vantage", key, said);
+        if (said !== void 0) throw providerSays(QUOTE_PROVIDER_LABELS.alphavantage, key, said);
         return closes(Object.entries(body["Time Series (Daily)"] ?? {}).map(([date5, row]) => ({ date: date5, close: row["4. close"] })));
       };
     case "finnhub":
@@ -35516,18 +35446,18 @@ function fxFetcher(name, key, fetcher) {
 function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fetch(input2, init)) {
   const name = config3.quoteProvider;
   if (name === "none") return void 0;
-  if (name !== "stooq" && !config3.quoteApiKey) return void 0;
+  if (KEYED_QUOTE_PROVIDERS.includes(name) && !config3.quoteApiKey) return void 0;
   const fetchQuote = providerFetcher(name, config3.quoteApiKey, fetcher);
   const fetchFx = fxFetcher(name, config3.quoteApiKey, fetcher);
   const fetchHistory = historyFetcher(name, config3.quoteApiKey, fetcher);
-  const cache = /* @__PURE__ */ new Map();
-  const historyCache = /* @__PURE__ */ new Map();
-  const fxCache = /* @__PURE__ */ new Map();
+  const cache = new TtlCache();
+  const historyCache = new TtlCache();
+  const fxCache = new TtlCache();
   const pairRate = async (from, to, fresh = false) => {
     const symbol2 = fxSymbol(name, from, to);
     if (!symbol2) return void 0;
     const cached2 = fxCache.get(symbol2);
-    if (!fresh && cached2 && cached2.expiresAt > Date.now()) return cached2.rate;
+    if (!fresh && cached2) return cached2.rate;
     let rate;
     try {
       const result2 = await fetchFx(symbol2);
@@ -35535,8 +35465,29 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
     } catch (error62) {
       console.error(JSON.stringify({ message: "TradePilot FX rate failed", provider: name, symbol: symbol2, error: error62 instanceof Error ? error62.message : String(error62) }));
     }
-    if (rate || !fresh) fxCache.set(symbol2, { expiresAt: Date.now() + CACHE_MS, rate });
+    if (rate || !fresh) fxCache.set(symbol2, { rate }, CACHE_MS);
     return rate;
+  };
+  const dailyCloses = async (fetchHistory2, key, symbol2, from, factor, what) => {
+    const cached2 = historyCache.get(key);
+    if (cached2) {
+      if (cached2.failure) throw new Error(cached2.failure);
+      return cached2.history;
+    }
+    const start = isoDay(from);
+    let history;
+    let failure2;
+    try {
+      const byDay = new Map((await fetchHistory2(symbol2, from)).filter((point) => point.date >= start).map((point) => [point.date, factor === void 0 ? point.close : Math.round(point.close * factor * 1e6) / 1e6]));
+      const points3 = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date5, close]) => ({ date: date5, close }));
+      if (points3.length >= 2) history = { source: name, symbol: symbol2, ...factor === void 0 || factor === 1 ? {} : { factor }, points: points3 };
+    } catch (error62) {
+      failure2 = error62 instanceof Error ? error62.message : String(error62);
+      console.error(JSON.stringify({ message: `TradePilot ${what} failed`, provider: name, symbol: symbol2, error: failure2 }));
+    }
+    historyCache.set(key, { history, ...failure2 ? { failure: failure2 } : {} }, history ? HISTORY_CACHE_MS : CACHE_MS);
+    if (failure2) throw new Error(failure2);
+    return history;
   };
   const mapping = (instrument) => {
     const mapped = config3.quoteSymbols.get(instrument.ticker.toUpperCase());
@@ -35560,27 +35511,7 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
         const symbol2 = symbolFor(instrument);
         if (!symbol2) return void 0;
         const factor = mapping(instrument)?.factor ?? 1;
-        const start = isoDay(from);
-        const key = `${symbol2}*${factor}:${start}`;
-        const cached2 = historyCache.get(key);
-        if (cached2 && cached2.expiresAt > Date.now()) {
-          if (cached2.failure) throw new Error(cached2.failure);
-          return cached2.history;
-        }
-        let history;
-        let failure2;
-        try {
-          const byDay = new Map((await fetchHistory(symbol2, from)).filter((point) => point.date >= start).map((point) => [point.date, Math.round(point.close * factor * 1e6) / 1e6]));
-          const points3 = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date5, close]) => ({ date: date5, close }));
-          if (points3.length >= 2) history = { source: name, symbol: symbol2, ...factor === 1 ? {} : { factor }, points: points3 };
-        } catch (error62) {
-          failure2 = error62 instanceof Error ? error62.message : String(error62);
-          console.error(JSON.stringify({ message: "TradePilot price history failed", provider: name, symbol: symbol2, error: failure2 }));
-        }
-        for (const [entry, value] of historyCache) if (value.expiresAt <= Date.now()) historyCache.delete(entry);
-        historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...failure2 ? { failure: failure2 } : {} });
-        if (failure2) throw new Error(failure2);
-        return history;
+        return dailyCloses(fetchHistory, `${symbol2}*${factor}:${isoDay(from)}`, symbol2, from, factor, "price history");
       }
     } : {},
     // Stooq and Twelve Data give daily rates under the same symbols as their quotes; Alpha Vantage's free plan keeps its
@@ -35591,27 +35522,7 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
         const target = to.toUpperCase();
         if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return void 0;
         const symbol2 = fxSymbol(name, source, target);
-        const day3 = isoDay(start);
-        const key = `fx:${symbol2}:${day3}`;
-        const cached2 = historyCache.get(key);
-        if (cached2 && cached2.expiresAt > Date.now()) {
-          if (cached2.failure) throw new Error(cached2.failure);
-          return cached2.history?.points;
-        }
-        let history;
-        let failure2;
-        try {
-          const byDay = new Map((await fetchHistory(symbol2, start)).filter((point) => point.date >= day3).map((point) => [point.date, point.close]));
-          const points3 = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date5, close]) => ({ date: date5, close }));
-          if (points3.length >= 2) history = { source: name, symbol: symbol2, points: points3 };
-        } catch (error62) {
-          failure2 = error62 instanceof Error ? error62.message : String(error62);
-          console.error(JSON.stringify({ message: "TradePilot FX history failed", provider: name, symbol: symbol2, error: failure2 }));
-        }
-        for (const [entry, value] of historyCache) if (value.expiresAt <= Date.now()) historyCache.delete(entry);
-        historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...failure2 ? { failure: failure2 } : {} });
-        if (failure2) throw new Error(failure2);
-        return history?.points;
+        return (await dailyCloses(fetchHistory, `fx:${symbol2}:${isoDay(start)}`, symbol2, start, void 0, "FX history"))?.points;
       }
     } : {},
     async quote(instrument, options) {
@@ -35620,7 +35531,7 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
       const factor = mapping(instrument)?.factor ?? 1;
       const key = `${symbol2}*${factor}`;
       const cached2 = cache.get(key);
-      if (!options?.fresh && cached2 && cached2.expiresAt > Date.now()) return cached2.quote;
+      if (!options?.fresh && cached2) return cached2.quote;
       let quote;
       try {
         const result2 = await fetchQuote(symbol2);
@@ -35628,16 +35539,16 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
       } catch (error62) {
         console.error(JSON.stringify({ message: "TradePilot quote failed", provider: name, symbol: symbol2, error: error62 instanceof Error ? error62.message : String(error62) }));
       }
-      if (quote || !options?.fresh) cache.set(key, { expiresAt: Date.now() + CACHE_MS, quote });
+      if (quote || !options?.fresh) cache.set(key, { quote }, CACHE_MS);
       return quote;
     },
     async fxRate(from, to, options) {
       const source = from.toUpperCase();
       const target = to.toUpperCase();
       if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return void 0;
-      const base = source === "GBX" ? "GBP" : source;
-      const quote = target === "GBX" ? "GBP" : target;
-      const scale = (target === "GBX" ? 100 : 1) / (source === "GBX" ? 100 : 1);
+      const base = currencyOfAccount(from);
+      const quote = currencyOfAccount(to);
+      const scale = unitsPerMajor(to) / unitsPerMajor(from);
       if (base === quote) return { from: source, to: target, rate: scale, asOf: (/* @__PURE__ */ new Date()).toISOString(), source: name };
       const rate = await pairRate(base, quote, !!options?.fresh);
       return rate ? { ...rate, from: source, to: target, rate: rate.rate * scale } : void 0;
@@ -35650,8 +35561,8 @@ var textOf = (body) => typeof body === "string" ? body : body == null ? "" : JSO
 var accounts = /* @__PURE__ */ new Map();
 var MAX_ACCOUNTS = 50;
 function refusedScope(operation, body) {
-  const named = scopeFromRefusal(body);
-  if (named) return named;
+  const named2 = scopeFromRefusal(body);
+  if (named2) return named2;
   return scopeOfOperation(operation) === null && /missing permissions/i.test(textOf(body)) ? null : void 0;
 }
 function noteAccess(account, operation, status, body, now = Date.now()) {
@@ -35705,6 +35616,7 @@ var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 var WRITE_RETRY_MIN_MS = 2100;
 var WRITE_RETRY_MAX_MS = 15e3;
 var READ_PACE_MAX_MS = 6e4;
+var HISTORY_PAGE_SIZE = 50;
 function basic(value) {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
@@ -35734,10 +35646,19 @@ function normalizePosition(position) {
   if (!instrument || instrument.currencyCode || typeof instrument.currency !== "string") return position;
   return { ...position, instrument: { ...instrument, currencyCode: instrument.currency } };
 }
+function orderIdPath(id2) {
+  const trimmed = String(id2).trim();
+  if (!/^\d{1,20}$/.test(trimmed)) throw new Error("A Trading 212 order id must be digits only");
+  return trimmed;
+}
+function pieIdPath(id2) {
+  if (!Number.isSafeInteger(id2) || id2 <= 0) throw new Error("A Trading 212 pie id must be a positive whole number");
+  return String(id2);
+}
 function relativeApiPath(pagePath) {
-  const path4 = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
-  if (!path4.startsWith("/")) throw new Error("Unexpected Trading 212 page path");
-  return path4.replace(/^\/api\/v0(?=\/)/, "");
+  const path5 = pagePath.startsWith("http") ? new URL(pagePath).pathname + new URL(pagePath).search : pagePath;
+  if (!path5.startsWith("/")) throw new Error("Unexpected Trading 212 page path");
+  return path5.replace(/^\/api\/v0(?=\/)/, "");
 }
 function retryDelayMs(response, attempt, now = Date.now()) {
   const retryAfter = response.headers.get("retry-after");
@@ -35783,29 +35704,29 @@ var Trading212Client = class {
    * Waits for the endpoint's limit when the last response left nothing of it, or refuses the request unsent when the
    * reset is further off than a caller should wait: a write is not sent, so its status is known.
    */
-  async pace(method, path4, key) {
+  async pace(method, path5, key) {
     const most = Date.now() + (method === "GET" ? READ_PACE_MAX_MS : WRITE_RETRY_MAX_MS);
     for (let wait = waitFor(key); wait > 0; wait = waitFor(key)) {
       if (Date.now() + wait > most) {
-        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path4)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null, this.requestOf(method, path4));
+        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path5)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null, this.requestOf(method, path5));
       }
       await sleep2(wait + 100);
     }
   }
-  requestOf(method, path4) {
-    return { environment: this.environment, operation: endpointOf(method, path4) };
+  requestOf(method, path5) {
+    return { environment: this.environment, operation: endpointOf(method, path5) };
   }
   /** What Trading 212's answers to this account have said of `subject` (broker-access.ts), if any did. */
   access(subject) {
     return accessOf(this.account, subject);
   }
   /** Where this account's limit for a request stands (rate-limit.ts), when a response said. */
-  limitFor(method, path4) {
-    return limitOf(limitKey(this.account, method, path4));
+  limitFor(method, path5) {
+    return limitOf(limitKey(this.account, method, path5));
   }
   /** How long a request would wait for its limit if it were sent now, without counting it. */
-  waitBeforeSending(method, path4) {
-    return waitIfSent(limitKey(this.account, method, path4));
+  waitBeforeSending(method, path5) {
+    return waitIfSent(limitKey(this.account, method, path5));
   }
   shared() {
     let shared = reads.get(this.fetcher);
@@ -35821,22 +35742,22 @@ var Trading212Client = class {
     for (const key of [...shared.keys()]) if (key.startsWith(`${this.account} `)) shared.delete(key);
   }
   /** `fresh`: read Trading 212 now, neither joining a read on its way nor taking a kept answer. */
-  request(method, path4, body, fresh = false) {
+  request(method, path5, body, fresh = false) {
     if (method !== "GET") {
       this.forgetReads();
-      return this.send(method, path4, body).finally(() => this.forgetReads());
+      return this.send(method, path5, body).finally(() => this.forgetReads());
     }
     const shared = this.shared();
-    const key = `${this.account} ${path4}`;
+    const key = `${this.account} ${path5}`;
     const kept = shared.get(key);
     const now = Date.now();
     if (!fresh && kept?.promise && joinPending && now - kept.started < PENDING_READ_MAX_MS) return kept.promise;
-    if (!fresh && kept?.at !== void 0 && now - kept.at < (KEPT_READS.get(path4) ?? 0) && waitIfSent(limitKey(this.account, "GET", path4)) > 0) return Promise.resolve(kept.value);
-    if (!joinPending && !KEPT_READS.has(path4)) return this.send("GET", path4);
-    const promise2 = this.send("GET", path4).then(
+    if (!fresh && kept?.at !== void 0 && now - kept.at < (KEPT_READS.get(path5) ?? 0) && waitIfSent(limitKey(this.account, "GET", path5)) > 0) return Promise.resolve(kept.value);
+    if (!joinPending && !KEPT_READS.has(path5)) return this.send("GET", path5);
+    const promise2 = this.send("GET", path5).then(
       (value) => {
         if (shared.get(key)?.promise !== promise2) return value;
-        if (KEPT_READS.has(path4)) {
+        if (KEPT_READS.has(path5)) {
           shared.delete(key);
           shared.set(key, { value, at: Date.now() });
           if (shared.size > MAX_SHARED_READS) shared.delete(shared.keys().next().value);
@@ -35856,14 +35777,14 @@ var Trading212Client = class {
     shared.set(key, { promise: promise2, started: now, ...kept?.at !== void 0 ? { value: kept.value, at: kept.at } : {} });
     return promise2;
   }
-  async send(method, path4, body) {
+  async send(method, path5, body) {
     const attempts = method === "GET" ? 4 : 2;
-    const key = limitKey(this.account, method, path4);
+    const key = limitKey(this.account, method, path5);
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      await this.pace(method, path4, key);
+      await this.pace(method, path5, key);
       let response;
       try {
-        response = await this.fetcher(`${this.target.baseUrl}${path4}`, { method, headers: {
+        response = await this.fetcher(`${this.target.baseUrl}${path5}`, { method, headers: {
           Authorization: `Basic ${basic(`${this.target.apiKey}:${this.target.apiSecret}`)}`,
           Accept: "application/json",
           ...body === void 0 ? {} : { "Content-Type": "application/json" }
@@ -35878,7 +35799,7 @@ var Trading212Client = class {
       recordLimit(key, response.headers);
       if (response.type === "opaqueredirect" || response.status >= 300 && response.status < 400) {
         if (method !== "GET") throw new ExecutionStatusUnknownError(`Trading 212's address answered a write with a redirect (${response.status}), which is not followed. The order/cancel status is unknown; verify the order list, and check T212_${this.environment.toUpperCase()}_BASE_URL.`, null);
-        throw new Trading212ApiError(`Trading 212 ${method} ${path4} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null, this.requestOf(method, path4));
+        throw new Trading212ApiError(`Trading 212 ${method} ${path5} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null, this.requestOf(method, path5));
       }
       let parsed;
       try {
@@ -35890,9 +35811,9 @@ var Trading212Client = class {
           await sleep2(retryDelayMs(response, attempt));
           continue;
         }
-        throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status}) and the response could not be read`, response.status, null, this.requestOf(method, path4));
+        throw new Trading212ApiError(`Trading 212 ${method} ${path5} failed (${response.status}) and the response could not be read`, response.status, null, this.requestOf(method, path5));
       }
-      noteAccess(this.account, endpointOf(method, path4), response.status, parsed);
+      noteAccess(this.account, endpointOf(method, path5), response.status, parsed);
       if (response.ok) return parsed;
       if (method !== "GET" && (response.status === 408 || response.status >= 500))
         throw new ExecutionStatusUnknownError(`Trading 212 returned ${response.status} after a write. Execution status is unknown; refresh orders before trying again.`, parsed);
@@ -35908,7 +35829,7 @@ var Trading212Client = class {
         }
       }
       const detail = parsed == null || parsed === "" ? "" : typeof parsed === "string" ? parsed : JSON.stringify(parsed);
-      throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed, this.requestOf(method, path4));
+      throw new Trading212ApiError(`Trading 212 ${method} ${path5} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed, this.requestOf(method, path5));
     }
     throw new Error("Unreachable Trading 212 request state");
   }
@@ -35923,8 +35844,8 @@ var Trading212Client = class {
   async getOrders(options = {}) {
     return [...unwrapArray(await this.request("GET", "/equity/orders", void 0, options.fresh))];
   }
-  getOrder(id2, options = {}) {
-    return this.request("GET", `/equity/orders/${encodeURIComponent(id2)}`, void 0, options.fresh);
+  async getOrder(id2, options = {}) {
+    return this.request("GET", `/equity/orders/${orderIdPath(id2)}`, void 0, options.fresh);
   }
   async getInstruments() {
     return unwrapArray(await this.request("GET", "/equity/metadata/instruments"));
@@ -35937,19 +35858,19 @@ var Trading212Client = class {
     if (draft.type === "stop") return this.request("POST", "/equity/orders/stop", { ticker: draft.ticker, quantity, stopPrice: draft.stopPrice, timeValidity });
     return this.request("POST", "/equity/orders/stop_limit", { ticker: draft.ticker, quantity, limitPrice: draft.limitPrice, stopPrice: draft.stopPrice, timeValidity });
   }
-  cancelOrder(id2) {
-    return this.request("DELETE", `/equity/orders/${encodeURIComponent(id2)}`);
+  async cancelOrder(id2) {
+    return this.request("DELETE", `/equity/orders/${orderIdPath(id2)}`);
   }
   async getExchanges() {
     return unwrapArray(await this.request("GET", "/equity/metadata/exchanges"));
   }
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
-  /** `limit`: records on the first page, 50 at most (the connection check reads one). */
-  async getHistoryPage(kind, pagePath, ticker2, limit = 50) {
+  /** `limit`: records on the first page, HISTORY_PAGE_SIZE at most (the connection check reads one). */
+  async getHistoryPage(kind, pagePath, ticker2, limit = HISTORY_PAGE_SIZE) {
     const filter = ticker2 && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker2)}` : "";
-    const path4 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}${filter}`;
-    const page = await this.request("GET", path4);
+    const path5 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(HISTORY_PAGE_SIZE, Math.floor(limit)))}${filter}`;
+    const page = await this.request("GET", path5);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }
   async listExports() {
@@ -35962,20 +35883,20 @@ var Trading212Client = class {
   async getPies() {
     return unwrapArray(await this.request("GET", "/equity/pies"));
   }
-  getPie(id2) {
-    return this.request("GET", `/equity/pies/${id2}`);
+  async getPie(id2) {
+    return this.request("GET", `/equity/pies/${pieIdPath(id2)}`);
   }
   createPie(body) {
     return this.request("POST", "/equity/pies", body);
   }
-  updatePie(id2, body) {
-    return this.request("POST", `/equity/pies/${id2}`, body);
+  async updatePie(id2, body) {
+    return this.request("POST", `/equity/pies/${pieIdPath(id2)}`, body);
   }
-  deletePie(id2) {
-    return this.request("DELETE", `/equity/pies/${id2}`);
+  async deletePie(id2) {
+    return this.request("DELETE", `/equity/pies/${pieIdPath(id2)}`);
   }
-  duplicatePie(id2, body) {
-    return this.request("POST", `/equity/pies/${id2}/duplicate`, body);
+  async duplicatePie(id2, body) {
+    return this.request("POST", `/equity/pies/${pieIdPath(id2)}/duplicate`, body);
   }
 };
 
@@ -36055,12 +35976,117 @@ function fail(code, message, details) {
   throw new TradePilotError(code, message, details);
 }
 
+// src/core/state-store.ts
+async function writeAll(store, writes) {
+  if (!writes.length) return;
+  if (store.batch) return store.batch(writes);
+  for (const write of writes) {
+    if ("delete" in write) await store.delete(write.key);
+    else await store.put(write.key, write.value, write.expiresAt);
+  }
+}
+var MemoryStateStore = class {
+  values = /* @__PURE__ */ new Map();
+  queue = Promise.resolve();
+  async changed() {
+  }
+  expired(item, now = Date.now()) {
+    return item?.expiresAt !== void 0 && item.expiresAt <= now;
+  }
+  serialize(operation) {
+    const result2 = this.queue.then(operation, operation);
+    this.queue = result2.then(() => void 0, () => void 0);
+    return result2;
+  }
+  async put(key, value, expiresAt) {
+    await this.serialize(async () => {
+      this.values.set(key, { value, ...expiresAt === void 0 ? {} : { expiresAt } });
+      await this.changed();
+    });
+  }
+  async get(key) {
+    return this.serialize(async () => {
+      const item = this.values.get(key);
+      if (this.expired(item)) {
+        this.values.delete(key);
+        await this.changed();
+        return void 0;
+      }
+      return item?.value;
+    });
+  }
+  async consume(key) {
+    return this.serialize(async () => {
+      const item = this.values.get(key);
+      if (!item || this.expired(item)) {
+        if (item) {
+          this.values.delete(key);
+          await this.changed();
+        }
+        return void 0;
+      }
+      this.values.delete(key);
+      await this.changed();
+      return item.value;
+    });
+  }
+  async delete(key) {
+    await this.serialize(async () => {
+      this.values.delete(key);
+      await this.changed();
+    });
+  }
+  async batch(writes) {
+    await this.serialize(async () => {
+      const before = new Map(writes.map((write) => [write.key, this.values.get(write.key)]));
+      for (const write of writes) {
+        if ("delete" in write) this.values.delete(write.key);
+        else this.values.set(write.key, { value: write.value, ...write.expiresAt === void 0 ? {} : { expiresAt: write.expiresAt } });
+      }
+      try {
+        await this.changed();
+      } catch (error62) {
+        for (const [key, item] of before) {
+          if (item === void 0) this.values.delete(key);
+          else this.values.set(key, item);
+        }
+        throw error62;
+      }
+    });
+  }
+  async list(prefix) {
+    return this.serialize(async () => {
+      let dirty = false;
+      const result2 = [];
+      for (const [key, item] of this.values) {
+        if (this.expired(item)) {
+          this.values.delete(key);
+          dirty = true;
+        } else if (key.startsWith(prefix)) result2.push({ key, value: item.value });
+      }
+      if (dirty) await this.changed();
+      return result2;
+    });
+  }
+  async increment(key, windowMs, now = Date.now()) {
+    return this.serialize(async () => {
+      const item = this.values.get(key);
+      const current = !item || this.expired(item, now) ? 0 : Number(item.value);
+      const expiresAt = !item || this.expired(item, now) ? now + windowMs : item.expiresAt;
+      const count = current + 1;
+      this.values.set(key, { value: count, expiresAt });
+      await this.changed();
+      return { count, retryAfterSeconds: Math.max(1, Math.ceil((expiresAt - now) / 1e3)) };
+    });
+  }
+};
+
 // src/core/history-ledger.ts
 var MAX_RECORDS = 25e3;
 var MAX_CHUNKS = 24;
 var CHUNK_CHARS = 1e6;
 var MAX_SEGMENTS = 8;
-var SETTLE_MS = 3 * 864e5;
+var SETTLE_MS = 3 * DAY_MS;
 function recordKey(kind, item) {
   if (kind === "orders") {
     const { order, fill } = item;
@@ -36127,8 +36153,9 @@ var HistoryLedgers = class {
     const capped = this.maxRecords > 0 && items.length > this.maxRecords;
     let floor = await this.floor(prefix);
     let segments = meta3.segments;
+    const writes = [];
     if (floor !== void 0 && !capped && (this.maxRecords === 0 || items.length < this.maxRecords * 0.8)) {
-      await this.store.delete(`${prefix}floor`);
+      writes.push({ key: `${prefix}floor`, delete: true });
       floor = void 0;
       segments = segments.filter((segment) => segment.next !== null || segment.complete);
     }
@@ -36138,7 +36165,7 @@ var HistoryLedgers = class {
       if (cut3 !== void 0) {
         items = items.filter((item) => !(times.place(item) < cut3) || !(times.time(item) < cut3));
         floor = Math.max(floor ?? cut3, cut3);
-        await this.store.put(`${prefix}floor`, floor);
+        writes.push({ key: `${prefix}floor`, value: floor });
       }
     }
     const chunks = ledger?.chunks ?? [];
@@ -36146,10 +36173,10 @@ var HistoryLedgers = class {
     const fresh = added.filter((item) => still.has(item));
     const freshChunks = split(fresh);
     if (capped || chunks.length + freshChunks.length > MAX_CHUNKS && chunks.length + freshChunks.length > split(items).length + MAX_CHUNKS) {
-      for (const chunk of split(items)) await this.store.put(chunkKey(prefix), chunk);
-      for (const key of chunks) await this.store.delete(key);
+      for (const chunk of split(items)) writes.push({ key: chunkKey(prefix), value: chunk });
+      for (const key of chunks) writes.push({ key, delete: true });
     } else {
-      for (const chunk of freshChunks) await this.store.put(chunkKey(prefix), chunk);
+      for (const chunk of freshChunks) writes.push({ key: chunkKey(prefix), value: chunk });
     }
     const kept = {
       version: 3,
@@ -36157,7 +36184,8 @@ var HistoryLedgers = class {
       pending: meta3.pending,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    await this.store.put(`${prefix}meta`, kept);
+    writes.push({ key: `${prefix}meta`, value: kept });
+    await writeAll(this.store, writes);
     return { items, meta: kept };
   }
 };
@@ -36213,10 +36241,6 @@ function union2(kind, items, time4) {
 var DEFAULT_FX_FEE_RATE = 15e-4;
 var MAX_FX_FEE_RATE = 0.05;
 var cents = (value) => Math.round(value * 100) / 100;
-var currencyOfAccount = (code) => {
-  const upper = code.toUpperCase();
-  return upper === "GBX" ? "GBP" : upper;
-};
 var knownCurrency = (code) => code && code !== "?" ? code : void 0;
 var converts = (currency, accountCurrency) => !knownCurrency(currency) || currencyOfAccount(currency) !== currencyOfAccount(accountCurrency);
 function tradeTotals(trades, accountCurrency, fxFeeRate2 = DEFAULT_FX_FEE_RATE) {
@@ -36290,7 +36314,6 @@ function bandEstimate(over, within3, band, totalValue, accountCurrency, fxFeeRat
 }
 
 // src/shared/time-zone.ts
-var DAY_MS = 864e5;
 function parseYearStart(value) {
   const match = /^(\d{2})-(\d{2})$/.exec(value?.trim() ?? "01-01");
   const month = Number(match?.[1]), day3 = Number(match?.[2]);
@@ -36319,13 +36342,13 @@ function zoneOffset(instant, timeZone2) {
   return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(instant / 1e3) * 1e3;
 }
 function localDay(instant, timeZone2) {
-  return new Date(instant + zoneOffset(instant, timeZone2)).toISOString().slice(0, 10);
+  return isoDay(instant + zoneOffset(instant, timeZone2));
 }
 function localMidnight(year, month, day3, timeZone2) {
   const guess = Date.UTC(year, month - 1, day3);
   const first = guess - zoneOffset(guess, timeZone2);
   const midnight2 = guess - zoneOffset(first, timeZone2);
-  const target = new Date(guess).toISOString().slice(0, 10);
+  const target = isoDay(guess);
   if (localDay(midnight2, timeZone2) >= target) return midnight2;
   return midnight2 + zoneOffset(midnight2 + 6 * 36e5, timeZone2) - zoneOffset(midnight2, timeZone2);
 }
@@ -36348,7 +36371,16 @@ function taxYearZone(yearStart) {
 
 // src/shared/automation.ts
 var BASKET_ORDER_NOTE = "Orders are sent one at a time, sells first. If a result is uncertain, the remaining orders are not sent.";
+var PLAN_FREQUENCIES = ["daily", "weekly", "biweekly", "monthly"];
+var PLAN_ORDER_TYPES = ["market", "limit"];
+var MAX_PLAN_LABEL = 80;
 var MAX_PLAN_RUNS = 12;
+var PLAN_RUN_OUTCOMES = ["submitted", "partial", "stopped", "rejected", "nothing", "left_out"];
+var PLAN_RUN_BY = ["you", "scheduler"];
+var ALERT_CONDITIONS = ["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"];
+var MAX_ALERT_NOTE = 200;
+var ACCOUNT_ALERT_CONDITIONS = ["value_above", "value_below", "cash_above", "cash_below", "day_move"];
+var DEFAULT_DRIFT_THRESHOLD = 0.05;
 var REPORT_KINDS = ["weekly", "monthly"];
 
 // src/core/notify.ts
@@ -36521,8 +36553,8 @@ function parseNotifyTargets(raw, loopback) {
   return entries.map((entry, index) => {
     const which = entries.length > 1 ? `The ${ordinal(index)} NOTIFY_WEBHOOK_URL entry` : "NOTIFY_WEBHOOK_URL";
     const prefixed = /^([a-z]+):(https?:\/\/.+)$/i.exec(entry);
-    const named = prefixed?.[1]?.toLowerCase();
-    if (named && !NOTIFY_FORMATS.includes(named)) throw new Error(`${which} starts with an unknown format; use one of ${NOTIFY_FORMATS.join(", ")}`);
+    const named2 = prefixed?.[1]?.toLowerCase();
+    if (named2 && !NOTIFY_FORMATS.includes(named2)) throw new Error(`${which} starts with an unknown format; use one of ${NOTIFY_FORMATS.join(", ")}`);
     const address = prefixed ? prefixed[2] : entry;
     if (address.slice(address.indexOf("://") + 3).includes("://")) throw new Error(`${which} holds a second address; separate addresses with a space or a comma`);
     let url2;
@@ -36534,7 +36566,7 @@ function parseNotifyTargets(raw, loopback) {
     if (url2.protocol !== "https:" && !(loopback(url2.hostname) && url2.protocol === "http:")) throw new Error(`${which} must use HTTPS`);
     if (url2.hash) throw new Error(`${which} must not have a fragment`);
     if (url2.username || url2.password) throw new Error(`${which} must not hold a user name or password; put a token in the path or query`);
-    const format = named ?? KNOWN_HOSTS.find(([, test]) => test(url2))?.[0] ?? "raw";
+    const format = named2 ?? KNOWN_HOSTS.find(([, test]) => test(url2))?.[0] ?? "raw";
     if (format === "telegram" && !/\/bot[^/]+\/sendMessage$/.test(url2.pathname)) throw new Error(`${which} for Telegram must be https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat>`);
     if (format === "telegram" && !url2.searchParams.get("chat_id")) throw new Error(`${which} for Telegram needs ?chat_id=<chat>`);
     if (format === "ntfy" && url2.pathname.split("/").filter(Boolean).length === 0) throw new Error(`${which} for ntfy must name a topic, such as https://ntfy.sh/my-topic`);
@@ -36651,9 +36683,11 @@ var Notifications = class {
     const request = deliveryFor(target, message, text, events);
     if (this.deps.config.notifyWebhookSecret) request.headers["X-TradePilot-Signature"] = `sha256=${await signature(this.deps.config.notifyWebhookSecret, request.body)}`;
     try {
-      const response = await this.deps.fetcher(request.url, { method: "POST", headers: request.headers, body: request.body, signal: AbortSignal.timeout(5e3) });
-      if (!response.ok) console.error(JSON.stringify({ message: "TradePilot notification rejected", format: target.format, host: new URL(target.url).hostname, status: response.status }));
-      return { ok: response.ok, status: response.status };
+      const response = await this.deps.fetcher(request.url, { method: "POST", headers: request.headers, body: request.body, redirect: "manual", signal: AbortSignal.timeout(5e3) });
+      const redirected = response.type === "opaqueredirect" || response.status >= 300 && response.status < 400;
+      const ok = response.ok && !redirected;
+      if (!ok) console.error(JSON.stringify({ message: redirected ? "TradePilot notification redirected, not followed" : "TradePilot notification rejected", format: target.format, host: new URL(target.url).hostname, status: response.status }));
+      return { ok, status: response.status, ...redirected ? { error: "redirected; redirects are not followed" } : {} };
     } catch (error62) {
       const reason = failureReason(error62);
       console.error(JSON.stringify({ message: "TradePilot notification failed", format: target.format, host: new URL(target.url).hostname, error: reason }));
@@ -36696,7 +36730,7 @@ var Notifications = class {
     const keys = await this.targetKeys();
     const entries = await store.list(PREFIX);
     const stale = entries.filter((item) => !keys.includes(item.value.target)).concat([...entries].sort((a, b) => b.value.event.timestamp.localeCompare(a.value.event.timestamp)).slice(MAX_PENDING));
-    await Promise.all(stale.map((item) => store.delete(item.key)));
+    await writeAll(store, [...new Set(stale.map((item) => item.key))].map((key) => ({ key, delete: true })));
     const due = entries.filter((item) => item.value.dueAt <= now && !stale.includes(item));
     const delivered = [];
     for (const [index, target] of this.targets.entries()) {
@@ -36747,6 +36781,9 @@ function createNotifications(config3, store, fetcher = (input2, init) => globalT
 function isLoopbackHost(hostname3) {
   return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(hostname3.toLowerCase());
 }
+function flag(value) {
+  return /^(1|true|yes|on)$/i.test(value ?? "");
+}
 function benchmark(env2, sampleData) {
   const raw = env2.BENCHMARK?.trim();
   if (raw && /^(none|off|false)$/i.test(raw)) return "";
@@ -36784,12 +36821,9 @@ function tradingEnvironment(env2) {
 function list(env2, name) {
   return (env2[name] ?? "").split(/[\s,]+/).map((item) => item.trim().toUpperCase()).filter(Boolean);
 }
-function flag(env2, name) {
-  return /^(1|true|yes|on)$/i.test(env2[name] ?? "");
-}
 function sampleScenario(env2) {
   const missingScopes = parseScopeList(env2.TRADEPILOT_SAMPLE_MISSING_SCOPES ?? "");
-  const piesRetired = flag(env2, "TRADEPILOT_SAMPLE_PIES_RETIRED");
+  const piesRetired = flag(env2.TRADEPILOT_SAMPLE_PIES_RETIRED);
   return missingScopes.length || piesRetired ? { missingScopes, piesRetired } : void 0;
 }
 function weight(env2, name, fallback) {
@@ -36797,7 +36831,13 @@ function weight(env2, name, fallback) {
   if (value > 1) throw new Error(`${name} must be a fraction between 0 and 1`);
   return value;
 }
-function createPolicy(env2) {
+var POLICY_SCOPES = ["live", "demo", "both", "none"];
+function policyScope(env2) {
+  const value = (env2.POLICY_APPLY_TO || "live").trim().toLowerCase();
+  if (!POLICY_SCOPES.includes(value)) throw new Error("POLICY_APPLY_TO must be live, demo, both, or none");
+  return value;
+}
+function createPolicy(env2, applyTo) {
   const configured = {
     maxPositionWeight: weight(env2, "POLICY_MAX_POSITION_WEIGHT", 0.25),
     dailyOrderLimit: Math.floor(nonNegative(env2, "POLICY_DAILY_ORDER_LIMIT", 20)),
@@ -36805,12 +36845,10 @@ function createPolicy(env2) {
     allowedTickers: list(env2, "POLICY_ALLOWED_TICKERS"),
     blockedTickers: list(env2, "POLICY_BLOCKED_TICKERS"),
     allowedTypes: list(env2, "POLICY_ALLOWED_TYPES"),
-    marketOrdersWhenClosed: env2.POLICY_MARKET_ORDERS_WHEN_CLOSED ? flag(env2, "POLICY_MARKET_ORDERS_WHEN_CLOSED") : false,
+    marketOrdersWhenClosed: flag(env2.POLICY_MARKET_ORDERS_WHEN_CLOSED),
     maxReferenceAgeSeconds: Math.floor(nonNegative(env2, "POLICY_MAX_REFERENCE_AGE_SECONDS", 0))
   };
   const relaxed = { ...configured, maxPositionWeight: 0, dailyOrderLimit: 0, dailyNotionalLimit: 0, allowedTickers: [], blockedTickers: [], allowedTypes: [], marketOrdersWhenClosed: true, maxReferenceAgeSeconds: 0 };
-  const applyTo = (env2.POLICY_APPLY_TO || "live").trim().toLowerCase();
-  if (!["live", "demo", "both", "none"].includes(applyTo)) throw new Error("POLICY_APPLY_TO must be live, demo, both, or none");
   return {
     demo: applyTo === "demo" || applyTo === "both" ? configured : relaxed,
     live: applyTo === "live" || applyTo === "both" ? configured : relaxed
@@ -36864,14 +36902,15 @@ function tradingBaseUrl(env2, name, fallback) {
   return `${url2.origin}${url2.pathname.replace(/\/+$/, "")}`;
 }
 function quoteProvider(env2) {
-  const value = (env2.QUOTE_PROVIDER || "stooq").trim().toLowerCase();
+  const value = (env2.QUOTE_PROVIDER || DEFAULT_QUOTE_PROVIDER).trim().toLowerCase();
   if (!QUOTE_PROVIDERS.includes(value)) throw new Error(`QUOTE_PROVIDER must be one of ${QUOTE_PROVIDERS.join(", ")}`);
   return value;
 }
 function createConfig(env2, requestOrigin) {
   const publicBaseUrl = (env2.PUBLIC_BASE_URL || requestOrigin || "http://localhost:8000").replace(/\/+$/, "");
-  const policy2 = createPolicy(env2);
-  const sampleData = flag(env2, "TRADEPILOT_SAMPLE_DATA");
+  const policyAppliesTo = policyScope(env2);
+  const policy2 = createPolicy(env2, policyAppliesTo);
+  const sampleData = flag(env2.TRADEPILOT_SAMPLE_DATA);
   return {
     publicBaseUrl,
     loginPassword: env2.APP_LOGIN_PASSWORD ?? "",
@@ -36883,9 +36922,10 @@ function createConfig(env2, requestOrigin) {
     maxOrderQuantity: nonNegative(env2, "MAX_ORDER_QUANTITY", 1e5),
     defaultTradingEnvironment: sampleData ? "demo" : tradingEnvironment(env2),
     policy: policy2,
-    demoAutomationEnabled: flag(env2, "AUTOMATION_DEMO_ENABLED"),
-    protectiveLinking: env2.PROTECTIVE_OCO ? flag(env2, "PROTECTIVE_OCO") : true,
-    orderWatch: env2.ORDER_WATCH ? flag(env2, "ORDER_WATCH") : true,
+    policyAppliesTo,
+    demoAutomationEnabled: flag(env2.AUTOMATION_DEMO_ENABLED),
+    protectiveLinking: env2.PROTECTIVE_OCO ? flag(env2.PROTECTIVE_OCO) : true,
+    orderWatch: env2.ORDER_WATCH ? flag(env2.ORDER_WATCH) : true,
     notifyTargets: parseNotifyTargets(env2.NOTIFY_WEBHOOK_URL ?? "", isLoopbackHost),
     notifyLocale: parseNotifyLocale(env2.NOTIFY_LOCALE),
     ...parseQuietHours(env2.NOTIFY_QUIET_HOURS) ? { notifyQuietHours: parseQuietHours(env2.NOTIFY_QUIET_HOURS) } : {},
@@ -36926,6 +36966,144 @@ function requireCredentials(config3, environment2) {
   if (!status[environment2]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment2.toUpperCase()} credentials are not configured`, { environment: environment2, demo: status.demo, live: status.live });
 }
 
+// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextpr_fb5c80dda1a266aabc30a0f021c945eb/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+var D = "ui/resourceUri";
+var L = "text/html;profile=mcp-app";
+function j(B, Q, F, V) {
+  let q = F._meta, J = q.ui, Z = q[D], $ = q;
+  if (J?.resourceUri && !Z) $ = { ...q, [D]: J.resourceUri };
+  else if (Z && !J?.resourceUri) $ = { ...q, ui: { ...J, resourceUri: Z } };
+  return B.registerTool(Q, { ...F, _meta: $ }, V);
+}
+function G(B, Q, F, V, q) {
+  return B.registerResource(Q, F, { mimeType: L, ...V }, q);
+}
+var W = "io.modelcontextprotocol/ui";
+function H(B) {
+  if (!B) return;
+  return B.extensions?.[W];
+}
+
+// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
+var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
+
+// src/core/tool-output.ts
+var TYPES = {
+  s: () => external_exports.string(),
+  // Any number: a figure that cannot be computed is NaN, which is still a result (JSON carries it as null).
+  n: () => external_exports.unknown().refine((value) => typeof value === "number", "Expected a number").meta({ type: "number" }),
+  b: () => external_exports.boolean(),
+  o: () => external_exports.looseObject({}),
+  a: () => external_exports.array(external_exports.unknown()),
+  u: () => external_exports.unknown()
+};
+var FIELDS = {
+  environment: "demo or live: the Trading 212 account read.",
+  credentials: "Which accounts have API keys set.",
+  writeEnabled: "Whether order tools are enabled on this server.",
+  timestamp: "When the figures were read.",
+  accountCurrency: "The account's currency; amounts are in it unless a field says otherwise.",
+  currency: "The account's currency.",
+  truncated: "History was cut short at the page limit, so older records are not counted.",
+  period: "The window the figures cover.",
+  token: "One-time confirmation token for the matching app_execute_* tool.",
+  expiresAt: "When the token expires.",
+  ok: "Whether Trading 212 accepted it.",
+  status: "What became of it; when unknown, never send it again before checking.",
+  message: "What happened, in words.",
+  legs: "The orders, each with its draft and checks.",
+  notes: "Notes on what the figures leave out or assume.",
+  policy: "The order policy and its checks.",
+  account: "The account summary: value, cash and investments.",
+  positions: "The holdings.",
+  orders: "Open orders.",
+  draft: "The order or change as drafted, for the user to review."
+};
+function payload(kinds, fields) {
+  const kind = kinds.split("|");
+  return external_exports.looseObject({
+    kind: external_exports.string().describe(`The payload: ${kind.join(" or ")}.`),
+    ...Object.fromEntries(fields.split(" ").filter(Boolean).map((field) => {
+      const [name, type] = field.split(":");
+      const schema = TYPES[type]().nullish();
+      return [name, FIELDS[name] ? schema.describe(FIELDS[name]) : schema];
+    }))
+  });
+}
+var drafted = "environment:s purpose:s title:s legs:a notes:a credentials:o writeEnabled:b";
+var dashboard = "appName:s environment:s credentials:o account:o positions:a orders:a activity:a preferences:o timestamp:s writeEnabled:b";
+var holding = "environment:s credentials:o ticker:s instrument:o accountCurrency:s accountRate:n position:o watching:o weight:n orders:a alerts:a journal:a market:o history:o prices:o day:o timestamp:s writeEnabled:b";
+var pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a retired:o writeEnabled:b";
+var plan = "environment:s credentials:o candidates:a account:o timestamp:s writeEnabled:b";
+var automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o connection:o settings:o timestamp:s writeEnabled:b";
+var execution = "environment:s ok:b status:s order:u message:s";
+var TOOL_OUTPUT = {
+  analyze_portfolio_allocation: payload("allocation", "environment:s accountCurrency:s totalValue:n investedValue:n cash:n availableCash:n cashWeight:n holdings:a byCurrency:a byType:a concentration:o flags:a drift:o risk:o fxFeeRate:n timestamp:s credentials:o writeEnabled:b"),
+  app_execute_basket: payload("basket_execution", "environment:s purpose:s ok:b status:s legs:a message:s"),
+  app_execute_cancel: payload("order_execution", execution),
+  app_execute_order: payload("order_execution", `${execution} verificationId:s`),
+  app_execute_replace: payload("replace_execution", "environment:s orderId:s ok:b stage:s reason:s order:u newOrderId:s draft:o message:s verificationId:s"),
+  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s error:o"),
+  app_get_automation: payload("automation", automation),
+  app_get_dashboard: payload("portfolio", dashboard),
+  app_get_holding: payload("holding", holding),
+  app_get_holding_covariance: payload("holding_covariance", "environment:s covariance:o weeks:n to:s"),
+  app_get_today: payload("portfolio_today", "environment:s accountCurrency:s moves:a total:o invested:n timestamp:s"),
+  app_get_trade_plan: payload("trade_plan", plan),
+  app_list_pies: payload("pies", pies),
+  app_prepare_basket: payload("basket_preview", "token:s expiresAt:s snapshotAt:s environment:s purpose:s title:s accountCurrency:s legs:a notes:a"),
+  app_prepare_cancel: payload("cancel_preview", "token:s expiresAt:s environment:s orderId:s order:o"),
+  app_prepare_order: payload("order_preview", "token:s expiresAt:s snapshotAt:s draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
+  app_prepare_replace: payload("replace_preview", "token:s expiresAt:s snapshotAt:s environment:s orderId:s original:o draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
+  app_prepare_pie_change: payload("pie_change_preview", "token:s expiresAt:s environment:s action:s pieId:n request:o current:o changes:a notices:a"),
+  app_verify_unknown_execution: payload("execution_verification", "verificationId:s environment:s operation:s status:s message:s"),
+  check_connection: payload("connection", "credentials:o environment:s environments:a timestamp:s"),
+  get_automation_overview: payload("automation", automation),
+  get_cash_history: payload("cash_history", "environment:s period:o items:a count:n offset:n maxPages:n totals:o currency:s filter:o truncated:b timestamp:s"),
+  get_holding_detail: payload("holding", holding),
+  get_income_summary: payload("income", "environment:s accountCurrency:s period:o total:n dividends:n interest:n byMonth:a byTicker:a trailing12Months:n forwardAnnual:o yields:o cash:o truncated:b timestamp:s credentials:o writeEnabled:b"),
+  get_journal_review: payload("journal_review", "environment:s accountCurrency:s period:o fills:n withNote:n overall:o tags:a reviewed:n due:n trades:a tradesTotal:n unmatched:n withoutOrder:n unpriced:a notQuoted:a truncated:b timestamp:s credentials:o writeEnabled:b"),
+  get_market_hours: payload("market_status", "environment:s ticker:s exchange:s session:s isOpen:b nextOpen:s nextClose:s checkedAt:s"),
+  get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
+  get_pie: payload("pies", pies),
+  get_portfolio_dashboard: payload("portfolio", dashboard),
+  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a valueEstimate:o trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
+  get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
+  get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
+  get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),
+  get_tax_year_summary: payload("tax_year", "environment:s accountCurrency:s year:n yearStart:s timeZone:s firstDay:s lastDay:s period:o ended:b disposals:o byTicker:a income:o costs:o ukMatching:o truncated:b notes:a timestamp:s"),
+  get_trade_history: payload("trade_history", "environment:s period:o fills:a count:n limit:n offset:n maxPages:n totals:o unfilled:a filter:o journal:a truncated:b timestamp:s"),
+  get_trading_policy: payload("trading_policy", "environment:s policy:o maxOrderNotional:n maxOrderQuantity:n usageToday:o demoAutomationEnabled:b timestamp:s"),
+  get_watchlist: payload("watchlist", "environment:s accountCurrency:s items:a timestamp:s credentials:o writeEnabled:b"),
+  list_investment_plans: payload("investment_plans", "environment:s defaultEnvironment:s plans:a demoAutomationEnabled:b timestamp:s"),
+  list_pies: payload("pies", pies),
+  list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
+  manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
+  manage_backup: payload("backup_export|backup_preview|backup_import", "environment:s fileName:s counts:o leftOut:n backup:o from:o mode:s crossEnvironment:b applied:b kinds:a notes:a timestamp:s"),
+  manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
+  manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
+  manage_price_alerts: payload("price_alert", "alert:o deleted:u"),
+  manage_target_allocation: payload("target_allocation", "environment:s timestamp:s"),
+  manage_trade_journal: payload("trade_journal|journal_entry", "environment:s entries:a total:n entry:o deleted:u"),
+  manage_watchlist: payload("watchlist_change", "environment:s action:s item:o added:b"),
+  plan_portfolio_rebalance: payload("basket_draft", `${drafted} rebalance:o`),
+  review_investment_plan: payload("basket_draft", drafted),
+  review_order_basket: payload("basket_draft", drafted),
+  review_order_cancel: payload("cancel_draft", "environment:s orderId:s order:o credentials:o writeEnabled:b"),
+  review_order_change: payload("replace_draft", "environment:s orderId:s order:o changes:o credentials:o writeEnabled:b"),
+  review_pie_change: payload("pie_change_draft", "draft:o current:o credentials:o writeEnabled:b"),
+  review_portfolio_stops: payload("basket_draft", drafted),
+  review_protective_orders: payload("basket_draft", drafted),
+  review_trading212_order: payload("order_draft", "draft:o resolvedInstrument:o credentials:o writeEnabled:b"),
+  review_trading212_order_intent: payload("order_draft", "draft:o resolvedInstrument:o resolution:o note:s credentials:o writeEnabled:b"),
+  search_trading212_instruments: payload("instrument_search", "environment:s query:s instruments:a credentials:o"),
+  list_new_instruments: payload("new_listings", "environment:s days:n from:s listings:a total:n types:o catalogue:n undated:n timestamp:s credentials:o"),
+  manage_listing_alert: payload("listing_alert", "environment:s watch:u webhook:b timestamp:s"),
+  manage_goal: payload("goal", "environment:s value:n currency:s goal:o projection:o timestamp:s credentials:o"),
+  show_daily_trade_plan: payload("trade_plan", plan),
+  test_notifications: payload("notification_test", "results:a locale:s quietHours:u timestamp:s")
+};
+
 // src/core/skill-prompts.ts
 var SKILL_PROMPTS = [
   {
@@ -36965,8 +37143,17 @@ var SKILL_PROMPTS = [
   }
 ];
 
+// src/shared/contracts.ts
+var TRADING_ENVIRONMENTS = ["demo", "live"];
+var ORDER_SIDES = ["buy", "sell"];
+var ORDER_TYPES = ["market", "limit", "stop", "stop_limit"];
+var TIME_VALIDITIES = ["DAY", "GOOD_TILL_CANCEL"];
+var HORIZONS = ["short", "medium", "long"];
+var CANDIDATE_ACTIONS = ["buy", "sell", "watch"];
+var MAX_OUTCOME_LENGTH = 200;
+
 // src/core/resource-changes.ts
-var ENVIRONMENTS = ["demo", "live"];
+var ENVIRONMENTS = TRADING_ENVIRONMENTS;
 var resourceUri = (environment2, name) => `tradepilot://${environment2}/${name}`;
 var ResourceChanges = class {
   listeners = /* @__PURE__ */ new Set();
@@ -37043,7 +37230,7 @@ function watchingStore(store, changes) {
 }
 
 // src/core/mcp-prompts.ts
-var ENVIRONMENTS2 = ["demo", "live"];
+var ENVIRONMENTS2 = TRADING_ENVIRONMENTS;
 var MAX_COMPLETIONS = 20;
 var TITLES = {
   "daily-brief": "Daily brief",
@@ -37078,9 +37265,9 @@ function subscribeToChanges(server2, changes, uris) {
 }
 function registerPromptsAndResources(server2, { trading, journal, targets, watchlist: watchlist2, goals, changes }, config3) {
   const environmentOf2 = (value) => {
-    const named = (value ?? "").trim().toLowerCase();
-    if (named === "") return config3.defaultTradingEnvironment;
-    if (named === "demo" || named === "live") return named;
+    const named2 = (value ?? "").trim().toLowerCase();
+    if (named2 === "") return config3.defaultTradingEnvironment;
+    if (named2 === "demo" || named2 === "live") return named2;
     throw new Error(`Unknown account "${value}": use demo or live`);
   };
   const environments = (value) => ENVIRONMENTS2.filter((environment2) => environment2.startsWith(value.trim().toLowerCase()));
@@ -37142,6 +37329,11 @@ ${skill.body}` } }] };
   if (changes && uris.size) subscribeToChanges(server2, changes, uris);
 }
 
+// src/shared/side.ts
+function isSell(side, quantity) {
+  return String(side ?? "").toUpperCase() === "SELL" || (quantity ?? 0) < 0;
+}
+
 // src/shared/protection.ts
 function stopOutcome(position, guard) {
   const wallet = position.walletImpact;
@@ -37156,7 +37348,7 @@ function stopOutcome(position, guard) {
 }
 function isSellStop(order) {
   if (typeof order.stopPrice !== "number" || !(order.stopPrice > 0)) return false;
-  return String(order.side ?? "").toUpperCase() === "SELL" || typeof order.quantity === "number" && order.quantity < 0;
+  return isSell(order.side, order.quantity);
 }
 function sellsOnFall(order) {
   return !(typeof order.limitPrice === "number" && typeof order.stopPrice === "number" && order.limitPrice > order.stopPrice);
@@ -37352,9 +37544,7 @@ function knownFxRates(positions, accountCurrency) {
 function crossRate(rates, from, to) {
   const source = from.toUpperCase();
   const target = to.toUpperCase();
-  if (source === target) return 1;
-  if (source === "GBP" && target === "GBX") return 100;
-  if (source === "GBX" && target === "GBP") return 0.01;
+  if (currencyOfAccount(from) === currencyOfAccount(to)) return unitsPerMajor(to) / unitsPerMajor(from);
   const a = rates[source];
   const b = rates[target];
   return a && b ? b / a : void 0;
@@ -37675,10 +37865,9 @@ function randomToken(bytes = 32) {
 }
 
 // src/core/order-replace.ts
-var TYPES2 = ["market", "limit", "stop", "stop_limit"];
 function orderTypeOf(order) {
   const type = String(order.type ?? "").replaceAll("-", "_").toLowerCase();
-  return TYPES2.includes(type) ? type : void 0;
+  return ORDER_TYPES.includes(type) ? type : void 0;
 }
 function orderSideOf(order) {
   const side = String(order.side ?? "").toLowerCase();
@@ -37689,7 +37878,7 @@ var filledOf = (order) => Math.abs(Number(order.filledQuantity ?? 0)) || 0;
 var sizeOf = (order) => Math.abs(Number(order.quantity ?? 0)) || 0;
 var validityOf = (order) => {
   const value = String(order.timeInForce ?? order.timeValidity ?? "").toUpperCase();
-  return value === "DAY" || value === "GOOD_TILL_CANCEL" ? value : void 0;
+  return TIME_VALIDITIES.includes(value) ? value : void 0;
 };
 function replacementDraft(environment2, original, changes) {
   const ticker2 = String(original.ticker ?? original.instrument?.ticker ?? "").trim();
@@ -37731,6 +37920,15 @@ function heldBack(order) {
   const price = Number(order.limitPrice ?? order.stopPrice ?? 0);
   return { shares: 0, value: Number.isFinite(price) && price > 0 ? open2 * price : 0 };
 }
+
+// src/shared/meta.ts
+var APP_META = {
+  name: "TradePilot 212",
+  version: "2.103.0",
+  websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212"
+};
+var APP_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e9f6e"/><stop offset=".62" stop-color="#1d6fd8"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M14 44l11-12 8 7 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="21" r="4" fill="#fff"/></svg>';
+var APP_ICON_DATA_URI = `data:image/svg+xml;base64,${btoa(APP_ICON_SVG)}`;
 
 // src/core/trading-service.ts
 var MAX_BASKET_LEGS = 20;
@@ -37835,7 +38033,7 @@ function resolveInstrumentFromList(instruments, query) {
   }
   throw new Error(`No Trading 212 instrument matched ${query}`);
 }
-function validateOrderAgainstSnapshot(draft, instrument, position, account, config3, rates = {}, marketPrice) {
+function validateOrderAgainstSnapshot(draft, instrument, position, account, config3, rates = {}, marketPrice, quotedCurrencies = /* @__PURE__ */ new Set()) {
   if (!draft.ticker.trim()) throw new Error("Ticker is required");
   positiveNumber("quantity", draft.quantity);
   if (config3.maxOrderQuantity > 0 && draft.quantity > config3.maxOrderQuantity)
@@ -37868,7 +38066,9 @@ function validateOrderAgainstSnapshot(draft, instrument, position, account, conf
   const instrumentCurrency = instrument.currencyCode.toUpperCase();
   const sameCurrency = !!accountCurrency && accountCurrency === instrumentCurrency;
   if (draft.fxRate !== void 0) positiveNumber("fxRate", draft.fxRate);
-  const known = draft.fxRate && accountCurrency && !crossRate(rates, accountCurrency, instrumentCurrency) ? { ...rates, [accountCurrency]: 1, [instrumentCurrency]: draft.fxRate } : rates;
+  const otherRate = accountCurrency ? crossRate(rates, accountCurrency, instrumentCurrency) : void 0;
+  const useGiven = !!draft.fxRate && !!accountCurrency && (!otherRate || quotedCurrencies.has(instrumentCurrency) && draft.fxRate < otherRate);
+  const known = useGiven ? { ...rates, [accountCurrency]: 1, [instrumentCurrency]: draft.fxRate } : rates;
   const accountNotional = estimatedNotional === void 0 ? void 0 : sameCurrency ? estimatedNotional : toAccountCurrency(estimatedNotional, instrumentCurrency, accountCurrency, known);
   if (config3.maxOrderNotional > 0) {
     if (!estimatedNotional)
@@ -37956,7 +38156,7 @@ function priceNotices(draft, last, currency) {
     notices.push({ code: "PRICE_FAR_FROM_LAST", message: `The order price is ${Math.round(Math.abs(far) * 100)}% ${far > 0 ? "above" : "below"} the last price ${last} ${currency}.`, details: { percent: Math.round(far * 100), last, currency } });
   return notices;
 }
-var TradingService = class {
+var TradingService = class _TradingService {
   constructor(deps) {
     this.deps = deps;
     this.cache = deps.instrumentCache ?? /* @__PURE__ */ new Map();
@@ -38010,15 +38210,17 @@ var TradingService = class {
     const cached2 = this.cache.get(environment2);
     return cached2 && cached2.expiresAt > Date.now() ? cached2.instruments : void 0;
   }
+  /** How long a read instrument list is used before it is read again. */
+  static INSTRUMENTS_MS = 6e5;
   /** Instrument-list reads under way: Trading 212 allows few, so callers at the same moment share one. */
   instrumentReads = /* @__PURE__ */ new Map();
   async instruments(environment2) {
-    const cached2 = this.cache.get(environment2);
-    if (cached2 && cached2.expiresAt > Date.now()) return cached2.instruments;
+    const cached2 = this.cachedInstruments(environment2);
+    if (cached2) return cached2;
     const pending = readsOnTheirWayShared() ? this.instrumentReads.get(environment2) : void 0;
     if (pending) return pending;
     const read = this.client(environment2).getInstruments().then((instruments) => {
-      this.cache.set(environment2, { instruments, expiresAt: Date.now() + 6e5 });
+      this.cache.set(environment2, { instruments, expiresAt: Date.now() + _TradingService.INSTRUMENTS_MS });
       return instruments;
     }).finally(() => {
       if (this.instrumentReads.get(environment2) === read) this.instrumentReads.delete(environment2);
@@ -38031,8 +38233,7 @@ var TradingService = class {
    * cached, without fetching the (rate-limited) instrument list just for the dashboard.
    */
   namedOrders(environment2, orders, positions) {
-    const cached2 = this.cache.get(environment2);
-    const known = cached2 && cached2.expiresAt > Date.now() ? cached2.instruments : [];
+    const known = this.cachedInstruments(environment2) ?? [];
     return orders.map((order) => {
       if (order.instrument || typeof order.ticker !== "string") return order;
       const held = positions.find((position) => position.instrument.ticker === order.ticker)?.instrument;
@@ -38101,7 +38302,7 @@ var TradingService = class {
       const existing = (await this.deps.store.list("activity:")).filter((item) => item.value.environment === environment2);
       if (existing.length > 120) {
         const stale = existing.sort((a, b) => a.value.timestamp.localeCompare(b.value.timestamp)).slice(0, existing.length - 100);
-        await Promise.all(stale.map((item) => this.deps.store.delete(item.key)));
+        await writeAll(this.deps.store, stale.map((item) => ({ key: item.key, delete: true })));
       }
     } catch (error62) {
       console.error(JSON.stringify({ message: "TradePilot activity persistence failed", error: error62 instanceof Error ? error62.message : String(error62) }));
@@ -38163,7 +38364,7 @@ var TradingService = class {
     if (!credentials[environment2]) {
       return {
         kind: "portfolio",
-        appName: "TradePilot 212",
+        appName: APP_META.name,
         environment: environment2,
         credentials,
         account: null,
@@ -38176,7 +38377,7 @@ var TradingService = class {
     }
     const client = this.client(environment2);
     const [account, positions, orders, activity] = await Promise.all([client.getAccountSummary(), client.getPositions(), client.getOrders(), this.getActivity(environment2)]);
-    return { kind: "portfolio", appName: "TradePilot 212", environment: environment2, credentials, account, positions, orders: this.namedOrders(environment2, orders, positions), activity, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+    return { kind: "portfolio", appName: APP_META.name, environment: environment2, credentials, account, positions, orders: this.namedOrders(environment2, orders, positions), activity, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
   }
   async getTradePlan(environment2, candidates2) {
     const credentials = credentialStatus(this.deps.config);
@@ -38187,7 +38388,10 @@ var TradingService = class {
         credentials,
         account: null,
         timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-        candidates: candidates2.map((candidate) => ({ ...candidate, resolutionError: `${environment2.toUpperCase()} credentials are not configured` }))
+        candidates: candidates2.map((candidate) => {
+          const message = `${environment2.toUpperCase()} credentials are not configured`;
+          return { ...candidate, resolutionError: message, resolutionProblem: { code: "CREDENTIALS_NOT_CONFIGURED", message, details: { environment: environment2 } } };
+        })
       };
     }
     const client = this.client(environment2);
@@ -38198,7 +38402,7 @@ var TradingService = class {
         const position = this.positionFor(positions, resolvedInstrument.ticker);
         return { ...candidate, resolvedInstrument, ...position ? { heldQuantity: position.quantity, availableToSell: position.quantityAvailableForTrading } : {} };
       } catch (error62) {
-        return { ...candidate, resolutionError: error62 instanceof Error ? error62.message : String(error62) };
+        return { ...candidate, resolutionError: error62 instanceof Error ? error62.message : String(error62), resolutionProblem: asStructuredError(error62) };
       }
     });
     return { kind: "trade_plan", environment: environment2, credentials, candidates: enriched, account, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
@@ -38219,10 +38423,13 @@ var TradingService = class {
     if (intent.fxRate !== void 0) positiveNumber("fxRate", intent.fxRate);
     const accountCode = (account.currency ?? "").toUpperCase();
     const instrumentCode = instrument.currencyCode.toUpperCase();
-    const { rates, quoted: quoted2 } = await this.ratesFor(positions, accountCode, intent.fxRate ? [] : [instrumentCode]);
+    const { rates, quoted: quoted2 } = await this.ratesFor(positions, accountCode, [instrumentCode]);
+    const passedRate = !!intent.fxRate && !!accountCode && (!crossRate(rates, accountCode, instrumentCode) || quoted2.has(instrumentCode) && intent.fxRate < quoted2.get(instrumentCode).rate);
+    if (passedRate) {
+      rates[instrumentCode] = intent.fxRate;
+      quoted2.delete(instrumentCode);
+    }
     const external = quoted2.get(instrumentCode);
-    const passedRate = !!intent.fxRate && !!accountCode && !crossRate(rates, accountCode, instrumentCode);
-    if (passedRate) rates[instrumentCode] = intent.fxRate;
     const rateSource = external ? ` (${external.source} rate as of ${external.asOf})` : passedRate ? "" : " (implied by your holdings)";
     let quantity;
     let note;
@@ -38410,7 +38617,7 @@ var TradingService = class {
       ...sizing.mode === "risk" && risk ? { riskBudget: { stopLossPrice: sizing.stopLossPrice, budget: round3(risk.budget, 2) } } : {},
       ...journalText(intent.thesis) ? { thesis: journalText(intent.thesis) } : {}
     };
-    validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates);
+    validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, void 0, new Set(quoted2.keys()));
     return {
       draft,
       instrument,
@@ -38461,7 +38668,7 @@ var TradingService = class {
     }
     const accountCode = (account.currency ?? "").toUpperCase();
     const instrumentCode = instrument.currencyCode.toUpperCase();
-    const { rates, quoted: quoted2 } = await this.ratesFor(positions, accountCode, draft.fxRate && !risky ? [] : [instrumentCode], lookup);
+    const { rates, quoted: quoted2 } = await this.ratesFor(positions, accountCode, [instrumentCode], lookup);
     const fresh = risky && draft.fxRate ? quoted2.get(instrumentCode) : void 0;
     if (fresh) {
       draft.fxRate = fresh.rate;
@@ -38478,7 +38685,7 @@ var TradingService = class {
       const credit = released === void 0 ? 0 : Math.min(released, room);
       if (credit > 0) account = { ...account, cash: { ...account.cash, availableToTrade: account.cash.availableToTrade + credit } };
     }
-    const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, marketPrice);
+    const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, marketPrice, new Set(quoted2.keys()));
     if (held && draft.side === "buy" && checked.accountNotional !== void 0 && account.cash?.availableToTrade !== void 0) {
       const sameMoney = accountCode === instrumentCode || accountCode === "GBP" && instrumentCode === "GBX";
       const margin = (sameMoney ? 0 : this.deps.config.fxFeeRate) + (/^GB[XP]$/.test(instrumentCode) ? UK_STAMP_DUTY : 0);
@@ -38844,11 +39051,11 @@ var TradingService = class {
     if (!candidates2.length) {
       fail("NO_AVAILABLE_POSITION", `${only ? "None of those holdings has" : "No holding has"} shares free to sell that a pending stop-loss does not already cover`);
     }
-    const percent2 = Number((drop * 100).toFixed(2));
+    const percent3 = Number((drop * 100).toFixed(2));
     const legs = candidates2.slice(0, MAX_BASKET_LEGS).map(({ position, stop, matched }) => ({
       draft: { environment: environment2, ticker: position.instrument.ticker, side: "sell", type: "stop", quantity: stop.quantity, stopPrice: stop.stopPrice, timeValidity: "GOOD_TILL_CANCEL" },
       // The widget translates these two reasons (src/ui/lib/messages.ts legReason).
-      reason: matched ? "Matches the existing stop" : `${percent2}% below the last price`
+      reason: matched ? "Matches the existing stop" : `${percent3}% below the last price`
     }));
     const left = candidates2.length - legs.length;
     return {
@@ -38859,7 +39066,7 @@ var TradingService = class {
       legs,
       notes: [
         "Each order stays at Trading 212 until it triggers or you cancel it.",
-        `A holding that already has a stop gets one at the same price for its uncovered shares; the others start ${percent2}% below the last price.`,
+        `A holding that already has a stop gets one at the same price for its uncovered shares; the others start ${percent3}% below the last price.`,
         "A Stop order becomes a Market order when triggered, so a gap can fill it below the stop price.",
         ...left > 0 ? [`${left} more holding(s) without a full stop were left out; a basket holds at most ${MAX_BASKET_LEGS} orders.`] : []
       ]
@@ -38869,7 +39076,7 @@ var TradingService = class {
    * Validate every leg of a basket against one account snapshot. Sells run before buys, and
    * unless `independentSells` is set, later legs see the shares and cash earlier legs use.
    */
-  assessBasket(request, snapshot, usageBefore, markets, rates) {
+  assessBasket(request, snapshot, usageBefore, markets, { rates, quoted: quoted2 }) {
     const ordered = [...request.drafts].sort((a, b) => a.side === b.side ? 0 : a.side === "sell" ? -1 : 1);
     const sold = /* @__PURE__ */ new Map();
     const bought = /* @__PURE__ */ new Map();
@@ -38887,7 +39094,7 @@ var TradingService = class {
         const position = base ? { ...base, quantity: base.quantity + (earlier?.quantity ?? 0), quantityAvailableForTrading: base.quantityAvailableForTrading - alreadySold } : void 0;
         const cash = snapshot.account.cash?.availableToTrade;
         const account = cash === void 0 ? snapshot.account : { ...snapshot.account, cash: { ...snapshot.account.cash, availableToTrade: cash + cashDelta } };
-        const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates);
+        const checked = validateOrderAgainstSnapshot(draft, instrument, position, account, this.deps.config, rates, void 0, quoted2);
         const market = markets.get(instrument.ticker);
         const policy2 = this.policyFor(draft, instrument, held, snapshot.account, checked.accountNotional, market, usage, earlier?.value);
         if (draft.side === "sell") sold.set(instrument.ticker, alreadySold + draft.quantity);
@@ -38901,17 +39108,17 @@ var TradingService = class {
       }
     });
   }
-  /** Rates for every leg's currency, except legs that carry their own. */
+  /** Rates for every leg's currency, those of legs that carry their own included, so each of those is checked against the quote source's. */
   async basketRates(snapshot, drafts) {
     const currencies = drafts.flatMap((draft) => {
-      if (draft.fxRate) return [];
       try {
         return [resolveInstrumentFromList(snapshot.instruments, draft.ticker).currencyCode];
       } catch {
         return [];
       }
     });
-    return (await this.ratesFor(snapshot.positions, snapshot.account.currency ?? "", currencies)).rates;
+    const { rates, quoted: quoted2 } = await this.ratesFor(snapshot.positions, snapshot.account.currency ?? "", currencies);
+    return { rates, quoted: new Set(quoted2.keys()) };
   }
   async marketsFor(environment2, snapshot, drafts) {
     const markets = /* @__PURE__ */ new Map();
@@ -39116,10 +39323,10 @@ var TradingService = class {
     const fills = /* @__PURE__ */ new Map();
     const wanted = new Set([...options.wanted ?? []].map(String));
     const since = options.since ? Date.parse(options.since) : NaN;
-    let path4;
+    let path5;
     for (let page = 0; page < (options.maxPages ?? 4); page++) {
       if (page > 0 && readCancelled()) break;
-      const result2 = await client.getHistoryPage("orders", path4);
+      const result2 = await client.getHistoryPage("orders", path5);
       readWatch()?.page?.();
       let oldest = Infinity;
       for (const item of result2.items) {
@@ -39163,7 +39370,7 @@ var TradingService = class {
       if (!result2.nextPagePath) break;
       if (wanted.size && [...wanted].every((id2) => outcomes.has(id2))) break;
       if (Number.isFinite(since) && oldest < since) break;
-      path4 = result2.nextPagePath;
+      path5 = result2.nextPagePath;
     }
     return outcomes;
   }
@@ -39180,10 +39387,10 @@ var TradingService = class {
     if (open2) return { kind: "order_status", environment: environment2, orderId: id2, state: Math.abs(Number(open2.filledQuantity ?? 0)) > 0 ? "partly_filled" : "open", order: open2, fills: [], timestamp };
     const fills = [];
     let order;
-    let path4;
+    let path5;
     for (let page = 0; page < maxPages; page++) {
       if (page > 0 && readCancelled()) break;
-      const result2 = await client.getHistoryPage("orders", path4);
+      const result2 = await client.getHistoryPage("orders", path5);
       readWatch()?.page?.();
       for (const item of result2.items) {
         if (String(item.order?.id) !== id2) continue;
@@ -39191,7 +39398,7 @@ var TradingService = class {
         if (item.fill) fills.push({ ...item.fill.filledAt ? { filledAt: item.fill.filledAt } : {}, ...item.fill.quantity === void 0 ? {} : { quantity: Math.abs(item.fill.quantity) }, ...item.fill.price === void 0 ? {} : { price: item.fill.price }, ...item.fill.walletImpact?.netValue === void 0 ? {} : { netValue: item.fill.walletImpact.netValue }, ...item.fill.walletImpact?.currency ? { currency: item.fill.walletImpact.currency } : {} });
       }
       if (order || !result2.nextPagePath) break;
-      path4 = result2.nextPagePath;
+      path5 = result2.nextPagePath;
     }
     if (!order) return { kind: "order_status", environment: environment2, orderId: id2, state: "not_found", fills, timestamp };
     const status = String(order.status ?? "").toUpperCase();
@@ -39204,18 +39411,18 @@ var TradingService = class {
   async cancelLinkedOrder(environment2, orderId, reason, options = {}) {
     try {
       await this.client(environment2).cancelOrder(orderId).finally(() => this.wrote(environment2));
-      await this.recordActivity("protective_sibling_cancelled", environment2, { orderId, outcome: reason.slice(0, 200) });
+      await this.recordActivity("protective_sibling_cancelled", environment2, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return "cancelled";
     } catch (error62) {
       if (error62 instanceof Trading212ApiError && error62.status === 404) return "gone";
       const unknown2 = error62 instanceof ExecutionStatusUnknownError;
-      if (!options.quiet) await this.recordActivity(unknown2 ? "cancel_status_unknown" : "cancel_rejected", environment2, { orderId, outcome: reason.slice(0, 200) });
+      if (!options.quiet) await this.recordActivity(unknown2 ? "cancel_status_unknown" : "cancel_rejected", environment2, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return unknown2 ? "unknown" : "rejected";
     }
   }
   async prepareCancel(environment2, orderId) {
-    const id2 = orderId.trim();
-    if (!id2) fail("INVALID_INPUT", "orderId is required", { field: "orderId" });
+    const id2 = String(orderId).trim();
+    if (!/^\d{1,20}$/.test(id2)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
     const order = await this.client(environment2).getOrder(id2);
     const preview = { kind: "cancel_preview", ...await this.issue({ kind: "cancel", environment: environment2, orderId: id2 }), environment: environment2, orderId: id2, ...order && typeof order === "object" ? { order } : {} };
     await this.recordActivity("cancel_prepared", environment2, { orderId: id2 });
@@ -39452,248 +39659,6 @@ var TradingService = class {
   }
 };
 
-// src/shared/history.ts
-var ESTIMATE_CHECK_LIMIT = 0.02;
-var TRADE_SOURCES = ["app", "web", "api", "autoinvest", "system", "other"];
-function tradeSource(initiatedFrom) {
-  const value = initiatedFrom?.trim().toUpperCase();
-  if (!value) return void 0;
-  if (value === "IOS" || value === "ANDROID") return "app";
-  if (value === "WEB") return "web";
-  if (value === "API") return "api";
-  if (value === "AUTOINVEST" || value === "INSTRUMENT_AUTOINVEST") return "autoinvest";
-  if (value === "SYSTEM") return "system";
-  return "other";
-}
-
-// src/shared/drawdown.ts
-var round4 = (value) => Math.round(value * 1e6) / 1e6 || 0;
-var MIN_FALL = 5e-4;
-function drawdownOf(series) {
-  const first = series[0];
-  if (!first || series.length < 2) return void 0;
-  let high = 1 + first.return, highDate = first.date;
-  let max = 0, peak, trough, recovered;
-  for (const point of series.slice(1)) {
-    const level = 1 + point.return;
-    const fall = round4(level / high - 1);
-    if (fall > -MIN_FALL) {
-      if (trough && !recovered) recovered = point.date;
-      if (level >= high) {
-        high = level;
-        highDate = point.date;
-      }
-      continue;
-    }
-    if (fall < max) {
-      max = fall;
-      peak = highDate;
-      trough = point.date;
-      recovered = void 0;
-    }
-  }
-  const last = series[series.length - 1];
-  const below = round4((1 + last.return) / high - 1);
-  const current = below > -MIN_FALL ? 0 : below;
-  return {
-    max,
-    ...peak && trough ? { peak, trough } : {},
-    ...recovered ? { recovered } : {},
-    current,
-    ...current < 0 ? { currentPeak: highDate } : {}
-  };
-}
-
-// src/shared/returns.ts
-var round5 = (value) => Math.round(value * 1e6) / 1e6 || 0;
-function lastDay(period) {
-  if (period.length === 4) return `${period}-12-31`;
-  const [year, month] = period.split("-").map(Number);
-  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-}
-function dayBefore(period) {
-  if (period.length === 4) return `${Number(period) - 1}-12-31`;
-  const [year, month] = period.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10);
-}
-function calendarReturns(series, unit, today) {
-  const keyOf = (date5) => unit === "month" ? date5.slice(0, 7) : date5.slice(0, 4);
-  const out = [];
-  let start = 0;
-  while (start < series.length) {
-    const key = keyOf(series[start].date);
-    let end = start;
-    while (end + 1 < series.length && keyOf(series[end + 1].date) === key) end++;
-    const base = start > 0 ? series[start - 1] : series[start];
-    const last = series[end];
-    if (start > 0 || end > start) {
-      out.push({
-        period: key,
-        return: round5((1 + last.return) / (1 + base.return) - 1),
-        from: base.date,
-        to: last.date,
-        ...start === 0 || last.date < lastDay(key) || today !== void 0 && last.date >= today ? { partial: true } : {},
-        ...start > 0 && base.date < dayBefore(key) ? { extended: true } : {}
-      });
-    }
-    start = end + 1;
-  }
-  return out;
-}
-
-// src/shared/risk.ts
-var MIN_STRETCHES = 20;
-var MIN_BETA_STRETCHES = 60;
-var MIN_ANNUAL_DAYS = 365;
-var MIN_RATIO_VOLATILITY = 5e-3;
-var FLAT = 5e-5;
-var WEEKDAYS_A_YEAR = 261;
-var DAY_MS2 = 864e5;
-var round6 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
-var dayNumber = (date5) => Date.parse(`${date5}T00:00:00Z`) / DAY_MS2;
-var weekdayOf = (day3) => ((day3 + 3) % 7 + 7) % 7;
-var weekdayOn = (date5) => {
-  const day3 = dayNumber(date5);
-  const back = Math.max(0, weekdayOf(day3) - 4);
-  return back && Number.isFinite(day3) ? new Date((day3 - back) * DAY_MS2).toISOString().slice(0, 10) : date5;
-};
-function weekdaysBetween(from, to) {
-  const start = dayNumber(from), end = dayNumber(to);
-  if (!(end > start)) return 0;
-  const weeks = Math.floor((end - start) / 7);
-  let count = weeks * 5;
-  for (let day3 = start + weeks * 7 + 1; day3 <= end; day3++) if (weekdayOf(day3) < 5) count++;
-  return count;
-}
-function stretchesOf(series) {
-  const out = [];
-  let start = series[0];
-  for (const point of series.slice(1)) {
-    const days = weekdaysBetween(start.date, point.date);
-    if (!(days > 0)) continue;
-    const ratio2 = (1 + point.return) / (1 + start.return);
-    if (Number.isFinite(ratio2) && ratio2 > 0) out.push({ from: start.date, date: point.date, day: weekdayOn(point.date), days, log: Math.log(ratio2), move: ratio2 - 1 });
-    start = point;
-  }
-  return out;
-}
-var settled = (stretches, today) => today ? stretches.filter((stretch) => stretch.date < today) : stretches;
-var movedDays = (stretches) => stretches.filter((stretch) => stretch.days === 1 && Math.abs(stretch.move) >= FLAT).map((stretch) => ({ date: stretch.day, return: round6(stretch.move) }));
-function perDay(stretches) {
-  const days = stretches.reduce((sum, stretch) => sum + stretch.days, 0);
-  const mean = stretches.reduce((sum, stretch) => sum + stretch.log, 0) / days;
-  const variance = stretches.reduce((sum, stretch) => sum + (stretch.log - mean * stretch.days) ** 2 / stretch.days, 0) / (stretches.length - 1);
-  return { mean, variance };
-}
-function riskOf(series, today) {
-  const stretches = settled(stretchesOf(series), today);
-  if (stretches.length < MIN_STRETCHES) return void 0;
-  const first = stretches[0], last = stretches[stretches.length - 1];
-  const days = stretches.reduce((sum, stretch) => sum + stretch.days, 0);
-  const volatility = Math.sqrt(perDay(stretches).variance * WEEKDAYS_A_YEAR);
-  const moves = movedDays(stretches);
-  const best = moves.reduce((top, move) => move.return > 0 && (!top || move.return > top.return) ? move : top, void 0);
-  const worst = moves.reduce((low, move) => move.return < 0 && (!low || move.return < low.return) ? move : low, void 0);
-  const span = dayNumber(last.date) - dayNumber(first.from);
-  const growth = stretches.reduce((product, stretch) => product * (1 + stretch.move), 1);
-  const annualized = span >= MIN_ANNUAL_DAYS ? growth ** (365 / span) - 1 : void 0;
-  return {
-    from: first.from,
-    to: last.date,
-    stretches: stretches.length,
-    days,
-    volatility: round6(volatility),
-    up: moves.filter((move) => move.return > 0).length,
-    down: moves.filter((move) => move.return < 0).length,
-    ...best ? { best } : {},
-    ...worst ? { worst } : {},
-    ...annualized !== void 0 ? { annualized: round6(annualized) } : {},
-    ...annualized !== void 0 && volatility >= MIN_RATIO_VOLATILITY ? { ratio: round6(annualized / volatility, 2) } : {}
-  };
-}
-function leastSquares(rows2) {
-  const size = rows2[0]?.inputs.length ?? 0;
-  const matrix = Array.from({ length: size }, (_, row) => [
-    ...Array.from({ length: size }, (_2, column) => rows2.reduce((sum, item) => sum + item.weight * item.inputs[row] * item.inputs[column], 0)),
-    rows2.reduce((sum, item) => sum + item.weight * item.inputs[row] * item.target, 0)
-  ]);
-  const scale = Math.max(...matrix.map((row, index) => Math.abs(row[index])));
-  for (let column = 0; column < size; column++) {
-    const pivot = matrix.slice(column).reduce((best, row, offset) => Math.abs(row[column]) > Math.abs(matrix[best][column]) ? column + offset : best, column);
-    [matrix[column], matrix[pivot]] = [matrix[pivot], matrix[column]];
-    const lead = matrix[column][column];
-    if (!(Math.abs(lead) > scale * 1e-9)) return void 0;
-    for (let row = 0; row < size; row++) {
-      if (row === column) continue;
-      const factor = matrix[row][column] / lead;
-      for (let index = column; index <= size; index++) matrix[row][index] -= factor * matrix[column][index];
-    }
-  }
-  return matrix.map((row, index) => row[size] / row[index]);
-}
-function longRun(stretches, mean, variance) {
-  const off = (stretch) => stretch.log - mean * stretch.days;
-  const lagged = stretches.reduce((sum, stretch, index) => {
-    const before = stretches[index - 1];
-    return before && before.date === stretch.from ? sum + off(stretch) * off(before) / Math.sqrt(stretch.days * before.days) : sum;
-  }, 0) / (stretches.length - 1);
-  return variance + 2 * lagged > 0 ? variance + 2 * lagged : variance;
-}
-function benchmarkRiskOf(series, benchmark2, through) {
-  const upTo = (stretches) => through ? stretches.filter((stretch) => stretch.date <= through) : stretches;
-  const theirs = new Map(upTo(stretchesOf(benchmark2)).map((stretch) => [stretch.date, stretch]));
-  const pairs = upTo(stretchesOf(series)).flatMap((stretch) => {
-    const other = theirs.get(stretch.date);
-    return other && other.from === stretch.from ? [{ ours: stretch, theirs: other }] : [];
-  });
-  if (pairs.length < MIN_STRETCHES) return void 0;
-  const ours = perDay(pairs.map((pair2) => pair2.ours));
-  const bench = perDay(pairs.map((pair2) => pair2.theirs));
-  if (!(bench.variance > 0)) return void 0;
-  const volatility = Math.sqrt(bench.variance * WEEKDAYS_A_YEAR);
-  const plain = { volatility: round6(volatility) };
-  if (pairs.length < MIN_BETA_STRETCHES || volatility < MIN_RATIO_VOLATILITY || !(ours.variance > 0)) return plain;
-  const move = (pair2) => pair2.theirs.log - bench.mean * pair2.theirs.days;
-  const rows2 = pairs.flatMap((pair2, index) => {
-    const before = pairs[index - 1], after = pairs[index + 1];
-    return before && after && before.ours.date === pair2.ours.from && after.ours.from === pair2.ours.date ? [{ target: pair2.ours.log - ours.mean * pair2.ours.days, inputs: [move(before), move(pair2), move(after)], weight: 1 / pair2.ours.days }] : [];
-  });
-  const fit = rows2.length >= MIN_BETA_STRETCHES - 2 ? leastSquares(rows2) : void 0;
-  if (!fit) return plain;
-  const beta = fit.reduce((sum, value) => sum + value, 0);
-  const spread = Math.sqrt(longRun(pairs.map((pair2) => pair2.theirs), bench.mean, bench.variance) / longRun(pairs.map((pair2) => pair2.ours), ours.mean, ours.variance));
-  if (!Number.isFinite(beta) || !Number.isFinite(spread)) return plain;
-  return { ...plain, beta: round6(beta, 2), correlation: round6(Math.max(-1, Math.min(1, beta * spread)), 2) };
-}
-
-// src/shared/result-split.ts
-var finite = (value) => typeof value === "number" && Number.isFinite(value);
-var round7 = (value) => Math.round(value * 100) / 100;
-var major = (currency) => typeof currency === "string" && currency ? currency.toUpperCase() === "GBX" ? "GBP" : currency.toUpperCase() : void 0;
-function resultSplit(position) {
-  const wallet = position.walletImpact;
-  const total = wallet?.unrealizedProfitLoss;
-  if (!finite(total)) return void 0;
-  const account = major(wallet?.currency);
-  const quote = major(position.instrument?.currencyCode);
-  let fx = 0;
-  if (finite(wallet?.fxImpact)) fx = wallet.fxImpact;
-  else if (!account || account !== quote) return void 0;
-  return { total, price: round7(total - fx), fx, foreign: account && quote ? account !== quote : fx !== 0 };
-}
-function resultSplitOf(positions) {
-  let total = 0, fx = 0, foreign2 = 0;
-  for (const position of positions) {
-    const split2 = resultSplit(position);
-    if (!split2) return void 0;
-    total += split2.total;
-    fx += split2.fx;
-    if (split2.foreign) foreign2++;
-  }
-  return positions.length ? { total: round7(total), price: round7(total - fx), fx: round7(fx), foreign: foreign2 } : void 0;
-}
-var fxShown = (fx) => fx !== void 0 && Math.abs(fx) >= 5e-3;
-
 // src/shared/corporate-actions.ts
 var FILL_KINDS = {
   TRADE: { rule: "trade", trade: true, quantity: "signed", costIn: "paid", out: "sale" },
@@ -39719,18 +39684,16 @@ var fillRule = (type) => fillKind(type).rule;
 var isTradeType = (type) => fillKind(type).trade;
 function signedQuantity(quantity, side) {
   const shares2 = Math.abs(quantity ?? 0);
-  return String(side ?? "").toUpperCase() === "SELL" || (quantity ?? 0) < 0 ? -shares2 : shares2;
+  return isSell(side, quantity) ? -shares2 : shares2;
 }
 function scripValue(fill) {
   if (fill.netValue !== void 0 && Number.isFinite(fill.netValue) && Math.abs(fill.netValue) > EPSILON) return Math.abs(fill.netValue);
   const quantity = Math.abs(fill.quantity ?? 0);
   if (!(quantity > 0) || !fill.price || !(fill.price > 0)) return void 0;
-  const priced = fill.priceCurrency?.toUpperCase();
-  const account = fill.accountCurrency?.toUpperCase();
-  if (!priced || !account) return void 0;
-  if (priced === account) return quantity * fill.price;
-  if (priced === "GBX" && account === "GBP") return quantity * fill.price / 100;
-  return void 0;
+  const priced = fill.priceCurrency;
+  const account = fill.accountCurrency;
+  if (!priced || !account || currencyOfAccount(priced) !== currencyOfAccount(account)) return void 0;
+  return quantity * fill.price * unitsPerMajor(account) / unitsPerMajor(priced);
 }
 function historyActionFill(item, key = (ticker2) => ticker2) {
   const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
@@ -39772,11 +39735,11 @@ function scripDividendEntries(dividends, orders) {
   }
   return found;
 }
-var EVENT_MS = 864e5;
+var EVENT_MS = DAY_MS;
 var EPSILON = 1e-9;
 function comparable(point) {
-  const currency = point.currency?.toUpperCase();
-  return currency === "GBX" ? { value: point.close / 100, currency: "GBP" } : { value: point.close, ...currency ? { currency } : {} };
+  const currency = currencyOfAccount(point.currency || void 0);
+  return { value: point.close / unitsPerMajor(point.currency), ...currency ? { currency } : {} };
 }
 function readCorporateActions(fills, read, options = {}) {
   const groups = /* @__PURE__ */ new Map();
@@ -39893,13 +39856,13 @@ function splitCost(parent, children, options) {
   if (!shares2 || !(shares2 > EPSILON)) return mark();
   let best;
   for (const offset of [0, 1]) {
-    const dayOf5 = (event) => new Date(Date.parse(`${event.at.slice(0, 10)}T00:00:00Z`) + offset * EVENT_MS).toISOString().slice(0, 10);
-    const parentClose = closeOn(parent.ticker, dayOf5(parent));
+    const dayOf3 = (event) => isoDay(startOfDay(event.at.slice(0, 10)) + offset * EVENT_MS);
+    const parentClose = closeOn(parent.ticker, dayOf3(parent));
     if (!parentClose || !(parentClose.close > 0)) continue;
     const base = comparable(parentClose);
     const values2 = [];
     for (const child of children) {
-      const close = closeOn(child.ticker, dayOf5(child));
+      const close = closeOn(child.ticker, dayOf3(child));
       if (!close || !(close.close > 0)) break;
       const own2 = comparable(close);
       if (own2.currency && base.currency && own2.currency !== base.currency) break;
@@ -39907,7 +39870,7 @@ function splitCost(parent, children, options) {
     }
     if (values2.length < children.length) continue;
     const after = shares2 * base.value + values2.reduce((sum, value) => sum + value, 0);
-    const before = closeOn(parent.ticker, dayOf5(parent), "before");
+    const before = closeOn(parent.ticker, dayOf3(parent), "before");
     const gap = before && before.close > 0 ? Math.abs(Math.log(after / (shares2 * comparable(before).value))) : Infinity;
     if (!best || gap < best.gap) best = { parent: shares2 * base.value, values: values2, gap };
   }
@@ -39923,8 +39886,271 @@ function spinOffCloseDays(events) {
   return events.filter((event) => event.rule === "spinOff" && event.counterparts?.length && (event.role === "parent" || event.role === "child")).map((event) => ({ ticker: event.ticker, day: event.at.slice(0, 10) }));
 }
 
+// src/shared/history.ts
+var HISTORY_PERIODS = ["1w", "1m", "3m", "ytd", "1y", "all"];
+var ESTIMATE_CHECK_LIMIT = 0.02;
+var TRADE_SOURCES = ["app", "web", "api", "autoinvest", "system", "other"];
+function tradeSource(initiatedFrom) {
+  const value = initiatedFrom?.trim().toUpperCase();
+  if (!value) return void 0;
+  if (value === "IOS" || value === "ANDROID") return "app";
+  if (value === "WEB") return "web";
+  if (value === "API") return "api";
+  if (value === "AUTOINVEST" || value === "INSTRUMENT_AUTOINVEST") return "autoinvest";
+  if (value === "SYSTEM") return "system";
+  return "other";
+}
+function fillTotals(fills) {
+  const totals = { buys: 0, sells: 0, bought: 0, sold: 0, realised: 0, costs: 0 };
+  for (const fill of fills) {
+    const value = Math.abs(fill.netValue ?? 0);
+    const trade = isTradeType(fill.fillType);
+    if (trade && isSell(fill.side, fill.quantity)) {
+      totals.sells += 1;
+      totals.sold += value;
+    } else if (trade) {
+      totals.buys += 1;
+      totals.bought += value;
+    }
+    const placed = trade ? tradeSource(fill.initiatedFrom) : void 0;
+    if (placed) (totals.bySource ??= {})[placed] = (totals.bySource[placed] ?? 0) + 1;
+    totals.realised += fill.realisedProfitLoss ?? 0;
+    totals.costs += fill.costs ?? 0;
+    totals.currency ??= fill.accountCurrency;
+  }
+  for (const key of ["bought", "sold", "realised", "costs"]) totals[key] = Math.round(totals[key] * 100) / 100;
+  return totals;
+}
+
+// src/shared/drawdown.ts
+var round4 = (value) => Math.round(value * 1e6) / 1e6 || 0;
+var MIN_FALL = 5e-4;
+function drawdownOf(series) {
+  const first = series[0];
+  if (!first || series.length < 2) return void 0;
+  let high = 1 + first.return, highDate = first.date;
+  let max = 0, peak, trough, recovered;
+  for (const point of series.slice(1)) {
+    const level = 1 + point.return;
+    const fall = round4(level / high - 1);
+    if (fall > -MIN_FALL) {
+      if (trough && !recovered) recovered = point.date;
+      if (level >= high) {
+        high = level;
+        highDate = point.date;
+      }
+      continue;
+    }
+    if (fall < max) {
+      max = fall;
+      peak = highDate;
+      trough = point.date;
+      recovered = void 0;
+    }
+  }
+  const last = series[series.length - 1];
+  const below = round4((1 + last.return) / high - 1);
+  const current = below > -MIN_FALL ? 0 : below;
+  return {
+    max,
+    ...peak && trough ? { peak, trough } : {},
+    ...recovered ? { recovered } : {},
+    current,
+    ...current < 0 ? { currentPeak: highDate } : {}
+  };
+}
+
+// src/shared/returns.ts
+var round5 = (value) => Math.round(value * 1e6) / 1e6 || 0;
+function lastDay(period) {
+  if (period.length === 4) return `${period}-12-31`;
+  const [year, month] = period.split("-").map(Number);
+  return isoDay(Date.UTC(year, month, 0));
+}
+function dayBefore(period) {
+  if (period.length === 4) return `${Number(period) - 1}-12-31`;
+  const [year, month] = period.split("-").map(Number);
+  return isoDay(Date.UTC(year, month - 1, 0));
+}
+function calendarReturns(series, unit, today) {
+  const keyOf = (date5) => unit === "month" ? date5.slice(0, 7) : date5.slice(0, 4);
+  const out = [];
+  let start = 0;
+  while (start < series.length) {
+    const key = keyOf(series[start].date);
+    let end = start;
+    while (end + 1 < series.length && keyOf(series[end + 1].date) === key) end++;
+    const base = start > 0 ? series[start - 1] : series[start];
+    const last = series[end];
+    if (start > 0 || end > start) {
+      out.push({
+        period: key,
+        return: round5((1 + last.return) / (1 + base.return) - 1),
+        from: base.date,
+        to: last.date,
+        ...start === 0 || last.date < lastDay(key) || today !== void 0 && last.date >= today ? { partial: true } : {},
+        ...start > 0 && base.date < dayBefore(key) ? { extended: true } : {}
+      });
+    }
+    start = end + 1;
+  }
+  return out;
+}
+
+// src/shared/risk.ts
+var MIN_STRETCHES = 20;
+var MIN_BETA_STRETCHES = 60;
+var MIN_ANNUAL_DAYS = 365;
+var MIN_RATIO_VOLATILITY = 5e-3;
+var FLAT = 5e-5;
+var WEEKDAYS_A_YEAR = 261;
+var round6 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
+var dayNumber = (date5) => startOfDay(date5) / DAY_MS;
+var weekdayOf = (day3) => ((day3 + 3) % 7 + 7) % 7;
+var weekdayOn = (date5) => {
+  const day3 = dayNumber(date5);
+  const back = Math.max(0, weekdayOf(day3) - 4);
+  return back && Number.isFinite(day3) ? isoDay((day3 - back) * DAY_MS) : date5;
+};
+function weekdaysBetween(from, to) {
+  const start = dayNumber(from), end = dayNumber(to);
+  if (!(end > start)) return 0;
+  const weeks = Math.floor((end - start) / 7);
+  let count = weeks * 5;
+  for (let day3 = start + weeks * 7 + 1; day3 <= end; day3++) if (weekdayOf(day3) < 5) count++;
+  return count;
+}
+function stretchesOf(series) {
+  const out = [];
+  let start = series[0];
+  for (const point of series.slice(1)) {
+    const days = weekdaysBetween(start.date, point.date);
+    if (!(days > 0)) continue;
+    const ratio2 = (1 + point.return) / (1 + start.return);
+    if (Number.isFinite(ratio2) && ratio2 > 0) out.push({ from: start.date, date: point.date, day: weekdayOn(point.date), days, log: Math.log(ratio2), move: ratio2 - 1 });
+    start = point;
+  }
+  return out;
+}
+var settled = (stretches, today) => today ? stretches.filter((stretch) => stretch.date < today) : stretches;
+var movedDays = (stretches) => stretches.filter((stretch) => stretch.days === 1 && Math.abs(stretch.move) >= FLAT).map((stretch) => ({ date: stretch.day, return: round6(stretch.move) }));
+function perDay(stretches) {
+  const days = stretches.reduce((sum, stretch) => sum + stretch.days, 0);
+  const mean = stretches.reduce((sum, stretch) => sum + stretch.log, 0) / days;
+  const variance = stretches.reduce((sum, stretch) => sum + (stretch.log - mean * stretch.days) ** 2 / stretch.days, 0) / (stretches.length - 1);
+  return { mean, variance };
+}
+function riskOf(series, today) {
+  const stretches = settled(stretchesOf(series), today);
+  if (stretches.length < MIN_STRETCHES) return void 0;
+  const first = stretches[0], last = stretches[stretches.length - 1];
+  const days = stretches.reduce((sum, stretch) => sum + stretch.days, 0);
+  const volatility = Math.sqrt(perDay(stretches).variance * WEEKDAYS_A_YEAR);
+  const moves = movedDays(stretches);
+  const best = moves.reduce((top, move) => move.return > 0 && (!top || move.return > top.return) ? move : top, void 0);
+  const worst = moves.reduce((low, move) => move.return < 0 && (!low || move.return < low.return) ? move : low, void 0);
+  const span = dayNumber(last.date) - dayNumber(first.from);
+  const growth = stretches.reduce((product, stretch) => product * (1 + stretch.move), 1);
+  const annualized = span >= MIN_ANNUAL_DAYS ? growth ** (365 / span) - 1 : void 0;
+  return {
+    from: first.from,
+    to: last.date,
+    stretches: stretches.length,
+    days,
+    volatility: round6(volatility),
+    up: moves.filter((move) => move.return > 0).length,
+    down: moves.filter((move) => move.return < 0).length,
+    ...best ? { best } : {},
+    ...worst ? { worst } : {},
+    ...annualized !== void 0 ? { annualized: round6(annualized) } : {},
+    ...annualized !== void 0 && volatility >= MIN_RATIO_VOLATILITY ? { ratio: round6(annualized / volatility, 2) } : {}
+  };
+}
+function leastSquares(rows2) {
+  const size = rows2[0]?.inputs.length ?? 0;
+  const matrix = Array.from({ length: size }, (_, row) => [
+    ...Array.from({ length: size }, (_2, column) => rows2.reduce((sum, item) => sum + item.weight * item.inputs[row] * item.inputs[column], 0)),
+    rows2.reduce((sum, item) => sum + item.weight * item.inputs[row] * item.target, 0)
+  ]);
+  const scale = Math.max(...matrix.map((row, index) => Math.abs(row[index])));
+  for (let column = 0; column < size; column++) {
+    const pivot = matrix.slice(column).reduce((best, row, offset) => Math.abs(row[column]) > Math.abs(matrix[best][column]) ? column + offset : best, column);
+    [matrix[column], matrix[pivot]] = [matrix[pivot], matrix[column]];
+    const lead = matrix[column][column];
+    if (!(Math.abs(lead) > scale * 1e-9)) return void 0;
+    for (let row = 0; row < size; row++) {
+      if (row === column) continue;
+      const factor = matrix[row][column] / lead;
+      for (let index = column; index <= size; index++) matrix[row][index] -= factor * matrix[column][index];
+    }
+  }
+  return matrix.map((row, index) => row[size] / row[index]);
+}
+function longRun(stretches, mean, variance) {
+  const off = (stretch) => stretch.log - mean * stretch.days;
+  const lagged = stretches.reduce((sum, stretch, index) => {
+    const before = stretches[index - 1];
+    return before && before.date === stretch.from ? sum + off(stretch) * off(before) / Math.sqrt(stretch.days * before.days) : sum;
+  }, 0) / (stretches.length - 1);
+  return variance + 2 * lagged > 0 ? variance + 2 * lagged : variance;
+}
+function benchmarkRiskOf(series, benchmark2, through) {
+  const upTo = (stretches) => through ? stretches.filter((stretch) => stretch.date <= through) : stretches;
+  const theirs = new Map(upTo(stretchesOf(benchmark2)).map((stretch) => [stretch.date, stretch]));
+  const pairs = upTo(stretchesOf(series)).flatMap((stretch) => {
+    const other = theirs.get(stretch.date);
+    return other && other.from === stretch.from ? [{ ours: stretch, theirs: other }] : [];
+  });
+  if (pairs.length < MIN_STRETCHES) return void 0;
+  const ours = perDay(pairs.map((pair2) => pair2.ours));
+  const bench = perDay(pairs.map((pair2) => pair2.theirs));
+  if (!(bench.variance > 0)) return void 0;
+  const volatility = Math.sqrt(bench.variance * WEEKDAYS_A_YEAR);
+  const plain = { volatility: round6(volatility) };
+  if (pairs.length < MIN_BETA_STRETCHES || volatility < MIN_RATIO_VOLATILITY || !(ours.variance > 0)) return plain;
+  const move = (pair2) => pair2.theirs.log - bench.mean * pair2.theirs.days;
+  const rows2 = pairs.flatMap((pair2, index) => {
+    const before = pairs[index - 1], after = pairs[index + 1];
+    return before && after && before.ours.date === pair2.ours.from && after.ours.from === pair2.ours.date ? [{ target: pair2.ours.log - ours.mean * pair2.ours.days, inputs: [move(before), move(pair2), move(after)], weight: 1 / pair2.ours.days }] : [];
+  });
+  const fit = rows2.length >= MIN_BETA_STRETCHES - 2 ? leastSquares(rows2) : void 0;
+  if (!fit) return plain;
+  const beta = fit.reduce((sum, value) => sum + value, 0);
+  const spread = Math.sqrt(longRun(pairs.map((pair2) => pair2.theirs), bench.mean, bench.variance) / longRun(pairs.map((pair2) => pair2.ours), ours.mean, ours.variance));
+  if (!Number.isFinite(beta) || !Number.isFinite(spread)) return plain;
+  return { ...plain, beta: round6(beta, 2), correlation: round6(Math.max(-1, Math.min(1, beta * spread)), 2) };
+}
+
+// src/shared/result-split.ts
+var finite = (value) => typeof value === "number" && Number.isFinite(value);
+var round7 = (value) => Math.round(value * 100) / 100;
+var major = (currency) => typeof currency === "string" && currency ? currencyOfAccount(currency) : void 0;
+function resultSplit(position) {
+  const wallet = position.walletImpact;
+  const total = wallet?.unrealizedProfitLoss;
+  if (!finite(total)) return void 0;
+  const account = major(wallet?.currency);
+  const quote = major(position.instrument?.currencyCode);
+  let fx = 0;
+  if (finite(wallet?.fxImpact)) fx = wallet.fxImpact;
+  else if (!account || account !== quote) return void 0;
+  return { total, price: round7(total - fx), fx, foreign: account && quote ? account !== quote : fx !== 0 };
+}
+function resultSplitOf(positions) {
+  let total = 0, fx = 0, foreign2 = 0;
+  for (const position of positions) {
+    const split2 = resultSplit(position);
+    if (!split2) return void 0;
+    total += split2.total;
+    fx += split2.fx;
+    if (split2.foreign) foreign2++;
+  }
+  return positions.length ? { total: round7(total), price: round7(total - fx), fx: round7(fx), foreign: foreign2 } : void 0;
+}
+var fxShown = (fx) => fx !== void 0 && Math.abs(fx) >= 5e-3;
+
 // src/shared/splits.ts
-var EVENT_MS2 = 864e5;
+var EVENT_MS2 = DAY_MS;
 var EPSILON2 = 1e-9;
 var isSplitType = (type) => !!type && fillRule(type) === "split";
 var isTradeFill = (item) => isTradeType(item.fill?.type);
@@ -40056,7 +40282,7 @@ function closesAdjusted(closes2, split2) {
   if (size < SMALL_SPLIT) return true;
   const priced = closes2.filter((point) => point.close > 0);
   const day3 = split2.at.slice(0, 10);
-  const next = new Date(Date.parse(`${day3}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  const next = addDays(day3, 1);
   let nearest = Infinity;
   for (const first of [day3, next]) {
     const before = priced.filter((point) => point.date < first).at(-1);
@@ -40113,7 +40339,6 @@ function adjustCloses(closes2, splits) {
 }
 
 // src/core/dividends.ts
-var DAY = 864e5;
 var SAME_PAYDAY_DAYS = 10;
 var SAME_PAYDAY_DAYS_WEEKLY = 3;
 function addMonths(at, months) {
@@ -40126,7 +40351,7 @@ var monthStart = (at) => {
   const date5 = new Date(at);
   return Date.UTC(date5.getUTCFullYear(), date5.getUTCMonth(), 1);
 };
-var dayStart = (at) => Math.floor(at / DAY) * DAY;
+var dayStart = (at) => Math.floor(at / DAY_MS) * DAY_MS;
 var monthEnd = (at) => {
   const date5 = new Date(at);
   return Date.UTC(date5.getUTCFullYear(), date5.getUTCMonth() + 1, 0);
@@ -40144,7 +40369,7 @@ function paydays(entries, days) {
   const groups = [];
   for (const item of entries) {
     const group = groups[groups.length - 1];
-    if (group && item.at - group[0].at <= days * DAY) group.push(item);
+    if (group && item.at - group[0].at <= days * DAY_MS) group.push(item);
     else groups.push([item]);
   }
   const result2 = [];
@@ -40155,7 +40380,7 @@ function paydays(entries, days) {
   }
   return result2.filter((day3) => day3.perShare > 0);
 }
-var spacings = (payments) => payments.slice(1).map((item, index) => (item.at - payments[index].at) / DAY).sort((a, b) => a - b);
+var spacings = (payments) => payments.slice(1).map((item, index) => (item.at - payments[index].at) / DAY_MS).sort((a, b) => a - b);
 function dividendSchedule(paid) {
   const entries = [...paid].filter((entry) => Number.isFinite(entry.at) && Number.isFinite(entry.perShare)).sort((a, b) => a.at - b.at);
   const close = paydays(entries, SAME_PAYDAY_DAYS_WEEKLY);
@@ -40181,7 +40406,7 @@ function stepper(last, frequency, atMonthEnd) {
   const from = dayStart(last);
   if (frequency >= 26) {
     const days = 364 / frequency;
-    return { step: (k) => from + k * days * DAY, days, yearBefore: (at) => at - 364 * DAY };
+    return { step: (k) => from + k * days * DAY_MS, days, yearBefore: (at) => at - 364 * DAY_MS };
   }
   const months = 12 / frequency;
   return {
@@ -40216,7 +40441,7 @@ function expectedPayments(schedule, quantity, from, until = Number.POSITIVE_INFI
     let match;
     for (const item of schedule.payments) {
       const distance = Math.abs(dayStart(item.at) - before);
-      if (distance <= days / 2 * DAY && (!match || distance < Math.abs(dayStart(match.at) - before))) match = item;
+      if (distance <= days / 2 * DAY_MS && (!match || distance < Math.abs(dayStart(match.at) - before))) match = item;
     }
     return match?.perShare ?? average;
   });
@@ -40228,12 +40453,8 @@ function expectedPayments(schedule, quantity, from, until = Number.POSITIVE_INFI
 // src/core/uk-matching.ts
 var UK_ZONE = "Europe/London";
 var EPSILON3 = 1e-9;
-var DAY_MS3 = 864e5;
 var round8 = (value) => Math.round(value * 100) / 100;
 var shares = (value) => Math.round(value * 1e8) / 1e8;
-function dayAfter(day3, days) {
-  return new Date(Date.parse(`${day3}T00:00:00Z`) + days * DAY_MS3).toISOString().slice(0, 10);
-}
 function keysBy(orders, holdings) {
   const isins = /* @__PURE__ */ new Map();
   for (const item of orders) {
@@ -40385,7 +40606,7 @@ function matchDays(days, ledger) {
   for (let index = 0; index < days.length; index++) {
     const day3 = days[index];
     if (day3.sold <= EPSILON3) continue;
-    const last = dayAfter(day3.day, 30);
+    const last = addDays(day3.day, 30);
     for (let next = index + 1; next < days.length && day3.sold > EPSILON3; next++) {
       const later = days[next];
       if (later.day > last) break;
@@ -40581,7 +40802,7 @@ function ukShareMatching(input2) {
     });
   }
   rows2.sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain));
-  const provisional = now.getTime() <= input2.to.getTime() + 30 * DAY_MS3;
+  const provisional = now.getTime() <= input2.to.getTime() + 30 * DAY_MS;
   const incompleteRows = rows2.filter((row) => row.incomplete);
   const incompleteBecause = [...input2.complete ? [] : ["history"], ...unnamed ? ["unnamed"] : []];
   const notes = [
@@ -40613,6 +40834,24 @@ function ukShareMatching(input2) {
     byTicker: rows2,
     notes
   };
+}
+
+// src/shared/numbers.ts
+function minOf(values) {
+  let lowest = Infinity;
+  for (const value of values) {
+    if (Number.isNaN(value)) return NaN;
+    if (value < lowest) lowest = value;
+  }
+  return lowest;
+}
+function maxOf(values) {
+  let highest = -Infinity;
+  for (const value of values) {
+    if (Number.isNaN(value)) return NaN;
+    if (value > highest) highest = value;
+  }
+  return highest;
 }
 
 // src/core/analytics.ts
@@ -40665,7 +40904,7 @@ function analyzeAllocation(environment2, account, positions, instruments = [], l
   for (const item of holdings) item.weight = ratio(item.value, totalValue);
   holdings.sort((a, b) => b.value - a.value);
   const group = (key) => sumBy(holdings, key, (item) => item.value).map(({ key: k, amount: amount2 }) => ({ k, value: amount2, weight: ratio(amount2, totalValue) }));
-  const holdingCurrencies = group((item) => item.currency === "GBX" ? "GBP" : item.currency);
+  const holdingCurrencies = group((item) => currencyOfAccount(item.currency));
   const accountCurrency = (account.currency ?? "").toUpperCase();
   const exposure = new Map(holdingCurrencies.map((item) => [item.k, item.value]));
   if (cash > 0 && accountCurrency) exposure.set(accountCurrency, (exposure.get(accountCurrency) ?? 0) + cash);
@@ -40717,11 +40956,11 @@ var INTEREST = /* @__PURE__ */ new Set(["INTEREST_ON_FREE_CASH", "LENDING_INTERE
 function fillTicker(item) {
   return item.order?.ticker ?? item.order?.instrument?.ticker ?? "?";
 }
-var YEAR_MS = 365.25 * 864e5;
+var YEAR_MS = 365.25 * DAY_MS;
 function moneyWeightedReturn(flows) {
   const usable = flows.filter((flow) => Number.isFinite(flow.at) && Number.isFinite(flow.amount) && flow.amount !== 0);
   if (!usable.some((flow) => flow.amount < 0) || !usable.some((flow) => flow.amount > 0)) return void 0;
-  const start = Math.min(...usable.map((flow) => flow.at));
+  const start = minOf(usable.map((flow) => flow.at));
   const value = (rate) => usable.reduce((sum, flow) => sum + flow.amount / (1 + rate) ** ((flow.at - start) / YEAR_MS), 0);
   let low = -0.9999, high = 100;
   let atLow = value(low), atHigh = value(high);
@@ -40753,8 +40992,8 @@ function timeWeightedReturn(points3, flows, now = /* @__PURE__ */ new Date()) {
     const empty = (value) => value < Math.max(MIN_INVESTED, EMPTY_SHARE * inside.reduce((sum, flow) => sum + Math.abs(flow.amount), 0));
     const deposits = inside.filter((flow) => flow.amount > 0).map((flow) => flow.at);
     const withdrawals = inside.filter((flow) => flow.amount < 0).map((flow) => flow.at);
-    const from = empty(start.point.totalValue) && deposits.length ? Math.min(...deposits) : start.at;
-    const to = empty(end.point.totalValue) && withdrawals.length ? Math.max(...withdrawals) : end.at;
+    const from = empty(start.point.totalValue) && deposits.length ? minOf(deposits) : start.at;
+    const to = empty(end.point.totalValue) && withdrawals.length ? maxOf(withdrawals) : end.at;
     const length = to - from;
     const share4 = (at) => length > 0 ? Math.min(1, Math.max(0, (to - at) / length)) : 1;
     const weighted = inside.reduce((sum, flow) => sum + flow.amount * share4(flow.at), 0);
@@ -40770,7 +41009,7 @@ function timeWeightedReturn(points3, flows, now = /* @__PURE__ */ new Date()) {
     series.push({ date: end.point.date, return: round9(growth - 1, 6) });
   }
   const drawdown = drawdownOf(series);
-  const today = now.toISOString().slice(0, 10);
+  const today = isoDay(now);
   const risk = riskOf(series, today);
   const measured = {
     return: round9(growth - 1, 6),
@@ -40838,11 +41077,10 @@ function summarizePerformance(input2) {
     const pnl = wallet?.realisedProfitLoss ?? 0;
     realized += pnl;
     tickerRow(ticker2).realizedProfitLoss += pnl;
-    const side = (item.order?.side ?? "").toUpperCase();
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
     if (isTradeFill(item)) {
       turnover += Math.abs(wallet?.netValue ?? (item.fill?.price ?? 0) * (item.fill?.quantity ?? 0));
-      if (side === "SELL" || quantity < 0) sells++;
+      if (isSell(item.order?.side, quantity)) sells++;
       else buys++;
     }
     for (const tax of wallet?.taxes ?? []) {
@@ -40879,8 +41117,8 @@ function summarizePerformance(input2) {
       return DEPOSIT.has(type) ? [{ at, amount: -amount2 }] : WITHDRAW.has(type) ? [{ at, amount: amount2 }] : [];
     }).filter((flow) => Number.isFinite(flow.at));
     const deposits2 = flows.filter((flow) => flow.amount < 0);
-    const first = deposits2.length ? Math.min(...deposits2.map((flow) => flow.at)) : void 0;
-    if (first !== void 0 && window.to.getTime() - first >= 365 * 864e5) {
+    const first = deposits2.length ? minOf(deposits2.map((flow) => flow.at)) : void 0;
+    if (first !== void 0 && window.to.getTime() - first >= 365 * DAY_MS) {
       const rate = moneyWeightedReturn([...flows, { at: window.to.getTime(), amount: currentValue }]);
       if (rate !== void 0) annualized = { rate, since: new Date(first).toISOString() };
     } else if (first !== void 0) {
@@ -40889,8 +41127,8 @@ function summarizePerformance(input2) {
   }
   let timeWeighted;
   if (input2.values && input2.values.length >= 2) {
-    const firstReading = Math.min(...input2.values.map((point) => Date.parse(point.at)).filter(Number.isFinite));
-    const oldestRead = Math.min(...input2.transactions.map((item) => Date.parse(item.dateTime ?? "")).filter(Number.isFinite));
+    const firstReading = minOf(input2.values.map((point) => Date.parse(point.at)).filter(Number.isFinite));
+    const oldestRead = minOf(input2.transactions.map((item) => Date.parse(item.dateTime ?? "")).filter(Number.isFinite));
     if ((input2.transactionsTruncated ?? input2.truncated) && !(oldestRead <= firstReading)) {
       notes.push("timeWeighted is omitted because the deposit and withdrawal history stops before the first recorded day; raise maxPages.");
     } else {
@@ -40948,7 +41186,7 @@ function expectedDividends(dividends, positions, from, until, to) {
     if (!ticker2 || !schedule || !(position.quantity > 0)) continue;
     expected.push(...expectedPayments(schedule, position.quantity, from, until).map((payment) => ({ ticker: ticker2, ...payment })));
   }
-  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker: ticker2, at, amount: amount2 }) => ({ ticker: ticker2, on: new Date(at).toISOString().slice(0, 10), amount: amount2 }));
+  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker: ticker2, at, amount: amount2 }) => ({ ticker: ticker2, on: isoDay(at), amount: amount2 }));
 }
 function forwardDividends(dividends, positions, to, now = to) {
   const payments = paidPerShare(dividends, scheduleStart(to.getTime()), to);
@@ -40981,7 +41219,7 @@ function forwardDividends(dividends, positions, to, now = to) {
   return {
     ...forward,
     calendar,
-    upcoming: upcoming.map(({ ticker: ticker2, at, amount: amount2 }) => ({ ticker: ticker2, on: new Date(at).toISOString().slice(0, 10), amount: amount2 }))
+    upcoming: upcoming.map(({ ticker: ticker2, at, amount: amount2 }) => ({ ticker: ticker2, on: isoDay(at), amount: amount2 }))
   };
 }
 var ENDS_NOW_MS = 5 * 6e4;
@@ -41036,7 +41274,7 @@ function idleCash(account, interest, lending, window, days = []) {
   const total = available + inPies + reserved;
   const recorded = days.filter((day3) => typeof day3.cash === "number" && Number.isFinite(day3.cash) && inWindow(day3.at, window));
   const since = recorded.reduce((first, day3) => !first || day3.date < first ? day3.date : first, void 0);
-  const span = since ? (window.to.getTime() - Date.parse(`${since}T00:00:00Z`)) / 864e5 : 0;
+  const span = since ? (window.to.getTime() - startOfDay(since)) / DAY_MS : 0;
   let rate = null;
   if (since && span >= RATE_MIN_DAYS && recorded.length >= span * RATE_COVERAGE) {
     const averageCash = recorded.reduce((sum, day3) => sum + day3.cash, 0) / recorded.length;
@@ -41063,7 +41301,7 @@ function summarizeIncome(input2) {
     ...input2.transactions.filter((item) => INTEREST.has((item.type ?? "").toUpperCase())).map((item) => ({ at: item.dateTime, amount: item.amount ?? 0, ticker: "INTEREST", dividend: false, lending: (item.type ?? "").toUpperCase() === "LENDING_INTEREST" }))
   ];
   const windowed = events.filter((item) => inWindow(item.at, input2.window));
-  const yearAgo = new Date(input2.window.to.getTime() - 365 * 864e5);
+  const yearAgo = new Date(input2.window.to.getTime() - 365 * DAY_MS);
   const trailing = events.filter((item) => inWindow(item.at, { from: yearAgo, to: input2.window.to }));
   const dividends = windowed.filter((item) => item.dividend).reduce((sum, item) => sum + item.amount, 0);
   const interest = windowed.filter((item) => !item.dividend).reduce((sum, item) => sum + item.amount, 0);
@@ -41154,7 +41392,7 @@ function summarizeTaxYear(input2) {
     const wallet = item.fill?.walletImpact;
     for (const tax of wallet?.taxes ?? []) costs.push({ key: tax.name ?? "OTHER", amount: Math.abs(tax.quantity ?? 0) });
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
-    if ((item.order?.side ?? "").toUpperCase() !== "SELL" && quantity >= 0 || !isTradeFill(item)) continue;
+    if (!isSell(item.order?.side, quantity) || !isTradeFill(item)) continue;
     const pnl = wallet?.realisedProfitLoss ?? 0;
     const value = wallet?.netValue === void 0 ? 0 : Math.abs(wallet.netValue);
     if (wallet?.netValue === void 0) unvalued++;
@@ -41333,9 +41571,9 @@ function summarizeExport(text) {
     const quantity = Number(cell(row, shares2)), perShare = Number(cell(row, priceColumn?.index ?? -1)), rate = Number(cell(row, exchangeRate));
     const value = total ? Number(cell(row, total.index)) : NaN;
     const priceCode = priceColumn ? currencyOf(priceColumn, row) : "", totalCode = total ? currencyOf(total, row) : "";
-    if (!(quantity > 0) || !(perShare > 0) || !(rate > 0) || !(value > 0) || !priceCode || !totalCode || pounds(priceCode) === pounds(totalCode) || Math.abs(rate - 1) < 0.02) return;
-    const worths = pence(priceCode) ? [quantity * perShare / 100, quantity * perShare] : [quantity * perShare];
-    const inTotal = value / (pence(totalCode) ? 100 : 1);
+    if (!(quantity > 0) || !(perShare > 0) || !(rate > 0) || !(value > 0) || !priceCode || !totalCode || currencyOfAccount(priceCode) === currencyOfAccount(totalCode) || Math.abs(rate - 1) < 0.02) return;
+    const worths = isPence(priceCode) ? [quantity * perShare / 100, quantity * perShare] : [quantity * perShare];
+    const inTotal = value / (isPence(totalCode) ? 100 : 1);
     const off = (of) => Math.min(...worths.map((worth) => Math.abs(of(worth) - inTotal) / inTotal));
     quoted2.times += Math.min(1, off((worth) => worth * rate));
     quoted2.over += Math.min(1, off((worth) => worth / rate));
@@ -41345,7 +41583,7 @@ function summarizeExport(text) {
     const withheldText = cell(row, withheldColumn.index);
     const withheld = withheldText ? Number(withheldText) : 0;
     const priceCode = currencyOf(priceColumn, row), withheldCode = withheldText ? currencyOf(withheldColumn, row) : priceCode;
-    if (!(quantity > 0) || !(perShare > 0) || !Number.isFinite(withheld) || !priceCode || !withheldCode || pounds(priceCode) !== pounds(withheldCode)) {
+    if (!(quantity > 0) || !(perShare > 0) || !Number.isFinite(withheld) || !priceCode || !withheldCode || currencyOfAccount(priceCode) !== currencyOfAccount(withheldCode)) {
       unreadable += 1;
       return;
     }
@@ -41354,21 +41592,19 @@ function summarizeExport(text) {
     const rate = Number(cell(row, exchangeRate));
     paidRows.push({
       country: /^[A-Z]{2}/i.test(cell(row, isin)) ? cell(row, isin).slice(0, 2).toUpperCase() : "?",
-      currency: pounds(priceCode),
+      currency: currencyOfAccount(priceCode),
       ...ticker2 ? { ticker: ticker2 } : {},
-      paid: quantity * perShare / (pence(priceCode) ? 100 : 1),
-      withheld: withheld / (pence(withheldCode) ? 100 : 1),
+      paid: quantity * perShare / (isPence(priceCode) ? 100 : 1),
+      withheld: withheld / (isPence(withheldCode) ? 100 : 1),
       // The net in the paying currency, both ways the exchange rate could be quoted (paying currency = Total ÷ rate, or ×);
       // for a payment in pence, the rate may be per pence, so each way also has its result counted as pence.
-      ...Number.isFinite(totalValue) && totalValue > 0 && totalCode ? pounds(totalCode) === pounds(priceCode) ? { nets: [[totalValue / (pence(totalCode) ? 100 : 1)]] } : rate > 0 ? { nets: [totalValue / rate, totalValue * rate].map((net) => pence(priceCode) ? [net, net / 100] : [net]) } : {} : {}
+      ...Number.isFinite(totalValue) && totalValue > 0 && totalCode ? currencyOfAccount(totalCode) === currencyOfAccount(priceCode) ? { nets: [[totalValue / (isPence(totalCode) ? 100 : 1)]] } : rate > 0 ? { nets: [totalValue / rate, totalValue * rate].map((net) => isPence(priceCode) ? [net, net / 100] : [net]) } : {} : {}
     });
   }
   const records = body.map((row) => Object.fromEntries(columns.map((column, index) => [column, row[index] ?? ""]).filter(([, value]) => value !== "")));
   return { summary, records };
 }
 var round10 = (value) => Math.round(value * 1e8) / 1e8;
-var pence = (code) => /^GBX$/i.test(code) || code === "GBp";
-var pounds = (code) => pence(code) ? "GBP" : code.toUpperCase();
 function withholdingOf(rows2, unreadable, way) {
   const signs = rows2.filter((row) => row.withheld !== 0);
   const sign = signs.filter((row) => row.withheld < 0).length > signs.length / 2 ? -1 : 1;
@@ -41415,14 +41651,15 @@ var escape2 = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 var DEFAULT_HISTORY_PAGES = 10;
 var MAX_HISTORY_PAGES = 40;
 var HISTORY_CACHE_MS2 = 6e4;
+var HISTORY_CACHE_ENTRIES = 100;
 var EXCHANGE_CACHE_MS = 10 * 6e4;
 async function covers(ledgers, prefix, start) {
   const segment = (await ledgers.meta(prefix))?.segments[0];
   return segment !== void 0 && reaches(segment, start);
 }
 var reaches = (segment, start) => segment.complete || start !== void 0 && segment.bottom !== void 0 && Date.parse(segment.bottom) < start.getTime();
-var LEDGER_SPAN_MS = 60 * 864e5;
-var MISSING_MS = 2 * 864e5;
+var LEDGER_SPAN_MS = 60 * DAY_MS;
+var MISSING_MS = 2 * DAY_MS;
 var REFUSED = /* @__PURE__ */ new Set([400, 404, 410]);
 function positionTime(kind, item) {
   if (kind !== "orders") return itemTime(kind, item);
@@ -41456,19 +41693,18 @@ function itemTime(kind, item) {
 var periodOfWindow = (window) => ({ ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() });
 var orderIdOf2 = (id2) => id2 === void 0 || id2 === null || id2 === "" ? {} : { orderId: String(id2) };
 var DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-var DAY_MS4 = 864e5;
 function parseDate(value, endOfDay2) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return NaN;
   const [year, month, date5] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const calendar = new Date(Date.UTC(year, month - 1, date5));
   if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== date5) return NaN;
-  return DATE_ONLY.test(value) ? calendar.getTime() + (endOfDay2 ? DAY_MS4 - 1 : 0) : Date.parse(value);
+  return DATE_ONLY.test(value) ? calendar.getTime() + (endOfDay2 ? DAY_MS - 1 : 0) : Date.parse(value);
 }
 var ENDS_NOW_MS2 = 5 * 6e4;
 var LOCAL_TODAY_MS = 12 * 36e5;
 function parseWindow(input2, now = /* @__PURE__ */ new Date()) {
-  const day3 = DAY_MS4;
+  const day3 = DAY_MS;
   const to = input2.to ? new Date(parseDate(input2.to, true)) : now;
   if (Number.isNaN(to.getTime())) fail("INVALID_INPUT", "to must be a real date (YYYY-MM-DD) or an ISO date-time", { field: "to" });
   const endsNow = !input2.to || to.getTime() >= now.getTime() - (DATE_ONLY.test(input2.to) ? LOCAL_TODAY_MS : ENDS_NOW_MS2);
@@ -41497,10 +41733,10 @@ var InsightsService = class {
     this.deps = deps;
   }
   deps;
-  historyCache = /* @__PURE__ */ new Map();
+  historyCache = new TtlCache(HISTORY_CACHE_ENTRIES);
   /** Bumped by each order or cancellation sent, so a read that was under way then is not kept. */
   historyGeneration = /* @__PURE__ */ new Map();
-  exchangeCache = /* @__PURE__ */ new Map();
+  exchangeCache = new TtlCache();
   client(environment2) {
     requireCredentials(this.deps.config, environment2);
     return new Trading212Client(environment2, this.deps.config, this.deps.fetcher);
@@ -41508,15 +41744,15 @@ var InsightsService = class {
   /** Read the account's history afresh next time: an order or a cancellation was just sent. */
   forgetHistory(environment2) {
     this.historyGeneration.set(environment2, (this.historyGeneration.get(environment2) ?? 0) + 1);
-    for (const key of this.historyCache.keys()) if (key.startsWith(`${environment2}:`)) this.historyCache.delete(key);
+    this.historyCache.deleteWhere((key) => key.startsWith(`${environment2}:`));
   }
   /** Walk newest-first history pages until the window start or the page budget is reached. */
   async collect(environment2, kind, window, maxPages = DEFAULT_HISTORY_PAGES, ticker2) {
     const pages = Math.max(1, Math.min(MAX_HISTORY_PAGES, Math.floor(maxPages)));
-    const start = window.from ? new Date(Math.floor(window.from.getTime() / 864e5) * 864e5) : void 0;
+    const start = window.from ? new Date(Math.floor(window.from.getTime() / DAY_MS) * DAY_MS) : void 0;
     const key = `${environment2}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker2 ?? ""}`;
     const cached2 = this.historyCache.get(key);
-    if (cached2 && cached2.expiresAt > Date.now()) return cached2.value;
+    if (cached2) return cached2;
     if (readCancelled()) return { items: [], truncated: true, limited: true };
     const generation = this.historyGeneration.get(environment2) ?? 0;
     const client = this.client(environment2);
@@ -41529,7 +41765,7 @@ var InsightsService = class {
         return void 0;
       });
       if (value2) {
-        if (!value2.limited && !value2.collected.truncated && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value: value2.collected });
+        if (!value2.limited && !value2.collected.truncated && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, value2.collected, HISTORY_CACHE_MS2);
         return value2.limited ? { ...value2.collected, limited: true } : value2.collected;
       }
     }
@@ -41564,7 +41800,7 @@ var InsightsService = class {
       if (page === pages - 1) truncated = true;
     }
     const value = { items, truncated };
-    if (!limited && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value });
+    if (!limited && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, value, HISTORY_CACHE_MS2);
     return limited ? { ...value, limited: true } : value;
   }
   /**
@@ -41581,12 +41817,20 @@ var InsightsService = class {
     if (!open2) return void 0;
     const kept = await ledgers.load(prefix, kind, times);
     const known = new Set((kept?.items ?? []).map((item) => recordKey(kind, item)));
+    const perOrder = /* @__PURE__ */ new Map();
+    const countOrder = (key) => {
+      if (!key.startsWith("o:")) return;
+      const id2 = key.slice(2, key.indexOf(":f:"));
+      perOrder.set(id2, (perOrder.get(id2) ?? 0) + 1);
+    };
+    for (const key of known) countOrder(key);
     const added = [];
     const keep = (items2) => {
       for (const item of items2) {
         const key = recordKey(kind, item);
         if (!known.has(key)) {
           known.add(key);
+          countOrder(key);
           added.push(item);
         }
       }
@@ -41653,11 +41897,7 @@ var InsightsService = class {
     const pending = [];
     let unresolved = false;
     const openIds = new Set(open2.map((order) => String(order.id)));
-    const recordsOf = (id2) => {
-      let count = 0;
-      for (const key of known) if (key.startsWith(`o:${id2}:`)) count += 1;
-      return count;
-    };
+    const recordsOf = (id2) => perOrder.get(id2) ?? 0;
     for (const order of kept?.meta.pending ?? []) {
       const listed = (id2) => recordsOf(id2) > (order.seen ?? 0);
       if (openIds.has(order.id) || listed(order.id)) continue;
@@ -41745,11 +41985,11 @@ var InsightsService = class {
   async income(environment2, window, maxPages, readValues) {
     const client = this.client(environment2);
     const [account, positions] = await Promise.all([client.getAccountSummary(), client.getPositions()]);
-    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * 864e5, scheduleStart(window.to.getTime())));
+    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * DAY_MS, scheduleStart(window.to.getTime())));
     const fetchWindow = { to: window.to, ...window.from && window.from < yearAgo ? { from: window.from } : window.from ? { from: yearAgo } : {} };
     const dividends = await this.collect(environment2, "dividends", fetchWindow, maxPages);
     const transactions = await this.collect(environment2, "transactions", fetchWindow, maxPages);
-    const cashDays = readValues && window.endsNow !== false ? await readValues(typeof account.id === "number" ? account.id : void 0, new Date(window.to.getTime() - 365 * 864e5).toISOString().slice(0, 10)).catch(() => []) : [];
+    const cashDays = readValues && window.endsNow !== false ? await readValues(typeof account.id === "number" ? account.id : void 0, isoDay(window.to.getTime() - 365 * DAY_MS)).catch(() => []) : [];
     return summarizeIncome({
       environment: environment2,
       accountCurrency: account.currency ?? "",
@@ -41774,7 +42014,7 @@ var InsightsService = class {
     if (!validTimeZone(timeZone2)) fail("INVALID_INPUT", "timeZone must be an IANA time zone such as Europe/London", { field: "timeZone" });
     const year = options.year ?? currentTaxYear(start, now, timeZone2);
     const window = taxYearWindow(year, start, timeZone2);
-    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${window.from.toISOString().slice(0, 10)} has not started yet`, { field: "year", year });
+    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${isoDay(window.from)} has not started yet`, { field: "year", year });
     const client = this.client(environment2);
     const account = await client.getAccountSummary();
     const fetchWindow = { from: window.from, to: window.to.getTime() > now.getTime() ? now : window.to };
@@ -41921,26 +42161,16 @@ var InsightsService = class {
       costs: (item.fill?.walletImpact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0),
       ...item.fill?.walletImpact?.taxes?.length ? { costItems: item.fill.walletImpact.taxes.map((tax) => ({ name: tax.name ?? "fee", amount: Math.abs(tax.quantity ?? 0), ...tax.currency ? { currency: tax.currency } : {} })) } : {}
     }));
-    const totals = { buys: 0, sells: 0, bought: 0, sold: 0, realised: 0, costs: 0 };
-    for (const item of filled) {
-      const impact = item.fill?.walletImpact;
-      const value = Math.abs(impact?.netValue ?? 0);
-      const trade = isTradeType(item.fill?.type);
-      const sell = String(item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0;
-      if (trade && sell) {
-        totals.sells += 1;
-        totals.sold += value;
-      } else if (trade) {
-        totals.buys += 1;
-        totals.bought += value;
-      }
-      const placed = trade ? tradeSource(item.order?.initiatedFrom) : void 0;
-      if (placed) (totals.bySource ??= {})[placed] = (totals.bySource[placed] ?? 0) + 1;
-      totals.realised += impact?.realisedProfitLoss ?? 0;
-      totals.costs += (impact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0);
-      totals.currency ??= impact?.currency;
-    }
-    for (const key of ["bought", "sold", "realised", "costs"]) totals[key] = Math.round(totals[key] * 100) / 100;
+    const totals = fillTotals(filled.map((item) => ({
+      side: item.order?.side,
+      quantity: item.fill?.quantity,
+      fillType: item.fill?.type,
+      netValue: item.fill?.walletImpact?.netValue,
+      realisedProfitLoss: item.fill?.walletImpact?.realisedProfitLoss,
+      costs: (item.fill?.walletImpact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0),
+      accountCurrency: item.fill?.walletImpact?.currency,
+      initiatedFrom: item.order?.initiatedFrom
+    })));
     const filter = ticker2?.trim() || source ? { filter: { ...ticker2?.trim() ? { ticker: exact2 ?? ticker2.trim() } : {}, ...source ? { source } : {} } } : {};
     return {
       kind: "trade_history",
@@ -41962,11 +42192,11 @@ var InsightsService = class {
   exchangeReads = /* @__PURE__ */ new Map();
   async exchanges(environment2) {
     const cached2 = this.exchangeCache.get(environment2);
-    if (cached2 && cached2.expiresAt > Date.now()) return cached2.exchanges;
+    if (cached2) return cached2;
     const pending = readsOnTheirWayShared() ? this.exchangeReads.get(environment2) : void 0;
     if (pending) return pending;
     const read = this.client(environment2).getExchanges().then((exchanges) => {
-      this.exchangeCache.set(environment2, { exchanges, expiresAt: Date.now() + EXCHANGE_CACHE_MS });
+      this.exchangeCache.set(environment2, exchanges, EXCHANGE_CACHE_MS);
       return exchanges;
     }).finally(() => {
       if (this.exchangeReads.get(environment2) === read) this.exchangeReads.delete(environment2);
@@ -42000,7 +42230,7 @@ var InsightsService = class {
    * the reports cannot be listed nothing is requested: the failure is given, so asking again does not build two.
    */
   async requestExport(environment2, window) {
-    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * 864e5)).toISOString();
+    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * DAY_MS)).toISOString();
     const timeTo = window.to.toISOString();
     const client = this.client(environment2);
     const reports2 = await client.listExports();
@@ -42102,9 +42332,7 @@ var EXPORT_TIMEOUT_MS = 6e4;
 var MAX_EXPORT_BYTES = 25e6;
 
 // src/core/targets.ts
-var DEFAULT_DRIFT_THRESHOLD = 0.05;
 var HOUR_MS = 36e5;
-var DAY_MS5 = 864e5;
 var targetKey = (environment2) => `targets:${environment2}`;
 var share3 = (value) => Math.round(value * 1e4) / 1e4;
 var exact = (value) => Math.round(value * 1e6) / 1e6;
@@ -42221,19 +42449,19 @@ var TargetAllocations = class {
   async check(now = /* @__PURE__ */ new Date()) {
     const credentials = credentialStatus(this.deps.config);
     const reports2 = [];
-    for (const environment2 of ["demo", "live"]) {
+    for (const environment2 of TRADING_ENVIRONMENTS) {
       if (!credentials[environment2]) continue;
       const saved = await this.get(environment2);
       if (!saved) continue;
       const slot = await this.deps.store.increment(`drift-check:${environment2}`, HOUR_MS, now.getTime());
       if (slot.count > 1) continue;
       const drift = allocationDrift(saved, await this.deps.allocation(environment2));
-      const due = drift.over && (!saved.lastNotifiedAt || now.getTime() - Date.parse(saved.lastNotifiedAt) >= DAY_MS5);
+      const due = drift.over && (!saved.lastNotifiedAt || now.getTime() - Date.parse(saved.lastNotifiedAt) >= DAY_MS);
       if (due) {
         const current = await this.get(environment2);
         if (!current || current.updatedAt !== saved.updatedAt) continue;
         await this.deps.store.put(targetKey(environment2), { ...current, lastNotifiedAt: now.toISOString() });
-        await this.deps.trading.recordActivity("allocation_drift", environment2, { outcome: driftSummary(drift).slice(0, 200) });
+        await this.deps.trading.recordActivity("allocation_drift", environment2, { outcome: driftSummary(drift).slice(0, MAX_OUTCOME_LENGTH) });
       }
       reports2.push({ environment: environment2, maxDrift: drift.maxDrift, notified: due });
     }
@@ -42246,7 +42474,6 @@ var MAX_PLANS = 50;
 var MAX_PLAN_LEGS = 10;
 var DEFAULT_HOUR_UTC = 15;
 var RUN_LOCK_MS = 10 * 6e4;
-var DAY_MS6 = 864e5;
 var planKey = (id2) => `plan:${id2}`;
 var floorTo2 = (value, digits) => Math.floor(value * 10 ** digits + 1e-9) / 10 ** digits;
 var MIN_TARGET_LEG = 1;
@@ -42259,9 +42486,8 @@ function planLimitPrice(price, offsetPercent) {
   const digits = price >= 1 ? 2 : 4;
   return Math.round(price * (1 + offsetPercent / 100) * 10 ** digits) / 10 ** digits;
 }
-var shiftDay = (day3, days) => new Date(Date.parse(`${day3}T00:00:00Z`) + days * DAY_MS6).toISOString().slice(0, 10);
 var weekdayOf2 = (day3) => (/* @__PURE__ */ new Date(`${day3}T00:00:00Z`)).getUTCDay() || 7;
-var daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS6);
+var daysBetween = (from, to) => Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS);
 function runsOn(plan2, day3) {
   switch (plan2.frequency) {
     case "daily":
@@ -42280,7 +42506,7 @@ function runsOn(plan2, day3) {
 function nextRunAt(plan2, after) {
   const zone = plan2.timeZone || "UTC";
   let day3 = localDay(after.getTime(), zone);
-  for (let step = 0; step < 400; step++, day3 = shiftDay(day3, 1)) {
+  for (let step = 0; step < 400; step++, day3 = addDays(day3, 1)) {
     if (!runsOn(plan2, day3)) continue;
     const at = localHourStart(day3, plan2.hour, zone);
     if (at > after.getTime()) return new Date(at);
@@ -42289,8 +42515,8 @@ function nextRunAt(plan2, after) {
 }
 function previousRunAt(plan2, next) {
   const zone = plan2.timeZone || "UTC";
-  let day3 = shiftDay(localDay(next.getTime(), zone), -1);
-  for (let step = 0; step < 400 && !runsOn(plan2, day3); step++) day3 = shiftDay(day3, -1);
+  let day3 = addDays(localDay(next.getTime(), zone), -1);
+  for (let step = 0; step < 400 && !runsOn(plan2, day3); step++) day3 = addDays(day3, -1);
   return new Date(localHourStart(day3, plan2.hour, zone));
 }
 function scheduleFrom(plan2, now) {
@@ -42389,7 +42615,7 @@ var AutomationService = class {
     const plan2 = {
       id: `dca_${randomToken(12)}`,
       environment: input2.environment,
-      label: input2.label.trim().slice(0, 80) || "DCA plan",
+      label: input2.label.trim().slice(0, MAX_PLAN_LABEL) || "DCA plan",
       legs: byTargets ? [] : await this.resolveLegs(input2.environment, input2.legs),
       ...byTargets ? { targetAmount: input2.targetAmount } : {},
       ...schedule,
@@ -42447,7 +42673,7 @@ var AutomationService = class {
       ...changed && base.dayOfMonth !== void 0 ? { dayOfMonth: base.dayOfMonth } : {},
       ...changed && base.weekday !== void 0 ? { weekday: base.weekday } : {},
       ...changed && base.anchorDay !== void 0 ? { anchorDay: base.anchorDay } : {},
-      ...patch.label === void 0 ? {} : { label: patch.label.trim().slice(0, 80) || plan2.label },
+      ...patch.label === void 0 ? {} : { label: patch.label.trim().slice(0, MAX_PLAN_LABEL) || plan2.label },
       ...legs === void 0 ? {} : { legs },
       ...patch.targetAmount === void 0 ? {} : { legs: [], targetAmount: patch.targetAmount },
       ...patch.paused === void 0 ? {} : { paused: patch.paused },
@@ -42585,7 +42811,7 @@ var AutomationService = class {
       by,
       submitted: result2.legs.filter((leg) => leg.result?.status === "submitted").length,
       legs: result2.legs.length,
-      message: result2.message.slice(0, 200)
+      message: result2.message.slice(0, MAX_OUTCOME_LENGTH)
     };
     const latest = plan2.runs?.[0];
     const runs = !attempted && latest?.outcome === "stopped" && latest.dueAt === run.dueAt ? { ...plan2, runs: plan2.runs.slice(1) } : plan2;
@@ -42609,7 +42835,7 @@ var AutomationService = class {
       if (plan2.paused || Date.parse(plan2.nextRunAt) > now.getTime()) continue;
       const unattended = plan2.autoExecute && plan2.environment === "demo" && this.deps.config.demoAutomationEnabled;
       if (!unattended) {
-        const notice = await this.deps.store.increment(`plan-due:${plan2.id}:${plan2.nextRunAt}`, 40 * DAY_MS6, now.getTime());
+        const notice = await this.deps.store.increment(`plan-due:${plan2.id}:${plan2.nextRunAt}`, 40 * DAY_MS, now.getTime());
         if (notice.count === 1) await this.deps.trading.recordActivity("plan_due", plan2.environment, { planId: plan2.id });
         reports2.push({ planId: plan2.id, environment: plan2.environment, dueAt: plan2.nextRunAt, mode: "awaiting_confirmation", message: `"${plan2.label}" is due and waits for your confirmation.` });
         continue;
@@ -42619,9 +42845,9 @@ var AutomationService = class {
       const latest = await this.read(plan2.id);
       if (!latest || latest.paused || latest.nextRunAt !== plan2.nextRunAt) continue;
       if (latest.inFlightDueAt === latest.nextRunAt) {
-        const notice = await this.deps.store.increment(`plan-unclear:${plan2.id}:${plan2.nextRunAt}`, 40 * DAY_MS6, now.getTime());
+        const notice = await this.deps.store.increment(`plan-unclear:${plan2.id}:${plan2.nextRunAt}`, 40 * DAY_MS, now.getTime());
         const message = `"${plan2.label}" may already have been sent for this due date, but the result was not recorded. Check Trading 212, then run or skip it yourself.`;
-        if (notice.count === 1) await this.deps.trading.recordActivity("plan_due", plan2.environment, { planId: plan2.id, outcome: message.slice(0, 200) });
+        if (notice.count === 1) await this.deps.trading.recordActivity("plan_due", plan2.environment, { planId: plan2.id, outcome: message.slice(0, MAX_OUTCOME_LENGTH) });
         reports2.push({ planId: plan2.id, environment: plan2.environment, dueAt: plan2.nextRunAt, mode: "awaiting_confirmation", message });
         continue;
       }
@@ -42660,14 +42886,14 @@ var AutomationService = class {
   async skip(plan2, now, message, advance) {
     const current = await this.read(plan2.id);
     if (!current || advance && current.nextRunAt !== plan2.nextRunAt) return;
-    const run = { dueAt: current.nextRunAt, at: now.toISOString(), outcome: "nothing", by: "scheduler", message: message.slice(0, 200) };
+    const run = { dueAt: current.nextRunAt, at: now.toISOString(), outcome: "nothing", by: "scheduler", message: message.slice(0, MAX_OUTCOME_LENGTH) };
     await this.deps.store.put(planKey(plan2.id), {
       ...advance ? withRun(current, run) : current,
       lastOutcome: message,
       ...advance ? { lastRunAt: now.toISOString(), nextRunAt: nextRunAt(current, now).toISOString() } : {}
     });
-    const logged = await this.deps.store.increment(`plan-skip:${plan2.id}:${plan2.nextRunAt}`, 40 * DAY_MS6, now.getTime());
-    if (advance || logged.count === 1) await this.deps.trading.recordActivity("plan_skipped", plan2.environment, { planId: plan2.id, outcome: message.slice(0, 200) });
+    const logged = await this.deps.store.increment(`plan-skip:${plan2.id}:${plan2.nextRunAt}`, 40 * DAY_MS, now.getTime());
+    if (advance || logged.count === 1) await this.deps.trading.recordActivity("plan_skipped", plan2.environment, { planId: plan2.id, outcome: message.slice(0, MAX_OUTCOME_LENGTH) });
   }
 };
 
@@ -42896,7 +43122,10 @@ var PiesService = class {
   async listPies(environment2, options = {}) {
     const credentials = credentialStatus(this.deps.config);
     const base = { kind: "pies", environment: environment2, credentials, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
-    if (!credentials[environment2]) return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [`${environment2.toUpperCase()} credentials are not configured.`] };
+    if (!credentials[environment2]) {
+      const message = `${environment2.toUpperCase()} credentials are not configured.`;
+      return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [message], noteDetails: [{ code: "credentials", message }] };
+    }
     try {
       return await this.readPies(base, options);
     } catch (error62) {
@@ -42911,7 +43140,7 @@ var PiesService = class {
     const limit = Math.max(0, Math.min(options.details ?? DEFAULT_PIE_DETAILS, summaries.length));
     const ordered = [...summaries].sort((a, b) => b.id - a.id);
     const pies3 = [];
-    const notes = [];
+    const noteDetails = [];
     for (const [index, summary] of ordered.entries()) {
       let detail;
       if (index < limit) {
@@ -42919,12 +43148,15 @@ var PiesService = class {
           detail = await this.detail(environment2, summary.id, options.fresh);
         } catch (error62) {
           if (isRetired(error62)) throw error62;
-          notes.push(`Pie ${summary.id}: details unavailable (${asStructuredError(error62).message}).`);
+          const problem = asStructuredError(error62);
+          noteDetails.push({ code: "detail_unavailable", message: `Pie ${summary.id}: details unavailable (${problem.message}).`, pieId: summary.id, error: problem });
         }
       }
       pies3.push(pieOverview(summary, detail, summary.id));
     }
-    if (limit < summaries.length) notes.push(`Slices were read for ${limit} of ${summaries.length} pies; Trading 212 allows one pie detail read every 5 seconds.`);
+    if (limit < summaries.length) {
+      noteDetails.push({ code: "details_limited", message: `Slices were read for ${limit} of ${summaries.length} pies; Trading 212 allows one pie detail read every 5 seconds.`, read: limit, total: summaries.length, seconds: 5 });
+    }
     const totals = pies3.reduce((sum, pie) => ({ value: sum.value + pie.value, invested: sum.invested + pie.invested, result: sum.result + pie.result, cash: sum.cash + pie.cash }), { value: 0, invested: 0, result: 0, cash: 0 });
     const currency = await this.deps.trading.accountCurrency(environment2);
     return {
@@ -42932,7 +43164,8 @@ var PiesService = class {
       pies: currency ? pies3.map((pie) => ({ ...pie, currency })) : pies3,
       totals: { value: round11(totals.value), invested: round11(totals.invested), result: round11(totals.result), cash: round11(totals.cash) },
       ...currency ? { currency } : {},
-      notes
+      notes: noteDetails.map((note) => note.message),
+      ...noteDetails.length ? { noteDetails } : {}
     };
   }
   /** One pie; its amounts carry the account currency, so a single-pie view never shows bare numbers. */
@@ -43133,7 +43366,7 @@ var AccountAlerts = class {
       condition: input2.condition,
       ...byPercent ? { percent: input2.percent } : { amount: input2.amount },
       ...currency ? { currency } : {},
-      ...input2.note?.trim() ? { note: input2.note.trim().slice(0, 200) } : {},
+      ...input2.note?.trim() ? { note: input2.note.trim().slice(0, MAX_ALERT_NOTE) } : {},
       createdAt: now.toISOString()
     };
     await this.deps.store.put(alertKey(alert.id), alert);
@@ -43228,7 +43461,7 @@ var AccountAlerts = class {
         await this.deps.trading.recordActivity("account_alert_triggered", alert.environment, {
           alertId: alert.id,
           ...alert.condition !== "day_move" && outcome.value !== void 0 ? { value: round12(outcome.value), ...outcome.currency ? { valueCurrency: outcome.currency } : {} } : {},
-          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, 200)
+          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, MAX_OUTCOME_LENGTH)
         });
         reports2.push({ alertId: alert.id, environment: alert.environment, action: "triggered", message: outcome.message });
       } else {
@@ -43259,20 +43492,11 @@ function utf8Length(text) {
 var BACKUP_KINDS = ["journal", "targets", "goal", "watchlist", "plans", "priceAlerts", "accountAlerts", "listingAlert", "valueHistory"];
 
 // src/shared/listings.ts
+var DEFAULT_LISTING_DAYS = 30;
 var MAX_LISTING_DAYS = 365;
 var MAX_LISTINGS = 100;
 var LISTING_WATCH_DAYS = 14;
 var MAX_WATCH_FILTERS = 10;
-
-// src/shared/meta.ts
-var APP_META = {
-  name: "TradePilot 212",
-  brokerName: "Trading 212 Invest",
-  version: "2.102.0",
-  websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212"
-};
-var APP_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e9f6e"/><stop offset=".62" stop-color="#1d6fd8"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M14 44l11-12 8 7 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="21" r="4" fill="#fff"/></svg>';
-var APP_ICON_DATA_URI = `data:image/svg+xml;base64,${btoa(APP_ICON_SVG)}`;
 
 // src/shared/watchlist.ts
 var MAX_WATCHLIST = 50;
@@ -43346,7 +43570,7 @@ var PriceAlerts = class {
       ticker: instrument.ticker,
       condition: input2.condition,
       ...byPrice ? { price: input2.price } : { percent: input2.percent },
-      ...input2.note ? { note: input2.note.trim().slice(0, 200) } : {},
+      ...input2.note ? { note: input2.note.trim().slice(0, MAX_ALERT_NOTE) } : {},
       createdAt: now.toISOString()
     };
     await this.deps.store.put(alertKey2(alert.id), alert);
@@ -43471,7 +43695,7 @@ var PriceAlerts = class {
           ticker: alert.ticker,
           alertId: alert.id,
           price,
-          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, 200)
+          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, MAX_OUTCOME_LENGTH)
         });
         reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "triggered", message: outcome.message });
       } else {
@@ -43487,6 +43711,12 @@ var DEFAULT_GOAL_RETURN = 0.06;
 var DEFAULT_GOAL_VOLATILITY = 0.15;
 var DEFAULT_GOAL_INFLATION = 0.02;
 var MAX_GOAL_YEARS = 50;
+var GOAL_LIMITS = {
+  expectedReturn: { min: -0.5, max: 0.3 },
+  volatility: { min: 0, max: 1 },
+  inflation: { min: 0, max: 0.2 }
+};
+var MAX_GOAL_NAME = 80;
 var Z90 = 1.2815515655446004;
 var BRACKET_LIMIT = 768;
 var GOAL_MILESTONES = [25, 50, 75, 100];
@@ -43500,7 +43730,6 @@ function normalCdf(z2) {
   const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z2 * z2) / 2);
   return z2 >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
-var isoDay2 = (date5) => date5.toISOString().slice(0, 10);
 function monthsUntil(by, now) {
   const end = /* @__PURE__ */ new Date(`${by}T00:00:00Z`);
   if (!Number.isFinite(end.getTime())) return 0;
@@ -43537,7 +43766,7 @@ function projectGoal(inputs, value, now = /* @__PURE__ */ new Date()) {
   const marks = /* @__PURE__ */ new Set([0, months]);
   for (let m = step; m < months; m += step) marks.add(m);
   for (const m of [...marks].sort((a, b) => a - b)) {
-    const date5 = m === 0 ? isoDay2(now) : m === months ? inputs.by : isoDay2(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + m, Math.min(now.getUTCDate(), 28))));
+    const date5 = m === 0 ? isoDay(now) : m === months ? inputs.by : isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + m, Math.min(now.getUTCDate(), 28))));
     points3.push({ date: date5, low: at(m, -Z90), mid: at(m, 0), high: at(m, Z90), added: value + inputs.monthly * m });
   }
   const last = points3[points3.length - 1];
@@ -43579,6 +43808,7 @@ function projectGoal(inputs, value, now = /* @__PURE__ */ new Date()) {
 
 // src/core/goals.ts
 var goalKey = (environment2) => `goal:${environment2}`;
+var percent = (fraction) => `${Math.round(fraction * 100)}%`;
 var milestoneKey = (environment2) => `goal-milestone:${environment2}`;
 var belongs = (record2, goal) => !!record2 && record2.createdAt === goal.createdAt && record2.target === goal.target;
 var MILESTONE_WORDS = {
@@ -43609,7 +43839,7 @@ var Goals = class {
     requireCredentials(this.deps.config, input2.environment);
     if (!(input2.target > 0) || !Number.isFinite(input2.target)) fail("INVALID_INPUT", "The target is an amount above 0, in the account currency", { field: "target" });
     const by = /* @__PURE__ */ new Date(`${input2.by}T00:00:00Z`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input2.by) || !Number.isFinite(by.getTime()) || by.toISOString().slice(0, 10) !== input2.by) fail("INVALID_INPUT", "The date is YYYY-MM-DD", { field: "by" });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input2.by) || !Number.isFinite(by.getTime()) || isoDay(by) !== input2.by) fail("INVALID_INPUT", "The date is YYYY-MM-DD", { field: "by" });
     if (by.getTime() <= now.getTime()) fail("INVALID_INPUT", "The date is in the future", { field: "by" });
     if (by.getUTCFullYear() - now.getUTCFullYear() > MAX_GOAL_YEARS) fail("INVALID_INPUT", `The date is at most ${MAX_GOAL_YEARS} years away`, { field: "by" });
     const current = await this.get(input2.environment);
@@ -43618,10 +43848,11 @@ var Goals = class {
     const volatility = input2.volatility ?? current?.volatility ?? DEFAULT_GOAL_VOLATILITY;
     const inflation = input2.inflation ?? (current ? current.inflation ?? 0 : DEFAULT_GOAL_INFLATION);
     if (!(monthly >= 0) || !Number.isFinite(monthly)) fail("INVALID_INPUT", "The monthly amount is 0 or more", { field: "monthly" });
-    if (!(expectedReturn >= -0.5 && expectedReturn <= 0.3)) fail("INVALID_INPUT", "The yearly return is between -50% and 30%, as a fraction", { field: "expectedReturn" });
-    if (!(volatility >= 0 && volatility <= 1)) fail("INVALID_INPUT", "The yearly volatility is between 0 and 100%, as a fraction", { field: "volatility" });
-    if (!(inflation >= 0 && inflation <= 0.2)) fail("INVALID_INPUT", "The yearly inflation is between 0 and 20%, as a fraction", { field: "inflation" });
-    const name = input2.name === void 0 ? current?.name : input2.name.trim().slice(0, 80) || void 0;
+    for (const [field, value, what] of [["expectedReturn", expectedReturn, "return"], ["volatility", volatility, "volatility"], ["inflation", inflation, "inflation"]]) {
+      const { min, max } = GOAL_LIMITS[field];
+      if (!(value >= min && value <= max)) fail("INVALID_INPUT", `The yearly ${what} is between ${percent(min)} and ${percent(max)}, as a fraction`, { field });
+    }
+    const name = input2.name === void 0 ? current?.name : input2.name.trim().slice(0, MAX_GOAL_NAME) || void 0;
     const currency = input2.currency ?? current?.currency;
     const sameTarget = !!current && current.target === input2.target;
     const start = sameTarget && current.start ? current.start : input2.value !== void 0 && Number.isFinite(input2.value) ? { value: input2.value, at: now.toISOString() } : void 0;
@@ -43815,7 +44046,6 @@ var TradeJournal = class {
 
 // src/core/listing-watch.ts
 var LISTING_CHECK_EVERY_MS = 60 * 6e4;
-var DAY_MS7 = 864e5;
 var listingWatchKey = (environment2) => `listing-watch:${environment2}`;
 var watchKey = listingWatchKey;
 var seenKey = (environment2) => `listing-seen:${environment2}`;
@@ -43825,10 +44055,10 @@ var codes = (values, field) => {
   return unique.sort();
 };
 function recentlyDated(instruments, now, days = LISTING_WATCH_DAYS) {
-  const start = now.getTime() - days * DAY_MS7;
+  const start = now.getTime() - days * DAY_MS;
   return instruments.filter((item) => {
     const at = item.addedOn ? Date.parse(item.addedOn) : Number.NaN;
-    return Number.isFinite(at) && at >= start && at <= now.getTime() + DAY_MS7;
+    return Number.isFinite(at) && at >= start && at <= now.getTime() + DAY_MS;
   });
 }
 function watchMatches(watch, item) {
@@ -43925,122 +44155,17 @@ var ListingWatches = class {
   }
 };
 
-// src/core/state-store.ts
-async function writeAll(store, writes) {
-  if (!writes.length) return;
-  if (store.batch) return store.batch(writes);
-  for (const write of writes) {
-    if ("delete" in write) await store.delete(write.key);
-    else await store.put(write.key, write.value, write.expiresAt);
-  }
-}
-var MemoryStateStore = class {
-  values = /* @__PURE__ */ new Map();
-  queue = Promise.resolve();
-  async changed() {
-  }
-  expired(item, now = Date.now()) {
-    return item?.expiresAt !== void 0 && item.expiresAt <= now;
-  }
-  serialize(operation) {
-    const result2 = this.queue.then(operation, operation);
-    this.queue = result2.then(() => void 0, () => void 0);
-    return result2;
-  }
-  async put(key, value, expiresAt) {
-    await this.serialize(async () => {
-      this.values.set(key, { value, ...expiresAt === void 0 ? {} : { expiresAt } });
-      await this.changed();
-    });
-  }
-  async get(key) {
-    return this.serialize(async () => {
-      const item = this.values.get(key);
-      if (this.expired(item)) {
-        this.values.delete(key);
-        await this.changed();
-        return void 0;
-      }
-      return item?.value;
-    });
-  }
-  async consume(key) {
-    return this.serialize(async () => {
-      const item = this.values.get(key);
-      if (!item || this.expired(item)) {
-        if (item) {
-          this.values.delete(key);
-          await this.changed();
-        }
-        return void 0;
-      }
-      this.values.delete(key);
-      await this.changed();
-      return item.value;
-    });
-  }
-  async delete(key) {
-    await this.serialize(async () => {
-      this.values.delete(key);
-      await this.changed();
-    });
-  }
-  async batch(writes) {
-    await this.serialize(async () => {
-      const before = new Map(writes.map((write) => [write.key, this.values.get(write.key)]));
-      for (const write of writes) {
-        if ("delete" in write) this.values.delete(write.key);
-        else this.values.set(write.key, { value: write.value, ...write.expiresAt === void 0 ? {} : { expiresAt: write.expiresAt } });
-      }
-      try {
-        await this.changed();
-      } catch (error62) {
-        for (const [key, item] of before) {
-          if (item === void 0) this.values.delete(key);
-          else this.values.set(key, item);
-        }
-        throw error62;
-      }
-    });
-  }
-  async list(prefix) {
-    return this.serialize(async () => {
-      let dirty = false;
-      const result2 = [];
-      for (const [key, item] of this.values) {
-        if (this.expired(item)) {
-          this.values.delete(key);
-          dirty = true;
-        } else if (key.startsWith(prefix)) result2.push({ key, value: item.value });
-      }
-      if (dirty) await this.changed();
-      return result2;
-    });
-  }
-  async increment(key, windowMs, now = Date.now()) {
-    return this.serialize(async () => {
-      const item = this.values.get(key);
-      const current = !item || this.expired(item, now) ? 0 : Number(item.value);
-      const expiresAt = !item || this.expired(item, now) ? now + windowMs : item.expiresAt;
-      const count = current + 1;
-      this.values.set(key, { value: count, expiresAt });
-      await this.changed();
-      return { count, retryAfterSeconds: Math.max(1, Math.ceil((expiresAt - now) / 1e3)) };
-    });
-  }
-};
-
 // src/core/value-history.ts
 var HOUR_MS2 = 36e5;
-var WEEK_MS = 7 * 864e5;
-var VALUE_KEEP_MS = 6 * 366 * 864e5;
+var WEEK_MS = 7 * DAY_MS;
+var VALUE_KEEP_MS = 6 * 366 * DAY_MS;
 var KEEP_MS2 = VALUE_KEEP_MS;
 var valueMonthKey = (series, date5) => `value-history:${series}:${date5.slice(0, 7)}`;
 var monthKey = valueMonthKey;
 var valueSeries = (sampleData, environment2) => sampleData && environment2 === "demo" ? "sample" : environment2;
 var round13 = (value) => Math.round(value * 100) / 100;
 var DATE_ONLY2 = /^\d{4}-\d{2}-\d{2}$/;
-var ESTIMATE_KEEP_MS = 30 * 864e5;
+var ESTIMATE_KEEP_MS = 30 * DAY_MS;
 function within2(point, bound, side) {
   if (!bound) return true;
   const time4 = Date.parse(bound);
@@ -44066,7 +44191,7 @@ var ValueHistory = class {
     const credentials = credentialStatus(this.deps.config);
     const recorded = [];
     const started = Date.now();
-    for (const environment2 of ["demo", "live"]) {
+    for (const environment2 of TRADING_ENVIRONMENTS) {
       if (!credentials[environment2]) continue;
       const slot = await this.deps.store.increment(`value-snapshot:${environment2}`, HOUR_MS2, now.getTime());
       if (slot.count > 1) continue;
@@ -44074,7 +44199,7 @@ var ValueHistory = class {
       if (typeof account.totalValue !== "number" || !Number.isFinite(account.totalValue)) continue;
       const read = new Date(now.getTime() + Date.now() - started);
       const point = {
-        date: read.toISOString().slice(0, 10),
+        date: isoDay(read),
         totalValue: round13(account.totalValue),
         ...typeof account.cash?.availableToTrade === "number" ? { cash: round13(account.cash.availableToTrade) } : {},
         ...typeof account.investments?.currentValue === "number" ? { invested: round13(account.investments.currentValue) } : {},
@@ -44105,8 +44230,9 @@ var ValueHistory = class {
       const key = monthKey(series, point.date);
       months.set(key, [...months.get(key) ?? [], { ...point, estimated: true, ...account === void 0 ? {} : { account } }]);
     }
-    for (const entry of await this.deps.store.list(`value-history:${series}:`)) if (!months.has(entry.key)) await this.deps.store.delete(entry.key);
-    for (const [key, month] of months) await this.deps.store.put(key, month.sort((a, b) => a.date.localeCompare(b.date)), now + ESTIMATE_KEEP_MS);
+    const stale = (await this.deps.store.list(`value-history:${series}:`)).filter((entry) => !months.has(entry.key)).map((entry) => ({ key: entry.key, delete: true }));
+    const kept = [...months].map(([key, month]) => ({ key, value: month.sort((a, b) => a.date.localeCompare(b.date)), expiresAt: now + ESTIMATE_KEEP_MS }));
+    await writeAll(this.deps.store, [...stale, ...kept]);
   }
   /**
    * Recorded days from `from` to `to` (inclusive), oldest first. A date bound compares whole days; a
@@ -44139,18 +44265,17 @@ var PRICE_RANGES = [
   ["6m", 183],
   ["1y", 366]
 ];
-var DAY_MS8 = 864e5;
 var RANGE_SLACK_DAYS = 6;
 function rangeCovered(points3, days) {
   const first = points3[0];
   const last = points3[points3.length - 1];
-  return !!first && !!last && Date.parse(`${first.date}T00:00:00Z`) <= Date.parse(`${last.date}T00:00:00Z`) - (days - RANGE_SLACK_DAYS) * DAY_MS8;
+  return !!first && !!last && startOfDay(first.date) <= startOfDay(last.date) - (days - RANGE_SLACK_DAYS) * DAY_MS;
 }
 function pricesIn(points3, days) {
   const last = points3[points3.length - 1];
   if (!last) return [];
-  const start = Date.parse(`${last.date}T00:00:00Z`) - days * DAY_MS8;
-  return points3.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= start);
+  const start = startOfDay(last.date) - days * DAY_MS;
+  return points3.filter((point) => startOfDay(point.date) >= start);
 }
 function priceMove(points3) {
   const first = points3[0];
@@ -44166,7 +44291,6 @@ function priceMove(points3) {
 }
 
 // src/core/price-history.ts
-var DAY_MS9 = 864e5;
 var UNIT_RATIO = 10;
 var UNIT_RATIO_FILL = 50;
 var HISTORY_WAIT_MS = 3e3;
@@ -44266,9 +44390,9 @@ function seeded(seed) {
     return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
   };
 }
-var dayOf2 = (time4) => Math.floor(time4 / DAY_MS9);
+var dayOf2 = (time4) => Math.floor(time4 / DAY_MS);
 var weekday = (day3) => {
-  const weekdayIndex = new Date(day3 * DAY_MS9).getUTCDay();
+  const weekdayIndex = new Date(day3 * DAY_MS).getUTCDay();
   return weekdayIndex !== 0 && weekdayIndex !== 6;
 };
 function samplePriceHistory(ticker2, input2) {
@@ -44309,14 +44433,13 @@ function samplePriceHistory(ticker2, input2) {
   }
   const digits = input2.last >= 1e3 ? 1 : input2.last >= 10 ? 2 : 4;
   const points3 = days.map((day3, index) => ({
-    date: new Date(day3 * DAY_MS9).toISOString().slice(0, 10),
+    date: isoDay(day3 * DAY_MS),
     close: Math.round(Math.exp(log2[index]) * 10 ** digits) / 10 ** digits
   }));
   return { source: "sample", points: points3 };
 }
 
 // src/core/today.ts
-var DAY_MS10 = 864e5;
 var CONCURRENCY = 4;
 var READ_BUDGET_MS = 5e3;
 var FILLS_WAIT_MS = 3e3;
@@ -44325,7 +44448,6 @@ var LAG_WINDOW_MS = 6 * 36e5;
 var DAY_ORDER_PAGES = 2;
 var DASHBOARD_REUSE_MS = 15e3;
 var round14 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits;
-var isoDay3 = (time4) => new Date(time4).toISOString().slice(0, 10);
 function sessionOf(events, now, extendedHours = false) {
   const sorted = (events ?? []).map((event) => ({ type: event.type, time: Date.parse(event.date) })).filter((event) => Number.isFinite(event.time)).sort((a, b) => a.time - b.time);
   const at = now.getTime();
@@ -44336,14 +44458,14 @@ function sessionOf(events, now, extendedHours = false) {
   const early = extendedHours && lastEvent && (lastEvent.type === "PRE_MARKET_OPEN" || lastEvent.type === "OVERNIGHT_OPEN");
   const open2 = early && nextOpen ? nextOpen.time : lastOpen?.time;
   if (open2 === void 0) return void 0;
-  const day3 = isoDay3(open2);
-  const previous = opens.filter((event) => isoDay3(event.time) < day3).pop();
+  const day3 = isoDay(open2);
+  const previous = opens.filter((event) => isoDay(event.time) < day3).pop();
   const closed = sorted.filter((event) => event.type === "CLOSE" && event.time < open2).pop();
   const following = opens.find((event) => event.time > open2)?.time ?? Infinity;
   const ending = sorted.filter((event) => event.time > open2 && event.time < following && (event.type === "CLOSE" || extendedHours && event.type === "AFTER_HOURS_CLOSE")).pop();
   return {
     day: day3,
-    ...previous ? { previous: isoDay3(previous.time) } : {},
+    ...previous ? { previous: isoDay(previous.time) } : {},
     ...closed ? { previousClose: closed.time } : {},
     ...ending && ending.time <= at ? { ended: ending.time } : {}
   };
@@ -44351,7 +44473,7 @@ function sessionOf(events, now, extendedHours = false) {
 function fallbackDay(now) {
   const weekday2 = now.getUTCDay();
   const back = weekday2 === 6 ? 1 : weekday2 === 0 ? 2 : 0;
-  return isoDay3(now.getTime() - back * DAY_MS10);
+  return isoDay(now.getTime() - back * DAY_MS);
 }
 function inCloseUnit(price, close) {
   const ratio2 = price / close;
@@ -44387,8 +44509,8 @@ function sessionFinder(exchanges, now) {
     return sessionOf(events, now, instrument?.extendedHours === true) ?? { day: fallbackDay(now), guessed: true };
   };
 }
-var fillsFrom = (session) => session.previousClose ?? Date.parse(`${session.day}T00:00:00Z`);
-var sideOf = (fill) => String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "sell" : "buy";
+var fillsFrom = (session) => session.previousClose ?? startOfDay(session.day);
+var sideOf = (fill) => isSell(fill.side, fill.quantity) ? "sell" : "buy";
 function dayIdentity(input2) {
   const { ticker: ticker2, instrument, position, session } = input2;
   const currency = (instrument?.currencyCode ?? position?.instrument?.currency)?.toUpperCase();
@@ -44465,7 +44587,7 @@ async function daySessionOf(deps, environment2, instrument, quoted2, now = /* @_
 async function dayCloseOf(deps, environment2, instrument, price, quoted2, now = /* @__PURE__ */ new Date()) {
   const session = await daySessionOf(deps, environment2, instrument, quoted2, now);
   if (!session) return { missing: "data", problem: `Trading 212's exchange schedules could not be read, so the trading day of ${instrument.ticker}'s price is not known.` };
-  const from = new Date(Math.floor(now.getTime() / DAY_MS10) * DAY_MS10 - 365 * DAY_MS10);
+  const from = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS);
   const closes2 = quoted2 ? deps.quotedCloses : deps.closes;
   const move = await dayMove({ ...deps.priceHistory ? { priceHistory: deps.priceHistory } : {}, ...closes2 ? { closes: closes2 } : {} }, { environment: environment2, now, from, rates: {} }, { ticker: instrument.ticker, instrument, price, session, fills: [] });
   if (!move.previousClose || move.change === void 0) return { missing: move.missing ?? "data", problem: move.problem ?? `No previous close for ${instrument.ticker}.` };
@@ -44505,7 +44627,7 @@ async function portfolioToday(deps, environment2, now = /* @__PURE__ */ new Date
     return fills.filter((fill) => fill.ticker === ticker2 && Date.parse(fill.at) >= start);
   };
   const rates = accountCurrency ? knownFxRates(positions, accountCurrency) : {};
-  const from = new Date(Math.floor(now.getTime() / DAY_MS10) * DAY_MS10 - 365 * DAY_MS10);
+  const from = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS);
   const held = new Set(positions.map((position) => position.instrument.ticker));
   const soldOut = [...new Set(fills.filter((fill) => !held.has(fill.ticker)).map((fill) => fill.ticker))].filter((ticker2) => dayFills(ticker2).some((fill) => fill.side === "sell"));
   const items = [...positions.map((position) => ({ ticker: position.instrument.ticker, position })), ...soldOut.map((ticker2) => ({ ticker: ticker2 }))];
@@ -44549,7 +44671,6 @@ async function portfolioToday(deps, environment2, now = /* @__PURE__ */ new Date
 }
 
 // src/core/watchlist.ts
-var DAY_MS11 = 864e5;
 var CONCURRENCY2 = 4;
 var READ_BUDGET_MS2 = 5e3;
 var QUOTE_WAIT_MS = 3e3;
@@ -44643,7 +44764,7 @@ function watchLevels(ticker2, orders, alerts) {
     const stop = typeof order.stopPrice === "number" && order.stopPrice > 0 ? order.stopPrice : void 0;
     const price = stop ?? (typeof order.limitPrice === "number" && order.limitPrice > 0 ? order.limitPrice : void 0);
     if (price === void 0) continue;
-    const sell = String(order.side ?? "").toUpperCase() === "SELL" || typeof order.quantity === "number" && order.quantity < 0;
+    const sell = isSell(order.side, order.quantity);
     levels.push({ kind: stop ? "stop" : "limit", side: sell ? "sell" : "buy", price });
   }
   for (const alert of alerts) {
@@ -44667,8 +44788,8 @@ function watchFigures({ price, day: day3, points: points3 }) {
   const closes2 = [...before.map((point) => point.close), price];
   return {
     changes,
-    high: Math.max(...closes2),
-    low: Math.min(...closes2),
+    high: maxOf(closes2),
+    low: minOf(closes2),
     // Closes short of a year (a recent listing, or a provider's 100 days) give the range from their first day.
     ...rangeCovered(points3, PERIOD_DAYS["1y"]) ? {} : { rangeFrom: before[0].date },
     spark: { from: recent[0].date, closes: [...recent.map((point) => point.close), price] }
@@ -44685,7 +44806,7 @@ async function watchlistView(deps, environment2, now = /* @__PURE__ */ new Date(
   ]);
   const session = sessionFinder(exchanges, now);
   const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
-  const from = new Date(Math.floor(now.getTime() / DAY_MS11) * DAY_MS11 - 365 * DAY_MS11);
+  const from = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS);
   const row = async (item, ask2) => {
     const instrument = listed.get(item.ticker);
     const position = dashboard2.positions.find((entry) => entry.instrument?.ticker === item.ticker);
@@ -44770,7 +44891,7 @@ async function watchlistView(deps, environment2, now = /* @__PURE__ */ new Date(
 var MAX_VALUE_DAYS = 5e3;
 var VALUE_CLOCK_SKEW_MS = 10 * 6e4;
 var MAX_DEPTH = 32;
-var environment = external_exports.enum(["demo", "live"]);
+var environment = external_exports.enum(TRADING_ENVIRONMENTS);
 var time3 = external_exports.string().max(40).refine((value) => Number.isFinite(Date.parse(value)), "Expected an ISO date-time");
 var day = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
 var id = external_exports.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Expected an id of letters, digits, _ or -");
@@ -44781,7 +44902,7 @@ var journalEntry = external_exports.object({
   environment,
   ticker,
   orderId: external_exports.string().regex(/^\d{1,20}$/).optional(),
-  order: external_exports.object({ side: external_exports.enum(["buy", "sell"]), type: external_exports.enum(["market", "limit", "stop", "stop_limit"]), quantity: external_exports.number(), unconfirmed: external_exports.literal(true).optional() }).optional(),
+  order: external_exports.object({ side: external_exports.enum(ORDER_SIDES), type: external_exports.enum(ORDER_TYPES), quantity: external_exports.number(), unconfirmed: external_exports.literal(true).optional() }).optional(),
   thesis: external_exports.string().max(MAX_JOURNAL_TEXT).optional(),
   review: external_exports.string().max(MAX_JOURNAL_TEXT).optional(),
   tags: external_exports.array(external_exports.string().max(MAX_JOURNAL_TAG)).max(MAX_JOURNAL_TAGS).optional(),
@@ -44802,12 +44923,12 @@ var investmentGoal = external_exports.object({
   target: positive3,
   by: day,
   monthly: external_exports.number().min(0),
-  expectedReturn: external_exports.number().min(-0.5).max(0.3),
-  volatility: external_exports.number().min(0).max(1),
-  inflation: external_exports.number().min(0).max(0.2).optional(),
+  expectedReturn: external_exports.number().min(GOAL_LIMITS.expectedReturn.min).max(GOAL_LIMITS.expectedReturn.max),
+  volatility: external_exports.number().min(GOAL_LIMITS.volatility.min).max(GOAL_LIMITS.volatility.max),
+  inflation: external_exports.number().min(GOAL_LIMITS.inflation.min).max(GOAL_LIMITS.inflation.max).optional(),
   start: external_exports.object({ value: external_exports.number(), at: time3 }).optional(),
   currency: external_exports.string().min(3).max(8).optional(),
-  name: external_exports.string().max(80).optional(),
+  name: external_exports.string().max(MAX_GOAL_NAME).optional(),
   createdAt: time3,
   updatedAt: time3
 });
@@ -44821,25 +44942,25 @@ var watchItem = external_exports.object({
 var planLeg = external_exports.object({
   ticker,
   amount: positive3,
-  orderType: external_exports.enum(["market", "limit"]).optional(),
+  orderType: external_exports.enum(PLAN_ORDER_TYPES).optional(),
   limitOffsetPercent: external_exports.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional()
 });
 var planRun = external_exports.object({
   dueAt: time3,
   at: time3,
-  outcome: external_exports.enum(["submitted", "partial", "stopped", "rejected", "nothing", "left_out"]),
+  outcome: external_exports.enum(PLAN_RUN_OUTCOMES),
   submitted: external_exports.number().int().min(0).optional(),
   legs: external_exports.number().int().min(0).optional(),
-  by: external_exports.enum(["you", "scheduler"]).optional(),
+  by: external_exports.enum(PLAN_RUN_BY).optional(),
   message: external_exports.string().max(1e3)
 });
 var dcaPlan = external_exports.object({
   id,
   environment,
-  label: external_exports.string().max(80),
+  label: external_exports.string().max(MAX_PLAN_LABEL),
   legs: external_exports.array(planLeg).max(MAX_PLAN_LEGS),
   targetAmount: positive3.optional(),
-  frequency: external_exports.enum(["daily", "weekly", "biweekly", "monthly"]),
+  frequency: external_exports.enum(PLAN_FREQUENCIES),
   dayOfMonth: external_exports.number().int().min(1).max(31).optional(),
   weekday: external_exports.number().int().min(1).max(7).optional(),
   hour: external_exports.number().int().min(0).max(23),
@@ -44859,11 +44980,11 @@ var priceAlert = external_exports.object({
   id,
   environment,
   ticker,
-  condition: external_exports.enum(["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"]),
+  condition: external_exports.enum(ALERT_CONDITIONS),
   price: positive3.optional(),
   percent: positive3.optional(),
   highWatermark: external_exports.number().optional(),
-  note: external_exports.string().max(200).optional(),
+  note: external_exports.string().max(MAX_ALERT_NOTE).optional(),
   createdAt: time3,
   lastPrice: external_exports.number().optional(),
   lastCheckedAt: time3.optional(),
@@ -44877,11 +44998,11 @@ var priceAlert = external_exports.object({
 var accountAlert = external_exports.object({
   id,
   environment,
-  condition: external_exports.enum(["value_above", "value_below", "cash_above", "cash_below", "day_move"]),
+  condition: external_exports.enum(ACCOUNT_ALERT_CONDITIONS),
   amount: positive3.optional(),
   percent: positive3.optional(),
   currency: external_exports.string().min(3).max(8).optional(),
-  note: external_exports.string().max(200).optional(),
+  note: external_exports.string().max(MAX_ALERT_NOTE).optional(),
   createdAt: time3,
   lastValue: external_exports.number().optional(),
   lastCheckedAt: time3.optional(),
@@ -44909,7 +45030,7 @@ var storedValuePoint = external_exports.object({
   /** The Trading 212 account the value was read from, so a restored record keeps one account's days together. */
   account: external_exports.number().int().optional()
 });
-var valuePoint = storedValuePoint.refine((point) => new Date(Date.parse(point.at)).toISOString().slice(0, 10) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
+var valuePoint = storedValuePoint.refine((point) => isoDay(Date.parse(point.at)) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
 var readLater = (point, now) => Date.parse(point.at) > now.getTime() + VALUE_CLOCK_SKEW_MS;
 var itemKind = (kind) => kind;
 var byCreated = (a, b) => a.createdAt.localeCompare(b.createdAt);
@@ -45145,7 +45266,7 @@ var Backups = class {
     return {
       kind: "backup_export",
       environment: environment2,
-      fileName: `tradepilot212-backup-${environment2}-${now.toISOString().slice(0, 10)}.json`,
+      fileName: `tradepilot212-backup-${environment2}-${isoDay(now)}.json`,
       counts,
       ...leftOut ? { leftOut } : {},
       backup,
@@ -45493,9 +45614,8 @@ var PARITY_ROUNDS = 1e3;
 var PARITY_SETTLED = 1e-12;
 var PARITY_SPREAD = 1e-6;
 var MAX_PARITY_TARGETS = 20;
-var DAY_MS12 = 864e5;
 var round16 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
-var dayNumber2 = (date5) => Date.parse(`${date5}T00:00:00Z`) / DAY_MS12;
+var dayNumber2 = (date5) => startOfDay(date5) / DAY_MS;
 var weekdayOf3 = (day3) => ((day3 + 3) % 7 + 7) % 7;
 var weekOf = (day3) => day3 - weekdayOf3(day3);
 function weeklyCloses(points3, today) {
@@ -45698,8 +45818,8 @@ function parityOf(covariance, weights, own2) {
     for (let i = 0; i < n; i += 1) {
       const a = sigma[i][i];
       const c = sigma[i].reduce((sum2, cell, j2) => j2 === i ? sum2 : sum2 + cell * x[j2], 0);
-      const root2 = Math.sqrt(c * c + 4 * a * target);
-      const next = c >= 0 ? 2 * target / (c + root2) : (root2 - c) / (2 * a);
+      const root = Math.sqrt(c * c + 4 * a * target);
+      const next = c >= 0 ? 2 * target / (c + root) : (root - c) / (2 * a);
       moved = Math.max(moved, Math.abs(next - x[i]) / next);
       x[i] = next;
     }
@@ -45828,8 +45948,8 @@ var round17 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** di
 function positionHistory(input2) {
   const closes2 = input2.closes.filter((point) => point.close > 0);
   if (closes2.length < 2 || !(input2.rate > 0)) return void 0;
-  const dayOf5 = (at) => at.slice(0, 10);
-  const fills = input2.fills.filter((fill) => Number.isFinite(fill.quantity) && fill.quantity !== 0 && (fill.kind === "free" || fill.kind === "close" || fill.price > 0) && dayOf5(fill.at) >= closes2[0].date);
+  const dayOf3 = (at) => at.slice(0, 10);
+  const fills = input2.fills.filter((fill) => Number.isFinite(fill.quantity) && fill.quantity !== 0 && (fill.kind === "free" || fill.kind === "close" || fill.price > 0) && dayOf3(fill.at) >= closes2[0].date);
   for (let index = 1; index < closes2.length; index++) {
     const ratio2 = closes2[index].close / closes2[index - 1].close;
     if (ratio2 >= SPLIT_JUMP.up || ratio2 <= SPLIT_JUMP.down) return "split";
@@ -45837,11 +45957,11 @@ function positionHistory(input2) {
   const closeOf = (date5) => closes2.filter((point) => point.date <= date5).at(-1);
   for (const fill of fills) {
     if (fill.kind) continue;
-    const ratio2 = fill.price / closeOf(dayOf5(fill.at)).close;
+    const ratio2 = fill.price / closeOf(dayOf3(fill.at)).close;
     if (ratio2 >= FILL_OFF.up || ratio2 <= FILL_OFF.down) return "split";
   }
-  const putIn = (fill) => fill.quantity * (fill.kind === "free" ? 0 : fill.kind === "close" ? closeOf(dayOf5(fill.at)).close : fill.price);
-  const after = (date5) => fills.filter((fill) => dayOf5(fill.at) > date5).reduce((sum, fill) => sum + fill.quantity, 0);
+  const putIn = (fill) => fill.quantity * (fill.kind === "free" ? 0 : fill.kind === "close" ? closeOf(dayOf3(fill.at)).close : fill.price);
+  const after = (date5) => fills.filter((fill) => dayOf3(fill.at) > date5).reduce((sum, fill) => sum + fill.quantity, 0);
   let startShares = input2.quantity - after(closes2[0].date);
   if (Math.abs(startShares) < NO_SHARES2) startShares = 0;
   const startValue = startShares * closes2[0].close / input2.rate;
@@ -45850,12 +45970,12 @@ function positionHistory(input2) {
     let shares2 = input2.quantity - after(point.date);
     if (Math.abs(shares2) < NO_SHARES2) shares2 = 0;
     if (shares2 < 0) return "quantity";
-    const traded = fills.filter((fill) => dayOf5(fill.at) > closes2[0].date && dayOf5(fill.at) <= point.date).reduce((sum, fill) => sum + putIn(fill), 0);
+    const traded = fills.filter((fill) => dayOf3(fill.at) > closes2[0].date && dayOf3(fill.at) <= point.date).reduce((sum, fill) => sum + putIn(fill), 0);
     days.push({ date: point.date, shares: round17(shares2, 8), value: round17(shares2 * point.close / input2.rate), base: round17(startValue + traded / input2.rate) });
   }
   if (!days.some((day3) => day3.shares > 0)) return void 0;
   const last = days[days.length - 1];
-  const counted2 = [...new Set(fills.filter((fill) => fill.kind && dayOf5(fill.at) > closes2[0].date).map((fill) => fill.kind))];
+  const counted2 = [...new Set(fills.filter((fill) => fill.kind && dayOf3(fill.at) > closes2[0].date).map((fill) => fill.kind))];
   return { days, startShares: round17(startShares, 8), gain: round17(last.value - last.base), ...counted2.length ? { counted: counted2 } : {} };
 }
 var MAX_READ_FILLS = 200;
@@ -45888,7 +46008,7 @@ function holdingPositionHistory(data) {
   const read = [
     ...traded.flatMap((fill) => {
       if (!fill.filledAt || !fill.price || !fill.quantity) return [];
-      const sell = String(fill.side ?? "").toUpperCase() === "SELL" || fill.quantity < 0;
+      const sell = isSell(fill.side, fill.quantity);
       return [today(fill.filledAt, sell ? -Math.abs(fill.quantity) : Math.abs(fill.quantity), fill.price)];
     }),
     ...(history.olderFills ?? []).map((fill) => today(fill.filledAt, fill.side === "SELL" ? -fill.quantity : fill.quantity, fill.price)),
@@ -46167,8 +46287,8 @@ function riskMissingLine(missing) {
   for (const item of missing) groups.set(item.reason, [...groups.get(item.reason) ?? [], item]);
   return `Risk by holding leaves out ${[...groups].map(([reason, items]) => {
     if (items.length === 1) return `${items[0].ticker} (${items[0].problem.replace(/\.$/, "")})`;
-    const named = items.slice(0, MAX_NAMED).map((item) => item.ticker).join(", ");
-    return `${named}${items.length > MAX_NAMED ? ` and ${items.length - MAX_NAMED} more` : ""} (${RISK_MISSING[reason]})`;
+    const named2 = items.slice(0, MAX_NAMED).map((item) => item.ticker).join(", ");
+    return `${named2}${items.length > MAX_NAMED ? ` and ${items.length - MAX_NAMED} more` : ""} (${RISK_MISSING[reason]})`;
   }).join("; ")}.`;
 }
 function holdingRiskLines(data) {
@@ -46343,8 +46463,7 @@ function benchmarkLines(data) {
   if (!benchmark2) return data.benchmarkProblem ? [`No benchmark comparison: ${data.benchmarkProblem}`] : [];
   const name = `${benchmark2.shortName ?? benchmark2.ticker}${benchmark2.name ? ` (${benchmark2.name})` : ""}`;
   const gap = (timeWeighted.return - benchmark2.return) * 100;
-  const major3 = (currency2) => currency2?.toUpperCase() === "GBX" ? "GBP" : currency2?.toUpperCase();
-  const currency = benchmark2.currencyCode && major3(benchmark2.currencyCode) !== major3(data.accountCurrency) ? ` It is in ${benchmark2.currencyCode}, so currency moves against ${data.accountCurrency} are not in it.` : "";
+  const currency = benchmark2.currencyCode && currencyOfAccount(benchmark2.currencyCode) !== currencyOfAccount(data.accountCurrency) ? ` It is in ${benchmark2.currencyCode}, so currency moves against ${data.accountCurrency} are not in it.` : "";
   const standing = Math.abs(gap) < 0.05 ? "level with it" : `${num2(Math.abs(gap), 1)} percentage points ${gap > 0 ? "ahead of" : "behind"} it`;
   const fall = !benchmark2.drawdown || !timeWeighted.drawdown ? "" : benchmark2.drawdown.peak ? ` Its largest fall from a high over these days: ${signed(benchmark2.drawdown.max * 100, 1)}%.` : " It never fell below an earlier high over these days.";
   return [`Benchmark ${name} over the same days: ${signed(benchmark2.return * 100, 1)}% (${benchmark2.source === "sample" ? "simulated" : benchmark2.source} closes), so the time-weighted return is ${standing}.${fall}${currency}`];
@@ -46404,8 +46523,7 @@ function corporateActionText(action, currency) {
   return `${action.at.slice(0, 10)} ${action.type} ${shares2} (${rule})`;
 }
 function foreign(data) {
-  const major3 = (currency) => currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase();
-  return !!data.instrument.currencyCode && !!data.accountCurrency && major3(data.instrument.currencyCode) !== major3(data.accountCurrency);
+  return !!data.instrument.currencyCode && !!data.accountCurrency && currencyOfAccount(data.instrument.currencyCode) !== currencyOfAccount(data.accountCurrency);
 }
 function holding2(data) {
   const c = data.accountCurrency;
@@ -46425,7 +46543,7 @@ function holding2(data) {
     ...section(`Price alerts (${data.alerts.length})`, rows(data.alerts, (alert) => alertLine(alert, data.instrument))),
     ...section(`Journal notes (${data.journalTotal ?? data.journal.length})`, rows(data.journal, (entry) => journalLine(entry, false), 10)),
     ...history ? [
-      ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${(fill.quantity ?? 0) < 0 || String(fill.side).toUpperCase() === "SELL" ? "-" : "+"}` : `${fill.side ?? "?"} `}${num2(Math.abs(fill.quantity ?? 0), 8)} @ ${num2(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === void 0 ? "" : `, ${money3(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
+      ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${isSell(fill.side, fill.quantity) ? "-" : "+"}` : `${fill.side ?? "?"} `}${num2(Math.abs(fill.quantity ?? 0), 8)} @ ${num2(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === void 0 ? "" : `, ${money3(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
       ...history.splits?.length ? [`Splits: ${history.splits.map((split2) => `${split2.at.slice(0, 10)} ${splitLabel(split2.ratio)}`).join("; ")}. Fills before one are listed as traded; the position's history counts them in today's units.`] : [],
       ...history.corporateActions?.length ? [`Corporate actions, each counted by a fixed rule (an estimate): ${history.corporateActions.map((action) => corporateActionText(action, c)).join("; ")}.`] : [],
       `Dividends since ${(history.dividendsFrom ?? history.from).slice(0, 10)}: ${money3(history.dividendTotal, c)} from ${history.dividendCount} payment(s)${history.dividends[0] ? `, last ${money3(history.dividends[0].amount, history.dividends[0].currency)} on ${history.dividends[0].date.slice(0, 10)}` : ""}${history.dividendsTruncated ? "; older payments were not read, so the total covers only the newer part of the window" : ""}.`,
@@ -46469,17 +46587,9 @@ function income(data) {
 }
 function tradeHistory(data) {
   const fills = data.fills;
-  const sell = (fill) => String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0;
   const fees = /* @__PURE__ */ new Map();
   for (const fill of fills) for (const item of fill.costItems ?? []) fees.set(item.name, (fees.get(item.name) ?? 0) + item.amount);
-  const totals = data.totals ?? {
-    buys: fills.filter((fill) => !sell(fill)).length,
-    sells: fills.filter(sell).length,
-    bought: fills.filter((fill) => !sell(fill)).reduce((total, fill) => total + Math.abs(fill.netValue ?? 0), 0),
-    sold: fills.filter(sell).reduce((total, fill) => total + Math.abs(fill.netValue ?? 0), 0),
-    realised: fills.reduce((total, fill) => total + (fill.realisedProfitLoss ?? 0), 0),
-    costs: fills.reduce((total, fill) => total + (fill.costs ?? 0), 0)
-  };
+  const totals = data.totals ?? fillTotals(fills);
   const currency = totals.currency ?? fills.find((fill) => fill.accountCurrency)?.accountCurrency ?? "";
   const all = data.count ?? fills.length;
   const offset = data.offset ?? 0;
@@ -46971,7 +47081,6 @@ function describePayload(data) {
 }
 
 // src/core/holding.ts
-var DAY_MS13 = 864e5;
 var MAX_FILLS = 20;
 var MAX_CHART_FILLS = 200;
 var MAX_DIVIDENDS = 12;
@@ -46995,7 +47104,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
   const position = held ?? dashboard2.positions.find((item) => item.instrument.ticker === ticker2);
   const total = dashboard2.account?.totalValue;
   const value = position?.walletImpact?.currentValue;
-  const window = { from: new Date(Math.floor(now.getTime() / DAY_MS13) * DAY_MS13 - 365 * DAY_MS13), to: now };
+  const window = { from: new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS), to: now };
   const dividendWindow = { from: new Date(Math.min(window.from.getTime(), scheduleStart(now.getTime()))), to: now };
   const historyRead = Promise.all([
     deps.insights.tradeHistory(environment2, window, ticker2, MAX_CHART_FILLS, HISTORY_PAGES),
@@ -47040,7 +47149,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
   const listedFills = Array.isArray(history) ? history[0].fills.slice(0, MAX_FILLS) : [];
   const splitRead = Array.isArray(history) ? readSplits(history[0].fills, (fill) => {
     const quantity = Math.abs(fill.quantity ?? 0);
-    return { key: ticker2, time: Date.parse(fill.filledAt ?? ""), quantity: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? -quantity : quantity, split: isSplitType(fill.fillType) };
+    return { key: ticker2, time: Date.parse(fill.filledAt ?? ""), quantity: isSell(fill.side, fill.quantity) ? -quantity : quantity, split: isSplitType(fill.fillType) };
   }, { held: () => position?.quantity ?? 0 }) : void 0;
   const splits = splitRead?.events.get(ticker2);
   const splitFills = splitRead?.used ?? /* @__PURE__ */ new Set();
@@ -47065,7 +47174,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
   const rates = accountCurrency ? knownFxRates(dashboard2.positions, accountCurrency) : {};
   const accountRate = full.currencyCode ? rates[full.currencyCode.toUpperCase()] : void 0;
   const schedule = position && position.quantity > 0 && Array.isArray(history) ? dividendSchedule(history[1].items.flatMap((item) => item.quantity && item.quantity > 0 && item.amount ? [{ at: Date.parse(item.date), perShare: item.amount / item.quantity, amount: item.amount, quantity: item.quantity }] : [])) : void 0;
-  const nextDividends = schedule && position ? expectedPayments(schedule, position.quantity, monthStart(now.getTime()), addMonths(now.getTime(), 12) + DAY_MS13) : [];
+  const nextDividends = schedule && position ? expectedPayments(schedule, position.quantity, monthStart(now.getTime()), addMonths(now.getTime(), 12) + DAY_MS) : [];
   const moved = prices && "prices" in prices ? await dayMove({ priceHistory: async () => prices, ...deps.closes ? { closes: deps.closes } : {} }, {
     environment: environment2,
     now,
@@ -47119,7 +47228,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
           ...actionOf(fill) ? { rule: actionOf(fill).rule, ...actionOf(fill).role ? { role: actionOf(fill).role } : {} } : {}
         })),
         ...history[0].fills.length > MAX_FILLS ? {
-          olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => fill.filledAt && fill.price && isTradeType(fill.fillType) ? [{ filledAt: fill.filledAt, side: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }] : [])
+          olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => fill.filledAt && fill.price && isTradeType(fill.fillType) ? [{ filledAt: fill.filledAt, side: isSell(fill.side, fill.quantity) ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }] : [])
         } : {},
         dividends: history[1].items.map((item) => ({
           date: item.date,
@@ -47136,7 +47245,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
         ...splits ? { splits } : {},
         ...actions.length ? { corporateActions: actions } : {},
         dividendsTruncated: history[1].truncated,
-        ...nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: new Date(payment.at).toISOString().slice(0, 10), amount: payment.amount })) } : {},
+        ...nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: isoDay(payment.at), amount: payment.amount })) } : {},
         ...nextDividends.length && schedule?.frequency ? { dividendFrequency: schedule.frequency } : {}
       }
     } : { historyProblem: history.message },
@@ -47147,12 +47256,10 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
 }
 
 // src/core/journal-review.ts
-var DAY_MS14 = 864e5;
 var MAX_REVIEW_TRADES = 50;
 var round18 = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
 function orderSide(item) {
-  const side = (item.order?.side ?? "").toUpperCase();
-  return side === "SELL" || (item.fill?.quantity ?? 0) < 0 ? "sell" : "buy";
+  return isSell(item.order?.side, item.fill?.quantity) ? "sell" : "buy";
 }
 function stats(trades, tag) {
   const priced = trades.filter((trade) => trade.edge !== void 0);
@@ -47211,7 +47318,7 @@ function summarizeJournalReview(input2) {
     const ratio2 = quotedPrice !== void 0 && quotedPrice > 0 ? quotedPrice / price : void 0;
     const priceNow = ratio2 !== void 0 && !(input2.quoted?.has(ticker2) && (ratio2 >= 10 || ratio2 <= 0.1)) ? quotedPrice : void 0;
     const move = priceNow !== void 0 ? priceNow / price - 1 : void 0;
-    const days = Math.max(0, Math.floor((now.getTime() - Date.parse(fill.filledAt)) / DAY_MS14));
+    const days = Math.max(0, Math.floor((now.getTime() - Date.parse(fill.filledAt)) / DAY_MS));
     const name = input2.names?.get(ticker2) ?? item.order?.instrument?.name;
     const realised = side === "sell" ? fill.walletImpact?.realisedProfitLoss : void 0;
     const currency = item.order?.currency ?? item.order?.instrument?.currency;
@@ -47309,14 +47416,12 @@ async function journalReview2(deps, environment2, window, options = {}, now = /*
 }
 
 // src/core/attribution.ts
-var DAY_MS15 = 864e5;
 var CONCURRENCY3 = 4;
 var READ_BUDGET_MS3 = 5e3;
 var LIST_WAIT_MS2 = 3e3;
 var STALE_CLOSE_DAYS = 10;
 var NO_SHARES3 = 1e-6;
 var round19 = (value) => Math.round(value * 100) / 100;
-var dayOf3 = (time4) => new Date(time4).toISOString().slice(0, 10);
 var emptyFlows = () => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0, unread: [], otherQuantity: 0, moves: [], changes: [] });
 function holdingFlows(orders, dividends, from, to) {
   const flows = /* @__PURE__ */ new Map();
@@ -47364,7 +47469,7 @@ function holdingFlows(orders, dividends, from, to) {
     const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
     const quantity = Math.abs(fill.quantity ?? item.order?.filledQuantity ?? 0);
     if (!(quantity > 0)) continue;
-    const sell = (item.order?.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0;
+    const sell = isSell(item.order?.side, fill.quantity);
     const entry = of(ticker2);
     if (actions.eventOf.has(item)) continue;
     if (!isTradeFill(item)) {
@@ -47402,12 +47507,12 @@ function closeBefore(points3, day3) {
   let found;
   for (const point of points3) if (point.date < day3 && point.close > 0) found = point;
   if (!found) return void 0;
-  return Date.parse(`${day3}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= STALE_CLOSE_DAYS * DAY_MS15 ? found : void 0;
+  return startOfDay(day3) - startOfDay(found.date) <= STALE_CLOSE_DAYS * DAY_MS ? found : void 0;
 }
 function closeFrom(points3, day3) {
   const found = points3.find((point) => point.date >= day3 && point.close > 0);
   if (!found) return void 0;
-  return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day3}T00:00:00Z`) <= 7 * DAY_MS15 ? found : void 0;
+  return startOfDay(found.date) - startOfDay(day3) <= 7 * DAY_MS ? found : void 0;
 }
 var KIND_TEXT = {
   STOCK_SPLIT: "a split",
@@ -47532,7 +47637,7 @@ function attributeGains(input2) {
   }
   holdings.sort((a, b) => b.gain - a.gain);
   return {
-    from: dayOf3(input2.from),
+    from: isoDay(input2.from),
     basis: "start",
     to: new Date(input2.to).toISOString(),
     holdings,
@@ -47541,7 +47646,7 @@ function attributeGains(input2) {
   };
 }
 async function readAttribution(deps, environment2, window, maxPages, now = /* @__PURE__ */ new Date()) {
-  const from = window.from ? Math.floor(window.from.getTime() / DAY_MS15) * DAY_MS15 : void 0;
+  const from = window.from ? Math.floor(window.from.getTime() / DAY_MS) * DAY_MS : void 0;
   const to = Math.min(window.to.getTime(), now.getTime());
   if (window.to.getTime() < now.getTime() - 5 * 6e4) {
     return { attributionMissing: "period", attributionProblem: "Only today's holdings are known, so gains by instrument need a period that ends now." };
@@ -47582,8 +47687,8 @@ async function readAttribution(deps, environment2, window, maxPages, now = /* @_
   const closes2 = /* @__PURE__ */ new Map();
   const series = /* @__PURE__ */ new Map();
   if (reading.length) {
-    const day3 = dayOf3(from);
-    const readFrom = new Date(Math.min(Math.floor(now.getTime() / DAY_MS15) * DAY_MS15 - 365 * DAY_MS15, from - (STALE_CLOSE_DAYS + 1) * DAY_MS15));
+    const day3 = isoDay(from);
+    const readFrom = new Date(Math.min(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS, from - (STALE_CLOSE_DAYS + 1) * DAY_MS));
     const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS3);
     const read = async (ticker2) => {
       const position = held.get(ticker2);
@@ -47619,7 +47724,6 @@ async function readAttribution(deps, environment2, window, maxPages, now = /* @_
 }
 
 // src/core/action-closes.ts
-var DAY_MS16 = 864e5;
 var CONCURRENCY4 = 4;
 var READ_BUDGET_MS4 = 5e3;
 var LIST_WAIT_MS3 = 3e3;
@@ -47627,12 +47731,12 @@ var FIRST_DAY_SPAN = 7;
 function firstCloseFrom(points3, day3) {
   const found = points3.find((point) => point.date >= day3 && point.close > 0);
   if (!found) return void 0;
-  return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day3}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS16 ? found : void 0;
+  return startOfDay(found.date) - startOfDay(day3) <= FIRST_DAY_SPAN * DAY_MS ? found : void 0;
 }
 function lastCloseBefore(points3, day3) {
   const found = points3.filter((point) => point.date < day3 && point.close > 0).at(-1);
   if (!found) return void 0;
-  return Date.parse(`${day3}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS16 ? found : void 0;
+  return startOfDay(day3) - startOfDay(found.date) <= FIRST_DAY_SPAN * DAY_MS ? found : void 0;
 }
 async function readActionCloses(deps, environment2, wanted) {
   const earliest = /* @__PURE__ */ new Map();
@@ -47651,7 +47755,7 @@ async function readActionCloses(deps, environment2, wanted) {
       const position = held.get(ticker2);
       const instrument = listed.get(ticker2) ?? position?.instrument;
       if (!instrument) return void 0;
-      const from = new Date(Date.parse(`${earliest.get(ticker2)}T00:00:00Z`) - 10 * DAY_MS16);
+      const from = new Date(startOfDay(earliest.get(ticker2)) - 10 * DAY_MS);
       const result2 = await deps.priceHistory({
         instrument,
         from,
@@ -47674,7 +47778,6 @@ async function readActionCloses(deps, environment2, wanted) {
 }
 
 // src/core/benchmark.ts
-var DAY_MS17 = 864e5;
 var START_SLACK_DAYS = 7;
 var LIST_WAIT_MS4 = 3e3;
 var MAX_OPTIONS = 8;
@@ -47695,7 +47798,7 @@ function benchmarkReturns(series, points3, through) {
     return index >= 0 ? points3[index] : void 0;
   };
   const base = closeOn(first.date);
-  if (!base || !(base.close > 0) || Date.parse(`${first.date}T00:00:00Z`) - Date.parse(`${base.date}T00:00:00Z`) > START_SLACK_DAYS * DAY_MS17) return void 0;
+  if (!base || !(base.close > 0) || startOfDay(first.date) - startOfDay(base.date) > START_SLACK_DAYS * DAY_MS) return void 0;
   const out = series.map((point) => ({ date: point.date, return: round20(closeOn(point.date).close / base.close - 1) }));
   const drawdown = drawdownOf(out);
   const risk = through ? benchmarkRiskOf(series, out, through) : void 0;
@@ -47745,8 +47848,8 @@ async function compareWithBenchmark(deps, environment2, summary, choice, now = /
   const offered = benchmarkOptions.length ? { benchmarkOptions } : {};
   if (none) return { ...offered, benchmarkChoice: "none" };
   if (!instrument) return { ...offered, benchmarkChoice: wanted, benchmarkMissing: "instrument", benchmarkProblem: found && "problem" in found ? found.problem : `No benchmark ${wanted}.` };
-  const yearAgo = Math.floor(now.getTime() / DAY_MS17) * DAY_MS17 - 365 * DAY_MS17;
-  const from = new Date(Math.min(yearAgo, Date.parse(`${summary.timeWeighted.from}T00:00:00Z`) - START_SLACK_DAYS * DAY_MS17));
+  const yearAgo = Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS;
+  const from = new Date(Math.min(yearAgo, startOfDay(summary.timeWeighted.from) - START_SLACK_DAYS * DAY_MS));
   const read = await deps.priceHistory({
     instrument,
     from,
@@ -47775,7 +47878,6 @@ async function compareWithBenchmark(deps, environment2, summary, choice, now = /
 }
 
 // src/core/holding-risk.ts
-var DAY_MS18 = 864e5;
 var CONCURRENCY5 = 4;
 var READ_BUDGET_MS5 = 5e3;
 var MIN_DAYS = (MIN_WEEKS + 2) * 7;
@@ -47790,7 +47892,7 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
   const market = found && "instrument" in found ? found.instrument : void 0;
   if (market && !listed.has(market.ticker)) listed.set(market.ticker, market);
   const positions = new Map(read.positions.flatMap((position) => position.instrument?.ticker ? [[position.instrument.ticker, position]] : []));
-  const from = new Date(Math.floor(now.getTime() / DAY_MS18) * DAY_MS18 - 365 * DAY_MS18);
+  const from = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS);
   const requestFor = (ticker2) => {
     const position = positions.get(ticker2);
     const instrument = listed.get(ticker2) ?? position?.instrument;
@@ -47846,7 +47948,7 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
   }
   const risk = holdingRiskOf(
     inputs,
-    now.toISOString().slice(0, 10),
+    isoDay(now),
     valued.reduce((sum, holding3) => sum + holding3.value, 0),
     onCovariance,
     alongside,
@@ -47859,12 +47961,11 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
 }
 
 // src/core/new-listings.ts
-var DAY_MS19 = 864e5;
-var AHEAD_MS = DAY_MS19;
+var AHEAD_MS = DAY_MS;
 function newListings(instruments, query, now = /* @__PURE__ */ new Date()) {
   const days = Math.min(MAX_LISTING_DAYS, Math.max(1, Math.round(query.days)));
   const limit = Math.min(MAX_LISTINGS, Math.max(1, Math.round(query.limit ?? 50)));
-  const start = now.getTime() - days * DAY_MS19;
+  const start = now.getTime() - days * DAY_MS;
   const type = query.type?.trim().toUpperCase();
   const currency = query.currency?.trim().toUpperCase();
   let undated = 0;
@@ -48064,6 +48165,9 @@ function ask(pending, token, words, locale, ctx) {
   };
 }
 
+// src/shared/pies.ts
+var DIVIDEND_CASH_ACTIONS = ["REINVEST", "TO_ACCOUNT_CASH"];
+
 // src/core/mcp.ts
 var WIDGET_URI = "ui://tradepilot212/trading-dashboard.html";
 var SAMPLE_INSTRUCTIONS = "TradePilot is running on sample data (TRADEPILOT_SAMPLE_DATA): the Demo account is simulated and Live is off. Every balance, holding and order here is made up for trying the app; say so when you report numbers, and nothing reaches Trading 212.";
@@ -48073,18 +48177,19 @@ var ORDER_INSTRUCTIONS = [
   "Where it is not shown (a terminal or another text-only host), show the user the draft from the tool's text.",
   "If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing), show them its summary with the amount, notes and policy checks,",
   "and call app_execute_* with that token only after they explicitly confirm in this conversation. For Live, pass liveAcknowledged=true only after they confirm they understand real money is used.",
-  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution."
 ].join(" ");
 var HEADLESS_ORDER_INSTRUCTIONS = [
   "Orders: review_* tools and plan_portfolio_rebalance only draft; they never send anything.",
   "Show the user the draft from the tool's text. If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing),",
   "show them its summary with the amount, notes and policy checks, and call app_execute_* with that token only after they explicitly confirm in this conversation.",
-  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution."
 ].join(" ");
+var HOST_FORM_INSTRUCTIONS = "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.";
+var noHostFormInstructions = (ui) => `This server answers each request on its own and cannot ask the user in the host's own form, so ${ui ? "where the widget is not shown, " : ""}app_execute_* sends on your call alone: make it only after the user's explicit yes in this conversation.`;
 var DEMO_ONLY_INSTRUCTIONS = "This server changes only the Demo account: reads cover Demo and Live, and any Live write is refused (LIVE_WRITES_DISABLED). Do not draft Live orders for sending.";
 var LIVE_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it, real money included, in the host's own form; a host that cannot show forms gets CONFIRMATION_UNAVAILABLE and nothing is sent. Do not pass liveAcknowledged on the user's behalf.";
+var LIVE_NO_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it in the host's own form, which this server cannot show over HTTP: every Live write is refused (CONFIRMATION_UNAVAILABLE), so do not draft Live orders for sending.";
 function badWeekText(mix) {
   if (!mix) return "";
   return mix.badWeek < 0 ? `, a bad week one in 20 ${(mix.badWeek * 100).toFixed(mix.badWeek > -5e-4 ? 2 : 1)}%` : ", today's mix fell in fewer than one week in 20";
@@ -48096,6 +48201,7 @@ function driftTradeText(drift) {
   const over = drift.rebalanceOver;
   return `, a rebalance to them ${traded(totals)}${over && (over.totals.bought > 0 || over.totals.sold > 0) ? `, only the ${over.tickers.length} over the threshold ${traded(over.totals)}` : ""}`;
 }
+var percentOf = (fraction) => `${Number((fraction * 100).toFixed(4))}%`;
 var COVARIANCE_BUDGET_MS = 12e3;
 function result(data, text) {
   const detail = describePayload(data);
@@ -48114,13 +48220,13 @@ function toolError(error62) {
     structuredContent: { kind: "error", message: structured.message, error: structured }
   };
 }
-var environmentEnum = external_exports.enum(["demo", "live"]);
+var environmentEnum = external_exports.enum(TRADING_ENVIRONMENTS);
 var candidateSchema = external_exports.object({
   ticker: external_exports.string().optional(),
   symbol: external_exports.string().optional(),
   name: external_exports.string().optional(),
-  horizon: external_exports.enum(["short", "medium", "long"]),
-  action: external_exports.enum(["buy", "sell", "watch"]),
+  horizon: external_exports.enum(HORIZONS),
+  action: external_exports.enum(CANDIDATE_ACTIONS),
   score: external_exports.number().min(0).max(100),
   rationale: external_exports.string().min(1).max(3e3),
   risk: external_exports.enum(["low", "medium", "high"]),
@@ -48138,11 +48244,11 @@ var fxRateSchema = external_exports.number().positive().optional().describe("Ins
 var orderDraftSchema = external_exports.object({
   environment: environmentEnum,
   ticker: external_exports.string().min(1),
-  side: external_exports.enum(["buy", "sell"]),
-  type: external_exports.enum(["market", "limit", "stop", "stop_limit"]),
+  side: external_exports.enum(ORDER_SIDES),
+  type: external_exports.enum(ORDER_TYPES),
   quantity: external_exports.number().positive(),
   extendedHours: external_exports.boolean().optional(),
-  timeValidity: external_exports.enum(["DAY", "GOOD_TILL_CANCEL"]).optional(),
+  timeValidity: external_exports.enum(TIME_VALIDITIES).optional(),
   limitPrice: external_exports.number().positive().optional(),
   stopPrice: external_exports.number().positive().optional(),
   referencePrice: external_exports.number().positive().optional(),
@@ -48174,10 +48280,10 @@ var orderSizingSchema = external_exports.discriminatedUnion("mode", [
 ]);
 var dateOrDateTime = external_exports.string().refine((value) => /^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isNaN(Date.parse(value)) && /T/.test(value), "Use YYYY-MM-DD or an ISO date-time");
 var windowSchema = {
-  period: external_exports.enum(["1w", "1m", "3m", "ytd", "1y", "all"]).default("all").describe("Shortcut window ending now. Ignored when from is given."),
+  period: external_exports.enum(HISTORY_PERIODS).default("all").describe("Shortcut window ending now. Ignored when from is given."),
   from: dateOrDateTime.optional().describe("Start: YYYY-MM-DD (start of that UTC day) or an ISO date-time"),
   to: dateOrDateTime.optional().describe("End: YYYY-MM-DD (end of that UTC day) or an ISO date-time"),
-  maxPages: external_exports.number().int().min(1).max(MAX_HISTORY_PAGES).default(DEFAULT_HISTORY_PAGES).describe("History pages of 50 records to read per data set. Trading 212 limits history reads per minute; TradePilot paces them to the limit it reports, and a read cut short by it comes back truncated.")
+  maxPages: external_exports.number().int().min(1).max(MAX_HISTORY_PAGES).default(DEFAULT_HISTORY_PAGES).describe(`History pages of ${HISTORY_PAGE_SIZE} records to read per data set. Trading 212 limits history reads per minute; TradePilot paces them to the limit it reports, and a read cut short by it comes back truncated.`)
 };
 var registerWatchedTool = (ui) => ((server2, name, config3, handler) => {
   if (!ui && UI_ONLY_TOOL.test(name)) return void 0;
@@ -48203,7 +48309,7 @@ function listedRange(listed, offset, count) {
   if (!offset) return `${listed} of ${count}`;
   return listed ? `${offset + 1}\u2013${offset + listed} of ${count}` : `none past ${offset} of ${count}`;
 }
-function createMcpServer({ changes, trading, insights, automation: automation3, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies: pies3, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, automationOverview, notifications, backups, connection }, config3, widgetHtml2, scopes2 = /* @__PURE__ */ new Set(["trade:read", "trade:write"]), { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false } = {}) {
+function createMcpServer({ changes, trading, insights, automation: automation3, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies: pies3, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, automationOverview, notifications, backups, connection }, config3, widgetHtml2, scopes2 = /* @__PURE__ */ new Set(["trade:read", "trade:write"]), { ui = true, writeEnvironments = TRADING_ENVIRONMENTS, liveNeedsHostForm = false, hostForms = true } = {}) {
   const canWrite = scopes2.has("trade:write");
   const registerAppTool = registerWatchedTool(ui);
   const liveWrites = writeEnvironments.includes("live");
@@ -48221,8 +48327,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
   const instructions = [
     config3.sampleData ? SAMPLE_INSTRUCTIONS : "",
     canWrite ? ui ? ORDER_INSTRUCTIONS : HEADLESS_ORDER_INSTRUCTIONS : "",
+    canWrite ? hostForms ? HOST_FORM_INSTRUCTIONS : noHostFormInstructions(ui) : "",
     canWrite && !liveWrites ? DEMO_ONLY_INSTRUCTIONS : "",
-    canWrite && liveWrites && liveNeedsHostForm ? LIVE_FORM_INSTRUCTIONS : ""
+    canWrite && liveWrites && liveNeedsHostForm ? hostForms ? LIVE_FORM_INSTRUCTIONS : LIVE_NO_FORM_INSTRUCTIONS : ""
   ].filter(Boolean).join("\n\n");
   const server2 = new McpServer({
     name: "tradepilot212",
@@ -48235,7 +48342,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
   const holdingDeps = { trading, insights, alerts, journal, targets: targetAllocations, priceHistory, watchlist: watchlist2, closes: closes2 };
   const dashboard2 = async (environment2) => {
     const data = await trading.getDashboard(environment2);
-    const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const from = isoDay(Date.now() - 30 * DAY_MS);
     const account = data.account?.id;
     const [trend, goal] = await Promise.all([
       values.points(environment2, { from, ...typeof account === "number" ? { account } : {} }).catch(() => []),
@@ -48345,10 +48452,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "list_new_instruments",
     {
       title: "New On Trading 212",
-      description: "List the instruments Trading 212 added in the last `days` (default 30, up to 365), newest first, from the date its instrument list gives each one (addedOn): name, ticker, type, currency and when it was added, with how many of each type were added in the window. Narrow by `type` (as Trading 212 writes it, e.g. STOCK or ETF) and `currency` (e.g. USD). Renders the watchlist tab with the new listings open, where each can be added to the watchlist. Read-only: it reads the instrument list (kept ten minutes) and places nothing.",
+      description: `List the instruments Trading 212 added in the last \`days\` (default ${DEFAULT_LISTING_DAYS}, up to ${MAX_LISTING_DAYS}), newest first, from the date its instrument list gives each one (addedOn): name, ticker, type, currency and when it was added, with how many of each type were added in the window. Narrow by \`type\` (as Trading 212 writes it, e.g. STOCK or ETF) and \`currency\` (e.g. USD). Renders the watchlist tab with the new listings open, where each can be added to the watchlist. Read-only: it reads the instrument list (kept ten minutes) and places nothing.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
-        days: external_exports.number().int().min(1).max(MAX_LISTING_DAYS).default(30),
+        days: external_exports.number().int().min(1).max(MAX_LISTING_DAYS).default(DEFAULT_LISTING_DAYS),
         type: external_exports.string().trim().min(1).max(20).optional(),
         currency: external_exports.string().trim().length(3).optional(),
         limit: external_exports.number().int().min(1).max(MAX_LISTINGS).default(50)
@@ -48391,7 +48498,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "analyze_portfolio_allocation",
     {
       title: "Portfolio Allocation Analysis",
-      description: "Compute exact portfolio weights (each holding with its unrealized P/L and, as fxImpact, the part of it the exchange rate made since it was bought; 0 in the account currency), cash share, currency and asset-type exposure, concentration (largest holding, top 5, Herfindahl, effective number of holdings) and rule-based flags. When target weights are saved (manage_target_allocation), also how far each holding and cash is from its target, drift.rebalance: what a rebalance to them would buy and sell (by weight, in the account currency, the buys fitted to the cash above the cash target and what the sells raise, with buysScaled the share paid for when that falls short) and the currency conversion fee on the part in other currencies (FX_FEE_RATE, 0.15% by default; at most that, as a trade paid from a balance in the instrument's currency converts nothing), drift.rebalanceOver: the same for only the targets more than the drift threshold off their weight (plan_portfolio_rebalance with band set to drift.threshold), when that trades fewer, and with risk by holding drift.volatility: the holdings and targets measured, together, today and at the targets (a target not held is measured from its own closes over the same weeks, else named in leftOut), and the whole account's (cash counted as not moving) when every holding and target with a weight is measured and the targets, the holdings kept beside them and the cash target come to no more than the account. With a quote provider, also risk by holding (risk): from a year of weekly closes, each in its instrument's own currency, the holdings' volatility together, each holding's share of it beside its share of value (a holding can bring far more of the swings than of the value), its own volatility and correlation with the rest, a diversification ratio, and the correlations between the ten largest; and risk.mix, what today's holdings at today's weights (kept each week) did over those weeks: the return, a bad week one in 20 (the 5% worst weekly return, a 95% value at risk, with the average of those weeks), the worst and best weeks, and the deepest fall; and each row's parity, its equal-risk weight (each holding measured bringing the same share of their risk), with risk.parityVolatility, their volatility at those weights; the text gives the plan_portfolio_rebalance targets that move to them. With a benchmark (BENCHMARK, the S&P 500 through SPY by default), risk.market gives how the holdings measured move with it over the weeks it has closes too: each one's beta and correlation to it, their beta together (their weights times their betas) and correlation, its volatility, and its worst week with what today's mix did that week; the text turns the beta into what a 5%, 10% and 20% fall in it would take, by the beta alone, not a forecast. Holdings whose closes could not be read are in riskMissing. Use this instead of estimating weights or risk yourself. Read-only.",
+      description: `Compute exact portfolio weights (each holding with its unrealized P/L and, as fxImpact, the part of it the exchange rate made since it was bought; 0 in the account currency), cash share, currency and asset-type exposure, concentration (largest holding, top 5, Herfindahl, effective number of holdings) and rule-based flags. When target weights are saved (manage_target_allocation), also how far each holding and cash is from its target, drift.rebalance: what a rebalance to them would buy and sell (by weight, in the account currency, the buys fitted to the cash above the cash target and what the sells raise, with buysScaled the share paid for when that falls short) and the currency conversion fee on the part in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; at most that, as a trade paid from a balance in the instrument's currency converts nothing), drift.rebalanceOver: the same for only the targets more than the drift threshold off their weight (plan_portfolio_rebalance with band set to drift.threshold), when that trades fewer, and with risk by holding drift.volatility: the holdings and targets measured, together, today and at the targets (a target not held is measured from its own closes over the same weeks, else named in leftOut), and the whole account's (cash counted as not moving) when every holding and target with a weight is measured and the targets, the holdings kept beside them and the cash target come to no more than the account. With a quote provider, also risk by holding (risk): from a year of weekly closes, each in its instrument's own currency, the holdings' volatility together, each holding's share of it beside its share of value (a holding can bring far more of the swings than of the value), its own volatility and correlation with the rest, a diversification ratio, and the correlations between the ten largest; and risk.mix, what today's holdings at today's weights (kept each week) did over those weeks: the return, a bad week one in 20 (the 5% worst weekly return, a 95% value at risk, with the average of those weeks), the worst and best weeks, and the deepest fall; and each row's parity, its equal-risk weight (each holding measured bringing the same share of their risk), with risk.parityVolatility, their volatility at those weights; the text gives the plan_portfolio_rebalance targets that move to them. With a benchmark (BENCHMARK, the S&P 500 through SPY by default), risk.market gives how the holdings measured move with it over the weeks it has closes too: each one's beta and correlation to it, their beta together (their weights times their betas) and correlation, its volatility, and its worst week with what today's mix did that week; the text turns the beta into what a 5%, 10% and 20% fall in it would take, by the beta alone, not a forecast. Holdings whose closes could not be read are in riskMissing. Use this instead of estimating weights or risk yourself. Read-only.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         maxSingleWeight: external_exports.number().gt(0).max(1).optional().describe("Flag a single holding above this share of invested value. Default 0.2."),
@@ -48420,7 +48527,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_portfolio_performance",
     {
       title: "Portfolio Performance",
-      description: "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most 2%, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.",
+      description: `Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most ${percentOf(ESTIMATE_CHECK_LIMIT)}, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         ...windowSchema,
@@ -48480,14 +48587,14 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     },
     async ({ environment: environment2, period, from, to, maxPages }) => {
       try {
-        const percent2 = (value) => value === null ? "unknown" : `${(value * 100).toFixed(2)}%`;
+        const percent3 = (value) => value === null ? "unknown" : `${(value * 100).toFixed(2)}%`;
         const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...await insights.income(
           environment2,
           parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} }),
           maxPages,
           (account, since) => values.points(environment2, { from: since, ...account === void 0 ? {} : { account } })
         ) };
-        return result(data, `Income ${data.total} ${data.accountCurrency} in the selected period; trailing 12 months ${data.trailing12Months}.${data.forwardAnnual ? ` Expected next 12 months from current holdings: ${data.forwardAnnual.total}${data.forwardAnnual.yieldOnValue === null ? "" : ` (${(data.forwardAnnual.yieldOnValue * 100).toFixed(2)}% of invested value)`}.${data.forwardAnnual.upcoming?.[0] ? ` Next expected payment: ${data.forwardAnnual.upcoming[0].ticker} ${data.forwardAnnual.upcoming[0].on < data.timestamp.slice(0, 10) ? `due ${data.forwardAnnual.upcoming[0].on}, not paid yet` : `about ${data.forwardAnnual.upcoming[0].on}`} (${data.forwardAnnual.upcoming[0].amount}).` : ""}` : ""}${data.yields ? ` Holdings' dividends over the last 12 months at today's quantity: ${data.yields.trailing} ${data.accountCurrency} (${percent2(data.yields.onCost)} on cost, ${percent2(data.yields.onValue)} on value; paid ${data.yields.paid}).` : ""}${data.cash ? ` Cash not invested ${data.cash.total} ${data.accountCurrency} (free ${data.cash.available}, in pies ${data.cash.inPies}, reserved ${data.cash.reserved}${data.cash.share === null ? "" : `; ${(data.cash.share * 100).toFixed(1)}% of the account`}), interest on cash over 12 months ${data.cash.interest12Months}${data.cash.lending12Months ? `, share lending ${data.cash.lending12Months}` : ""}${data.cash.rate ? `, about ${(data.cash.rate.yearly * 100).toFixed(2)}% a year on the average free cash since ${data.cash.rate.since}` : ""}.` : ""}`);
+        return result(data, `Income ${data.total} ${data.accountCurrency} in the selected period; trailing 12 months ${data.trailing12Months}.${data.forwardAnnual ? ` Expected next 12 months from current holdings: ${data.forwardAnnual.total}${data.forwardAnnual.yieldOnValue === null ? "" : ` (${(data.forwardAnnual.yieldOnValue * 100).toFixed(2)}% of invested value)`}.${data.forwardAnnual.upcoming?.[0] ? ` Next expected payment: ${data.forwardAnnual.upcoming[0].ticker} ${data.forwardAnnual.upcoming[0].on < data.timestamp.slice(0, 10) ? `due ${data.forwardAnnual.upcoming[0].on}, not paid yet` : `about ${data.forwardAnnual.upcoming[0].on}`} (${data.forwardAnnual.upcoming[0].amount}).` : ""}` : ""}${data.yields ? ` Holdings' dividends over the last 12 months at today's quantity: ${data.yields.trailing} ${data.accountCurrency} (${percent3(data.yields.onCost)} on cost, ${percent3(data.yields.onValue)} on value; paid ${data.yields.paid}).` : ""}${data.cash ? ` Cash not invested ${data.cash.total} ${data.accountCurrency} (free ${data.cash.available}, in pies ${data.cash.inPies}, reserved ${data.cash.reserved}${data.cash.share === null ? "" : `; ${(data.cash.share * 100).toFixed(1)}% of the account`}), interest on cash over 12 months ${data.cash.interest12Months}${data.cash.lending12Months ? `, share lending ${data.cash.lending12Months}` : ""}${data.cash.rate ? `, about ${(data.cash.rate.yearly * 100).toFixed(2)}% a year on the average free cash since ${data.cash.rate.since}` : ""}.` : ""}`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -48734,11 +48841,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         inputSchema: external_exports.object({
           environment: environmentWithDefault,
           instrument: external_exports.string().min(1).describe("Trading 212 ticker, market symbol, company name, or partial name"),
-          side: external_exports.enum(["buy", "sell"]),
-          type: external_exports.enum(["market", "limit", "stop", "stop_limit"]).default("market"),
+          side: external_exports.enum(ORDER_SIDES),
+          type: external_exports.enum(ORDER_TYPES).default("market"),
           sizing: orderSizingSchema,
           extendedHours: external_exports.boolean().optional(),
-          timeValidity: external_exports.enum(["DAY", "GOOD_TILL_CANCEL"]).optional(),
+          timeValidity: external_exports.enum(TIME_VALIDITIES).optional(),
           limitPrice: external_exports.number().positive().optional(),
           stopPrice: external_exports.number().positive().optional(),
           referencePrice: external_exports.number().positive().optional(),
@@ -48828,7 +48935,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "plan_portfolio_rebalance",
     {
       title: "Plan a Rebalance",
-      description: "Compute the sells and buys that move the account toward target weights (shares of total account value), using the broker's position prices, the cash on hand and an optional cash reserve. Leave out targets to use the ones saved with manage_target_allocation (and their cash weight). Sells fund buys; buys are scaled down when cash is short. With buyOnly (or investAmount) nothing is sold and only cash above the cash weight is invested, for example after a deposit. This never places orders: with order tools enabled it opens the trades as one basket for the user to review and confirm. Instruments you do not hold are priced from the external quote provider when it can map them; otherwise pass a referencePrice, because Trading 212 has no quote endpoint. totals gives what the buys and sells come to and the currency conversion fee on the trades in other currencies (FX_FEE_RATE, 0.15% by default; none on a trade paid from or into a balance in that currency); the buys leave room for that fee, and cashAfter is net of it. With band, only the targets more than that share of the account off their weight are traded (for example the saved drift threshold, so a rebalance trades only what the drift notice flagged, with fewer trades and fees); cash that would stay more than the band over its target goes to the targets within the band below their weight.",
+      description: `Compute the sells and buys that move the account toward target weights (shares of total account value), using the broker's position prices, the cash on hand and an optional cash reserve. Leave out targets to use the ones saved with manage_target_allocation (and their cash weight). Sells fund buys; buys are scaled down when cash is short. With buyOnly (or investAmount) nothing is sold and only cash above the cash weight is invested, for example after a deposit. This never places orders: with order tools enabled it opens the trades as one basket for the user to review and confirm. Instruments you do not hold are priced from the external quote provider when it can map them; otherwise pass a referencePrice, because Trading 212 has no quote endpoint. totals gives what the buys and sells come to and the currency conversion fee on the trades in other currencies (FX_FEE_RATE, ${percentOf(DEFAULT_FX_FEE_RATE)} by default; none on a trade paid from or into a balance in that currency); the buys leave room for that fee, and cashAfter is net of it. With band, only the targets more than that share of the account off their weight are traded (for example the saved drift threshold, so a rebalance trades only what the drift notice flagged, with fewer trades and fees); cash that would stay more than the band over its target goes to the targets within the band below their weight.`,
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         targets: external_exports.array(external_exports.object({
@@ -48909,7 +49016,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     icon: external_exports.string().max(40).optional(),
     goal: external_exports.number().positive().optional().describe("Target value in the account currency"),
     endDate: external_exports.string().datetime().optional(),
-    dividendCashAction: external_exports.enum(["REINVEST", "TO_ACCOUNT_CASH"]).optional(),
+    dividendCashAction: external_exports.enum(DIVIDEND_CASH_ACTIONS).optional(),
     instrumentShares: external_exports.record(external_exports.string(), external_exports.number().positive()).optional().describe(`Ticker, symbol or name to target share, up to ${MAX_PIE_INSTRUMENTS}. Shares are normalised to sum to 1, so {"VUSA": 70, "EIMI": 30} works. On update, omit to keep the current slices.`)
   });
   registerAppTool(
@@ -49032,7 +49139,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_target_allocation",
     {
       title: "Target Allocation",
-      description: "Show, save or clear target weights for an environment. Targets are shares of total account value; cashWeight is the share meant to stay in cash (by default whatever the targets leave over). Once saved, analyze_portfolio_allocation shows how far each holding is from its target, plan_portfolio_rebalance uses them when called without targets, and the scheduler checks about once an hour and notifies (activity log and webhook) at most once a day while any holding or cash is more than driftThreshold (default 0.05, 5 points) from its target; plan_portfolio_rebalance with band set to that threshold trades only the ones over it. With a quote provider, drift.volatility gives the volatility a year the targets would give, beside today's (as analyze_portfolio_allocation). Never places orders.",
+      description: `Show, save or clear target weights for an environment. Targets are shares of total account value; cashWeight is the share meant to stay in cash (by default whatever the targets leave over). Once saved, analyze_portfolio_allocation shows how far each holding is from its target, plan_portfolio_rebalance uses them when called without targets, and the scheduler checks about once an hour and notifies (activity log and webhook) at most once a day while any holding or cash is more than driftThreshold (default ${DEFAULT_DRIFT_THRESHOLD}, ${Math.round(DEFAULT_DRIFT_THRESHOLD * 100)} points) from its target; plan_portfolio_rebalance with band set to that threshold trades only the ones over it. With a quote provider, drift.volatility gives the volatility a year the targets would give, beside today's (as analyze_portfolio_allocation). Never places orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["get", "set", "clear"]),
         environment: environmentWithDefault,
@@ -49177,10 +49284,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         alertId: external_exports.string().optional().describe("Required for delete and rearm"),
         environment: environmentWithDefault,
         instrument: external_exports.string().min(1).optional(),
-        condition: external_exports.enum(["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"]).optional(),
+        condition: external_exports.enum(ALERT_CONDITIONS).optional(),
         price: external_exports.number().positive().optional(),
         percent: external_exports.number().positive().optional(),
-        note: external_exports.string().max(200).optional()
+        note: external_exports.string().max(MAX_ALERT_NOTE).optional()
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: {}
@@ -49221,10 +49328,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         action: external_exports.enum(["create", "delete", "rearm"]),
         alertId: external_exports.string().optional().describe("Required for delete and rearm"),
         environment: environmentWithDefault,
-        condition: external_exports.enum(["value_above", "value_below", "cash_above", "cash_below", "day_move"]).optional(),
+        condition: external_exports.enum(ACCOUNT_ALERT_CONDITIONS).optional(),
         amount: external_exports.number().positive().optional().describe("In the account currency, for the value and cash conditions"),
         percent: external_exports.number().positive().lt(100).optional().describe("Either way, for day_move"),
-        note: external_exports.string().max(200).optional()
+        note: external_exports.string().max(MAX_ALERT_NOTE).optional()
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: {}
@@ -49266,10 +49373,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         target: external_exports.number().positive().optional().describe("Required for set"),
         by: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Required for set"),
         monthly: external_exports.number().min(0).optional(),
-        expectedReturn: external_exports.number().min(-0.5).max(0.3).optional().describe("A fraction: 0.06 is 6% a year"),
-        volatility: external_exports.number().min(0).max(1).optional().describe("A fraction: 0.15 is 15% a year"),
-        inflation: external_exports.number().min(0).max(0.2).optional().describe(`A fraction: 0.02 is 2% a year. Above 0, the target and monthly are in today's money. Default ${DEFAULT_GOAL_INFLATION} for a new goal`),
-        name: external_exports.string().max(80).optional()
+        expectedReturn: external_exports.number().min(GOAL_LIMITS.expectedReturn.min).max(GOAL_LIMITS.expectedReturn.max).optional().describe("A fraction: 0.06 is 6% a year"),
+        volatility: external_exports.number().min(GOAL_LIMITS.volatility.min).max(GOAL_LIMITS.volatility.max).optional().describe("A fraction: 0.15 is 15% a year"),
+        inflation: external_exports.number().min(GOAL_LIMITS.inflation.min).max(GOAL_LIMITS.inflation.max).optional().describe(`A fraction: 0.02 is 2% a year. Above 0, the target and monthly are in today's money. Default ${DEFAULT_GOAL_INFLATION} for a new goal`),
+        name: external_exports.string().max(MAX_GOAL_NAME).optional()
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -49512,7 +49619,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_backup",
     {
       title: "Back Up or Restore TradePilot Data",
-      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now. import needs order tools (trade:write), since it can replace what is saved; export and preview only read.${canWrite ? "" : " This server has no order tools: it can export and preview a backup but not import one."} It places no orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
@@ -49533,6 +49640,8 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
 
 ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
         }
+        if (action === "import" && !canWrite)
+          fail("WRITE_ACCESS_REQUIRED", "Importing a backup needs order tools enabled (trade:write; TRADEPILOT_ALLOW_WRITES=true or TRADEPILOT_WRITES on a local server), since it can replace what is saved. export and preview work without it.", { action: "import" });
         if (!content) return toolError(new Error("content (the backup file's JSON text) is required to preview or import a backup"));
         const options = { ...environment2 ? { environment: environment2 } : {}, mode, ...allowOtherEnvironment === void 0 ? {} : { allowOtherEnvironment }, allowPlans: canWrite };
         const report = action === "preview" ? await backups.preview(content, options) : await backups.restore(content, options);
@@ -49553,15 +49662,15 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
           action: external_exports.enum(["create", "update", "skip", "delete"]).describe("skip leaves out the plan's next run (or the run waiting for you): it becomes due on the one after"),
           planId: external_exports.string().optional().describe("Required for update, skip and delete"),
           environment: environmentWithDefault,
-          label: external_exports.string().max(80).optional(),
+          label: external_exports.string().max(MAX_PLAN_LABEL).optional(),
           legs: external_exports.array(external_exports.object({
             ticker: external_exports.string().min(1),
             amount: external_exports.number().positive(),
-            orderType: external_exports.enum(["market", "limit"]).optional().describe("limit = Day Limit buy at the last price plus limitOffsetPercent, so a gap cannot fill it higher. Limit legs can also be placed while the market is closed."),
-            limitOffsetPercent: external_exports.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional().describe("Limit legs: percent above the last broker price (default 0.5)")
+            orderType: external_exports.enum(PLAN_ORDER_TYPES).optional().describe("limit = Day Limit buy at the last price plus limitOffsetPercent, so a gap cannot fill it higher. Limit legs can also be placed while the market is closed."),
+            limitOffsetPercent: external_exports.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional().describe(`Limit legs: percent above the last broker price (default ${DEFAULT_LIMIT_OFFSET_PERCENT})`)
           })).min(1).max(MAX_PLAN_LEGS).optional(),
           targetAmount: external_exports.number().positive().optional().describe("Instead of legs: amount in the account currency to invest each run across the saved target weights"),
-          frequency: external_exports.enum(["daily", "weekly", "biweekly", "monthly"]).optional().describe("daily = every weekday (Monday to Friday); biweekly = every other week on `weekday`, counted from the first run"),
+          frequency: external_exports.enum(PLAN_FREQUENCIES).optional().describe("daily = every weekday (Monday to Friday); biweekly = every other week on `weekday`, counted from the first run"),
           dayOfMonth: external_exports.number().int().min(1).max(31).optional().describe("Monthly plans: 1 to 31; a day past a month's end is its last day, so 31 is always the last day"),
           weekday: external_exports.number().int().min(1).max(7).optional().describe("Weekly and biweekly plans: 1 = Monday \u2026 7 = Sunday"),
           hour: external_exports.number().int().min(0).max(23).optional().describe("Hour of the day the plan becomes due, in timeZone. Without hour or timeZone a new plan is due at 15:00 UTC, inside the US and EU sessions."),
@@ -49671,7 +49780,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
         description: `Draft one Good-Till-Cancel Stop sell for every holding whose shares free to sell no pending sell stop covers yet, as one basket the user confirms once (largest first, up to ${MAX_BASKET_LEGS}). A holding that already has a stop below the price gets the same stop price for its uncovered shares; the others get dropPercent below the last price. Review-only; never places an order. Use review_protective_orders for one holding with a chosen price or a take-profit.`,
         inputSchema: external_exports.object({
           environment: environmentWithDefault,
-          dropPercent: external_exports.number().min(1).max(50).optional().describe("Percent below the last price for holdings without a stop (default 8)"),
+          dropPercent: external_exports.number().min(1).max(50).optional().describe(`Percent below the last price for holdings without a stop (default ${Math.round(SUGGESTED_STOP_DROP * 100)})`),
           tickers: external_exports.array(external_exports.string().min(1)).min(1).max(MAX_BASKET_LEGS).optional().describe("Only these holdings; default every holding")
         }),
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
@@ -49747,7 +49856,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
           quantity: external_exports.number().positive().optional().describe("The new number of shares"),
           limitPrice: external_exports.number().positive().optional().describe("The new limit price, in the instrument's currency (Limit and Stop-Limit orders)"),
           stopPrice: external_exports.number().positive().optional().describe("The new stop price, in the instrument's currency (Stop and Stop-Limit orders)"),
-          timeValidity: external_exports.enum(["DAY", "GOOD_TILL_CANCEL"]).optional()
+          timeValidity: external_exports.enum(TIME_VALIDITIES).optional()
         }),
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -49977,7 +50086,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
       {
         title: "Prepare order cancellation",
         description: "App-only cancellation validation; does not cancel yet.",
-        inputSchema: external_exports.object({ environment: environmentEnum, orderId: external_exports.string().min(1) }),
+        inputSchema: external_exports.object({ environment: environmentEnum, orderId: external_exports.string().min(1).max(24).describe("The numeric Trading 212 order id") }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } }
       },
@@ -50024,7 +50133,7 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
           quantity: external_exports.number().positive().optional(),
           limitPrice: external_exports.number().positive().optional(),
           stopPrice: external_exports.number().positive().optional(),
-          timeValidity: external_exports.enum(["DAY", "GOOD_TILL_CANCEL"]).optional()
+          timeValidity: external_exports.enum(TIME_VALIDITIES).optional()
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } }
@@ -50164,9 +50273,8 @@ ${JSON.stringify(exported.backup)}` }], structuredContent: exported };
 
 // src/adapters/node/local-runtime.ts
 var import_dotenv = __toESM(require_dist2(), 1);
-import fs2 from "node:fs/promises";
 import os from "node:os";
-import path2 from "node:path";
+import path3 from "node:path";
 import process3 from "node:process";
 
 // src/core/connection.ts
@@ -50184,7 +50292,7 @@ var PROBES = [
   // Fresh reads the list again even when the pies API was found retired: that answer decides again.
   { path: "/equity/pies", read: (deps, _client, environment2, fresh) => deps.pies.reachable(environment2, fresh) }
 ];
-var subjectOf = (path4) => scopeOfOperation(endpointOf("GET", path4)) ?? "reports";
+var subjectOf = (path5) => scopeOfOperation(endpointOf("GET", path5)) ?? "reports";
 var ACCOUNT_PATH = PROBES[0].path;
 var PIES_READ = subjectOf("/equity/pies");
 var PIES_WRITE = scopeOfOperation("POST /equity/pies");
@@ -50201,7 +50309,7 @@ var ConnectionCheck = class {
    * said, for a page that opens without spending requests. `fresh` reads each endpoint again whose limit allows it.
    */
   async report(options = {}) {
-    const environments = options.environment ? [options.environment] : ["demo", "live"];
+    const environments = options.environment ? [options.environment] : [...TRADING_ENVIRONMENTS];
     const checked = [];
     for (const environment2 of environments) checked.push(await this.environment(environment2, options));
     return {
@@ -50221,8 +50329,8 @@ var ConnectionCheck = class {
     const client = new Trading212Client(environment2, this.deps.config, this.deps.fetcher);
     const retired = await this.deps.pies.retired(environment2).catch(() => void 0);
     const rows2 = /* @__PURE__ */ new Map();
-    const budgetOf = (path4) => {
-      const limit = client.limitFor("GET", path4);
+    const budgetOf = (path5) => {
+      const limit = client.limitFor("GET", path5);
       return limit ? { budget: { remaining: limit.remaining, ...limit.limit === void 0 ? {} : { limit: limit.limit }, resetAt: iso(limit.resetAt) } } : {};
     };
     const fromKnown = (subject, known, endpoint) => ({
@@ -50234,22 +50342,22 @@ var ConnectionCheck = class {
       ...endpoint ? budgetOf(endpoint) : {}
     });
     const retiredRow = (subject, endpoint, since) => ({ access: subject, status: "retired", endpoint, checkedAt: since.at, earlier: Date.parse(since.at) < started });
-    const probe = async ({ path: path4, read: reader }, fresh = freshCheck) => {
-      const subject = subjectOf(path4);
-      const endpoint = endpointOf("GET", path4);
+    const probe = async ({ path: path5, read: reader }, fresh = freshCheck) => {
+      const subject = subjectOf(path5);
+      const endpoint = endpointOf("GET", path5);
       if (subject === PIES_READ && retired && !(read && fresh)) return retiredRow(subject, endpoint, retired);
       const known = client.access(subject);
       if (known && (!read || !fresh && started - known.at < KNOWN_FOR_MS)) return fromKnown(subject, known, endpoint);
-      if (!read) return { access: subject, status: "unknown", endpoint, ...budgetOf(path4) };
-      const limit = client.limitFor("GET", path4);
-      if (client.waitBeforeSending("GET", path4) > 0 || limit && (limit.limit ?? 0) > 1 && limit.remaining <= 1) {
+      if (!read) return { access: subject, status: "unknown", endpoint, ...budgetOf(path5) };
+      const limit = client.limitFor("GET", path5);
+      if (client.waitBeforeSending("GET", path5) > 0 || limit && (limit.limit ?? 0) > 1 && limit.remaining <= 1) {
         if (subject === PIES_READ && retired) return retiredRow(subject, endpoint, retired);
-        return known ? fromKnown(subject, known, endpoint) : { access: subject, status: "skipped", endpoint, ...budgetOf(path4) };
+        return known ? fromKnown(subject, known, endpoint) : { access: subject, status: "skipped", endpoint, ...budgetOf(path5) };
       }
       try {
         await reader(this.deps, client, environment2, fresh);
         const answered = client.access(subject);
-        return { access: subject, status: "ok", endpoint, checkedAt: iso(answered?.at ?? Date.now()), ...answered && answered.at < started ? { earlier: true } : {}, ...budgetOf(path4) };
+        return { access: subject, status: "ok", endpoint, checkedAt: iso(answered?.at ?? Date.now()), ...answered && answered.at < started ? { earlier: true } : {}, ...budgetOf(path5) };
       } catch (error63) {
         const problem = asStructuredError(error63);
         if (problem.code === "PIES_RETIRED") {
@@ -50257,7 +50365,7 @@ var ConnectionCheck = class {
           return { access: subject, status: "retired", endpoint, checkedAt: since, ...Date.parse(since) < started ? { earlier: true } : {} };
         }
         const status2 = problem.code === "BROKER_FORBIDDEN" && problem.details && "scope" in problem.details ? "missing" : "failed";
-        return { access: subject, status: status2, endpoint, checkedAt: iso(Date.now()), error: problem, ...budgetOf(path4) };
+        return { access: subject, status: status2, endpoint, checkedAt: iso(Date.now()), error: problem, ...budgetOf(path5) };
       }
     };
     const account = await probe(PROBES[0], freshCheck || client.access("key")?.ok === false);
@@ -50266,10 +50374,10 @@ var ConnectionCheck = class {
     const rest = PROBES.slice(1);
     if (!refused && account.status !== "failed") for (const row of await Promise.all(rest.map((item) => probe(item)))) rows2.set(row.access, row);
     else {
-      for (const { path: path4 } of rest) {
-        const subject = subjectOf(path4);
+      for (const { path: path5 } of rest) {
+        const subject = subjectOf(path5);
         const known = refused ? void 0 : client.access(subject);
-        rows2.set(subject, known ? fromKnown(subject, known, endpointOf("GET", path4)) : { access: subject, status: "unknown", endpoint: endpointOf("GET", path4) });
+        rows2.set(subject, known ? fromKnown(subject, known, endpointOf("GET", path5)) : { access: subject, status: "unknown", endpoint: endpointOf("GET", path5) });
       }
     }
     const piesGone = await this.deps.pies.retired(environment2).catch(() => void 0);
@@ -50294,15 +50402,14 @@ function symbolFromTicker(ticker2) {
 // src/core/order-watch.ts
 var ORDER_WATCH_INTERVAL_MS = 5 * 6e4;
 var MAX_MISSING_CHECKS = 3;
-var DAY_MS20 = 864e5;
 var watchKey3 = (environment2) => `order-watch:${environment2}`;
 var fillsKey = (environment2) => `order-fills:${environment2}`;
 var MAX_FILL_TIMES = 2e3;
 async function recentFillCount(store, environment2, now = /* @__PURE__ */ new Date()) {
   const times = await store.get(fillsKey(environment2)) ?? [];
-  return times.filter((time4) => Date.parse(time4) > now.getTime() - DAY_MS20).length;
+  return times.filter((time4) => Date.parse(time4) > now.getTime() - DAY_MS).length;
 }
-var ORDER_TYPES = { MARKET: "market", LIMIT: "limit", STOP: "stop", STOP_LIMIT: "stop_limit" };
+var ORDER_TYPES2 = { MARKET: "market", LIMIT: "limit", STOP: "stop", STOP_LIMIT: "stop_limit" };
 var amount = (value) => String(Math.round(value * 1e8) / 1e8);
 function watchedOrder(order) {
   if (order.id === void 0 || order.id === null || !order.ticker) return void 0;
@@ -50355,7 +50462,7 @@ var OrderWatch = class {
     if (!this.deps.config.orderWatch) return [];
     const credentials = credentialStatus(this.deps.config);
     const reports2 = [];
-    for (const environment2 of ["demo", "live"]) {
+    for (const environment2 of TRADING_ENVIRONMENTS) {
       if (!credentials[environment2]) continue;
       const slot = await this.deps.store.increment(`order-watch-slot:${environment2}`, ORDER_WATCH_INTERVAL_MS, now.getTime());
       if (slot.count > 1) continue;
@@ -50391,7 +50498,7 @@ var OrderWatch = class {
   }
   async report(environment2, order, found, now) {
     const type = { filled: "order_filled", partly_filled: "order_partly_filled", closed: "order_closed", unclear: "order_outcome_unknown" }[found.result];
-    const orderType = order.type ? ORDER_TYPES[order.type] : void 0;
+    const orderType = order.type ? ORDER_TYPES2[order.type] : void 0;
     const outcome = found.outcome;
     const filled = found.result === "filled" || found.result === "partly_filled";
     await this.deps.trading.recordActivity(type, environment2, {
@@ -50404,10 +50511,10 @@ var OrderWatch = class {
       ...filled && outcome && outcome.filledQuantity > 0 ? { filledQuantity: outcome.filledQuantity } : {},
       ...filled && outcome?.averagePrice !== void 0 ? { price: outcome.averagePrice } : {},
       ...filled && outcome?.filledValue !== void 0 ? { value: outcome.filledValue, ...outcome.filledValueCurrency ? { valueCurrency: outcome.filledValueCurrency } : {} } : {},
-      outcome: found.message.slice(0, 200)
+      outcome: found.message.slice(0, MAX_OUTCOME_LENGTH)
     });
     if (filled) {
-      const times = (await this.deps.store.get(fillsKey(environment2)) ?? []).filter((time4) => Date.parse(time4) > now.getTime() - 2 * DAY_MS20);
+      const times = (await this.deps.store.get(fillsKey(environment2)) ?? []).filter((time4) => Date.parse(time4) > now.getTime() - 2 * DAY_MS);
       await this.deps.store.put(fillsKey(environment2), [...times, now.toISOString()].slice(-MAX_FILL_TIMES));
     }
     return { environment: environment2, orderId: order.id, ticker: order.ticker, result: found.result, message: found.message };
@@ -50415,16 +50522,15 @@ var OrderWatch = class {
 };
 
 // src/core/digest.ts
-var DAY_MS21 = 864e5;
 var round21 = (value) => Math.round(value * 100) / 100;
 var signed2 = (value) => `${value >= 0 ? "+" : ""}${round21(value)}`;
 var signedPct2 = (value) => `${value >= 0 ? "+" : ""}${round21(value * 100)}%`;
 var MOVERS = 3;
 var EXPECTED_DIVIDENDS = 3;
 var RECEIVED_DIVIDENDS = 5;
-var WEEK_MS2 = 7 * DAY_MS21;
-var LATE_DIVIDEND_MS = 3 * DAY_MS21;
-var MAX_DIVIDEND_LOOKBACK_MS = 31 * DAY_MS21;
+var WEEK_MS2 = 7 * DAY_MS;
+var LATE_DIVIDEND_MS = 3 * DAY_MS;
+var MAX_DIVIDEND_LOOKBACK_MS = 31 * DAY_MS;
 var dividendKey = (item) => item.reference ?? `${item.ticker ?? item.instrument?.ticker}|${item.paidOn}|${item.amount}`;
 function dividendsSince(mark, now) {
   const time4 = (value) => typeof value === "string" ? Date.parse(value) : Number.NaN;
@@ -50433,7 +50539,7 @@ function dividendsSince(mark, now) {
   const oldest = now.getTime() - MAX_DIVIDEND_LOOKBACK_MS;
   if (Number.isFinite(at)) return { since: Math.max(at - LATE_DIVIDEND_MS, oldest), known: true };
   if (from <= now.getTime()) return { since: Math.max(from, oldest), known: true };
-  return { since: now.getTime() - DAY_MS21, known: false };
+  return { since: now.getTime() - DAY_MS, known: false };
 }
 function dividendMark(dividends, now) {
   const from = now.getTime() - LATE_DIVIDEND_MS;
@@ -50453,9 +50559,9 @@ function digestDividends(dividends, positions, window, now, timeZone2 = "UTC") {
     if (!ticker2 || !item.amount || !(at > window.since && at <= now.getTime()) || seen.has(dividendKey(item))) continue;
     received.set(ticker2, (received.get(ticker2) ?? 0) + item.amount);
   }
-  const today = Date.parse(`${localDay(now.getTime(), timeZone2)}T00:00:00Z`);
-  const day3 = new Date(today).toISOString().slice(0, 10);
-  const weekAgo = new Date(today - WEEK_MS2).toISOString().slice(0, 10);
+  const today = startOfDay(localDay(now.getTime(), timeZone2));
+  const day3 = isoDay(today);
+  const weekAgo = isoDay(today - WEEK_MS2);
   const upcoming = window.truncated ? [] : expectedDividends(dividends, positions, Math.min(monthStart(today), today - WEEK_MS2), today + WEEK_MS2, now);
   const expected = upcoming.filter((payment) => payment.on >= weekAgo).map((payment) => ({ name: names.get(payment.ticker) ?? payment.ticker, on: payment.on, amount: payment.amount, due: payment.on < day3 }));
   return {
@@ -50560,12 +50666,12 @@ var DailyDigest = class {
     const day3 = localDay(now.getTime(), digest2.timeZone);
     const sent = [];
     const credentials = credentialStatus(this.deps.config);
-    for (const environment2 of ["demo", "live"]) {
+    for (const environment2 of TRADING_ENVIRONMENTS) {
       if (!credentials[environment2]) continue;
       const attempt = await this.deps.store.increment(`digest-try:${environment2}:${day3}`, RETRY_MS, now.getTime());
       if (attempt.count > 1) continue;
       const claimKey2 = `digest:${environment2}:${day3}`;
-      const claim2 = await this.deps.store.increment(claimKey2, 2 * DAY_MS21, now.getTime());
+      const claim2 = await this.deps.store.increment(claimKey2, 2 * DAY_MS, now.getTime());
       if (claim2.count > 1) continue;
       let delivered = false;
       try {
@@ -50581,7 +50687,7 @@ var DailyDigest = class {
         }
         const previous = await this.deps.store.get(`digest-value:${environment2}`);
         const plans = (await this.deps.store.list("plan:")).map((entry) => entry.value).filter((plan2) => plan2.environment === environment2 && !plan2.paused && Date.parse(plan2.nextRunAt) <= now.getTime());
-        const recent = (time4) => time4 !== void 0 && Date.parse(time4) > now.getTime() - DAY_MS21;
+        const recent = (time4) => time4 !== void 0 && Date.parse(time4) > now.getTime() - DAY_MS;
         const alerts = [...await this.deps.store.list("alert:"), ...await this.deps.store.list("account-alert:")].map((entry) => entry.value).filter((alert) => alert.environment === environment2 && (recent(alert.triggeredAt) || recent(alert.lastTriggeredAt)));
         const filledOrders = await recentFillCount(this.deps.store, environment2, now);
         const totalValue = account.totalValue ?? 0;
@@ -50636,13 +50742,8 @@ var DailyDigest = class {
 };
 
 // src/core/reports.ts
-var DAY_MS22 = 864e5;
-var DONE_MS = 40 * DAY_MS22;
+var DONE_MS = 40 * DAY_MS;
 var RETRY_MS2 = 15 * 6e4;
-var addDays = (day3, days) => {
-  const [year, month, date5] = day3.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, date5 + days)).toISOString().slice(0, 10);
-};
 var midnight = (day3, timeZone2) => {
   const [year, month, date5] = day3.split("-").map(Number);
   return localMidnight(year, month, date5, timeZone2);
@@ -50695,7 +50796,7 @@ function reportText(kind, period, summary, locale = "en", goal, goalValue) {
     const text = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, ...sign ? { signDisplay: "exceptZero" } : {} }).format(value);
     return currency ? `${text} ${currency}` : text;
   };
-  const percent2 = (value) => new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 2, signDisplay: "exceptZero" }).format(value);
+  const percent3 = (value) => new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 2, signDisplay: "exceptZero" }).format(value);
   const values = summary.valueHistory ?? [];
   const start = values[0];
   const end = values.at(-1);
@@ -50706,7 +50807,7 @@ function reportText(kind, period, summary, locale = "en", goal, goalValue) {
   return [
     words.period(kind, period.first, period.last),
     start && end && start !== end ? words.value(money4(end.totalValue), money4(start.totalValue), money4(end.totalValue - start.totalValue, true)) : void 0,
-    summary.timeWeighted ? words.twr(percent2(summary.timeWeighted.return)) : void 0,
+    summary.timeWeighted ? words.twr(percent3(summary.timeWeighted.return)) : void 0,
     Math.abs(flows) >= 5e-3 ? words.flows(money4(flows, true)) : void 0,
     Math.abs(dividends) >= 5e-3 ? words.income(money4(dividends), Math.abs(interest) >= 5e-3 ? money4(interest) : void 0) : Math.abs(interest) >= 5e-3 ? words.interest(money4(interest)) : void 0,
     buys || sells ? words.trades(buys, sells, money4(turnover)) : words.noTrades,
@@ -50733,7 +50834,7 @@ var PeriodicReports = class {
     const sent = [];
     for (const kind of reports2) {
       const period = latestPeriod(kind, day3);
-      for (const environment2 of ["demo", "live"]) {
+      for (const environment2 of TRADING_ENVIRONMENTS) {
         if (!credentials[environment2]) continue;
         const attempt = await this.deps.store.increment(`report-try:${kind}:${environment2}:${period.first}`, RETRY_MS2, now.getTime());
         if (attempt.count > 1) continue;
@@ -50884,16 +50985,15 @@ var ProtectiveLinks = class {
     return this.deps.store.put(`link:${link2.id}`, link2, Date.parse(link2.createdAt) + LINK_TTL_MS2);
   }
   async attention(link2, note) {
-    await this.deps.trading.recordActivity("protective_attention", link2.environment, { ticker: link2.ticker, outcome: note.slice(0, 200) });
+    await this.deps.trading.recordActivity("protective_attention", link2.environment, { ticker: link2.ticker, outcome: note.slice(0, MAX_OUTCOME_LENGTH) });
   }
   async drop(link2, note) {
     await this.deps.store.delete(`link:${link2.id}`);
-    if (note) await this.deps.trading.recordActivity("protective_unlinked", link2.environment, { ticker: link2.ticker, outcome: note.slice(0, 200) });
+    if (note) await this.deps.trading.recordActivity("protective_unlinked", link2.environment, { ticker: link2.ticker, outcome: note.slice(0, MAX_OUTCOME_LENGTH) });
   }
 };
 
 // src/core/value-backfill.ts
-var DAY_MS23 = 864e5;
 var ESTIMATE_DAYS = 365;
 var STALE_DAYS = 4;
 var NO_SHARES4 = 1e-6;
@@ -50906,20 +51006,16 @@ var REQUEST_BUDGET_MS = 4e3;
 var SCHEDULED_BUDGET_MS = 15e3;
 var RETRY_MS3 = { request: 3e4, scheduled: 30 * 6e4 };
 var COVER_SLACK_DAYS = 3;
-var dayOf4 = (time4) => new Date(time4).toISOString().slice(0, 10);
-var startOfDay = (date5) => Date.parse(`${date5}T00:00:00Z`);
-var endOfDay = (date5) => startOfDay(date5) + DAY_MS23 - 1;
-var addDays2 = (date5, days) => dayOf4(startOfDay(date5) + days * DAY_MS23);
+var endOfDay = (date5) => startOfDay(date5) + DAY_MS - 1;
 var round23 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
 var tickerOf3 = (item) => item.order?.ticker ?? item.order?.instrument?.ticker;
-var percent = (value) => `${round23(value * 100, 1)}%`;
+var percent2 = (value) => `${round23(value * 100, 1)}%`;
 function major2(currency) {
-  const code = currency.toUpperCase();
-  return code === "GBX" ? { code: "GBP", scale: 100 } : { code, scale: 1 };
+  return { code: currencyOfAccount(currency), scale: unitsPerMajor(currency) };
 }
 function everyDay(first, last) {
   const days = [];
-  for (let time4 = startOfDay(first); time4 <= startOfDay(last); time4 += DAY_MS23) days.push(dayOf4(time4));
+  for (let time4 = startOfDay(first); time4 <= startOfDay(last); time4 += DAY_MS) days.push(isoDay(time4));
   return days;
 }
 function onOrBefore(points3, date5, staleDays = STALE_DAYS) {
@@ -50932,7 +51028,7 @@ function onOrBefore(points3, date5, staleDays = STALE_DAYS) {
     } else high = middle2 - 1;
   }
   const point = points3[found];
-  return point && startOfDay(date5) - startOfDay(point.date) <= staleDays * DAY_MS23 ? point : void 0;
+  return point && startOfDay(date5) - startOfDay(point.date) <= staleDays * DAY_MS ? point : void 0;
 }
 function fillRate(item) {
   const fill = item.fill;
@@ -51028,7 +51124,7 @@ function valueTransfers(input2) {
   for (const fill of market.fills) {
     if (!isTransfer(fill) || fill.time > input2.now) continue;
     const at = new Date(fill.time).toISOString();
-    const value = market.valueOn(fill.ticker, fill.quantity, dayOf4(fill.time));
+    const value = market.valueOn(fill.ticker, fill.quantity, isoDay(fill.time));
     if (typeof value === "number") flows.push({ at, amount: round23(value), ticker: fill.ticker });
     else unvalued.push({ ticker: fill.ticker, at, ...value });
   }
@@ -51055,20 +51151,20 @@ function estimateValues(input2) {
       if (!quantity) continue;
       const rule = fillRule(fill.type);
       if (!SHARES_ONLY_RULES.has(rule)) {
-        blockAt(time4, "split", isSplitType(fill.type) ? `${ticker2}'s split on ${dayOf4(time4)} has a ratio that cannot be told.` : `${ticker2} changed by ${fill.type} on ${dayOf4(time4)}, which has no rule.`);
+        blockAt(time4, "split", isSplitType(fill.type) ? `${ticker2}'s split on ${isoDay(time4)} has a ratio that cannot be told.` : `${ticker2} changed by ${fill.type} on ${isoDay(time4)}, which has no rule.`);
         continue;
       }
       movements.push({ time: time4, ticker: ticker2, quantity, cash: 0 });
       if (rule === "transfer" && Math.abs(quantity) > NO_SHARES4) {
-        const value = market.valueOn(ticker2, quantity, dayOf4(time4));
+        const value = market.valueOn(ticker2, quantity, isoDay(time4));
         if (typeof value === "number") flows.push({ at: new Date(time4).toISOString(), amount: round23(value), ticker: ticker2 });
-        else if (input2.recordedFrom === void 0 || time4 < input2.recordedFrom) blockAt(time4, "split", `${ticker2}'s transfer on ${dayOf4(time4)} cannot be valued: ${value.problem}`);
+        else if (input2.recordedFrom === void 0 || time4 < input2.recordedFrom) blockAt(time4, "split", `${ticker2}'s transfer on ${isoDay(time4)} cannot be valued: ${value.problem}`);
       }
       continue;
     }
     const net = fill.walletImpact?.netValue;
     if (typeof net !== "number" || !Number.isFinite(net)) {
-      if (quantity) blockAt(time4, "history", `A fill of ${ticker2} on ${dayOf4(time4)} has no amount in the account currency.`);
+      if (quantity) blockAt(time4, "history", `A fill of ${ticker2} on ${isoDay(time4)} has no amount in the account currency.`);
       movements.push({ time: time4, ticker: ticker2, quantity, cash: 0 });
       continue;
     }
@@ -51101,7 +51197,7 @@ function estimateValues(input2) {
       if (movement.ticker) quantities.set(movement.ticker, (quantities.get(movement.ticker) ?? 0) - movement.quantity);
     }
     if (input2.completeFrom !== void 0 && end < input2.completeFrom) {
-      stop = { through: date5, reason: "history", problem: `The history read reaches back to ${dayOf4(input2.completeFrom)}, so the days before it are not estimated.` };
+      stop = { through: date5, reason: "history", problem: `The history read reaches back to ${isoDay(input2.completeFrom)}, so the days before it are not estimated.` };
       break;
     }
     if (block && end < block.time) {
@@ -51177,7 +51273,7 @@ function estimatesDue(run, now, mode, account) {
   if (account !== void 0 && run.account !== account) return true;
   const age = now.getTime() - Date.parse(run.ranAt);
   if (!Number.isFinite(age)) return true;
-  return age >= (run.late ? RETRY_MS3[mode] : DAY_MS23);
+  return age >= (run.late ? RETRY_MS3[mode] : DAY_MS);
 }
 function reasonOf(result2, missing, accountCurrency, late = []) {
   if (late.length) return { missing: "later", problem: `${late.join(" ")} The estimates are made again in a moment.` };
@@ -51336,8 +51432,8 @@ var ValueBackfill = class {
     if (!accountCurrency || typeof account.totalValue !== "number") return { run: { ...base, status: "unavailable", missing: "data", problem: "Trading 212 gave no account value or currency." }, points: [] };
     const cashParts = [account.cash?.availableToTrade, account.cash?.inPies, account.cash?.reservedForOrders].filter((value) => typeof value === "number");
     const cash = typeof account.investments?.currentValue === "number" ? account.totalValue - account.investments.currentValue : cashParts.reduce((sum, value) => sum + value, 0);
-    const today = dayOf4(now.getTime());
-    const from = new Date(startOfDay(today) - ESTIMATE_DAYS * DAY_MS23);
+    const today = isoDay(now.getTime());
+    const from = new Date(startOfDay(today) - ESTIMATE_DAYS * DAY_MS);
     const window = { from, to: now };
     const orders = await this.deps.insights.collect(environment2, "orders", window);
     const dividends = await this.deps.insights.collect(environment2, "dividends", window);
@@ -51365,8 +51461,8 @@ var ValueBackfill = class {
     const lateWhy = [...market.late, ...cutShort ? ["The history read was cut short by Trading 212's rate limit."] : []];
     const recorded = (await this.deps.values.points(environment2, accountId === void 0 ? {} : { account: accountId })).filter((point) => !point.estimated);
     const recordedFrom = recorded.length ? Date.parse(recorded[0].at) : void 0;
-    const yesterday = addDays2(today, -1);
-    const days = [...everyDay(dayOf4(from.getTime()), yesterday), today];
+    const yesterday = addDays(today, -1);
+    const days = [...everyDay(isoDay(from.getTime()), yesterday), today];
     const result2 = estimateValues({
       accountCurrency,
       now: at,
@@ -51402,7 +51498,7 @@ var ValueBackfill = class {
           status: "rejected",
           check: check2,
           missing: "check",
-          problem: `On the ${check2.days} day(s) with both a record and an estimate, the estimates were ${percent(check2.medianError)} off in the middle, more than the ${percent(ESTIMATE_CHECK_LIMIT)} allowed, so none are used. Splits, transfers, closes in another unit or missing history can do this.`,
+          problem: `On the ${check2.days} day(s) with both a record and an estimate, the estimates were ${percent2(check2.medianError)} off in the middle, more than the ${percent2(ESTIMATE_CHECK_LIMIT)} allowed, so none are used. Splits, transfers, closes in another unit or missing history can do this.`,
           ...flows,
           ...late
         },
@@ -51447,9 +51543,9 @@ var ValueBackfill = class {
     const { account, positions } = await this.readAccount(environment2, options.summary);
     const accountCurrency = account.currency ?? "";
     if (!accountCurrency) return { flows: known, unvalued: fresh.length };
-    const today = dayOf4(now.getTime());
-    const earliest = Math.min(...fresh.map((item) => Date.parse(item.fill.filledAt)));
-    const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS23, startOfDay(dayOf4(earliest)) - (STALE_DAYS + 1) * DAY_MS23));
+    const today = isoDay(now.getTime());
+    const earliest = minOf(fresh.map((item) => Date.parse(item.fill.filledAt)));
+    const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS, startOfDay(isoDay(earliest)) - (STALE_DAYS + 1) * DAY_MS));
     const tickers = [...new Set(fresh.map((item) => tickerOf3(item)))];
     const market = await this.readMarket(environment2, { tickers, positions, orders, accountCurrency, from, today, deadline });
     const holdings = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position.quantity]] : []));
@@ -51465,11 +51561,11 @@ var ValueBackfill = class {
   async scheduled(now = /* @__PURE__ */ new Date()) {
     const credentials = credentialStatus(this.deps.config);
     const done = [];
-    const reach = dayOf4(startOfDay(dayOf4(now.getTime())) - ESTIMATE_DAYS * DAY_MS23);
-    for (const environment2 of ["demo", "live"]) {
+    const reach = isoDay(startOfDay(isoDay(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
+    for (const environment2 of TRADING_ENVIRONMENTS) {
       if (!credentials[environment2]) continue;
       const first = (await this.deps.values.points(environment2))[0]?.date;
-      if (first !== void 0 && first <= addDays2(reach, COVER_SLACK_DAYS)) continue;
+      if (first !== void 0 && first <= addDays(reach, COVER_SLACK_DAYS)) continue;
       if (!estimatesDue(await this.lastRun(environment2), now, "scheduled")) continue;
       const slot = await this.deps.store.increment(`value-estimate-slot:${environment2}`, RETRY_MS3.scheduled, now.getTime());
       if (slot.count > 1) continue;
@@ -51489,12 +51585,12 @@ var ValueBackfill = class {
     const range = { ...window.from ? { from: window.from } : {}, to: window.to, withStart: true, ...account === void 0 ? {} : { account } };
     const recorded = () => this.deps.values.points(environment2, range);
     const all = await this.deps.values.points(environment2, account === void 0 ? {} : { account });
-    const reach = dayOf4(startOfDay(dayOf4(now.getTime())) - ESTIMATE_DAYS * DAY_MS23);
-    const fromDay = window.from ? dayOf4(Date.parse(window.from)) : reach;
+    const reach = isoDay(startOfDay(isoDay(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
+    const fromDay = window.from ? isoDay(Date.parse(window.from)) : reach;
     const start = fromDay > reach ? fromDay : reach;
-    if (all[0] && all[0].date <= addDays2(start, COVER_SLACK_DAYS)) return { points: await recorded() };
+    if (all[0] && all[0].date <= addDays(start, COVER_SLACK_DAYS)) return { points: await recorded() };
     if (options.estimates === false) return { points: await recorded(), estimate: { status: "off" } };
-    if (dayOf4(Date.parse(window.to)) < reach) {
+    if (isoDay(Date.parse(window.to)) < reach) {
       return { points: await recorded(), estimate: { status: "unavailable", missing: "range", problem: `Estimates reach back a year, to ${reach}; this period ends before that.` } };
     }
     let run = await this.lastRun(environment2);
@@ -51671,11 +51767,14 @@ function createServices(input2) {
     return all.filter((instrument) => wanted.has(instrument.ticker)).map(({ ticker: ticker2, name, shortName, currencyCode: currencyCode3, type }) => ({ ticker: ticker2, ...name ? { name } : {}, ...shortName ? { shortName } : {}, ...currencyCode3 ? { currencyCode: currencyCode3 } : {}, ...type ? { type } : {} }));
   };
   const automationOverview = async (environment2) => {
-    const plans = await automation3.listPlans(environment2);
-    const priceAlerts = await alerts.list(environment2);
-    const onAccount = await accountAlerts.list(environment2);
-    const pairs = (await links.list()).filter((link2) => link2.environment === environment2);
-    const saved = await targets.get(environment2);
+    const [plans, priceAlerts, onAccount, allPairs, saved] = await Promise.all([
+      automation3.listPlans(environment2),
+      alerts.list(environment2),
+      accountAlerts.list(environment2),
+      links.list(),
+      targets.get(environment2)
+    ]);
+    const pairs = allPairs.filter((link2) => link2.environment === environment2);
     const instruments = await namedInstruments(environment2, [
       ...plans.flatMap((plan2) => plan2.legs.map((leg) => leg.ticker)),
       ...priceAlerts.map((alert) => alert.ticker),
@@ -51728,27 +51827,70 @@ function createServices(input2) {
 }
 
 // src/adapters/node/file-state-store.ts
+import { randomUUID } from "node:crypto";
+import fs2 from "node:fs/promises";
+import path2 from "node:path";
+
+// src/adapters/node/private-files.ts
 import fs from "node:fs/promises";
 import path from "node:path";
+var PRIVATE_DIR_MODE = 448;
+var PRIVATE_FILE_MODE = 384;
+async function ensurePrivateDir(dir, { narrow = false } = {}) {
+  await fs.mkdir(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
+  if (narrow) await fs.chmod(dir, PRIVATE_DIR_MODE).catch(() => {
+  });
+}
+async function narrowFile(file2) {
+  await fs.chmod(file2, PRIVATE_FILE_MODE).catch(() => {
+  });
+}
+function createAuditLog(dir, report) {
+  const file2 = path.join(dir, "audit.jsonl");
+  let narrowed = false;
+  return async (event, details) => {
+    try {
+      await fs.mkdir(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
+      await fs.appendFile(file2, `${JSON.stringify({ ts: (/* @__PURE__ */ new Date()).toISOString(), event, ...details })}
+`, { mode: PRIVATE_FILE_MODE });
+      if (!narrowed) {
+        narrowed = true;
+        await narrowFile(file2);
+      }
+    } catch (error62) {
+      report("Audit write failed", error62);
+    }
+  };
+}
+
+// src/adapters/node/file-state-store.ts
 var LOCK_STALE_MS = 1e4;
 var LOCK_WAIT_MS = 15e3;
+var LOCK_HEARTBEAT_MS = 2e3;
+var RELOAD = "reload";
 var sleep4 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 var FileStateStore = class _FileStateStore extends MemoryStateStore {
   constructor(file2) {
     super();
     this.file = file2;
+    this.lock = `${file2}.lock`;
   }
   file;
   loadedVersion = "";
+  /** The holder id of the lock this store holds while an operation runs. */
+  lockOwner;
+  lock;
   static async open(file2) {
     const store = new _FileStateStore(file2);
-    await fs.mkdir(path.dirname(file2), { recursive: true });
+    await fs2.mkdir(path2.dirname(file2), { recursive: true, mode: PRIVATE_DIR_MODE });
+    await narrowFile(file2);
+    await narrowFile(`${file2}.bak`);
     await store.withFileLock(() => store.reloadIfChanged());
     return store;
   }
   async version() {
     try {
-      const stat = await fs.stat(this.file);
+      const stat = await fs2.stat(this.file);
       return `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
     } catch (error62) {
       if (error62.code === "ENOENT") return "";
@@ -51767,7 +51909,7 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
   }
   async read(file2) {
     try {
-      const parsed = JSON.parse(await fs.readFile(file2, "utf8"));
+      const parsed = JSON.parse(await fs2.readFile(file2, "utf8"));
       return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : void 0;
     } catch (error62) {
       if (error62.code === "ENOENT") return void 0;
@@ -51778,44 +51920,107 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
   /** The state file cannot be parsed: keep it for inspection and continue from the last good copy. */
   async recover() {
     const aside = `${this.file}.corrupt-${Date.now()}`;
-    await fs.rename(this.file, aside);
+    await fs2.rename(this.file, aside);
     const backup = await this.read(`${this.file}.bak`);
     console.error(JSON.stringify({ message: "TradePilot state file was unreadable", movedTo: aside, restored: backup ? "backup" : "empty" }));
-    if (backup) await this.write(backup);
+    if (backup) await this.write(backup, "");
     return backup ?? {};
   }
-  async write(values) {
+  /**
+   * Writes `values` to a temporary file and moves it over the state file, but only while this store still holds the
+   * lock and the state file is still `expected` (the version read, "" for none): otherwise another process holds
+   * it or wrote in between, and its changes would be lost. Nothing is replaced then, and the write fails.
+   */
+  async write(values, expected) {
     const temp = `${this.file}.${process.pid}.tmp`;
-    const handle = await fs.open(temp, "w");
+    const handle = await fs2.open(temp, "w", PRIVATE_FILE_MODE);
     try {
+      await handle.chmod(PRIVATE_FILE_MODE).catch(() => {
+      });
       await handle.writeFile(JSON.stringify(values), "utf8");
       await handle.sync();
     } finally {
       await handle.close();
     }
-    if (this.loadedVersion) await fs.copyFile(this.file, `${this.file}.bak`).catch(() => {
-    });
-    await fs.rename(temp, this.file);
+    try {
+      if (this.lockOwner && !await this.holdsLock(this.lockOwner))
+        throw new Error(`TradePilot state lock was taken over by another process; nothing was written (${this.lock})`);
+      if (await this.version() !== expected)
+        throw new Error(`TradePilot state was changed by another process while locked; nothing was written (${this.file})`);
+      if (expected) await this.keepBackup();
+      await fs2.rename(temp, this.file);
+    } catch (error62) {
+      await fs2.rm(temp, { force: true }).catch(() => {
+      });
+      throw error62;
+    }
+  }
+  /**
+   * Makes the state file about to be replaced the backup: a second name for it (a hard link), so a file of several
+   * megabytes (the history ledger) is not copied on every write. Where hard links are not supported it is copied. The
+   * old backup is replaced in one step, so a crash leaves either backup in place.
+   */
+  async keepBackup() {
+    const backup = `${this.file}.bak`;
+    const next = `${backup}.${process.pid}.tmp`;
+    try {
+      await fs2.rm(next, { force: true });
+      await fs2.link(this.file, next);
+      await fs2.rename(next, backup);
+    } catch {
+      await fs2.rm(next, { force: true }).catch(() => {
+      });
+      await fs2.copyFile(this.file, backup).catch(() => {
+      });
+    }
+  }
+  async holdsLock(owner) {
+    return await fs2.readFile(this.lock, "utf8").catch(() => "") === owner;
+  }
+  /**
+   * Removes a lock whose holder stopped touching it (a crashed process) and says whether taking it should be tried
+   * again at once. A live holder touches its lock every few seconds, so it is never taken from one. Should two waiters
+   * take over one dead lock together, the write of the one whose lock was replaced fails rather than overwriting.
+   */
+  async takeOverStale() {
+    const stat = await fs2.stat(this.lock).catch(() => void 0);
+    if (!stat) return true;
+    if (Date.now() - stat.mtimeMs <= LOCK_STALE_MS) return false;
+    await fs2.rm(this.lock, { force: true });
+    return true;
   }
   async withFileLock(operation) {
-    const lock = `${this.file}.lock`;
+    const owner = `${process.pid}:${randomUUID()}`;
     const deadline = Date.now() + LOCK_WAIT_MS;
     for (; ; ) {
       try {
-        await (await fs.open(lock, "wx")).close();
+        await fs2.writeFile(this.lock, owner, { flag: "wx", mode: PRIVATE_FILE_MODE });
         break;
       } catch (error62) {
-        if (error62.code !== "EEXIST") throw error62;
-        const stat = await fs.stat(lock).catch(() => void 0);
-        if (stat && Date.now() - stat.mtimeMs > LOCK_STALE_MS) await fs.rm(lock, { force: true });
-        else if (Date.now() > deadline) throw new Error(`TradePilot state is locked by another process (${lock})`);
-        else await sleep4(15);
+        const code = error62.code;
+        if (code !== "EEXIST" && !(process.platform === "win32" && (code === "EPERM" || code === "EBUSY"))) throw error62;
+        if (await this.takeOverStale()) continue;
+        if (Date.now() > deadline) throw new Error(`TradePilot state is locked by another process (${this.lock})`);
+        await sleep4(15);
       }
     }
+    this.lockOwner = owner;
+    const heartbeat = setInterval(() => {
+      void this.holdsLock(owner).then((held) => {
+        if (held) {
+          const now = /* @__PURE__ */ new Date();
+          return fs2.utimes(this.lock, now, now);
+        }
+      }).catch(() => {
+      });
+    }, LOCK_HEARTBEAT_MS);
+    heartbeat.unref();
     try {
       return await operation();
     } finally {
-      await fs.rm(lock, { force: true });
+      clearInterval(heartbeat);
+      this.lockOwner = void 0;
+      if (await this.holdsLock(owner)) await fs2.rm(this.lock, { force: true });
     }
   }
   serialize(operation) {
@@ -51825,53 +52030,67 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
     }));
   }
   async changed() {
-    await this.write(Object.fromEntries(this.values));
+    try {
+      await this.write(Object.fromEntries(this.values), this.loadedVersion);
+    } catch (error62) {
+      this.loadedVersion = RELOAD;
+      throw error62;
+    }
     this.loadedVersion = await this.version();
   }
 };
 
 // src/adapters/node/local-runtime.ts
-function loadLocalEnv() {
-  const root2 = path2.resolve(process3.env.TRADEPILOT_ROOT ?? process3.cwd());
-  import_dotenv.default.config({ path: path2.join(root2, ".env.local"), quiet: true });
-  import_dotenv.default.config({ path: path2.join(root2, ".env"), quiet: true });
-  for (const [key, value] of Object.entries(process3.env)) if (value?.startsWith("${user_config.")) process3.env[key] = "";
-  return root2;
+var named = (value) => value?.trim() ? value.trim() : void 0;
+function localDataDir(env2 = process3.env) {
+  return path3.resolve(named(env2.TRADEPILOT_DATA_DIR) ?? path3.join(os.homedir(), ".tradepilot212"));
+}
+function localSettingsDir(env2 = process3.env) {
+  const root = named(env2.TRADEPILOT_ROOT);
+  return root ? path3.resolve(root) : localDataDir(env2);
+}
+function clearPlaceholders(env2) {
+  for (const [key, value] of Object.entries(env2)) if (value?.startsWith("${user_config.")) env2[key] = "";
+}
+function loadEnvFiles(dir, env2 = process3.env) {
+  for (const name of [".env.local", ".env"]) import_dotenv.default.config({ path: path3.join(dir, name), quiet: true, processEnv: env2 });
+}
+function loadLocalEnv(env2 = process3.env) {
+  clearPlaceholders(env2);
+  const dir = localSettingsDir(env2);
+  loadEnvFiles(dir, env2);
+  clearPlaceholders(env2);
+  return dir;
 }
 async function openLocalRuntime({ name, demoAutomation }) {
-  const root2 = loadLocalEnv();
+  const settingsDir2 = loadLocalEnv();
   const log2 = (...args) => console.error(`[${name}]`, ...args);
-  const dataDir2 = path2.resolve(process3.env.TRADEPILOT_DATA_DIR || path2.join(os.homedir(), ".tradepilot212"));
+  const dataDir2 = localDataDir();
   const config3 = { ...createConfig(process3.env), ...demoAutomation ? {} : { demoAutomationEnabled: false } };
-  const store = await FileStateStore.open(path2.join(dataDir2, "state.json"));
-  const ledgerStore = await FileStateStore.open(path2.join(dataDir2, "ledger.json"));
-  const audit = async (event, details) => {
-    try {
-      await fs2.mkdir(dataDir2, { recursive: true });
-      await fs2.appendFile(path2.join(dataDir2, "audit.jsonl"), `${JSON.stringify({ ts: (/* @__PURE__ */ new Date()).toISOString(), event, ...details })}
-`);
-    } catch (error62) {
-      log2("Audit write failed", error62);
-    }
-  };
+  await ensurePrivateDir(dataDir2, { narrow: !named(process3.env.TRADEPILOT_DATA_DIR) });
+  const store = await FileStateStore.open(path3.join(dataDir2, "state.json"));
+  const ledgerStore = await FileStateStore.open(path3.join(dataDir2, "ledger.json"));
+  const audit = createAuditLog(dataDir2, (message, error62) => log2(message, error62));
   const services2 = createServices({ config: config3, store, ledgerStore, audit });
   const startScheduler2 = () => {
     const tick = () => services2.runScheduled().catch((error62) => log2("Scheduler tick failed", error62));
     setInterval(tick, 6e4).unref();
     void tick();
   };
-  return { root: root2, dataDir: dataDir2, config: config3, services: services2, log: log2, startScheduler: startScheduler2 };
+  return { settingsDir: settingsDir2, dataDir: dataDir2, config: config3, services: services2, log: log2, startScheduler: startScheduler2 };
 }
 
 // src/adapters/stdio/index.ts
-var here = path3.dirname(fileURLToPath(import.meta.url));
+var here = path4.dirname(fileURLToPath(import.meta.url));
 loadLocalEnv();
-var allowWrites = /^(1|true|yes)$/i.test(process4.env.TRADEPILOT_ALLOW_WRITES ?? "");
-var { root, dataDir, config: config2, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212", demoAutomation: allowWrites });
+var allowWrites = flag(process4.env.TRADEPILOT_ALLOW_WRITES);
+var { settingsDir, dataDir, config: config2, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212", demoAutomation: allowWrites });
 var widgetCandidates = [
   process4.env.TRADEPILOT_WIDGET_HTML,
-  path3.join(here, "widget.html"),
-  path3.join(root, "dist", "widget", "index.html")
+  path4.join(here, "widget.html"),
+  path4.resolve(here, "..", "..", "..", "dist", "widget", "index.html"),
+  // The compiled entry (dist/node/adapters/stdio/index.js) beside dist/widget.
+  path4.resolve(here, "..", "..", "..", "widget", "index.html")
 ].filter((item) => Boolean(item));
 async function widgetHtml() {
   for (const candidate of widgetCandidates) {
@@ -51886,4 +52105,4 @@ var scopes = new Set(allowWrites ? ["trade:read", "trade:write"] : ["trade:read"
 var server = createMcpServer(services, config2, widgetHtml, scopes);
 await server.connect(new StdioServerTransport());
 startScheduler();
-log(`ready (writes ${allowWrites ? "enabled" : "disabled"}${config2.sampleData ? ", sample data" : ""}, state in ${dataDir})`);
+log(`ready (writes ${allowWrites ? "enabled" : "disabled"}${config2.sampleData ? ", sample data" : ""}, settings from ${settingsDir}, state in ${dataDir})`);

@@ -12,8 +12,8 @@ const work = await fs.mkdtemp(path.join(os.tmpdir(), "tradepilot-mcp-"));
 const env = { PATH: process.env.PATH ?? "", TRADEPILOT_DATA_DIR: path.join(work, "data"), TRADEPILOT_ROOT: work, TRADEPILOT_SAMPLE_DATA: "true" };
 const fail = (message) => { throw new Error(message); };
 
-async function stdio(extraEnv, calls = []) {
-  const child = spawn(process.execPath, [bundle], { cwd: work, env: { ...env, ...extraEnv }, stdio: ["pipe", "pipe", "pipe"] });
+async function stdio(extraEnv, calls = [], { cwd = work } = {}) {
+  const child = spawn(process.execPath, [bundle], { cwd, env: Object.fromEntries(Object.entries({ ...env, ...extraEnv }).filter(([, value]) => value !== undefined)), stdio: ["pipe", "pipe", "pipe"] });
   let buffer = "", stderr = "";
   const responses = new Map();
   child.stdout.on("data", (chunk) => {
@@ -28,7 +28,7 @@ async function stdio(extraEnv, calls = []) {
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
   const wait = async (id) => {
     for (let i = 0; i < 200 && !responses.has(id); i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    if (!responses.has(id)) fail(`No response ${id}. stderr: ${stderr}`);
+    if (!responses.has(id)) { child.kill(); fail(`No response ${id}. stderr: ${stderr}`); }
     return responses.get(id);
   };
   send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } });
@@ -53,6 +53,14 @@ for (const name of ["get_portfolio_dashboard", "get_portfolio_today", "get_holdi
 if (names.some((name) => /^app_|^review_/.test(name))) fail(`Read-only server lists write or widget tools: ${names.filter((name) => /^app_|^review_/.test(name))}`);
 if (readOnly.tools.some((tool) => tool._meta?.ui)) fail("A headless tool carries widget metadata");
 if (readOnly.init.capabilities.extensions) fail("The headless server must not announce MCP Apps");
+
+// A host starts the server in whatever project is open: a .env there is never read, so it cannot turn writes on, open a
+// port or point Trading 212 elsewhere. Without TRADEPILOT_ROOT, settings come from the data folder only.
+const project = path.join(work, "project");
+await fs.mkdir(project, { recursive: true });
+await fs.writeFile(path.join(project, ".env"), "TRADEPILOT_WRITES=live\nTRADEPILOT_MCP_PORT=18999\nTRADEPILOT_MCP_TOKEN=" + "x".repeat(40) + "\n");
+const planted = await stdio({ TRADEPILOT_ROOT: undefined }, [], { cwd: project });
+if (planted.tools.some((tool) => /^app_|^review_/.test(tool.name))) fail("A .env in the working folder turned writes on");
 
 // Demo writes: a Demo order goes through; a Live one is refused before anything is validated.
 const demo = await stdio({ TRADEPILOT_WRITES: "demo" }, [

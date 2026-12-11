@@ -4,7 +4,7 @@ import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
 import { AssetAvatar, DetailRow, Metric } from "../components/common";
 import { amount, dateTime, dayLabel, money, pct, qty, signedClass } from "../lib/format";
 import { instrumentCurrency, instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, orderTypeLabel, plural, type Translator } from "../lib/messages";
+import { fill, listText, orderTypeLabel, plural, sentences, type Translator } from "../lib/messages";
 import { changeBlock } from "../lib/orders";
 
 // Pages for tools whose result is one thing to look at: an order looked up by id, and Trading 212's CSV reports.
@@ -32,7 +32,7 @@ function orderTerms(order: OrderStatusReport["order"], currency: string | undefi
 }
 
 function PageNav({ t, busy, onBack }: { t: Translator; busy: boolean; onBack?: () => void }) {
-  return onBack ? <nav className="holdingNav"><button type="button" className="linkButton" disabled={busy} onClick={onBack}>‹ {t("backToHoldings")}</button></nav> : null;
+  return onBack ? <nav className="holdingNav"><button type="button" className="linkButton" disabled={busy} onClick={onBack}><span aria-hidden="true">‹ </span>{t("backToHoldings")}</button></nav> : null;
 }
 
 /** One order: where it stands, how much of it filled and at what prices, with a way to its holding and to cancel it while open. */
@@ -113,8 +113,8 @@ export function OrderStatusView({ data, book, locale, t, busy, writeEnabled, jus
       )}
       <div className="toolActions">
         {onRefresh && <button type="button" className="secondaryButton" disabled={busy} onClick={onRefresh}>{t("orderCheckAgain")}</button>}
-        {open && writeEnabled && onChange && order && data.state === "open" && !changeBlock(order) && <button type="button" className="secondaryButton" disabled={busy} onClick={() => onChange({ ...order, id: order.id ?? data.orderId })}>{t("prepareChange")}</button>}
-        {open && writeEnabled && onCancel && <button type="button" className="secondaryButton danger" disabled={busy} onClick={() => onCancel(data.orderId)}>{t("prepareCancel")}</button>}
+        {open && writeEnabled && onChange && order && data.state === "open" && !changeBlock(order) && <button type="button" className="secondaryButton" data-focus-id="status-change" disabled={busy} onClick={() => onChange({ ...order, id: order.id ?? data.orderId })}>{t("prepareChange")}</button>}
+        {open && writeEnabled && onCancel && <button type="button" className="secondaryButton danger" data-focus-id="status-cancel" disabled={busy} onClick={() => onCancel(data.orderId)}>{t("prepareCancel")}</button>}
       </div>
     </main>
   );
@@ -164,13 +164,13 @@ function WithholdingPanel({ summary, rows, locale, t }: { summary: ExportSummary
   return (
     <section className="dataPanel">
       <div className="pieHeader"><h2>{t("withholdingTitle")}</h2></div>
-      {high.length > 0 && <div className="notice warning compactNotice" role="note">{fill(t("withholdingHigh"), { tickers: high.join(", ") })}</div>}
+      {high.length > 0 && <div className="notice warning compactNotice" role="note">{fill(t("withholdingHigh"), { tickers: listText(high, locale) })}</div>}
       {rows.length > 0 && <ul className="historyList">
         {rows.map((row) => (
           <li key={`${row.country}:${row.currency}`} className="historyRow">
             <div className="historyWho"><div>
               <strong>{countryName(row.country, locale, t)}</strong>
-              <small>{[row.tickers.slice(0, 6).join(", ") + (row.tickers.length > 6 ? " …" : ""), plural(row.payments, locale, t("withholdingPaymentsOne"), t("withholdingPayments"))].filter(Boolean).join(" · ")}</small>
+              <small>{[listText(row.tickers.slice(0, 6), locale) + (row.tickers.length > 6 ? " …" : ""), plural(row.payments, locale, t("withholdingPaymentsOne"), t("withholdingPayments"))].filter(Boolean).join(" · ")}</small>
             </div></div>
             <div className="historyAmount withholdingAmount">
               <strong className={row.high ? "negative" : undefined}>{pct(row.rate, locale)}</strong>
@@ -180,9 +180,9 @@ function WithholdingPanel({ summary, rows, locale, t }: { summary: ExportSummary
         ))}
       </ul>}
       <p className="panelNote">
-        {[rows.length > 0 && t(basis === "net" ? "withholdingBasisNet" : basis === "gross" ? "withholdingBasisGross" : "withholdingBasisAssumed"),
+        {sentences(locale, [rows.length > 0 && t(basis === "net" ? "withholdingBasisNet" : basis === "gross" ? "withholdingBasisGross" : "withholdingBasisAssumed"),
           summary.withholdingUnread ? plural(summary.withholdingUnread, locale, t("withholdingUnreadOne"), t("withholdingUnread")) : "",
-          rows.length > 0 && t("withholdingNote")].filter(Boolean).join(locale === "zh-CN" ? "" : " ")}
+          rows.length > 0 && t("withholdingNote")])}
       </p>
     </section>
   );
@@ -215,7 +215,7 @@ export function ExportView({ data, locale, t, busy, onRead, onList, onBack }: {
             <div className="overviewLead">
               <span className="sectionEyebrow">{fill(t("exportReport"), { id: String(data.report.reportId) })}</span>
               <strong className="heroValue small exportSpan">{span(data.report, t, locale)}</strong>
-              <span className="overviewSubline">{plural(summary.rows, locale, t("exportRowsOne"), t("exportRows"))}{summary.first && summary.last ? ` · ${summary.first.slice(0, 10)} – ${summary.last.slice(0, 10)}` : ""}</span>
+              <span className="overviewSubline">{plural(summary.rows, locale, t("exportRowsOne"), t("exportRows"))}{summary.first && summary.last ? ` · ${dayLabel(summary.first, locale)} – ${dayLabel(summary.last, locale)}` : ""}</span>
             </div>
             <div className="metricGrid">
               <Metric label={t("exportResult")} value={totalsText(summary.result, locale, true)} tone={signedClass(totalOf(summary.result))} />

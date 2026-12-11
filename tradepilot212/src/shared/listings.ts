@@ -5,6 +5,8 @@ import type { CredentialStatus, TradingEnvironment } from "./contracts.js";
 
 /** The windows the watchlist's panel offers, in days. */
 export const LISTING_WINDOWS = [7, 30, 90] as const;
+/** The window a read takes when it names none, in days. */
+export const DEFAULT_LISTING_DAYS = 30;
 /** The longest window a read may ask for, in days. */
 export const MAX_LISTING_DAYS = 365;
 /** The most listings one read returns. */

@@ -7,3 +7,7 @@ node_modules
 .wrangler
 coverage
 *.log
+# Built bundles and documentation: the image builds dist/ from src/ and needs none of them.
+plugin
+mcp
+docs

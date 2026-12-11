@@ -15,10 +15,10 @@ import { fillKind, historyActionFill, readCorporateActions, type CorporateAction
 import type { HistoryOrderItem, UkCorporateAction, UkMatching, UkMatchingTicker } from "../shared/history.js";
 import { restateSplits, signedFillQuantity } from "../shared/splits.js";
 import { localDay } from "../shared/time-zone.js";
+import { addDays, DAY_MS } from "../shared/day.js";
 
 const UK_ZONE = "Europe/London";
 const EPSILON = 1e-9;
-const DAY_MS = 86_400_000;
 
 interface Day {
   day: string;
@@ -80,9 +80,6 @@ const round = (value: number) => Math.round(value * 100) / 100;
 /** Quantities to eight places, so 0.1 + 0.2 reads 0.3. */
 const shares = (value: number) => Math.round(value * 1e8) / 1e8;
 
-function dayAfter(day: string, days: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
 
 /**
  * The same security under two tickers (two exchanges) is one pool: grouped by ISIN where Trading 212 gives one for
@@ -250,7 +247,7 @@ function matchDays(days: Day[], ledger: Ledger): void {
   for (let index = 0; index < days.length; index++) {
     const day = days[index]!;
     if (day.sold <= EPSILON) continue;
-    const last = dayAfter(day.day, 30);
+    const last = addDays(day.day, 30);
     for (let next = index + 1; next < days.length && day.sold > EPSILON; next++) {
       const later = days[next]!;
       if (later.day > last) break;

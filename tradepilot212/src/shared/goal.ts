@@ -5,6 +5,7 @@
 // rising with prices. The server and the widget work it out the same way, so the form shows the range as it is typed.
 
 import type { CredentialStatus, TradingEnvironment } from "./contracts.js";
+import { isoDay } from "./day.js";
 
 export const DEFAULT_GOAL_RETURN = 0.06;
 export const DEFAULT_GOAL_VOLATILITY = 0.15;
@@ -12,6 +13,14 @@ export const DEFAULT_GOAL_VOLATILITY = 0.15;
 export const DEFAULT_GOAL_INFLATION = 0.02;
 /** The furthest a goal may be, in years. */
 export const MAX_GOAL_YEARS = 50;
+/** The range each yearly assumption may take, as fractions: the server, its tool and the widget's form check these. */
+export const GOAL_LIMITS = {
+  expectedReturn: { min: -0.5, max: 0.3 },
+  volatility: { min: 0, max: 1 },
+  inflation: { min: 0, max: 0.2 },
+} as const;
+/** The longest goal name kept. */
+export const MAX_GOAL_NAME = 80;
 /** The 90th percentile of the standard normal: the low and high lines are this many deviations either side. */
 const Z90 = 1.2815515655446004;
 /** The widest yearly log growth the chance looks for, either way: beyond it the target is out of reach (or certain). */
@@ -49,7 +58,7 @@ export interface InvestmentGoal {
 }
 
 /** The share of the target, in %, at which the scheduler says how far the account has come. */
-export const GOAL_MILESTONES = [25, 50, 75, 100] as const;
+const GOAL_MILESTONES = [25, 50, 75, 100] as const;
 
 /** The highest milestone a value has reached against a target: 0 below the first. */
 export function goalMilestone(value: number, target: number): number {
@@ -121,7 +130,6 @@ export function normalCdf(z: number): number {
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
 
-const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Whole months from `now` to `by`, counting a part month as one. */
 export function monthsUntil(by: string, now: Date): number {

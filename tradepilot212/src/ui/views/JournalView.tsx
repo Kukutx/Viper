@@ -4,9 +4,9 @@ import { EDGE_FLAT, MAX_REVIEW_QUOTES, type JournalReview, type JournalTagStats,
 import type { SupportedLocale } from "../i18n";
 import { EmptyState, Metric } from "../components/common";
 import { JournalForm, type JournalRequest } from "../components/journal";
-import { amount, dayLabel, money, pct, qty, signedClass } from "../lib/format";
+import { accountCurrency, amount, dayLabel, money, pct, qty, signedClass } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, plural, type Translator } from "../lib/messages";
+import { fill, listText, plural, type Translator } from "../lib/messages";
 import { allTimeAction, PeriodSwitch, type InsightPeriod } from "./InsightsView";
 
 const flat = (edge: number) => Math.abs(edge) <= EDGE_FLAT;
@@ -48,7 +48,7 @@ function TagRow({ row, scale, active, busy, locale, t, onSelect }: { row: Journa
 }
 
 function TradeCard({ trade, currency, book, locale, t, busy, editing, onOpen, onEdit, onSave, onCancel }: {
-  trade: JournalTrade; currency: string; book?: InstrumentBook; locale: SupportedLocale; t: Translator; busy: boolean; editing?: "review" | "all";
+  trade: JournalTrade; currency: string | undefined; book?: InstrumentBook; locale: SupportedLocale; t: Translator; busy: boolean; editing?: "review" | "all";
   onOpen?: (ticker: string) => void; onEdit: (focus?: "review") => void; onSave: (request: JournalRequest) => void; onCancel: () => void;
 }) {
   const { entry } = trade;
@@ -105,7 +105,7 @@ export function JournalReviewView({ data, book, locale, t, period, busy, onPerio
 }) {
   const [editing, setEditing] = useState<{ id: string; focus: "review" | "all" } | null>(null);
   const { overall, trades } = data;
-  const currency = data.accountCurrency ?? "EUR";
+  const currency = accountCurrency(data.accountCurrency);
   const rows = data.tags;
   const scale = Math.max(0.01, ...rows.map((row) => Math.abs(row.averageEdge ?? 0)));
   const active = data.tag?.toLowerCase();
@@ -177,8 +177,8 @@ export function JournalReviewView({ data, book, locale, t, period, busy, onPerio
         {(data.tradesTotal > data.trades.length || data.unmatched > 0 || data.withoutOrder > 0 || data.unpriced.length > 0 || data.notQuoted.length > 0) && (
           <ul className="reviewFootnotes">
             {data.tradesTotal > data.trades.length && <li>{fill(t("reviewMore"), { shown: String(data.trades.length), total: String(data.tradesTotal) })}</li>}
-            {data.unpriced.length > 0 && <li>{fill(t("reviewUnpriced"), { list: data.unpriced.map((ticker) => instrumentLabel(ticker, book).name).join(", ") })}</li>}
-            {data.notQuoted.length > 0 && <li>{fill(t("reviewNotQuoted"), { count: String(MAX_REVIEW_QUOTES), list: data.notQuoted.map((ticker) => instrumentLabel(ticker, book).name).join(", ") })}</li>}
+            {data.unpriced.length > 0 && <li>{fill(t("reviewUnpriced"), { list: listText(data.unpriced.map((ticker) => instrumentLabel(ticker, book).name), locale) })}</li>}
+            {data.notQuoted.length > 0 && <li>{fill(t("reviewNotQuoted"), { count: String(MAX_REVIEW_QUOTES), list: listText(data.notQuoted.map((ticker) => instrumentLabel(ticker, book).name), locale) })}</li>}
             {data.unmatched > 0 && <li>{plural(data.unmatched, locale, t("reviewUnmatchedOne"), t("reviewUnmatched"))}</li>}
             {data.withoutOrder > 0 && <li>{plural(data.withoutOrder, locale, t("reviewWithoutOrderOne"), t("reviewWithoutOrder"))}</li>}
           </ul>

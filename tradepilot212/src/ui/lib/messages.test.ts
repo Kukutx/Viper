@@ -3,6 +3,7 @@ import { evaluatePolicy } from "../../core/policy";
 import { createConfig } from "../../core/config";
 import { createTranslator } from "../i18n";
 import type { BasketExecutionResult } from "../../shared/automation";
+import type { TradePilotErrorCode } from "../../shared/contracts";
 import type { PieChangePreview } from "../../shared/pies";
 import { money, pct } from "./format";
 import {
@@ -18,13 +19,16 @@ import {
   legReason,
   purposeLabel,
   legSkipText,
+  listText,
   noticeText,
   orderStatusLabel,
   pieNoticeText,
+  piesNoteText,
   policyMessage,
   quoteProviderLabel,
   rebalanceNoteText,
   rebalanceSkipText,
+  sentences,
   tradeEstimateText,
   validityLabel,
   sizingText,
@@ -76,7 +80,7 @@ describe("rebalance notes", () => {
     // Apple and Coca-Cola are in dollars: the fee is on those trades only.
     expect(notes.find((note) => note.includes("汇兑费"))).toMatch(/^这些交易中有 €[\d,.]+ 涉及其他货币，按 0\.15% 的汇兑费计约 €[\d,.]+；/);
     expect(notes.every((note) => !/[a-z]{5,}/.test(note))).toBe(true);
-    expect(plan.skipped.map((item) => rebalanceSkipText(item, zh))).toEqual(["没有价格：未持有，报价源也取不到。"]);
+    expect(plan.skipped.map((item) => rebalanceSkipText(item, zh))).toEqual(["没有价格：未持有，行情源也取不到。"]);
   });
 
   it("says what a band leaves as it is, and names the basket it plans", async () => {
@@ -214,7 +218,7 @@ describe("server-written basket text", () => {
     expect(basketTitle({ purpose: "rebalance", title: "Rebalance", legs: [] }, zh)).toBe("按目标权重再平衡");
     expect(basketTitle({ purpose: "custom", title: "My tech trim", legs: [] }, zh)).toBe("My tech trim");
     expect(legReason(protective.legs[0]!, protective, zh)).toBe(zh("stopLoss"));
-    expect(basketNoteText("Both orders stay at Trading 212 until they fill or you cancel them.", protective, zh, "zh-CN")).toBe("两张订单会一直留在 Trading 212，直到成交或你撤单。");
+    expect(basketNoteText("Both orders stay at Trading 212 until they fill or you cancel them.", protective, zh, "zh-CN")).toBe("两笔订单会一直留在 Trading 212，直到成交或你撤单。");
     expect(basketNoteText("An unknown note.", protective, zh, "zh-CN")).toBe("An unknown note.");
     const dca = { purpose: "dca" as const, title: "Monthly", legs: [] };
     const sized = basketNoteText("Sized from each holding's last broker price, or an external quote for legs not held yet; 100 EUR VUSAl_EQ, 50 EUR AAPL_US_EQ.", dca, zh, "zh-CN", { VUSAl_EQ: { name: "Vanguard S&P 500 UCITS ETF" } });
@@ -233,7 +237,12 @@ describe("server-written basket text", () => {
     expect(basketNoteText("A holding that already has a stop gets one at the same price for its uncovered shares; the others start 8% below the last price.", stops, zh, "zh-CN"))
       .toBe("已有止损的持仓，未覆盖的部分沿用同一止损价；其余持仓的止损价设在现价下方 8%。");
     expect(basketNoteText("3 more holding(s) without a full stop were left out; a basket holds at most 20 orders.", stops, zh, "zh-CN"))
-      .toBe("另有 3 只没有完整止损的持仓未列入，一个篮子最多 20 张订单。");
+      .toBe("另有 3 只没有完整止损的持仓未列入，一个批量订单最多 20 笔。");
+    const en = createTranslator("en");
+    expect(basketNoteText("1 more holding(s) without a full stop were left out; a basket holds at most 20 orders.", stops, en, "en"))
+      .toBe("1 more holding without a full stop was left out; a basket holds at most 20 orders.");
+    expect(basketNoteText("3 more holding(s) without a full stop were left out; a basket holds at most 20 orders.", stops, en, "en"))
+      .toBe("3 more holdings without a full stop were left out; a basket holds at most 20 orders.");
   });
 
   it("counts a basket result from its legs", () => {
@@ -264,5 +273,75 @@ describe("risk sizing", () => {
     const apple = { ticker: "AAPL_US_EQ", name: "Apple", shortName: "AAPL", currencyCode: "USD" };
     expect(sizingText({ mode: "risk", percent: 1, stopLossPrice: 200 }, apple, "en", createTranslator("en"), "EUR")).toBe("Risk at the stop · 1% of account value · stop $200.00");
     expect(sizingText({ mode: "risk", amount: 30, stopLossPrice: 200 }, apple, "zh-CN", createTranslator("zh-CN"), "EUR")).toBe("止损风险 · €30.00 · 止损 US$200.00");
+  });
+});
+
+describe("server problems in the widget's language", () => {
+  // Every code the server sends; the Record makes the type check fail when a code is added without being listed here.
+  const CODES: Record<TradePilotErrorCode, true> = {
+    INVALID_INPUT: true, CREDENTIALS_NOT_CONFIGURED: true, INSTRUMENT_NOT_FOUND: true, INSTRUMENT_AMBIGUOUS: true, NO_AVAILABLE_POSITION: true,
+    NO_AVAILABLE_CASH: true, INSUFFICIENT_SELLABLE_QUANTITY: true, INSUFFICIENT_CASH: true, ORDER_NOTIONAL_LIMIT: true, ORDER_QUANTITY_LIMIT: true,
+    FX_RATE_REQUIRED: true, PRICE_OUT_OF_RANGE: true, REFERENCE_PRICE_REQUIRED: true, UNSUPPORTED_EXTENDED_HOURS: true, CONFIRMATION_EXPIRED: true,
+    VERIFICATION_NOT_FOUND: true, POLICY_BLOCKED: true, LIVE_ACK_REQUIRED: true, CONFIRMATION_DECLINED: true, CONFIRMATION_UNAVAILABLE: true,
+    LIVE_WRITES_DISABLED: true, WRITE_ACCESS_REQUIRED: true, PLAN_NOT_FOUND: true, PIE_NOT_FOUND: true, ALERT_NOT_FOUND: true, JOURNAL_ENTRY_NOT_FOUND: true, BACKUP_INVALID: true,
+    BROKER_RATE_LIMITED: true, BROKER_REQUEST_FAILED: true, BROKER_UNAUTHORIZED: true, BROKER_FORBIDDEN: true, PIES_RETIRED: true,
+    EXECUTION_STATUS_UNKNOWN: true, EXECUTION_BUSY: true, RISK_CHANGED: true, RISK_CHECK_UNAVAILABLE: true, INTERNAL_ERROR: true,
+  };
+  const zh = createTranslator("zh-CN");
+  const en = createTranslator("en");
+
+  it("never shows the server's English words in Chinese, even without details", () => {
+    for (const code of Object.keys(CODES) as TradePilotErrorCode[]) {
+      const text = formatProblem({ code, message: "Server sentence in English." }, zh, "zh-CN");
+      expect(text, code).not.toContain("Server sentence");
+      expect(text, code).toMatch(/[\u4e00-\u9fff]/);
+    }
+  });
+
+  it("keeps the server's words in English where it has no details to say it with", () => {
+    expect(formatProblem({ code: "INVALID_INPUT", message: "quantity must be positive" }, en, "en")).toBe("quantity must be positive");
+    expect(formatProblem({ code: "INVALID_INPUT", message: "" }, en, "en")).toBe(en("errorInvalidInput"));
+    expect(formatProblem({ code: "POLICY_BLOCKED", message: "Daily limit reached." }, en, "en")).toBe(`${en("errorPolicyBlocked")} Daily limit reached.`);
+  });
+
+  it("says why an order can't be changed", () => {
+    expect(formatProblem({ code: "INVALID_INPUT", message: "Market orders fill at once.", details: { reason: "market" } }, zh, "zh-CN")).toBe(zh("changeNotChangeableMarket"));
+    expect(formatProblem({ code: "INVALID_INPUT", message: "Placed by value.", details: { reason: "value" } }, zh, "zh-CN")).toBe(zh("changeNotChangeableValue"));
+    expect(formatProblem({ code: "INVALID_INPUT", message: "Partly filled.", details: { reason: "partly_filled" } }, en, "en")).toBe(en("changeNotChangeablePartly"));
+  });
+
+  it("names a sending switched off and a confirmation the host could not show", () => {
+    expect(formatProblem({ code: "LIVE_WRITES_DISABLED", message: "x", details: { environment: "live" } }, zh, "zh-CN")).toBe(fillText(zh("errorWritesDisabled"), { env: zh("live") }));
+    expect(formatProblem({ code: "CONFIRMATION_UNAVAILABLE", message: "x" }, en, "en")).toBe(en("errorConfirmationUnavailable"));
+    expect(formatProblem({ code: "CONFIRMATION_DECLINED", message: "x" }, en, "en")).toBe(en("errorConfirmationDeclined"));
+  });
+});
+
+/** The dictionary's own fill, for expected texts. */
+const fillText = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
+
+describe("lists and sentences as each language writes them", () => {
+  it("joins a list with commas in English and the enumeration comma in Chinese", () => {
+    expect(listText(["Apple", "Tesla", "Nvidia"], "en")).toBe("Apple, Tesla, Nvidia");
+    expect(listText(["苹果", "特斯拉", "英伟达"], "zh-CN")).toBe("苹果、特斯拉、英伟达");
+    expect(listText(["Apple", "", "Tesla"], "en")).toBe("Apple, Tesla");
+  });
+
+  it("puts a space between English sentences and none between Chinese ones", () => {
+    expect(sentences("en", ["One.", false, "Two."])).toBe("One. Two.");
+    expect(sentences("zh-CN", ["一。", undefined, "二。"])).toBe("一。二。");
+  });
+});
+
+describe("notes on a pies read", () => {
+  it("says them in Chinese from their codes, not the server's English", () => {
+    const zh = createTranslator("zh-CN");
+    expect(piesNoteText({ code: "details_limited", message: "Read details of 2 of 5 pies.", read: 2, total: 5, seconds: 5 }, zh, "zh-CN"))
+      .toBe("只读取了 5 个 Pie 中 2 个的成分：Trading 212 每 5 秒只允许读取一个 Pie 的详情。");
+    const unavailable = piesNoteText({ code: "detail_unavailable", message: "Pie 7: details could not be read.", pieId: 7, error: { code: "BROKER_RATE_LIMITED", message: "Too many requests" } }, zh, "zh-CN");
+    expect(unavailable).toBe(`Pie #7 的详情未能读取。${zh("errorBrokerRateLimit")}`);
+    expect(piesNoteText({ code: "credentials", message: "No API key." }, zh, "zh-CN")).toBe(zh("errorCredentials"));
+    // A host's saved result from before the codes: its English text as it was.
+    expect(piesNoteText("An older note.", zh, "zh-CN")).toBe("An older note.");
   });
 });

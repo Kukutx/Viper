@@ -39,6 +39,8 @@ pnpm audit --prod
 pnpm deploy -- --dry-run
 ```
 
+A release's version is `package.json`'s; `src/shared/meta.ts`, `.claude-plugin/plugin.json` and the newest heading of `CHANGELOG.md` state it again, and `src/shared/meta.test.ts` fails when any of them differs. CI installs the pnpm version `packageManager` names.
+
 Never include `.env.local`, `.dev.vars`, account information, screenshots containing private financial data, or API credentials in a pull request.
 
 ## Trading 212 API changes

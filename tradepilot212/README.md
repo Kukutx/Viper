@@ -149,7 +149,7 @@ The deployment command:
 
 1. validates the local configuration and project,
 2. opens Cloudflare authentication when required,
-3. synchronizes the instance settings through Worker Secrets,
+3. synchronizes the instance settings through Worker Secrets: every setting the server reads (`RUNTIME_ENV_NAMES` in `src/core/config.ts`) except `PUBLIC_BASE_URL`, which the Worker takes from each request; a setting `.env.local` does not set is left on the Worker as it is (it may have been set with `wrangler secret put`), and `pnpm deploy -- --prune` deletes those so their defaults apply,
 4. builds the app,
 5. deploys the Worker,
 6. prints the App and MCP endpoints.
@@ -257,7 +257,7 @@ CONFIRMATION_TTL_SECONDS=90
 
 `DEFAULT_TRADING_ENV` applies only when a request does not explicitly select Demo or Live.
 
-`MAX_ORDER_NOTIONAL` is in the account currency. An order in another currency is converted at the rate implied by your holdings, or, for a currency none of them is priced in, at the quote source's rate; pence (GBX) count at 100 to the pound. When no rate is known at all, the order is blocked while the cap is on instead of being compared in its own currency: pass `fxRate` (instrument-currency units per 1 account-currency unit) with `fxRateAt`, or set `MAX_ORDER_NOTIONAL=0`.
+`MAX_ORDER_NOTIONAL` is in the account currency. An order in another currency is converted at the rate implied by your holdings, or, for a currency none of them is priced in, at the quote source's rate; pence (GBX) count at 100 to the pound. When no rate is known at all, the order is blocked while the cap is on instead of being compared in its own currency: pass `fxRate` (instrument-currency units per 1 account-currency unit) with `fxRateAt`, or set `MAX_ORDER_NOTIONAL=0`. When the quote source also has a rate for that currency, the order is valued at whichever of the two gives the larger amount, so a passed rate can make the check stricter but never looser.
 
 Set `MAX_ORDER_NOTIONAL=0` or `MAX_ORDER_QUANTITY=0` to disable the corresponding TradePilot application-level cap. Trading 212 account/instrument rules and explicit confirmation still apply.
 
@@ -322,6 +322,8 @@ Local MCP endpoint:
 ```text
 http://localhost:8000/mcp
 ```
+
+The Node server (`pnpm dev`, `pnpm start`) listens on 127.0.0.1 only while `PUBLIC_BASE_URL` is a loopback address, and on every interface otherwise. `TRADEPILOT_HOST` sets the address to listen on, such as `TRADEPILOT_HOST=127.0.0.1` behind a reverse proxy on the same machine. The Docker image sets `TRADEPILOT_HOST=0.0.0.0` and runs as the unprivileged `node` user, which owns `/app/.data`; a volume mounted there must be writable by that user (uid 1000): for a volume made by an earlier image, run `chown -R 1000:1000` on it once.
 
 For temporary ChatGPT testing from a local Node process:
 

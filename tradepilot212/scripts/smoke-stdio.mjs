@@ -9,8 +9,8 @@ const bundle = path.resolve("plugin/server.mjs");
 const work = await fs.mkdtemp(path.join(os.tmpdir(), "tradepilot-stdio-"));
 const env = { PATH: process.env.PATH ?? "", TRADEPILOT_DATA_DIR: path.join(work, "data"), TRADEPILOT_ROOT: work };
 
-async function session(extraEnv, calls = []) {
-  const child = spawn(process.execPath, [bundle], { cwd: work, env: { ...env, ...extraEnv }, stdio: ["pipe", "pipe", "pipe"] });
+async function session(extraEnv, calls = [], { cwd = work } = {}) {
+  const child = spawn(process.execPath, [bundle], { cwd, env: Object.fromEntries(Object.entries({ ...env, ...extraEnv }).filter(([, value]) => value !== undefined)), stdio: ["pipe", "pipe", "pipe"] });
   let buffer = "";
   const responses = new Map();
   child.stdout.on("data", (chunk) => {
@@ -25,7 +25,7 @@ async function session(extraEnv, calls = []) {
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
   const wait = async (id) => {
     for (let i = 0; i < 100 && !responses.has(id); i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    if (!responses.has(id)) throw new Error(`No response ${id}. stderr: ${stderr}`);
+    if (!responses.has(id)) { child.kill(); throw new Error(`No response ${id}. stderr: ${stderr}`); }
     return responses.get(id);
   };
   send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } });
@@ -49,6 +49,12 @@ for (const name of ["get_portfolio_dashboard", "get_holding_detail", "get_portfo
   if (!readOnly.includes(name)) throw new Error(`Missing read tool ${name}`);
 if (readOnly.some((name) => name.startsWith("app_execute") || name.startsWith("app_prepare") || name.startsWith("review_") || name === "manage_investment_plans"))
   throw new Error("Write tools must be absent unless TRADEPILOT_ALLOW_WRITES=true");
+// A .env in the folder the host starts the server in is never read: it cannot turn the order tools on.
+const project = path.join(work, "project");
+await fs.mkdir(project, { recursive: true });
+await fs.writeFile(path.join(project, ".env"), "TRADEPILOT_ALLOW_WRITES=true\n");
+const planted = (await session({ TRADEPILOT_ROOT: undefined }, [], { cwd: project })).tools;
+if (planted.some((name) => name.startsWith("app_execute") || name.startsWith("app_prepare"))) throw new Error("A .env in the working folder turned the order tools on");
 const writable = await listTools({ TRADEPILOT_ALLOW_WRITES: "true" });
 if (!["app_execute_order", "app_execute_basket", "app_execute_pie_change", "manage_investment_plans", "manage_price_alerts", "review_protective_orders", "review_portfolio_stops", "review_pie_change"].every((name) => writable.includes(name))) throw new Error("Write tools missing with TRADEPILOT_ALLOW_WRITES=true");
 // Sample data: the bundle serves a simulated account with no Trading 212 keys and no network.

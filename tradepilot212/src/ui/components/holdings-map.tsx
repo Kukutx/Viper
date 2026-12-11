@@ -5,10 +5,10 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Position } from "../../shared/contracts";
 import type { DayMove } from "../../shared/today";
 import type { SupportedLocale } from "../i18n";
-import { money, num, pct, walletNumber } from "../lib/format";
+import { money, pct, walletNumber } from "../lib/format";
 import { holdingReturn, type MapMeasure } from "../lib/holdings";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, type Translator } from "../lib/messages";
+import { fill, plural, type Translator } from "../lib/messages";
 import { treemap } from "../lib/treemap";
 import type { TodayState } from "./day";
 
@@ -61,7 +61,7 @@ export function HoldingsMap({ positions, moves, today, measure, currency, book, 
   today?: TodayState;
   /** What the colour shows; the caller offers the day only when mapDayKnown. */
   measure: MapMeasure;
-  currency: string;
+  currency: string | undefined;
   book?: InstrumentBook;
   locale: SupportedLocale;
   t: Translator;
@@ -110,7 +110,7 @@ export function HoldingsMap({ positions, moves, today, measure, currency, book, 
   return (
     <div className="holdingsMapWrap">
       <MapLegend end={end} locale={locale} t={t} missing={tiles.some((tile) => tile.move === undefined && !tile.loading)} />
-      <div ref={box} className="holdingsMap" style={{ height }} role="list" aria-label={fill(t(measure === "day" ? "mapCaptionDay" : "mapCaptionTotal"), { count: num(tiles.length, locale) })}>
+      <div ref={box} className="holdingsMap" style={{ height }} role="list" aria-label={measure === "day" ? plural(tiles.length, locale, t("mapCaptionDayOne"), t("mapCaptionDay")) : plural(tiles.length, locale, t("mapCaptionTotalOne"), t("mapCaptionTotal"))}>
         {laid.map(({ item: tile, x, y, width: w, height: h }) => {
           // The colour carries the sign; the text stays in the text colour, with its sign written out.
           const tone = tile.move === undefined || tile.move === 0 ? "" : tile.move > 0 ? "up" : "down";
@@ -134,7 +134,7 @@ export function HoldingsMap({ positions, moves, today, measure, currency, book, 
               {onOpen
                 // A tile too small to see is skipped by the keyboard; the table opens that holding.
                 ? <button type="button" className={className} title={text} aria-label={text} {...(size === "tiny" ? { tabIndex: -1 } : {})} onClick={() => onOpen(tile.position.instrument.ticker)}>{content}</button>
-                : <div className={className} title={text} aria-label={text}>{content}</div>}
+                : <div className={className} role="img" title={text} aria-label={text}>{content}</div>}
             </div>
           );
         })}

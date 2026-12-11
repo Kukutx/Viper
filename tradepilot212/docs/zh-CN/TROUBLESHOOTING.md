@@ -129,3 +129,13 @@ pnpm dev:chatgpt
 ```
 
 这会创建一个临时的 Cloudflare Quick Tunnel。每次运行地址都会变化；它用于开发，不适合长期托管。
+
+<a id="the-stdio-or-headless-server-ignores-my-projects-env"></a>
+## stdio 或无界面服务不读我项目里的 `.env`
+
+本地服务（`plugin/server.mjs`、`mcp/server.mjs`、`pnpm stdio`、`pnpm mcp`）从不读取启动时所在目录里的 `.env`，因为宿主会在当前打开的项目里启动它们。它们先读宿主给的环境变量，再读 `.env.local` 和 `.env`：设置了 `TRADEPILOT_ROOT` 时读那里的，否则读数据目录（`~/.tradepilot212`，或 `TRADEPILOT_DATA_DIR`）里的。把配置移到那里，或者在克隆的仓库里用 `TRADEPILOT_ROOT=. pnpm stdio`（或 `pnpm mcp`；Windows 上先设置变量，PowerShell 用 `$env:TRADEPILOT_ROOT = "."`）运行。服务就绪时写到 stderr 的那一行会写明它从哪个目录读取配置。
+
+<a id="docker-eacces-writing-appdata"></a>
+## Docker：写入 `/app/.data` 时报 `EACCES`
+
+镜像以 `node` 用户（uid 1000）运行。旧版镜像以 root 运行，它创建的卷属于 root：对这个卷运行一次 `chown -R 1000:1000`，例如 `docker run --rm -u 0 -v <volume>:/app/.data <image> chown -R 1000:1000 /app/.data`。

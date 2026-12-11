@@ -12,12 +12,12 @@ import { HoldingsMap, mapDayKnown } from "../components/holdings-map";
 import { FxPart, fxShown, ResultSplitBars } from "../components/result-split";
 import { resultSplit, resultSplitOf } from "../../shared/result-split";
 import type { DayMove } from "../../shared/today";
-import { amount, dateTime, dayLabel, money, num, pct, qty, signedClass, time, walletNumber } from "../lib/format";
+import { accountCurrency, amount, dateTime, dayLabel, money, num, pct, qty, signedClass, walletNumber, whenText } from "../lib/format";
 import { ageText, MAX_FAILURES, useNow } from "../lib/auto-refresh";
 import { nextSort, readHoldingsPrefs, saveHoldingsPrefs, SORT_CHOICES, sortFromId, sortHoldings, sortId, type HoldingsPrefs, type HoldingsSortKey } from "../lib/holdings";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import type { MessageKey } from "../i18n";
-import { activityLabel, activityNeedsAttention, countText, envLabel, fill, type Translator } from "../lib/messages";
+import { activityLabel, activityNeedsAttention, countText, envLabel, fill, listText, type Translator } from "../lib/messages";
 import { changeBlock, stopCoverageText, stopGuardText, summarizeOrder } from "../lib/orders";
 import { radioKeys, radioTab } from "../lib/radio";
 
@@ -118,7 +118,7 @@ export function PortfolioView({
 }) {
   const moved = useMoved(payload);
   const stamp = payload.timestamp;
-  const currency = payload.account?.currency ?? "EUR";
+  const currency = accountCurrency(payload.account?.currency);
   const pnl = payload.account?.investments?.unrealizedProfitLoss;
   // The exchange rates' part of it, over every holding; the price part is the rest, so the two add up to the badge.
   const fx = resultSplitOf(payload.positions)?.fx;
@@ -229,7 +229,7 @@ export function PortfolioView({
                         <td className="optionalColumn">{money(position.averagePricePaid, position.instrument.currencyCode, locale)}</td>
                         <td><Lit moved={moved(`value:${position.instrument.ticker}`)} stamp={stamp}>{money(walletNumber(position, "currentValue"), currency, locale)}</Lit></td>
                         <td className={signedClass(positionPnl)}>{money(positionPnl, currency, locale, { signed: true })}<FxPart fx={resultSplit(position)?.fx} currency={currency} locale={locale} t={t} /></td>
-                        <td className="optionalColumn stopColumn">{guard ? <span className="stopCell"><strong>{stopGuardText(guard, position, locale, t)}</strong><small>{stopCoverageText(guard, position, locale, t)}</small></span> : <span className="mutedInline" aria-label={t("noStopLoss")}>—</span>}</td>
+                        <td className="optionalColumn stopColumn">{guard ? <span className="stopCell"><strong>{stopGuardText(guard, position, locale, t)}</strong><small>{stopCoverageText(guard, position, locale, t)}</small></span> : <span className="mutedInline"><span aria-hidden="true">—</span><span className="visuallyHidden">{t("noStopLoss")}</span></span>}</td>
                       </tr>
                     );
                   })}
@@ -246,7 +246,7 @@ export function PortfolioView({
             </>)}
             {soldOut.length > 0 && (
               <p className="panelNote">{fill(t("todaySoldOut"), {
-                items: soldOut.map((move) => `${instrumentLabel(move.ticker, book, move).name} ${money(move.profitLoss, currency, locale, { signed: true })}`).join(", "),
+                items: listText(soldOut.map((move) => `${instrumentLabel(move.ticker, book, move).name} ${money(move.profitLoss, currency, locale, { signed: true })}`), locale),
               })}</p>
             )}
           </>
@@ -267,7 +267,7 @@ export function PortfolioView({
 function ProtectionBar({ positions, orders, currency, locale, t, busy, onProtectAll }: {
   positions: Position[];
   orders: PendingOrder[];
-  currency: string;
+  currency: string | undefined;
   locale: SupportedLocale;
   t: Translator;
   busy: boolean;
@@ -299,7 +299,7 @@ function ProtectionBar({ positions, orders, currency, locale, t, busy, onProtect
         ))}
       </span>
       {onProtectAll && summary.protectable > 0 && (
-        <button type="button" className="secondaryButton compactButton" disabled={busy} onClick={onProtectAll}>{summary.covered + summary.partial ? t("protectRest") : t("addStopLosses")}</button>
+        <button type="button" className="secondaryButton compactButton" data-focus-id="protect-all" disabled={busy} onClick={onProtectAll}>{summary.covered + summary.partial ? t("protectRest") : t("addStopLosses")}</button>
       )}
     </div>
   );
@@ -335,7 +335,7 @@ export function PendingOrderList({ orders, positions, book, locale, t, writeEnab
             {writeEnabled && (
               <div className="orderActions">
                 {onChange && id && !changeBlock(order) && <button className="secondaryButton" type="button" data-focus-id={`change-${id}`} aria-label={`${t("prepareChange")} · ${row.name}`} onClick={() => onChange(order)}>{t("prepareChange")}</button>}
-                <button className="secondaryButton danger" type="button" data-focus-id={`cancel-${id}`} disabled={!id} onClick={() => id && onCancel(id)}>{t("prepareCancel")}</button>
+                <button className="secondaryButton danger" type="button" data-focus-id={`cancel-${id}`} disabled={!id} aria-label={`${t("prepareCancel")} · ${row.name}`} onClick={() => id && onCancel(id)}>{t("prepareCancel")}</button>
               </div>
             )}
           </div>
@@ -384,7 +384,7 @@ export function ActivityPanel({ activity, book, locale, t }: { activity: Activit
                     <small>{[event.ticker ? instrumentLabel(event.ticker, book).name : undefined, event.orderId, event.legs ? countText("orders", event.legs, t, locale) : undefined, event.planId].filter(Boolean).join(" · ") || envLabel(event.environment, t)}</small>
                     {facts && <small>{facts}</small>}
                   </div>
-                  <time dateTime={event.timestamp}>{time(event.timestamp, locale)}</time>
+                  <time dateTime={event.timestamp}>{whenText(event.timestamp, locale)}</time>
                 </div>
               );
             })}
@@ -409,7 +409,7 @@ export function PositionCard({
   position: Position;
   /** Pending orders; a sell stop on this holding shows under its facts. */
   orders?: PendingOrder[];
-  accountCurrency: string;
+  accountCurrency: string | undefined;
   book?: InstrumentBook;
   locale: SupportedLocale;
   t: Translator;
@@ -477,7 +477,7 @@ function UpdatedMetric({ timestamp, locale, t, auto }: { timestamp: string; loca
 }
 
 /** The recorded account value of the last 30 days: a small line and the change since the first day. */
-function ValueTrend({ points, currency, locale, t }: { points: ValuePoint[]; currency: string; locale: SupportedLocale; t: Translator }) {
+function ValueTrend({ points, currency, locale, t }: { points: ValuePoint[]; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   const first = points[0]!;
   const last = points[points.length - 1]!;
   const change = last.totalValue - first.totalValue;

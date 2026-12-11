@@ -16,11 +16,11 @@ import type {
   PerformanceSummary,
   TaxYearSummary,
   TradeHistory,
-  FillTotals,
   TradeSource,
   ValuePoint,
+  HistoryPeriod,
 } from "../shared/history.js";
-import { tradeSource } from "../shared/history.js";
+import { fillTotals, tradeSource } from "../shared/history.js";
 import {
   analyzeAllocation, currentTaxYear, DEFAULT_ALLOCATION_LIMITS, marketStatus, parseYearStart, summarizeIncome, summarizePerformance, summarizeTaxYear,
   taxYearWindow, validTimeZone, type AllocationLimits, type HistoryWindow,
@@ -34,7 +34,9 @@ import { resolveInstrumentFromList } from "./trading-service.js";
 import { readsOnTheirWayShared, Trading212ApiError, Trading212Client, type HistoryKind } from "./trading212-client.js";
 import { readCancelled, readWatch } from "./request-context.js";
 import { summarizeExport, type ExportSummary } from "./export-csv.js";
-import { accountName, ledgerPrefix, recordKey, SETTLE_MS, union, type HistoryLedgers, type LedgerPending, type LedgerSegment } from "./history-ledger.js";
+import { accountName, ledgerPrefix, recordKey, SETTLE_MS, type HistoryLedgers, type LedgerPending, type LedgerSegment } from "./history-ledger.js";
+import { TtlCache } from "./ttl-cache.js";
+import { DAY_MS, isoDay } from "../shared/day.js";
 
 export interface InsightsDeps {
   config: RuntimeConfig;
@@ -51,6 +53,11 @@ interface Collected<T> { items: T[]; truncated: boolean; limited?: true }
 export const DEFAULT_HISTORY_PAGES = 10;
 export const MAX_HISTORY_PAGES = 40;
 const HISTORY_CACHE_MS = 60_000;
+/**
+ * History reads kept at once. Each key is a kind, a window's first day, a page budget and an instrument, so the keys
+ * change from day to day and from holding to holding: the cap keeps the oldest from staying for good.
+ */
+const HISTORY_CACHE_ENTRIES = 100;
 const EXCHANGE_CACHE_MS = 10 * 60_000;
 
 /** Whether the newest run of the ledger reaches back to the window's start (or is the whole history). */
@@ -63,9 +70,9 @@ const reaches = (segment: LedgerSegment, start: Date | undefined) =>
   segment.complete || (start !== undefined && segment.bottom !== undefined && Date.parse(segment.bottom) < start.getTime());
 
 /** History over a shorter span than this is read as it always was: a page or two, with nothing to keep. */
-const LEDGER_SPAN_MS = 60 * 86_400_000;
+const LEDGER_SPAN_MS = 60 * DAY_MS;
 /** An order no longer open that its instrument's history does not list is looked for this long, then let go. */
-const MISSING_MS = 2 * 86_400_000;
+const MISSING_MS = 2 * DAY_MS;
 /** Trading 212 refuses a path it no longer knows with one of these. */
 const REFUSED = new Set([400, 404, 410]);
 
@@ -107,16 +114,14 @@ function itemTime(kind: HistoryKind, item: HistoryOrderItem | HistoryDividendIte
   return Number.isFinite(time) ? time : NaN;
 }
 
-/** One dividend or cash movement; amounts are in `currency`, the account currency for Trading 212. */
-export type HistoryPeriod = "1w" | "1m" | "3m" | "ytd" | "1y" | "all";
+export type { HistoryPeriod };
 
-/** The Trading 212 order id of a history record, as text, so a journal note can name it. */
 /** A window as a payload gives it. */
 const periodOfWindow = (window: HistoryWindow) => ({ ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() });
+/** The Trading 212 order id of a history record, as text, so a journal note can name it. */
 const orderIdOf = (id: number | string | undefined): { orderId?: string } => (id === undefined || id === null || id === "" ? {} : { orderId: String(id) });
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const DAY_MS = 86_400_000;
 
 /**
  * A date or ISO date-time; NaN when it is not one. JavaScript rolls a day past the end of the month
@@ -161,10 +166,10 @@ export function parseWindow(input: { from?: string; to?: string; period?: Histor
 }
 
 export class InsightsService {
-  private readonly historyCache = new Map<string, { expiresAt: number; value: Collected<unknown> }>();
+  private readonly historyCache = new TtlCache<string, Collected<unknown>>(HISTORY_CACHE_ENTRIES);
   /** Bumped by each order or cancellation sent, so a read that was under way then is not kept. */
   private readonly historyGeneration = new Map<TradingEnvironment, number>();
-  private exchangeCache = new Map<TradingEnvironment, { expiresAt: number; exchanges: Exchange[] }>();
+  private readonly exchangeCache = new TtlCache<TradingEnvironment, Exchange[]>();
 
   constructor(private readonly deps: InsightsDeps) {}
 
@@ -176,7 +181,7 @@ export class InsightsService {
   /** Read the account's history afresh next time: an order or a cancellation was just sent. */
   forgetHistory(environment: TradingEnvironment): void {
     this.historyGeneration.set(environment, (this.historyGeneration.get(environment) ?? 0) + 1);
-    for (const key of this.historyCache.keys()) if (key.startsWith(`${environment}:`)) this.historyCache.delete(key);
+    this.historyCache.deleteWhere((key) => key.startsWith(`${environment}:`));
   }
 
   /** Walk newest-first history pages until the window start or the page budget is reached. */
@@ -184,10 +189,10 @@ export class InsightsService {
     const pages = Math.max(1, Math.min(MAX_HISTORY_PAGES, Math.floor(maxPages)));
     // Rolling periods start at a different millisecond on every call; walking back to the start of that
     // UTC day lets one read serve every call made that day.
-    const start = window.from ? new Date(Math.floor(window.from.getTime() / 86_400_000) * 86_400_000) : undefined;
+    const start = window.from ? new Date(Math.floor(window.from.getTime() / DAY_MS) * DAY_MS) : undefined;
     const key = `${environment}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker ?? ""}`;
     const cached = this.historyCache.get(key);
-    if (cached && cached.expiresAt > Date.now()) return cached.value as Collected<HistoryItemOf<K>>;
+    if (cached) return cached as Collected<HistoryItemOf<K>>;
     // A call cancelled during an earlier read reads nothing more: its answer is not sent, and is not kept.
     if (readCancelled()) return { items: [], truncated: true, limited: true };
 
@@ -205,7 +210,7 @@ export class InsightsService {
         .catch((error: unknown) => { if (error instanceof Trading212ApiError) throw error; return undefined; });
       if (value) {
         // Cut short, it is not kept either: asking again goes on further back.
-        if (!value.limited && !value.collected.truncated && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS, value: value.collected });
+        if (!value.limited && !value.collected.truncated && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, value.collected, HISTORY_CACHE_MS);
         return value.limited ? { ...value.collected, limited: true } : value.collected;
       }
     }
@@ -232,7 +237,7 @@ export class InsightsService {
     }
     const value = { items, truncated };
     // A read cut short by the limit is not kept: the next one reads it whole.
-    if (!limited && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS, value });
+    if (!limited && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, value, HISTORY_CACHE_MS);
     return limited ? { ...value, limited: true } : value;
   }
 
@@ -252,9 +257,17 @@ export class InsightsService {
     if (!open) return undefined;
     const kept = await ledgers.load<HistoryItemOf<K>>(prefix, kind, times);
     const known = new Set((kept?.items ?? []).map((item) => recordKey(kind, item)));
+    // Records kept per order id (an order's key is o:<order id>:f:...), counted once rather than by scanning every key.
+    const perOrder = new Map<string, number>();
+    const countOrder = (key: string) => {
+      if (!key.startsWith("o:")) return;
+      const id = key.slice(2, key.indexOf(":f:"));
+      perOrder.set(id, (perOrder.get(id) ?? 0) + 1);
+    };
+    for (const key of known) countOrder(key);
     const added: HistoryItemOf<K>[] = [];
     const keep = (items: HistoryItemOf<K>[]) => {
-      for (const item of items) { const key = recordKey(kind, item); if (!known.has(key)) { known.add(key); added.push(item); } }
+      for (const item of items) { const key = recordKey(kind, item); if (!known.has(key)) { known.add(key); countOrder(key); added.push(item); } }
     };
     let budget = pages;
     let limited = false;
@@ -325,7 +338,7 @@ export class InsightsService {
     let unresolved = false;
     const openIds = new Set(open.map((order) => String(order.id)));
     // Records of an order kept: one open may already have a fill listed, so it is found once it has more than then.
-    const recordsOf = (id: string) => { let count = 0; for (const key of known) if (key.startsWith(`o:${id}:`)) count += 1; return count; };
+    const recordsOf = (id: string) => perOrder.get(id) ?? 0;
     for (const order of kept?.meta.pending ?? []) {
       const listed = (id: string) => recordsOf(id) > (order.seen ?? 0);
       if (openIds.has(order.id) || listed(order.id)) continue;
@@ -416,13 +429,13 @@ export class InsightsService {
     const [account, positions] = await Promise.all([client.getAccountSummary(), client.getPositions()]);
     // Trailing-12-month income needs a year of history even for shorter windows, and the expected dividends their
     // paydays since the first day of this month a year ago.
-    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * 86_400_000, scheduleStart(window.to.getTime())));
+    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * DAY_MS, scheduleStart(window.to.getTime())));
     const fetchWindow = { to: window.to, ...(window.from && window.from < yearAgo ? { from: window.from } : window.from ? { from: yearAgo } : {}) };
     const dividends = await this.collect(environment, "dividends", fetchWindow, maxPages);
     const transactions = await this.collect(environment, "transactions", fetchWindow, maxPages);
     // Without a record the cash has no rate; it never fails the summary.
     const cashDays = readValues && window.endsNow !== false
-      ? await readValues(typeof account.id === "number" ? account.id : undefined, new Date(window.to.getTime() - 365 * 86_400_000).toISOString().slice(0, 10)).catch(() => [])
+      ? await readValues(typeof account.id === "number" ? account.id : undefined, isoDay(window.to.getTime() - 365 * DAY_MS)).catch(() => [])
       : [];
     return summarizeIncome({
       environment, accountCurrency: account.currency ?? "", window,
@@ -446,7 +459,7 @@ export class InsightsService {
     if (!validTimeZone(timeZone)) fail("INVALID_INPUT", "timeZone must be an IANA time zone such as Europe/London", { field: "timeZone" });
     const year = options.year ?? currentTaxYear(start, now, timeZone);
     const window = taxYearWindow(year, start, timeZone);
-    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${window.from.toISOString().slice(0, 10)} has not started yet`, { field: "year", year });
+    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${isoDay(window.from)} has not started yet`, { field: "year", year });
     const client = this.client(environment);
     const account: AccountSummary = await client.getAccountSummary();
     const fetchWindow = { from: window.from, to: window.to.getTime() > now.getTime() ? now : window.to };
@@ -615,22 +628,16 @@ export class InsightsService {
         costs: (item.fill?.walletImpact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0),
         ...(item.fill?.walletImpact?.taxes?.length ? { costItems: item.fill.walletImpact.taxes.map((tax) => ({ name: tax.name ?? "fee", amount: Math.abs(tax.quantity ?? 0), ...(tax.currency ? { currency: tax.currency } : {}) })) } : {}),
       }));
-    const totals: FillTotals = { buys: 0, sells: 0, bought: 0, sold: 0, realised: 0, costs: 0 };
-    for (const item of filled) {
-      const impact = item.fill?.walletImpact;
-      const value = Math.abs(impact?.netValue ?? 0);
-      // A sell is told by its side, or by the shares it took away, as everywhere else. A split or another corporate
-      // action moved shares without a trade: neither bought nor sold.
-      const trade = isTradeType(item.fill?.type);
-      const sell = String(item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0;
-      if (trade && sell) { totals.sells += 1; totals.sold += value; } else if (trade) { totals.buys += 1; totals.bought += value; }
-      const placed = trade ? tradeSource(item.order?.initiatedFrom) : undefined;
-      if (placed) (totals.bySource ??= {})[placed] = (totals.bySource[placed] ?? 0) + 1;
-      totals.realised += impact?.realisedProfitLoss ?? 0;
-      totals.costs += (impact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0);
-      totals.currency ??= impact?.currency;
-    }
-    for (const key of ["bought", "sold", "realised", "costs"] as const) totals[key] = Math.round(totals[key] * 100) / 100;
+    const totals = fillTotals(filled.map((item) => ({
+      side: item.order?.side,
+      quantity: item.fill?.quantity,
+      fillType: item.fill?.type,
+      netValue: item.fill?.walletImpact?.netValue,
+      realisedProfitLoss: item.fill?.walletImpact?.realisedProfitLoss,
+      costs: (item.fill?.walletImpact?.taxes ?? []).reduce((sum, tax) => sum + Math.abs(tax.quantity ?? 0), 0),
+      accountCurrency: item.fill?.walletImpact?.currency,
+      initiatedFrom: item.order?.initiatedFrom,
+    })));
     const filter = ticker?.trim() || source ? { filter: { ...(ticker?.trim() ? { ticker: exact ?? ticker.trim() } : {}), ...(source ? { source } : {}) } } : {};
     return {
       kind: "trade_history" as const, environment, period: periodOfWindow(window), fills, count: filled.length, limit: max, ...(offset ? { offset } : {}), ...(maxPages ? { maxPages } : {}), totals, ...(unfilled ? { unfilled } : {}), ...filter,
@@ -643,12 +650,12 @@ export class InsightsService {
 
   private async exchanges(environment: TradingEnvironment) {
     const cached = this.exchangeCache.get(environment);
-    if (cached && cached.expiresAt > Date.now()) return cached.exchanges;
+    if (cached) return cached;
     // Not on Cloudflare, where a read another request started can be cancelled under it (see shareReadsOnTheirWay).
     const pending = readsOnTheirWayShared() ? this.exchangeReads.get(environment) : undefined;
     if (pending) return pending;
     const read: Promise<Exchange[]> = this.client(environment).getExchanges().then((exchanges) => {
-      this.exchangeCache.set(environment, { exchanges, expiresAt: Date.now() + EXCHANGE_CACHE_MS });
+      this.exchangeCache.set(environment, exchanges, EXCHANGE_CACHE_MS);
       return exchanges;
     }).finally(() => { if (this.exchangeReads.get(environment) === read) this.exchangeReads.delete(environment); });
     this.exchangeReads.set(environment, read);
@@ -679,7 +686,7 @@ export class InsightsService {
    * the reports cannot be listed nothing is requested: the failure is given, so asking again does not build two.
    */
   async requestExport(environment: TradingEnvironment, window: HistoryWindow): Promise<{ reportId: number; reused?: ExportReport }> {
-    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * 86_400_000)).toISOString();
+    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * DAY_MS)).toISOString();
     const timeTo = window.to.toISOString();
     const client = this.client(environment);
     const reports = await client.listExports();

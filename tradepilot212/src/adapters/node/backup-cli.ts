@@ -19,7 +19,7 @@ import { backupExportText, backupReportText, Backups } from "../../core/backup.j
 import { createConfig } from "../../core/config.js";
 import { backupFileText, writePrivateFile } from "./backup-file.js";
 import { FileStateStore } from "./file-state-store.js";
-import { loadLocalEnv } from "./local-runtime.js";
+import { loadEnvFiles } from "./local-runtime.js";
 
 const USAGE = `Usage:
   pnpm backup [--env demo|live] [--out <folder or file.json>] [--data <folder>]
@@ -107,7 +107,9 @@ async function main(): Promise<number> {
   const mode = values.mode ?? "merge";
   if (mode !== "merge" && mode !== "replace") throw new Error("--mode is merge or replace");
   const environment = environmentOf(values.env);
-  const root = loadLocalEnv();
+  // The owner's own command, run in their deployment folder like the HTTP server: its .env files and .data are there.
+  const root = path.resolve(process.env.TRADEPILOT_ROOT?.trim() || process.cwd());
+  loadEnvFiles(root);
   const dir = await dataDirectory(root, values.data);
   const state = path.join(dir, "state.json");
   // A backup reads an existing state file and never makes one.

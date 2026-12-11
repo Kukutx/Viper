@@ -3,7 +3,8 @@
 
 import type { CredentialStatus, StructuredError, TradingEnvironment } from "./contracts.js";
 
-export type DividendCashAction = "REINVEST" | "TO_ACCOUNT_CASH";
+export const DIVIDEND_CASH_ACTIONS = ["REINVEST", "TO_ACCOUNT_CASH"] as const;
+export type DividendCashAction = (typeof DIVIDEND_CASH_ACTIONS)[number];
 export type PieStatus = "AHEAD" | "ON_TRACK" | "BEHIND";
 
 export interface PieResult {
@@ -124,9 +125,18 @@ export interface PiesPayload {
   totals: { value: number; invested: number; result: number; cash: number };
   /** Account currency of every amount, when known. */
   currency?: string;
+  /** The read's notes in English, for the model. */
   notes: string[];
+  /** The same notes with a code and their values, for the widget to say in its own language. */
+  noteDetails?: PiesNote[];
   timestamp: string;
 }
+
+/** A note on a pies read: no API key, a pie whose details could not be read, or details read for only some pies. */
+export type PiesNote =
+  | { code: "credentials"; message: string }
+  | { code: "detail_unavailable"; message: string; pieId: number; error: StructuredError }
+  | { code: "details_limited"; message: string; read: number; total: number; seconds: number };
 
 export type PieAction = "create" | "update" | "delete" | "duplicate";
 

@@ -18,7 +18,7 @@ English · [简体中文](./zh-CN/MCP_SERVER.md)
 TRADEPILOT_SAMPLE_DATA=true node tradepilot212/mcp/server.mjs
 ```
 
-From a clone of the repository, `pnpm mcp` runs the same server from source.
+From a clone of the repository, `pnpm mcp` runs the same server from source; `TRADEPILOT_ROOT=. pnpm mcp` also reads the clone's `.env.local` (on Windows: `$env:TRADEPILOT_ROOT = "."; pnpm mcp` in PowerShell, `set "TRADEPILOT_ROOT=." && pnpm mcp` in cmd).
 
 ### Claude Desktop, Cursor and other hosts with an `mcpServers` file
 
@@ -67,12 +67,13 @@ The server listens on `http://127.0.0.1:8212/mcp` (Streamable HTTP, stateless) a
 
 ## Settings
 
-The server reads the environment, then `.env.local` and `.env` in `TRADEPILOT_ROOT` (default: the working directory). Every setting of the app applies ([README](../README.md#configuration)): Trading 212 keys, `DEFAULT_TRADING_ENV`, the order policy (`MAX_ORDER_NOTIONAL`, `POLICY_APPLY_TO`, …), quotes, notifications, `TIMEZONE`, `TRADEPILOT_SAMPLE_DATA`. Its own:
+The server reads the environment it is started with, then `.env.local` and `.env` in `TRADEPILOT_ROOT` when it is set, else in the data folder (`TRADEPILOT_DATA_DIR`, else `~/.tradepilot212`); a variable set in the environment wins. It never reads the folder it is started in: hosts start it in whatever project is open, and a `.env` there could otherwise point Trading 212 at another address, turn writes on, loosen the policy or open an HTTP port. To keep settings in a file, put them in `~/.tradepilot212/.env.local` (readable by you alone: `chmod 600`). Every setting of the app applies ([README](../README.md#configuration)): Trading 212 keys, `DEFAULT_TRADING_ENV`, the order policy (`MAX_ORDER_NOTIONAL`, `POLICY_APPLY_TO`, …), quotes, notifications, `TIMEZONE`, `TRADEPILOT_SAMPLE_DATA`. Its own:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TRADEPILOT_WRITES` | `off` | `off`: read-only, no order tool is listed. `demo`: orders, cancellations, changes, baskets and pie changes to the Demo account; every Live write is refused. `live`: Live as well, each one confirmed in the host's own form. |
-| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Saved state: targets, alerts, journal, plans, the history ledger and `audit.jsonl`. The plugin uses the same default, so both see the same journal and plans. |
+| `TRADEPILOT_WRITES` | `off` | `off`: read-only, no order tool is listed, and `manage_backup` can export and preview a backup but not import one. `demo`: orders, cancellations, changes, baskets and pie changes to the Demo account; every Live write is refused. `live`: Live as well, each one confirmed in the host's own form. |
+| `TRADEPILOT_DATA_DIR` | `~/.tradepilot212` | Saved state: targets, alerts, journal, plans, the history ledger and `audit.jsonl`, each readable by you alone; also where `.env.local` and `.env` are read without `TRADEPILOT_ROOT`. The plugin uses the same default, so both see the same journal and plans. |
+| `TRADEPILOT_ROOT` | — | A folder to read `.env.local` and `.env` from instead of the data folder, such as `.` for a clone run with `pnpm mcp`. Set it only in the environment the host starts the server with. |
 | `TRADEPILOT_MCP_PORT`, `--http`, `--port=` | stdio | Serve HTTP instead of stdio, on this port (8212 with `--http` alone). |
 | `TRADEPILOT_MCP_TOKEN` | — | The bearer token HTTP requires, 32 characters or more. |
 | `TRADEPILOT_MCP_HOST` | `127.0.0.1` | Where HTTP listens. Anything but loopback also needs `TRADEPILOT_MCP_ALLOW_REMOTE=true`. |
@@ -83,7 +84,7 @@ Unattended Demo plans (`AUTOMATION_DEMO_ENABLED=true`) run only with writes on.
 
 The flow is the app's, as two calls the model makes: `review_*` tools and `plan_portfolio_rebalance` draft and send nothing; `app_prepare_*` validates a draft against the account and the policy and returns a one-time token (still nothing sent); `app_execute_*` sends it once, never retried. `app_verify_unknown_execution` checks a write whose result is unknown.
 
-- **Demo** (`TRADEPILOT_WRITES=demo` or `live`): a host that can show forms (MCP elicitation) asks the user before anything is sent; one that cannot relies on the model's word and the host's own approval prompt for the tool call.
+- **Demo** (`TRADEPILOT_WRITES=demo` or `live`): over stdio, a host that can show forms (MCP elicitation) asks the user before anything is sent; one that cannot relies on the model's word and the host's own approval prompt for the tool call. Over HTTP no form is ever shown (see Live), so a Demo write always goes out on the model's call, and the instructions the server gives say so.
 - **Live** (`TRADEPILOT_WRITES=live` only): sent only after the user ticks **Send it** and **I understand this uses real money** in the host's own form. The model cannot stand in for that: `liveAcknowledged` alone is not enough, and a host that cannot show forms gets `CONFIRMATION_UNAVAILABLE`. Over HTTP the server answers each request on its own and cannot ask, so Live is never sent over HTTP.
 - A token made by another process on the same data directory (the plugin, with Live on) is checked again here: a Demo-only server does not send it.
 

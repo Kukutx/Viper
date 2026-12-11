@@ -5,8 +5,8 @@
 import { useState } from "react";
 import type { AllocationAnalysis, MarketSensitivity } from "../../shared/history";
 import { marketScenarios } from "../../shared/holding-risk";
-import { localeTag, type SupportedLocale } from "../i18n";
-import { dayLabel, money, pct } from "../lib/format";
+import type { SupportedLocale } from "../i18n";
+import { dayLabel, money, numberFormat, pct } from "../lib/format";
 import { instrumentLabel, instrumentText, type InstrumentBook } from "../lib/instruments";
 import { fill, type Translator } from "../lib/messages";
 import { ViewSwitch } from "./charts";
@@ -35,7 +35,7 @@ export function MarketSensitivityPanel({ market, data, book, locale, t }: {
   const benchmark = benchmarkLabel.detail || benchmarkLabel.name;
   const signed = (value: number, digits = 1) => pct(value, locale, digits, { signed: true });
   // Betas and correlations to two decimals, as "1.20" and "0.85", so a column of them lines up.
-  const fixed = (value: number, digits = 2) => new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+  const fixed = (value: number, digits = 2) => numberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
   const beta = (value: number) => fixed(value);
   const value = data.risk?.mix?.value;
   const scenarios = value ? marketScenarios(market.beta, value, data.totalValue) : [];

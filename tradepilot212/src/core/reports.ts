@@ -16,18 +16,15 @@ import { credentialStatus, type RuntimeConfig } from "./config.js";
 import type { Notifier, NotifyLocale } from "./notify.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { addDays, DAY_MS } from "../shared/day.js";
 
 export { REPORT_KINDS, type ReportKind };
 
-const DAY_MS = 86_400_000;
 /** A period's mark outlives the period after it, so it is never reported twice. */
 const DONE_MS = 40 * DAY_MS;
 const RETRY_MS = 15 * 60_000;
 
-const addDays = (day: string, days: number) => {
-  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
-};
 const midnight = (day: string, timeZone: string) => {
   const [year, month, date] = day.split("-").map(Number) as [number, number, number];
   return localMidnight(year, month, date, timeZone);
@@ -144,7 +141,7 @@ export class PeriodicReports {
     const sent: string[] = [];
     for (const kind of reports) {
       const period = latestPeriod(kind, day);
-      for (const environment of ["demo", "live"] as const) {
+      for (const environment of TRADING_ENVIRONMENTS) {
         if (!credentials[environment]) continue;
         // A failed attempt is tried again every 15 minutes, until the next period ends.
         const attempt = await this.deps.store.increment(`report-try:${kind}:${environment}:${period.first}`, RETRY_MS, now.getTime());

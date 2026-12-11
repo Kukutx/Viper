@@ -13,7 +13,7 @@ import { MAX_REVIEW_QUOTES, REVIEW_AFTER_DAYS, type JournalEntry, type JournalPa
 import type { AccountSummary, ActivityEvent, CancelDraftPayload, CancelPreview, ReplaceDraftPayload, ReplaceExecutionResult, ReplacePreview, CredentialStatus, EnrichedTradeCandidate, ExecutionVerificationResult, Instrument, OrderDraft, OrderDraftPayload, OrderExecutionResult, OrderNotice, OrderPreview, PendingOrder, PortfolioSnapshot, Position, TradingEnvironment, OrderImpact } from "../shared/contracts.js";
 import type { AccountAlert, AutomationOverview, BasketDraftPayload, BasketExecutionResult, BasketPreview, DcaPlan, PolicyCheck, PriceAlert, ProtectiveLink, RebalancePlan, TargetAllocation, TradingPolicy } from "../shared/automation.js";
 import type { AllocationAnalysis, AllocationDrift, CalendarReturn, DailyMove, Drawdown, ExportReport, FillTotals, HoldingMix, IncomeSummary, MarketSensitivity, PerformanceSummary, TaxYearSummary } from "../shared/history.js";
-import { tradeSource, type HistoryFilter, type TradeSource } from "../shared/history.js";
+import { fillTotals, tradeSource, type HistoryFilter, type TradeSource } from "../shared/history.js";
 import type { TradeTotals } from "../shared/trade-cost.js";
 import type { PieChangeDraftPayload, PieChangePreview, PieChangeResult, PieOverview, PiesPayload } from "../shared/pies.js";
 import { portfolioProtection, stopOutcome, stopProtection, type StopProtection } from "../shared/protection.js";
@@ -24,6 +24,8 @@ import { WATCH_PERIODS, type WatchLevel, type WatchlistView, type WatchRow } fro
 import type { OrderStatusReport } from "./trading-service.js";
 import { firstWriteOf, scopeLabel, type BrokerScope } from "../shared/broker-scopes.js";
 import type { ConnectionAccess, ConnectionEnvironment, ConnectionReport } from "../shared/connection.js";
+import { isSell } from "../shared/side.js";
+import { currencyOfAccount } from "../shared/currency.js";
 
 const MAX_ROWS = 30;
 
@@ -561,8 +563,7 @@ function benchmarkLines(data: PerformanceSummary): string[] {
   const name = `${benchmark.shortName ?? benchmark.ticker}${benchmark.name ? ` (${benchmark.name})` : ""}`;
   const gap = (timeWeighted.return - benchmark.return) * 100;
   // Pence are pounds: a GBX fund is in a GBP account's currency.
-  const major = (currency: string | undefined) => (currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase());
-  const currency = benchmark.currencyCode && major(benchmark.currencyCode) !== major(data.accountCurrency) ? ` It is in ${benchmark.currencyCode}, so currency moves against ${data.accountCurrency} are not in it.` : "";
+  const currency = benchmark.currencyCode && currencyOfAccount(benchmark.currencyCode) !== currencyOfAccount(data.accountCurrency) ? ` It is in ${benchmark.currencyCode}, so currency moves against ${data.accountCurrency} are not in it.` : "";
   const standing = Math.abs(gap) < 0.05 ? "level with it" : `${num(Math.abs(gap), 1)} percentage points ${gap > 0 ? "ahead of" : "behind"} it`;
   const fall = !benchmark.drawdown || !timeWeighted.drawdown ? ""
     : benchmark.drawdown.peak ? ` Its largest fall from a high over these days: ${signed(benchmark.drawdown.max * 100, 1)}%.` : " It never fell below an earlier high over these days.";
@@ -627,7 +628,7 @@ const POSITION_RULE_TEXT = {
 } as const;
 
 /** A corporate action other than a split as the text lists it, with the rule it is counted by (shared/corporate-actions.ts). */
-export function corporateActionText(action: HoldingAction, currency: string | undefined): string {
+function corporateActionText(action: HoldingAction, currency: string | undefined): string {
   // A spin-off's parent can keep its shares: then only its cost moves.
   const shares = action.quantity === 0 ? "shares unchanged" : `${action.quantity < 0 ? "-" : "+"}${num(Math.abs(action.quantity), 8)}`;
   const rule = action.rule === "free" ? "free shares at no cost"
@@ -641,8 +642,7 @@ export function corporateActionText(action: HoldingAction, currency: string | un
 
 /** Whether the instrument is priced in another currency than the account's (pence and pounds are one). */
 function foreign(data: HoldingDetail): boolean {
-  const major = (currency: string | undefined) => (currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase());
-  return !!data.instrument.currencyCode && !!data.accountCurrency && major(data.instrument.currencyCode) !== major(data.accountCurrency);
+  return !!data.instrument.currencyCode && !!data.accountCurrency && currencyOfAccount(data.instrument.currencyCode) !== currencyOfAccount(data.accountCurrency);
 }
 
 function holding(data: HoldingDetail): string[] {
@@ -664,7 +664,7 @@ function holding(data: HoldingDetail): string[] {
     ...section(`Journal notes (${data.journalTotal ?? data.journal.length})`, rows(data.journal, (entry) => journalLine(entry, false), 10)),
     ...(history
       ? [
-          ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${(fill.quantity ?? 0) < 0 || String(fill.side).toUpperCase() === "SELL" ? "-" : "+"}` : `${fill.side ?? "?"} `}${num(Math.abs(fill.quantity ?? 0), 8)} @ ${num(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === undefined ? "" : `, ${money(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
+          ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${isSell(fill.side, fill.quantity) ? "-" : "+"}` : `${fill.side ?? "?"} `}${num(Math.abs(fill.quantity ?? 0), 8)} @ ${num(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === undefined ? "" : `, ${money(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
           ...(history.splits?.length ? [`Splits: ${history.splits.map((split) => `${split.at.slice(0, 10)} ${splitLabel(split.ratio)}`).join("; ")}. Fills before one are listed as traded; the position's history counts them in today's units.`] : []),
           ...(history.corporateActions?.length ? [`Corporate actions, each counted by a fixed rule (an estimate): ${history.corporateActions.map((action) => corporateActionText(action, c)).join("; ")}.`] : []),
           `Dividends since ${(history.dividendsFrom ?? history.from).slice(0, 10)}: ${money(history.dividendTotal, c)} from ${history.dividendCount} payment(s)${history.dividends[0] ? `, last ${money(history.dividends[0].amount, history.dividends[0].currency)} on ${history.dividends[0].date.slice(0, 10)}` : ""}${history.dividendsTruncated ? "; older payments were not read, so the total covers only the newer part of the window" : ""}.`,
@@ -721,6 +721,7 @@ interface TradeFill {
   side?: string;
   type?: string;
   filledAt?: string;
+  fillType?: string;
   quantity?: number;
   price?: number;
   priceCurrency?: string;
@@ -735,18 +736,11 @@ interface UnfilledOrder { orderId?: string; ticker?: string; name?: string; side
 
 function tradeHistory(data: { fills: TradeFill[]; count?: number; offset?: number; totals?: FillTotals; unfilled?: UnfilledOrder[]; journal?: JournalEntry[]; filter?: HistoryFilter; truncated?: boolean }): string[] {
   const fills = data.fills;
-  const sell = (fill: TradeFill) => String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0;
   const fees = new Map<string, number>();
   for (const fill of fills) for (const item of fill.costItems ?? []) fees.set(item.name, (fees.get(item.name) ?? 0) + item.amount);
-  // The window's totals from the server cover every fill in it; a result without them (an older one) is added up here.
-  const totals: FillTotals = data.totals ?? {
-    buys: fills.filter((fill) => !sell(fill)).length,
-    sells: fills.filter(sell).length,
-    bought: fills.filter((fill) => !sell(fill)).reduce((total, fill) => total + Math.abs(fill.netValue ?? 0), 0),
-    sold: fills.filter(sell).reduce((total, fill) => total + Math.abs(fill.netValue ?? 0), 0),
-    realised: fills.reduce((total, fill) => total + (fill.realisedProfitLoss ?? 0), 0),
-    costs: fills.reduce((total, fill) => total + (fill.costs ?? 0), 0),
-  };
+  // The window's totals from the server cover every fill in it; a result without them (an older one) is added up here,
+  // the same way.
+  const totals: FillTotals = data.totals ?? fillTotals(fills);
   const currency = totals.currency ?? fills.find((fill) => fill.accountCurrency)?.accountCurrency ?? "";
   const all = data.count ?? fills.length;
   const offset = data.offset ?? 0;
@@ -1118,7 +1112,7 @@ function accessLine(row: ConnectionAccess): string {
 }
 
 /** An account's connection: the key, the permissions missing and what to do, then every permission. */
-export function connectionLines(item: ConnectionEnvironment): string[] {
+function connectionLines(item: ConnectionEnvironment): string[] {
   const account = `${env(item.environment)}${item.sample ? " (sample account, not Trading 212)" : ""}`;
   const head = {
     ok: `${account}: Trading 212 accepts the API key and every read permission works.`,

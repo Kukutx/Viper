@@ -118,7 +118,7 @@ describe("price chart", () => {
 
   it("says so for sample prices, and in Chinese", () => {
     const html = render({ ...year, source: "sample" }, "zh-CN");
-    expect(html).toContain("样例账户的模拟价格");
+    expect(html).toContain("示例账户的模拟价格");
     expect(html).toContain("近 12 个月");
     expect(html).toContain('aria-label="近 6 个月"');
   });

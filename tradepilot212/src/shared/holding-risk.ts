@@ -6,6 +6,7 @@
 import { drawdownOf } from "./drawdown.js";
 import type { AllocationAnalysis, HoldingCovariance, HoldingMix, HoldingRisk, HoldingRiskRow, MarketSensitivity, ReturnPoint, TargetVolatility } from "./history.js";
 import type { PricePoint } from "./prices.js";
+import { DAY_MS, startOfDay } from "./day.js";
 
 /** No more weekly returns than this, together, say too little to read a volatility or a correlation from. */
 export const MIN_WEEKS = 26;
@@ -37,9 +38,8 @@ const PARITY_SPREAD = 1e-6;
 /** A rebalance plans this many targets at most (the basket's legs). */
 export const MAX_PARITY_TARGETS = 20;
 
-const DAY_MS = 86_400_000;
 const round = (value: number, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
-const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+const dayNumber = (date: string) => startOfDay(date) / DAY_MS;
 /** Monday 0 … Sunday 6. Day 0, 1 January 1970, was a Thursday. */
 const weekdayOf = (day: number) => (((day + 3) % 7) + 7) % 7;
 /** The Monday a day's week starts on. */
@@ -508,7 +508,7 @@ function mixOf(measured: WeeklyInput[], weights: number[], common: number[], dat
 }
 
 /** The market falls the holdings' betas are read against: 5%, 10% and 20%. */
-export const MARKET_FALLS = [-0.05, -0.1, -0.2] as const;
+const MARKET_FALLS = [-0.05, -0.1, -0.2] as const;
 
 /** What a fall in the benchmark would take, by the holdings' betas: as a share of them, in money, and of the account. */
 export interface MarketScenario {

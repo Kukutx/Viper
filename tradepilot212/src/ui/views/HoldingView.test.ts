@@ -160,9 +160,9 @@ describe("holding price levels", () => {
     expect(en).toContain('<strong class="historyAmount expectedAmount">≈ €10.30</strong>');
     expect(en.indexOf("Expected next")).toBeLessThan(en.indexOf("Jul 1, 2026"));
     const zh = render("zh-CN");
-    expect(zh).toContain("<h2>2025年10月1日以来的股息</h2>");
+    expect(zh).toContain("<h2>2025年10月1日以来的分红</h2>");
     expect(zh).toContain("预计下次分红");
-    expect(zh).toContain("每季度派息");
+    expect(zh).toContain("每季度分红");
     expect(zh).toContain("约 €10.30");
   });
 

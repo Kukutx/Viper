@@ -8,10 +8,12 @@
 
 import type { Instrument } from "../shared/contracts.js";
 import type { PriceHistory, PricePoint } from "../shared/prices.js";
+import { KEYED_QUOTE_PROVIDERS, QUOTE_PROVIDER_LABELS, type QuoteProviderName } from "../shared/quote-providers.js";
 import type { RuntimeConfig } from "./config.js";
+import { TtlCache } from "./ttl-cache.js";
+import { isoDay } from "../shared/day.js";
+import { currencyOfAccount, unitsPerMajor } from "../shared/currency.js";
 
-export type QuoteProviderName = "stooq" | "finnhub" | "twelvedata" | "alphavantage" | "none";
-export const QUOTE_PROVIDERS: QuoteProviderName[] = ["stooq", "finnhub", "twelvedata", "alphavantage", "none"];
 /** Where a price came from: a configured provider, or the sample account's simulated prices. */
 export type QuoteSource = QuoteProviderName | "sample";
 
@@ -116,7 +118,7 @@ function providerFetcher(name: Exclude<QuoteProviderName, "none">, key: string, 
       return async (symbol) => {
         // CSV: Symbol,Date,Time,Close. "N/D" means no data for the symbol.
         const response = await fetcher(`https://stooq.com/q/l/?s=${encodeURIComponent(symbol.toLowerCase())}&f=sd2t2c&h&e=csv`, { signal: AbortSignal.timeout(8000) });
-        if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
+        if (!response.ok) throw new Error(`${QUOTE_PROVIDER_LABELS.stooq} returned ${response.status}`);
         const [, row] = (await response.text()).trim().split(/\r?\n/);
         const [, date, time, close] = (row ?? "").split(",");
         const price = positive(close);
@@ -149,7 +151,6 @@ function providerFetcher(name: Exclude<QuoteProviderName, "none">, key: string, 
 
 type HistoryFetcher = (symbol: string, from: Date) => Promise<PricePoint[]>;
 
-const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** The rows that are a trading day and a positive close. */
 function closes(rows: Array<{ date?: unknown; close?: unknown }>): PricePoint[] {
@@ -176,18 +177,18 @@ function historyFetcher(name: Exclude<QuoteProviderName, "none">, key: string, f
         // CSV: Date,Open,High,Low,Close,Volume. "No data" is an unknown symbol; other text (a daily limit) is said.
         const range = `d1=${isoDay(from).replaceAll("-", "")}&d2=${isoDay(new Date()).replaceAll("-", "")}`;
         const response = await fetcher(`https://stooq.com/q/d/l/?s=${encodeURIComponent(symbol.toLowerCase())}&${range}&i=d`, { signal: AbortSignal.timeout(8000) });
-        if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
+        if (!response.ok) throw new Error(`${QUOTE_PROVIDER_LABELS.stooq} returned ${response.status}`);
         const [header = "", ...rows] = (await response.text()).trim().split(/\r?\n/);
         const columns = header.split(",");
         const close = columns.indexOf("Close");
         if (/^no data/i.test(header)) return [];
-        if (columns[0] !== "Date" || close < 0) throw providerSays("Stooq", key, /^\s*</.test(header) ? "answered with a web page instead of prices" : header);
+        if (columns[0] !== "Date" || close < 0) throw providerSays(QUOTE_PROVIDER_LABELS.stooq, key, /^\s*</.test(header) ? "answered with a web page instead of prices" : header);
         return closes(rows.map((row) => { const cells = row.split(","); return { date: cells[0], close: cells[close] }; }));
       };
     case "twelvedata":
       return async (symbol, from) => {
         const body = await getJson(fetcher, `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=1day&start_date=${isoDay(from)}&outputsize=5000&apikey=${encodeURIComponent(key)}`) as { status?: string; message?: string; values?: Array<{ datetime?: string; close?: string }> };
-        if (body?.status === "error") throw providerSays("Twelve Data", key, body.message ?? "error");
+        if (body?.status === "error") throw providerSays(QUOTE_PROVIDER_LABELS.twelvedata, key, body.message ?? "error");
         return closes((body.values ?? []).map((row) => ({ date: row.datetime?.slice(0, 10), close: row.close })));
       };
     case "alphavantage":
@@ -195,7 +196,7 @@ function historyFetcher(name: Exclude<QuoteProviderName, "none">, key: string, f
         // The free plan gives the latest 100 trading days.
         const body = await getJson(fetcher, `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(symbol)}&outputsize=compact&apikey=${encodeURIComponent(key)}`) as Record<string, unknown> & { "Time Series (Daily)"?: Record<string, Record<string, string>> };
         const said = body?.Note ?? body?.Information ?? body?.["Error Message"];
-        if (said !== undefined) throw providerSays("Alpha Vantage", key, said);
+        if (said !== undefined) throw providerSays(QUOTE_PROVIDER_LABELS.alphavantage, key, said);
         return closes(Object.entries(body["Time Series (Daily)"] ?? {}).map(([date, row]) => ({ date, close: row["4. close"] })));
       };
     case "finnhub":
@@ -230,20 +231,21 @@ function fxFetcher(name: Exclude<QuoteProviderName, "none">, key: string, fetche
 export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (input, init) => globalThis.fetch(input, init)): QuoteProvider | undefined {
   const name = config.quoteProvider;
   if (name === "none") return undefined;
-  if (name !== "stooq" && !config.quoteApiKey) return undefined;
+  if (KEYED_QUOTE_PROVIDERS.includes(name) && !config.quoteApiKey) return undefined;
   const fetchQuote = providerFetcher(name, config.quoteApiKey, fetcher);
   const fetchFx = fxFetcher(name, config.quoteApiKey, fetcher);
   const fetchHistory = historyFetcher(name, config.quoteApiKey, fetcher);
-  const cache = new Map<string, { expiresAt: number; quote: ExternalQuote | undefined }>();
-  const historyCache = new Map<string, { expiresAt: number; history: PriceHistory | undefined; failure?: string }>();
-  const fxCache = new Map<string, { expiresAt: number; rate: ExternalFxRate | undefined }>();
+  // A miss is kept too (undefined), so an unknown symbol is not asked again within the minute.
+  const cache = new TtlCache<string, { quote: ExternalQuote | undefined }>();
+  const historyCache = new TtlCache<string, { history: PriceHistory | undefined; failure?: string }>();
+  const fxCache = new TtlCache<string, { rate: ExternalFxRate | undefined }>();
 
   /** A rate between two ISO currencies, from the provider or, unless `fresh`, the cache. */
   const pairRate = async (from: string, to: string, fresh = false): Promise<ExternalFxRate | undefined> => {
     const symbol = fxSymbol(name, from, to);
     if (!symbol) return undefined;
     const cached = fxCache.get(symbol);
-    if (!fresh && cached && cached.expiresAt > Date.now()) return cached.rate;
+    if (!fresh && cached) return cached.rate;
     let rate: ExternalFxRate | undefined;
     try {
       const result = await fetchFx(symbol);
@@ -252,8 +254,38 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
       console.error(JSON.stringify({ message: "TradePilot FX rate failed", provider: name, symbol, error: error instanceof Error ? error.message : String(error) }));
     }
     // A fresh read that failed leaves the cache as it was, for the lookups that can use a recent rate.
-    if (rate || !fresh) fxCache.set(symbol, { expiresAt: Date.now() + CACHE_MS, rate });
+    if (rate || !fresh) fxCache.set(symbol, { rate }, CACHE_MS);
     return rate;
+  };
+
+  /**
+   * Daily closes of `symbol` from `from` on, one per day, oldest first, from the provider or, under `key`, the cache;
+   * undefined with fewer than two. Scaled by `factor` (and rounded as a scaled quote is) for an instrument's prices; an
+   * exchange rate's (no factor) are kept as given. A failure is kept only briefly, so a chart opened again soon after it
+   * asks again, and the provider's words are thrown again while it is kept. The start day is part of the key, so the
+   * cache drops expired entries rather than piling them up day after day.
+   */
+  const dailyCloses = async (fetchHistory: HistoryFetcher, key: string, symbol: string, from: Date, factor: number | undefined, what: string): Promise<PriceHistory | undefined> => {
+    const cached = historyCache.get(key);
+    if (cached) {
+      if (cached.failure) throw new Error(cached.failure);
+      return cached.history;
+    }
+    const start = isoDay(from);
+    let history: PriceHistory | undefined;
+    let failure: string | undefined;
+    try {
+      const byDay = new Map((await fetchHistory(symbol, from)).filter((point) => point.date >= start)
+        .map((point) => [point.date, factor === undefined ? point.close : Math.round(point.close * factor * 1e6) / 1e6]));
+      const points = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, close]) => ({ date, close }));
+      if (points.length >= 2) history = { source: name, symbol, ...(factor === undefined || factor === 1 ? {} : { factor }), points };
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+      console.error(JSON.stringify({ message: `TradePilot ${what} failed`, provider: name, symbol, error: failure }));
+    }
+    historyCache.set(key, { history, ...(failure ? { failure } : {}) }, history ? HISTORY_CACHE_MS : CACHE_MS);
+    if (failure) throw new Error(failure);
+    return history;
   };
 
   const mapping = (instrument: Instrument) => {
@@ -279,30 +311,7 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
         const symbol = symbolFor(instrument);
         if (!symbol) return undefined;
         const factor = mapping(instrument)?.factor ?? 1;
-        const start = isoDay(from);
-        const key = `${symbol}*${factor}:${start}`;
-        const cached = historyCache.get(key);
-        if (cached && cached.expiresAt > Date.now()) {
-          if (cached.failure) throw new Error(cached.failure);
-          return cached.history;
-        }
-        let history: PriceHistory | undefined;
-        let failure: string | undefined;
-        try {
-          // One close per day, oldest first, from the start asked for.
-          const byDay = new Map((await fetchHistory(symbol, from)).filter((point) => point.date >= start).map((point) => [point.date, Math.round(point.close * factor * 1e6) / 1e6]));
-          const points = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, close]) => ({ date, close }));
-          if (points.length >= 2) history = { source: name, symbol, ...(factor === 1 ? {} : { factor }), points };
-        } catch (error) {
-          failure = error instanceof Error ? error.message : String(error);
-          console.error(JSON.stringify({ message: "TradePilot price history failed", provider: name, symbol, error: failure }));
-        }
-        // The start day is part of the key, so expired entries go rather than piling up day after day.
-        for (const [entry, value] of historyCache) if (value.expiresAt <= Date.now()) historyCache.delete(entry);
-        // A miss is kept only briefly, so a chart opened again soon after a failure asks again.
-        historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...(failure ? { failure } : {}) });
-        if (failure) throw new Error(failure);
-        return history;
+        return dailyCloses(fetchHistory, `${symbol}*${factor}:${isoDay(from)}`, symbol, from, factor, "price history");
       },
     } : {}),
     // Stooq and Twelve Data give daily rates under the same symbols as their quotes; Alpha Vantage's free plan keeps its
@@ -313,27 +322,7 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
         const target = to.toUpperCase();
         if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return undefined;
         const symbol = fxSymbol(name, source, target)!;
-        const day = isoDay(start);
-        const key = `fx:${symbol}:${day}`;
-        const cached = historyCache.get(key);
-        if (cached && cached.expiresAt > Date.now()) {
-          if (cached.failure) throw new Error(cached.failure);
-          return cached.history?.points;
-        }
-        let history: PriceHistory | undefined;
-        let failure: string | undefined;
-        try {
-          const byDay = new Map((await fetchHistory(symbol, start)).filter((point) => point.date >= day).map((point) => [point.date, point.close]));
-          const points = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, close]) => ({ date, close }));
-          if (points.length >= 2) history = { source: name, symbol, points };
-        } catch (error) {
-          failure = error instanceof Error ? error.message : String(error);
-          console.error(JSON.stringify({ message: "TradePilot FX history failed", provider: name, symbol, error: failure }));
-        }
-        for (const [entry, value] of historyCache) if (value.expiresAt <= Date.now()) historyCache.delete(entry);
-        historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...(failure ? { failure } : {}) });
-        if (failure) throw new Error(failure);
-        return history?.points;
+        return (await dailyCloses(fetchHistory, `fx:${symbol}:${isoDay(start)}`, symbol, start, undefined, "FX history"))?.points;
       },
     } : {}),
     async quote(instrument, options) {
@@ -342,7 +331,7 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
       const factor = mapping(instrument)?.factor ?? 1;
       const key = `${symbol}*${factor}`;
       const cached = cache.get(key);
-      if (!options?.fresh && cached && cached.expiresAt > Date.now()) return cached.quote;
+      if (!options?.fresh && cached) return cached.quote;
       let quote: ExternalQuote | undefined;
       try {
         const result = await fetchQuote(symbol);
@@ -350,7 +339,7 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
       } catch (error) {
         console.error(JSON.stringify({ message: "TradePilot quote failed", provider: name, symbol, error: error instanceof Error ? error.message : String(error) }));
       }
-      if (quote || !options?.fresh) cache.set(key, { expiresAt: Date.now() + CACHE_MS, quote });
+      if (quote || !options?.fresh) cache.set(key, { quote }, CACHE_MS);
       return quote;
     },
     async fxRate(from, to, options) {
@@ -358,9 +347,9 @@ export function createQuoteProvider(config: RuntimeConfig, fetcher: Fetch = (inp
       const target = to.toUpperCase();
       if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return undefined;
       // Pence are quoted as pounds: 1 GBP = 100 GBX.
-      const base = source === "GBX" ? "GBP" : source;
-      const quote = target === "GBX" ? "GBP" : target;
-      const scale = (target === "GBX" ? 100 : 1) / (source === "GBX" ? 100 : 1);
+      const base = currencyOfAccount(from);
+      const quote = currencyOfAccount(to);
+      const scale = unitsPerMajor(to) / unitsPerMajor(from);
       if (base === quote) return { from: source, to: target, rate: scale, asOf: new Date().toISOString(), source: name };
       const rate = await pairRate(base, quote, !!options?.fresh);
       return rate ? { ...rate, from: source, to: target, rate: rate.rate * scale } : undefined;

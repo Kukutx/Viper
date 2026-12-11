@@ -1,20 +1,20 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { PolicyCheck } from "../../shared/automation";
 import type { CancelPreview, Instrument, OrderDraft, OrderImpact, OrderPreview, OrderResolution, PendingOrder, Position } from "../../shared/contracts";
 import { MAX_JOURNAL_TEXT } from "../../shared/journal";
 import type { SupportedLocale } from "../i18n";
-import { Choices, DetailRow, Field, Icon, InstrumentName, useDialog } from "../components/common";
+import { Choices, DetailRow, Field, Icon, InstrumentName, useDialog, useEditorFocus } from "../components/common";
 import { ambiguousComma, amount, dateTime, money, notional, parseAmount, pct, qty, signedClass, time } from "../lib/format";
 import { instrumentCurrency, type InstrumentBook } from "../lib/instruments";
 import { countText, envLabel, fill, noticeText, orderTypeLabel, policyMessage, policyRuleLabel, policyStatusLabel, sizingText, validityLabel, type Translator } from "../lib/messages";
 import { riskAtStop, summarizeOrder } from "../lib/orders";
-import { radioKeys, radioTab } from "../lib/radio";
 import { readAsHint } from "../components/alerts";
 
 const POLICY_GLYPH: Record<PolicyCheck["status"], string> = { pass: "✓", warn: "!", skip: "–", block: "✕" };
 
 /** Policy results with an icon and a status word, so the outcome never depends on color alone. */
 export function PolicyList({ checks, t, locale }: { checks?: PolicyCheck[]; t: Translator; locale: SupportedLocale }) {
+  const titleId = useId();
   if (!checks?.length) return null;
   const order: PolicyCheck["status"][] = ["block", "warn", "skip"];
   const flagged = checks.filter((check) => check.status !== "pass").sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
@@ -29,8 +29,8 @@ export function PolicyList({ checks, t, locale }: { checks?: PolicyCheck[]; t: T
     </li>
   );
   return (
-    <div className="policyBlock" aria-label={t("policyChecks")}>
-      <span className="policyTitle">{t("policyChecks")}</span>
+    <div className="policyBlock" role="group" aria-labelledby={titleId}>
+      <span className="policyTitle" id={titleId}>{t("policyChecks")}</span>
       {flagged.length > 0 && <ul className="policyList">{flagged.map(row)}</ul>}
       {passed.length > 0 && (
         <details className="policyPassed">
@@ -61,6 +61,20 @@ function useNumberText(value: number | undefined): [string, (text: string) => vo
  */
 const positive = (text: string) => { const value = parseAmount(text); return !ambiguousComma(text) && Number.isFinite(value) && value > 0; };
 
+/** Why a typed amount can't be sent: a comma that reads two ways (the error names both readings), or no amount above zero. */
+export function amountProblem(text: string, required: string, t: Translator): string | undefined {
+  if (ambiguousComma(text)) {
+    const typed = text.normalize("NFKC").trim();
+    return fill(t("amountAmbiguous"), { decimal: typed.replace(",", "."), whole: typed.replace(",", "") });
+  }
+  return positive(text) ? undefined : required;
+}
+
+/**
+ * When the order and change editors show an amount's error: as soon as what is typed doesn't read as an amount, and
+ * for a field left empty once Review is pressed, so an empty form does not open in red.
+ */
+export const shownProblem = (error: string | undefined, text: string, touched: boolean): string | undefined => (touched || text.trim() !== "" ? error : undefined);
 
 export function OrderEditor({
   draft,
@@ -93,15 +107,16 @@ export function OrderEditor({
   const [stopText, setStopText] = useNumberText(draft.stopPrice);
   const [referenceText, setReferenceText] = useNumberText(draft.referencePrice);
   const [touched, setTouched] = useState(false);
+  const formId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEditorFocus(heading);
   const needsLimit = draft.type === "limit" || draft.type === "stop_limit";
   const needsStop = draft.type === "stop" || draft.type === "stop_limit";
-  const ambiguousText = (text: string) => { const typed = text.normalize("NFKC").trim(); return fill(t("amountAmbiguous"), { decimal: typed.replace(",", "."), whole: typed.replace(",", "") }); };
-  const amountError = (text: string, required: string) => (ambiguousComma(text) ? ambiguousText(text) : positive(text) ? undefined : required);
-  const quantityError = amountError(quantityText, t("quantityRequired"));
-  const limitError = needsLimit ? amountError(limitText, t("priceRequired")) : undefined;
-  const stopError = needsStop ? amountError(stopText, t("priceRequired")) : undefined;
+  const quantityError = amountProblem(quantityText, t("quantityRequired"), t);
+  const limitError = needsLimit ? amountProblem(limitText, t("priceRequired"), t) : undefined;
+  const stopError = needsStop ? amountProblem(stopText, t("priceRequired"), t) : undefined;
   const invalid = Boolean(quantityError || limitError || stopError);
-  const show = (error: string | undefined, text: string) => (touched || text !== "" ? error : undefined);
+  const show = (error: string | undefined, text: string) => shownProblem(error, text, touched);
   const currency = instrumentCurrency(draft.ticker, book, resolvedInstrument);
   const quantityEdited = resolution ? Math.abs(draft.quantity - resolution.resolvedQuantity) > 1e-8 : false;
   const risk = riskAtStop(draft, resolution);
@@ -131,7 +146,7 @@ export function OrderEditor({
         <div className="transactionHeader">
           <div>
             <span className={`environmentTag ${draft.environment}`}>{envLabel(draft.environment, t)}</span>
-            <h2 id="order-editor-title">{t("orderDraft")}</h2>
+            <h2 id="order-editor-title" ref={heading} tabIndex={-1}>{t("orderDraft")}</h2>
             <InstrumentName ticker={draft.ticker} book={book} instrument={resolvedInstrument} className="headerInstrument" />
           </div>
           <button className="closeButton" type="button" onClick={onClose} aria-label={t("close")}><Icon name="close" /></button>
@@ -149,7 +164,7 @@ export function OrderEditor({
             {orderEdited && <div className="resolutionEdited"><span>{t("manualEdited")}</span><strong>{quantityEdited ? qty(draft.quantity, locale) : t("otherFieldsChanged")}</strong>{quantityEdited && <button type="button" onClick={() => { setQuantityText(String(resolution.resolvedQuantity)); set("quantity", resolution.resolvedQuantity); }}>{t("restoreCalculated")}</button>}</div>}
           </div>
         )}
-        <form className="formGrid" noValidate onSubmit={(event) => { event.preventDefault(); setTouched(true); if (!invalid && !busy) onReview(); }}>
+        <form id={formId} className="formGrid" noValidate onSubmit={(event) => { event.preventDefault(); setTouched(true); if (!invalid && !busy) onReview(); }}>
           <Field label={t("side")} group>{(props) => <Choices {...props} value={draft.side} options={[["buy", t("buy")], ["sell", t("sell")]]} onChange={(side) => set("side", side)} />}</Field>
           <Field label={t("type")} group>{(props) => <Choices {...props} value={draft.type} options={[["market", t("market")], ["limit", t("limit")], ["stop", t("stop")], ["stop_limit", t("stopLimit")]]} onChange={(type) => set("type", type)} />}</Field>
           <Field label={t("quantity")} error={show(quantityError, quantityText)} {...hintFor(quantityText, (value) => qty(value, locale))}>
@@ -170,8 +185,8 @@ export function OrderEditor({
         </form>
         <div className="transactionFooter">
           <button type="button" className="secondaryButton" onClick={onClose}>{t("cancel")}</button>
-          <button type="button" className="primaryButton" data-focus-id="review-order" disabled={busy} aria-disabled={invalid || undefined}
-            onClick={() => { setTouched(true); if (!invalid) onReview(); }}>{busy ? t("checking") : t("reviewOrder")}</button>
+          {/* The form's own submit button, so Enter in a field reviews too; it keeps the focus while the review is checked. */}
+          <button type="submit" form={formId} className="primaryButton" data-focus-id="review-order" aria-disabled={busy || invalid || undefined}>{busy ? t("checking") : t("reviewOrder")}</button>
         </div>
       </section>
     </main>
@@ -250,9 +265,10 @@ export function OrderConfirmation({
         {draft.thesis && <div className="journalText confirmationThesis"><span>{t("journalWhy")}</span><p>{draft.thesis}</p></div>}
         {(preview.notices ?? []).map((notice) => <div className="notice warning compactNotice" key={notice.code}>{noticeText(notice, t, locale)}</div>)}
         <PolicyList checks={preview.policy} t={t} locale={locale} />
-        <div className="expiryLine">{t("tokenExpires")} · {time(preview.expiresAt, locale)}</div>
+        <div className="expiryLine">{fill(t("tokenExpires"), { time: time(preview.expiresAt, locale) })}</div>
         {live && <LiveAcknowledgement checked={acknowledged} onChange={setAcknowledged} t={t} />}
-        <div className="transactionFooter"><button type="button" className="secondaryButton" onClick={onBack}>{t("backToEdit")}</button><button type="button" className={live ? "dangerButton" : "primaryButton"} disabled={busy || (live && !acknowledged) || (preview.policy ?? []).some((check) => check.status === "block")} onClick={() => onConfirm(live && acknowledged)}>{busy ? t("submitting") : live ? t("confirmLive") : t("confirmDemo")}</button></div>
+        <ConfirmFooter busy={busy} danger={live} canConfirm={(!live || acknowledged) && !(preview.policy ?? []).some((check) => check.status === "block")}
+          backLabel={t("backToEdit")} confirmLabel={live ? t("confirmLive") : t("confirmDemo")} t={t} onBack={onBack} onConfirm={() => onConfirm(live && acknowledged)} />
       </section>
     </main>
   );
@@ -285,6 +301,34 @@ export function OrderImpactRows({ impact, locale, t }: { impact: OrderImpact; lo
       {impact.ukRule && <div className="notice compactNotice">{t(impact.ukRule === "sell_loss" ? "impactUkLoss" : "impactUkSale")}</div>}
       <p className="impactFootnote">{t("impactFootnote")}</p>
     </section>
+  );
+}
+
+/**
+ * The end of every final confirmation (an order, basket, change, cancellation or pie change): the way back and the
+ * send, named for its account. While the send runs neither does anything, and both say so (aria-disabled) rather than
+ * dropping the focus from the button just pressed; Escape leaves the confirmation open then too.
+ */
+export function ConfirmFooter({ busy, ready = true, canConfirm, danger, backLabel, confirmLabel, t, onBack, onConfirm }: {
+  busy: boolean;
+  /** false while the confirmation is still being prepared: the way back abandons it, and nothing can be sent yet. */
+  ready?: boolean;
+  canConfirm: boolean;
+  danger: boolean;
+  backLabel: string;
+  confirmLabel: string;
+  t: Translator;
+  onBack: () => void;
+  onConfirm: () => void;
+}) {
+  const sending = busy && ready;
+  return (
+    <div className="transactionFooter">
+      <button type="button" className="secondaryButton" aria-disabled={sending || undefined} onClick={() => { if (!sending) onBack(); }}>{backLabel}</button>
+      <button type="button" className={danger ? "dangerButton" : "primaryButton"} disabled={!ready || !canConfirm} aria-disabled={busy || undefined} onClick={() => { if (!busy) onConfirm(); }}>
+        {busy ? (ready ? t("submitting") : t("preparingCancel")) : confirmLabel}
+      </button>
+    </div>
   );
 }
 
@@ -329,14 +373,10 @@ export function ConfirmModal({
             <span>{acknowledgement}</span>
           </label>
         )}
-        <div className="transactionFooter">
-          <button type="button" className="secondaryButton" onClick={onCancel}>{t("back")}</button>
-          {canConfirm && (
-            <button type="button" className={danger ? "dangerButton" : "primaryButton"} disabled={busy || !ready || (!!acknowledgement && !acknowledged)} onClick={() => onConfirm(!!acknowledgement && acknowledged)}>
-              {busy ? (ready ? t("processing") : t("preparingCancel")) : confirmLabel}
-            </button>
-          )}
-        </div>
+        {canConfirm
+          ? <ConfirmFooter busy={busy} ready={ready} danger={danger} canConfirm={!acknowledgement || acknowledged} backLabel={t("back")} confirmLabel={confirmLabel} t={t}
+              onBack={onCancel} onConfirm={() => onConfirm(!!acknowledgement && acknowledged)} />
+          : <div className="transactionFooter"><button type="button" className="secondaryButton" onClick={onCancel}>{t("back")}</button></div>}
       </section>
     </main>
   );

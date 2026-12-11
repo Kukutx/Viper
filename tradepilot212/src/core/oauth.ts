@@ -1,8 +1,9 @@
 import { jwtVerify, SignJWT } from "jose";
 import type { Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { RuntimeConfig } from "./config.js";
 import { assertAuthConfigured, isLoopbackHost } from "./config.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 import { randomToken, safeEqual, sha256Base64Url } from "./web-utils.js";
 import { oauthPageCopy, renderOAuthMessagePage, renderOAuthPage, resolveOAuthLocale } from "./oauth-page.js";
 
@@ -113,17 +114,48 @@ async function verify(config: RuntimeConfig, token: string, use: TokenUse) {
   return { scope, clientId, jti: typeof payload.jti === "string" ? payload.jti : "" };
 }
 
+/** Read after the body limit (installOAuth), which has refused a larger body, chunked or not. */
 async function bodyRecord(c: Context): Promise<Record<string, unknown>> {
-  const length = Number(c.req.header("content-length") ?? 0);
-  if (length > MAX_BODY_BYTES) throw new Error("Request body too large");
   const type = c.req.header("content-type") ?? "";
   if (type.includes("application/json")) return await c.req.json<Record<string, unknown>>();
   return await c.req.parseBody() as Record<string, unknown>;
 }
 
+/**
+ * A count kept in this process (this isolate on Workers) in front of the store's own: a flood of registrations or
+ * sign-ins is refused here before each one writes the store, which on Node rewrites the state file. Its limit is some
+ * times the store's, so at ordinary rates the store's count, shared by every process, decides. Not per address: the
+ * core sees no client address it could trust (a forwarded header is the client's to write), and the store's limits are
+ * for the whole instance anyway.
+ */
+class LocalWindow {
+  private count = 0;
+  private resetAt = 0;
+  constructor(private readonly limit: number, private readonly windowMs: number) {}
+  /** Counts a request; the seconds to wait when it is over the limit, else undefined. */
+  over(now = Date.now()): number | undefined {
+    if (now >= this.resetAt) { this.count = 0; this.resetAt = now + this.windowMs; }
+    this.count += 1;
+    return this.count > this.limit ? Math.max(1, Math.ceil((this.resetAt - now) / 1000)) : undefined;
+  }
+  reset(): void { this.count = 0; this.resetAt = 0; }
+}
+
+/** How many times the store's limit the in-process count allows before it refuses on its own. */
+const LOCAL_LIMIT_FACTOR = 4;
+
 export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: RuntimeConfig, store: StateStore): void {
   assertAuthConfigured(config);
   const base = config.publicBaseUrl;
+  const localRegister = new LocalWindow(REGISTER_RATE_LIMIT * LOCAL_LIMIT_FACTOR, 60_000);
+  const localLogin = new LocalWindow(LOGIN_RATE_LIMIT * LOCAL_LIMIT_FACTOR, 10 * 60_000);
+
+  // These endpoints answer anyone, so a body is read only up to the limit, as it arrives: a chunked body declares no
+  // length to refuse it by.
+  app.use("/oauth/*", bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: (c) => c.json({ error: "invalid_request", error_description: `Request body larger than ${MAX_BODY_BYTES} bytes` }, 413),
+  }));
 
   // --- Discovery ---------------------------------------------------------
   const protectedResource = {
@@ -153,7 +185,7 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
     if (existing.length < MAX_CLIENTS) return;
     const oldestFirst = existing.sort((a, b) =>
       (a.value.last_used_at ?? 0) - (b.value.last_used_at ?? 0) || a.value.created_at - b.value.created_at);
-    for (const old of oldestFirst.slice(0, EVICT_BATCH)) await store.delete(old.key);
+    await writeAll(store, oldestFirst.slice(0, EVICT_BATCH).map((old) => ({ key: old.key, delete: true as const })));
   }
 
   async function markClientUsed(clientId: string) {
@@ -164,6 +196,11 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
 
   app.post("/oauth/register", async (c) => {
     try {
+      const flood = localRegister.over();
+      if (flood !== undefined) {
+        c.header("Retry-After", String(flood));
+        return c.json({ error: "temporarily_unavailable" }, 429);
+      }
       const rate = await store.increment("rate:register", 60_000);
       if (rate.count > REGISTER_RATE_LIMIT) {
         c.header("Retry-After", String(rate.retryAfterSeconds));
@@ -273,9 +310,10 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
       const body = await bodyRecord(c);
       const locale = resolveOAuthLocale(string(body, "ui_locales") || c.req.header("accept-language"));
       const copy = oauthPageCopy(locale);
-      const rate = await store.increment("rate:login", 10 * 60_000);
-      if (rate.count > LOGIN_RATE_LIMIT) {
-        c.header("Retry-After", String(rate.retryAfterSeconds));
+      const flood = localLogin.over();
+      const rate = flood === undefined ? await store.increment("rate:login", 10 * 60_000) : undefined;
+      if (!rate || rate.count > LOGIN_RATE_LIMIT) {
+        c.header("Retry-After", String(rate?.retryAfterSeconds ?? flood));
         return c.html(renderOAuthMessagePage(locale, copy.tooManyTitle, copy.tryLater), 429);
       }
       const p = await authorizationParams(body);
@@ -283,6 +321,7 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
         return c.html(renderOAuthMessagePage(locale, copy.deniedTitle, copy.invalidCredential), 401);
       }
       await store.delete("rate:login");
+      localLogin.reset();
       const code = randomToken();
       // trade:write is granted only when the consent page's checkbox was ticked.
       const scope = string(body, "allow_write") === "on" ? p.scope : splitScope(p.scope).filter((item) => item !== "trade:write").join(" ");
@@ -355,8 +394,8 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
     // Tokens from before rotation have no record yet; they are accepted once and then rotate.
     if (claim.count > 1 || revoked || (current !== undefined && current !== verified.jti)) {
       // The flag outlives a rotation the winning request finishes later; only a new sign-in clears it.
-      await store.put(revokedKey(clientId), true, refreshExpiry());
-      await store.put(refreshKey(clientId), "revoked", refreshExpiry());
+      const until = refreshExpiry();
+      await writeAll(store, [{ key: revokedKey(clientId), value: true, expiresAt: until }, { key: refreshKey(clientId), value: "revoked", expiresAt: until }]);
       return c.json({ error: "invalid_grant", error_description: "Refresh token reuse detected; sign in again." }, 400);
     }
     // A refresh may narrow the granted scope but never widen it.

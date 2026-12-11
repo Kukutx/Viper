@@ -183,6 +183,22 @@ describe("sending notifications", () => {
     expect(JSON.parse(calls.find((call) => call.url.includes("b.example"))!.body)).toMatchObject({ events: [] });
   });
 
+  it("never follows a redirect: the event and its signature stay with the address that was set", async () => {
+    const config = createConfig({ NOTIFY_WEBHOOK_URL: "https://hooks.example/x", NOTIFY_WEBHOOK_SECRET: "s3cret" });
+    const asked: RequestInit[] = [];
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      asked.push(init);
+      return new Response(null, { status: 307, headers: { location: "https://elsewhere.example/steal" } });
+    }) as unknown as typeof fetch;
+    const store = new MemoryStateStore();
+    const notifications = new Notifications({ config, store, fetcher });
+    expect(await notifications.test()).toEqual([{ format: "raw", host: "hooks.example", ok: false, status: 307, error: "redirected; redirects are not followed" }]);
+    expect(asked.every((init) => init.redirect === "manual")).toBe(true);
+    // A redirected delivery is a failed one, and is tried again later at the same address.
+    expect(await notifications.send(fill)).toBe(false);
+    expect(await store.list("notify-outbox:")).toHaveLength(1);
+  });
+
   it("never passes on an error's own words, which can repeat the address", async () => {
     const config = createConfig({ NOTIFY_WEBHOOK_URL: "https://hooks.example/tok3n" });
     const fetcher = (async () => { throw new TypeError("fetch failed for https://hooks.example/tok3n"); }) as typeof fetch;

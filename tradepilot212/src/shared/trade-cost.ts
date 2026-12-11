@@ -3,6 +3,8 @@
 // instrument's own currency converts nothing, so the fee here is what it comes to when every such trade converts:
 // at most that.
 
+import { currencyOfAccount } from "./currency.js";
+
 /** Trading 212's currency conversion fee on Invest and ISA accounts, as a share of the amount converted. */
 export const DEFAULT_FX_FEE_RATE = 0.0015;
 
@@ -39,12 +41,6 @@ export interface TradeTotals {
 }
 
 const cents = (value: number) => Math.round(value * 100) / 100;
-
-/** Pence and pounds are one currency: nothing is converted between them. */
-export const currencyOfAccount = (code: string) => {
-  const upper = code.toUpperCase();
-  return upper === "GBX" ? "GBP" : upper;
-};
 
 /** A currency code as given, or undefined for none or the "?" an unknown one is shown as. */
 export const knownCurrency = (code: string | undefined) => (code && code !== "?" ? code : undefined);
@@ -91,7 +87,7 @@ export interface WeightMove {
  * Changes of share below this are the rounding of a target to the 0.01% it is kept to, not a move wanted; the
  * estimates leave them out.
  */
-export const ROUNDING_SHARE = 0.00005;
+const ROUNDING_SHARE = 0.00005;
 
 /**
  * The trades that move each holding or target from its share today to the one wanted, by value: the change in share

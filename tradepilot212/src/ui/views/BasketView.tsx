@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { BASKET_ORDER_NOTE } from "../../shared/automation";
 import type {
   BasketDraftPayload,
@@ -11,7 +11,7 @@ import type {
 import type { ExecutionVerificationResult, OrderNotice } from "../../shared/contracts";
 import { tradeTotals, type TradeTotals } from "../../shared/trade-cost";
 import type { MessageKey, SupportedLocale } from "../i18n";
-import { AssetAvatar, DetailRow, Icon, InstrumentName, useDialog } from "../components/common";
+import { AssetAvatar, DetailRow, Icon, InstrumentName, useDialog, useEditorFocus, useFocusAfter } from "../components/common";
 import { amount, dateTime, money, notional, pct, qty, time } from "../lib/format";
 import { instrumentCurrency, instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import {
@@ -20,6 +20,7 @@ import {
   basketTitle,
   countText,
   envLabel,
+  fill,
   formatProblem,
   legReason,
   legSkipText,
@@ -28,13 +29,24 @@ import {
   purposeLabel,
   rebalanceNoteText,
   rebalanceSkipText,
+  sentences,
   validityLabel,
   verificationText,
   type Translator,
 } from "../lib/messages";
-import { LiveAcknowledgement, PolicyList } from "./OrderViews";
+import { ConfirmFooter, LiveAcknowledgement, PolicyList } from "./OrderViews";
 
 export type BasketDraftView = BasketDraftPayload & { rebalance?: RebalancePlan };
+
+// Each leg's own key for as long as it is in the basket: a leg removed takes its key with it, so the next one keeps
+// its row (and its focus) rather than taking over the removed one's.
+const LEG_KEYS = new WeakMap<BasketLeg, string>();
+let legCount = 0;
+export function legKey(leg: BasketLeg): string {
+  let key = LEG_KEYS.get(leg);
+  if (!key) { key = `leg-${++legCount}`; LEG_KEYS.set(leg, key); }
+  return key;
+}
 
 type BasketShape = Pick<BasketDraftPayload, "purpose" | "title"> & { legs: BasketLeg[] };
 
@@ -115,7 +127,7 @@ function BasketHeader({
   t: Translator;
   locale: SupportedLocale;
   onClose?: () => void;
-  headingProps?: { id: string };
+  headingProps?: { id: string; ref?: RefObject<HTMLHeadingElement | null>; tabIndex?: number; "data-focus-id"?: string };
 }) {
   const title = basketTitle(basket, t, book);
   const purpose = purposeLabel(basket.purpose, t, basket.legs);
@@ -222,7 +234,7 @@ export function BasketView({
   book?: InstrumentBook;
   locale: SupportedLocale;
   t: Translator;
-  onRemoveLeg: (index: number) => void;
+  onRemoveLeg: (leg: BasketLeg) => void;
   onReview: () => void;
   onBack: () => void;
   onConfirm: (liveAcknowledged: boolean) => void;
@@ -233,21 +245,54 @@ export function BasketView({
   const basket: BasketShape = { purpose: payload.purpose, title: payload.title, legs };
   if (result) return <BasketResultView result={result} basket={basket} verifications={verifications} busy={busy} book={book} locale={locale} t={t} onClose={onClose} onVerify={onVerify} />;
   if (preview) return <BasketConfirmation preview={preview} basket={basket} rebalance={payload.rebalance} busy={busy} book={book} locale={locale} t={t} onBack={onBack} onConfirm={onConfirm} />;
+  return <BasketEditor payload={payload} basket={basket} canReview={canReview} busy={busy} book={book} locale={locale} t={t} onRemoveLeg={onRemoveLeg} onReview={onReview} onClose={onClose} />;
+}
 
+/** The basket before its review: each order, with a way to take it out, and the review button. */
+function BasketEditor({ payload, basket, canReview, busy, book, locale, t, onRemoveLeg, onReview, onClose }: {
+  payload: BasketDraftView;
+  basket: BasketShape;
+  canReview: boolean;
+  busy: boolean;
+  book?: InstrumentBook;
+  locale: SupportedLocale;
+  t: Translator;
+  onRemoveLeg: (leg: BasketLeg) => void;
+  onReview: () => void;
+  onClose: () => void;
+}) {
+  const legs = basket.legs;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEditorFocus(heading);
+  const panel = useRef<HTMLElement>(null);
+  const focus = useFocusAfter(panel, [legs.length]);
+  // What the last removal left, said to a screen reader (the list itself changes without a word).
+  const [removed, setRemoved] = useState("");
+  const remove = (leg: BasketLeg, index: number) => {
+    if (busy) return;
+    // The focus goes to the order that takes the removed one's place, else the one before it, else the heading.
+    const next = legs[index + 1] ?? legs[index - 1];
+    setRemoved(fill(t("basketLegRemoved"), { name: instrumentLabel(leg.draft.ticker, book, leg.instrument).name, orders: countText("orders", legs.length - 1, t, locale) }));
+    onRemoveLeg(leg);
+    focus(next ? `remove-${legKey(next)}` : "basket-heading");
+  };
   const tradeFor = (leg: BasketLeg) => payload.rebalance?.trades.find((trade) => trade.ticker === leg.draft.ticker && trade.side === leg.draft.side);
   const live = payload.environment === "live";
   const accountCurrency = payload.rebalance?.accountCurrency;
   return (
     <main className="transactionStage">
-      <section className={`transactionPanel basketPanel ${live ? "liveTransaction" : ""}`} aria-labelledby="basket-title">
-        <BasketHeader environment={payload.environment} basket={basket} count={legs.length} book={book} t={t} locale={locale} onClose={onClose} headingProps={{ id: "basket-title" }} />
+      <section ref={panel} className={`transactionPanel basketPanel ${live ? "liveTransaction" : ""}`} aria-labelledby="basket-title">
+        <BasketHeader environment={payload.environment} basket={basket} count={legs.length} book={book} t={t} locale={locale} onClose={onClose}
+          headingProps={{ id: "basket-title", ref: heading, tabIndex: -1, "data-focus-id": "basket-heading" }} />
+        <span className="visuallyHidden" role="status">{removed}</span>
         {payload.rebalance && <RebalanceSummary plan={payload.rebalance} kept={legs.map(tradeFor).filter((trade): trade is RebalanceTrade => !!trade)} book={book} t={t} locale={locale} />}
         {legs.length === 0 ? <div className="emptyState compact">{t("basketEmpty")}</div> : (
           <ol className="basketLegList">
             {legs.map((leg, index) => (
-              <li className="basketLeg" key={`${leg.draft.ticker}-${leg.draft.side}-${index}`}>
+              <li className="basketLeg" key={legKey(leg)}>
                 <LegRow leg={leg} trade={tradeFor(leg)} accountCurrency={accountCurrency} book={book} t={t} locale={locale}>
-                  <button className="removeLegButton" type="button" disabled={busy} onClick={() => onRemoveLeg(index)} aria-label={`${t("removeLeg")} · ${instrumentLabel(leg.draft.ticker, book, leg.instrument).name}`} title={t("removeLeg")}>
+                  <button className="removeLegButton" type="button" data-focus-id={`remove-${legKey(leg)}`} aria-disabled={busy || undefined} onClick={() => remove(leg, index)}
+                    aria-label={fill(t("removeLegNamed"), { name: instrumentLabel(leg.draft.ticker, book, leg.instrument).name })} title={t("removeLeg")}>
                     <Icon name="close" />
                   </button>
                 </LegRow>
@@ -257,11 +302,11 @@ export function BasketView({
           </ol>
         )}
         <Notes notes={withoutSkipped(payload.notes, payload.rebalance)} basket={basket} plan={payload.rebalance} book={book} t={t} locale={locale} />
-        <p className="basketHint">{legs.length > 1 ? `${t("basketRemoveHint")} ${t("basketOrderNote")}` : t("basketRemoveHint")}</p>
+        <p className="basketHint">{sentences(locale, [t("basketRemoveHint"), legs.length > 1 && t("basketOrderNote")])}</p>
         {!canReview && <div className="notice warning compactNotice">{t("basketReadonlyHint")}</div>}
         <div className="transactionFooter">
           <button className="secondaryButton" type="button" onClick={onClose}>{t("cancel")}</button>
-          <button className="primaryButton" type="button" data-focus-id="review-basket" disabled={busy || !canReview || legs.length === 0} onClick={onReview}>{busy ? t("checking") : t("reviewBasket")}</button>
+          <button className="primaryButton" type="button" data-focus-id="review-basket" disabled={!canReview || legs.length === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) onReview(); }}>{busy ? t("checking") : t("reviewBasket")}</button>
         </div>
       </section>
     </main>
@@ -314,7 +359,7 @@ function BasketConfirmation({
         {liveFunds && <div className="notice warning compactNotice basketLiveNotice">{noticeText(liveFunds, t, locale)}</div>}
         <ol className="basketLegList">
           {legs.map((leg, index) => (
-            <li className="basketLeg" key={`${leg.draft.ticker}-${leg.draft.side}-${index}`}>
+            <li className="basketLeg" key={`${leg.draft.ticker}-${leg.draft.side}-${leg.draft.type}-${index}`}>
               <LegRow leg={leg} trade={tradeFor(leg)} accountCurrency={accountCurrency} book={book} t={t} locale={locale} />
               <LegFacts leg={leg} trade={tradeFor(leg)} basket={shape} accountCurrency={accountCurrency} book={book} t={t} locale={locale} />
               {legNotices(leg.notices).map((notice) => <div className="notice warning compactNotice" key={notice.code}>{noticeText(notice, t, locale)}</div>)}
@@ -324,14 +369,10 @@ function BasketConfirmation({
         </ol>
         <Notes notes={withoutSkipped(preview.notes, rebalance)} basket={shape} plan={rebalance} book={book} t={t} locale={locale} />
         {preview.legs.length > 1 && <p className="basketHint">{t("basketOrderNote")}</p>}
-        <div className="expiryLine">{t("snapshotAsOf")} · {dateTime(preview.snapshotAt, locale)} · {t("tokenExpires")} · {time(preview.expiresAt, locale)}</div>
+        <div className="expiryLine">{t("snapshotAsOf")} · {dateTime(preview.snapshotAt, locale)} · {fill(t("tokenExpires"), { time: time(preview.expiresAt, locale) })}</div>
         {live && <LiveAcknowledgement checked={acknowledged} onChange={setAcknowledged} t={t} />}
-        <div className="transactionFooter">
-          <button className="secondaryButton" type="button" onClick={onBack}>{t("backToEdit")}</button>
-          <button className={live ? "dangerButton" : "primaryButton"} type="button" disabled={busy || blocked || (live && !acknowledged)} onClick={() => onConfirm(live && acknowledged)}>
-            {busy ? t("submitting") : live ? t("confirmLiveBasket") : t("confirmDemoBasket")}
-          </button>
-        </div>
+        <ConfirmFooter busy={busy} danger={live} canConfirm={!blocked && (!live || acknowledged)} backLabel={t("backToEdit")} confirmLabel={live ? t("confirmLiveBasket") : t("confirmDemoBasket")} t={t}
+          onBack={onBack} onConfirm={() => onConfirm(live && acknowledged)} />
       </section>
     </main>
   );
