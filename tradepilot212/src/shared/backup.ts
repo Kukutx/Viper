@@ -8,6 +8,27 @@ export const BACKUP_FORMAT = "tradepilot212-backup";
 /** The document's layout; a restore refuses one it does not know. */
 export const BACKUP_SCHEMA_VERSION = 1;
 
+/**
+ * The largest backup a restore reads, in bytes of its JSON text (UTF-8): more than the largest export, a full journal
+ * written in Chinese included. The one limit: the widget checks a file against it, a restore refuses a larger one, and
+ * the MCP endpoints take a request big enough to carry one (core/mcp.ts, MAX_MCP_REQUEST_BYTES).
+ */
+export const MAX_BACKUP_BYTES = 16_000_000;
+
+/** The bytes `text` takes as UTF-8, counted without encoding it. */
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    // A surrogate pair is one character of four bytes; a lone surrogate is written as U+FFFD, three bytes.
+    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length && (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00) { bytes += 4; index += 1; }
+    else bytes += 3;
+  }
+  return bytes;
+}
+
 /** What a backup holds, in the order it lists it. */
 export const BACKUP_KINDS = ["journal", "targets", "goal", "watchlist", "plans", "priceAlerts", "accountAlerts", "listingAlert", "valueHistory"] as const;
 export type BackupKind = (typeof BACKUP_KINDS)[number];
@@ -78,6 +99,10 @@ export type BackupNoteCode =
   | "old_days"
   /** Days the account recorded later than the backup did, kept as they are. */
   | "newer_days"
+  /** Days recorded from another Trading 212 account than this server's record, left out: this server's days stay. */
+  | "other_account_days"
+  /** The account value is left out: the backup is of another account (the other environment, or sample data). */
+  | "days_other_environment"
   /** A replace keeps the recorded days the backup does not have. */
   | "days_kept"
   /** Made from the simulated account. */

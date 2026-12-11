@@ -59,7 +59,7 @@ import { BasketView, type BasketDraftView } from "./views/BasketView";
 import { PieChangeView, PiesView } from "./views/PiesView";
 import type { PlanRequest, PlanSaveResult } from "./components/plans";
 import { AutomationView, type NotifyTestResult } from "./views/AutomationView";
-import type { BackupStatus } from "./components/backup";
+import { backupFileContents, type BackupStatus } from "./components/backup";
 import type { BackupExport, BackupImportReport, BackupMode } from "../shared/backup";
 import type { ConnectionEnvironment, ConnectionReport } from "../shared/connection";
 import { HoldingView } from "./views/HoldingView";
@@ -1040,7 +1040,7 @@ export default function App() {
     if (typeof exported === "string") return { tone: "error", text: exported };
     if (!app) return { tone: "error", text: t("saveFileFailed") };
     try {
-      const result = await app.downloadFile({ contents: [{ type: "resource", resource: { uri: `file:///${exported.fileName}`, mimeType: "application/json", text: `${JSON.stringify(exported.backup, null, 2)}\n` } }] });
+      const result = await app.downloadFile({ contents: [{ type: "resource", resource: { uri: `file:///${exported.fileName}`, mimeType: "application/json", text: backupFileContents(exported.backup) } }] });
       // The host says no when the reader closes its save dialog too: said plainly, not as a failure.
       return result.isError ? { tone: "info", text: t("saveFileNotSaved") } : { tone: "success", text: fill(t("backupSaved"), { name: exported.fileName }) };
     } catch {

@@ -164,7 +164,7 @@ Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQL
 
 ### `Backups`
 
-`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除；恢复到另一个环境需要 `allowOtherEnvironment`。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
+`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除，来自另一个 Trading 212 账户的日期会被跳过，也永远不会恢复到另一个账户（另一个环境，或样例账户和真实账户之间）；恢复到另一个环境需要 `allowOtherEnvironment`。`MAX_BACKUP_BYTES`（shared/backup.ts）是唯一的大小上限：界面用它检查文件，`parseBackup` 拒绝更大的备份并说明大小，两个 MCP 接口接收的请求体上限 `MAX_MCP_REQUEST_BYTES`（core/mcp.ts）也由它算出。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
 
 <a id="mcp-layer"></a>
 ### MCP 层

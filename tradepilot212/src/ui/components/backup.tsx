@@ -3,7 +3,7 @@
 // reader confirms. Nothing here trades; the server never restores a plan that runs unattended.
 
 import { useRef, useState } from "react";
-import { BACKUP_KINDS, backupChanges, type BackupImportReport, type BackupKind, type BackupKindReport, type BackupMode, type BackupNote } from "../../shared/backup";
+import { BACKUP_KINDS, backupChanges, MAX_BACKUP_BYTES, type BackupDocument, type BackupImportReport, type BackupKind, type BackupKindReport, type BackupMode, type BackupNote } from "../../shared/backup";
 import type { TradingEnvironment } from "../../shared/contracts";
 import type { SupportedLocale } from "../i18n";
 import type { MessageKey } from "../i18n/en";
@@ -11,8 +11,6 @@ import { dateTime, num } from "../lib/format";
 import { envLabel, fill, sentences, type Translator } from "../lib/messages";
 import { Choices, Field } from "./common";
 
-/** The largest file the panel reads, as the server takes. */
-const MAX_FILE_BYTES = 16_000_000;
 
 const KIND_KEY: Record<BackupKind, MessageKey> = {
   journal: "backupKindJournal",
@@ -36,12 +34,20 @@ const NOTE_KEY: Record<Exclude<BackupNote["code"], "other_environment">, Message
   order_has_note: "backupNoteOrderHasNote",
   old_days: "backupNoteOldDays",
   newer_days: "backupNoteNewerDays",
+  other_account_days: "backupNoteOtherAccountDays",
+  days_other_environment: "backupNoteDaysOtherEnvironment",
   days_kept: "backupNoteDaysKept",
   sample_data: "backupNoteSampleData",
   kinds_missing: "backupNoteKindsMissing",
 };
 
 export const backupKindLabel = (kind: BackupKind, t: Translator) => t(KIND_KEY[kind]);
+
+/**
+ * The saved file's text: compact JSON, as a restore sends it back through manage_backup. Indented, a large backup would
+ * grow past what a restore reads.
+ */
+export const backupFileContents = (backup: BackupDocument) => `${JSON.stringify(backup)}\n`;
 
 /** What a restore does to one kind, in a line: "3 new · 1 replaced · 12 unchanged". */
 export function backupRowText(row: BackupKindReport, t: Translator, locale: SupportedLocale): string {
@@ -98,7 +104,7 @@ export function BackupPanel({ environment, locale, t, busy, onExport, onPreview,
   const choose = async (file: File | undefined) => {
     if (!file) return;
     setStatus(null);
-    if (file.size > MAX_FILE_BYTES) { setStatus({ tone: "error", text: t("backupFileTooLarge") }); return; }
+    if (file.size > MAX_BACKUP_BYTES) { setStatus({ tone: "error", text: fill(t("backupFileTooLarge"), { max: num(MAX_BACKUP_BYTES / 1_000_000, locale, 0) }) }); return; }
     let content: string;
     try {
       content = await file.text();

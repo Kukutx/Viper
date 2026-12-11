@@ -10,7 +10,7 @@ import { z } from "zod";
 import type { TradingEnvironment } from "../shared/contracts.js";
 import { MAX_PLAN_RUNS, type AccountAlert, type DcaPlan, type PriceAlert, type TargetAllocation } from "../shared/automation.js";
 import {
-  BACKUP_FORMAT, BACKUP_KINDS, BACKUP_SCHEMA_VERSION,
+  BACKUP_FORMAT, BACKUP_KINDS, BACKUP_SCHEMA_VERSION, MAX_BACKUP_BYTES, utf8Length,
   type BackupDocument, type BackupExport, type BackupImportReport, type BackupKind, type BackupKindReport, type BackupMode, type BackupNote, type BackupNoteCode,
 } from "../shared/backup.js";
 import type { InvestmentGoal } from "../shared/goal.js";
@@ -34,10 +34,12 @@ import { VALUE_KEEP_MS, valueMonthKey, valueSeries, type StoredPoint } from "./v
 import { watchKey } from "./watchlist.js";
 import { randomToken } from "./web-utils.js";
 
-/** The largest backup a restore reads, in characters. */
-export const MAX_BACKUP_CHARS = 16_000_000;
 /** Days of the account value one backup holds: more than the record keeps. */
 const MAX_VALUE_DAYS = 5_000;
+/** How far ahead of this server's clock a day's reading may be: a reading later than that was never made. */
+const VALUE_CLOCK_SKEW_MS = 10 * 60_000;
+/** The deepest a backup nests: its own shape goes about six levels deep. */
+const MAX_DEPTH = 32;
 
 type Stored = { environment: TradingEnvironment };
 
@@ -177,7 +179,7 @@ const listingWatch = z.object({
   lastFound: z.number().int().min(0).optional(),
 });
 
-const valuePoint = z.object({
+const storedValuePoint = z.object({
   date: day,
   totalValue: z.number(),
   cash: z.number().optional(),
@@ -186,6 +188,10 @@ const valuePoint = z.object({
   /** The Trading 212 account the value was read from, so a restored record keeps one account's days together. */
   account: z.number().int().optional(),
 });
+/** A day in a backup: its value is the last one read that UTC day, so its reading falls on that day. */
+const valuePoint = storedValuePoint.refine((point) => new Date(Date.parse(point.at)).toISOString().slice(0, 10) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
+/** A reading later than this server's clock allows was never made. */
+const readLater = (point: StoredPoint, now: Date) => Date.parse(point.at) > now.getTime() + VALUE_CLOCK_SKEW_MS;
 
 // ---- How each kind is stored and restored. ----
 
@@ -387,11 +393,15 @@ const documentSchema = z.object({
   }
 });
 
-/** A value without its null fields (a figure that was not a number is stored as null), which the checks take as left out. */
-function withoutNulls(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutNulls);
+/**
+ * A value without its null fields (a figure that was not a number is stored as null), which the checks take as left
+ * out. Nesting deeper than any backup's is refused as BACKUP_INVALID, before it could exhaust the stack.
+ */
+function withoutNulls(value: unknown, depth = 0): unknown {
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item)]));
+  if (depth >= MAX_DEPTH) invalid("too_deep", `The backup does not pass its checks: it nests deeper than ${MAX_DEPTH} levels, which no TradePilot backup does.`);
+  if (Array.isArray(value)) return value.map((item) => withoutNulls(item, depth + 1));
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item, depth + 1)]));
 }
 
 /** The same JSON whatever order its keys are in. */
@@ -403,11 +413,18 @@ function canonical(value: unknown): string {
 
 const invalid = (reason: string, message: string, details: Record<string, string | number> = {}): never => fail("BACKUP_INVALID", message, { reason, ...details });
 
-/** Read and check a backup: JSON text or the parsed document. Throws BACKUP_INVALID with the reason. */
-export function parseBackup(content: unknown): BackupDocument {
+const megabytes = (bytes: number) => Math.round(bytes / 100_000) / 10;
+
+/**
+ * Read and check a backup: JSON text or the parsed document. Throws BACKUP_INVALID with the reason. `now` is the clock
+ * a day's reading is held to.
+ */
+export function parseBackup(content: unknown, now = new Date()): BackupDocument {
   let raw = content;
   if (typeof content === "string") {
-    if (content.length > MAX_BACKUP_CHARS) invalid("too_large", `The backup is larger than ${MAX_BACKUP_CHARS / 1_000_000} MB.`);
+    const size = content.length > MAX_BACKUP_BYTES ? content.length : utf8Length(content);
+    if (size > MAX_BACKUP_BYTES)
+      invalid("too_large", `The backup is ${megabytes(utf8Length(content))} MB, more than the ${MAX_BACKUP_BYTES / 1_000_000} MB a restore reads.`, { size: utf8Length(content), max: MAX_BACKUP_BYTES });
     try {
       raw = JSON.parse(content.replace(/^﻿/, ""));
     } catch {
@@ -417,17 +434,26 @@ export function parseBackup(content: unknown): BackupDocument {
   const head = raw && typeof raw === "object" ? raw as { format?: unknown; schemaVersion?: unknown } : {};
   if (head.format !== BACKUP_FORMAT) invalid("not_backup", `This is not a TradePilot backup: format is not "${BACKUP_FORMAT}".`);
   if (head.schemaVersion !== BACKUP_SCHEMA_VERSION) {
-    const found = typeof head.schemaVersion === "number" ? head.schemaVersion : String(head.schemaVersion);
-    invalid("schema_version", typeof found === "number" && found > BACKUP_SCHEMA_VERSION
+    // Only a whole number is said back: the field is the file's, of any length.
+    const found = Number.isSafeInteger(head.schemaVersion) ? head.schemaVersion as number : undefined;
+    invalid("schema_version", found !== undefined && found > BACKUP_SCHEMA_VERSION
       ? `This backup is schema version ${found}, from a newer TradePilot; this one reads version ${BACKUP_SCHEMA_VERSION}. Update TradePilot, then restore it.`
-      : `This backup's schema version (${found}) is not one TradePilot reads; it reads version ${BACKUP_SCHEMA_VERSION}.`, { found, version: BACKUP_SCHEMA_VERSION });
+      : `This backup's schema version ${found === undefined ? "is not a version number" : `(${found}) is not one`} TradePilot reads; it reads version ${BACKUP_SCHEMA_VERSION}.`,
+    { ...(found === undefined ? {} : { found }), version: BACKUP_SCHEMA_VERSION });
   }
   const parsed = documentSchema.safeParse(withoutNulls(raw));
   if (!parsed.success) {
     const issues = parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join(".") || "document"}: ${issue.message}`);
     invalid("invalid", `The backup does not pass its checks: ${issues.join("; ")}${parsed.error.issues.length > 3 ? ` (and ${parsed.error.issues.length - 3} more)` : ""}.`, { issue: issues[0]! });
   }
-  return parsed.data as BackupDocument;
+  const document = parsed.data as BackupDocument;
+  // A day read later than now was never read: a reading from the future would win every day it is restored over.
+  const later = (document.data.valueHistory as StoredPoint[] | undefined)?.findIndex((point) => readLater(point, now)) ?? -1;
+  if (later >= 0) {
+    const issue = `data.valueHistory.${later}.at: Later than this server's clock`;
+    invalid("invalid", `The backup does not pass its checks: ${issue}.`, { issue });
+  }
+  return document;
 }
 
 export interface RestoreOptions {
@@ -453,7 +479,7 @@ export class Backups {
     const counts = Object.fromEntries(BACKUP_KINDS.map((kind) => [kind, 0])) as Record<BackupKind, number>;
     let leftOut = 0;
     for (const kind of BACKUP_KINDS) {
-      const items = kind === "valueHistory" ? await this.exportValues(environment) : await this.exportItems(itemKindOf(kind)!, environment);
+      const items = kind === "valueHistory" ? await this.exportValues(environment, now) : await this.exportItems(itemKindOf(kind)!, environment);
       leftOut += items.leftOut;
       data[kind] = items.items;
       counts[kind] = items.items.length;
@@ -477,10 +503,10 @@ export class Backups {
     const items: Stored[] = [];
     let leftOut = 0;
     for (const entry of await this.deps.store.list<Stored>(prefixOf(kind.kind))) {
-      const raw = withoutNulls(entry.value) as Stored | undefined;
-      if (!raw || typeof raw !== "object" || raw.environment !== environment) continue;
+      if ((entry.value as Stored | undefined)?.environment !== environment) continue;
       let parsed: ReturnType<typeof kind.item.safeParse>;
       try {
+        const raw = withoutNulls(entry.value) as Stored;
         parsed = kind.item.safeParse(kind.stored ? kind.stored(raw) : raw);
       } catch {
         leftOut += 1;
@@ -493,29 +519,42 @@ export class Backups {
     return { items: items.slice(0, kind.max), leftOut: leftOut + Math.max(0, items.length - kind.max) };
   }
 
-  private async exportValues(environment: TradingEnvironment): Promise<{ items: StoredPoint[]; leftOut: number }> {
-    const series = valueSeries(this.deps.config.sampleData, environment);
+  private async exportValues(environment: TradingEnvironment, now: Date): Promise<{ items: StoredPoint[]; leftOut: number }> {
     const points: StoredPoint[] = [];
     let leftOut = 0;
-    for (const entry of await this.deps.store.list<unknown[]>(`value-history:${series}:`)) {
-      for (const point of Array.isArray(entry.value) ? entry.value : []) {
-        const parsed = valuePoint.safeParse(withoutNulls(point));
-        if (parsed.success) points.push(parsed.data);
-        else leftOut += 1;
-      }
+    for (const point of await this.storedPoints(environment)) {
+      const parsed = point === undefined ? undefined : valuePoint.safeParse(point);
+      if (parsed?.success && !readLater(parsed.data, now)) points.push(parsed.data);
+      else leftOut += 1;
     }
     points.sort((a, b) => a.date.localeCompare(b.date));
     return { items: points.slice(-MAX_VALUE_DAYS), leftOut: leftOut + Math.max(0, points.length - MAX_VALUE_DAYS) };
   }
 
+  /** The recorded days of an account's value as stored, without their null fields; undefined for one nested too deep. */
+  private async storedPoints(environment: TradingEnvironment): Promise<unknown[]> {
+    const series = valueSeries(this.deps.config.sampleData, environment);
+    const points: unknown[] = [];
+    for (const entry of await this.deps.store.list<unknown[]>(`value-history:${series}:`)) {
+      for (const point of Array.isArray(entry.value) ? entry.value : []) {
+        try {
+          points.push(withoutNulls(point));
+        } catch {
+          points.push(undefined);
+        }
+      }
+    }
+    return points;
+  }
+
   /** The dry run: what a restore would do, with nothing written. */
   async preview(content: unknown, options: RestoreOptions = {}): Promise<BackupImportReport> {
-    return (await this.plan(parseBackup(content), options)).report;
+    return (await this.plan(parseBackup(content, options.now), options)).report;
   }
 
   /** Restore a backup: the same plan as the dry run, then written in one batch. */
   async restore(content: unknown, options: RestoreOptions = {}): Promise<BackupImportReport> {
-    const backup = parseBackup(content);
+    const backup = parseBackup(content, options.now);
     const target = options.environment ?? backup.environment;
     if (target !== backup.environment && !options.allowOtherEnvironment)
       fail("INVALID_INPUT", `This backup is of the ${backup.environment.toUpperCase()} account. Restoring it into ${target.toUpperCase()} needs allowOtherEnvironment: true.`, { field: "allowOtherEnvironment", from: backup.environment, to: target });
@@ -551,6 +590,14 @@ export class Backups {
         kinds.push({ name: kind, ...emptyCounts(incoming.length), skipped: incoming.length });
         continue;
       }
+      // The account value is the account's own record: its days are never moved into another account, the other
+      // environment's or the simulated one's (whose record is kept apart, value-history.ts), where they would stand
+      // beside that account's days or in their place.
+      if (kind === "valueHistory" && (cross || Boolean(backup.sampleData) !== (this.deps.config.sampleData && target === "demo"))) {
+        if (incoming.length) note("days_other_environment", kind);
+        kinds.push({ name: kind, ...emptyCounts(incoming.length), skipped: incoming.length });
+        continue;
+      }
       const counts = kind === "valueHistory"
         ? await this.planValues(incoming as StoredPoint[], target, mode, now, writes, (code, count) => note(code, kind, count))
         : await this.planItems(itemKindOf(kind)!, incoming as Stored[], { target, cross, mode, now }, writes, (code) => note(code, kind));
@@ -575,28 +622,37 @@ export class Backups {
     const context: RestoreContext = { ...run, mine, note, scratch: new Map() };
     const others = existing.length - mine.length;
     const limit = !kind.limit ? Infinity : kind.limit.per === "account" ? kind.limit.count : kind.limit.count - others;
-    // Entries the account keeps of this kind once restored, counted as they are decided.
     const mineKeys = new Set(mine.map((entry) => entry.key));
-    let size = run.mode === "merge" ? mine.length : 0;
-    const kept = new Set<string>();
-    const handled = new Set<string>();
     const heldElsewhere = (key: string) => { const holder = byKey.get(key); return holder !== undefined && holder.environment !== run.target; };
-    for (const original of incoming) {
+    const prepared = incoming.map((original) => {
       let item: Stored = { ...original, environment: run.target };
-      let key = kind.key(item);
       // A kind keyed by its own id: an id the other account uses stays with it, and this entry gets another.
-      if (kind.id && heldElsewhere(key)) {
+      if (kind.id && heldElsewhere(kind.key(item))) {
         // The same new id each time, so restoring the backup again finds the entries it restored.
         const derived = kind.id.with(item, `${kind.id.of(item).slice(0, 56)}-${run.target}`);
-        item = heldElsewhere(kind.key(derived)) ? kind.id.with(item, `${kind.id.of(item).split("_")[0]}_${randomToken(12)}`) : derived;
-        key = kind.key(item);
+        if (!heldElsewhere(kind.key(derived))) item = derived;
+        else {
+          // Else a random one, its prefix cut so the id stays within 64 characters.
+          const token = randomToken(12);
+          item = kind.id.with(item, `${kind.id.of(item).split("_")[0]!.slice(0, 63 - token.length)}_${token}`);
+        }
         note("new_ids");
       }
+      return { item, key: kind.key(item) };
+    });
+    // Entries the account keeps of this kind once restored, counted as they are decided. A merge starts from what the
+    // account has; a replace from the entries it has that the backup lists too, so a cap the other account shares
+    // never makes a replace remove an entry the backup holds to make room for a new one.
+    let size = run.mode === "merge" ? mine.length : new Set(prepared.map((entry) => entry.key).filter((key) => mineKeys.has(key))).size;
+    const kept = new Set<string>();
+    const handled = new Set<string>();
+    for (const { item, key } of prepared) {
       if (handled.has(key)) { counts.skipped += 1; continue; }
       handled.add(key);
       const restored = kind.restore ? kind.restore(item, key, context) : item;
       if (typeof restored === "string") { note(restored); counts.skipped += 1; continue; }
-      const counted = run.mode === "replace" || !mineKeys.has(key);
+      // An entry the account has already is counted in `size` from the start.
+      const counted = !mineKeys.has(key);
       if (counted && size >= limit) { note("over_limit"); counts.skipped += 1; continue; }
       if (counted) size += 1;
       kept.add(key);
@@ -618,46 +674,67 @@ export class Backups {
 
   /**
    * The account value merges by day: a day only one side has is kept, and a day both have keeps the later reading. A
-   * restore never removes a recorded day, a replace included: a day lost cannot be read again.
+   * restore never removes a recorded day, a replace included: a day lost cannot be read again. Readers show one
+   * Trading 212 account's days (value-history.ts), so a day read from another account than this record's (a backup of
+   * another server's account) never takes a recorded day's place, and is not added beside them either, where it could
+   * become the newest and hide them.
    */
   private async planValues(incoming: StoredPoint[], target: TradingEnvironment, mode: BackupMode, now: Date, writes: StateWrite[], note: (code: BackupNoteCode, count?: number) => void): Promise<Counts> {
     const counts = emptyCounts(incoming.length);
     const series = valueSeries(this.deps.config.sampleData, target);
+    // Every stored point is kept as it was written: one that cannot be read is still a recorded day, never replaced.
+    const stored = new Map<string, unknown[]>();
     const byDate = new Map<string, StoredPoint>();
+    const unreadable = new Set<string>();
     for (const entry of await this.deps.store.list<unknown[]>(`value-history:${series}:`)) {
-      for (const point of Array.isArray(entry.value) ? entry.value : []) {
-        const parsed = valuePoint.safeParse(withoutNulls(point));
-        if (parsed.success) byDate.set(parsed.data.date, parsed.data);
+      const points = Array.isArray(entry.value) ? entry.value : [];
+      stored.set(entry.key, points);
+      for (const point of points) {
+        const parsed = (() => { try { return storedValuePoint.safeParse(withoutNulls(point)); } catch { return undefined; } })();
+        if (parsed?.success) byDate.set(parsed.data.date, parsed.data);
+        else unreadable.add(String((point as { date?: unknown } | null)?.date ?? ""));
       }
     }
+    // The Trading 212 account this record is of: its newest day's, as readers take it.
+    const account = [...byDate.values()].filter((point) => point.account !== undefined).sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.account;
     const before = new Set(byDate.keys());
-    const touched = new Set<string>();
+    /** The days the backup's reading is taken for, by date. */
+    const taken = new Map<string, StoredPoint>();
     const seen = new Set<string>();
     let old = 0;
     let newer = 0;
+    let otherAccount = 0;
+    const otherThan = (point: StoredPoint, mine: number | undefined) => point.account !== undefined && mine !== undefined && point.account !== mine;
     // Later readings first, so a day the backup lists twice keeps its later one.
     for (const point of [...incoming].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
       if (seen.has(point.date)) { counts.skipped += 1; continue; }
       seen.add(point.date);
       if (Date.parse(point.at) + VALUE_KEEP_MS <= now.getTime()) { old += 1; counts.skipped += 1; continue; }
       const current = byDate.get(point.date);
+      if (!current && unreadable.has(point.date)) { counts.skipped += 1; continue; }
+      if (otherThan(point, account) || (current && otherThan(point, current.account))) { otherAccount += 1; counts.skipped += 1; continue; }
       if (!current) counts.added += 1;
       else if (canonical(current) === canonical(point)) { counts.unchanged += 1; continue; }
       else if (Date.parse(point.at) > Date.parse(current.at)) counts.overwritten += 1;
       else { newer += 1; counts.skipped += 1; continue; }
-      byDate.set(point.date, point);
-      touched.add(point.date.slice(0, 7));
+      taken.set(point.date, point);
     }
     if (old) note("old_days", old);
     if (newer) note("newer_days", newer);
+    if (otherAccount) note("other_account_days", otherAccount);
     if (mode === "replace") {
       const kept = [...before].filter((date) => !seen.has(date)).length;
       if (kept) note("days_kept", kept);
     }
-    for (const month of [...touched].sort()) {
-      const points = [...byDate.values()].filter((point) => point.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
-      const latest = Math.max(...points.map((point) => Date.parse(point.at)));
-      writes.push({ key: valueMonthKey(series, `${month}-01`), value: points, expiresAt: latest + VALUE_KEEP_MS });
+    const dateOf = (point: unknown) => String((point as { date?: unknown } | null)?.date ?? "");
+    for (const month of [...new Set([...taken.keys()].map((date) => date.slice(0, 7)))].sort()) {
+      const key = valueMonthKey(series, `${month}-01`);
+      // The month's stored points stay as they were written, any that do not pass the checks too, but for the days
+      // the backup's reading is taken for.
+      const points = [...(stored.get(key) ?? []).filter((point) => !taken.has(dateOf(point))), ...[...taken.values()].filter((point) => point.date.startsWith(month))]
+        .sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
+      const latest = Math.max(...points.map((point) => Date.parse(String((point as { at?: unknown } | null)?.at))).filter(Number.isFinite));
+      writes.push({ key, value: points, expiresAt: latest + VALUE_KEEP_MS });
     }
     return counts;
   }
@@ -701,6 +778,8 @@ export function backupReportText(report: BackupImportReport, otherEnvironment = 
       case "order_has_note": return `${count} journal note(s) left out: the account already has another note on that order.`;
       case "old_days": return `${count} day(s) of account value left out: older than the record keeps (about six years).`;
       case "newer_days": return `${count} day(s) of account value left out: this account recorded them later than the backup.`;
+      case "other_account_days": return `${count} day(s) of account value left out: they were read from another Trading 212 account than the days recorded here, which are kept.`;
+      case "days_other_environment": return "The days of account value are left out: they are the record of another account than the one restored into (the other environment, or the simulated account), and a day is never moved between accounts.";
       case "days_kept": return `${count} recorded day(s) not in the backup are kept: a restore never removes a day of the account value.`;
       case "sample_data": return "The backup was made from the simulated account (sample data).";
       case "kinds_missing": return `${count} kind(s) are not in the backup and stay as they are.`;

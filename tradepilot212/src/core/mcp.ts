@@ -13,7 +13,8 @@ import { DEFAULT_HISTORY_PAGES, MAX_EXPORT_RECORDS, MAX_HISTORY_PAGES, parseWind
 import { MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
 import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
-import { backupExportText, backupReportText, MAX_BACKUP_CHARS } from "./backup.js";
+import { backupExportText, backupReportText } from "./backup.js";
+import { MAX_BACKUP_BYTES } from "../shared/backup.js";
 import type { PieChangeDraft, PiesPayload } from "../shared/pies.js";
 import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix, ValueEstimate } from "../shared/history.js";
 import { TRADE_SOURCES } from "../shared/history.js";
@@ -199,6 +200,19 @@ const registerWatchedTool = (ui: boolean) => ((server: McpServer, name: string, 
 
 /** The widget's refreshes (app_get_*, app_list_*): the same reads as the model's tools, shaped for the widget. */
 const UI_ONLY_TOOL = /^app_(get|list)_/;
+
+/**
+ * The largest request body the MCP endpoints take (the app's and the headless server's). A backup is the largest thing
+ * a request carries (manage_backup's content). Sent as a JSON string it grows: its quotes, backslashes and line breaks
+ * are escaped, and a client may write non-ASCII text as \uXXXX, which can double it. So twice the backup's limit, and
+ * a megabyte for the rest of the request; well under what Cloudflare Workers takes (100 MB).
+ */
+export const MAX_MCP_REQUEST_BYTES = 2 * MAX_BACKUP_BYTES + 1_048_576;
+/** The answer to a larger request: what the limit is, and that a backup within its own limit always fits. */
+export const REQUEST_TOO_LARGE = {
+  error: "request_too_large",
+  error_description: `The request is larger than ${Math.floor(MAX_MCP_REQUEST_BYTES / 1_000_000)} MB, the most this server takes. A backup of up to ${MAX_BACKUP_BYTES / 1_000_000} MB always fits.`,
+} as const;
 
 export interface McpServerOptions {
   /**
@@ -1590,7 +1604,8 @@ export function createMcpServer(
       inputSchema: z.object({
         action: z.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
-        content: z.string().min(1).max(MAX_BACKUP_CHARS).optional().describe("The backup file's JSON text; required for preview and import"),
+        // Its size is checked by the restore, which says how large it is and what the limit is.
+        content: z.string().min(1).optional().describe(`The backup file's JSON text, ${MAX_BACKUP_BYTES / 1_000_000} MB at most; required for preview and import`),
         mode: z.enum(["merge", "replace"]).default("merge").describe("merge keeps entries the backup lacks; replace removes them (never a recorded day of the account value)"),
         allowOtherEnvironment: z.boolean().optional().describe("Required to restore into the other account than the backup's; only when the user asks for it"),
       }),

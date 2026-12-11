@@ -17,6 +17,7 @@ import { backupChanges, type BackupMode } from "../../shared/backup.js";
 import type { TradingEnvironment } from "../../shared/contracts.js";
 import { backupExportText, backupReportText, Backups } from "../../core/backup.js";
 import { createConfig } from "../../core/config.js";
+import { backupFileText, writePrivateFile } from "./backup-file.js";
 import { FileStateStore } from "./file-state-store.js";
 import { loadLocalEnv } from "./local-runtime.js";
 
@@ -66,8 +67,7 @@ async function backup(backups: Backups, environment: TradingEnvironment | undefi
   for (const exported of exports) {
     const file = toFile ? path.resolve(out!) : path.resolve(out ?? ".", exported.fileName);
     await fs.mkdir(path.dirname(file), { recursive: true });
-    // It holds your notes, plans and account values: readable by you alone.
-    await fs.writeFile(file, `${JSON.stringify(exported.backup, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    await writePrivateFile(file, backupFileText(exported.backup));
     console.log(`${backupExportText(exported)}\nWrote ${file}`);
   }
 }

@@ -12,7 +12,7 @@ import { serve } from "@hono/node-server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { Hono } from "hono";
-import { createMcpServer } from "../../core/mcp.js";
+import { createMcpServer, MAX_MCP_REQUEST_BYTES, REQUEST_TOO_LARGE } from "../../core/mcp.js";
 import { APP_META } from "../../shared/meta.js";
 import { loadLocalEnv, openLocalRuntime } from "../node/local-runtime.js";
 import { headlessSettings, type HttpSettings } from "./settings.js";
@@ -35,7 +35,7 @@ function serveHttp({ host, port, token }: HttpSettings) {
   app.all("/mcp", async (c) => {
     const given = /^Bearer\s+(.+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
     if (!sameToken(given, token)) return c.json({ error: "unauthorized" }, 401, { "WWW-Authenticate": "Bearer" });
-    if (Number(c.req.header("content-length") ?? 0) > 1_048_576) return c.json({ error: "request_too_large" }, 413);
+    if (Number(c.req.header("content-length") ?? 0) > MAX_MCP_REQUEST_BYTES) return c.json(REQUEST_TOO_LARGE, 413);
     try {
       // One server per request: the transport is stateless, so no session ties requests together.
       const server = newServer();

@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createServices } from "../app/services.js";
 import type { AccountAlert, DcaPlan, PriceAlert, TargetAllocation } from "../shared/automation.js";
-import type { BackupDocument } from "../shared/backup.js";
+import { MAX_BACKUP_BYTES, utf8Length, type BackupDocument } from "../shared/backup.js";
 import type { JournalEntry } from "../shared/journal.js";
 import type { WatchItem } from "../shared/watchlist.js";
 import { backupReportText, Backups, KEY_FAMILIES, keyFamily, parseBackup } from "./backup.js";
@@ -249,10 +249,92 @@ describe("restore", () => {
     expect(copy).toMatchObject({ environment: "live", thesis: "Why jrn_demo1" });
     expect(copy).not.toHaveProperty("orderId");
     expect(await store.get("targets:live")).toMatchObject({ environment: "live" });
-    expect(await store.get("value-history:live:2026-11")).toEqual([point("2026-11-30", 10_000)]);
+    // The account value is the Demo account's record: it is never moved into Live, whose own day stays alone.
+    expect(report.kinds.find((row) => row.name === "valueHistory")).toMatchObject({ inBackup: 3, added: 0, overwritten: 0, skipped: 3 });
+    expect(report.notes).toContainEqual({ code: "days_other_environment", kind: "valueHistory", count: 1 });
+    expect(backupReportText(report)).toContain("a day is never moved between accounts");
+    expect(await store.get("value-history:live:2026-11")).toBeUndefined();
+    expect(await store.get("value-history:live:2026-12")).toEqual([point("2026-12-01", 99_000)]);
     // Again: the same new ids, so nothing is added twice.
     const again = await backups.preview(backup, { environment: "live", now });
     expect(again.kinds.find((row) => row.name === "journal")).toMatchObject({ added: 0, unchanged: 1 });
+  });
+
+  it("never lets a day read from another Trading 212 account replace or hide this record's days", async () => {
+    const store = new MemoryStateStore();
+    // This server records account 7; one old day is of account 5 (the key was changed since).
+    await store.put("value-history:demo:2026-12", [point("2026-12-01", 100, "2026-12-01T20:00:00.000Z")]);
+    await store.put("value-history:demo:2026-11", [{ ...point("2026-11-30", 50), account: 5 }]);
+    const other = (date: string, totalValue: number, at?: string) => ({ ...point(date, totalValue, at), account: 8 });
+    const document: BackupDocument = {
+      format: "tradepilot212-backup", schemaVersion: 1, exportedAt: now.toISOString(), app: { name: "TradePilot 212", version: "2.102.0" }, environment: "demo",
+      // Another server's Demo account (8): a later reading of a shared day, and a newer day this server has not recorded.
+      data: { valueHistory: [other("2026-12-01", 999, "2026-12-01T23:00:00.000Z"), other("2026-12-05", 999)] },
+    };
+    const backups = new Backups({ config, store });
+    const report = await backups.restore(document, { now, mode: "replace" });
+    expect(report.kinds.find((row) => row.name === "valueHistory")).toMatchObject({ inBackup: 2, added: 0, overwritten: 0, skipped: 2 });
+    expect(report.notes).toContainEqual({ code: "other_account_days", kind: "valueHistory", count: 2 });
+    expect(await store.get("value-history:demo:2026-12")).toEqual([point("2026-12-01", 100, "2026-12-01T20:00:00.000Z")]);
+    // A later reading of account 7 does not take the place of the day account 5 recorded either.
+    const mine: BackupDocument = { ...document, data: { valueHistory: [point("2026-11-30", 60, "2026-11-30T23:00:00.000Z"), point("2026-12-02", 120)] } };
+    const merged = await backups.restore(mine, { now });
+    expect(merged.kinds.find((row) => row.name === "valueHistory")).toMatchObject({ added: 1, overwritten: 0, skipped: 1 });
+    expect(await store.get("value-history:demo:2026-11")).toEqual([{ ...point("2026-11-30", 50), account: 5 }]);
+    expect(await store.get("value-history:demo:2026-12")).toEqual([point("2026-12-01", 100, "2026-12-01T20:00:00.000Z"), point("2026-12-02", 120)]);
+    // Onto a server with no record yet, another server's days all come in.
+    const fresh = new MemoryStateStore();
+    expect((await new Backups({ config, store: fresh }).restore(document, { now })).kinds.find((row) => row.name === "valueHistory")).toMatchObject({ added: 2 });
+  });
+
+  it("keeps the simulated account's days and a real account's apart", async () => {
+    const sample = createConfig({ TRADEPILOT_SAMPLE_DATA: "true" } as RuntimeEnv);
+    const source = new MemoryStateStore();
+    await source.put("value-history:sample:2026-12", [{ ...point("2026-12-01", 5), account: 21_200_000 }]);
+    const backup = (await new Backups({ config: sample, store: source }).export("demo", now)).backup;
+    expect(backup).toMatchObject({ sampleData: true, data: { valueHistory: [expect.objectContaining({ totalValue: 5 })] } });
+    // Into a real Demo account: its record is not the simulated one's.
+    const real = new MemoryStateStore();
+    const report = await new Backups({ config, store: real }).restore(backup, { now });
+    expect(report.notes).toContainEqual({ code: "days_other_environment", kind: "valueHistory", count: 1 });
+    expect(await real.list("value-history:")).toEqual([]);
+    // Back into the simulated account it comes in.
+    const again = new MemoryStateStore();
+    expect((await new Backups({ config: sample, store: again }).restore(backup, { now })).kinds.find((row) => row.name === "valueHistory")).toMatchObject({ added: 1 });
+  });
+
+  it("keeps every entry a replace's backup holds when the other account holds part of a server-wide cap", async () => {
+    const store = new MemoryStateStore();
+    for (let index = 0; index < 10; index += 1) await store.put(`alert:alt_live${index}`, alert(`alt_live${index}`, "live"));
+    const mine = Array.from({ length: 40 }, (_, index) => alert(`alt_demo${index}`, "demo"));
+    for (const item of mine) await store.put(`alert:${item.id}`, item);
+    const document: BackupDocument = {
+      format: "tradepilot212-backup", schemaVersion: 1, exportedAt: now.toISOString(), app: { name: "TradePilot 212", version: "2.102.0" }, environment: "demo",
+      // Five new alerts first, then the 40 the account has: 45 do not fit beside Live's 10.
+      data: { priceAlerts: [...Array.from({ length: 5 }, (_, index) => alert(`alt_new${index}`, "demo")), ...mine] },
+    };
+    const report = await new Backups({ config, store }).restore(document, { now, mode: "replace" });
+    expect(report.kinds.find((row) => row.name === "priceAlerts")).toMatchObject({ inBackup: 45, added: 0, unchanged: 40, skipped: 5, removed: 0 });
+    expect(report.notes).toContainEqual({ code: "over_limit", kind: "priceAlerts", count: 5 });
+    expect((await store.list("alert:")).length).toBe(50);
+    for (const item of mine) expect(await store.get(`alert:${item.id}`)).toBeDefined();
+  });
+
+  it("gives an entry whose id and derived id are both in use a new id of 64 characters at most", async () => {
+    const long = "A".repeat(64);
+    const store = new MemoryStateStore();
+    await store.put(`alert:${long}`, alert(long, "live"));
+    await store.put(`alert:${long.slice(0, 56)}-demo`, alert(`${long.slice(0, 56)}-demo`, "live"));
+    const document: BackupDocument = {
+      format: "tradepilot212-backup", schemaVersion: 1, exportedAt: now.toISOString(), app: { name: "TradePilot 212", version: "2.102.0" }, environment: "demo",
+      data: { priceAlerts: [alert(long, "demo")] },
+    };
+    await new Backups({ config, store }).restore(document, { now });
+    const restored = (await store.list<PriceAlert>("alert:")).map((entry) => entry.value).filter((item) => item.environment === "demo");
+    expect(restored).toHaveLength(1);
+    expect(restored[0]!.id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    // What it restored passes a restore's checks again.
+    expect(() => parseBackup({ ...document, data: { priceAlerts: restored } })).not.toThrow();
   });
 
   it("keeps to the store's limits and to one note per order", async () => {
@@ -309,9 +391,54 @@ describe("the backup's checks", () => {
     expect(reason({ ...base, data: { journal: [note("jrn_x", "live")] } })).toBe("BACKUP_INVALID:invalid");
     expect(reason({ ...base, data: { journal: [note("bad:id", "demo")] } })).toBe("BACKUP_INVALID:invalid");
     expect(reason({ ...base, data: { watchlist: Array.from({ length: 51 }, (_, index) => watch("demo", `T${index}`)) } })).toBe("BACKUP_INVALID:invalid");
+    // A schema version that is not a whole number is not said back, however long it is.
+    const huge = (() => { try { parseBackup({ ...base, schemaVersion: "9".repeat(100_000) }); } catch (error) { return error as { message: string; details: Record<string, unknown> }; } })()!;
+    expect(huge.message.length).toBeLessThan(200);
+    expect(huge.message).toMatch(/is not a version number/);
+    expect(huge.details).not.toHaveProperty("found");
+    expect(reason({ ...base, schemaVersion: 1.5 })).toBe("BACKUP_INVALID:schema_version");
     // A byte-order mark and unknown fields are fine; unknown fields are dropped.
     const parsed = parseBackup(`﻿${JSON.stringify({ ...base, extra: true, data: { journal: [{ ...note("jrn_x", "demo"), secret: "x" }] } })}`);
     expect(parsed.data.journal).toEqual([note("jrn_x", "demo")]);
+  });
+});
+
+describe("the backup's checks on size, depth and the account value", () => {
+  const base = { format: "tradepilot212-backup", schemaVersion: 1, exportedAt: now.toISOString(), app: { name: "TradePilot 212", version: "2.102.0" }, environment: "demo" };
+  const failure = (content: unknown) => { try { parseBackup(content, now); return undefined; } catch (error) { return error as { code: string; message: string; details: Record<string, unknown> }; } };
+
+  it("refuses a reading later than this server's clock and one not on its day", () => {
+    expect(failure({ ...base, data: { valueHistory: [point("2026-12-11", 1, "2026-12-11T12:05:00.000Z")] } })).toBeUndefined();
+    const later = failure({ ...base, data: { valueHistory: [point("2026-12-11", 1, "2026-12-11T12:30:00.000Z")] } });
+    expect(later).toMatchObject({ code: "BACKUP_INVALID", details: { reason: "invalid" } });
+    expect(later!.message).toMatch(/valueHistory\.0\.at: Later than this server's clock/);
+    expect(failure({ ...base, data: { valueHistory: [point("2026-12-02", 1, "2026-12-01T21:00:00.000Z")] } })!.message).toMatch(/valueHistory\.0\.at: The reading is not on the day it is for/);
+    // A day is a UTC day: the same moment written with an offset is on it.
+    expect(failure({ ...base, data: { valueHistory: [point("2026-12-01", 1, "2026-12-01T23:30:00.000-00:30")] } })!.message).toMatch(/not on the day/);
+    expect(failure({ ...base, data: { valueHistory: [point("2026-12-02", 1, "2026-12-01T23:30:00.000-00:30")] } })).toBeUndefined();
+  });
+
+  it("refuses nesting deeper than any backup's as BACKUP_INVALID, not a stack overflow", () => {
+    const deep = `{"format":"tradepilot212-backup","schemaVersion":1,"data":{"journal":${"[".repeat(200_000)}${"]".repeat(200_000)}}}`;
+    expect(failure(deep)).toMatchObject({ code: "BACKUP_INVALID", details: { reason: "too_deep" } });
+    let nested: unknown = [];
+    for (let index = 0; index < 100_000; index += 1) nested = [nested];
+    expect(failure({ ...base, data: { journal: nested } })).toMatchObject({ code: "BACKUP_INVALID", details: { reason: "too_deep" } });
+  });
+
+  it("measures the limit in bytes, says how large the backup is, and the MCP endpoints take one that fits", async () => {
+    // Chinese text is three bytes a character: fewer characters than the limit, more bytes.
+    const text = JSON.stringify({ ...base, data: { journal: [note("jrn_big", "demo", { thesis: "很".repeat(1000) })] }, pad: "很".repeat(Math.ceil(MAX_BACKUP_BYTES / 3)) });
+    expect(text.length).toBeLessThan(MAX_BACKUP_BYTES);
+    const big = failure(text);
+    expect(big).toMatchObject({ code: "BACKUP_INVALID", details: { reason: "too_large", max: MAX_BACKUP_BYTES, size: utf8Length(text) } });
+    expect(big!.message).toMatch(/^The backup is 16 MB, more than the 16 MB a restore reads\.$/);
+    expect(utf8Length("aé很😀")).toBe(new TextEncoder().encode("aé很😀").length);
+    // The largest backup a restore reads, every character one a JSON string escapes, still fits in one MCP request.
+    const { MAX_MCP_REQUEST_BYTES } = await import("./mcp.js");
+    const worst = "\"".repeat(MAX_BACKUP_BYTES);
+    const request = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "manage_backup", arguments: { action: "import", content: worst, mode: "replace", environment: "demo", allowOtherEnvironment: true } } });
+    expect(utf8Length(request)).toBeLessThanOrEqual(MAX_MCP_REQUEST_BYTES);
   });
 });
 
@@ -353,6 +480,14 @@ describe("manage_backup", () => {
     const newer = await restore({ action: "preview", content: JSON.stringify({ ...JSON.parse(json!), schemaVersion: 9 }) });
     expect(newer.isError).toBe(true);
     expect(newer.structuredContent).toMatchObject({ error: { code: "BACKUP_INVALID", details: { reason: "schema_version", found: 9 } } });
+  }, 30_000);
+
+  it("says a backup over the limit is too large, with its size, rather than failing the input's checks", async () => {
+    const call = await connect(new MemoryStateStore());
+    const over = await call({ action: "preview", content: "x".repeat(MAX_BACKUP_BYTES + 1) });
+    expect(over.isError).toBe(true);
+    expect(over.structuredContent).toMatchObject({ error: { code: "BACKUP_INVALID", details: { reason: "too_large", size: MAX_BACKUP_BYTES + 1, max: MAX_BACKUP_BYTES } } });
+    expect(over.content[0]!.text).toMatch(/more than the 16 MB a restore reads/);
   }, 30_000);
 
   it("leaves plans out of a restore where the server has no order tools", async () => {
