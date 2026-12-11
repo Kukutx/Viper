@@ -12,7 +12,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .astronomy import day_calendar_zone, jie_neighbors, solar_month_offset
+from .astronomy import beijing_meridian_notes, china_time_text, day_calendar_zone, jie_neighbors, solar_month_offset
 from .engines import PALACE_NAMES, BirthInput, calculate_ziwei
 from .features import _day_pillar
 from .ganzhi import BRANCHES, STEMS, year_index
@@ -66,7 +66,7 @@ def _jie_on(day: date, day_branch: str) -> dict | None:
     _, (name, instant) = jie_neighbors(start)
     before, after = (2 + solar_month_offset(start)) % 12, (2 + solar_month_offset(end)) % 12
     officer = lambda month: DAY_OFFICERS[(BRANCHES.index(day_branch) - month) % 12]
-    return {'name': name, 'time_china': instant.astimezone(zone).isoformat(timespec='minutes'),
+    return {'name': name, 'time_china': china_time_text(instant),
             'month_branch_before': BRANCHES[before], 'officer_before': officer(before),
             'month_branch_after': BRANCHES[after], 'officer_after': officer(after)}
 
@@ -105,6 +105,7 @@ def day_officer_calendar(request: DayOfficerRequest) -> dict:
             '十二值日是传统历法标签，不构成吉凶评分、黄历宜忌或择日保证。',
             '交节当天节令切换前后的值日不同：本表按北京时间正午归类，交节当天另给出交节时刻和交节前后的值日；精确活动时间要对照交节时刻。',
             '本模型不声称为任何特定流派的完整黄历择日法。',
+            *beijing_meridian_notes(request.start_date, request.start_date + timedelta(days=request.days - 1)),
         ],
     }
 

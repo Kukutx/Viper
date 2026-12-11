@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -259,17 +260,56 @@ def _start_chat(work, *args) -> asyncio.Future | None:
     return asyncio.wrap_future(future)
 
 
+CHAT_INTERNAL_ERROR = 'Internal server error'
+
+
+def _loaded_errors(module_name: str, *names: str) -> tuple[type[BaseException], ...]:
+    """The named exception classes of a module that is already imported: one never imported raised nothing, and
+    the optional SDKs (anthropic, openai, google-auth) are not imported just to classify an error."""
+    module = sys.modules.get(module_name)
+    found = [getattr(module, name, None) for name in names] if module is not None else []
+    return tuple(cls for cls in found if isinstance(cls, type) and issubclass(cls, BaseException))
+
+
+def _provider_failure(exc: BaseException) -> str | None:
+    """A fixed short reason for a model-provider or network failure (the error's type and, for an HTTP answer, its
+    status), or None for any other error. Never the exception text: it can carry a provider's response body."""
+    name = type(exc).__name__
+    status_errors = (_loaded_errors('anthropic', 'APIStatusError') + _loaded_errors('openai', 'APIStatusError')
+                     + _loaded_errors('httpx', 'HTTPStatusError'))
+    unreachable = (_loaded_errors('anthropic', 'APIConnectionError') + _loaded_errors('openai', 'APIConnectionError')
+                   + _loaded_errors('httpx', 'TransportError') + (TimeoutError, ConnectionError))  # timeouts included
+    other = (_loaded_errors('anthropic', 'AnthropicError') + _loaded_errors('openai', 'OpenAIError')
+             + _loaded_errors('httpx', 'HTTPError', 'StreamError') + _loaded_errors('google.auth.exceptions', 'GoogleAuthError'))
+    if isinstance(exc, status_errors):
+        status = getattr(exc, 'status_code', None)  # the SDKs; httpx keeps it on the response
+        if status is None:
+            status = getattr(getattr(exc, 'response', None), 'status_code', None)
+        return f'{name}: the model provider answered HTTP {status}' if isinstance(status, int) else f'{name}: the model provider refused the request'
+    if isinstance(exc, unreachable):
+        return f'{name}: the model provider could not be reached'
+    if isinstance(exc, other):
+        return f'{name}: the model provider request failed'
+    return None
+
+
 def _chat_failure(exc: Exception) -> tuple[int, str]:
-    """HTTP status and short reason for a failed run, the same for /api/chat and the stream's error event."""
+    """HTTP status and short reason for a failed run, the same for /api/chat and the stream's error event.
+
+    A provider or network failure is a 502 with a fixed reason, any other unexpected error a 500 with a generic
+    detail; both are logged here with the traceback, and the client never sees the exception text."""
     if isinstance(exc, ChatCancelled):
         return 499, '已停止生成'
     if isinstance(exc, ChatUnavailable):
         return 503, str(exc)
+    reason = _provider_failure(exc)
+    if reason is not None:
+        logging.getLogger(__name__).error('chat failed: model provider or network error', exc_info=exc)
+        return 502, reason
     if isinstance(exc, ValueError):
         return 422, str(exc)
-    # A provider or network failure; the browser shows a short reason.
-    logging.getLogger(__name__).error('chat failed', exc_info=exc)
-    return 502, f'{type(exc).__name__}: {str(exc)[:300]}'
+    logging.getLogger(__name__).error('chat failed: unexpected error', exc_info=exc)
+    return 500, CHAT_INTERNAL_ERROR
 
 
 @app.post('/api/chat')

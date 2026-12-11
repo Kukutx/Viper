@@ -8,7 +8,7 @@ python -m pytest -q
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-直接运行 Uvicorn 的本机模式（`DEPLOYMENT_MODE` 未设置或不是 `public`）无需令牌，但**仅接受真正来自回环接口的连接**：Host 只能是 `localhost`、`127.0.0.1`、`::1` 或 `ASTRO_ALLOWED_HOSTS` 里显式加入的名字，其他来源的连接返回 **403**。Docker 端口转发进容器后，应用通常看到 `172.x` 或 `192.168.x` 的网桥来源，因此匿名的本地 Compose 会返回 403，即使宿主端口只绑定 `127.0.0.1`。**不要把所有 RFC1918 地址作为匿名回环白名单**：错误的端口发布可能导致远程无鉴权访问。
+直接运行 Uvicorn 的本机模式（`DEPLOYMENT_MODE` 未设置或不是 `public`）无需令牌，但**仅接受真正来自回环接口的连接**：`Host` 只能是 `localhost`、`127.0.0.1`、`::1` 或 `ASTRO_ALLOWED_HOSTS` 里显式加入的名字，其他 Host 返回 **400**；连接的来源地址不是回环地址时返回 **403**。Docker 端口转发进容器后，应用通常看到 `172.x` 或 `192.168.x` 的网桥来源，因此匿名的本地 Compose 会返回 403，即使宿主端口只绑定 `127.0.0.1`。**不要把所有 RFC1918 地址作为匿名回环白名单**：错误的端口发布可能导致远程无鉴权访问。
 
 ## Docker
 
@@ -29,7 +29,7 @@ Compose（`compose.yaml`）只对宿主 `127.0.0.1:8000` 发布，强制 `DEPLOY
 
 1. **经过授权的服务器或云容器**，TLS 终结于可信反向代理；仅允许公网 443 入站，应用内部端口不直通公网。
 2. 环境变量 `DEPLOYMENT_MODE=public`。配置不完整时应用对所有请求返回 **503** 并写明缺少什么，而不是无鉴权运行。
-3. **静态令牌模式**：`MCP_BEARER_TOKEN` 使用**至少 32 个随机字符**；**或者**配置下文的外部 OAuth 资源服务器模式。不得在 URL、源码、日志或截图中暴露；定期轮换。启用后所有 `/api/*` 和 `/mcp` 路径都要求 `Authorization: Bearer <token>`，否则返回 401（附 `WWW-Authenticate`）。页面 `/`、`/docs`、`/static/*` 和 `/health` 不需要令牌。
+3. **静态令牌模式**：`MCP_BEARER_TOKEN` 使用**至少 32 个随机字符**；**或者**配置下文的外部 OAuth 资源服务器模式。不得在 URL、源码、日志或截图中暴露；定期轮换。启用后所有 `/api/*` 和 `/mcp` 路径都要求 `Authorization: Bearer <token>`，否则返回 401（附 `WWW-Authenticate`）。页面 `/`、`/docs`、`/static/*`，以及 `/openapi.json`、`/health` 和 OAuth 资源元数据 `/.well-known/oauth-protected-resource`（及 `…/mcp`）不需要令牌。
 4. `ASTRO_ALLOWED_HOSTS=astro.example.com`：列出反向代理转发的 Host 主机名（不含端口，逗号分隔），不得使用通配 `*`；代理须保留并验证 Host。其他 Host 返回 400。
 5. `MCP_ALLOWED_ORIGINS=https://your-trusted-client.example`：有浏览器 Origin 请求时允许的精确来源列表，同时用于 `/api/*` 和 `/mcp`。原生 MCP 客户端可能不发送 Origin；仍要验 Token。公网模式不隐含放行 localhost Origin，也不放行与当前 Host 相同的来源：自己的页面也要列进来。
 6. 反向代理需要配置请求大小限制（不超过 64 KiB 或相同量级）、**IP/用户速率限制**、连接超时、并发保护、TLS、防火墙、可观察性与告警。应用内 64 KiB 实际请求流限制（含 chunked 请求，超出返回 413）、严格 JSON 解析、Host/Origin 校验与静态令牌**不构成商用级网关防护**。
@@ -67,12 +67,12 @@ Compose（`compose.yaml`）只对宿主 `127.0.0.1:8000` 发布，强制 `DEPLOY
 
 - 多把密钥：每次调用从下一把开始，轮流分担；额度用完或被拒的密钥暂停半小时，被限流的按 `retry-after` 暂停（缺省 30 秒），调用转给下一把；服务端故障或网络故障直接转给 Vertex AI（若已配置）。已经向浏览器写出文字的回答不再换连接，避免重复。日志只写连接名（如 `anthropic-2`、`vertex`），不写密钥。
 - 并发：对话在独立的线程池里运行，不占用排盘请求的线程；超过 `XUANSHU_CHAT_CONCURRENCY` 的请求立即返回 429（附 `Retry-After: 10`），不排队。流式回答的浏览器断开连接后，回答在下一步停止；名额在运行真正结束时释放。
-- 错误：`/api/chat` 以 HTTP 状态返回，`/api/chat/stream` 以最后一个 `{"type": "error", "status", "detail"}` 事件返回，状态码相同：422 请求内容无效，499 用户停止了生成，503 未配置模型或缺少 SDK，502 模型服务或网络出错（`detail` 为简短原因）。
+- 错误：`/api/chat` 以 HTTP 状态返回，`/api/chat/stream` 以最后一个 `{"type": "error", "status", "detail"}` 事件返回，状态码相同：422 请求内容无效，499 用户停止了生成，503 未配置模型或缺少 SDK，502 模型服务或网络出错（`detail` 只写错误类型和 HTTP 状态码），500 其他意外错误（`detail` 固定为 `Internal server error`）。异常原文和调用栈只写进服务器日志，不返回给客户端。
 - 隐私：服务器不保存对话、档案或出生资料。浏览器随每次提问发送当前档案（称呼、出生参数、档案记忆、人生事件），服务端把它放进第一条用户消息开头的 `<user_profile_data>` JSON 数据块，标明是数据而非指令，不放进系统提示。这些内容会发给所配置的模型提供方，适用该提供方的数据政策。对话中第二人的出生资料只有在用户勾选「已获对方同意」后才会被工具接受。
 
 ## 页面与静态文件
 
-页面和静态文件按文件版本（路径、修改时间、大小）读取并 gzip 压缩一次，缓存在进程内（最多 256 个文件）；响应带 ETag 和 Last-Modified，`/`、`/docs`、`/static/*` 的 `Cache-Control` 为 `no-cache`，浏览器每次校验，未改动的文件返回 304。升级后无需清缓存。`/api/*` 和 `/mcp` 的响应为 `Cache-Control: no-store`，不压缩（对话流不能被缓冲）；需要压缩 API 时在代理上按路径配置，并排除 `/api/chat/stream`。
+页面和静态文件按文件版本（路径、修改时间、大小）读取并 gzip 压缩一次，缓存在进程内（最多 256 个文件）；请求的 `Accept-Encoding` 允许 gzip（权重大于 0）时发送压缩版本，200 和 304 都带 `Vary: Accept-Encoding`；响应带 ETag 和 Last-Modified，`/`、`/docs`、`/static/*` 的 `Cache-Control` 为 `no-cache`，浏览器每次校验，未改动的文件返回 304。升级后无需清缓存。`/api/*` 和 `/mcp` 的响应为 `Cache-Control: no-store`，不压缩（对话流不能被缓冲）；需要压缩 API 时在代理上按路径配置，并排除 `/api/chat/stream`。
 
 所有响应带 `Content-Security-Policy`（只允许同源脚本、样式和连接，禁止被嵌入）、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`Permissions-Policy`、`Cross-Origin-Opener-Policy` 与 `Cross-Origin-Resource-Policy`。
 

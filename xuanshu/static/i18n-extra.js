@@ -566,6 +566,10 @@ const UI_EXTRA = {
 "14 main stars + 44 selected auxiliary/minor stars (26 newly added); not all schools or annual stars",
 "14主星＋選定した補助星・雑曜44個（うち新規26個）。全流派・流曜ではない"
 ],
+"1912–1928 年节气落在哪一天按当时编历所用的北京地方平时（东经 116°25′）确定，time_china 仍写北京时间（UTC+8）；交节离午夜不到一刻钟时，time_china 的日期会比所在日期晚一天。": [
+"For 1912–1928 the day a solar term falls on follows the Beijing local mean time (116°25′E) used for the calendar then, while time_china is still given in China Standard Time (UTC+8). When a term falls less than a quarter of an hour before midnight, its time_china therefore reads one day later than the day it is listed under.",
+"1912–1928 年は、節気がどの日に入るかを当時の暦が用いた北京地方平時（東経 116°25′）で決めていますが、time_china は北京時間（UTC+8）で示します。そのため、真夜中の 15 分足らず前に入る節気では、time_china の日付が掲載日より 1 日後になります。"
+],
 "1914、1916、1920 年各有一个月，初一原来比三家参考晚一天：民国初年按北京地方平时（东经 116°25′）编历，已改正。": [
 "In 1914, 1916 and 1920 one month each started a day later than in all three references: early Republican calendars were computed for Beijing local mean time (116°25′E). Fixed.",
 "1914・1916・1920 年にそれぞれ 1 か月、朔日が 3 つの参照より 1 日遅れていました。民国初期の暦は北京地方平時（東経 116°25′）で編まれていたためで、修正済みです。"
