@@ -15,6 +15,8 @@ import json
 import re
 from pathlib import Path
 import sys
+import time
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -253,6 +255,41 @@ CLIPPED_HINTS = """() => {
 }"""
 
 
+def slow_network_start(browser, client: TestClient, errors: list[str]) -> None:
+    """The real page from the real app (its headers and CSP included) over a slow connection that delivers one file
+    at a time. The deferred workbench scripts still run in index.html's order, but timers, animation frames and idle
+    callbacks that an early script starts can run before the later scripts have arrived; none may reach for a later
+    script's names. Then every tool opens once without a page error."""
+    page = browser.new_page(viewport={'width': 1280, 'height': 800})
+    page.on('pageerror', lambda error: errors.append('slow start: ' + str(error)))
+    arrived: list[str] = []
+
+    def serve(route):
+        request = route.request
+        path = urlsplit(request.url).path
+        if path.startswith('/static/') and path.endswith('.js'):
+            time.sleep(0.05)  # handlers run one at a time, so the scripts arrive 50 ms apart
+            arrived.append(path)
+        if request.method == 'POST':
+            response = client.post(path, content=request.post_data_buffer or b'', headers=request.headers)
+        else:
+            response = client.get(path)
+        keep = ('content-type', 'content-security-policy', 'x-content-type-options', 'referrer-policy')
+        route.fulfill(status=response.status_code, body=response.content,
+                      headers={k: v for k, v in response.headers.items() if k.lower() in keep})
+
+    page.route('http://xuanshu.test/**', serve)
+    page.goto('http://xuanshu.test/')
+    page.wait_for_function("() => typeof uiLang === 'string' && document.querySelector('.tab.active') && document.querySelector('#result').childElementCount", timeout=30000)
+    page.wait_for_timeout(600)  # idle callbacks and the first timers
+    scripts = re.findall(r'<script\s+src="(/static/[\w./-]+)"', client.get('/').text)
+    assert set(scripts) <= set(arrived), sorted(set(scripts) - set(arrived))
+    for tab in page.locator('.tab').evaluate_all('tabs => tabs.map(t => t.dataset.tab)'):
+        page.evaluate("tab => activateTab(tabs.find(t => t.dataset.tab === tab), false)", tab)
+    page.wait_for_timeout(300)
+    page.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chromium', type=Path, default=Path('/usr/bin/chromium'))
@@ -269,21 +306,20 @@ def main() -> None:
         raise SystemExit(f'Chromium binary not found: {args.chromium}')
 
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    # index.html is the one list of the workbench scripts and their order; the page here gets them inline in that order.
+    page_scripts = re.findall(r'<script\s+src="/static/([\w./-]+)"(?:\s+defer)?></script>', html)
+    unlisted = {p.relative_to(ROOT / 'static').as_posix() for p in (ROOT / 'static').rglob('*.js')} - set(page_scripts) \
+        - {'api.js', 'i18n-extra.js', 'zh-tw-map.js'}
+    assert not unlisted, f'scripts missing from index.html: {sorted(unlisted)}'
     html = re.sub(r'<script\s+src="/static/.*?"(\s+defer)?></script>', '', html)
     html = re.sub(r'<link\s+rel="stylesheet"\s+href="/static/style.css"\s*/>', '', html)
     css = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-    js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
-    chat_js = (ROOT / 'static/chat.js').read_text(encoding='utf-8')
     theme_js = (ROOT / 'static/theme.js').read_text(encoding='utf-8')
-    markdown_js = (ROOT / 'static/markdown.js').read_text(encoding='utf-8')
-    cities_js = (ROOT / 'static/cities.js').read_text(encoding='utf-8')
-    vault_js = (ROOT / 'static/vault.js').read_text(encoding='utf-8')
     zh_tw_js = (ROOT / 'static/zh-tw-map.js').read_text(encoding='utf-8')
     i18n_js = (ROOT / 'static/i18n.js').read_text(encoding='utf-8')
     i18n_extra_js = (ROOT / 'static/i18n-extra.js').read_text(encoding='utf-8')
     api_js = (ROOT / 'static/api.js').read_text(encoding='utf-8')
     tips_js = (ROOT / 'static/tips.js').read_text(encoding='utf-8')
-    datepicker_js = (ROOT / 'static/datepicker.js').read_text(encoding='utf-8')
     client = TestClient(app)
     counts = {'requests': 0}
     group_bodies: list[str] = []
@@ -333,17 +369,11 @@ def main() -> None:
             # Exercise one-time profile migration when the project is rebranded.
             page.evaluate('''() => window.localStorage.setItem('oriental-astro-profiles-v2',
               JSON.stringify([{id:'legacy-1',label:'既有档案',data:{birth_datetime:'2000-08-16T04:00',timezone:'Asia/Shanghai'}}]))''')
-            page.add_script_tag(content=theme_js)
+            # The language tables i18n.js would fetch go in first, then every script in index.html's order.
             page.add_script_tag(content=zh_tw_js)
             page.add_script_tag(content=i18n_extra_js)
-            page.add_script_tag(content=markdown_js)
-            page.add_script_tag(content=chat_js)
-            page.add_script_tag(content=js)
-            page.add_script_tag(content=vault_js)
-            page.add_script_tag(content=cities_js)
-            page.add_script_tag(content=tips_js)
-            page.add_script_tag(content=datepicker_js)
-            page.add_script_tag(content=i18n_js)
+            for name in page_scripts:
+                page.add_script_tag(content=(ROOT / 'static' / name).read_text(encoding='utf-8'))
             # The full time-zone list keeps the page's default zone selected.
             assert page.locator('#timezone').input_value() == 'Asia/Shanghai'
             # On a desk the sidebar's main button stays in view on the panel's bottom edge, however far its fields scroll.
@@ -3365,6 +3395,7 @@ def main() -> None:
             assert docs.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
             docs.screenshot(path=str(screenshot_dir / '43-api-docs-mobile-english.png'), full_page=True)
             docs.close()
+            slow_network_start(browser, client, errors)
             if errors:
                 raise AssertionError(f'Chromium page errors: {errors}')
             if counts['requests'] < 15:

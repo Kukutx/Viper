@@ -1,10 +1,11 @@
 """System display preferences beyond light and dark, and the way back to the tool tabs from far down a page."""
 import re
 from pathlib import Path
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+APP = workbench_js()
 HTML = (ROOT / 'static/index.html').read_text(encoding='utf-8')
 TIPS = (ROOT / 'static/tips.js').read_text(encoding='utf-8')
 

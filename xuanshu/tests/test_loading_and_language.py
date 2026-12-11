@@ -2,10 +2,11 @@
 import json
 import re
 from pathlib import Path
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+APP = workbench_js()
 I18N = (ROOT / 'static/i18n.js').read_text(encoding='utf-8')
 EXTRA = json.loads((ROOT / 'scripts/i18n_extra.json').read_text(encoding='utf-8'))
 

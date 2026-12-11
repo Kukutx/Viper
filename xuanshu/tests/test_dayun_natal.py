@@ -9,6 +9,7 @@ from app.advanced import DayunRequest, dayun_sequence
 from app.engines import BirthInput, branch_labels, calculate_bazi, natal_interactions
 from app.main import app
 from app.mcp import process_rpc
+from frontend_source import workbench_js
 
 BIRTH = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai', 'gender': 'female'}  # 庚辰 甲申 丙午 庚寅
 
@@ -99,7 +100,7 @@ def test_month_stems_follow_the_year_stem():
 
 
 def test_luck_page_years_open_their_months():
-    script = open('static/app.js', encoding='utf-8').read()
+    script = workbench_js()
     # Each year of the picked decade is a button that fetches and toggles its month pillars below the table.
     assert "open.setAttribute('aria-expanded'" in script and 'month_year: year' in script and "panel.id = 'dayun-months'" in script
     # Years past the supported range (the decades run on beyond 2099) stay plain; the request is matched by identity,

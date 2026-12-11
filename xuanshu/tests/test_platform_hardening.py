@@ -13,7 +13,7 @@ client = TestClient(app)
 
 
 def test_every_response_denies_unused_features_and_cross_origin_sharing():
-    for path in ('/', '/docs', '/static/app.js', '/health', '/openapi.json'):
+    for path in ('/', '/docs', '/static/core/dom.js', '/static/feature/bazi.js', '/health', '/openapi.json'):
         headers = client.get(path).headers
         assert 'geolocation=()' in headers['permissions-policy'] and 'camera=()' in headers['permissions-policy'], path
         assert headers['cross-origin-opener-policy'] == 'same-origin', path

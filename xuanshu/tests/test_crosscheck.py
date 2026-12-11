@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.astronomy import chinese_lunar_date
 from app.extended import LunarToGregorianRequest, lunar_to_gregorian
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -98,7 +99,7 @@ def test_committed_report_matches_its_data():
                                                                               'fortune': {'checked': sum(v['checked'] for k, v in shensha['results'].items() if k.startswith('fortune.')), 'mismatches': 0}}
     assert '## 八字神煞对照 @soul-atelier/bazi' in readme and '| 天乙贵人 | 72,684 | 0 | 72,684 | 0 |' in readme
     assert '## 紫微运限对照 iztro' in readme and '| 流年流曜（流魁至流喜、年解） | 1,000 | 0 |' in readme
-    app_js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    app_js = workbench_js()
     assert "fetch('/static/crosscheck-summary.json')" in app_js and 'id="crosscheck-open"' in (ROOT / 'static/index.html').read_text(encoding='utf-8')
     pins = (ROOT / 'docs/evals/requirements.txt').read_text(encoding='utf-8')
     node = ('iztro', '@soul-atelier/bazi')

@@ -1,5 +1,5 @@
 'use strict';
-// AI conversation view. Uses helpers from app.js (append, elt, result, postJSON,
+// AI conversation view. Uses workbench helpers (core/*.js, app/form.js: append, elt, result, postJSON,
 // readInput, loadProfiles, $). Nothing here is uploaded except the request
 // itself; memory, life events and history stay in this browser and are saved
 // only after a deliberate click.

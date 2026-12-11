@@ -1,10 +1,11 @@
 """Layout fixes from the interface audit: things that overlapped, were cut off or fell back to the wrong font."""
 import re
 from pathlib import Path
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+APP = workbench_js()
 HTML = (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
 
@@ -132,7 +133,7 @@ def test_palace_stars_and_rule_cards_keep_inside():
 def test_boundary_line_keeps_the_birth_label_inside_a_cut_window():
     # Cut at the supported years the window is no longer symmetric: the pin comes from the birth instant, stays on the
     # track, and the label slides to stay on the line, on a row of its own clear of the start and end times.
-    js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    js = workbench_js()
     assert "birthAt = d.birth_utc ? Date.parse(d.birth_utc) : t0 + span / 2" in js
     assert "pin.style.left = `clamp(6px, ${birthAtPct}%, calc(100% - 6px))`" in js
     assert "birthLabel.style.transform = `translateX(-${birthAtPct}%)`" in js
@@ -149,7 +150,7 @@ def test_long_typed_names_wrap_inside_their_cards():
     # A saved profile's name and birth time wrap as a pair, so a medium name moves the time down instead of breaking.
     assert '.group-profile-text{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}' in CSS
     assert '.group-profile small{margin-left:auto;font-size:.6875rem;white-space:nowrap}' in CSS
-    js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    js = workbench_js()
     assert "const what = append(row, 'span', 'group-profile-text');" in js
     assert '  .dm-sens .dm-sens-name{white-space:normal}' in CSS
 

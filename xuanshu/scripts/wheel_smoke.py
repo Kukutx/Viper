@@ -39,6 +39,7 @@ def main():
         env['PYTHONNOUSERSITE'] = '1'
         script = r'''
 import json
+import re
 from pathlib import Path
 from fastapi.testclient import TestClient
 import app.main as app_module
@@ -57,9 +58,14 @@ assert (assets/'docs/rules/consultation.md').is_file()
 assert (assets/'examples/deep-evidence-reference-2024-02-07.json').is_file()
 assert 'input_parameters' in json.loads((assets/'examples/deep-evidence-reference-2024-02-07.json').read_text(encoding='utf-8'))
 c = TestClient(app)
-for path in ('/', '/static/app.js', '/static/style.css', '/static/vault.js', '/health', '/api/capabilities'):
+for path in ('/', '/static/core/dom.js', '/static/feature/bazi.js', '/static/app/init.js', '/static/style.css', '/static/vault.js', '/health', '/api/capabilities'):
     resp = c.get(path)
     assert resp.status_code == 200, (path, resp.text[:300])
+# Every script the installed page loads, the workbench folders under static/ included, ships in the wheel.
+page_scripts = re.findall(r'<script src="(/static/[\w./-]+)"', c.get('/').text)
+assert '/static/core/dom.js' in page_scripts and '/static/app/init.js' in page_scripts, page_scripts
+for path in page_scripts:
+    assert c.get(path).status_code == 200, path
 assert c.get('/api/capabilities').json()['counts']['agent_skills'] == 18
 payload = {'jsonrpc':'2.0','id':7,'method':'resources/read','params':{'uri':'astro://rules/qimen'}}
 r = c.post('/mcp', json=payload)

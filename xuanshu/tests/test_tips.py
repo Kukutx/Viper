@@ -9,7 +9,7 @@ STATIC = ROOT / 'static'
 
 
 def test_no_native_title_tooltips_in_the_interface():
-    for path in STATIC.glob('*.js'):
+    for path in STATIC.glob('**/*.js'):
         if path.name in ('i18n-extra.js', 'zh-tw-map.js'):
             continue
         text = path.read_text(encoding='utf-8')

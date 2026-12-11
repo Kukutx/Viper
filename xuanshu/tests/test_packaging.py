@@ -1,6 +1,7 @@
 """Guard against shipping resources without skills/Docker support."""
 from pathlib import Path
 import re
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,7 +27,7 @@ def test_mcp_resource_files_shipped_in_docker():
 
 def test_ui_feature_count_in_html_and_js():
     html = (ROOT/'static/index.html').read_text(encoding='utf-8')
-    js = (ROOT/'static/app.js').read_text(encoding='utf-8')
+    js = workbench_js()
     assert html.count('data-tab=') == 29
     assert '18 AGENT SKILLS' in html
     assert '34 MCP TOOLS' in html and '15 PROMPTS' in html and '18 RESOURCES' in html
@@ -99,7 +100,7 @@ def test_xuanshu_brand_is_consistent():
 
 
 def test_web_preserves_pre_rename_profiles_and_backup_compatibility():
-    client=(ROOT/'static/app.js').read_text(encoding='utf-8')
+    client=workbench_js()
     archive=(ROOT/'static/vault.js').read_text(encoding='utf-8')
     assert "const profileKey = 'xuanshu-profiles-v2'" in client
     assert 'legacyProfileKey' in client and "'oriental-astro-profiles-v2'" in client

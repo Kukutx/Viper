@@ -15,6 +15,7 @@ from app.extended import (BirthWindowRequest, LunarToGregorianRequest, birth_win
                           lunar_month_catalog, lunar_to_gregorian)
 from app.main import app
 from app.mcp import MODERN_PROTOCOL, process_rpc, TOOL_DEFS, RESOURCES, PROMPTS
+from frontend_source import workbench_js
 
 client = TestClient(app)
 BASE = {'birth_datetime':'2024-02-10T01:20','timezone':'Asia/Shanghai','gender':'female'}
@@ -159,7 +160,7 @@ def test_cli_new_commands():
 def test_release_ui_and_skills_wired():
     from pathlib import Path
     root=Path(__file__).resolve().parents[1]
-    js=(root/'static/app.js').read_text(encoding='utf-8')
+    js=workbench_js()
     assert "'/api/lunar-to-gregorian'" in js and "'/api/birth-window'" in js
     assert '34 MCP TOOLS' in (root/'static/index.html').read_text(encoding='utf-8')
     assert len(list((root/'skills').glob('*/SKILL.md')))==18

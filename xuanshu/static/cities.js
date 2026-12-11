@@ -55,7 +55,7 @@ function setupCityPresets() {
     document.querySelector('#longitude').value = String(longitude);
     const latitudeInput = document.querySelector('#latitude');
     if (latitudeInput) latitudeInput.value = String(latitude);
-    // Let app.js refresh stale-result markers like any manual edit.
+    // Let the birth form (app/form.js) refresh stale-result markers like any manual edit.
     document.querySelector('#birth-form').dispatchEvent(new Event('change', {bubbles: true}));
   });
 }

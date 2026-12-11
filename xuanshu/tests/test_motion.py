@@ -1,9 +1,10 @@
 """Motion on switches: the tab pill slides between tools and a theme change spreads from its button."""
 from pathlib import Path
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+APP = workbench_js()
 THEME = (ROOT / 'static/theme.js').read_text(encoding='utf-8')
 
 

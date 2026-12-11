@@ -1,5 +1,6 @@
 """The browser's own control parts are drawn in the project's style: scrollbars, selects, the text-box grip, hints."""
 from pathlib import Path
+from frontend_source import workbench_js
 
 CSS = (Path(__file__).resolve().parents[1] / 'static/style.css').read_text(encoding='utf-8')
 
@@ -35,7 +36,7 @@ def test_buttons_share_one_hover_and_disabled_look():
 
 
 def test_phone_tab_strip_and_profile_buttons():
-    app = (Path(__file__).resolve().parents[1] / 'static/app.js').read_text(encoding='utf-8')
+    app = workbench_js()
     # The tab strip scrolls the opened tab into view on narrow screens.
     assert "strip.scrollTo({left:" in app
     # The load and delete buttons are greyed out while nothing is saved.

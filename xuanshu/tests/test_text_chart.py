@@ -1,8 +1,9 @@
-"""The share dialog's text chart (static/app.js shareChartText) pastes back into the import check."""
+"""The share dialog's text chart (static/feature/share.js shareChartText) pastes back into the import check."""
 from __future__ import annotations
 
 from app.chart_import import TRADITIONAL, ChartImportRequest, chart_import_check, parse_chart_text
 from app.engines import BirthInput
+from frontend_source import workbench_js
 
 BIRTH = BirthInput(birth_datetime='2000-08-16T04:00', timezone='Asia/Shanghai', gender='female')
 # Copied from the share dialog for this birth with 乾造/坤造 ticked (scripts/browser_smoke.py checks the same lines);
@@ -85,6 +86,6 @@ def test_hour_unknown_text_chart_compares_three_pillars():
 
 def test_share_dialog_wiring():
     from pathlib import Path
-    app_js = (Path(__file__).resolve().parents[1] / 'static/app.js').read_text(encoding='utf-8')
+    app_js = workbench_js()
     for marker in ("function shareChartText()", "'share-copy-text'", "'share-download-text'", "'share-system'", "['gender', '显示乾造 / 坤造']"):
         assert marker in app_js, marker

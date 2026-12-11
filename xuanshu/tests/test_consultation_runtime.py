@@ -12,6 +12,7 @@ from app.consultation import ConsultationRequest, Continuation, execute_consulta
 from app.engines import BirthInput
 from app.main import app
 from app.mcp import call_tool, process_rpc, MODERN_PROTOCOL
+from frontend_source import workbench_js
 
 BIRTH = {'birth_datetime':'2000-08-16T04:00','gender':'female','timezone':'Asia/Shanghai'}
 CLIENT = TestClient(app)
@@ -220,7 +221,7 @@ def test_rest_mcp_and_cli_parity_and_auth(monkeypatch):
 def test_web_installable_docs_and_capabilities_wiring():
     root=Path(__file__).resolve().parents[1]
     html=(root/'static/index.html').read_text(encoding='utf-8')
-    js=(root/'static/app.js').read_text(encoding='utf-8')
+    js=workbench_js()
     assert 'data-tab="consult"' in html and '34 MCP TOOLS' in html
     assert 'consultation_execute' in (root/'app/mcp.py').read_text(encoding='utf-8')
     assert "'/api/consultation'" in js and 'function renderConsultation()' in js

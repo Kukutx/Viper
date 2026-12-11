@@ -31,7 +31,7 @@ jobs:
       - run: python -m pytest -q
       - run: python scripts/http_smoke.py
       - run: python scripts/wheel_smoke.py
-      - run: node --check static/app.js && node --check static/vault.js
+      - run: for f in static/*.js static/*/*.js; do node --check "$f" || exit 1; done
       - run: node tests/vault_smoke.cjs
       - run: python -m app.cli gregorian --year 2024 --month 1 --day 1
       - run: python -m app.cli deep-review --date 2024-02-07T12:00 --palace 官禄宫 --year 2026

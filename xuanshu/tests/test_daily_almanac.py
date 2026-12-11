@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from app.almanac import DailyAlmanacRequest, daily_almanac
 from app.main import app
 from app.mcp import process_rpc
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = TestClient(app)
@@ -101,6 +102,6 @@ def test_page_wiring_and_on_demand_translation_tables():
     assert 'i18n-extra.js' not in html and 'zh-tw-map.js' not in html
     i18n = (ROOT / 'static/i18n.js').read_text(encoding='utf-8')
     assert re.search(r"en: \['i18n-extra\.js'", i18n) and re.search(r"'zh-TW': \['zh-tw-map\.js'", i18n)
-    app_js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    app_js = workbench_js()
     assert "'/api/daily-almanac'" in app_js and "commonTabs = new Set(['chat','today'," in app_js
     assert '◐' not in html and 'data-mode="system"' in html

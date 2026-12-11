@@ -12,6 +12,7 @@ from app.engines import BirthInput, calculate_bazi, natal_interactions
 from app.group import GroupRequest, group_relations
 from app.main import app
 from app.mcp import process_rpc
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = TestClient(app)
@@ -247,6 +248,6 @@ def test_mcp_tool_chat_access_and_page_wiring():
     assert 'group_relations' in SPECIALISTS['bazi']['tools']
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     assert 'data-tab="group"' in html
-    app_js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    app_js = workbench_js()
     assert "'/api/group-relations'" in app_js and "if (active === 'group') return renderGroup();" in app_js
     assert "id = 'today-date'" in app_js and 'function pickRequest()' in app_js

@@ -2,9 +2,10 @@
 import json
 import re
 from pathlib import Path
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+APP = workbench_js()
 
 
 def test_the_browser_bubble_is_switched_off_and_the_form_checks_itself_first():

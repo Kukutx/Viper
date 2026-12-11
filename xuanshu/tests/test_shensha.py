@@ -13,6 +13,7 @@ from app.main import app
 from app.mcp import process_rpc
 from app.shensha import RULE_BY_NAME, RULES, natal_bases, natal_shensha, nayin_phase, stars_on
 from app.ziwei_extensions import year_branch_cycles
+from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
 BIRTH = {'birth_datetime': '1990-05-17T08:30', 'timezone': 'Asia/Shanghai'}
@@ -124,7 +125,7 @@ def test_stars_from_the_san_ming_tong_hui_follow_its_own_text():
 
 
 def test_the_page_names_every_basis_a_rule_reads():
-    app_js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+    app_js = workbench_js()
     line = next(line for line in app_js.splitlines() if line.startswith('const SHENSHA_BASIS = {'))
     assert {basis for rule in RULES for basis in rule['bases']} == set(re.findall(r'(\w+): \'', line))
 

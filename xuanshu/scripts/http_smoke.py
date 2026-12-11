@@ -65,7 +65,7 @@ def main():
             raise RuntimeError('Timed out waiting for HTTP /health')
         assert ready['status'] == 'ok' and ready['version'] == '0.1.0', ready
         assert request(base, '/')[0] == 200
-        assert request(base, '/static/app.js')[0] == 200
+        assert request(base, '/static/core/dom.js')[0] == 200 and request(base, '/static/app/init.js')[0] == 200
         # The self-hosted API reference and the schema it reads (every POST body carries a runnable example).
         status, page = request(base, '/docs')
         assert status == 200 and b'/static/api.js' in page, status

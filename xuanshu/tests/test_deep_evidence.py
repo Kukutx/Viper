@@ -12,6 +12,7 @@ from app.engines import BirthInput, PALACE_NAMES
 from app.main import app
 from app.mcp import process_rpc
 from app.report import ReportRequest, structured_report
+from frontend_source import workbench_js
 
 BASE = {'birth_datetime':'2000-08-16T04:00', 'timezone':'Asia/Shanghai','gender':'female'}
 CLIENT = TestClient(app)
@@ -147,7 +148,7 @@ def test_web_declares_new_workbench_and_safe_response_rendering():
     from app.asset_paths import resource_root
     root=resource_root()
     html=(root/'static/index.html').read_text(encoding='utf-8')
-    js=(root/'static/app.js').read_text(encoding='utf-8')
+    js=workbench_js()
     assert html.count('data-tab=') == 29
     assert 'data-tab="deep"' in html
     assert "'/api/deep-review'" in js

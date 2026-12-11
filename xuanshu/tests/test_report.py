@@ -11,6 +11,7 @@ from app.main import app
 from app.engines import BirthInput
 from app.report import ReportRequest, structured_report
 from app.mcp import TOOL_DEFS, RESOURCES, PROMPTS, process_rpc
+from frontend_source import workbench_js
 
 BASE = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai'}
 CLIENT = TestClient(app)
@@ -95,7 +96,7 @@ def test_report_frontend_skill_wiring():
     from pathlib import Path
     root=Path(__file__).resolve().parents[1]
     assert (root/'static/index.html').read_text(encoding='utf-8').count('data-tab=') == 29
-    assert "'/api/report'" in (root/'static/app.js').read_text(encoding='utf-8')
+    assert "'/api/report'" in workbench_js()
     skill=(root/'skills/structured-dossier/SKILL.md').read_text(encoding='utf-8')
     assert 'structured_report' in skill and 'provenance' in skill
     assert CLIENT.get('/api/capabilities').json()['counts']=={
