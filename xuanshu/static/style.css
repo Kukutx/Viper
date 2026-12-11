@@ -62,7 +62,8 @@
 /* ---- base ---- */
 *{box-sizing:border-box}
 /* Whatever is scrolled to or reached with Tab stops clear of the sticky header and the tool strip under it. */
-html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + 14px)}
+/* Everything that sticks at the top (core/dom.js): header, tool strip and, on a long page, the contents bar. */
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + var(--page-index-h, 0px) + 14px)}
 body{margin:0;background:var(--bg);color:var(--text);font:.875rem/1.65 var(--sans);transition:background .25s,color .25s;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 ::selection{background:var(--ring);color:var(--text)}
 /* Names and notes people type can be one long run with no space (an e-mail-like handle, a name in Latin letters):
@@ -91,6 +92,10 @@ a{color:inherit;text-decoration:none}
 .icon-sprite{position:absolute;width:0;height:0;overflow:hidden}
 .icon{flex:none;width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
 .icon-sm{width:.95em;height:.95em}
+/* An icon after or before a control's text (withIcon, core/symbols.js); a flex control's own gap spaces it already. */
+.icon-trail{margin-left:.3em}
+.icon-lead{margin-right:.3em}
+.docs-link>.icon-trail{margin-left:0}
 /* A square button holding only an icon; its name is its aria-label. */
 .icon-btn{display:inline-grid;place-items:center;flex:none;width:var(--control-h-sm);height:var(--control-h-sm);padding:0;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel2);color:var(--text2);font-size:var(--fs-lg);transition:border-color .15s,background .15s,color .15s}
 .icon-btn:hover{border-color:var(--gold);background:var(--panel3);color:var(--text)}
@@ -254,7 +259,7 @@ body.has-chart .hero-hide{position:static}
 .tiny-button:disabled{opacity:.5;cursor:not-allowed}
 
 /* ---- workspace ---- */
-.workspace{min-width:0;min-height:700px;overflow:hidden;overflow:clip;scroll-margin-top:calc(-1 * var(--strip-h, 0px))}
+.workspace{min-width:0;min-height:700px;overflow:hidden;overflow:clip;scroll-margin-top:calc(-1 * (var(--strip-h, 0px) + var(--page-index-h, 0px)))}
 /* The header bar: the open tool under its group, the chart its results belong to, the search and the page actions. */
 .ws-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:16px 20px 14px 26px}
 .ws-heading{display:flex;flex-direction:column;min-width:0}
@@ -396,7 +401,7 @@ kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--
 #result>.subheading::before,#result>section>.subheading:first-child::before{content:'';display:inline-block;width:3px;height:.95em;margin-right:9px;border-radius:2px;background:var(--gold);vertical-align:-.1em}
 /* A long page's sections, as a row of quiet links under the title. */
 .page-index{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 16px}
-.page-index-link{display:inline-flex;align-items:center;gap:7px;padding:3px 11px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:var(--fs-md);line-height:1.5;cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.page-index-link{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:3px 11px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:var(--fs-md);line-height:1.5;cursor:pointer;transition:color .15s,border-color .15s,background .15s}
 .page-index-link:hover{color:var(--text);border-color:var(--accent-line);background:var(--accent-soft)}
 /* A small downward chevron: these jump within the page, unlike the plain tags elsewhere. */
 .page-index-link::after{content:'';width:5px;height:5px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.7}
@@ -406,11 +411,11 @@ kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--
 .page-index-link[aria-current]{color:var(--text);border-color:var(--gold);background:var(--accent-soft);font-weight:600}
 @media (forced-colors:active){.page-index-link[aria-current]{border-color:Highlight;border-width:2px}}
 @media(min-width:861px){
-  /* One row: links that do not fit scroll sideways, the last one cut at the edge, and the marked one kept in view. */
-  .page-index{position:sticky;top:calc(var(--header-h) + var(--strip-h, 0px));z-index:6;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-6px -26px 16px;padding:8px 26px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 6px 10px -10px rgba(0,0,0,.35)}
-  .page-index::-webkit-scrollbar{display:none}
-  .page-index-link{flex:none}
-  #result:has(>.page-index) h4.subheading{scroll-margin-top:calc(var(--page-index-h, 0px) + 4px)}
+  /* Links that do not fit one row wrap to a second, every one in reach; a bar that would need more rows stays under
+     the title (is-tall, core/dom.js). Its height joins the page's scroll padding while it sticks. */
+  .page-index{position:sticky;top:calc(var(--header-h) + var(--strip-h, 0px));z-index:6;gap:4px 6px;margin:-6px -26px 16px;padding:6px 26px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 6px 10px -10px rgba(0,0,0,.35)}
+  .page-index.is-tall{position:static;margin:-6px 0 16px;padding:0;background:none;border-bottom:0;box-shadow:none}
+  .page-index-link{flex:0 1 auto;max-width:100%}
 }
 h4.subheading[tabindex="-1"]:focus{outline:none}
 h4.subheading[tabindex="-1"]:focus-visible{outline:2px solid var(--gold2);outline-offset:4px;border-radius:4px}
@@ -715,7 +720,7 @@ html[lang="en"] .reading-row{grid-template-columns:11em minmax(0,1fr)}
    row; a shorter table, and every table on a phone or on paper, is left as it is. (The palace matrices keep their own
    sticky first column instead: a header cell both sticky and focusable is not scrolled into view by the keyboard.) */
 @media screen and (min-width:861px){
-  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - var(--strip-h, 0px) - 40px);max-height:calc(100dvh - var(--header-h) - var(--strip-h, 0px) - 40px);overflow:auto}
+  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - var(--strip-h, 0px) - var(--page-index-h, 0px) - 40px);max-height:calc(100dvh - var(--header-h) - var(--strip-h, 0px) - var(--page-index-h, 0px) - 40px);overflow:auto}
   .table-wrap>.data-table>thead th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:inset 0 -1px 0 var(--border)}
 }
 .inline-control{display:flex;align-items:end;gap:var(--sp-2) 10px;flex-wrap:wrap;margin:0 0 var(--sp-4)}
@@ -1318,7 +1323,10 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
      a transformation; everything else is in the selected palace under the board. */
   .ziwei-wrap:not(.is-full) .ziwei-zoom{display:block}
   .ziwei-wrap:not(.is-full)>.ziwei-board{grid-template-rows:repeat(4,minmax(76px,auto));gap:3px}
-  .ziwei-wrap:not(.is-full)>.ziwei-board .palace{padding:4px 4px 5px;overflow-wrap:anywhere}
+  /* A word breaks only when it is wider than the whole palace (break-word, not anywhere), and a star's transformation
+     badge goes under its name when the two do not fit side by side, rather than past the palace's edge. */
+  .ziwei-wrap:not(.is-full)>.ziwei-board .palace{padding:4px 4px 5px;overflow-wrap:break-word;hyphens:auto}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .star-primary .star{display:inline-flex;flex-wrap:wrap;align-items:baseline;max-width:100%}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head{font-size:var(--fs-xs);gap:0 2px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head b{font-size:var(--fs-sm)}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-layer{font-size:var(--fs-2xs);letter-spacing:0;margin-top:0;overflow-wrap:normal}
@@ -1326,13 +1334,19 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
   .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary{display:flex;flex-wrap:wrap;gap:0 4px;font-size:var(--fs-xs);margin-top:2px;line-height:1.35}
   .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary>:is(.star:not(.has-hua),.star-sep),
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace :is(.palace-cycles,.star-flow,.decade){display:none}
-  .ziwei-wrap:not(.is-full)>.ziwei-board .hua{font-size:var(--fs-2xs);padding:1px 2px;margin-left:1px}
+  .ziwei-wrap:not(.is-full)>.ziwei-board .hua{font-size:.75em;padding:.1em .15em;margin-left:.1em}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-foot{padding-top:3px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .palace-mark{font-size:var(--fs-2xs);padding:0 2px;margin-right:2px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .board-center{padding:6px;gap:1px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .center-symbol .taiji{width:28px;height:28px}
   .ziwei-wrap:not(.is-full)>.ziwei-board .center-title{font-size:var(--fs-md);letter-spacing:1px}
   .ziwei-wrap:not(.is-full)>.ziwei-board :is(.center-sub,.center-layer){font-size:var(--fs-xs);line-height:1.35}
+}
+/* English palace and star names are words (Children, Property): on a board narrower than eighteen times the text size
+   (a phone with large text) they take a step smaller, so each fits its palace whole. */
+@container ziwei (max-width:18rem){
+  :lang(en) .ziwei-wrap:not(.is-full)>.ziwei-board .palace-head b{font-size:var(--fs-2xs)}
+  :lang(en) .ziwei-wrap:not(.is-full)>.ziwei-board .star-secondary{font-size:var(--fs-2xs)}
 }
 /* The four rows share one height (that of the fullest palace), so the board reads as a square grid. */
 .ziwei-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(132px,1fr));gap:6px}
@@ -1510,7 +1524,7 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
    it where there is no room) names those places, instead of labels repeated in every palace; 值符 and 值使 are coloured
    tags on the top edge of their palace. */
 .qimen-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3) var(--sp-2);margin:var(--sp-4) 0;max-width:660px}
-.qimen-cell{position:relative;aspect-ratio:1;min-width:0;overflow-wrap:anywhere;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-md);color:var(--text2)}
+.qimen-cell{position:relative;aspect-ratio:1;min-width:0;overflow-wrap:break-word;hyphens:auto;background:var(--panel2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-md);color:var(--text2)}
 .qimen-head{display:block;color:var(--gold2);font-size:var(--fs-sm);font-weight:600;line-height:1.35}
 .qimen-head .qimen-dir{font-weight:400;color:var(--muted)}
 .qimen-cell.center{background:var(--panel3);border-color:var(--accent-line)}
@@ -1519,7 +1533,7 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
 .qimen-cell.zhishi{box-shadow:inset 0 0 0 1px var(--green)}
 .qimen-cell.zhishi:not(.zhifu){border-color:var(--green)}
 .qimen-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;column-gap:var(--sp-2);row-gap:2px}
-.qimen-grid .q-name{grid-column:1;min-width:0;color:var(--text);overflow-wrap:anywhere;hyphens:auto;line-height:1.35}
+.qimen-grid .q-name{grid-column:1;min-width:0;color:var(--text);overflow-wrap:break-word;hyphens:auto;line-height:1.35}
 .qimen-grid .q-deity{font-size:var(--fs-md);color:var(--text2)}
 .qimen-grid .q-star{align-self:center;font-size:var(--fs-base)}
 .qimen-grid .q-door{align-self:end;font-family:var(--serif);font-size:var(--fs-3xl);font-weight:600;line-height:1.2}
@@ -1558,7 +1572,15 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
 }
 /* English names are words, not two glyphs: the door stays bold but at text size, and the star a step smaller. */
 :lang(en) .qimen-grid .q-door{font-size:var(--fs-lg);line-height:1.3}
-@container (max-width:150px){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}}
+/* In a narrow palace the English deity (Liu He (Six Combinations)) takes the palace's whole width above the stems, so its
+   words do not break. The widths below are in rem, as the names are: a larger text size switches sooner. */
+@container (max-width:9.375rem){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}:lang(en) .qimen-grid .q-deity{grid-column:1/-1}:lang(en) .qimen-grid .q-stems{grid-row:2/4}}
+/* Narrower still (a 360 px phone, or larger text), the stems leave their column for a row at the foot, so the star
+   (Tian Fu (Assistant)) and the door have the palace's whole width too. */
+@container (max-width:5.6rem){:lang(en) .qimen-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}:lang(en) .qimen-grid .q-stems{grid-column:1;grid-row:auto;flex-direction:row;justify-content:space-around;align-items:baseline;padding:var(--sp-1) 0 0;border-left:0;border-top:1px solid var(--border)}}
+/* Where even that leaves too little room (a phone with large text), the palaces stand in one column, each still with
+   its number, trigram and direction. */
+@container (max-width:17rem){:lang(en) .qimen-board{grid-template-columns:minmax(0,1fr)}:lang(en) .qimen-cell{aspect-ratio:auto}}
 .qimen-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
 .qimen-tag{font-size:var(--fs-xs);border-radius:3px;padding:1px 6px;border:1px solid var(--accent-line);color:var(--gold2)}
 .qimen-tag.void{border-color:var(--warn-line);color:var(--warn);border-style:dashed}
@@ -2443,6 +2465,9 @@ html[lang="en"] .qr-root{grid-template-columns:repeat(auto-fill,minmax(180px,1fr
 .qr-verdict{margin:0;font-weight:600;color:var(--green)}
 .qr-summary.is-diff .qr-verdict{color:var(--red)}
 .qr-facts{grid-column:2;font-size:var(--fs-md);color:var(--muted)}
+/* Prefilled fields left unchanged: XuanShu's own values, counted apart from the check. */
+.qr-kept-note{grid-column:2;margin:4px 0 0;font-size:var(--fs-md);color:var(--text2)}
+.qr-kept-note b{font-weight:600;color:var(--text)}
 .qr-facts p{margin:2px 0;overflow-wrap:anywhere}
 .qr-mark{font-size:var(--fs-sm);overflow-wrap:anywhere}
 .qr-mark.is-ok{color:var(--green)}
@@ -2450,6 +2475,8 @@ html[lang="en"] .qr-root{grid-template-columns:repeat(auto-fill,minmax(180px,1fr
 .qr-mark.is-diff{color:var(--red);font-weight:600}
 .qr-mark.is-diff::before{content:'✗ '}
 .qr-root-table tr.is-diff th{box-shadow:inset 3px 0 0 var(--red)}
+.qr-mark.is-prefill{color:var(--muted)}
+.qr-root-table tr.is-prefill td{color:var(--text2)}
 .qr-board-result{margin:12px 0 8px}
 .qr-board-result .qr-cell{display:flex;flex-direction:column;gap:6px;padding:8px 10px 10px;container:qr-cell / inline-size}
 .qr-board-result .qr-cell.is-ok{border-color:var(--green)}
@@ -2467,7 +2494,7 @@ html[lang="en"] .qr-value{grid-template-columns:6.6em minmax(0,1fr)}
 .qr-value dt{font-size:var(--fs-sm);color:var(--muted)}
 .qr-value dd{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;color:var(--text);overflow-wrap:anywhere}
 .qr-value:not(.is-ok):not(.is-diff) .qr-ours{color:var(--text2)}
-@media(max-width:640px){.qr-step .inline-control>label:not(.check-line){flex:1 1 100%}.qr-step .inline-control input:not([type=checkbox]),.qr-step .inline-control select{width:100%}.qr-step{padding:10px}.qr-board{gap:4px}.qr-cell{padding:4px 6px 8px}.qr-field{font-size:var(--fs-xs)}.qr-field select{padding-left:4px;padding-right:2px;font-size:var(--fs-md)}.qr-cell-head{font-size:var(--fs-xs);padding:0 2px}.qr-value{grid-template-columns:2.3em minmax(0,1fr);gap:4px}html[lang="en"] .qr-value{grid-template-columns:minmax(0,1fr);gap:0}.qr-value dt{font-size:var(--fs-2xs)}.qr-value dd{font-size:var(--fs-md)}.qr-board-result .qr-cell{padding:6px}.qr-summary{grid-template-columns:1fr}.qr-big{grid-row:auto}.qr-facts{grid-column:auto}}
+@media(max-width:640px){.qr-step .inline-control>label:not(.check-line){flex:1 1 100%}.qr-step .inline-control input:not([type=checkbox]),.qr-step .inline-control select{width:100%}.qr-step{padding:10px}.qr-board{gap:4px}.qr-cell{padding:4px 6px 8px}.qr-field{font-size:var(--fs-xs)}.qr-field select{padding-left:4px;padding-right:2px;font-size:var(--fs-md)}.qr-cell-head{font-size:var(--fs-xs);padding:0 2px}.qr-value{grid-template-columns:2.3em minmax(0,1fr);gap:4px}html[lang="en"] .qr-value{grid-template-columns:minmax(0,1fr);gap:0}.qr-value dt{font-size:var(--fs-2xs)}.qr-value dd{font-size:var(--fs-md)}.qr-board-result .qr-cell{padding:6px}.qr-summary{grid-template-columns:1fr}.qr-big{grid-row:auto}.qr-facts,.qr-kept-note{grid-column:auto}}
 
 /* Theme toggle icon drawn in CSS so it never depends on a font having the glyph. */
 .theme-icon{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid currentColor;flex:0 0 auto}

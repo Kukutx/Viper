@@ -214,6 +214,28 @@ SPACING = '* {line-height:1.5 !important; letter-spacing:0.12em !important; word
 # The browser's own text size at its largest common setting (Chrome's 'Very large', 24 px for 16): the page's sizes
 # are in rem, so all its text grows by half; nothing may run out of its box or be cut off.
 LARGER = 'html{font-size:150% !important}'
+# A control whose text carries an arrow character (↗ ↓ ‹ ›) instead of an icon from the sprite, which a screen reader
+# would read out with the name.
+ARROW_TEXT = """() => [...document.querySelectorAll('body :is(button, a)')].filter(el => el.checkVisibility()
+  && [...el.childNodes].some(n => n.nodeType === 3 && /[↗↓‹›]/.test(n.data))).map(el => 'arrow in text: ' + el.textContent.trim().slice(0, 30))"""
+# An English word broken inside it at a line end (Childre/n) in the compact Zi Wei board or a Qimen palace.
+MIDWORD = """() => {
+  const found = [];
+  for (const cell of document.querySelectorAll('.ziwei-wrap:not(.is-full) > .ziwei-board .palace, .qimen-cell')) {
+    if (!cell.checkVisibility()) continue;
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!/[A-Za-z]{2}/.test(n.data) || !n.parentElement.checkVisibility()) continue;
+      const r = document.createRange(); let top = null;
+      for (let i = 0; i < n.data.length; i++) {
+        r.setStart(n, i); r.setEnd(n, i + 1); const rect = r.getClientRects()[0]; if (!rect) continue;
+        if (top !== null && rect.top > top + 4 && /[A-Za-z]{2}/.test(n.data.slice(i - 1, i + 1))) found.push('word broken: ' + n.data.slice(Math.max(0, i - 6), i) + '/' + n.data.slice(i, i + 6));
+        top = rect.top;
+      }
+    }
+  }
+  return found;
+}"""
 # Text cut off by a box that hides its overflow. A label in the luck timeline is cut to its run of years on purpose
 # (the cell's tip has it whole), and so is the one-line preview of a folded data branch.
 CUT_TEXT = """() => {
@@ -1580,6 +1602,15 @@ def main() -> None:
             assert '未填性别，不排大运' in page.locator('#group-timeline tbody tr').nth(1).inner_text()
             # The arrows move the window at once, also past the open year, and the text preview lists the same years.
             timeline_range = lambda: page.locator('#group-timeline .luck-timeline-range').inner_text()
+            # The year and window steps show a chevron beside their text (core/symbols.js withIcon); the picture is
+            # hidden from screen readers, and the text alone names the button.
+            steps = page.evaluate("""() => ['group-year-prev', 'group-year-next', 'group-timeline-back', 'group-timeline-forward'].map(id => {
+              const b = document.getElementById(id), svg = b.querySelector(':scope > svg.icon');
+              return [b.textContent.trim(), svg && svg.getAttribute('aria-hidden'), svg && svg.querySelector('use').getAttribute('href'), b.firstChild === svg];
+            })""")
+            assert steps == [['上一年', 'true', '#i-chevron-left', True], ['下一年', 'true', '#i-chevron-right', False],
+                             ['早五年', 'true', '#i-chevron-left', True], ['晚五年', 'true', '#i-chevron-right', False]], steps
+            assert page.get_by_role('button', name='早五年', exact=True).count() == 1
             page.locator('#group-timeline-forward').click()
             assert timeline_range() == '2027–2041' and page.evaluate('document.activeElement.id') == 'group-timeline-forward'
             assert '\n大运时间轴（2027–2041）：\n' in page.locator('#group-text-text').text_content()
@@ -1776,6 +1807,33 @@ def main() -> None:
             # scrolled to lands below both, not under them.
             assert abs(page.evaluate("document.getElementById('page-index').getBoundingClientRect().top - document.getElementById('tool-strip').getBoundingClientRect().bottom")) <= 1
             assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.getElementById('tool-strip').getBoundingClientRect().bottom - 1")
+            # Nor does a control reached with Tab or Shift+Tab: while the bar sticks its height is part of the page's
+            # scroll padding (--page-index-h on the root, core/dom.js), the one sum the jumps and the result reveal use.
+            # In English at 1100 and 900 px the links wrap onto a second row or the bar stays under the title, every
+            # link in reach of a pointer.
+            assert page.evaluate("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--page-index-h')) === document.getElementById('page-index').offsetHeight")
+            under_bar = '''() => {const el = document.activeElement, nav = document.getElementById('page-index');
+              if (!document.getElementById('result').contains(el) || nav.contains(el) || getComputedStyle(nav).position !== 'sticky') return null;
+              const bar = nav.getBoundingClientRect(), top = el.getBoundingClientRect().top;
+              return top < bar.bottom - 1 && Math.abs(bar.top - parseFloat(getComputedStyle(nav).top)) <= 1 ? (el.id || el.className) + ' at ' + Math.round(top) : null;}'''
+            size = page.viewport_size
+            for lang, width in (('zh-CN', 1440), ('en', 1100), ('en', 900)):
+                page.locator('#ui-language').select_option(lang)
+                page.set_viewport_size({'width': width, 'height': 920})
+                page.wait_for_timeout(300)
+                reach = page.evaluate('''() => [...document.querySelectorAll('#page-index .page-index-link')].filter(link => {
+                  const r = link.getBoundingClientRect(); link.scrollIntoView({block: 'nearest'});
+                  const at = document.elementFromPoint(r.left + r.width / 2, link.getBoundingClientRect().top + r.height / 2);
+                  return !(at && link.contains(at));}).map(link => link.textContent)''')
+                assert reach == [], (lang, width, reach)
+                page.locator('#result button, #result a[href]').first.focus()
+                covered = []
+                for key in ['Tab'] * 40 + ['Shift+Tab'] * 40:
+                    page.keyboard.press(key)
+                    covered += [found] if (found := page.evaluate(under_bar)) else []
+                assert covered == [], (lang, width, covered)
+            page.locator('#ui-language').select_option('zh-CN')
+            page.set_viewport_size(size)
             page.evaluate('scrollTo(0, 0)')
             page.wait_for_function("document.querySelectorAll('#page-index [aria-current]').length === 0", timeout=5000)
             page.locator('#to-top').wait_for(state='hidden', timeout=5000)
@@ -2561,8 +2619,8 @@ def main() -> None:
             page.wait_for_function("document.querySelector('#qimen-ref-bureau').value === '9'", timeout=30000)
             assert page.locator('#qimen-audit-undo').count() == 0
             # Pasting JSON comes first. 用玄枢当前盘预填 fills the empty cells from XuanShu's chart for the moment of step 1
-            # and keeps a value already chosen; it marks what it filled, and the count says how many compared fields
-            # were taken over unchanged. A cell changed after that stands out again and a second press leaves it.
+            # and keeps a value already chosen; it marks what it filled, and the count says how many prefilled fields
+            # are left out of the check. A cell changed after that stands out again and a second press leaves it.
             assert page.evaluate("!!(document.getElementById('qimen-audit-json').compareDocumentPosition(document.getElementById('qimen-audit-board-form')) & Node.DOCUMENT_POSITION_FOLLOWING)")
             own = page.evaluate("postJSON('/api/qimen', {moment: qimenAuditMoment(qimenAuditDraft)})")
             p7 = next(p for p in own['palaces'] if p['number'] == 7)
@@ -2573,12 +2631,22 @@ def main() -> None:
             assert page.locator('#qimen-ref-solar_term').input_value() == own['solar_term'] and page.locator('#qimen-ref-7-door').input_value() == p7['door']
             door7 = page.locator('#qimen-ref-7-door').locator('xpath=..')
             assert 'is-prefill' in door7.get_attribute('class') and 'is-set' not in door7.get_attribute('class')
-            assert '其中沿用预填' in page.locator('#qimen-audit-count').inner_text()
-            kept = page.evaluate('qimenAuditKept(qimenAuditDraft)')
+            assert '沿用预填、不参与比较' in page.locator('#qimen-audit-count').inner_text()
+            kept = page.evaluate('qimenAuditKept(qimenAuditDraft).length')
             other_door7 = next(x for x in ('休门', '生门') if x != p7['door'])
             page.locator('#qimen-ref-7-door').select_option(other_door7)
-            assert page.evaluate('qimenAuditKept(qimenAuditDraft)') == kept - 1 and 'is-set' in door7.get_attribute('class')
+            assert page.evaluate('qimenAuditKept(qimenAuditDraft).length') == kept - 1 and 'is-set' in door7.get_attribute('class')
             assert 'is-filled' in page.locator('#qimen-ref-7-door').locator('xpath=ancestor::fieldset').get_attribute('class')
+            # Prefilled fields left unchanged are XuanShu's own values: they are not sent, the verdict counts only the
+            # fields chosen or changed, and the result (printed as drawn) and the export list them apart.
+            page.locator('#qimen-audit-run').click()
+            page.wait_for_function("referenceAuditResult && referenceAuditResult.prefilled_unchanged && document.getElementById('qimen-audit-prefilled')", timeout=30000)
+            audit = page.evaluate('jsonData().qimen_reference_audit')
+            sent_fields, kept_fields = {f['field'] for f in audit['fields']}, {f['field'] for f in audit['prefilled_unchanged']['fields']}
+            assert audit['prefilled_unchanged']['count'] == kept - 1 == len(kept_fields) and not sent_fields & kept_fields, audit['prefilled_unchanged']['count']
+            assert 'palaces.7.door' in sent_fields and audit['compared'] == len(sent_fields) == page.evaluate('qimenAuditCount(qimenAuditPayload(qimenAuditDraft))')
+            assert '沿用预填、不参与比较' in page.locator('#qimen-audit-prefilled').inner_text() and audit['prefilled_unchanged']['note'].startswith('这些字段沿用玄枢预填')
+            assert page.locator('#qimen-audit-board .qr-mark.is-prefill').count() == len([f for f in kept_fields if f.startswith('palaces.')])
             page.locator('#qimen-audit-prefill').click()
             page.wait_for_function("(document.getElementById('qimen-audit-prefill-msg') || {}).textContent === '没有空着的格子需要预填'", timeout=30000)
             assert page.locator('#qimen-ref-7-door').input_value() == other_door7
@@ -3143,8 +3211,9 @@ def main() -> None:
             assert page.locator('#boundary-segment-3 .bt-pillar.is-changed').count() == 3  # year, month and hour differ from the birth's
             assert '1 小时 10 分' in page.locator('#boundary-segment-1 .bt-card-head').inner_text()
             page.screenshot(path=str(screenshot_dir / '18-boundaries-desktop.png'), full_page=True)
-            # An older reply landing after a newer run of the same tool is dropped: hold the ±60 reply back,
-            # redraw (which brings back an enabled button), run ±8, then let the ±60 reply arrive.
+            # A redraw while a run is out keeps that run: the button stays disabled with its progress written, so a
+            # press cannot abort it and send it again, and the reply draws when it lands. (A reply overtaken by a newer
+            # run of the same tool is dropped: request_races checks the slot itself.)
             page.evaluate("""() => {
               const real = window.fetch; window.heldBack = null;
               window.fetch = (path, opt) => path === '/api/birth-boundaries' && JSON.parse(opt.body).uncertainty_minutes === 60
@@ -3155,12 +3224,10 @@ def main() -> None:
             page.locator('#boundary-run').click()
             page.wait_for_function('() => window.heldBack !== null')
             page.evaluate('() => render()')
-            page.locator('#boundary-radius').fill('8')
-            page.locator('#boundary-run').click()
-            page.get_by_text('±8分钟', exact=False).first.wait_for(timeout=30000)
+            assert page.locator('#boundary-run').is_disabled() and page.locator('#result .inline-msg.progress').inner_text() == '正在查询…'
             page.evaluate('() => window.heldBack()')
-            page.wait_for_timeout(500)
-            assert '±8分钟' in page.locator('#result').inner_text() and '±60分钟' not in page.locator('#result').inner_text()
+            page.get_by_text('±60分钟', exact=False).first.wait_for(timeout=30000)
+            assert page.locator('#boundary-run').is_enabled() and page.locator('#result .inline-msg.progress').count() == 0
             page.evaluate('() => window.restoreFetch()')
 
             # All three independently implemented 开发阶段 workflows must work from visible controls.
@@ -3953,7 +4020,7 @@ def main() -> None:
               for tab in page.evaluate("[...document.querySelectorAll('[data-tab]')].map(t => t.dataset.tab)"):
                 page.evaluate("(tab) => document.querySelector(`[data-tab='${tab}']`).click()", tab)
                 page.wait_for_timeout(1500)
-                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS)
+                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS) + page.evaluate(ARROW_TEXT) + page.evaluate(MIDWORD)
                 # With a reader's own wider spacing nothing runs out of its box and nothing more is cut off.
                 cut = set(page.evaluate(CUT_TEXT))
                 spaced = page.add_style_tag(content=SPACING)
@@ -3962,7 +4029,7 @@ def main() -> None:
                 # Nor with a larger browser text size; the tables are measured again when it changes (the rem probe).
                 larger = page.add_style_tag(content=LARGER)
                 page.wait_for_timeout(300)
-                found += ['larger ' + f for f in page.evaluate(OVERFLOW) + sorted(set(page.evaluate(CUT_TEXT)) - cut)]
+                found += ['larger ' + f for f in page.evaluate(OVERFLOW) + sorted(set(page.evaluate(CUT_TEXT)) - cut) + page.evaluate(MIDWORD)]
                 larger.evaluate('s => s.remove()')
                 page.wait_for_timeout(300)
                 if width == 900:

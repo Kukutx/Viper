@@ -436,7 +436,8 @@ function officerChips() {
       if (next === 'keep') keep.add(o); else if (next === 'drop') drop.add(o);
       dateScanDraft = {...dateScanDraft, include: DAY_OFFICER_ORDER.filter(x => keep.has(x)), exclude: DAY_OFFICER_ORDER.filter(x => drop.has(x))};
       show(); showReset();
-      announce(o + ' ' + calT(OFFICER_STATES[next][0]));
+      // The officer's name as its chip shows it in the interface language (Jian (Establish) in English).
+      announce(calT(o) + ' ' + calT(OFFICER_STATES[next][0]));
     });
     show();
     return show;
@@ -654,10 +655,11 @@ function renderTimeline() {
     timelineDraft={start_lunar_year:Number(start.value),years:Number(years.value),focus_palace:focus.value};
     run.disabled=true;msg.textContent='';
     try{const data=await postForChart('/api/annual-timeline',{birth:currentInput,start_lunar_year:timelineDraft.start_lunar_year,years:timelineDraft.years,focus_palace:timelineDraft.focus_palace||null});if(data!==STALE){timelineResult=data;render();}}
-    catch(e){msg.textContent='查询失败：'+e.message;}
+    catch(e){if(msg.isConnected)msg.textContent='查询失败：'+e.message;else if(active==='timeline')render();}
     finally{run.disabled=false;}
   });
-  if(!timelineResult){append(result,'p','info-inline','选择起始农历年和年数，可按本命宫位查看每年的四化标记。');return;}
+  const busy=chartSlotStatus('/api/annual-timeline',run,msg,'正在查询…','查询失败：');
+  if(!timelineResult){append(result,'p','info-inline','选择起始农历年和年数，可按本命宫位查看每年的四化标记。');if(busy)loadingGhost(result,'table');return;}
   const tl = timelineResult, focusName = tl.focus_palace || '';
   const tags = append(result, 'div', 'meta-tags');
   texts(append(tags, 'span'), '农历年', ' ' + tl.start_lunar_year + '–' + (tl.start_lunar_year + tl.years - 1));

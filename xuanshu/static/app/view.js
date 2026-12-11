@@ -30,6 +30,8 @@ function render() {
   renderView();
   fitStacks();
   pageIndex();
+  // A page drawn without a contents bar leaves nothing of the last one's height in the scroll padding (core/dom.js).
+  if (!document.getElementById('page-index')) setPageIndexHeight(0);
   result.querySelectorAll('details').forEach(d => {const key = detailKey(d); if (openState.has(key)) d.open = openState.get(key);});
   if (focusId && !result.contains(document.activeElement)) {
     let again = document.getElementById(focusId);
@@ -196,8 +198,8 @@ if (typeof ResizeObserver === 'function') {
   new ResizeObserver(remarkScrollAreas).observe(probe);
 }
 // A reply that comes back after another chart was cast belongs to the old chart, so it is dropped (STALE). So is one
-// overtaken by a newer request to the same tool: a redraw while an automatic run is on its way brings back an enabled
-// button, and a run pressed then must not be overwritten when the older reply lands after it.
+// overtaken by a newer request to the same tool (another year stepped to while the last one loads). A page drawn again
+// while its request is out keeps its button disabled until the reply lands (chartSlotStatus in core/fetch.js).
 // The conversation is drawn by chat.js, which loads before the registry.
 registerFeature('chat', {pages: {chat: () => renderChat()}});
 // The open tab as the tool that registered it draws it (core/features.js); a tab that needs a chart waits for one.

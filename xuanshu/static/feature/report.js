@@ -220,7 +220,7 @@ function renderReportDocument(r) {
     target.focus({preventScroll: true});
   });
   const tools = append(result, 'div', 'rp-actions');
-  const download=append(tools,'button','tiny-button','下载 Markdown 报告 ↓');download.type='button';download.id='report-download';
+  const download=withIcon(append(tools,'button','tiny-button','下载 Markdown 报告'),'download');download.type='button';download.id='report-download';
   download.addEventListener('click',()=>downloadBlob(new Blob([reportMarkdown(r)],{type:'text/markdown;charset=utf-8'}),'xuanshu-report.md'));
   const copyAll = append(tools, 'button', 'tiny-button'); copyAll.type = 'button'; copyAll.id = 'report-copy';
   const copyAllLabel = append(copyAll, 'span', null, '复制全文 Markdown'); copyAllLabel.dataset.idle = '复制全文 Markdown';

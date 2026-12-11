@@ -613,8 +613,8 @@ function luckTimeline(box, v, prefix, change) {
     const start = luckWindowFor(prefix, v.year);
     const years = Array.from({length: LUCK_SPAN}, (_, k) => start + k);
     const nav = append(wrap, 'div', 'inline-control luck-timeline-nav');
-    const back = append(nav, 'button', 'tiny-button', '‹ 早五年'); back.type = 'button'; back.id = prefix + '-timeline-back';
-    const forward = append(nav, 'button', 'tiny-button', '晚五年 ›'); forward.type = 'button'; forward.id = prefix + '-timeline-forward';
+    const back = withIcon(append(nav, 'button', 'tiny-button', '早五年'), 'chevron-left', true); back.type = 'button'; back.id = prefix + '-timeline-back';
+    const forward = withIcon(append(nav, 'button', 'tiny-button', '晚五年'), 'chevron-right'); forward.type = 'button'; forward.id = prefix + '-timeline-forward';
     texts(append(nav, 'span', 'muted luck-timeline-range'), years[0] + '–' + years[years.length - 1]);
     back.disabled = start <= 1901; forward.disabled = start >= LUCK_LAST_START;
     // Moving the window keeps the open year; it only shows other years, so nothing is requested. Focus stays on
@@ -694,11 +694,11 @@ function luckYearSection(v, {prefix, year: shownYear, pending, error, people, ch
   append(box, 'h4', 'subheading', '大运流年对照');
   const nav = append(box, 'div', 'inline-control group-year-nav');
   const year = shownYear;
-  const prev = append(nav, 'button', 'tiny-button', '‹ 上一年'); prev.type = 'button'; prev.id = prefix + '-year-prev';
+  const prev = withIcon(append(nav, 'button', 'tiny-button', '上一年'), 'chevron-left', true); prev.type = 'button'; prev.id = prefix + '-year-prev';
   const label = append(nav, 'label', 'group-year-label', '公历年');
   const input = append(label, 'input'); input.type = 'number'; input.id = prefix + '-year-input';
   input.min = '1901'; input.max = '2099'; input.step = '1'; input.value = luckYearTyped[prefix] ?? String(year); input.inputMode = 'numeric';
-  const next = append(nav, 'button', 'tiny-button', '下一年 ›'); next.type = 'button'; next.id = prefix + '-year-next';
+  const next = withIcon(append(nav, 'button', 'tiny-button', '下一年'), 'chevron-right'); next.type = 'button'; next.id = prefix + '-year-next';
   const today = append(nav, 'button', 'tiny-button', '今年'); today.type = 'button'; today.id = prefix + '-year-today';
   prev.disabled = year <= 1901; next.disabled = year >= 2099;
   // A step that reaches 1901 or 2099 disables the button it was made with; keyboard focus moves to the year field.

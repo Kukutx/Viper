@@ -20,7 +20,8 @@ let consultResult = null;
 let consultCursor = null;
 let consultRunKey = null;  // the birth input the consultation shown ran on, to offer its pages only for the chart shown
 let consultAdvancedOpen = false;
-let consultTicket = 0;  // a reply to an older run is dropped when a newer run was started meanwhile
+let consultTicket = 0;  // the latest run: a reply to an older one, or to one sent before another chart was cast, is dropped
+let consultPending = false;  // a run is out: a redraw meanwhile keeps the button disabled and says so
 let consultDraft = {question:'',intent:'auto', useBirth:false, usePartner:false, partnerDate:'', lunarYear:'', candidateDates:'', facts:'', includeReport:false};
 let qimenResult = null;
 let qimenFingerprint = null;
@@ -74,6 +75,7 @@ let boundaryResult = null;
 let dayunDraft = {periods: 10, direction_override: ''};
 let dayunPick = null;  // the decade shown in detail on the luck-pillar page; null: the one today falls in
 let dayunKey = null, dayunPending = false, dayunError = '';  // the request the shown periods belong to
+let dayunTicket = 0;  // the latest periods request: a reply to one sent before another chart was cast is dropped
 let dayunAxisScroll = null;  // {key, left}: where the luck axis was scrolled to, kept while the same decade is shown
 // The month pillars opened under a year ({key, year, pillar, months}), the request out for them ({key, year}, compared by
 // identity so a reply to an earlier request is dropped) and its failure ({key, year, text}); the days opened under one of
