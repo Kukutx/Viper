@@ -48,6 +48,38 @@ jobs:
       - name: The repository agrees with tools/projects.json
         run: node viper.mjs check
 
+  # The same tooling as people run it on Windows: paths, shells and line endings differ there.
+  windows:
+    name: Root tooling and templates on Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: tools/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            tools/package-lock.json
+            tools/templates/*/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/templates/*/uv.lock
+      - name: Install the root tooling
+        run: npm ci --prefix tools
+      - name: Test the root tooling
+        working-directory: tools
+        run: npm test
+      - name: The repository agrees with tools/projects.json
+        run: node tools/viper.mjs check
+      - name: Create a project from every template and run its checks
+        run: node tools/test/templates.mjs
+      - name: The repository agrees with tools/projects.json with the new projects in it
+        run: node tools/viper.mjs check
+
   workflows:
     name: Workflow lint and security
     runs-on: ubuntu-latest
