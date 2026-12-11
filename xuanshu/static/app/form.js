@@ -1,16 +1,18 @@
 'use strict';
 // The birth panel: stale-result notice, validation, submit, saved profiles, unknown hour, lunar entry, summary.
+// Runs on every edit of the birth form (and after values set directly: 时辰不详, a lunar date, a profile), reading the
+// form once.
 function updateStaleBirthNotice() {
   recheckFieldProblems();
-  hideStaleDstChoice();  // also for values set directly (时辰不详, a lunar date) rather than typed
-  const fingerprint=JSON.stringify(readInput());
+  hideStaleDstChoice();
+  const input=readInput(), fingerprint=JSON.stringify(input), importOld=importStale(fingerprint);
   const outdatedChart=!!currentInput && fingerprint !== JSON.stringify(currentInput);
   const outdatedQimen=!!qimenResult && !!qimenFingerprint && fingerprint !== qimenFingerprint;
-  const outdated=outdatedChart || outdatedQimen || dateScanStale() || importStale();
+  const outdated=outdatedChart || outdatedQimen || dateScanStale(input) || importOld;
   $('#stale-birth-warning').hidden = !outdated;
   // The collapsed summary's dot means the chart on screen was cast from exactly this data.
   $('#input-panel').classList.toggle('is-current', !!currentInput && !outdatedChart);
-  const importNotice = document.getElementById('import-stale'); if (importNotice) importNotice.hidden = !importStale();
+  const importNotice = document.getElementById('import-stale'); if (importNotice) importNotice.hidden = !importOld;
   if (outdated) {
     $('#result-subtitle').textContent = '出生资料已更改：旧命盘需要重新生成';
     $('#download-json').disabled = true;
@@ -85,10 +87,10 @@ form.addEventListener('submit', event => {
 // Every field already marked is checked again whenever the birth data changes: typed, filled by a city choice (which
 // also drops or brings back the need for a longitude), by the lunar converter or from a saved profile. Nothing is
 // marked on leaving a field: the note it adds would push the 生成命盘 button down under a pointer on its way to it.
+// (updateStaleBirthNotice runs it on every edit.)
 function recheckFieldProblems() {
   form.querySelectorAll('[aria-invalid=true]').forEach(el => showFieldProblem(el, fieldProblem(el)));
 }
-for (const type of ['input', 'change']) form.addEventListener(type, recheckFieldProblems);
 // Enter in the lunar fields converts the lunar date (as the button beside them does) instead of casting a chart from
 // the Gregorian date above, which those fields do not change.
 $('#lunar-entry').addEventListener('keydown', event => {
@@ -114,19 +116,10 @@ form.addEventListener('submit', async event => {
     ]));
     if (reply === STALE) return;
     const [chart, reading] = reply;
-    current = {...chart, reading}; currentInput = data; document.body.classList.add('has-chart');
-    Object.values(chartSlots).forEach(slot => slot.reset());
-    consultResult=null;consultCursor=null;consultRunKey=null;
-    // A pasted-chart check belongs to the chart it ran on, unless this cast is the one its rule or hour asked for.
-    if (!importRecheck) {importResult = null; importBirth = null; importHourPick = null; importFocusAfter = false;}
-    pairResult = null; pairZiweiResult = null; annualResult = null; timelineResult=null; timeResult = null; timeRun = null; timeLongitude = ''; windowResult = null; reportResult = null; deepResult=null; qualityResult = null;
-    dayunResult=null;dayunKey=null;dayunError='';autoOpened=new Set();boundaryResult=null;qimenResult=null;qimenFingerprint=null;qimenTicket++;professionalResult=null;professionalSent=null;professionalError=null;professionalTicket++;professionalPending=false;if (!referenceAuditResult || referenceAuditResult.xsMode !== 'custom') {referenceAuditResult=null;referenceAuditChart=null;referenceAuditSent=null;}
-    ruleMatrixResult = null; ruleMatrixKey = ''; ruleMatrixError = ''; groupResult = null; groupKey = null;
-    // A group reply still on its way belongs to the previous chart.
-    ++groupYearTicket; groupYearPending = false; groupYearError = ''; groupRun = null; groupRunError = ''; luckYearTyped = {};
-    ++pairYearTicket; pairYearPending = false; pairYearError = ''; pairRunning = false; pairRunError = '';
-    horoscopeResult = null; horoscopeKey = null; horoscopeError = ''; horoscopeResultKey = null;
-    selectedPalace = '命宫'; ziweiLayer.decade = null; currentHourUnknown = hourUnknown;
+    const previous = currentInput;
+    current = {...chart, reading}; currentInput = data; currentHourUnknown = hourUnknown; document.body.classList.add('has-chart');
+    // Every tool clears what belonged to the chart before (core/features.js).
+    resetChartState(previous);
     $('#result-subtitle').textContent = data.birth_datetime.replace('T',' ') + ' · ' + data.timezone;
     $('#download-json').disabled = false;
     updateStaleBirthNotice();
@@ -180,7 +173,7 @@ $('#save-profile').addEventListener('click', () => {
 $('#load-profile').addEventListener('click', () => {
   const entry = loadProfiles().find(x => x.id === $('#profiles').value);
   if (!entry) {setFeedback('请选择有效档案'); return;}
-  setInput(entry.data); $('#hour_unknown').checked = entry.hour_unknown === true; updateHourUnknown();
+  setInput(entry.data); $('#hour_unknown').checked = entry.hour_unknown === true; hourPlaceholder = null; updateHourUnknown();
   setFeedback('已载入档案，正在计算。'); form.requestSubmit();
 });
 $('#remove-profile').addEventListener('click', async () => {
@@ -276,7 +269,7 @@ $('#lunar-fill').addEventListener('click', async () => {
     if ($('#birth_datetime').value !== before) {message.className = 'inline-msg'; message.textContent = '换算期间出生时间已改动，没有填入；需要时请再换算一次。'; return;}
     const hour = $('#lunar_hour').value;
     $('#birth_datetime').value = data.gregorian_date + 'T' + (hour || '12:00');
-    $('#hour_unknown').checked = !hour;
+    $('#hour_unknown').checked = !hour; hourPlaceholder = null;
     updateHourUnknown(); updateDemoBirthWarning(); updateBirthSummary(); updateStaleBirthNotice();
     message.className = 'inline-msg ok';
     message.textContent = '已填入公历 ' + data.gregorian_date + (hour ? ' ' + hour : '（时辰不详，按 12:00 占位）') + '，点「生成命盘」计算。';
@@ -284,10 +277,18 @@ $('#lunar-fill').addEventListener('click', async () => {
   finally {if (lunarSlot.pending === null) button.disabled = false;}
 });
 function updateHourUnknown() {$('#hour-unknown-help').hidden = !$('#hour_unknown').checked;}
+// Ticking 不知道出生时辰 puts the 12:00 placeholder in; unticking it brings back the time typed before, unless the field
+// was changed since (another date or time typed, a profile loaded). The form's own listeners then update the summary
+// and the stale-chart notice.
+let hourPlaceholder = null;  // {placed, typed}
 $('#hour_unknown').addEventListener('change', () => {
   const box = $('#birth_datetime');
-  if ($('#hour_unknown').checked && box.value) box.value = box.value.slice(0, 10) + 'T12:00';
-  updateHourUnknown(); updateBirthSummary(); updateStaleBirthNotice();
+  if ($('#hour_unknown').checked && box.value) {
+    const typed = box.value; box.value = typed.slice(0, 10) + 'T12:00';
+    hourPlaceholder = typed !== box.value ? {placed: box.value, typed} : null;
+  } else if (!$('#hour_unknown').checked && hourPlaceholder && box.value === hourPlaceholder.placed) box.value = hourPlaceholder.typed;
+  if (!$('#hour_unknown').checked) hourPlaceholder = null;
+  updateHourUnknown();
 });
 
 // Solar-time modes need a longitude; keep the rules panel open and summarised so

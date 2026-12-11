@@ -15,7 +15,7 @@ from frontend_source import STATIC, WORKBENCH_DIRS, page_scripts, workbench_scri
 # then one file per feature, then the page shell (render, tabs, birth form) and start-up. A file may call into a
 # later one only from code that runs after start-up (event handlers, renders).
 WORKBENCH_ORDER = [
-    'core/dom.js', 'core/state.js', 'core/input.js', 'core/symbols.js', 'core/fetch.js',
+    'core/dom.js', 'core/state.js', 'core/input.js', 'core/symbols.js', 'core/fetch.js', 'core/features.js',
     'feature/navigation.js', 'feature/qimen.js', 'feature/ziwei.js', 'feature/bazi.js', 'feature/calendar.js',
     'feature/decision.js', 'feature/rules.js', 'feature/relations.js', 'feature/today.js', 'feature/lookup.js',
     'feature/audits.js', 'feature/report.js', 'feature/dayun.js', 'feature/integration.js', 'feature/share.js',
@@ -242,3 +242,35 @@ const q = a
 const r = '}' + "{"
 '''
     assert top_level_names(sample) == ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'M', 'n', 'q', 'r']
+
+
+def _registered_keys(js: str, part: str) -> set[str]:
+    """Top-level keys of every ``part: {...}`` object passed to registerFeature (core/features.js)."""
+    keys: set[str] = set()
+    for match in re.finditer(r'\b' + part + r': \{', js):
+        depth, i, body = 1, match.end(), []
+        while depth:
+            ch = js[i]
+            depth += ch == '{'
+            depth -= ch == '}'
+            body.append(ch if depth == 1 else ' ')
+            i += 1
+        keys |= {m.group(2) for m in re.finditer(r"(?:^|,)\s*('?)([\w-]+)\1:", ''.join(body))}
+    return keys
+
+
+def test_every_tab_is_drawn_by_a_registered_tool():
+    # A tool registers its tabs, reset, export sections and automatic run in its own file (core/features.js);
+    # renderView has no list of its own, so a tab nobody registered would draw the data page.
+    tabs = set(re.findall(r'data-tab="([\w-]+)"', _source('index.html')))
+    js = ''.join(_source(name) for name in WORKBENCH_ORDER)
+    pages, chart_pages = _registered_keys(js, 'pages'), _registered_keys(js, 'chartPages')
+    assert not pages & chart_pages
+    assert tabs == pages | chart_pages, (tabs - pages - chart_pages, pages | chart_pages - tabs)
+    assert 'registerFeature(' not in _source('core/features.js').split('function registerFeature', 1)[1].split('\n}', 1)[1]
+    # A feature file registers at its end, after every function it names is declared.
+    for name in WORKBENCH_ORDER:
+        source = _source(name)
+        if name.startswith('feature/') and 'registerFeature(' in source:
+            tail = source[source.index('registerFeature('):]
+            assert not re.search(r'^(?:async )?function ', tail, re.M), name

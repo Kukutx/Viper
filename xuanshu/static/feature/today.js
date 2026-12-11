@@ -75,8 +75,10 @@ function refreshTodayIfStale() {
   if (JSON.parse(todayKey).moment.slice(0, 13) === localMoment().slice(0, 13)) return;
   ensureToday(() => {if (active === 'today') render();});
 }
-setInterval(refreshTodayIfStale, 60000);
-document.addEventListener('visibilitychange', refreshTodayIfStale);
+// The same check keeps the Qimen page's 此刻 chart on the double hour now.
+const minuteCheck = () => {refreshTodayIfStale(); if (!document.hidden) refreshQimenNow();};
+setInterval(minuteCheck, 60000);
+document.addEventListener('visibilitychange', minuteCheck);
 function renderToday() {
   title(result, '今日历法', todayPick ? '所选时刻 · 历法事实 · 不打吉凶分' : '本机时间 · 历法事实 · 不打吉凶分');
   todayPicker(result);
@@ -210,3 +212,4 @@ function renderTodayChip() {
   chip.hidden = false;
 }
 // Month and hour stems follow from the year and day stems (五虎遁, 五鼠遁), so only those twelve are offered.
+registerFeature('today', {pages: {today: renderToday}});

@@ -366,6 +366,8 @@ def workbench_regressions(browser, client: TestClient, errors: list[str], screen
         page.locator('#download-json').click()
     assert saved.value.suggested_filename == 'xuanshu-chart.json', saved.value.suggested_filename
     request_races(page)
+    chart_state(page)
+    form_and_language(page)
     page.close()
 
 
@@ -447,6 +449,104 @@ def request_races(page) -> None:
     lunar = page.evaluate("() => [$('#birth_datetime').value, $('#lunar-msg').textContent]")
     assert lunar[0] == '1999-09-09T09:09' and '没有填入' in lunar[1], lunar
     page.evaluate("() => {window.xsHolds = []; setInput(currentInput); updateStaleBirthNotice();}")
+
+
+EXPORT_KEYS = {'birth_hour_unknown', 'chart', 'pillar_search', 'chart_import_check', 'date_scan', 'consultation', 'qimen',
+               'qimen_reference_audit', 'ziwei_professional', 'ziwei_horoscope', 'bazi_dayun', 'birth_boundaries', 'day_officers',
+               'annual_timeline', 'decision_matrix', 'calendar', 'lunar_inverse', 'pair', 'ziwei_pair', 'group_relations',
+               'rule_matrix', 'annual', 'time_audit', 'birth_window', 'report', 'quality_audit'}
+
+
+def chart_state(page) -> None:
+    """What the tools register: the export, the reset for a new chart, and caches that move on with the clock."""
+    assert set(page.evaluate('() => Object.keys(jsonData())')) == EXPORT_KEYS
+    # A luck direction picked by hand stays for the same person cast again under another rule, not for another person.
+    page.evaluate("() => {window.xsHolds = []; dayunDraft.direction_override = 'forward'; reportDraft.dayun_direction_override = 'reverse';}")
+    page.evaluate("() => {$('#late_zi_day_rollover').checked = !$('#late_zi_day_rollover').checked; form.requestSubmit();}")
+    page.wait_for_function("() => currentInput && currentInput.late_zi_day_rollover === $('#late_zi_day_rollover').checked && castSlot.pending === null", timeout=30000)
+    assert page.evaluate("() => [dayunDraft.direction_override, reportDraft.dayun_direction_override]") == ['forward', 'reverse']
+    page.evaluate("() => activateTab(tabs.find(t => t.dataset.tab === 'dayun'), false)")
+    page.wait_for_function("() => document.getElementById('dayun-table')", timeout=30000)
+    assert '手动顺排' in page.locator('#result .meta-tags').first.inner_text()
+    page.evaluate("() => {setInput({birth_datetime: '1977-07-07T07:00', timezone: 'Asia/Shanghai', gender: 'male'}); form.requestSubmit();}")
+    page.wait_for_function("() => currentInput && currentInput.birth_datetime === '1977-07-07T07:00' && castSlot.pending === null", timeout=30000)
+    assert page.evaluate("() => [dayunDraft.direction_override, reportDraft.dayun_direction_override, $('#dayun-direction') ? $('#dayun-direction').value : '']") == ['', '', '']
+    # The 此刻 Qimen chart is cast again once the double hour it was cast in has passed.
+    page.evaluate("() => activateTab(tabs.find(t => t.dataset.tab === 'qimen'), false)")
+    page.wait_for_function("() => qimenResult && qimenNowHour === shichenNow()", timeout=30000)
+    page.evaluate("() => {qimenNowHour = 'an hour ago'; window.xsSent = []; minuteCheck();}")
+    page.wait_for_function("() => qimenNowHour === shichenNow() && window.xsSent.some(r => r.url.endsWith('/api/qimen'))", timeout=30000)
+    # Today's lunar year: a failed lookup is retried once the access token (or the date) changed.
+    page.evaluate("() => {todayLunarFor = ''; todayLunarFailed = localToday() + '|' + $('#api_token').value; window.xsSent = []; ensureTodayLunarYear();}")
+    assert page.evaluate("() => todayLunarPending") is False
+    page.evaluate("() => {todayLunarFailed = localToday() + '|an older token'; ensureTodayLunarYear();}")
+    page.wait_for_function("() => todayLunarFor === localToday() && !todayLunarPending", timeout=30000)
+    # Calendar months: a failure is asked again, and only the most recent months are kept.
+    months = page.evaluate('''async () => {
+      calendarMonths['2030-01'] = {error: 'offline'};
+      const again = await ensureCalendarMonth(2030, 1);
+      for (let m = 1; m <= 12; m++) for (const y of [1950, 1951, 1952]) calendarMonths[monthKey(y, m)] = {days: []};
+      await ensureCalendarMonth(2031, 3);
+      return {again: Array.isArray(again.days), kept: Object.keys(calendarMonths).length, newest: !!calendarMonths['2031-03']};
+    }''')
+    assert months == {'again': True, 'kept': 36, 'newest': True}, months
+    # The year of the pair and group comparisons follows the clock until one is picked.
+    assert page.evaluate("() => [pairDraft.year, groupDraft.year]") == [None, None]
+
+
+def form_and_language(page) -> None:
+    """The birth form's own behaviour and the translator's cost in 简体中文."""
+    # Unticking 不知道出生时辰 brings back the time typed before; a time typed meanwhile is kept.
+    page.locator('#birth_datetime').fill('1990-03-03T07:45')
+    page.locator('#hour_unknown').check()
+    assert page.locator('#birth_datetime').input_value() == '1990-03-03T12:00'
+    page.locator('#hour_unknown').uncheck()
+    assert page.locator('#birth_datetime').input_value() == '1990-03-03T07:45'
+    page.locator('#hour_unknown').check()
+    page.locator('#birth_datetime').fill('1990-03-04T12:00')
+    page.locator('#hour_unknown').uncheck()
+    assert page.locator('#birth_datetime').input_value() == '1990-03-04T12:00'
+    # One edit checks the marked fields once (it ran twice per keystroke before).
+    calls = page.evaluate('''() => {
+      let n = 0; const real = recheckFieldProblems; recheckFieldProblems = () => {n++; real();};
+      $('#birth_datetime').dispatchEvent(new Event('input', {bubbles: true})); recheckFieldProblems = real; return n;
+    }''')
+    assert calls == 1, calls
+    page.evaluate("() => {setInput(currentInput); $('#hour_unknown').checked = false; updateHourUnknown(); updateStaleBirthNotice();}")
+    # The full time zone list is built once start-up is over (or on first use), and copies get all of it.
+    page.wait_for_function("() => zonesFilled && $('#timezone').options.length > 300", timeout=10000)
+    # Picking another day of the month shown changes the selection and the day's details, not the whole page.
+    page.evaluate("() => {calendarMonth = null; activateTab(tabs.find(t => t.dataset.tab === 'calendar'), false);}")
+    page.locator('#calendar-grid .cal-day').nth(3).wait_for(timeout=30000)
+    picked = page.evaluate('''() => {
+      const others = () => [...document.querySelectorAll('#calendar-grid .cal-day')].filter(b => !b.classList.contains('is-selected') && !b.classList.contains('is-today'));
+      others()[0].click();  // away from today: 回到今天 appears, so this one may draw the page
+      const nav = document.getElementById('calendar-year'), other = others()[1];
+      other.click();
+      return {kept: document.getElementById('calendar-year') === nav, selected: document.querySelectorAll('#calendar-grid .is-selected').length,
+              on: other.classList.contains('is-selected') && other.tabIndex === 0 && other.parentElement.getAttribute('aria-selected') === 'true',
+              detail: document.querySelector('#calendar-detail .cal-detail-date').textContent.startsWith(other.id.slice('calendar-day-'.length))};
+    }''')
+    assert picked == {'kept': True, 'selected': 1, 'on': True, 'detail': True}, picked
+    # A lunar date led by its year pillar keeps 年 in Chinese and Japanese; English names the year by the pillar.
+    assert page.evaluate("() => {const b = document.createElement('b'); ganzhiValue(b, '庚辰年七月十七'); return b.textContent;}") == '庚辰年七月十七'
+    # Nothing watches the page in 简体中文; another language translates the text as the page has it when it is chosen.
+    assert page.evaluate('() => uiLang === "zh-CN" && uiObserver === null')
+    page.locator('#ui-language').select_option('en')
+    page.wait_for_function("() => uiLang === 'en' && uiObserver !== null", timeout=10000)
+    assert page.evaluate("() => {const b = document.createElement('b'); ganzhiValue(b, '庚辰年七月十七'); return b.firstChild.textContent + b.childNodes[1].textContent + b.childNodes[2].textContent;}") == '庚辰 · '
+    page.locator('#ui-language').select_option('zh-CN')
+    page.wait_for_function("() => uiLang === 'zh-CN' && uiObserver === null", timeout=10000)
+    left = page.evaluate("() => document.body.querySelectorAll('[data-i18n-title],[data-i18n-aria-label],[data-i18n-placeholder],[data-i18n-label],[data-i18n-data-tip]').length")
+    assert left == 0, left
+    page.evaluate("() => {$('#result-subtitle').textContent = '出生资料已更改：旧命盘需要重新生成';}")
+    page.locator('#ui-language').select_option('en')
+    page.wait_for_function("() => uiLang === 'en'", timeout=10000)
+    subtitle = page.locator('#result-subtitle').inner_text()
+    assert subtitle and not re.search('[\u4e00-\u9fff]', subtitle), subtitle
+    page.locator('#ui-language').select_option('zh-CN')
+    page.wait_for_function("() => uiLang === 'zh-CN'", timeout=10000)
+    assert page.locator('#result-subtitle').inner_text() == '出生资料已更改：旧命盘需要重新生成'
 
 
 def main() -> None:
@@ -1567,11 +1667,12 @@ def main() -> None:
             assert page.evaluate('() => boundaryResult.original_birth_local.slice(0, 16) === currentInput.birth_datetime.slice(0, 16)')
             page.locator('[data-tab="time"]').click()
             page.locator('#time-cards').wait_for(timeout=30000)
-            # With edits not yet cast the boundary map would read another birth than this sampling, so it opens without running.
+            # Edits not yet cast do not reach the boundary map: like the sampling, it maps the chart shown.
             cast_value = page.locator('#birth_datetime').input_value()
             page.locator('#birth_datetime').fill('2000-08-16T09:30')
             page.locator('#window-boundaries').click()
-            assert '尚未排盘' in page.locator('#live-status').inner_text() and page.evaluate('boundaryResult') is None
+            assert '正在定位' in page.locator('#live-status').inner_text()
+            page.wait_for_function('() => boundaryResult && boundaryResult.original_birth_local.slice(0, 16) === currentInput.birth_datetime.slice(0, 16)', timeout=30000)
             page.locator('#birth_datetime').fill(cast_value)
             page.locator('[data-tab="time"]').click()
             page.locator('#time-cards').wait_for(timeout=30000)
@@ -3106,15 +3207,20 @@ def main() -> None:
             assert page.locator('a[href="https://www.hko.gov.hk/en/gts/time/conversion.htm"]').count() > 0
             page.screenshot(path=str(screenshot_dir / '12-quality-hko-desktop.png'), full_page=True)
 
-            # Actual frontend response to cross-timezone New Year date clash.
+            # Actual frontend response to cross-timezone New Year date clash. The audit is of the chart shown, so the
+            # birth is cast first (opening on a new chart, the audit runs by itself).
             page.locator('#timezone').select_option('Europe/Rome')
             page.locator('#birth_datetime').fill('2024-02-09T20:00')
-            page.locator('#quality-run').click()
+            page.locator('#run-btn').click()
+            page.wait_for_function("() => currentInput.birth_datetime === '2024-02-09T20:00' && castSlot.pending === null", timeout=30000)
             page.get_by_text('china_lunar_date_basis_disagreement', exact=False).first.wait_for(timeout=30000)
             assert '时区日界对照' in page.locator('#result').inner_text()
             assert '2024-02-10' in page.locator('#result').inner_text()
             page.screenshot(path=str(screenshot_dir / '21-quality-timezone-desktop.png'), full_page=True)
             page.locator('#timezone').select_option('Asia/Shanghai')
+            page.locator('#birth_datetime').fill('2057-09-28T12:00')
+            page.locator('#run-btn').click()
+            page.wait_for_function("() => currentInput.birth_datetime === '2057-09-28T12:00' && castSlot.pending === null", timeout=30000)
 
             page.set_viewport_size({'width': 390, 'height': 844})
             page.locator('[data-tab="qimen"]').click()

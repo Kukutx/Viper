@@ -1,9 +1,11 @@
 'use strict';
 // Birth form input: time zones, the daylight-saving choice, readInput/setInput and the JSON request helper.
 function ensureZone(select, zone) {
+  if (select.id === 'timezone') fillTimeZones();
   if (zone && ![...select.options].some(o => o.value === zone)) append(select, 'option', null, zone).value = zone;
 }
 function copyZones(select, zone) {
+  fillTimeZones();
   select.classList.add('zone-select');
   select.append(...[...$('#timezone').children].map(node => node.cloneNode(true)));
   ensureZone(select, zone);
@@ -20,7 +22,12 @@ const RENAMED_ZONES = {
   'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Atlantic/Faeroe': 'Atlantic/Faroe', 'Europe/Kiev': 'Europe/Kyiv',
   'Pacific/Enderbury': 'Pacific/Kanton', 'Pacific/Ponape': 'Pacific/Pohnpei', 'Pacific/Truk': 'Pacific/Chuuk',
 };
+// The full list (about 420 zones, each with its current UTC offset) takes tens of milliseconds to build, so it is
+// built once when first needed: on first use of the field, for a copy of it, or once start-up has finished.
+let zonesFilled = false;
 function fillTimeZones() {
+  if (zonesFilled) return;
+  zonesFilled = true;
   const tz = $('#timezone');
   let zones = [];
   try {zones = Intl.supportedValuesOf('timeZone');} catch (_) {return;}
@@ -41,7 +48,9 @@ function fillTimeZones() {
   });
   groups.forEach(group => tz.append(group));
 }
-fillTimeZones();
+// Before the select-sizing listeners (app/view.js) measure the field, so its list opens complete.
+['pointerdown', 'focusin', 'keydown'].forEach(type => document.addEventListener(type, event => {if (event.target && event.target.id === 'timezone') fillTimeZones();}, true));
+whenIdle(fillTimeZones);
 // Daylight saving: a clock time in the hour that repeats when the clocks go back happened twice, and one in the hour
 // skipped when they go forward never showed on the clock. Either is asked about rather than guessed. The server decides
 // (the browser's own zone data can be older than the server's, and they disagreed for New Zealand, Moldova and older
@@ -93,12 +102,12 @@ function showDstChoice(info) {
   append(box, 'p', 'field-help', '所选偏移只用于这一个钟表时间，改动出生时间或时区后需要重新选择。');
   $('#dst-choice-0').focus();
 }
-// The choice belongs to the clock time and zone it was asked for: any edit of the form takes it away.
+// The choice belongs to the clock time and zone it was asked for: any edit of the form takes it away (the birth
+// panel's updateStaleBirthNotice runs this on every edit).
 function hideStaleDstChoice() {
   const box = $('#dst-choice');
   if (!box.hidden && box.dataset.for !== $('#birth_datetime').value + '|' + $('#timezone').value) box.hidden = true;
 }
-['input', 'change'].forEach(type => form.addEventListener(type, hideStaleDstChoice));
 function readInput() {
   return {
     birth_datetime: $('#birth_datetime').value + chosenOffset(),

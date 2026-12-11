@@ -56,6 +56,8 @@ function externalLink(parent, cls, text, href) {
 // inside it that holds its text) and to screen readers. Where the browser refuses, ``select`` (a node, or a function
 // that returns one) gets its text selected for Ctrl+C. The label returns to ``idle``, its source text, so that the
 // translator renders it again in whatever language is chosen by then.
+// Work that can wait until the browser has nothing else to do (start-up is not held up by it).
+const whenIdle = fn => typeof requestIdleCallback === 'function' ? requestIdleCallback(() => fn(), {timeout: 2000}) : setTimeout(fn, 300);
 const COPY_SELECTED = '已选中文字，请按 Ctrl+C 复制';
 async function copyWithFeedback(button, text, {done = '已复制', failed = COPY_SELECTED, select = null, label = button, idle = null, reset = 2500} = {}) {
   if (!label.dataset.idle) label.dataset.idle = idle || label.textContent;

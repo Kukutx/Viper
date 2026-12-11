@@ -87,20 +87,11 @@ function emptyPreview(parent, run, items, shapes, busy = false) {
   new MutationObserver(() => {if (!run.disabled) box.classList.remove('is-busy');}).observe(run, {attributes: true, attributeFilter: ['disabled']});
   return box;
 }
-const AUTO_OPEN = {
-  annual: ['annual-run', () => annualResult, () => annualDraft !== null || !todayLunarPending],
-  timeline: ['timeline-run', () => timelineResult, () => timelineDraft.start_lunar_year !== null || !todayLunarPending],
-  boundaries: ['boundary-run', () => boundaryResult],
-  quality: ['quality-run', () => qualityResult],
-  time: ['time-run', () => timeResult, () => chartBirth().longitude !== null],
-  deep: ['deep-run', () => deepResult],
-};
-// The rough shape of each page's first result, drawn while the automatic run is out.
-const AUTO_GHOST = {annual: ['cards', 'table'], timeline: ['table'], boundaries: ['table'], quality: ['cards', 'table'], time: ['table'], deep: ['cards']};
 let autoOpened = new Set();
 function autoOpen() {
-  const [button, shown, possible = () => true] = AUTO_OPEN[active] || [];
-  if (!button || !current) return;
+  const spec = featurePart('autoOpen', active);
+  if (!spec || !current) return;
+  const {button, shown, possible = () => true, ghost = []} = spec;
   if (currentHourUnknown) {
     // A chart cast without the hour stands on a 12:00 placeholder, so nothing hour-bound runs on it by itself.
     const intro = result.querySelector('.result-intro');
@@ -115,7 +106,7 @@ function autoOpen() {
     if (!(active === tab && run && !run.disabled)) return;
     run.click();
     // A run that went out leaves its button disabled.
-    if (run.disabled && !shown()) ghostWhileBusy(run, ...AUTO_GHOST[tab]);
+    if (run.disabled && !shown()) ghostWhileBusy(run, ...ghost);
   });
 }
 // What was typed into a tool's settings but not yet applied survives a redraw, such as the one an automatic

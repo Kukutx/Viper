@@ -133,13 +133,20 @@ let calendarMonth = null, calendarSelected = null, calendarFocus = false;
 const monthKey = (year, month) => year + '-' + String(month).padStart(2, '0');
 const monthLength = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 // One request per month, shared with the date picker (static/datepicker.js); the promise gives the month's data.
-// A month fetched ahead of time (ahead) that fails is not remembered as failed: it is asked for again when shown.
+// A month fetched ahead of time (ahead) that fails is not remembered as failed: it is asked for again when shown. A
+// failure is kept only to show it on the month page (and stop a loop of requests); anyone asking again asks the
+// server. The most recent CALENDAR_KEEP months are kept.
+const CALENDAR_KEEP = 36;
 function ensureCalendarMonth(year, month, ahead = false) {
   const key = monthKey(year, month);
-  if (calendarMonths[key]) return Promise.resolve(calendarMonths[key]);
+  if (calendarMonths[key] && !calendarMonths[key].error) return Promise.resolve(calendarMonths[key]);
   if (calendarPending.has(key)) return calendarPending.get(key);
   const asked = postJSON('/api/calendar', {start_date: key + '-01', days: monthLength(year, month)})
-    .then(data => {calendarMonths[key] = data;})
+    .then(data => {
+      delete calendarMonths[key]; calendarMonths[key] = data;
+      const keys = Object.keys(calendarMonths);
+      keys.slice(0, Math.max(0, keys.length - CALENDAR_KEEP)).forEach(old => {delete calendarMonths[old];});
+    })
     .catch(err => {if (!calendarMonths[key] && !ahead) calendarMonths[key] = {error: err.message};})
     .finally(() => {
       calendarPending.delete(key);
@@ -156,8 +163,14 @@ function ensureCalendarMonth(year, month, ahead = false) {
 // Shows a month with one day picked; focus follows the pick when it came from the keyboard.
 function showCalendarDay(day, focus = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '1901-01-01' || day > '2099-12-31') return;
+  const sameMonth = !!calendarMonth && monthKey(calendarMonth.year, calendarMonth.month) === day.slice(0, 7);
   calendarMonth = {year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7))};
-  calendarSelected = day; calendarFocus = focus;
+  // A month that failed before is asked for again when it is shown again.
+  const shown = monthKey(calendarMonth.year, calendarMonth.month);
+  if (calendarMonths[shown] && calendarMonths[shown].error) delete calendarMonths[shown];
+  calendarSelected = day;
+  if (sameMonth && pickCalendarDayInPlace(day, focus)) return;
+  calendarFocus = focus;
   render();
 }
 // The twelve jie open the months of the BaZi calendar; the month stem follows the year stem (五虎遁), and 小寒 still
@@ -227,8 +240,6 @@ const WEEKDAYS = {full: ['星期一', '星期二', '星期三', '星期四', '�
   cell: {'zh-CN': [...'一二三四五六日'], 'zh-TW': [...'一二三四五六日'], ja: ['月', '火', '水', '木', '金', '土', '日'], en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}};
 const weekdayIndex = iso => (new Date(iso.slice(0, 10) + 'T00:00:00Z').getUTCDay() + 6) % 7;
 const weekdayCell = (i, lang = calLang()) => (WEEKDAYS.cell[lang] || WEEKDAYS.cell['zh-CN'])[i];
-// The month before and after the one shown are fetched while the page is idle, so paging shows them at once.
-const whenIdle = typeof requestIdleCallback === 'function' ? fn => requestIdleCallback(fn, {timeout: 2000}) : fn => setTimeout(fn, 300);
 function calendarMonthTitle(year, month) {
   if (calLang() === 'en') return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en', {month: 'long', year: 'numeric', timeZone: 'UTC'});
   return year + '年' + month + '月';

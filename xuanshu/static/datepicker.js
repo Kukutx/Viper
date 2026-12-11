@@ -41,7 +41,7 @@
   // Where a select's list is open, Escape and Enter belong to the list (a browser without :open has no such list).
   const listOpen = node => {try {return node.matches(':open');} catch (err) {return false;}};
   // A redraw of the page may have replaced the field meanwhile; the new one carries the same id.
-  const current = () => {
+  const liveField = () => {
     if (field && !field.isConnected && field.id) field = document.getElementById(field.id) || field;
     return field && field.isConnected ? field : null;
   };
@@ -108,7 +108,7 @@
   }
   function close(refocus = false) {
     if (!box || !box.classList.contains('is-open')) return;
-    const from = current();
+    const from = liveField();
     if (box.popover && box.matches(':popover-open')) box.hidePopover();
     cleanUp();
     if (refocus && from) from.focus();
@@ -122,7 +122,7 @@
     if (watch) watch.disconnect();
   }
   function commit(day) {
-    const target = current();
+    const target = liveField();
     const value = withTime() ? day + 'T' + time : day;
     close(true);
     if (!target || target.value === value) return;
@@ -135,7 +135,7 @@
   // Below the field, else above it, else beside it, so the field stays in view; a narrow window gets a sheet along
   // the bottom edge.
   function place() {
-    const input = current();
+    const input = liveField();
     if (!input || !input.getClientRects().length) {close(); return;}
     const sheet = innerWidth < 480;
     box.classList.toggle('is-sheet', sheet);

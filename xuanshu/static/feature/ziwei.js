@@ -535,12 +535,15 @@ function ziweiNeighbour(index, key) {
 // Badge text in the palace a transformation flies into; a self-transformation stays in its own palace.
 const FLY_MARKS = {'化禄': ['禄入', '自化禄'], '化权': ['权入', '自化权'], '化科': ['科入', '自化科'], '化忌': ['忌入', '自化忌']};
 let showFlying = true;
-let todayLunarYear = null, todayLunarPending = false, todayLunarFailed = false;
+// Today's lunar year, asked again once the device's date has moved on. A failed lookup is not retried in a loop, but
+// is once the date or the access token has changed (a 401 before the token was entered).
+let todayLunarYear = null, todayLunarPending = false, todayLunarFor = '', todayLunarFailed = '';
 function ensureTodayLunarYear() {
-  if (todayLunarYear !== null || todayLunarPending || todayLunarFailed) return;  // a failed lookup is not retried in a loop
+  const day = localToday(), attempt = day + '|' + $('#api_token').value;
+  if ((todayLunarYear !== null && todayLunarFor === day) || todayLunarPending || todayLunarFailed === attempt) return;
   todayLunarPending = true;
-  postJSON('/api/calendar', {start_date: localToday(), days: 1}).then(data => {todayLunarYear = data.days[0].lunar.year;})
-    .catch(() => {todayLunarFailed = true;})  // keep the estimate below
+  postJSON('/api/calendar', {start_date: day, days: 1}).then(data => {todayLunarYear = data.days[0].lunar.year; todayLunarFor = day; todayLunarFailed = '';})
+    .catch(() => {todayLunarFailed = attempt;})  // keep the last year known, or the estimate below
     .finally(() => {
       // Redraw only once nothing is pending, so a tool waiting for the year (annual, timeline) can run itself.
       todayLunarPending = false;
@@ -1102,3 +1105,16 @@ function renderReading(reading) {
   append(result, 'h4', 'subheading', '规则限制');
   reading.limitations.forEach(x => append(result, 'div', 'feature-note', x));
 }
+registerFeature('ziwei', {
+  pages: {professional: renderProfessionalZiwei},
+  chartPages: {
+    ziwei: () => {if (currentHourUnknown) renderHourUnknown(result); renderZiwei(current.ziwei);},
+    transform: () => renderTransform(current.ziwei), reading: () => renderReading(current.reading),
+  },
+  reset() {
+    professionalResult = null; professionalSent = null; professionalError = null; professionalTicket++; professionalPending = false;
+    horoscopeResult = null; horoscopeKey = null; horoscopeError = ''; horoscopeResultKey = null;
+    selectedPalace = '命宫'; ziweiLayer.decade = null;
+  },
+  exports: {ziwei_professional: ['专业紫微', () => professionalResult], ziwei_horoscope: ['紫微运限', () => horoscopeResult]},
+});

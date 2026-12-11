@@ -120,8 +120,10 @@ function renderReport() {
     finally{go.disabled=false;}
   });
   append(setup, 'p', 'field-help', '该报告由确定性规则工具编排生成，展示各步骤来源，不调用外部大语言模型，也不保存到服务器。');
-  if (!reportResult) return;
-  const r = reportResult;
+  if (reportResult) renderReportDocument(reportResult);
+}
+// The report itself: its head, the steps the server ran, the numbered sections, the terms it uses and its contents.
+function renderReportDocument(r) {
   const doc = append(result, 'article', 'rp-doc'); doc.id = 'report-doc'; doc.tabIndex = -1;
   doc.setAttribute('aria-labelledby', 'report-doc-title');
   const head = append(doc, 'header', 'rp-head');
@@ -262,3 +264,9 @@ function stackLabel(cell, text) {
 function stackStars(tr, text) {
   stackLabel(append(tr, 'td', 'dy-star-cell'), '神煞').append(text);
 }
+registerFeature('report', {
+  pages: {report: renderReport},
+  // A luck direction picked by hand is a choice about one person.
+  reset(previous) {reportResult = null; if (!samePerson(previous, currentInput)) reportDraft.dayun_direction_override = '';},
+  exports: {report: ['综合报告', () => reportResult]},
+});

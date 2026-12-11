@@ -195,7 +195,7 @@ function loadUiTable(lang) {
   return uiTableLoads[file];
 }
 const UI_ATTRS = ['placeholder', 'title', 'aria-label', 'label', 'data-tip'];  // label: <optgroup> names; data-tip: tips.js hints
-const uiOriginal = new WeakMap();  // text node -> source text
+let uiOriginal = new WeakMap();  // text node -> source text, while the page shows another language
 
 function toTraditional(text) {
   if (typeof ZH_TW_CHARS !== 'object') return text;
@@ -296,12 +296,26 @@ function applyUiLanguage(lang) {
     if (uiRequested === wanted) applyLoadedLanguage(ok ? wanted : 'zh-CN');
   });
 }
+// In 简体中文 the page is its own source text: nothing watches it as it changes, and what was kept to restore the
+// source after another language goes, so the next language reads the text as the page has it then.
+function forgetSources() {
+  uiOriginal = new WeakMap();
+  const kept = UI_ATTRS.map(attr => 'data-i18n-' + attr);
+  document.body.querySelectorAll(kept.map(key => '[' + key + ']').join(',')).forEach(el => kept.forEach(key => el.removeAttribute(key)));
+}
 function applyLoadedLanguage(lang) {
+  const before = uiLang;
   uiLang = lang;
   document.documentElement.lang = uiLang;
-  if (uiObserver) uiObserver.disconnect();
-  translateNode(document.body);
+  if (uiObserver) {uiObserver.disconnect(); uiObserver = null;}
+  // Opening in 简体中文 changes nothing; leaving another language restores the source text first.
+  if (uiLang !== 'zh-CN' || before !== 'zh-CN') translateNode(document.body);
   document.title = uiLang === 'zh-TW' ? toTraditional(uiTitle) : uiLang === 'zh-CN' ? uiTitle : translateText(uiTitle);
+  if (uiLang === 'zh-CN') {
+    forgetSources();
+    document.dispatchEvent(new CustomEvent('xuanshu-language', {detail: uiLang}));
+    return;
+  }
   // Text the app sets later (re-rendered panels, status lines) is translated as it appears.
   uiObserver = new MutationObserver(records => {
     uiObserver.disconnect();

@@ -173,7 +173,8 @@ if (BASE_SELECT) {
     cancelAnimationFrame(steadyFrame);
     measureSelects();
   }, true));
-  document.querySelectorAll('select').forEach(steadySelect);
+  // The selects already on the page are measured once start-up has finished; one used before then is measured on use.
+  whenIdle(() => document.querySelectorAll('select').forEach(steadySelect));
   // Only a change of width can change which selects are sized by their row; a phone's keyboard changes the height.
   let steadyWidth = innerWidth;
   window.addEventListener('resize', () => {
@@ -197,31 +198,13 @@ if (typeof ResizeObserver === 'function') {
 // A reply that comes back after another chart was cast belongs to the old chart, so it is dropped (STALE). So is one
 // overtaken by a newer request to the same tool: a redraw while an automatic run is on its way brings back an enabled
 // button, and a run pressed then must not be overwritten when the older reply lands after it.
+// The conversation is drawn by chat.js, which loads before the registry.
+registerFeature('chat', {pages: {chat: () => renderChat()}});
+// The open tab as the tool that registered it draws it (core/features.js); a tab that needs a chart waits for one.
 function renderView() {
   clear();
-  if (active === 'chat') return renderChat();
-  if (active === 'consult') return renderConsultation();
-  if (active === 'qimen') return renderQimen();
-  if (active === 'professional') return renderProfessionalZiwei();
-  if (active === 'qimen-audit') return renderQimenAudit();
-  if (active === 'dayun') return renderDayun();
-  if (active === 'boundaries') return renderBirthBoundaries();
-  if (active === 'calendar') return renderCalendar();
-  if (active === 'officers') return renderDayOfficers();
-  if (active === 'date-scan') return renderDateScan();
-  if (active === 'timeline') return renderTimeline();
-  if (active === 'decision') return renderDecision();
-  if (active === 'pair') return renderPair();
-  if (active === 'group') return renderGroup();
-  if (active === 'integration') return renderIntegration();
-  if (active === 'time') return renderTimeAudit();
-  if (active === 'annual') return renderAnnual();
-  if (active === 'quality') return renderQualityAudit();
-  if (active === 'report') return renderReport();
-  if (active === 'deep') return renderDeep();
-  if (active === 'pillar-search') return renderPillarSearch();
-  if (active === 'import-check') return renderImportCheck();
-  if (active === 'today') return renderToday();
+  const draw = featurePart('pages', active);
+  if (draw) return draw();
   if (!current) {
     const empty = append(result, 'div', 'empty-state');
     taijiMark(empty, 'empty-orbit');
@@ -231,13 +214,7 @@ function renderView() {
     go.addEventListener('click', () => form.requestSubmit());
     return;
   }
-  if (active === 'rule-matrix') return renderRuleMatrix();
-  if (currentHourUnknown && (active === 'bazi' || active === 'ziwei')) renderHourUnknown(result);
-  if (active === 'bazi') renderBazi(current.bazi);
-  else if (active === 'ziwei') renderZiwei(current.ziwei);
-  else if (active === 'transform') renderTransform(current.ziwei);
-  else if (active === 'reading') renderReading(current.reading);
-  else renderJson();
+  (featurePart('chartPages', active) || featurePart('chartPages', 'json'))();
 }
 // The URL identifies only the selected tool; it never stores a birth date.
 function tabFromHash() {
@@ -296,11 +273,9 @@ function activateTab(tab, updateUrl = true) {
   // Restart the fade-in for the newly opened tool (style.css: #result.is-entering).
   result.classList.remove('is-entering'); void result.offsetWidth; result.classList.add('is-entering');
   render();
-  // The Qimen page opens on the chart of this moment, which its picker offers first; other moments wait for the button.
-  if (active === 'qimen' && qimenMoment.mode === 'now' && !qimenResult) {
-    const run = $('#qimen-run');
-    if (run && !run.disabled) {run.click(); if (run.disabled) ghostWhileBusy(run, 'board');}
-  }
+  // The Qimen page opens on the chart of this moment, which its picker offers first, cast again if the hour has moved
+  // on since; other moments wait for the button.
+  refreshQimenNow();
 }
 tabs.forEach(tab => tab.addEventListener('click', () => activateTab(tab)));
 // A screen past the tool tabs, a round button brings them back, and the opened tool's tab takes the focus.

@@ -100,7 +100,8 @@ let timelineView = 'matrix';  // the palace-by-year grid, or the list by year
 // The example comparison shows in the interface language until anything in it is changed.
 const DECISION_EXAMPLE = {question:'比较两种实现方案',criteria:[{name:'交付速度',weight:2},{name:'维护成本',weight:3}], options:[{name:'方案 A',ratings:[4,2]},{name:'方案 B',ratings:[3,5]}]};
 let decisionDraft = JSON.parse(JSON.stringify(DECISION_EXAMPLE)), decisionExampleShown = JSON.stringify(DECISION_EXAMPLE);
-let pairDraft = {birth_datetime: '2001-01-01T12:00', timezone: 'Asia/Shanghai', gender: 'unspecified', year: new Date().getFullYear()};
+// year: null asks for the civil year current when the comparison runs (a page left open over New Year moves on).
+let pairDraft = {birth_datetime: '2001-01-01T12:00', timezone: 'Asia/Shanghai', gender: 'unspecified', year: null};
 // The year of the pair's luck and year-pillar view; a newer request makes older replies stale, as on the group page.
 // While 比较两人命盘 runs, a year switch only changes the year asked for: the run's reply then fetches that year.
 let pairYearTicket = 0, pairYearPending = false, pairYearError = '', pairRunning = false, pairRunError = '';

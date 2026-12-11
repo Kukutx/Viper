@@ -723,3 +723,27 @@ function renderDeep() {
 }
 
 // The report's parts: the four always computed, then the optional ones as cards, each saying what it needs.
+registerFeature('annual', {
+  pages: {annual: renderAnnual},
+  reset() {annualResult = null;},
+  exports: {annual: ['年干四化', () => annualResult]},
+  autoOpen: {annual: {button: 'annual-run', shown: () => annualResult, possible: () => annualDraft !== null || !todayLunarPending, ghost: ['cards', 'table']}},
+});
+registerFeature('time', {
+  pages: {time: renderTimeAudit},
+  reset() {timeResult = null; timeRun = null; timeLongitude = ''; windowResult = null;},
+  // A longitude picked on the time audit page is for that page only, so its result stays out of the export.
+  exports: {time_audit: ['太阳时审计', () => timeRun && timeRun.ownLongitude ? null : timeResult], birth_window: ['出生时间窗口', () => windowResult]},
+  autoOpen: {time: {button: 'time-run', shown: () => timeResult, possible: () => chartBirth().longitude !== null, ghost: ['table']}},
+});
+registerFeature('quality', {
+  pages: {quality: renderQualityAudit},
+  reset() {qualityResult = null;},
+  exports: {quality_audit: ['排盘质量审计', () => qualityResult]},
+  autoOpen: {quality: {button: 'quality-run', shown: () => qualityResult, ghost: ['cards', 'table']}},
+});
+registerFeature('deep', {
+  pages: {deep: renderDeep},
+  reset() {deepResult = null;},
+  autoOpen: {deep: {button: 'deep-run', shown: () => deepResult, ghost: ['cards']}},
+});

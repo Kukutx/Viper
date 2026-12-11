@@ -9,6 +9,18 @@ function qimenMomentInput() {
   const lateZi = qimenMoment.mode === 'custom' && typeof qimenMoment.lateZi === 'boolean' ? {late_zi_day_rollover: qimenMoment.lateZi} : {};
   return {...base, birth_datetime: when, timezone: (qimenMoment.mode === 'custom' && qimenMoment.zone) || deviceZone() || base.timezone, ...basis, ...lateZi};
 }
+// 此刻 is the double hour now (on the device's date): the chart shown for it is cast again once that has moved on,
+// checked when the page opens, when the window is shown again and on the minute check (today.js).
+const shichenNow = (date = new Date()) => localToday(date) + '|' + Math.floor((date.getHours() + 1) % 24 / 2);
+let qimenNowHour = null;  // the double hour the 此刻 chart shown was cast in
+function refreshQimenNow() {
+  if (active !== 'qimen' || qimenMoment.mode !== 'now' || (qimenResult && qimenNowHour === shichenNow())) return;
+  const run = $('#qimen-run');
+  if (!run || run.disabled) return;
+  const first = !qimenResult;
+  run.click();
+  if (first && run.disabled) ghostWhileBusy(run, 'board');
+}
 function renderQimen() {
   if (qimenResult && qimenFingerprint && qimenFingerprint !== JSON.stringify(readInput())) qimenResult = null;
   // An hour stepped to from the birth moment keeps the birth zone and solar time only while the birth data stays the same.
@@ -39,8 +51,8 @@ function renderQimen() {
   if (qimenMoment.mode === 'birth' && $('#hour_unknown').checked) append(result, 'p', 'inline-msg', '出生时辰不详：12:00 只是占位，用它起出的奇门盘没有意义。');
   const message = append(result, 'p', 'inline-msg'); message.id = 'qimen-message';
   run.addEventListener('click', () => {
-    const input = qimenMomentInput(), birth = qimenMoment.mode === 'birth';
-    castQimen(input, {}, () => {qimenFingerprint = birth ? JSON.stringify(input) : null;}, null);
+    const input = qimenMomentInput(), birth = qimenMoment.mode === 'birth', hour = qimenMoment.mode === 'now' ? shichenNow() : null;
+    castQimen(input, {}, () => {qimenFingerprint = birth ? JSON.stringify(input) : null; qimenNowHour = hour;}, null);
   });
   if (!qimenResult) return;
   const q=qimenResult;
@@ -481,3 +493,12 @@ function renderQimenAuditResult(a, chart) {
   a.notes.forEach(x => note(out, x));
 }
 // Five phases → CSS class; the colours live in style.css for both themes.
+registerFeature('qimen', {
+  pages: {qimen: renderQimen, 'qimen-audit': renderQimenAudit},
+  reset() {
+    qimenResult = null; qimenFingerprint = null; qimenTicket++;
+    // A reference chart for a chosen moment does not depend on the birth; one for the birth moment does.
+    if (!referenceAuditResult || referenceAuditResult.xsMode !== 'custom') {referenceAuditResult = null; referenceAuditChart = null; referenceAuditSent = null;}
+  },
+  exports: {qimen: ['奇门遁甲', () => qimenResult], qimen_reference_audit: ['奇门逐宫核验', () => referenceAuditResult]},
+});

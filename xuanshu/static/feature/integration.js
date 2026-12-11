@@ -308,9 +308,17 @@ function renderIntegration() {
     if (detail) append(head, 'small', 'muted', detail);
     return part;
   };
-
-  // 1. The connection check, step by step, in both protocol generations.
-  const check = section('check', '连接自检', '本页刚刚用两代协议实际调用了这台服务');
+  // The six parts, each drawn by its own function below.
+  integrationCheck(section('check', '连接自检', '本页刚刚用两代协议实际调用了这台服务'), catalog, counts);
+  integrationSetup(section('setup', '接入配置', '选择客户端和系统，填入项目所在的文件夹'));
+  integrationTools(section('tools', '工具目录', 'Agent 通过 tools/list 看到的就是这些'), catalog);
+  integrationPrompts(section('prompts', '提示模板', 'prompts/list：客户端可直接选用的工作流提示'), catalog);
+  integrationResources(section('resources', '规则资源', 'resources/list：Agent 可读取的方法规则与限制'), catalog);
+  integrationSkills(section('skills', 'Skills', 'skills/list：可导入客户端的工作流说明'), catalog);
+  append(result, 'div', 'feature-note', '公网接入必须单独部署 HTTPS、配置安全令牌/宿主支持的鉴权方式，并由用户在宿主平台进行连接授权。当前尚未自动注册插件。');
+}
+// 1. The connection check, step by step, in both protocol generations.
+function integrationCheck(check, catalog, counts) {
   if (!catalog || agentPending) append(check, 'p', 'info-inline', catalog ? '正在重新检测，下面先保留上一次的结果…' : '正在通过 POST /mcp 检测…').setAttribute('role', 'status');
   else {
     const failures = catalog.steps.filter(s => !s.ok).length;
@@ -352,9 +360,9 @@ function renderIntegration() {
   // The last results stay on screen during a recheck, so the page does not jump and opened examples stay open.
   if (agentPending) recheck.setAttribute('aria-disabled', 'true');
   recheck.addEventListener('click', () => {if (agentPending) return; loadAgentCatalog(); render();});
-
-  // 2. Configuration for each client, from the project path typed here.
-  const setup = section('setup', '接入配置', '选择客户端和系统，填入项目所在的文件夹');
+}
+// 2. Configuration for each client, from the project path typed here.
+function integrationSetup(setup) {
   const pick = (parent, label, options, key, idPrefix) => {
     const row = append(parent, 'div', 'ag-segment'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
     append(row, 'span', 'ag-segment-label', label).setAttribute('aria-hidden', 'true');
@@ -390,9 +398,9 @@ function renderIntegration() {
   };
   pathInput.addEventListener('input', () => {agentDraft.path = pathInput.value; drawSetup();});
   drawSetup();
-
-  // 3. The tool catalogue: grouped, searchable, each with its parameters, an example call and a trial run.
-  const toolsPart = section('tools', '工具目录', 'Agent 通过 tools/list 看到的就是这些');
+}
+// 3. The tool catalogue: grouped, searchable, each with its parameters, an example call and a trial run.
+function integrationTools(toolsPart, catalog) {
   if (!catalog) append(toolsPart, 'p', 'muted', '…');
   else if (!catalog.tools) append(toolsPart, 'p', 'inline-msg', '没有读到工具列表，见上方连接自检。');
   else {
@@ -484,9 +492,9 @@ function renderIntegration() {
     search.addEventListener('input', () => {agentDraft.query = search.value; clearTimeout(timer); timer = setTimeout(filter, 150);});
     filter();
   }
-
-  // 4. Prompt templates.
-  const promptsPart = section('prompts', '提示模板', 'prompts/list：客户端可直接选用的工作流提示');
+}
+// 4. Prompt templates.
+function integrationPrompts(promptsPart, catalog) {
   if (catalog && catalog.prompts) {
     const list = append(promptsPart, 'ul', 'ag-list'); list.id = 'integration-prompt-list';
     catalog.prompts.forEach(p => {
@@ -503,9 +511,9 @@ function renderIntegration() {
       });
     });
   } else if (catalog) append(promptsPart, 'p', 'inline-msg', '没有读到提示模板，见上方连接自检。');
-
-  // 5. Rule resources, each readable here through resources/read.
-  const resourcesPart = section('resources', '规则资源', 'resources/list：Agent 可读取的方法规则与限制');
+}
+// 5. Rule resources, each readable here through resources/read.
+function integrationResources(resourcesPart, catalog) {
   // One resource as a row that reads it through resources/read when opened.
   const docRow = (list, id, uri, label, note) => {
     const doc = append(list, 'details', 'ag-doc'); doc.id = id;
@@ -545,9 +553,9 @@ function renderIntegration() {
       docRow(list, 'integration-template-' + t.name, example, t.uriTemplate, t.title || t.name);
     });
   }
-
-  // 6. Skills offered through the MCP Skills extension.
-  const skillsPart = section('skills', 'Skills', 'skills/list：可导入客户端的工作流说明');
+}
+// 6. Skills offered through the MCP Skills extension.
+function integrationSkills(skillsPart, catalog) {
   if (catalog && catalog.skills) {
     append(skillsPart, 'p', 'small-text', '通过 MCP 导入的目录只放几个高优先级工作流；完整的 Skills 在源码 skills/ 目录，数量见上方计数。');
     const list = append(skillsPart, 'ul', 'ag-list'); list.id = 'integration-skill-list';
@@ -560,12 +568,6 @@ function renderIntegration() {
       const desc = append(item, 'p', 'ag-desc', (s.frontmatter || {}).description || ''); desc.lang = 'en'; desc.dataset.noI18n = '';
     });
   } else if (catalog) append(skillsPart, 'p', 'inline-msg', '没有读到 Skills，见上方连接自检。');
-  append(result, 'div', 'feature-note', '公网接入必须单独部署 HTTPS、配置安全令牌/宿主支持的鉴权方式，并由用户在宿主平台进行连接授权。当前尚未自动注册插件。');
-}
-function jsonData() {
-  // A longitude picked on the time audit page is for that page only, so its result stays out of the export.
-  const timeAudit = timeRun && timeRun.ownLongitude ? null : timeResult;
-  return {birth_hour_unknown:currentHourUnknown, pillar_search:pillarResult, chart_import_check:importResult, date_scan:dateScanResult, consultation:consultResult, qimen:qimenResult, qimen_reference_audit:referenceAuditResult,ziwei_professional:professionalResult, ziwei_horoscope:horoscopeResult, bazi_dayun:dayunResult, birth_boundaries:boundaryResult, day_officers:officerResult, annual_timeline:timelineResult, decision_matrix:decisionResult, chart: current, calendar: calendarResult, lunar_inverse: lunarInverseResult, pair: pairResult, ziwei_pair: pairZiweiResult, group_relations: groupResult, rule_matrix: ruleMatrixResult, annual: annualResult, time_audit: timeAudit, birth_window: windowResult, report: reportResult, quality_audit: qualityResult};
 }
 function renderConsultation() {
   title(result, '问题驱动咨询工作流', '真实执行工具 · 保留证据来源 · 不在服务器保存对话');
@@ -883,12 +885,11 @@ function cwOpenPage(tab, name) {
 
 // The data behind every tool, as a browser: one card per tool that has a result, each a collapsible tree that fills
 // in as it opens, with a filter over keys and values, the path of every field, and copy or download per card.
-const JV_SECTIONS = {chart: '当前命盘（八字、紫微与解读）', consultation: 'AI 咨询工作流', qimen: '奇门遁甲', qimen_reference_audit: '奇门逐宫核验',
-  ziwei_professional: '专业紫微', ziwei_horoscope: '紫微运限', annual: '年干四化', bazi_dayun: '大运干支', calendar: '历法日历',
-  lunar_inverse: '农历反查', day_officers: '建除值日', date_scan: '择日择时', annual_timeline: '年度轨迹', pair: '双人对照',
-  ziwei_pair: '紫微叠盘', group_relations: '多人关系', decision_matrix: '方案决策', time_audit: '太阳时审计', birth_window: '出生时间窗口',
-  rule_matrix: '规则差异对照', birth_boundaries: '生时边界地图', quality_audit: '排盘质量审计', pillar_search: '四柱反查',
-  chart_import_check: '命盘导入核对', report: '综合报告'};
+// The order of the data page's cards; a section not listed here (a new tool's) follows them. Labels come from the
+// tools' registrations (exportLabel).
+const JV_ORDER = ['chart', 'consultation', 'qimen', 'qimen_reference_audit', 'ziwei_professional', 'ziwei_horoscope', 'annual', 'bazi_dayun',
+  'calendar', 'lunar_inverse', 'day_officers', 'date_scan', 'annual_timeline', 'pair', 'ziwei_pair', 'group_relations', 'decision_matrix',
+  'time_audit', 'birth_window', 'rule_matrix', 'birth_boundaries', 'quality_audit', 'pillar_search', 'chart_import_check', 'report'];
 const JV_LIMIT = 400;  // matches drawn at most while filtering, across all cards
 let jsonFilter = '', jsonView = 'tree', jsonDrawnStale = false;
 const jvBytes = value => new Blob([JSON.stringify(value, null, 2)]).size;
@@ -962,7 +963,7 @@ function renderJson() {
   const data = jsonData(), birthStale = !!current && JSON.stringify(readInput()) !== JSON.stringify(currentInput);
   const stale = birthStale || $('#download-json').disabled;
   jsonDrawnStale = stale;
-  const order = Object.keys(JV_SECTIONS), rank = k => order.includes(k) ? order.indexOf(k) : order.length;
+  const rank = k => JV_ORDER.includes(k) ? JV_ORDER.indexOf(k) : JV_ORDER.length;
   const sections = Object.entries(data).filter(([k, v]) => k !== 'birth_hour_unknown' && v !== null && v !== undefined)
     .sort(([a], [b]) => rank(a) - rank(b));
   const head = append(result, 'div', 'jv-head');
@@ -1004,7 +1005,7 @@ function renderJson() {
         jvMatches(value, key, query, found);
         total += found.total; cut = cut || found.cut;
         // A card found only by its name is shown whole; one with matches inside shows just those.
-        const named = !found.total && (key.toLowerCase().includes(query) || (JV_SECTIONS[key] || '').toLowerCase().includes(query));
+        const named = !found.total && (key.toLowerCase().includes(query) || exportLabel(key).toLowerCase().includes(query));
         if (named) total += 1;
         else if (!found.hits.length) return;
         if (!named) {
@@ -1021,7 +1022,7 @@ function renderJson() {
       const card = append(list, 'section', 'jv-card'); card.id = 'json-section-' + key;
       const top = append(card, 'div', 'jv-card-head');
       const name = append(top, 'div', 'jv-name');
-      append(name, 'b', null, JV_SECTIONS[key] || key);
+      append(name, 'b', null, exportLabel(key));
       append(name, 'code', null, key);
       const fields = value && typeof value === 'object' ? (Array.isArray(value) ? value.length : Object.keys(value).length) : 1;
       // The size is that of the file the card downloads ({key: value}).
@@ -1029,10 +1030,10 @@ function renderJson() {
       const actions = append(top, 'div', 'jv-actions');
       const copy = append(actions, 'button', 'tiny-button', '复制本节'); copy.type = 'button';
       // Source text, so the label follows a later language switch.
-      copy.setAttribute('aria-label', '复制本节 ' + (JV_SECTIONS[key] || key));
+      copy.setAttribute('aria-label', '复制本节 ' + (exportLabel(key)));
       copy.addEventListener('click', () => jvCopy(copy, () => JSON.stringify({[key]: value}, null, 2), '复制本节'));
       const save = append(actions, 'button', 'tiny-button', '下载本节 ↓'); save.type = 'button';
-      save.setAttribute('aria-label', '下载本节 ' + (JV_SECTIONS[key] || key));
+      save.setAttribute('aria-label', '下载本节 ' + (exportLabel(key)));
       save.disabled = stale;
       save.addEventListener('click', () => {
         if ($('#download-json').disabled) {render(); return;}
@@ -1062,3 +1063,9 @@ function renderJson() {
 }
 // A long page lists its sections under its title; a click scrolls to the section and moves the focus to its heading.
 // Pages with their own section navigation (the Agent page, the deep review's evidence groups) and short pages go without.
+registerFeature('consult', {
+  pages: {consult: renderConsultation},
+  reset() {consultResult = null; consultCursor = null; consultRunKey = null;},
+  exports: {consultation: ['AI 咨询工作流', () => consultResult]},
+});
+registerFeature('integration', {pages: {integration: renderIntegration}, chartPages: {json: renderJson}});

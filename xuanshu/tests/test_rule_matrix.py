@@ -130,5 +130,5 @@ def test_page_wiring():
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     assert 'data-tab="rule-matrix"' in html
     app_js = workbench_js()
-    assert "'/api/rule-matrix'" in app_js and "if (active === 'rule-matrix') return renderRuleMatrix();" in app_js
+    assert "'/api/rule-matrix'" in app_js and "chartPages: {'rule-matrix': renderRuleMatrix}" in app_js
     assert "id = 'today-ics'" in app_js and "'moon=true'" in app_js and "'festivals=true'" in app_js

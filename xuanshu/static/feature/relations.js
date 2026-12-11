@@ -11,7 +11,7 @@ let groupYearTicket = 0, groupYearPending = false, groupYearError = '', groupRun
 let groupLabelShown = '我';
 let groupDraft = {useCurrent: true, currentLabel: '我', currentNote: {key: '', text: ''}, profiles: [], profileNotes: {}, extras: [], filter: 'all', focus: null,
   extra: {label: '', birth_datetime: '1990-01-01T12:00', timezone: 'Asia/Shanghai', gender: 'unspecified', hour_unknown: false},
-  year: new Date().getFullYear()};
+  year: null};  // null: the civil year current when the comparison runs
 const NOTE_MAX = 120;
 function profileNote(entry) {return entry && typeof entry.note === 'string' ? entry.note.slice(0, NOTE_MAX) : '';}
 function saveProfileNote(id, note) {
@@ -287,7 +287,7 @@ function renderGroup() {
     const chosen = groupMembers(), keys = groupMemberKeys();
     if (chosen.length < 2 || chosen.length > 8) {error.textContent = '请选 2 到 8 人'; return;}
     run.disabled = true; error.textContent = ''; groupRunError = '';
-    groupDraft.year = takeTypedYear('group') ?? groupDraft.year;
+    groupDraft.year = takeTypedYear('group') ?? groupDraft.year ?? new Date().getFullYear();
     const ticket = ++groupYearTicket;
     groupRun = {chosen, keys};
     try {
@@ -563,7 +563,7 @@ function luckLine(parent, l, prefix) {
 }
 function groupYearSection(g) {
   const v = g.year_view;
-  luckYearSection(v, {prefix: 'group', year: groupYearPending || groupRun || !v ? groupDraft.year : v.year, pending: groupYearPending, error: groupYearError,
+  luckYearSection(v, {prefix: 'group', year: groupYearPending || groupRun || !v ? groupDraft.year ?? new Date().getFullYear() : v.year, pending: groupYearPending, error: groupYearError,
     people: g.members, change: groupYear, rerun: '点「对照关系」重新计算后可以看这一部分。'});
 }
 // The first year shown on each luck timeline, kept while the open year stays inside the fifteen years.
@@ -918,7 +918,7 @@ function renderPair() {
     pairDraft = {birth_datetime: date.value, timezone: zone.value, gender: gender.value, hour_unknown: unknown.checked, year: pairDraft.year};
     if (!pairDraft.birth_datetime) {error.textContent = '请填写 B 的出生时间'; return;}
     run.disabled = true; error.textContent = ''; pairRunError = '';
-    pairDraft.year = takeTypedYear('pair') ?? pairDraft.year;
+    pairDraft.year = takeTypedYear('pair') ?? pairDraft.year ?? new Date().getFullYear();
     const ticket = ++pairYearTicket;
     pairRunning = true;
     try {
@@ -983,7 +983,7 @@ function renderPair() {
   append(result, 'h4', 'subheading', '两人五行');
   elementMatrix(result, [['A', r.person_a], ['B', r.person_b]], 'pair-elements');
   append(result, 'p', 'field-help', ELEMENT_MATRIX_HELP);
-  luckYearSection(r.year_view, {prefix: 'pair', year: pairYearPending || pairRunning || !r.year_view ? pairDraft.year : r.year_view.year,
+  luckYearSection(r.year_view, {prefix: 'pair', year: pairYearPending || pairRunning || !r.year_view ? pairDraft.year ?? new Date().getFullYear() : r.year_view.year,
     pending: pairYearPending, error: pairYearError,
     people: [r.person_a, r.person_b], change: pairYear, rerun: '点「比较两人命盘」重新计算后可以看这一部分。'});
   r.notes.forEach(x => note(result, x));
@@ -1056,3 +1056,14 @@ function renderZiweiPair(z) {
 }
 // One named lunar year at a time: step through the years, see where that year's stem puts 禄权科忌 among the natal
 // palaces beside the birth-year four, and open the full year layer on the Zi Wei board.
+registerFeature('pair', {
+  pages: {pair: renderPair},
+  // A reply still on its way belongs to the previous chart.
+  reset() {pairResult = null; pairZiweiResult = null; ++pairYearTicket; pairYearPending = false; pairYearError = ''; pairRunning = false; pairRunError = '';},
+  exports: {pair: ['双人对照', () => pairResult], ziwei_pair: ['紫微叠盘', () => pairZiweiResult]},
+});
+registerFeature('group', {
+  pages: {group: renderGroup},
+  reset() {groupResult = null; groupKey = null; ++groupYearTicket; groupYearPending = false; groupYearError = ''; groupRun = null; groupRunError = '';},
+  exports: {group_relations: ['多人关系', () => groupResult]},
+});

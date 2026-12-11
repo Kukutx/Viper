@@ -219,7 +219,7 @@ let importDraft = '', importResult = null;
 let importBirth = null, importHourUnknown = false, importHourPick = null, importRecheck = false, importFocusAfter = false;
 const importSlot = requestSlot();
 // The birth data was edited after the check: its results, and the rule or hour it offers, belong to the old data.
-function importStale() {return !!importResult && !!importBirth && JSON.stringify(readInput()) !== JSON.stringify(importBirth);}
+function importStale(fingerprint = JSON.stringify(readInput())) {return !!importResult && !!importBirth && fingerprint !== JSON.stringify(importBirth);}
 function renderImportCheck() {
   title(result, '外部命盘导入核对', '粘贴其他软件排出的命盘，逐项比对，并找出对方用的规则');
   append(result, 'p', 'info-inline', '按出生资料里的信息排出玄枢的盘再比较。粘贴的内容只用于本次核对，服务器不保存。');
@@ -419,3 +419,10 @@ function renderLunarInverseSection() {
     show.addEventListener('click', () => {const day = $('#calendar-day-' + found); if (day) {day.focus(); day.scrollIntoView({block: 'center'});}});
   }
 }
+registerFeature('pillar-search', {pages: {'pillar-search': renderPillarSearch}, exports: {pillar_search: ['四柱反查', () => pillarResult]}});
+registerFeature('import-check', {
+  pages: {'import-check': renderImportCheck},
+  // A pasted-chart check belongs to the chart it ran on, unless this cast is the one its rule or hour asked for.
+  reset() {if (!importRecheck) {importResult = null; importBirth = null; importHourPick = null; importFocusAfter = false; importSlot.reset();}},
+  exports: {chart_import_check: ['命盘导入核对', () => importResult]},
+});

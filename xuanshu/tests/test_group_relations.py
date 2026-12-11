@@ -249,5 +249,5 @@ def test_mcp_tool_chat_access_and_page_wiring():
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     assert 'data-tab="group"' in html
     app_js = workbench_js()
-    assert "'/api/group-relations'" in app_js and "if (active === 'group') return renderGroup();" in app_js
+    assert "'/api/group-relations'" in app_js and "pages: {group: renderGroup}" in app_js
     assert "id = 'today-date'" in app_js and 'function pickRequest()' in app_js

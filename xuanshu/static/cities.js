@@ -48,6 +48,7 @@ function setupCityPresets() {
     if (!city) return;
     const [, timezone, longitude, latitude] = city;
     const tz = document.querySelector('#timezone');
+    if (typeof fillTimeZones === 'function') fillTimeZones();  // the full list is otherwise built on first use
     if (![...tz.options].some(op => op.value === timezone)) {
       const op = document.createElement('option'); op.value = timezone; op.textContent = timezone; tz.append(op);
     }

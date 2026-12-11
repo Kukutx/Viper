@@ -6,6 +6,14 @@ let ruleMatrixResult = null, ruleMatrixKey = null, ruleMatrixError = '', ruleMat
 function ganzhiValue(parent, text) {
   const glyph = (cls, ch) => {append(parent, 'span', cls, ch).dataset.noI18n = '';};
   if (text.length === 2 && STEM_ORDER.includes(text[0]) && BRANCH_ORDER.includes(text[1])) {glyph(stemClass(text[0]), text[0]); glyph(branchClass(text[1]), text[1]); return parent;}
+  // A lunar date led by its year pillar (庚辰年七月十七): the pillar in colour, then the month and day. English names
+  // the year by its pillar alone, so 年 is a separator there.
+  const dated = /^(.)(.)年(.+)$/.exec(text);
+  if (dated && STEM_ORDER.includes(dated[1]) && BRANCH_ORDER.includes(dated[2])) {
+    glyph(stemClass(dated[1]), dated[1]); glyph(branchClass(dated[2]), dated[2]);
+    parent.append(calLang() === 'en' ? ' · ' : '年'); append(parent, 'span', null, dated[3]);
+    return parent;
+  }
   if (BRANCH_ORDER.includes(text[0]) && (text.length === 1 || text.startsWith(' · ', 1))) {
     glyph(branchClass(text[0]), text[0]);
     if (text.length > 1) {parent.append(' · '); append(parent, 'span', null, text.slice(4));}
@@ -188,3 +196,8 @@ function renderRuleMatrix() {
 }
 // Group relations: two to eight charts from the current form, local profiles and members added here.
 // Members added on this page live only in memory; nothing is stored.
+registerFeature('rule-matrix', {
+  chartPages: {'rule-matrix': renderRuleMatrix},
+  reset() {ruleMatrixResult = null; ruleMatrixKey = ''; ruleMatrixError = '';},
+  exports: {rule_matrix: ['规则差异对照', () => ruleMatrixResult]},
+});

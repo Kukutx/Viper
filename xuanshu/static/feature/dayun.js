@@ -36,7 +36,7 @@ function renderDayun() {
   if (dayunPending) append(result, 'p', 'field-help', '正在按当前命盘计算大运…');
   if(!dayunResult || dayunKey !== JSON.stringify(request())){if (dayunPending) loadingGhost(result, 'strip', 'table'); return;}
   const d=dayunResult, o=dayunOpenness(), parts=startAgeParts(d);
-  meta(result,[`年柱 ${d.natal_year_pillar}`,`月柱 ${d.natal_month_pillar}`,`方向 ${d.direction==='forward'?'顺排':'逆排'}`,o.sequence?'起运随时辰而定':`起运约 ${parts.years}岁 ${parts.months}个月`]);
+  meta(result,[`年柱 ${d.natal_year_pillar}`,`月柱 ${d.natal_month_pillar}`,dayunDraft.direction_override?(d.direction==='forward'?'手动顺排':'手动逆排'):`方向 ${d.direction==='forward'?'顺排':'逆排'}`,o.sequence?'起运随时辰而定':`起运约 ${parts.years}岁 ${parts.months}个月`]);
   // The decade this civil year belongs to, by the usual listing (the years under each decade, and the BaZi page's
   // luck strip, count it the same way): the year a decade begins in belongs to it whole.
   const now=localToday(), thisYear=Number(now.slice(0,4)), yearOf=s=>Number(s.slice(0,4));
@@ -725,3 +725,18 @@ addEventListener('beforeprint', () => document.querySelectorAll('details.ev-more
 addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
 // The integration page asks the running server over MCP itself, so the connection check, the tool catalogue and every
 // example are what an agent connecting now would get; nothing on it is written into the page by hand.
+registerFeature('dayun', {
+  pages: {dayun: renderDayun},
+  // A luck direction picked by hand is a choice about one person: another person starts from the rule again.
+  reset(previous) {
+    dayunResult = null; dayunKey = null; dayunError = '';
+    if (!samePerson(previous, currentInput)) {dayunDraft.direction_override = ''; delete typedValues['dayun-direction'];}
+  },
+  exports: {bazi_dayun: ['大运干支', () => dayunResult]},
+});
+registerFeature('boundaries', {
+  pages: {boundaries: renderBirthBoundaries},
+  reset() {boundaryResult = null;},
+  exports: {birth_boundaries: ['生时边界地图', () => boundaryResult]},
+  autoOpen: {boundaries: {button: 'boundary-run', shown: () => boundaryResult, ghost: ['table']}},
+});

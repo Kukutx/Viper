@@ -1,5 +1,6 @@
 'use strict';
 // 万年历: the month calendar, twelve day officers, the date scan and the yearly timeline.
+// The month before and after the one shown are fetched while the page is idle, so paging shows them at once.
 function prefetchCalendarMonths(year, month) {
   whenIdle(() => [-1, 1].forEach(step => {
     const index = year * 12 + month - 1 + step, y = Math.floor(index / 12), m = index % 12 + 1;
@@ -33,6 +34,60 @@ function calendarSkeleton(year, month, today) {
     bar(append(day, 'span', 'cal-gz'), '1.8em');
   }
   while (row.children.length < 7) append(row, 'td', 'cal-blank');
+}
+// The picked day in words, with a way into 今日历法 for its pillars, moon and the labels against the chart.
+function calendarDetail(d, today) {
+  const detail = elt('div', 'cal-detail'); detail.id = 'calendar-detail'; detail.setAttribute('aria-live', 'polite');
+  const line = append(detail, 'p', 'cal-detail-date');
+  texts(line, d.date, ' · ', '星期' + d.weekday);
+  if (d.date === today) line.append(' · ', '今天');
+  const facts = append(detail, 'div', 'cal-detail-facts');
+  const lunar = append(facts, 'p');
+  texts(lunar, '农历', ' ');
+  append(lunar, 'span', null, yearPillarOf(d.lunar.year) + ' · ' + lunarDateText(d.lunar)).dataset.noI18n = '';
+  const pillar = append(facts, 'p');
+  texts(pillar, '日柱', ' ');
+  const big = append(pillar, 'b', 'cal-detail-gz'); big.dataset.noI18n = '';
+  append(big, 'span', stemClass(d.day_pillar[0]), d.day_pillar[0]); append(big, 'span', branchClass(d.day_pillar[1]), d.day_pillar[1]);
+  d.solar_terms.forEach(t => {
+    const term = append(facts, 'p');
+    texts(term, '节气', ' ');
+    append(term, 'b', null, t.name);
+    term.append(' ' + t.time_china.slice(11, 16) + ' ');
+    texts(term, '（北京时间）');
+    const opens = jieMonthPillar(t.name, d.date);
+    if (opens) {term.append(' · '); texts(term, '月柱换为', ' ', opens);}
+  });
+  // Each festival, fu or nine with the rule that places it; a festival's rule is its lunar date, written here.
+  marksOf(d).forEach(m => {
+    const line = append(facts, 'p', 'cal-mark cal-mark-' + m.kind);
+    texts(line, m.kind === 'festival' ? '节日' : m.kind === 'sanfu' ? '三伏' : '数九', '：');
+    append(line, 'b', null, m.name);
+    if (m.day !== undefined) append(line, 'span', null, (calLang() === 'en' ? ', ' : ' ') + seasonDayText(m)).dataset.noI18n = '';
+    const rule = append(line, 'small', 'cal-mark-rule');
+    if (m.kind === 'festival' && m.name !== '除夕') {texts(rule, '农历', ' '); append(rule, 'span', null, lunarDateText(d.lunar)).dataset.noI18n = '';}
+    else rule.textContent = m.rule;
+    if (m.caution) append(line, 'small', 'cal-mark-caution', m.caution);
+  });
+  const open = append(detail, 'button', 'tiny-button', current ? '查看这天的四柱、月相和与命盘的关系' : '查看这天的四柱与月相');
+  open.type = 'button'; open.id = 'calendar-open-day';
+  open.addEventListener('click', () => {todayPick = {date: d.date, time: '12:00'}; activateTab(tabs.find(t => t.dataset.tab === 'today'));});
+  return detail;
+}
+// Another day of the month on screen: only the selection and the day's details change (the 回到今天 button too
+// would need the page drawn again). False when the page has to be drawn.
+function pickCalendarDayInPlace(day, focus) {
+  const data = calendarMonths[day.slice(0, 7)], detail = document.getElementById('calendar-detail');
+  const button = document.getElementById('calendar-day-' + day), today = localToday();
+  if (active !== 'calendar' || !data || !data.days || !detail || !button) return false;
+  if (!!document.getElementById('calendar-today') !== (day.slice(0, 7) !== today.slice(0, 7) || day !== today)) return false;
+  const d = data.days.find(x => x.date === day);
+  if (!d) return false;
+  result.querySelectorAll('.cal-day.is-selected').forEach(old => {old.classList.remove('is-selected'); old.tabIndex = -1; old.parentElement.setAttribute('aria-selected', 'false');});
+  button.classList.add('is-selected'); button.tabIndex = 0; button.parentElement.setAttribute('aria-selected', 'true');
+  detail.replaceWith(calendarDetail(d, today));
+  if (focus) button.focus();
+  return true;
 }
 function renderCalendar() {
   title(result, '农历 · 干支日历', '月历 · 以中国标准时间计算');
@@ -196,43 +251,7 @@ function renderCalendar() {
   const away = document.activeElement && document.activeElement !== document.body && !result.contains(document.activeElement);
   if (calendarFocus && !away) {calendarFocus = false; const button = $('#calendar-day-' + calendarSelected); if (button) button.focus();}
   calendarFocus = false;
-  // The picked day in words, with a way into 今日历法 for its pillars, moon and the labels against the chart.
-  const d = data.days.find(x => x.date === calendarSelected) || data.days[0];
-  const detail = append(result, 'div', 'cal-detail'); detail.id = 'calendar-detail'; detail.setAttribute('aria-live', 'polite');
-  const line = append(detail, 'p', 'cal-detail-date');
-  texts(line, d.date, ' · ', '星期' + d.weekday);
-  if (d.date === today) line.append(' · ', '今天');
-  const facts = append(detail, 'div', 'cal-detail-facts');
-  const lunar = append(facts, 'p');
-  texts(lunar, '农历', ' ');
-  append(lunar, 'span', null, yearPillarOf(d.lunar.year) + ' · ' + lunarDateText(d.lunar)).dataset.noI18n = '';
-  const pillar = append(facts, 'p');
-  texts(pillar, '日柱', ' ');
-  const big = append(pillar, 'b', 'cal-detail-gz'); big.dataset.noI18n = '';
-  append(big, 'span', stemClass(d.day_pillar[0]), d.day_pillar[0]); append(big, 'span', branchClass(d.day_pillar[1]), d.day_pillar[1]);
-  d.solar_terms.forEach(t => {
-    const term = append(facts, 'p');
-    texts(term, '节气', ' ');
-    append(term, 'b', null, t.name);
-    term.append(' ' + t.time_china.slice(11, 16) + ' ');
-    texts(term, '（北京时间）');
-    const opens = jieMonthPillar(t.name, d.date);
-    if (opens) {term.append(' · '); texts(term, '月柱换为', ' ', opens);}
-  });
-  // Each festival, fu or nine with the rule that places it; a festival's rule is its lunar date, written here.
-  marksOf(d).forEach(m => {
-    const line = append(facts, 'p', 'cal-mark cal-mark-' + m.kind);
-    texts(line, m.kind === 'festival' ? '节日' : m.kind === 'sanfu' ? '三伏' : '数九', '：');
-    append(line, 'b', null, m.name);
-    if (m.day !== undefined) append(line, 'span', null, (calLang() === 'en' ? ', ' : ' ') + seasonDayText(m)).dataset.noI18n = '';
-    const rule = append(line, 'small', 'cal-mark-rule');
-    if (m.kind === 'festival' && m.name !== '除夕') {texts(rule, '农历', ' '); append(rule, 'span', null, lunarDateText(d.lunar)).dataset.noI18n = '';}
-    else rule.textContent = m.rule;
-    if (m.caution) append(line, 'small', 'cal-mark-caution', m.caution);
-  });
-  const open = append(detail, 'button', 'tiny-button', current ? '查看这天的四柱、月相和与命盘的关系' : '查看这天的四柱与月相');
-  open.type = 'button'; open.id = 'calendar-open-day';
-  open.addEventListener('click', () => {todayPick = {date: d.date, time: '12:00'}; activateTab(tabs.find(t => t.dataset.tab === 'today'));});
+  result.append(calendarDetail(data.days.find(x => x.date === calendarSelected) || data.days[0], today));
   textExport(result, 'calendar-text', () => calendarText(year, month, data), 'xuanshu-calendar-' + key + '.txt', '整月的农历、日柱与节气，按中国标准时间',
     () => calendarExportRows(calendarRows(data, '节气（中国标准时间）', true)));
   renderLunarInverseSection();
@@ -377,11 +396,11 @@ let dateScanResult = null;
 let dateScanFingerprint = null;
 const dateScanSlot = requestSlot();
 // The scan depends on the birth fields (natal filter) and the zone (hour charts).
-function dateScanStamp(natal, hours) {
-  return JSON.stringify({birth: natal ? readInput() : null, timezone: hours ? $('#timezone').value : null});
+function dateScanStamp(natal, hours, input = readInput()) {
+  return JSON.stringify({birth: natal ? input : null, timezone: hours ? input.timezone : null});
 }
-function dateScanStale() {
-  return !!dateScanResult && dateScanFingerprint !== dateScanStamp(dateScanResult.criteria.exclude_natal_clash, dateScanResult.criteria.hours.length > 0);
+function dateScanStale(input) {
+  return !!dateScanResult && dateScanFingerprint !== dateScanStamp(dateScanResult.criteria.exclude_natal_clash, dateScanResult.criteria.hours.length > 0, input);
 }
 // No criteria are preselected: every exclusion is the user's own choice.
 let dateScanDraft = {start_date: localToday(), days: 30, include:[], exclude:[], skipJie:false, natal:false, hours:''};
@@ -677,3 +696,14 @@ function renderTimeline() {
   if (currentHourUnknown) append(result, 'p', 'field-help', '时辰不详：宫位按 12:00 占位时辰排出，落宫会随时辰变化。');
   timelineResult.limitations.forEach(x=>note(result,x));
 }
+registerFeature('calendar', {
+  pages: {calendar: renderCalendar, officers: renderDayOfficers},
+  exports: {calendar: ['历法日历', () => calendarResult], lunar_inverse: ['农历反查', () => lunarInverseResult], day_officers: ['建除值日', () => officerResult]},
+});
+registerFeature('date-scan', {pages: {'date-scan': renderDateScan}, exports: {date_scan: ['择日择时', () => dateScanResult]}});
+registerFeature('timeline', {
+  pages: {timeline: renderTimeline},
+  reset() {timelineResult = null;},
+  exports: {annual_timeline: ['年度轨迹', () => timelineResult]},
+  autoOpen: {timeline: {button: 'timeline-run', shown: () => timelineResult, possible: () => timelineDraft.start_lunar_year !== null || !todayLunarPending, ghost: ['table']}},
+});

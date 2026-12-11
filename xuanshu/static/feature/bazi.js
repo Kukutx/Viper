@@ -459,3 +459,4 @@ function renderShenshaRules(parent, b) {
   stackTable(table);
   append(parent, 'p', 'info-inline', '神煞是传统标签：只收能在古籍里查到安法的二十一种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；同一种神煞各家表格不尽相同（如阴干是否有羊刃、红艳的几干），这里按所列出处。只列名称，不断吉凶。');
 }
+registerFeature('bazi', {chartPages: {bazi: () => {if (currentHourUnknown) renderHourUnknown(result); renderBazi(current.bazi);}}});
