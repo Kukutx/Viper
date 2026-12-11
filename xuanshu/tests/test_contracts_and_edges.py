@@ -17,7 +17,8 @@ from pydantic import BaseModel
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from app import mcp, static_cache, stdio
+from app import asset_paths, mcp, mcp_skill_import, oauth_resource, static_cache, stdio
+from app.json_safety import scrub_chat_surrogates, strict_json_loads
 from app.localtime import day_exists, day_start, local_time_issue, utc_offset, valid_zone
 from app.main import app
 from app.mcp import TOOL_DEFS, inventory, process_rpc
@@ -207,3 +208,157 @@ def test_stdio_reports_parse_errors_and_keeps_the_negotiated_version(monkeypatch
     assert [reply['id'] for reply in replies[1:]] == [1, 2]  # the notification gets no reply
     assert seen == [None, '2025-06-18', '2025-06-18']
     assert replies[2]['result']['structuredContent']['year'] == 2024
+
+
+# Request gate: Host header shapes, the socket peer, Content-Length, and a public OAuth host that is not allowed.
+@pytest.mark.parametrize('host, status', [
+    ('localhost:8000', 200), ('[::1]:8000', 200), ('LOCALHOST', 200),
+    ('evil.example', 400), ('localhost:99999999', 400), ('local host', 400), ('127.0.0.1@evil.example', 400),
+    ('[::1', 400), ('127.0.0.1.', 400), ('', 400),
+])
+def test_host_header_must_name_an_allowed_host(host, status, monkeypatch):
+    monkeypatch.delenv('DEPLOYMENT_MODE', raising=False)
+    monkeypatch.delenv('ASTRO_ALLOWED_HOSTS', raising=False)
+    assert client.get('/health', headers={'host': host}).status_code == status
+
+
+def test_a_peer_that_is_not_an_ip_address_is_not_loopback(monkeypatch):
+    monkeypatch.delenv('DEPLOYMENT_MODE', raising=False)
+    socket_peer = TestClient(app, base_url='http://127.0.0.1', client=('unix-socket', 0))
+    assert socket_peer.get('/health').status_code == 403
+
+
+@pytest.mark.parametrize('length, status', [('-1', 400), ('abc', 400), ('70000', 413)])
+def test_content_length_is_checked_before_the_body_is_read(length, status):
+    response = client.post('/api/bazi', content=b'{}', headers={'content-length': length, 'content-type': 'application/json'})
+    assert response.status_code == status
+
+
+def test_public_oauth_host_must_be_an_allowed_host(monkeypatch):
+    monkeypatch.setenv('DEPLOYMENT_MODE', 'public')
+    monkeypatch.setenv('ASTRO_ALLOWED_HOSTS', 'other.example.com')
+    monkeypatch.setenv('ASTRO_PUBLIC_BASE_URL', 'https://astro.example.com')
+    monkeypatch.setenv('ASTRO_OAUTH_ISSUER', 'https://login.example.com')
+    monkeypatch.setenv('ASTRO_OAUTH_JWKS_URL', 'https://login.example.com/keys')
+    monkeypatch.setenv('ASTRO_OAUTH_AUDIENCE', 'https://astro.example.com/mcp')
+    response = client.get('/health', headers={'host': 'other.example.com'})
+    assert response.status_code == 503 and 'ASTRO_ALLOWED_HOSTS' in response.json()['error']
+
+
+# JSON input rules shared by REST, MCP over HTTP and stdio.
+def test_strict_json_bounds_depth_and_refuses_lone_surrogates():
+    assert strict_json_loads('[' * 64 + ']' * 64) is not None
+    with pytest.raises(ValueError, match='64 levels'):
+        strict_json_loads('[' * 66 + ']' * 66)
+    with pytest.raises(ValueError, match='too deep'):
+        strict_json_loads('[' * 100_000 + ']' * 100_000)
+    for text, where in (('{"\\ud800": 1}', 'key'), ('{"a": "\\udfff"}', 'string'), ('["x", ["\\ud83d"]]', 'string')):
+        with pytest.raises(ValueError, match=f'surrogate in JSON {where}'):
+            strict_json_loads(text)
+
+
+def test_chat_surrogate_repair_touches_only_message_texts():
+    body = json.dumps({'messages': [{'role': 'user', 'content': 'half \ud83d emoji'}]}).encode()
+    repaired = json.loads(scrub_chat_surrogates(body))
+    assert repaired['messages'][0]['content'] == 'half \ufffd emoji'
+    for bad in (b'[1]', b'{"messages": "x"}', b'{not json', json.dumps({'messages': [], 'name': '\ud800'}).encode()):
+        assert scrub_chat_surrogates(bad) is None
+
+
+# Importable skills: a SKILL.md is served only with well-formed frontmatter naming that skill.
+@pytest.mark.parametrize('text, message', [
+    ('no frontmatter', 'Invalid skill frontmatter'),
+    ('---\nname bazi-analysis\n---\nbody', 'Unsupported skill frontmatter'),
+    ('---\nname: bazi-analysis\nname: bazi-analysis\ndescription: d\n---\n', 'Duplicate skill frontmatter field'),
+    ('---\nname: other\ndescription: d\n---\n', 'name and description are mandatory'),
+    ('---\nname: bazi-analysis\n---\n', 'name and description are mandatory'),
+])
+def test_skill_frontmatter_is_validated(text, message, tmp_path, monkeypatch):
+    (tmp_path / 'bazi-analysis').mkdir()
+    (tmp_path / 'bazi-analysis' / 'SKILL.md').write_text(text, encoding='utf-8')
+    monkeypatch.setattr(mcp_skill_import, 'BASE', tmp_path)
+    with pytest.raises(ValueError, match=message):
+        mcp_skill_import.skill_entry('bazi-analysis')
+
+
+def test_skill_files_must_be_real_files_of_listed_skills(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp_skill_import, 'BASE', tmp_path)
+    with pytest.raises(ValueError, match='Unknown importable skill'):
+        mcp_skill_import.skill_entry('not-listed')
+    with pytest.raises(ValueError, match='unavailable'):
+        mcp_skill_import.skill_entry('bazi-analysis')  # missing
+    (tmp_path / 'outside.md').write_text('---\nname: bazi-analysis\ndescription: d\n---\n', encoding='utf-8')
+    (tmp_path / 'bazi-analysis').mkdir()
+    (tmp_path / 'bazi-analysis' / 'SKILL.md').symlink_to(tmp_path / 'outside.md')
+    with pytest.raises(ValueError, match='unavailable'):
+        mcp_skill_import.skill_entry('bazi-analysis')
+
+
+# OAuth resource settings fail closed: any partial or unsafe value refuses to start rather than run unauthenticated.
+OAUTH = {'ASTRO_OAUTH_ISSUER': 'https://login.example.com', 'ASTRO_OAUTH_JWKS_URL': 'https://login.example.com/keys',
+         'ASTRO_OAUTH_AUDIENCE': 'https://astro.example.com/mcp', 'ASTRO_PUBLIC_BASE_URL': 'https://astro.example.com'}
+
+
+@pytest.mark.parametrize('change, message', [
+    ({'ASTRO_OAUTH_JWKS_URL': ''}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_ISSUER': 'http://login.example.com'}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_ISSUER': 'https://user:pw@login.example.com'}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_JWKS_URL': 'https://login.example.com/keys?x=1'}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_ISSUER': 'https://login.example.com:8443'}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_ISSUER': 'https://[::1'}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_ISSUER': 'https://login.example.com:99999'}, 'requires HTTPS'),
+    ({'ASTRO_OAUTH_JWKS_URL': 'https://keys.example.net/keys'}, 'share the issuer'),
+    ({'ASTRO_OAUTH_AUDIENCE': 'https://astro.example.com/api'}, 'audience must equal'),
+    ({'ASTRO_PUBLIC_BASE_URL': 'https://astro.example.com/app', 'ASTRO_OAUTH_AUDIENCE': 'https://astro.example.com/app/mcp'}, 'without path'),
+])
+def test_oauth_settings_fail_closed(change, message, monkeypatch):
+    for name, value in {**OAUTH, **change}.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=message):
+        oauth_resource.config()
+
+
+def test_oauth_tokens_with_unusable_headers_are_refused_before_any_key_lookup(monkeypatch):
+    import base64
+
+    def segment(data: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b'=').decode()
+
+    for name, value in OAUTH.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(oauth_resource, 'jwks_client', lambda url: pytest.fail('no key lookup for a bad header'))
+    for header in ({'alg': 'HS256', 'kid': 'k'}, {'alg': 'none', 'kid': 'k'}, {'alg': 'RS256', 'kid': 7},
+                   {'alg': 'RS256', 'kid': ''}, {'alg': 'RS256', 'kid': 'k' * 257}, {'alg': 'RS256'}):
+        token = segment(header) + '.' + segment({'sub': 'a'}) + '.c2ln'
+        assert oauth_resource.token_ok(token) is False, header
+    assert oauth_resource.token_ok('x' * 8193) is False
+
+
+def test_verified_token_cache_stays_bounded(monkeypatch):
+    monkeypatch.setattr(oauth_resource, '_verified', {})
+    monkeypatch.setattr(oauth_resource, '_VERIFIED_MAX', 8)
+    cfg = {'issuer': 'i', 'jwks': 'j', 'audience': 'a'}
+    future = datetime.now(UTC).timestamp() + 3600
+    for i in range(20):
+        oauth_resource._remember(f'token-{i}', cfg, future)
+        assert len(oauth_resource._verified) <= 8
+    assert oauth_resource._recently_verified('token-19', cfg) and not oauth_resource._recently_verified('token-0', cfg)
+
+
+# Runtime assets: the source checkout first, then the copy a wheel embeds, otherwise a clear failure.
+def test_resource_root_prefers_the_checkout_then_the_wheel_copy(tmp_path, monkeypatch):
+    package = tmp_path / 'app'
+    package.mkdir()
+    monkeypatch.setattr(asset_paths, '__file__', str(package / 'asset_paths.py'))
+    with pytest.raises(RuntimeError, match='runtime assets are missing'):
+        asset_paths.resource_root()
+    embedded = package / '_resources'
+    (embedded / 'static').mkdir(parents=True)
+    (embedded / 'static' / 'index.html').write_text('<!doctype html>', encoding='utf-8')
+    (embedded / 'docs' / 'rules').mkdir(parents=True)
+    assert asset_paths.resource_root() == embedded
+    (tmp_path / 'pyproject.toml').write_text('', encoding='utf-8')
+    (tmp_path / 'static').mkdir()
+    (tmp_path / 'static' / 'index.html').write_text('<!doctype html>', encoding='utf-8')
+    (tmp_path / 'docs' / 'rules').mkdir(parents=True)
+    assert asset_paths.resource_root() == tmp_path
