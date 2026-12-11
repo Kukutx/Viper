@@ -36,6 +36,7 @@ import { readsOnTheirWayShared, Trading212ApiError, Trading212Client, type Histo
 import { readCancelled, readWatch } from "./request-context.js";
 import { summarizeExport, type ExportSummary } from "./export-csv.js";
 import { accountName, ledgerPrefix, recordKey, SETTLE_MS, union, type HistoryLedgers, type LedgerPending, type LedgerSegment } from "./history-ledger.js";
+import { TtlCache } from "./ttl-cache.js";
 
 export interface InsightsDeps {
   config: RuntimeConfig;
@@ -52,6 +53,11 @@ interface Collected<T> { items: T[]; truncated: boolean; limited?: true }
 export const DEFAULT_HISTORY_PAGES = 10;
 export const MAX_HISTORY_PAGES = 40;
 const HISTORY_CACHE_MS = 60_000;
+/**
+ * History reads kept at once. Each key is a kind, a window's first day, a page budget and an instrument, so the keys
+ * change from day to day and from holding to holding: the cap keeps the oldest from staying for good.
+ */
+const HISTORY_CACHE_ENTRIES = 100;
 const EXCHANGE_CACHE_MS = 10 * 60_000;
 
 /** Whether the newest run of the ledger reaches back to the window's start (or is the whole history). */
@@ -161,10 +167,10 @@ export function parseWindow(input: { from?: string; to?: string; period?: Histor
 }
 
 export class InsightsService {
-  private readonly historyCache = new Map<string, { expiresAt: number; value: Collected<unknown> }>();
+  private readonly historyCache = new TtlCache<string, Collected<unknown>>(HISTORY_CACHE_ENTRIES);
   /** Bumped by each order or cancellation sent, so a read that was under way then is not kept. */
   private readonly historyGeneration = new Map<TradingEnvironment, number>();
-  private exchangeCache = new Map<TradingEnvironment, { expiresAt: number; exchanges: Exchange[] }>();
+  private readonly exchangeCache = new TtlCache<TradingEnvironment, Exchange[]>();
 
   constructor(private readonly deps: InsightsDeps) {}
 
@@ -176,7 +182,7 @@ export class InsightsService {
   /** Read the account's history afresh next time: an order or a cancellation was just sent. */
   forgetHistory(environment: TradingEnvironment): void {
     this.historyGeneration.set(environment, (this.historyGeneration.get(environment) ?? 0) + 1);
-    for (const key of this.historyCache.keys()) if (key.startsWith(`${environment}:`)) this.historyCache.delete(key);
+    this.historyCache.deleteWhere((key) => key.startsWith(`${environment}:`));
   }
 
   /** Walk newest-first history pages until the window start or the page budget is reached. */
@@ -187,7 +193,7 @@ export class InsightsService {
     const start = window.from ? new Date(Math.floor(window.from.getTime() / 86_400_000) * 86_400_000) : undefined;
     const key = `${environment}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker ?? ""}`;
     const cached = this.historyCache.get(key);
-    if (cached && cached.expiresAt > Date.now()) return cached.value as Collected<HistoryItemOf<K>>;
+    if (cached) return cached as Collected<HistoryItemOf<K>>;
     // A call cancelled during an earlier read reads nothing more: its answer is not sent, and is not kept.
     if (readCancelled()) return { items: [], truncated: true, limited: true };
 
@@ -205,7 +211,7 @@ export class InsightsService {
         .catch((error: unknown) => { if (error instanceof Trading212ApiError) throw error; return undefined; });
       if (value) {
         // Cut short, it is not kept either: asking again goes on further back.
-        if (!value.limited && !value.collected.truncated && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS, value: value.collected });
+        if (!value.limited && !value.collected.truncated && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, value.collected, HISTORY_CACHE_MS);
         return value.limited ? { ...value.collected, limited: true } : value.collected;
       }
     }
@@ -232,7 +238,7 @@ export class InsightsService {
     }
     const value = { items, truncated };
     // A read cut short by the limit is not kept: the next one reads it whole.
-    if (!limited && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS, value });
+    if (!limited && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, value, HISTORY_CACHE_MS);
     return limited ? { ...value, limited: true } : value;
   }
 
@@ -252,9 +258,17 @@ export class InsightsService {
     if (!open) return undefined;
     const kept = await ledgers.load<HistoryItemOf<K>>(prefix, kind, times);
     const known = new Set((kept?.items ?? []).map((item) => recordKey(kind, item)));
+    // Records kept per order id (an order's key is o:<order id>:f:...), counted once rather than by scanning every key.
+    const perOrder = new Map<string, number>();
+    const countOrder = (key: string) => {
+      if (!key.startsWith("o:")) return;
+      const id = key.slice(2, key.indexOf(":f:"));
+      perOrder.set(id, (perOrder.get(id) ?? 0) + 1);
+    };
+    for (const key of known) countOrder(key);
     const added: HistoryItemOf<K>[] = [];
     const keep = (items: HistoryItemOf<K>[]) => {
-      for (const item of items) { const key = recordKey(kind, item); if (!known.has(key)) { known.add(key); added.push(item); } }
+      for (const item of items) { const key = recordKey(kind, item); if (!known.has(key)) { known.add(key); countOrder(key); added.push(item); } }
     };
     let budget = pages;
     let limited = false;
@@ -325,7 +339,7 @@ export class InsightsService {
     let unresolved = false;
     const openIds = new Set(open.map((order) => String(order.id)));
     // Records of an order kept: one open may already have a fill listed, so it is found once it has more than then.
-    const recordsOf = (id: string) => { let count = 0; for (const key of known) if (key.startsWith(`o:${id}:`)) count += 1; return count; };
+    const recordsOf = (id: string) => perOrder.get(id) ?? 0;
     for (const order of kept?.meta.pending ?? []) {
       const listed = (id: string) => recordsOf(id) > (order.seen ?? 0);
       if (openIds.has(order.id) || listed(order.id)) continue;
@@ -643,12 +657,12 @@ export class InsightsService {
 
   private async exchanges(environment: TradingEnvironment) {
     const cached = this.exchangeCache.get(environment);
-    if (cached && cached.expiresAt > Date.now()) return cached.exchanges;
+    if (cached) return cached;
     // Not on Cloudflare, where a read another request started can be cancelled under it (see shareReadsOnTheirWay).
     const pending = readsOnTheirWayShared() ? this.exchangeReads.get(environment) : undefined;
     if (pending) return pending;
     const read: Promise<Exchange[]> = this.client(environment).getExchanges().then((exchanges) => {
-      this.exchangeCache.set(environment, { exchanges, expiresAt: Date.now() + EXCHANGE_CACHE_MS });
+      this.exchangeCache.set(environment, exchanges, EXCHANGE_CACHE_MS);
       return exchanges;
     }).finally(() => { if (this.exchangeReads.get(environment) === read) this.exchangeReads.delete(environment); });
     this.exchangeReads.set(environment, read);

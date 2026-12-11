@@ -42,53 +42,38 @@ React MCP App 界面作为 MCP App 资源提供。它调用仅 App 可见的 MCP
 
 ```text
 src/
-├─ adapters/
-│  ├─ node/
-│  │  ├─ index.ts
-│  │  ├─ file-state-store.ts
-│  │  └─ local-runtime.ts  settings, state files, audit log and scheduler shared by the stdio and headless servers
-│  ├─ stdio/
-│  │  └─ index.ts          local MCP over stdio (Claude Code plugin)
-│  ├─ mcp/
-│  │  ├─ index.ts          headless MCP server: plain tools, no widget, stdio or HTTP (docs/MCP_SERVER.md)
-│  │  └─ settings.ts       its settings: TRADEPILOT_WRITES, HTTP port, token and host
-│  └─ cloudflare/
-│     └─ index.ts
+├─ adapters/                 每个运行时一个目录；其他代码不从这里导入
+│  ├─ node/                  HTTP 服务器（index.ts）、原子写入的文件存储（file-state-store.ts）、stdio 和无界面
+│  │                         服务器共用的设置、状态文件、审计日志和调度器（local-runtime.ts），
+│  │                         以及 pnpm backup / restore（backup-cli.ts、backup-file.ts）
+│  ├─ stdio/                 通过 stdio 的本地 MCP（Claude Code 插件）
+│  ├─ mcp/                   无界面 MCP 服务器：纯工具，stdio 或 HTTP（docs/MCP_SERVER.md），及其设置
+│  ├─ cloudflare/            Worker、它的 Durable Object 存储和 Cron Trigger
+│  └─ preview/               pnpm preview：在样例账户上用最小的 MCP Apps 宿主展示组件
 ├─ app/
-│  ├─ create-app.ts
-│  └─ services.ts          shared service wiring for every transport
-├─ core/
-│  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
-│  ├─ automation.ts        standing plans and the due-plan scheduler
-│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
-│  ├─ config.ts
-│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
-│  ├─ errors.ts
-│  ├─ insights-service.ts  paginated history reads feeding analytics
-│  ├─ mcp.ts
-│  ├─ oauth.ts
-│  ├─ order-watch.ts       reports how open orders ended once they leave the book
-│  ├─ policy.ts            pure policy rules shared by every order path
-│  ├─ protective-links.ts  one-cancels-other emulation for stop-loss / take-profit pairs
-│  ├─ rebalance.ts         pure target-weight rebalance planner
-│  ├─ state-store.ts
-│  ├─ trading-service.ts
-│  ├─ value-history.ts     daily account value record for the performance chart
-│  ├─ value-backfill.ts    estimated account values before the record began
-│  ├─ trading212-client.ts
-│  └─ web-utils.ts
-├─ shared/
-│  ├─ automation.ts        policy, basket, rebalance and plan contracts
-│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
-│  ├─ connection.ts        the connection check's result
-│  ├─ contracts.ts
-│  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
-│  ├─ history.ts
-│  └─ meta.ts
-└─ ui/
-   ├─ i18n/
-   ├─ App.tsx
-   └─ styles.css
+│  ├─ create-app.ts          Hono 应用：OAuth、MCP 接口、健康检查
+│  └─ services.ts            所有传输方式共用的服务组装
+├─ core/                     与运行时无关：不用 Node 或 Workers 的 API
+│  ├─ 配置与基础             config.ts（RUNTIME_ENV_NAMES、flag、密钥规则）、errors.ts、state-store.ts、
+│  │                         request-context.ts、web-utils.ts
+│  ├─ Trading 212            trading212-client.ts（请求、重试、共享读取）、rate-limit.ts、broker-access.ts、
+│  │                         connection.ts（check_connection）、sample-broker.ts（TRADEPILOT_SAMPLE_DATA）
+│  ├─ 订单                   trading-service.ts、policy.ts、order-confirm.ts、order-replace.ts、rebalance.ts、
+│  │                         protective-links.ts、order-watch.ts、fx.ts
+│  ├─ 历史与分析             insights-service.ts、history-ledger.ts、analytics.ts、attribution.ts、benchmark.ts、
+│  │                         dividends.ts、holding.ts、holding-risk.ts、today.ts、uk-matching.ts、action-closes.ts、
+│  │                         export-csv.ts、value-history.ts、value-backfill.ts
+│  ├─ 价格                   quotes.ts（QUOTE_PROVIDER）、price-history.ts
+│  ├─ 调度器的任务           automation.ts（计划）、alerts.ts、account-alerts.ts、listing-watch.ts、new-listings.ts、
+│  │                         goals.ts、targets.ts、digest.ts、reports.ts、notify.ts
+│  ├─ TradePilot 自己的数据  journal.ts、journal-review.ts、watchlist.ts、pies.ts、backup.ts
+│  └─ MCP 与登录             mcp.ts（工具）、tool-output.ts、text-summary.ts、mcp-prompts.ts、skill-prompts.ts
+│                            （生成的）、skill-parse.ts、resource-changes.ts、oauth.ts、oauth-page.ts
+├─ shared/                   服务器和组件共用的契约、唯一列表常量和纯函数：
+│                            contracts.ts、automation.ts、history.ts、broker-scopes.ts、corporate-actions.ts、
+│                            quote-providers.ts、meta.ts、numbers.ts、time-zone.ts，以及每个功能一个模块
+│                            （goal、journal、watchlist、listings、pies、backup、splits、risk、holding-risk 等）
+└─ ui/                       React 组件：App.tsx、views/、components/、lib/、i18n/、styles.css
 ```
 
 <a id="core-boundaries"></a>

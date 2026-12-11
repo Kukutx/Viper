@@ -506,16 +506,19 @@ export class TradingService {
     return cached && cached.expiresAt > Date.now() ? cached.instruments : undefined;
   }
 
+  /** How long a read instrument list is used before it is read again. */
+  private static readonly INSTRUMENTS_MS = 600_000;
+
   /** Instrument-list reads under way: Trading 212 allows few, so callers at the same moment share one. */
   private readonly instrumentReads = new Map<TradingEnvironment, Promise<Instrument[]>>();
 
   async instruments(environment: TradingEnvironment) {
-    const cached = this.cache.get(environment);
-    if (cached && cached.expiresAt > Date.now()) return cached.instruments;
+    const cached = this.cachedInstruments(environment);
+    if (cached) return cached;
     const pending = readsOnTheirWayShared() ? this.instrumentReads.get(environment) : undefined;
     if (pending) return pending;
     const read: Promise<Instrument[]> = this.client(environment).getInstruments().then((instruments) => {
-      this.cache.set(environment, { instruments, expiresAt: Date.now() + 600_000 });
+      this.cache.set(environment, { instruments, expiresAt: Date.now() + TradingService.INSTRUMENTS_MS });
       return instruments;
     }).finally(() => { if (this.instrumentReads.get(environment) === read) this.instrumentReads.delete(environment); });
     this.instrumentReads.set(environment, read);
@@ -527,8 +530,7 @@ export class TradingService {
    * cached, without fetching the (rate-limited) instrument list just for the dashboard.
    */
   private namedOrders(environment: TradingEnvironment, orders: PendingOrder[], positions: Position[]): PendingOrder[] {
-    const cached = this.cache.get(environment);
-    const known = cached && cached.expiresAt > Date.now() ? cached.instruments : [];
+    const known = this.cachedInstruments(environment) ?? [];
     return orders.map((order) => {
       if (order.instrument || typeof order.ticker !== "string") return order;
       // A holding names it without a short name; the cached list has one.
