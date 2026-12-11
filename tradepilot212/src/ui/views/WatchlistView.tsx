@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Instrument } from "../../shared/contracts";
 import { MAX_WATCH_NOTE, WATCH_PERIODS, type WatchLevel, type WatchlistView as WatchlistData, type WatchPeriod, type WatchRow } from "../../shared/watchlist";
 import type { MessageKey, SupportedLocale } from "../i18n";
-import { AssetAvatar, Icon } from "../components/common";
+import { AssetAvatar, focusSectionHeading, Icon, useFocusAfter } from "../components/common";
 import { Select } from "../components/select";
 import { InstrumentSearch } from "../components/instrument-search";
 import { NewListingsPanel, type ListingRead } from "../components/new-listings";
@@ -10,7 +10,7 @@ import type { ListingWatch, NewListingsView } from "../../shared/listings";
 import { priceDigits } from "../components/price-chart";
 import { amount, dayLabel, pct, qty, signedClass } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, plural, quoteProviderLabel, type Translator } from "../lib/messages";
+import { fill, plural, quoteProviderLabel, sentences, type Translator } from "../lib/messages";
 import { MISSING_KEYS } from "./HoldingView";
 import { radioKeys, radioTab } from "../lib/radio";
 
@@ -86,6 +86,11 @@ function WatchItem({ row, period, book, locale, t, busy, onOpen, onRemove, onNot
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(row.note ?? "");
+  // Remove asks once more in place: it deletes the note written for the instrument too.
+  const [confirming, setConfirming] = useState(false);
+  const item = useRef<HTMLLIElement>(null);
+  const focus = useFocusAfter(item, [confirming]);
+  const removeId = `watch-remove-${row.ticker}`;
   const label = instrumentLabel(row.ticker, book, { ...(row.name ? { name: row.name } : {}), ...(row.shortName ? { shortName: row.shortName } : {}) });
   const change = row.changes[period];
   const price = row.price === undefined ? undefined : amount(row.price, row.currencyCode, locale, { digits: priceDigits(row.price) });
@@ -98,7 +103,7 @@ function WatchItem({ row, period, book, locale, t, busy, onOpen, onRemove, onNot
     void onNote(row.ticker, draft.trim()).then((saved) => { if (saved) setEditing(false); });
   };
   return (
-    <li className="watchRow">
+    <li ref={item} className="watchRow">
       <button type="button" className="watchMain" disabled={busy} title={row.ticker} onClick={() => onOpen(row.ticker)}
         aria-label={fill(t("watchOpen"), { name: label.name, price: price ?? t("watchNoPrice"), change: changeWords ?? "" }).replace(/[,，]\s*$/, "")}>
         <AssetAvatar ticker={row.ticker} label={label} />
@@ -109,9 +114,19 @@ function WatchItem({ row, period, book, locale, t, busy, onOpen, onRemove, onNot
           <span className={`changeChip ${signedClass(change)}`} title={changeWords}>{changeText ?? "—"}</span>
         </span>
       </button>
-      <button type="button" className="removeLegButton watchRemove" disabled={busy} aria-label={fill(t("watchRemove"), { name: label.name })} title={fill(t("watchRemove"), { name: label.name })} onClick={() => onRemove(row.ticker)}>
+      <button type="button" className="removeLegButton watchRemove" data-focus-id={removeId} disabled={busy} aria-expanded={confirming} aria-label={fill(t("watchRemove"), { name: label.name })} title={fill(t("watchRemove"), { name: label.name })}
+        onClick={() => { setConfirming(!confirming); focus(confirming ? removeId : "watch-keep"); }}>
         <Icon name="close" />
       </button>
+      {confirming && (
+        <div className="alertActions watchConfirm" role="group" aria-label={fill(t("watchRemoveConfirm"), { name: label.name })}>
+          <span className="mutedInline">{sentences(locale, [fill(t("watchRemoveConfirm"), { name: label.name }), row.note && t("watchRemoveNote")])}</span>
+          <button type="button" className="linkButton" data-focus-id="watch-keep" aria-disabled={busy || undefined} onClick={() => { if (busy) return; setConfirming(false); focus(removeId); }}>{t("watchKeep")}</button>
+          {/* The row goes once it is removed: the focus waits on the watchlist's heading. */}
+          <button type="button" className="linkButton danger" aria-disabled={busy || undefined}
+            onClick={(event) => { if (busy) return; focusSectionHeading(event.currentTarget); setConfirming(false); onRemove(row.ticker); }}>{t("watchRemoveShort")}</button>
+        </div>
+      )}
       <div className="watchMeta">
         <RangeBar row={row} locale={locale} t={t} />
         {nearest && <span className={`watchLevel ${nearest.kind}`}>{watchLevelText(nearest, row.currencyCode, locale, t)}</span>}

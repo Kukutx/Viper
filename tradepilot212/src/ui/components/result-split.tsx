@@ -8,7 +8,7 @@ import { fill, type Translator } from "../lib/messages";
 
 export { fxShown };
 
-export function ResultSplitBars({ price, fx, currency, locale, t }: { price: number; fx: number; currency: string; locale: SupportedLocale; t: Translator }) {
+export function ResultSplitBars({ price, fx, currency, locale, t }: { price: number; fx: number; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   const scale = Math.max(Math.abs(price), Math.abs(fx)) || 1;
   const rows = [{ key: "price", label: t("resultSplitPrice"), value: price }, { key: "fx", label: t("resultSplitFx"), value: fx }];
   return (
@@ -27,7 +27,7 @@ export function ResultSplitBars({ price, fx, currency, locale, t }: { price: num
 }
 
 /** "FX −€12.30" under a holding's result in the holdings list. */
-export function FxPart({ fx, currency, locale, t }: { fx: number | undefined; currency: string; locale: SupportedLocale; t: Translator }) {
+export function FxPart({ fx, currency, locale, t }: { fx: number | undefined; currency: string | undefined; locale: SupportedLocale; t: Translator }) {
   if (!fxShown(fx)) return null;
   return <small className="pnlFx">{fill(t("pnlFxPart"), { amount: money(fx, currency, locale, { signed: true }) })}</small>;
 }

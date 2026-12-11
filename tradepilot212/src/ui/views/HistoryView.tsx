@@ -5,7 +5,7 @@ import type { MessageKey, SupportedLocale } from "../i18n";
 import { AssetAvatar, EmptyState, Metric, SearchField } from "../components/common";
 import { BarList } from "../components/charts";
 import { RangeContext } from "../components/range-picker";
-import { amount, dayLabel, money, qty, signedClass, time } from "../lib/format";
+import { accountCurrency, amount, dayLabel, money, num, qty, signedClass, time } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { fill, orderStatusLabel, orderTypeLabel, plural, type Translator } from "../lib/messages";
 import { allTimeAction, chartLabels, costLabel, instrumentDatum, PeriodSwitch, type InsightPeriod } from "./InsightsView";
@@ -144,7 +144,7 @@ function ListMore({ note, left, locale, t, busy, onMore }: { note: string; left:
   return (
     <div className="listMore">
       <p className="panelNote">{note}</p>
-      {onMore && left > 0 && <button type="button" className="secondaryButton" disabled={busy} onClick={onMore}>{fill(t("historyLoadMore"), { count: new Intl.NumberFormat(locale).format(left) })}</button>}
+      {onMore && left > 0 && <button type="button" className="secondaryButton" disabled={busy} onClick={onMore}>{fill(t("historyLoadMore"), { count: num(left, locale) })}</button>}
     </div>
   );
 }
@@ -161,14 +161,15 @@ export function TradeHistoryView({ data, book, locale, t, period, busy, onPeriod
 }) {
   const [filter, setFilter] = useState("");
   const [source, setSource] = useState<TradeSource | null>(null);
-  const currency = data.fills.find((item) => item.accountCurrency)?.accountCurrency ?? "EUR";
+  const currency = accountCurrency(data.fills.find((item) => item.accountCurrency)?.accountCurrency);
   const m = (value: number | undefined, signed = false) => money(value, currency, locale, { signed });
   // The sources the window's trades came from; a choice among them narrows the fills listed, as the filter box does.
   // A split or another corporate action was not placed from anywhere: only trades count.
   const traded = (item: TradeFill) => isTradeType(item.fillType);
   const sources = TRADE_SOURCES.filter((key) => (data.totals?.bySource?.[key] ?? 0) > 0 || data.fills.some((item) => traded(item) && tradeSource(item.initiatedFrom) === key));
   const shownSource = source && sources.includes(source) ? source : null;
-  const fills = data.fills.filter((item) => matches(filter, item.ticker, item.name, book) && (!shownSource || (traded(item) && tradeSource(item.initiatedFrom) === shownSource)));
+  // Kept between renders, so the totals below are added up again only when the list or its filter changes.
+  const fills = useMemo(() => data.fills.filter((item) => matches(filter, item.ticker, item.name, book) && (!shownSource || (isTradeType(item.fillType) && tradeSource(item.initiatedFrom) === shownSource))), [data.fills, filter, book, shownSource]);
   const unfilled = (data.unfilled ?? []).filter((item) => matches(filter, item.ticker, item.name, book) && (!shownSource || tradeSource(item.initiatedFrom) === shownSource));
   const filtering = filter.trim() !== "" || shownSource !== null;
   // A result from before the server added up the whole window (a host's saved one) is added up here.
@@ -184,7 +185,7 @@ export function TradeHistoryView({ data, book, locale, t, period, busy, onPeriod
         <div className="overviewLead">
           <span className="sectionEyebrow">{t("realizedPnL")}</span>
           <strong className={`heroValue ${signedClass(totals.realised)}`}>{m(totals.realised, true)}</strong>
-          <span className="overviewSubline">{plural(count, locale, t("historyFillsOne"), t("historyFills"))} · {fill(t("historyBuysSells"), { buys: String(totals.buys), sells: String(totals.sells) })}</span>
+          <span className="overviewSubline">{plural(count, locale, t("historyFillsOne"), t("historyFills"))} · {fill(t("historyBuysSells"), { buys: num(totals.buys, locale), sells: num(totals.sells, locale) })}</span>
         </div>
         <div className="metricGrid">
           <Metric label={t("historyBought")} value={m(totals.bought)} />
@@ -245,8 +246,8 @@ export function TradeHistoryView({ data, book, locale, t, period, busy, onPeriod
           </div>
         ))}
         {(data.count ?? 0) > data.fills.length && (
-          <ListMore note={data.offset ? fill(t("historyShowingFrom"), { from: String(data.offset + 1), to: String(data.offset + data.fills.length), count: String(data.count) })
-            : fill(t(filtering ? "historyShowingNewestFiltered" : "historyShowingNewest"), { shown: String(data.fills.length), count: String(data.count) })}
+          <ListMore note={data.offset ? fill(t("historyShowingFrom"), { from: num(data.offset + 1, locale), to: num(data.offset + data.fills.length, locale), count: num(data.count, locale) })
+            : fill(t(filtering ? "historyShowingNewestFiltered" : "historyShowingNewest"), { shown: num(data.fills.length, locale), count: num(data.count, locale) })}
             left={(data.count ?? 0) - (data.offset ?? 0) - data.fills.length} locale={locale} t={t} busy={busy} onMore={onMore} />
         )}
       </section>
@@ -319,7 +320,7 @@ export function CashHistoryView({ data, book, locale, t, period, busy, onPeriod,
   onPeriod: (next: InsightPeriod) => void; onKind: (next: HistoryKind) => void; onOpen?: (ticker: string) => void; onClearFilter?: () => void;
 }) {
   const [type, setType] = useState<string | null>(null);
-  const currency = data.currency || "EUR";
+  const currency = accountCurrency(data.currency);
   const types = Object.keys(data.totals).sort((a, b) => cashRank(a) - cashRank(b) || a.localeCompare(b));
   const shown = type && types.includes(type) ? type : null;
   const items = shown ? data.items.filter((item) => item.type === shown) : data.items;
@@ -384,8 +385,8 @@ export function CashHistoryView({ data, book, locale, t, period, busy, onPeriod,
           </div>
         ))}
         {data.count > data.items.length && (
-          <ListMore note={data.offset ? fill(t("historyShowingFrom"), { from: String(data.offset + 1), to: String(data.offset + data.items.length), count: String(data.count) })
-            : fill(t("historyShowingNewest"), { shown: String(data.items.length), count: String(data.count) })}
+          <ListMore note={data.offset ? fill(t("historyShowingFrom"), { from: num(data.offset + 1, locale), to: num(data.offset + data.items.length, locale), count: num(data.count, locale) })
+            : fill(t("historyShowingNewest"), { shown: num(data.items.length, locale), count: num(data.count, locale) })}
             left={data.count - (data.offset ?? 0) - data.items.length} locale={locale} t={t} busy={busy} onMore={onMore} />
         )}
       </section>
@@ -397,7 +398,7 @@ export function TaxYearView({ data, book, locale, t, busy, onKind, onYear, onRul
   data: TaxYearSummary; book?: InstrumentBook; locale: SupportedLocale; t: Translator; busy: boolean;
   onKind: (next: HistoryKind) => void; onYear: (year: number) => void; onRule: (rule: TaxRule) => void;
 }) {
-  const currency = data.accountCurrency || "EUR";
+  const currency = accountCurrency(data.accountCurrency);
   const m = (value: number | undefined, signed = false) => money(value, currency, locale, { signed });
   const rule = taxRuleOf(data.yearStart, data.timeZone);
   const yearLabel = taxYearLabel(data.year, data.yearStart);
@@ -448,7 +449,7 @@ export function TaxYearView({ data, book, locale, t, busy, onKind, onYear, onRul
         </section>
       )}
       <section className="dataPanel">
-        <p className="panelNote">{fill(t("taxDisclaimer"), { currency })}</p>
+        <p className="panelNote">{fill(t("taxDisclaimer"), { currency: currency ?? t("taxDisclaimerCurrency") })}</p>
       </section>
     </main>
   );

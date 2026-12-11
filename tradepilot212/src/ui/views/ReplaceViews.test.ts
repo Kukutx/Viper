@@ -31,7 +31,7 @@ describe("the change of an open order", () => {
     const html = renderToStaticMarkup(createElement(ReplaceEditor, { environment: "demo", order: limitBuy, initial: { limitPrice: 210 }, locale: "zh-CN", t: zh, busy: false, onClose: () => {}, onReview: () => {} }));
     expect(html).toContain('value="210"');
     expect(html).toContain("Trading 212 不能直接改单");
-    expect(html).toContain("检查改单");
+    expect(html).toContain("复核改单");
   });
 
   it("shows the order as it is beside the one that replaces it, with the changed rows marked in words", () => {

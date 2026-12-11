@@ -7,7 +7,7 @@ import type { MessageKey, SupportedLocale } from "../i18n";
 import { actionProblemText, fillTypeLabel } from "../lib/corporate-actions";
 import { dayLabel, num, money, pct, qty, signedClass } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { fill, sentences, type Translator } from "../lib/messages";
+import { fill, listText, plural, sentences, type Translator } from "../lib/messages";
 import { Metric } from "./common";
 
 type Row = UkMatching["byTicker"][number];
@@ -27,7 +27,7 @@ export function rowProblems(row: Row, locale: SupportedLocale, t: Translator): s
     ...(row.incomplete ? [t("ukMatchingRowIncomplete")] : []),
     ...(row.unvalued ? [t("ukMatchingRowUnvalued")] : []),
     ...(row.reconciliation ? [fill(t("ukMatchingRowOff"), { fills: qty(row.reconciliation.fills, locale), held: qty(row.reconciliation.held, locale) })] : []),
-    ...(row.notTrades ? [fill(t("ukMatchingRowNotTrades"), { count: String(row.notTrades) })] : []),
+    ...(row.notTrades ? [plural(row.notTrades, locale, t("ukMatchingRowNotTradesOne"), t("ukMatchingRowNotTrades"))] : []),
   ];
 }
 
@@ -52,7 +52,7 @@ export function actionText(row: Row, currency: string, locale: SupportedLocale, 
       quantity: qty(Math.abs(action.quantity), locale),
       cost: money(Math.abs(action.cost ?? 0), currency, locale),
       share: pct(action.costShare, locale, 1),
-      others: (action.counterparts ?? []).map((ticker) => instrumentLabel(ticker, book).name).join(locale === "zh-CN" ? "、" : ", "),
+      others: listText((action.counterparts ?? []).map((ticker) => instrumentLabel(ticker, book).name), locale),
     });
     const problem = action.problem ?? (action.rule === "undecided" ? "type" : action.rule === "transfer" && action.role !== "out" ? "cost" : undefined);
     return problem ? fill(t("ukActionWithProblem"), { text, problem: actionProblemText(problem, t) }) : text;
@@ -120,7 +120,7 @@ export function UkMatchingPanel({ data, book, locale, t }: { data: UkMatching; b
         data.incompleteBecause?.includes("unnamed") && t("ukMatchingUnnamed"),
       ])}</div>}
       {scoped && <p className="panelNote">{sentences(locale, [
-        fill(t("ukMatchingRowsIncomplete"), { tickers: marked.map((row) => instrumentLabel(row.ticker, book).name).join(locale === "zh-CN" ? "、" : ", ") }),
+        fill(t("ukMatchingRowsIncomplete"), { tickers: listText(marked.map((row) => instrumentLabel(row.ticker, book).name), locale) }),
         kept.length > 0 && t("ukMatchingOthersFine"),
       ])}</p>}
       {data.provisional && <p className="panelNote">{t("ukMatchingProvisional")}</p>}

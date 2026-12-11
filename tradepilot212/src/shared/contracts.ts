@@ -270,6 +270,8 @@ export interface TradeCandidate {
 export interface EnrichedTradeCandidate extends TradeCandidate {
   resolvedInstrument?: Instrument;
   resolutionError?: string;
+  /** The same failure with its code, for the widget's own language. */
+  resolutionProblem?: StructuredError;
   heldQuantity?: number;
   availableToSell?: number;
 }

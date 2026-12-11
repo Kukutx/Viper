@@ -10,7 +10,7 @@ import { PlanList, type PlanRequest, type PlanSaveResult } from "../components/p
 import { DetailRow, Icon, InstrumentName } from "../components/common";
 import { amount, dateTime, num, pct } from "../lib/format";
 import { instrumentCurrency, instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { alertConditionLabel, fill, instrumentTypeLabel, quoteProviderLabel, type Translator } from "../lib/messages";
+import { alertConditionLabel, fill, instrumentTypeLabel, listText, quoteProviderLabel, sentences, type Translator } from "../lib/messages";
 
 /** A tax year's first day, MM-DD, as the locale writes a day of the year: "6 April", "4月6日". */
 export function yearStartLabel(start: string, locale: SupportedLocale): string {
@@ -43,7 +43,7 @@ function UsageMeter({ label, used, limit, format, t }: { label: string; used: nu
 export function TradingRules({ data, book, locale, t }: { data: AutomationOverview; book?: InstrumentBook; locale: SupportedLocale; t: Translator }) {
   const { policy } = data;
   const sum = (value: number) => amount(value, data.currency, locale);
-  const names = (tickers: string[]) => tickers.map((ticker) => instrumentLabel(ticker, book).name).join(", ");
+  const names = (tickers: string[]) => listText(tickers.map((ticker) => instrumentLabel(ticker, book).name), locale);
   const limit = (value: number | undefined, format: (value: number) => string) => (value ? format(value) : t("ruleNoLimit"));
   return (
     <section className="dataPanel" aria-label={t("tradingRulesTitle")}>
@@ -58,7 +58,7 @@ export function TradingRules({ data, book, locale, t }: { data: AutomationOvervi
         <DetailRow label={t("ruleMaxOrderQuantity")} value={limit(data.orderLimits?.quantity, (value) => num(value, locale, 0))} />
         <DetailRow label={t("policyRuleAllowedTickers")} value={policy.allowedTickers.length ? names(policy.allowedTickers) : t("ruleAny")} />
         <DetailRow label={t("policyRuleBlockedTickers")} value={policy.blockedTickers.length ? names(policy.blockedTickers) : t("ruleNone")} />
-        <DetailRow label={t("policyRuleAllowedTypes")} value={policy.allowedTypes.length ? policy.allowedTypes.map((type) => instrumentTypeLabel(type, t)).join(", ") : t("ruleAny")} />
+        <DetailRow label={t("policyRuleAllowedTypes")} value={policy.allowedTypes.length ? listText(policy.allowedTypes.map((type) => instrumentTypeLabel(type, t)), locale) : t("ruleAny")} />
         <DetailRow label={t("policyRuleMarketClosed")} value={t(policy.marketOrdersWhenClosed ? "ruleMarketAnyTime" : "ruleMarketWaits")} />
         <DetailRow label={t("policyRuleReferenceAge")} value={policy.maxReferenceAgeSeconds > 0 ? fill(t("ruleReferenceNewer"), { seconds: String(policy.maxReferenceAgeSeconds) }) : t("policySkip")} />
       </div>
@@ -94,20 +94,30 @@ export function NotificationRows({ settings, t }: { settings: AutomationOverview
 /** A test message to each notification endpoint, and what each answered. */
 export function NotificationTest({ t, busy, onTest }: { t: Translator; busy: boolean; onTest: () => Promise<NotifyTestResult[] | undefined> }) {
   const [results, setResults] = useState<NotifyTestResult[] | undefined>();
+  // While the test messages go out the button says so and a second press does nothing.
+  const [sending, setSending] = useState(false);
+  const send = () => {
+    if (busy || sending) return;
+    setSending(true);
+    setResults(undefined);
+    void onTest().then(setResults).finally(() => setSending(false));
+  };
   return (
         <div className="notifyTest">
-          <button type="button" className="secondaryButton compactButton" aria-disabled={busy || undefined} title={t("notifyTestHint")}
-            onClick={() => { if (!busy) void onTest().then(setResults); }}>{t("notifyTest")}</button>
-          {results && (
-            <ul className="notifyResults" aria-live="polite">
-              {results.map((item, index) => (
-                <li key={`${item.host}-${index}`} className={item.ok ? "ok" : "failed"}>
-                  <Icon name={item.ok ? "check" : "alert"} />
-                  <span>{FORMAT_LABEL[item.format] ?? item.format} · {item.host} · {item.ok ? t("notifyDelivered") : fill(t("notifyFailed"), { reason: item.status ? `HTTP ${item.status}` : item.error ?? "" })}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <button type="button" className="secondaryButton compactButton" aria-disabled={busy || sending || undefined} title={t("notifyTestHint")}
+            onClick={send}>{sending ? t("notifyTesting") : t("notifyTest")}</button>
+          <div className="notifyResultsLive" aria-live="polite">
+            {results && (
+              <ul className="notifyResults">
+                {results.map((item, index) => (
+                  <li key={`${item.host}-${index}`} className={item.ok ? "ok" : "failed"}>
+                    <Icon name={item.ok ? "check" : "alert"} />
+                    <span>{FORMAT_LABEL[item.format] ?? item.format} · {item.host} · {item.ok ? t("notifyDelivered") : fill(t("notifyFailed"), { reason: item.status ? `HTTP ${item.status}` : item.error ?? "" })}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
   );
 }
@@ -148,7 +158,7 @@ export function AutomationView({ data, book, locale, t, busy = false, onTestNoti
           <DetailRow label={t("settingOrderWatch")} value={on(data.settings.orderWatch)} />
           <NotificationRows settings={data.settings} t={t} />
           <DetailRow label={t("settingDigest")} value={data.settings.digestHour === null ? t("settingOff") : `${String(data.settings.digestHour).padStart(2, "0")}:00 ${data.settings.digestTimeZone ?? "UTC"}`} />
-          {data.settings.reports?.length ? <DetailRow label={t("settingReports")} value={data.settings.reports.map((kind) => t(kind === "weekly" ? "reportWeekly" : "reportMonthly")).join(", ")} /> : null}
+          {data.settings.reports?.length ? <DetailRow label={t("settingReports")} value={listText(data.settings.reports.map((kind) => t(kind === "weekly" ? "reportWeekly" : "reportMonthly")), locale)} /> : null}
           <DetailRow label={t("settingTimeZone")} value={data.settings.timeZone ?? "UTC"} />
           {data.settings.taxYearStart && <DetailRow label={t("settingTaxYear")} value={yearStartLabel(data.settings.taxYearStart, locale)} />}
           <DetailRow label={t("settingQuotes")} value={quoteProviderLabel(data.settings.quoteProvider, t)} />
@@ -197,7 +207,7 @@ export function AutomationView({ data, book, locale, t, busy = false, onTestNoti
               <div className="automationRow"><strong>{instrumentTypeLabel("CASH", t)}</strong><strong>{pct(data.targets.cashWeight, locale)}</strong></div>
             </li>
           </ul>
-          <p className="panelNote">{fill(t("targetsNote"), { points: num(data.targets.driftThreshold * 100, locale, 1), date: dateTime(data.targets.updatedAt, locale) })} {t(data.targets.sellUntargeted ? "targetsSellUntargeted" : "targetsKeepUntargeted")}</p>
+          <p className="panelNote">{sentences(locale, [fill(t("targetsNote"), { points: num(data.targets.driftThreshold * 100, locale, 1), date: dateTime(data.targets.updatedAt, locale) }), t(data.targets.sellUntargeted ? "targetsSellUntargeted" : "targetsKeepUntargeted")])}</p>
         </section>
       )}
 

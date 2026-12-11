@@ -9,7 +9,7 @@ import type { AccessStatus, ConnectionAccess, ConnectionEnvironment } from "../.
 import type { SupportedLocale } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { dateTime, num, time } from "../lib/format";
-import { envLabel, fill, formatProblem, scopeText, sentences, type Translator } from "../lib/messages";
+import { envLabel, fill, formatProblem, listText, scopeText, sentences, type Translator } from "../lib/messages";
 
 const STATUS_KEY: Record<AccessStatus, MessageKey> = {
   ok: "accessOk",
@@ -41,7 +41,7 @@ export function connectionHeadline(connection: ConnectionEnvironment, t: Transla
       case "unavailable": return fill(t("connectionUnavailable"), { reason: problem });
       case "missing":
         return connection.missing.length
-          ? fill(t("connectionMissing"), { list: connection.missing.map((scope) => scopeText(scope, t)).join(locale === "zh-CN" ? "、" : ", ") })
+          ? fill(t("connectionMissing"), { list: listText(connection.missing.map((scope) => scopeText(scope, t)), locale) })
           : t("connectionMissingReports");
       case "ok": return reportsMissing ? t("connectionMissingReports") : t("connectionOk");
       default: return t("connectionUnchecked");

@@ -241,6 +241,8 @@ describe("when Trading 212 retires the pies API", () => {
     const page = await deleted.pies.listPies("demo");
     expect(page.retired).toBeUndefined();
     expect(page.notes.join(" ")).toMatch(/Pie 7: details unavailable \(Pie 7 was not found\)/);
+    // The same note with its code and figures, which the widget says in its own language.
+    expect(page.noteDetails).toEqual([expect.objectContaining({ code: "detail_unavailable", pieId: 7, error: expect.objectContaining({ code: "PIE_NOT_FOUND" }) })]);
     await expect(deleted.pies.getPie("demo", 7)).rejects.toMatchObject({ code: "PIE_NOT_FOUND" });
     expect(await deleted.pies.retired("demo")).toBeUndefined();
     const missing = setup();

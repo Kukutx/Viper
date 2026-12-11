@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { OrderDraft } from "../../shared/contracts";
 import { createTranslator } from "../i18n";
 import { ambiguousComma } from "../lib/format";
-import { OrderEditor, syncedText } from "./OrderViews";
+import { amountProblem, ConfirmFooter, OrderEditor, shownProblem, syncedText } from "./OrderViews";
 
 const draft: OrderDraft = { environment: "demo", ticker: "AAPL_US_EQ", side: "sell", type: "limit", quantity: 1.5, limitPrice: 230 };
 const render = (locale: "en" | "zh-CN" = "en") => renderToStaticMarkup(createElement(OrderEditor, {
@@ -53,5 +53,38 @@ describe("the order form", () => {
     expect(ambiguousComma("2.125")).toBe(false);
     expect(ambiguousComma("12,125,000")).toBe(false);
     expect(ambiguousComma("1,5")).toBe(false);
+  });
+});
+
+describe("checking and confirming an order", () => {
+  const t = createTranslator("en");
+
+  it("submits the form with Enter: Review is the form's submit button", () => {
+    const html = render();
+    const form = /<form id="([^"]+)"/.exec(html)?.[1];
+    expect(form).toBeTruthy();
+    expect(html).toContain(`<button type="submit" form="${form}"`);
+  });
+
+  it("checks an amount as the change editor does: red once typed or once Review is pressed, not on an empty form", () => {
+    const error = amountProblem("", "Enter a quantity", t);
+    expect(error).toBe("Enter a quantity");
+    expect(shownProblem(error, "", false)).toBeUndefined();
+    expect(shownProblem(error, "", true)).toBe("Enter a quantity");
+    expect(shownProblem(amountProblem("abc", "Enter a quantity", t), "abc", false)).toBe("Enter a quantity");
+    expect(amountProblem("2,125", "Enter a quantity", t)).toContain("2.125");
+    expect(amountProblem("3", "Enter a quantity", t)).toBeUndefined();
+  });
+
+  it("keeps the way back and the confirm button in place while sending, saying so", () => {
+    const footer = (busy: boolean) => renderToStaticMarkup(createElement(ConfirmFooter, {
+      busy, canConfirm: true, danger: true, backLabel: t("backToEdit"), confirmLabel: t("confirmLive"), t, onBack: () => {}, onConfirm: () => {},
+    }));
+    expect(footer(false)).toContain(">Confirm LIVE order</button>");
+    expect(footer(false)).not.toContain("aria-disabled");
+    const sending = footer(true);
+    expect(sending).toContain('<button type="button" class="secondaryButton" aria-disabled="true">Back to edit</button>');
+    expect(sending).toContain('aria-disabled="true">Submitting…</button>');
+    expect(sending).not.toContain("disabled=\"\"");
   });
 });

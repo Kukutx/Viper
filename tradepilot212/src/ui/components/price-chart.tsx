@@ -2,11 +2,11 @@
 // cost, open stops and limits and armed alerts as dashed lines across it, each with a price tag on the axis.
 // A crosshair names the day, its close and any trade on it; a table lists the same.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { PRICE_RANGES, priceMove, pricesIn, RANGE_SLACK_DAYS, rangeCovered, type PriceHistory, type PricePoint, type PriceRange } from "../../shared/prices";
 import { localeTag, type MessageKey, type SupportedLocale } from "../i18n";
 import { amount, dayLabel, num, pct, signedClass } from "../lib/format";
-import { fill, type Translator } from "../lib/messages";
+import { fill, listText, providerName, sentences, type Translator } from "../lib/messages";
 import { decimalsOf, niceTicks, ViewSwitch } from "./charts";
 import { radioKeys, radioTab } from "../lib/radio";
 
@@ -108,7 +108,7 @@ function timeTicks(start: number, end: number, plotWidth: number, locale: Suppor
   return ticks.filter((_, index) => index % step === 0);
 }
 
-export function PriceChart({ prices, trades, levels, currency, locale, t }: {
+function PriceChartView({ prices, trades, levels, currency, locale, t }: {
   prices: PriceHistory;
   trades: ChartTrade[];
   levels: ChartLevel[];
@@ -132,70 +132,74 @@ export function PriceChart({ prices, trades, levels, currency, locale, t }: {
   }, [asTable]);
 
   const range = chosen && ranges.includes(chosen) ? chosen : ranges[ranges.length - 1] ?? "all";
-  const days = range === "all" ? Number.POSITIVE_INFINITY : PRICE_RANGES.find(([key]) => key === range)![1];
-  const inRange = pricesIn(prices.points, days);
-  const points = inRange.length >= 2 ? inRange : prices.points;
-  const move = priceMove(points)!;
-  const times = points.map((point) => dayTime(point.date));
-  const start = times[0]!;
-  const end = times[times.length - 1]!;
-  const money = (value: number) => amount(value, currency, locale, { digits: priceDigits(value) });
+  // The chart's geometry is worked out once for its data, range and width: moving the pointer only moves the crosshair.
+  const { points, move, times, start, end, money, tradeDay, shownTrades, farTrades, tradesAt, tradeText, low, high, grid, drawn, beyond, plotWidth, right, base, x, y, line, area, tagged, tagY, farLevels, axisDigits, tagDigits, gridLabels, ticks } = useMemo(() => {
+    const days = range === "all" ? Number.POSITIVE_INFINITY : PRICE_RANGES.find(([key]) => key === range)![1];
+    const inRange = pricesIn(prices.points, days);
+    const points = inRange.length >= 2 ? inRange : prices.points;
+    const move = priceMove(points)!;
+    const times = points.map((point) => dayTime(point.date));
+    const start = times[0]!;
+    const end = times[times.length - 1]!;
+    const money = (value: number) => amount(value, currency, locale, { digits: priceDigits(value) });
 
-  const closes = points.map((point) => point.close);
-  const lowClose = Math.min(...closes);
-  const highClose = Math.max(...closes);
-  const near = (price: number) => price >= lowClose / REACH && price <= highClose * REACH;
-  // A level far from this range's closes (a year-old average cost under a month of prices) would flatten the line:
-  // it keeps a tag at the edge it lies beyond instead of a line.
-  const levelReach = Math.max(highClose - lowClose, move.last.close * LEVEL_REACH);
-  const scaled = levels.filter((level) => level.price >= lowClose - levelReach && level.price <= highClose + levelReach);
-  // A trade sits on its day's close; one after the newest close (today, before the provider has it) at the end.
-  // One far from the closes (made before a split the provider has adjusted for) is named, not drawn.
-  const tradeDay = (trade: ChartTrade) => Math.floor(trade.time / DAY_MS) * DAY_MS;
-  const inWindow = trades.filter((trade) => tradeDay(trade) >= start).sort((a, b) => a.time - b.time);
-  const shownTrades = inWindow.filter((trade) => near(trade.price));
-  const farTrades = inWindow.filter((trade) => !near(trade.price));
-  /** The point a trade belongs to: the last close on or before its day. */
-  const pointOf = (trade: ChartTrade) => { let found = 0; for (let index = 0; index < times.length && times[index]! <= tradeDay(trade); index++) found = index; return found; };
-  const tradesAt = new Map<number, ChartTrade[]>();
-  for (const trade of shownTrades) tradesAt.set(pointOf(trade), [...(tradesAt.get(pointOf(trade)) ?? []), trade]);
-  /** What a trade says under a day: its own date too when that day has no close yet. */
-  const tradeText = (trade: ChartTrade, index: number) => tradeDay(trade) > times[index]! ? `${trade.text} · ${dayLabel(new Date(trade.time).toISOString(), locale)}` : trade.text;
+    const closes = points.map((point) => point.close);
+    const lowClose = Math.min(...closes);
+    const highClose = Math.max(...closes);
+    const near = (price: number) => price >= lowClose / REACH && price <= highClose * REACH;
+    // A level far from this range's closes (a year-old average cost under a month of prices) would flatten the line:
+    // it keeps a tag at the edge it lies beyond instead of a line.
+    const levelReach = Math.max(highClose - lowClose, move.last.close * LEVEL_REACH);
+    const scaled = levels.filter((level) => level.price >= lowClose - levelReach && level.price <= highClose + levelReach);
+    // A trade sits on its day's close; one after the newest close (today, before the provider has it) at the end.
+    // One far from the closes (made before a split the provider has adjusted for) is named, not drawn.
+    const tradeDay = (trade: ChartTrade) => Math.floor(trade.time / DAY_MS) * DAY_MS;
+    const inWindow = trades.filter((trade) => tradeDay(trade) >= start).sort((a, b) => a.time - b.time);
+    const shownTrades = inWindow.filter((trade) => near(trade.price));
+    const farTrades = inWindow.filter((trade) => !near(trade.price));
+    /** The point a trade belongs to: the last close on or before its day. */
+    const pointOf = (trade: ChartTrade) => { let found = 0; for (let index = 0; index < times.length && times[index]! <= tradeDay(trade); index++) found = index; return found; };
+    const tradesAt = new Map<number, ChartTrade[]>();
+    for (const trade of shownTrades) tradesAt.set(pointOf(trade), [...(tradesAt.get(pointOf(trade)) ?? []), trade]);
+    /** What a trade says under a day: its own date too when that day has no close yet. */
+    const tradeText = (trade: ChartTrade, index: number) => tradeDay(trade) > times[index]! ? `${trade.text} · ${dayLabel(new Date(trade.time).toISOString(), locale)}` : trade.text;
 
-  let low = Math.min(lowClose, ...scaled.map((level) => level.price), ...shownTrades.map((trade) => trade.price));
-  let high = Math.max(highClose, ...scaled.map((level) => level.price), ...shownTrades.map((trade) => trade.price));
-  if (high - low < 1e-9) { low *= 0.99; high *= 1.01; }
-  const grid = niceTicks(low, high);
-  const span = high - low;
-  low -= span * 0.06;
-  high += span * 0.06;
-  const drawn = levels.filter((level) => level.price >= low && level.price <= high);
-  const beyond = levels.filter((level) => level.price < low || level.price > high);
+    let low = Math.min(lowClose, ...scaled.map((level) => level.price), ...shownTrades.map((trade) => trade.price));
+    let high = Math.max(highClose, ...scaled.map((level) => level.price), ...shownTrades.map((trade) => trade.price));
+    if (high - low < 1e-9) { low *= 0.99; high *= 1.01; }
+    const grid = niceTicks(low, high);
+    const span = high - low;
+    low -= span * 0.06;
+    high += span * 0.06;
+    const drawn = levels.filter((level) => level.price >= low && level.price <= high);
+    const beyond = levels.filter((level) => level.price < low || level.price > high);
 
-  const plotWidth = width - PAD.left - PAD.right;
-  const plotHeight = HEIGHT - PAD.top - PAD.bottom;
-  const right = PAD.left + plotWidth;
-  const base = PAD.top + plotHeight;
-  const x = (time: number) => PAD.left + (end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 0.5) * plotWidth;
-  const y = (price: number) => PAD.top + (1 - (price - low) / (high - low)) * plotHeight;
-  const line = points.map((point, index) => `${index ? "L" : "M"}${x(times[index]!).toFixed(1)},${y(point.close).toFixed(1)}`).join("");
-  const area = `${line}L${x(end).toFixed(1)},${base}L${x(start).toFixed(1)},${base}Z`;
+    const plotWidth = width - PAD.left - PAD.right;
+    const plotHeight = HEIGHT - PAD.top - PAD.bottom;
+    const right = PAD.left + plotWidth;
+    const base = PAD.top + plotHeight;
+    const x = (time: number) => PAD.left + (end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 0.5) * plotWidth;
+    const y = (price: number) => PAD.top + (1 - (price - low) / (high - low)) * plotHeight;
+    const line = points.map((point, index) => `${index ? "L" : "M"}${x(times[index]!).toFixed(1)},${y(point.close).toFixed(1)}`).join("");
+    const area = `${line}L${x(end).toFixed(1)},${base}L${x(start).toFixed(1)},${base}Z`;
 
-  // The last close and the levels get a tag on the axis, as many as fit: the ones nearest the last close first. A
-  // level off the scale has its tag at that edge, with an arrow; one left without a tag is named under the chart.
-  // A gridline value under a tag is left out.
-  const tagTop = PAD.top + TAG_HEIGHT / 2;
-  const tagBottom = base - TAG_HEIGHT / 2;
-  const tagged: Array<{ key: string; kind: ChartLevelKind | "last"; price: number; label?: string }> = [
-    { key: "last", kind: "last", price: move.last.close },
-    ...[...levels].sort((a, b) => Math.abs(a.price - move.last.close) - Math.abs(b.price - move.last.close)).slice(0, tagRoom(tagTop, tagBottom) - 1),
-  ];
-  const tagY = spreadTags(tagged.map((item) => Math.min(base, Math.max(PAD.top, y(item.price)))), tagTop, tagBottom);
-  const farLevels = beyond.filter((level) => !tagged.includes(level));
-  const axisDigits = decimalsOf(grid.step);
-  const tagDigits = (price: number) => (price < 1 ? priceDigits(price) : Math.max(axisDigits, price < 10 ? 3 : price < 1000 ? 2 : 1));
-  const gridLabels = grid.ticks.filter((tick) => tagY.every((tagCentre) => Math.abs(tagCentre - y(tick)) > TAG_HEIGHT / 2 + 4));
-  const ticks = timeTicks(start, end, plotWidth, locale, range === "1m");
+    // The last close and the levels get a tag on the axis, as many as fit: the ones nearest the last close first. A
+    // level off the scale has its tag at that edge, with an arrow; one left without a tag is named under the chart.
+    // A gridline value under a tag is left out.
+    const tagTop = PAD.top + TAG_HEIGHT / 2;
+    const tagBottom = base - TAG_HEIGHT / 2;
+    const tagged: Array<{ key: string; kind: ChartLevelKind | "last"; price: number; label?: string }> = [
+      { key: "last", kind: "last", price: move.last.close },
+      ...[...levels].sort((a, b) => Math.abs(a.price - move.last.close) - Math.abs(b.price - move.last.close)).slice(0, tagRoom(tagTop, tagBottom) - 1),
+    ];
+    const tagY = spreadTags(tagged.map((item) => Math.min(base, Math.max(PAD.top, y(item.price)))), tagTop, tagBottom);
+    const farLevels = beyond.filter((level) => !tagged.includes(level));
+    const axisDigits = decimalsOf(grid.step);
+    const tagDigits = (price: number) => (price < 1 ? priceDigits(price) : Math.max(axisDigits, price < 10 ? 3 : price < 1000 ? 2 : 1));
+    const gridLabels = grid.ticks.filter((tick) => tagY.every((tagCentre) => Math.abs(tagCentre - y(tick)) > TAG_HEIGHT / 2 + 4));
+    const ticks = timeTicks(start, end, plotWidth, locale, range === "1m");
+    return { points, move, times, start, end, money, tradeDay, shownTrades, farTrades, tradesAt, tradeText, low, high, grid, drawn, beyond, plotWidth, right, base, x, y, line, area, tagged, tagY, farLevels, axisDigits, tagDigits, gridLabels, ticks };
+  }, [prices.points, trades, levels, width, range, locale, currency]);
 
   const label = (key: ChartRange) => (key === "all" ? fill(t("priceSinceDate"), { date: dayLabel(points[0]!.date, locale) }) : t(RANGE_KEYS[key][1]));
   const shortLabel = (key: ChartRange) => t(key === "all" ? "periodAllShort" : RANGE_KEYS[key][0]);
@@ -231,12 +235,10 @@ export function PriceChart({ prices, trades, levels, currency, locale, t }: {
   const buys = shownTrades.filter((trade) => trade.side === "buy").length;
   const sells = shownTrades.length - buys;
   const kinds = [...new Set([...drawn, ...beyond.filter((level) => tagged.includes(level))].map((level) => level.kind))];
-  const summary = fill(t("priceChartLabel"), {
-    range: label(range),
-    from: money(move.first.close),
-    to: money(move.last.close),
-    change: pct(move.change, locale, 1, { signed: true }),
-  }) + (shownTrades.length ? ` ${fill(t("priceChartTrades"), { buys: String(buys), sells: String(sells) })}` : "");
+  const summary = sentences(locale, [
+    fill(t("priceChartLabel"), { range: label(range), from: money(move.first.close), to: money(move.last.close), change: pct(move.change, locale, 1, { signed: true }) }),
+    shownTrades.length > 0 && fill(t("priceChartTrades"), { buys: num(buys, locale), sells: num(sells, locale) }),
+  ]);
   const far = [
     ...farLevels.map((level) => `${level.label} ${money(level.price)}`),
     ...farTrades.map((trade) => `${trade.text} (${dayLabel(new Date(trade.time).toISOString(), locale)})`),
@@ -333,11 +335,12 @@ export function PriceChart({ prices, trades, levels, currency, locale, t }: {
           ))}
         </ul>
       )}
-      {far.length > 0 && <p className="panelNote">{fill(t("priceOffChart"), { list: far.join(", ") })}</p>}
+      {far.length > 0 && <p className="panelNote">{fill(t("priceOffChart"), { list: listText(far, locale) })}</p>}
       <p className="panelNote">{prices.source === "sample" ? t("priceSample") : fill(t("priceSource"), { source: providerName(prices.source), symbol: prices.symbol ?? "" })}</p>
     </figure>
   );
 }
 
-const PROVIDERS: Record<string, string> = { stooq: "Stooq", finnhub: "Finnhub", twelvedata: "Twelve Data", alphavantage: "Alpha Vantage" };
-const providerName = (source: string) => PROVIDERS[source] ?? source;
+/** Skips a render when its props are the same objects, as they are while the page around it changes. */
+export const PriceChart = memo(PriceChartView);
+

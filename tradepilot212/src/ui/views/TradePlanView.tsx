@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { EnrichedTradeCandidate, Horizon, TradePlanPayload } from "../../shared/contracts";
 import type { MessageKey, SupportedLocale } from "../i18n";
 import { AssetAvatar, DetailList, DetailSection, Icon, Metric } from "../components/common";
-import { dateTime, money, qty, signedClass, time } from "../lib/format";
+import { accountCurrency, dateTime, money, qty, signedClass, whenText } from "../lib/format";
 import { instrumentCurrency, instrumentLabel, type InstrumentBook } from "../lib/instruments";
-import { countText, envLabel, type Translator } from "../lib/messages";
+import { countText, envLabel, formatProblem, type Translator } from "../lib/messages";
+import { radioKeys, radioTab } from "../lib/radio";
+
+const HORIZONS: readonly Horizon[] = ["short", "medium", "long"];
 
 export function TradePlanView({
   payload,
@@ -21,19 +24,16 @@ export function TradePlanView({
   writeEnabled: boolean;
   onTrade: (candidate: EnrichedTradeCandidate) => void;
 }) {
-  const [activeHorizon, setActiveHorizon] = useState<Horizon>("short");
-  useEffect(() => {
-    if (payload.candidates.some((candidate) => candidate.horizon === activeHorizon)) return;
-    const first = (["short", "medium", "long"] as Horizon[]).find((horizon) => payload.candidates.some((candidate) => candidate.horizon === horizon));
-    if (first) setActiveHorizon(first);
-  }, [activeHorizon, payload.candidates]);
+  // The horizon the person chose; until then the first one with candidates, worked out here so no empty tab flashes.
+  const [chosen, setChosen] = useState<Horizon | null>(null);
+  const activeHorizon = chosen ?? HORIZONS.find((horizon) => payload.candidates.some((candidate) => candidate.horizon === horizon)) ?? "short";
   const groups: Array<{ key: Horizon; label: string; hint: string }> = [
     { key: "short", label: t("short"), hint: t("shortHint") },
     { key: "medium", label: t("medium"), hint: t("mediumHint") },
     { key: "long", label: t("long"), hint: t("longHint") },
   ];
   const visible = payload.candidates.filter((candidate) => candidate.horizon === activeHorizon);
-  const currency = payload.account?.currency ?? "EUR";
+  const currency = accountCurrency(payload.account?.currency);
   return (
     <main className="contentStack">
       <section className="overviewPanel tradeOverview">
@@ -46,17 +46,18 @@ export function TradePlanView({
           <Metric label={t("totalValue")} value={money(payload.account?.totalValue, currency, locale)} />
           <Metric label={t("availableCash")} value={money(payload.account?.cash?.availableToTrade, currency, locale)} />
           <Metric label={t("unrealizedPnL")} value={money(payload.account?.investments?.unrealizedProfitLoss, currency, locale, { signed: true })} tone={signedClass(payload.account?.investments?.unrealizedProfitLoss)} />
-          <Metric label={t("lastUpdated")} value={time(payload.timestamp, locale)} compact />
+          <Metric label={t("lastUpdated")} value={whenText(payload.timestamp, locale)} compact />
         </div>
       </section>
 
       <section className="dataPanel tradePanel">
-        <div className="horizonTabs" role="tablist" aria-label={t("tradePlan")}>
+        <div className="horizonTabs" role="radiogroup" onKeyDown={radioKeys} aria-label={t("tradePlan")}>
           {groups.map((group) => {
             const count = payload.candidates.filter((candidate) => candidate.horizon === group.key).length;
+            const checked = activeHorizon === group.key;
             return (
-              <button key={group.key} type="button" role="tab" aria-selected={activeHorizon === group.key} className={activeHorizon === group.key ? "active" : ""} onClick={() => setActiveHorizon(group.key)}>
-                <span className="horizonLabel"><span>{group.label}</span><b aria-label={countText("candidates", count, t, locale)}>{count}</b></span><small>{group.hint}</small>
+              <button key={group.key} type="button" role="radio" aria-checked={checked} tabIndex={radioTab(checked)} className={checked ? "active" : ""} onClick={() => setChosen(group.key)}>
+                <span className="horizonLabel"><span>{group.label}</span><b aria-hidden="true">{count}</b><span className="visuallyHidden">{countText("candidates", count, t, locale)}</span></span><small>{group.hint}</small>
               </button>
             );
           })}
@@ -115,7 +116,7 @@ export function CandidateCard({
       <div className="candidateBadges">
         <span className={`actionBadge ${actionClass}`}>{t(actionKey)}</span>
         <span>{t("risk")} · {t(riskKey)}</span>
-        {candidate.referencePrice && <span>{t("reference")} · {priceCurrency ? money(candidate.referencePrice, priceCurrency, locale) : candidate.referencePrice}</span>}
+        {candidate.referencePrice && <span>{t("reference")} · {money(candidate.referencePrice, priceCurrency, locale)}</span>}
       </div>
       <p className="candidateRationale">{candidate.rationale}</p>
       {(candidate.thesis || candidate.catalysts?.length || candidate.risks?.length || candidate.counterCase || candidate.sources?.length) && (
@@ -136,7 +137,9 @@ export function CandidateCard({
           </div>
         </details>
       )}
-      {candidate.resolutionError && <div className="inlineError">{candidate.resolutionError}</div>}
+      {(candidate.resolutionProblem || candidate.resolutionError) && (
+        <div className="inlineError">{candidate.resolutionProblem ? formatProblem(candidate.resolutionProblem, t, locale) : candidate.resolutionError}</div>
+      )}
       {(candidate.heldQuantity !== undefined || candidate.availableToSell !== undefined) && (
         <div className="candidateHolding"><span>{t("holding")}</span><strong>{qty(candidate.heldQuantity, locale)}</strong><span>· {t("availableToSell")}</span><strong>{qty(candidate.availableToSell, locale)}</strong></div>
       )}
@@ -146,6 +149,7 @@ export function CandidateCard({
         <button
           className={`tradeButton ${actionClass}`}
           type="button"
+          data-focus-id={`trade-${candidate.horizon}-${ticker ?? label.name}`}
           disabled={!writeEnabled || !instrument}
           onClick={() => onTrade(candidate)}
         >

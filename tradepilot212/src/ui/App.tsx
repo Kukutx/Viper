@@ -40,9 +40,11 @@ import { TipLayer } from "./components/tips";
 import { MAX_FAILURES, readAutoRefresh, refreshDelay, saveAutoRefresh, useAutoRefresh } from "./lib/auto-refresh";
 import { readValueEstimates, saveValueEstimates } from "./lib/estimates";
 import { joinPages } from "./lib/history-pages";
-import { canExport, exportFile, viewContext, type ExportFormat } from "./lib/bridge";
+import { rememberAccountCurrency } from "./lib/format";
+import { readStored, saveStored } from "./lib/storage";
+import { canExport, carrySummary, exportFile, rememberSummary, viewContext, type ExportFormat } from "./lib/bridge";
 import { bookFromPayload, mergeBooks, readSavedBook, saveBook, type InstrumentBook } from "./lib/instruments";
-import { envLabel, executionText, fill, formatProblem, verificationText, type ExecutionKind } from "./lib/messages";
+import { envLabel, executionText, fill, formatProblem, sentences, verificationText, type ExecutionKind } from "./lib/messages";
 import { cancelDescription, ConfirmModal, OrderConfirmation, OrderEditor } from "./views/OrderViews";
 import { replaceReasonText, ReplaceConfirmation, ReplaceEditor } from "./views/ReplaceViews";
 import { intentForAccount } from "./lib/orders";
@@ -212,12 +214,8 @@ const COVARIANCE_KEEP_MS = 30 * 60_000;
 const PASSING_MISSES = new Set(["later", "data"]);
 
 function readSavedLocale(): SupportedLocale | null {
-  try {
-    const value = localStorage.getItem(LOCALE_STORAGE_KEY);
-    return value === "zh-CN" || value === "en" ? value : null;
-  } catch {
-    return null;
-  }
+  const value = readStored(LOCALE_STORAGE_KEY);
+  return value === "zh-CN" || value === "en" ? value : null;
 }
 
 class ToolCallError extends Error {
@@ -227,6 +225,9 @@ class ToolCallError extends Error {
   }
 }
 
+/** The model context's note on a page whose goal was saved or removed in the widget after the page was read. */
+const GOAL_CHANGED = "The user changed the investment goal in the widget since: any goal figures above are from before.";
+
 /** A send refused before anything reached Trading 212 because a risk-sized buy needs a new review. */
 const RISK_RECHECK: ReadonlySet<string> = new Set(["RISK_CHANGED", "RISK_CHECK_UNAVAILABLE"]);
 
@@ -235,7 +236,7 @@ function textFromToolResult(value: Awaited<ReturnType<McpApp["callServerTool"]>>
     value.content
       ?.filter((item): item is { type: "text"; text: string } => item.type === "text")
       .map((item) => item.text)
-      .join(" ") || "Tool request failed"
+      .join(" ") ?? ""
   );
 }
 
@@ -415,8 +416,12 @@ export default function App() {
   const [preview, setPreview] = useState<OrderPreview | null>(null);
   const [cancelPreview, setCancelPreview] = useState<CancelPreview | null>(null);
   const [cancelDraftClosed, setCancelDraftClosed] = useState(false);
-  /** An open order being changed: the order, on which account, and the change it starts from (the model's, when it proposed one). */
-  const [changing, setChanging] = useState<{ environment: TradingEnvironment; order: PendingOrder; changes?: ReplaceChanges } | null>(null);
+  /**
+   * An open order being changed: the order, on which account, and the change it starts from (the model's, when it
+   * proposed one). `opened` tells each opening apart, so a new proposal starts the editor afresh while a review of the
+   * one open keeps it as typed.
+   */
+  const [changing, setChanging] = useState<{ environment: TradingEnvironment; order: PendingOrder; changes?: ReplaceChanges; opened: number } | null>(null);
   const [replacePreview, setReplacePreview] = useState<ReplacePreview | null>(null);
   const [replaceResult, setReplaceResult] = useState<ReplaceExecutionResult | null>(null);
   const [execution, setExecution] = useState<OrderExecutionResult | null>(null);
@@ -439,6 +444,11 @@ export default function App() {
   /** The dashboard the last automatic read brought, told apart from one the reader asked for. */
   const quietRead = useRef<BasePayload | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  /** The failure notice at the top, brought into view when an action below fails (role="alert" says it aloud). */
+  const problemNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem) problemNotice.current?.scrollIntoView?.({ block: "nearest", behavior: scrollMotion() });
+  }, [problem]);
   /** What came of handing the host a file or a question, when the reader needs telling. */
   const [hostNote, setHostNote] = useState<{ tone: "info" | "warning" | "error"; text: string } | null>(null);
   const [book, setBook] = useState<InstrumentBook>(() => readSavedBook());
@@ -448,12 +458,18 @@ export default function App() {
   const [displayMode, setDisplayMode] = useState<DisplayMode>("inline");
   const [availableDisplayModes, setAvailableDisplayModes] = useState<DisplayMode[]>(["inline"]);
   const cancelDraftRequested = useRef<string | null>(null);
+  /**
+   * The review asked for last: a draft closed (Cancel, Escape, Back) while its review was being checked moves it on,
+   * so a review that comes back after that is dropped instead of opening a confirmation nobody is waiting for.
+   */
+  const reviewTicket = useRef(0);
   const covariances = useRef(new Map<string, { at: number; read: Promise<HoldingCovariancePayload> }>());
 
   const t = useMemo(() => createTranslator(locale), [locale]);
 
   /** Remember instrument names from every payload, so later views can name what they only know by ticker. */
   const learn = (payload: unknown) => {
+    rememberAccountCurrency(payload);
     const found = bookFromPayload(payload);
     if (!Object.keys(found).length) return;
     setBook((current) => {
@@ -480,6 +496,7 @@ export default function App() {
       createdApp.ontoolresult = (toolResult) => {
         const payload = toolResult.structuredContent as unknown as BasePayload | RoutedPayload | undefined;
         if (!payload) return;
+        rememberSummary(toolResult);
         if (isRouted(payload)) {
           if (payload.kind === "new_listings") setListings(payload as unknown as NewListingsView);
           setRoute(payload);
@@ -547,7 +564,7 @@ export default function App() {
     if (payload.kind === "replace_draft") {
       setReplacePreview(null);
       setReplaceResult(null);
-      setChanging(payload.order && payload.writeEnabled !== false ? { environment: payload.environment, order: payload.order, changes: payload.changes } : null);
+      setChanging(payload.order && payload.writeEnabled !== false ? { environment: payload.environment, order: payload.order, changes: payload.changes, opened: Date.now() } : null);
     }
   }
 
@@ -697,22 +714,20 @@ export default function App() {
 
   function changeLocale(next: SupportedLocale) {
     setLocale(next);
-    try {
-      localStorage.setItem(LOCALE_STORAGE_KEY, next);
-    } catch {
-      // Sandboxed hosts may disable localStorage; host locale remains the fallback.
-    }
+    // Where the host keeps nothing, its locale is used next time.
+    saveStored(LOCALE_STORAGE_KEY, next);
   }
 
   async function callTool<T>(name: string, args: Record<string, unknown>): Promise<T> {
-    if (!app) throw new Error("ChatGPT app connection is not ready");
+    if (!app) throw new Error(t("errorAppNotReady"));
     const result = await app.callServerTool({ name, arguments: args });
     if (result.isError) {
       const payload = result.structuredContent as unknown as ErrorPayload | undefined;
       if (payload?.kind === "error" && payload.error) throw new ToolCallError(payload.error);
-      throw new ToolCallError({ code: "INTERNAL_ERROR", message: textFromToolResult(result) });
+      throw new ToolCallError({ code: "INTERNAL_ERROR", message: textFromToolResult(result) || t("errorInternal") });
     }
     learn(result.structuredContent);
+    rememberSummary(result);
     return result.structuredContent as unknown as T;
   }
 
@@ -862,7 +877,10 @@ export default function App() {
       setInsights((shown) => {
         // A page read for a list since replaced (another period, account or filter) is dropped.
         if (shown[kind] !== current || next.kind !== kind) return shown;
-        return { ...shown, [kind]: joinPages(current, next as typeof current) };
+        const joined = joinPages(current, next as typeof current);
+        const listed = joined.kind === "trade_history" ? joined.fills.length : joined.items.length;
+        carrySummary(joined, current, `The user listed more in the widget since: ${listed} entries are shown now.`);
+        return { ...shown, [kind]: joined };
       });
     } catch (requestError) {
       setProblem(problemFrom("errorTitleLoad", requestError, () => void loadMore(kind)));
@@ -1126,7 +1144,9 @@ export default function App() {
       setBase((current) => {
         if (current?.kind !== "holding" || current.environment !== env || current.ticker !== item.ticker) return current;
         const { watching: _was, ...rest } = current;
-        return input.action === "remove" ? rest : { ...rest, watching: { addedAt: item.addedAt, ...(item.note ? { note: item.note } : {}) } };
+        const next = input.action === "remove" ? rest : { ...rest, watching: { addedAt: item.addedAt, ...(item.note ? { note: item.note } : {}) } };
+        carrySummary(next, current);
+        return next;
       });
     }
     return true;
@@ -1147,13 +1167,17 @@ export default function App() {
       const performance = shown.performance;
       if (!performance || performance.environment !== env) return shown;
       const { goal: _old, ...rest } = performance;
-      return { ...shown, performance: goal ? { ...rest, goal } : rest };
+      const next = goal ? { ...rest, goal } : rest;
+      carrySummary(next, performance, GOAL_CHANGED);
+      return { ...shown, performance: next };
     });
     // The dashboard's goal line too, which Holdings shows again without reading the account.
     setBase((current) => {
       if (current?.kind !== "portfolio" || current.environment !== env) return current;
       const { goal: _old, ...rest } = current;
-      return goal ? { ...rest, goal } : rest;
+      const next = goal ? { ...rest, goal } : rest;
+      carrySummary(next, current, GOAL_CHANGED);
+      return next;
     });
     return goal;
   }
@@ -1281,7 +1305,23 @@ export default function App() {
     }
   }
 
+  /** Drop any review still being checked: its draft was closed. */
+  function dropReview(): void {
+    reviewTicket.current += 1;
+  }
+
+  /**
+   * A prepare call for a review (an order, basket, pie change, cancellation or change): its result, or undefined when
+   * the draft was closed, or another review asked for, before it came back.
+   */
+  async function prepareReview<T>(name: string, args: Record<string, unknown>): Promise<T | undefined> {
+    const ticket = ++reviewTicket.current;
+    const value = await callTool<T>(name, args);
+    return reviewTicket.current === ticket ? value : undefined;
+  }
+
   async function closeOrderDraft(): Promise<void> {
+    dropReview();
     setDraft(null);
     setPreview(null);
     setProblem(null);
@@ -1291,7 +1331,8 @@ export default function App() {
   async function reviewOrder(): Promise<void> {
     if (!draft) return;
     await run("errorTitleOrderCheck", async () => {
-      setPreview(await callTool<OrderPreview>("app_prepare_order", draft as unknown as Record<string, unknown>));
+      const next = await prepareReview<OrderPreview>("app_prepare_order", draft as unknown as Record<string, unknown>);
+      if (next) setPreview(next);
     });
   }
 
@@ -1326,6 +1367,7 @@ export default function App() {
   }
 
   async function closeBasket(): Promise<void> {
+    dropReview();
     resetBasket();
     setProblem(null);
     await refresh(environment, "holdings");
@@ -1334,14 +1376,15 @@ export default function App() {
   async function reviewBasket(): Promise<void> {
     if (base?.kind !== "basket_draft" || basketLegs.length === 0) return;
     await run("errorTitleBasketCheck", async () => {
-      setBasketPreview(await callTool<BasketPreview>("app_prepare_basket", {
+      const next = await prepareReview<BasketPreview>("app_prepare_basket", {
         environment: base.environment,
         purpose: base.purpose,
         title: base.title,
         drafts: basketLegs.map((leg) => ({ ...leg.draft, environment: base.environment })),
         ...(base.planId ? { planId: base.planId } : {}),
         ...(base.notes?.length ? { notes: base.notes } : {}),
-      }));
+      });
+      if (next) setBasketPreview(next);
     });
   }
 
@@ -1369,6 +1412,7 @@ export default function App() {
   }
 
   async function closePieChange(): Promise<void> {
+    dropReview();
     setPiePreview(null);
     setPieResult(null);
     setProblem(null);
@@ -1378,7 +1422,8 @@ export default function App() {
   async function reviewPieChange(): Promise<void> {
     if (base?.kind !== "pie_change_draft") return;
     await run("errorTitlePieCheck", async () => {
-      setPiePreview(await callTool<PieChangePreview>("app_prepare_pie_change", base.draft as unknown as Record<string, unknown>));
+      const next = await prepareReview<PieChangePreview>("app_prepare_pie_change", base.draft as unknown as Record<string, unknown>);
+      if (next) setPiePreview(next);
     });
   }
 
@@ -1410,7 +1455,8 @@ export default function App() {
 
   async function startCancel(orderId: string, env = environment): Promise<void> {
     await run("errorTitleCancelCheck", async () => {
-      setCancelPreview(await callTool<CancelPreview>("app_prepare_cancel", { environment: env, orderId }));
+      const next = await prepareReview<CancelPreview>("app_prepare_cancel", { environment: env, orderId });
+      if (next) setCancelPreview(next);
     }, () => void startCancel(orderId, env));
   }
 
@@ -1423,6 +1469,7 @@ export default function App() {
   });
 
   async function closeCancel(): Promise<void> {
+    dropReview();
     setCancelPreview(null);
     setProblem(null);
     if (base?.kind === "cancel_draft") {
@@ -1454,7 +1501,7 @@ export default function App() {
     setExecution(null);
     setReplaceResult(null);
     setReplacePreview(null);
-    setChanging({ environment: env, order });
+    setChanging({ environment: env, order, opened: Date.now() });
   }
 
   async function reviewChange(changes: ReplaceChanges): Promise<void> {
@@ -1463,11 +1510,13 @@ export default function App() {
     // Back from the confirmation, the editor starts from what was reviewed.
     setChanging({ ...changing, changes });
     await run("errorTitleChangeCheck", async () => {
-      setReplacePreview(await callTool<ReplacePreview>("app_prepare_replace", { environment: env, orderId: String(order.id), ...changes }));
+      const next = await prepareReview<ReplacePreview>("app_prepare_replace", { environment: env, orderId: String(order.id), ...changes });
+      if (next) setReplacePreview(next);
     });
   }
 
   async function closeChange(): Promise<void> {
+    dropReview();
     setChanging(null);
     setReplacePreview(null);
     setProblem(null);
@@ -1513,13 +1562,18 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (cancelPreview || cancelDraftActive) void closeCancel();
-      else if (replacePreview && status !== "loading") setReplacePreview(null);
-      else if (changing && status !== "loading") void closeChange();
-      else if (preview) setPreview(null);
-      else if (basketPreview && status !== "loading") setBasketPreview(null);
-      else if (piePreview && status !== "loading") setPiePreview(null);
+      // Escape that ends a composition (a Chinese input method), or that a control already used (a search box
+      // clearing, a menu or list closing), is not for the review.
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      // A confirmation stays while it is being sent, as its Back button does; an editor closes while its review is
+      // checked, and the review is dropped.
+      const sending = status === "loading";
+      if (cancelPreview || cancelDraftActive) { if (!(sending && cancelPreview)) void closeCancel(); }
+      else if (replacePreview) { if (!sending) setReplacePreview(null); }
+      else if (changing) void closeChange();
+      else if (preview) { if (!sending) setPreview(null); }
+      else if (basketPreview) { if (!sending) setBasketPreview(null); }
+      else if (piePreview) { if (!sending) setPiePreview(null); }
       else if (draft) void closeOrderDraft();
     };
     document.addEventListener("keydown", onKeyDown);
@@ -1686,7 +1740,7 @@ export default function App() {
         </div>
       )}
       {problem && (
-        <div className="notice error problemNotice" role="alert">
+        <div ref={problemNotice} className="notice error problemNotice" role="alert">
           <div className="noticeCopy"><strong>{t(problem.title)}</strong><span>{problem.message}</span></div>
           {problem.retry && <button type="button" className="secondaryButton" disabled={loading} onClick={problem.retry}>{t("retry")}</button>}
         </div>
@@ -1719,7 +1773,7 @@ export default function App() {
               : t("changeUnknownText")}</span>
             {!replaceResult.ok && (replaceReasonText(replaceResult.reason, t) || replaceResult.error) && (
               <span>{replaceResult.reason === "check_failed" || replaceResult.reason === "cancel_rejected" || replaceResult.reason === "placement_rejected"
-                ? [replaceReasonText(replaceResult.reason, t), replaceResult.error ? formatProblem(replaceResult.error, t, locale) : ""].filter(Boolean).join(" ")
+                ? sentences(locale, [replaceReasonText(replaceResult.reason, t), replaceResult.error && formatProblem(replaceResult.error, t, locale)])
                 : replaceReasonText(replaceResult.reason, t) ?? (replaceResult.error ? formatProblem(replaceResult.error, t, locale) : replaceResult.message)}</span>
             )}
             {verification && replaceResult.stage === "unknown" && <span className="verificationResult">{verificationText(verification, t)}</span>}
@@ -1752,7 +1806,7 @@ export default function App() {
             {tab !== "holdings" && portfolioLike && !insights[tab] && (
               loading ? <SkeletonView label={t("loadingInsights")} />
                 : insightError?.kind === tab ? <ErrorCard title={t(insightError.problem.title)} message={insightError.problem.message} retryLabel={t("retry")} busy={loading} {...(insightError.problem.retry ? { onRetry: insightError.problem.retry } : {})} />
-                : <EmptyRetry text={t("noData")} retryLabel={t("retry")} onRetry={() => void loadInsight(tab)} />
+                : <EmptyRetry text={t("nothingLoaded")} retryLabel={t("retry")} onRetry={() => void loadInsight(tab)} />
             )}
             {portfolioLike && tab === "allocation" && insights.allocation && (
               <AllocationView data={insights.allocation} book={book} locale={locale} t={t} busy={loading}
@@ -1929,7 +1983,7 @@ export default function App() {
           book={book}
           locale={locale}
           t={t}
-          onRemoveLeg={(index) => { if (!basketPreview && !basketResult) setBasketLegs((current) => current.filter((_, i) => i !== index)); }}
+          onRemoveLeg={(leg) => { if (!basketPreview && !basketResult) setBasketLegs((current) => current.filter((item) => item !== leg)); }}
           onReview={() => void reviewBasket()}
           onBack={() => setBasketPreview(null)}
           onConfirm={(liveAcknowledged) => void confirmBasket(liveAcknowledged)}
@@ -1985,7 +2039,7 @@ export default function App() {
 
       {changing && !replacePreview && !cancelPreview && (
         <ReplaceEditor
-          key={`change-${changing.environment}-${String(changing.order.id)}-${JSON.stringify(changing.changes ?? {})}`}
+          key={`change-${changing.environment}-${String(changing.order.id)}-${changing.opened}`}
           environment={changing.environment}
           order={changing.order}
           {...(changing.changes ? { initial: changing.changes } : {})}
@@ -2020,7 +2074,7 @@ export default function App() {
             ? <p>{cancelDescription(cancelTarget, t, locale, positions, book)}</p>
             : <p>{fill(t("cancelOrderGone"), { id: cancelTarget.orderId })}</p>}
           danger={cancelTarget.environment === "live"}
-          confirmLabel={t("confirmCancel")}
+          confirmLabel={t(cancelTarget.environment === "live" ? "confirmCancelLive" : "confirmCancelDemo")}
           busy={loading}
           t={t}
           canConfirm={Boolean(cancelPreview || (base?.kind === "cancel_draft" && base.order)) && writeEnabled}

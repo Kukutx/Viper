@@ -236,7 +236,8 @@ body { background: transparent; overflow-x: hidden; }
 small { font-size: max(12px, .85em); }
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
-button:disabled, .segmented button[aria-disabled="true"], .linkButton[aria-disabled="true"] { cursor: not-allowed; opacity: var(--tp-opacity-disabled); }
+/* A button that says it is unavailable (aria-disabled) keeps the focus, so it looks as a disabled one does. */
+button:disabled, button[aria-disabled="true"] { cursor: not-allowed; opacity: var(--tp-opacity-disabled); }
 /* One focus ring for every control (a component moves it in or out where it would be cut off). */
 :where(button, input, textarea, summary, a[href], [tabindex]):focus-visible { outline: var(--tp-ring-width) solid var(--tp-ring); outline-offset: var(--tp-ring-offset); }
 /* Headings take their best break; running text avoids a last word alone on its line. */
@@ -334,7 +335,7 @@ button:disabled, .segmented button[aria-disabled="true"], .linkButton[aria-disab
   border: 0;
   transition: transform var(--tp-duration-fast) var(--tp-ease), background var(--tp-duration) var(--tp-ease), border-color var(--tp-duration) var(--tp-ease), color var(--tp-duration) var(--tp-ease), box-shadow var(--tp-duration) var(--tp-ease), opacity var(--tp-duration) var(--tp-ease);
 }
-:is(.iconAction, .secondaryButton, .primaryButton, .dangerButton, .tradeButton, .closeButton):active:not(:disabled) { transform: translateY(1px); }
+:is(.iconAction, .secondaryButton, .primaryButton, .dangerButton, .tradeButton, .closeButton):active:not(:disabled, [aria-disabled="true"]) { transform: translateY(1px); }
 .iconAction {
   height: 42px;
   display: inline-flex;
@@ -726,7 +727,7 @@ button.reviewTag:hover:not(:disabled) .edgeTrack, .reviewTag.active .edgeTrack {
   font-weight: var(--tp-weight-semibold);
 }
 .secondaryButton { border: 1px solid var(--tp-border); background: var(--tp-bg); color: var(--tp-text); box-shadow: var(--tp-shadow-xs); }
-.secondaryButton:hover:not(:disabled) { background: var(--tp-bg-soft); border-color: var(--tp-border-strong); }
+.secondaryButton:hover:not(:disabled, [aria-disabled="true"]) { background: var(--tp-bg-soft); border-color: var(--tp-border-strong); }
 .secondaryButton.danger { min-height: var(--tp-control-lg); padding: 0 12px; border-color: color-mix(in srgb, var(--tp-red) 25%, var(--tp-border)); color: var(--tp-red); background: transparent; }
 .primaryButton { background: var(--tp-primary-bg); color: var(--tp-primary-text); box-shadow: var(--tp-shadow-primary); }
 .primaryButton:hover:not(:disabled) { background: color-mix(in srgb, var(--tp-primary-bg) 88%, var(--tp-accent)); }
@@ -1106,7 +1107,7 @@ button.reviewTag:hover:not(:disabled) .edgeTrack, .reviewTag.active .edgeTrack {
 .lineTip strong { display: block; }
 
 /* The investment goal (components/goal.tsx): progress to the target, then the range of where the account may be. */
-.goalActions { display: inline-flex; gap: 6px; }
+.goalActions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .goalEmpty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .goalEmpty span { flex: 1 1 260px; color: var(--tp-muted); }
 .goalForm { margin-bottom: 14px; }
@@ -1338,7 +1339,6 @@ h2[tabindex="-1"]:focus { outline: none; }
 .fieldError { display: flex; align-items: center; gap: 5px; color: var(--tp-red); font-size: var(--tp-text-xs); font-weight: var(--tp-weight-semibold); }
 .fieldError .icon { width: 14px; height: 14px; }
 .fieldHint { color: var(--tp-muted); font-size: var(--tp-text-xs); line-height: var(--tp-leading-snug); }
-.primaryButton[aria-disabled="true"] { opacity: var(--tp-opacity-disabled); }
 
 /* ---- Dialogs ---- */
 .dialogBody { margin-bottom: 14px; }
@@ -1512,6 +1512,7 @@ h2[tabindex="-1"]:focus { outline: none; }
 .watchLevel.stop { --level: color-mix(in srgb, var(--tp-red) 50%, var(--tp-border)); }
 .watchLevel.limit { --level: color-mix(in srgb, var(--tp-green) 50%, var(--tp-border)); }
 .watchMissing { flex-basis: 100%; }
+.watchConfirm { grid-column: 1 / -1; justify-content: flex-start; align-items: center; padding: 2px 4px 0 46px; }
 .watchNote { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 4px 0 0; padding: 0 4px 0 46px; font-size: var(--tp-text-sm); line-height: var(--tp-leading-snug); }
 .watchNote span { overflow-wrap: anywhere; }
 .watchNote .inlineLink { font-size: var(--tp-text-xs); }
@@ -1523,7 +1524,7 @@ h2[tabindex="-1"]:focus { outline: none; }
   .watchMain .assetAvatar { display: none; }
   .watchName small { white-space: normal; }
   .watchMain .watchSpark { width: 56px; height: 22px; }
-  .watchMeta, .watchNote, .watchNoteForm { padding-left: 4px; }
+  .watchMeta, .watchNote, .watchNoteForm, .watchConfirm { padding-left: 4px; }
   .watchControls { width: 100%; justify-content: space-between; }
 }
 

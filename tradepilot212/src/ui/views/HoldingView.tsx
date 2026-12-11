@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PriceAlert } from "../../shared/automation";
 import type { PendingOrder, Position } from "../../shared/contracts";
 import type { HoldingDetail, HoldingFill } from "../../shared/holding";
@@ -18,10 +18,10 @@ import { fxShown, ResultSplitBars } from "../components/result-split";
 import { holdingPositionHistory } from "../../shared/position-history";
 import type { PricesMissing } from "../../shared/prices";
 import type { MessageKey } from "../i18n";
-import { amount, dateTime, dayLabel, money, num, pct, qty, signedClass, time, walletNumber } from "../lib/format";
+import { accountCurrency, amount, dateTime, dayLabel, money, num, pct, qty, signedClass, time, walletNumber, whenText } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
 import { actionRuleText, fillTypeLabel } from "../lib/corporate-actions";
-import { alertConditionLabel, fill, instrumentTypeLabel, orderTypeLabel, quoteProviderLabel, type Translator } from "../lib/messages";
+import { alertConditionLabel, fill, instrumentTypeLabel, orderTypeLabel, quoteProviderLabel, sentences, type Translator } from "../lib/messages";
 import { alertTarget } from "./AutomationView";
 import { stopCoverageText, stopGuardText } from "../lib/orders";
 import { PendingOrderList } from "./PortfolioView";
@@ -180,15 +180,21 @@ export function HoldingView({
   };
   const addingNote = noteForm !== null && !noteForm.entryId && !noteForm.orderId;
   const position = data.position;
-  const currency = data.accountCurrency ?? "EUR";
-  const positionHistory = holdingPositionHistory(data);
+  const currency = accountCurrency(data.accountCurrency);
+  // Worked out once for the holding read, not again on every keystroke in its forms.
+  const positionHistory = useMemo(() => holdingPositionHistory(data), [data]);
   const quote = data.instrument.currencyCode;
   const label = instrumentLabel(data.ticker, book, data.instrument);
   const value = position ? walletNumber(position, "currentValue") : undefined;
   const pnl = position ? walletNumber(position, "unrealizedProfitLoss") : undefined;
   const cost = value !== undefined && pnl !== undefined ? value - pnl : undefined;
   const split = position ? resultSplit(position) : undefined;
-  const levels = priceLevels(data, t, locale);
+  const levels = useMemo(() => priceLevels(data, t, locale), [data, t, locale]);
+  const quoteCurrency = data.instrument.currencyCode;
+  // The chart's own inputs stay the same objects between renders, so it works out its geometry only when they change.
+  const chartLevels = useMemo(() => levels.filter((level): level is PriceLevel & ChartLevel => level.kind !== "last"), [levels]);
+  const chartFills = useMemo(() => chartTrades([...(data.history?.fills ?? []), ...(data.history?.olderFills ?? [])], quoteCurrency, t, locale,
+    (time) => chartFactor(data.history?.splits, data.prices?.points ?? [], time)), [data, quoteCurrency, t, locale]);
   // The price now: Trading 212's for a holding, else the quote provider's when it answered.
   const lastPrice = position?.currentPrice || data.quote?.price;
   const guard = position ? stopProtection(position, data.orders) : undefined;
@@ -201,19 +207,21 @@ export function HoldingView({
   // Distinct stop prices: two stop-limits at one stop trigger together.
   const several = new Set(guard?.levels.map((level) => level.stopPrice)).size > 1;
   const guardDetail = outcome
-    ? fill(t(several ? (outcome.pnlAtStop === undefined ? "stopsOutcomeShort" : "stopsOutcome") : (outcome.pnlAtStop === undefined ? "stopOutcomeShort" : "stopOutcome")), { change: money(-outcome.drop, currency, locale, { signed: true }), pnl: money(outcome.pnlAtStop, currency, locale, { signed: true }) })
-      + (guard?.levels.some((level) => level.limitPrice !== undefined) ? ` ${t("stopLimitOutcome")}` : "")
+    ? sentences(locale, [
+      fill(t(several ? (outcome.pnlAtStop === undefined ? "stopsOutcomeShort" : "stopsOutcome") : (outcome.pnlAtStop === undefined ? "stopOutcomeShort" : "stopOutcome")), { change: money(-outcome.drop, currency, locale, { signed: true }), pnl: money(outcome.pnlAtStop, currency, locale, { signed: true }) }),
+      guard?.levels.some((level) => level.limitPrice !== undefined) && t("stopLimitOutcome"),
+    ])
     : undefined;
   const stop = position && writeEnabled && onProtect ? suggestedStop(position, guard) : undefined;
   const protect = stop && onProtect
-    ? <button type="button" className="secondaryButton compactButton" disabled={busy} onClick={() => onProtect(stop)}>{guard ? t("addStopForRest") : t("addStopLoss")}</button>
+    ? <button type="button" className="secondaryButton compactButton" data-focus-id="holding-protect" disabled={busy} onClick={() => onProtect(stop)}>{guard ? t("addStopForRest") : t("addStopLoss")}</button>
     : undefined;
   const eyebrow = [data.instrument.type ? instrumentTypeLabel(data.instrument.type, t) : undefined, quote, marketText(data, t, locale)].filter(Boolean).join(" · ");
   const share = data.weight === undefined ? "—" : data.targetWeight === undefined ? pct(data.weight, locale) : `${pct(data.weight, locale)} / ${fill(t("targetShare"), { percent: pct(data.targetWeight, locale) })}`;
   return (
     <main className="contentStack">
       <nav className="holdingNav">
-        <button type="button" className="linkButton" disabled={busy} onClick={onBack}>‹ {backLabel ?? t("backToHoldings")}</button>
+        <button type="button" className="linkButton" disabled={busy} onClick={onBack}><span aria-hidden="true">‹ </span>{backLabel ?? t("backToHoldings")}</button>
         {onWatch && (
           <button type="button" className={`watchToggle${data.watching ? " on" : ""}`} aria-pressed={Boolean(data.watching)} disabled={busy}
             title={t("watchToggleLabel")} onClick={() => onWatch(!data.watching)}>
@@ -247,8 +255,8 @@ export function HoldingView({
           )}
           {writeEnabled && (
             <div className="holdingActions">
-              <button type="button" className="primaryButton" onClick={() => onTrade("buy")}>{t("buy")}</button>
-              {position && position.quantityAvailableForTrading > 0 && <button type="button" className="secondaryButton" onClick={() => onTrade("sell")}>{t("sell")}</button>}
+              <button type="button" className="primaryButton" data-focus-id="holding-buy" onClick={() => onTrade("buy")}>{t("buy")}</button>
+              {position && position.quantityAvailableForTrading > 0 && <button type="button" className="secondaryButton" data-focus-id="holding-sell" onClick={() => onTrade("sell")}>{t("sell")}</button>}
             </div>
           )}
         </div>
@@ -259,14 +267,14 @@ export function HoldingView({
             <Metric label={t("currentPrice")} value={money(position.currentPrice, quote ?? currency, locale)} />
             <Metric label={t("averagePrice")} value={money(position.averagePricePaid, quote ?? currency, locale)} />
             <Metric label={t("accountShare")} value={share} />
-            <Metric label={t("lastUpdated")} value={time(data.timestamp, locale)} compact />
+            <Metric label={t("lastUpdated")} value={whenText(data.timestamp, locale)} compact />
           </div>
         )}
       </section>
 
       {data.prices && data.prices.points.length >= 2 ? (
         <section className="dataPanel">
-          <PriceChart prices={data.prices} trades={chartTrades([...fills, ...(data.history?.olderFills ?? [])], quote, t, locale, (time) => chartFactor(data.history?.splits, data.prices!.points, time))} levels={levels.filter((level): level is PriceLevel & ChartLevel => level.kind !== "last")}
+          <PriceChart prices={data.prices} trades={chartFills} levels={chartLevels}
             {...(quote ? { currency: quote } : {})} locale={locale} t={t} />
         </section>
       ) : data.pricesMissing && (
@@ -443,8 +451,8 @@ function FillsPanel({ fills, truncated, notes, locale, t, busy, formFor, form, o
                   {rule && <small className="actionRule">{rule}</small>}
                 </div>
                 <div className="historyAmount">
-                  <strong>{item.netValue === undefined ? "—" : money(item.netValue, item.accountCurrency ?? "EUR", locale)}</strong>
-                  {item.realisedProfitLoss ? <small className={signedClass(item.realisedProfitLoss)}>{fill(t("holdingRealized"), { amount: money(item.realisedProfitLoss, item.accountCurrency ?? "EUR", locale, { signed: true }) })}</small> : null}
+                  <strong>{item.netValue === undefined ? "—" : money(item.netValue, accountCurrency(item.accountCurrency), locale)}</strong>
+                  {item.realisedProfitLoss ? <small className={signedClass(item.realisedProfitLoss)}>{fill(t("holdingRealized"), { amount: money(item.realisedProfitLoss, accountCurrency(item.accountCurrency), locale, { signed: true }) })}</small> : null}
                 </div>
                 {note && text && <p className="fillNote" title={text}><span>{t(note.thesis ? "journalWhy" : "journalReview")}</span>{text}</p>}
                 {writing && <div className="fillNoteForm">{form}</div>}
@@ -468,7 +476,7 @@ function NextDividends({ payments, frequency, today, currency, locale, t }: {
   payments: Array<{ on: string; amount: number }>;
   frequency: 52 | 26 | 12 | 4 | 2 | 1 | undefined;
   today: string;
-  currency: string;
+  currency: string | undefined;
   locale: SupportedLocale;
   t: Translator;
 }) {

@@ -74,6 +74,6 @@ describe("risk panel", () => {
     expect(html).toContain("每日涨跌分布");
     expect(html).toContain("单日最大跌幅");
     // Chinese sentences run on without a space.
-    expect(renderToStaticMarkup(createElement(RiskPanel, { returns, benchmark, locale: "zh-CN", t: createTranslator("zh-CN") }))).toContain("不计入天数和图表。记录满一年后才显示收益 ÷ 波动。Beta 表示 VUSA");
+    expect(renderToStaticMarkup(createElement(RiskPanel, { returns, benchmark, locale: "zh-CN", t: createTranslator("zh-CN") }))).toContain("不计入天数和图表。记录满一年后才显示收益 ÷ 波动。贝塔表示 VUSA");
   });
 });

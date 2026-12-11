@@ -55,7 +55,7 @@ describe("dividend calendar", () => {
     expect(html).toContain("<small>KO · 约 11月15日</small>");
     expect(html).toContain('<span class="calendarRange">2026年10月 至 2027年9月</span>');
     expect(html).toContain('<span class="columnLabel">10月</span>');
-    expect(render(forward([]), "zh-CN")).toContain("暂无预计分红：近 12 个月没有持仓派过息。");
+    expect(render(forward([]), "zh-CN")).toContain("暂无预计分红：近 12 个月没有持仓分过红。");
   });
 
   it("says when a payment made this month leaves the months short of the year's total, and a month only paid", () => {

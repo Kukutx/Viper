@@ -5,10 +5,10 @@
 
 import { useState } from "react";
 import type { AllocationAnalysis, HoldingRisk } from "../../shared/history";
-import { localeTag, type SupportedLocale } from "../i18n";
-import { dayLabel, num, pct } from "../lib/format";
+import type { SupportedLocale } from "../i18n";
+import { dayLabel, num, numberFormat, pct } from "../lib/format";
 import { instrumentLabel, instrumentText, type InstrumentBook } from "../lib/instruments";
-import { fill, sentences, type Translator } from "../lib/messages";
+import { fill, listText, sentences, type Translator } from "../lib/messages";
 import { ViewSwitch } from "./charts";
 import { Tile } from "./risk";
 
@@ -19,7 +19,7 @@ const MAX_NAMED = 8;
 
 /** A correlation to two decimals, as every cell and title shows it: "0.60", "-0.15". */
 const correlationNumber = (value: number, locale: SupportedLocale) =>
-  new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  numberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
 /** A correlation as it fits a small cell: ".62", ".60", "−.15", "1". */
 export function correlationText(value: number, locale: SupportedLocale): string {
@@ -75,7 +75,7 @@ export function HoldingRiskPanel({ data, book, locale, t }: { data: Pick<Allocat
   const later = data.riskMissing?.some((item) => item.reason === "later");
   // The holdings a note names, by name, the first few of a long list.
   const named = (tickers: string[]) => {
-    const list = tickers.slice(0, MAX_NAMED).map((ticker) => instrumentText(ticker, book)).join(locale === "zh-CN" ? "、" : ", ");
+    const list = listText(tickers.slice(0, MAX_NAMED).map((ticker) => instrumentText(ticker, book)), locale);
     return tickers.length > MAX_NAMED ? fill(t("holdingRiskAndMore"), { list, count: String(tickers.length - MAX_NAMED) }) : list;
   };
   const unread = data.riskMissing?.filter((item) => item.reason !== "later").map((item) => item.ticker) ?? [];

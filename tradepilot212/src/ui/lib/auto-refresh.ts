@@ -9,6 +9,7 @@ import type { PortfolioToday } from "../../shared/today";
 import { localeTag, type SupportedLocale } from "../i18n";
 import type { Translator } from "./messages";
 import { dateTime } from "./format";
+import { readSwitch, saveSwitch } from "./storage";
 
 /** While a holding's market is open. */
 export const LIVE_MS = 60_000;
@@ -33,21 +34,9 @@ export function refreshDelay(today: Pick<PortfolioToday, "open"> | undefined, ho
 }
 
 /** The reader's choice, kept in this browser; on unless they turned it off. Storage that cannot be read keeps it on. */
-export function readAutoRefresh(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(STORAGE_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
+export const readAutoRefresh = (): boolean => readSwitch(STORAGE_KEY);
 
-export function saveAutoRefresh(on: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, on ? "on" : "off");
-  } catch {
-    // A browser that keeps nothing asks again next time.
-  }
-}
+export const saveAutoRefresh = (on: boolean): void => saveSwitch(STORAGE_KEY, on);
 
 /** How long ago `timestamp` was, in words: "Just now", "3 minutes ago", "2 hours ago", else the date and time. */
 export function ageText(timestamp: string, now: number, locale: SupportedLocale, t: Translator): { text: string; stale: boolean } {
