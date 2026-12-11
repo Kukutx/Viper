@@ -107,7 +107,7 @@ export function RiskPanel({ returns, benchmark, locale, t }: { returns: TimeWeig
           )}
         </div>
       )}
-      <p className="panelNote">{sentences(locale, [t("riskNote"), risk.ratio !== undefined ? t("riskNoteRatio") : risk.annualized === undefined && t("riskNoteNoRatio"), bench && fill(t(bench.beta !== undefined ? "riskNoteBenchmark" : "riskNoteNoBeta"), { name })])}</p>
+      <p className="panelNote">{sentences(locale, [t("riskNote"), risk.ratio !== undefined ? t("riskNoteRatio") : risk.annualized === undefined && t("riskNoteNoRatio"), bench && fill(t(bench.beta !== undefined ? "riskNoteBenchmark" : "riskNoteNoBeta"), { name }), risk.estimated && t("estimateIncludesSentence")])}</p>
     </figure>
   );
 }

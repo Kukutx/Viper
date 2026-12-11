@@ -1,7 +1,8 @@
 name: app-store-optimization
 title: App Store Optimization
-description: ASO audit of an App Store or Google Play listing, scoring metadata, screenshots, ratings and updates for search visibility and conversion, with ranked fixes. Not for copy or design.
+description: ASO audit of an App Store or Google Play listing, scoring metadata, screenshots, ratings and updates with ranked fixes. Use when a listing underperforms, not to write copy or design art.
 category: marketing
 include_in_prompt: false
 triggers:
 - app store optimization
+- a listing underperforms

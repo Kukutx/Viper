@@ -8,8 +8,6 @@ Four levels: merge fields only (name, company, title, which no longer distinguis
 
 The observation must lead logically to the problem being solved; a shared university followed by a pitch is a trick, not relevance. Test the opening from the reader's side with "so what does this have to do with me?" and rewrite it when there is no answer.
 
-Signals to look for, each paired with "which usually means…": recent funding, roles being hired, the technology in use, a public post or talk, company news, a change on their website. Recent and specific beats old and vague: a new head of the exact buying function last month outranks "the company was in the news". Signals that lower priority: layoffs in the target department, no product news for half a year, a team page with only the founders when the product needs a budget, a buyer role that keeps changing hands.
-
 ## Framing by reader
 
 | Situation | Shape |
@@ -28,7 +26,8 @@ The more senior the reader, the quieter the subject and the smaller the ask ("wo
 - Not written: "I never heard back", "just checking in", "bumping this to the top of your inbox", "did you see my last email", a fake "Re:" or a countdown.
 - **The closing email** says this is the last one for now, assumes the timing is wrong rather than blaming the reader, leaves the door open, and may offer numbered replies (interested, later, stop). Once sent it is honoured: no further contact. A reply asking to stop is an opt-out.
 - Check a draft: count the sentences that start with "I" or "we"; keep one proof point instead of a list of features; do not ask for a half-hour call in the first email; do not contact a crowd of people at one company.
-- When emails are opened but not answered, the body is irrelevant or the ask is too heavy. When they are not opened, suspect the subject, the list and the sending reputation before the wording.
+- Judge a sequence by replies, not opens. Privacy features in mail clients, such as Apple Mail Privacy Protection, load tracking images without the person reading, so open rates overstate attention. No replies with mail arriving normally points to an irrelevant body or too heavy an ask; bounces and spam placement point to the list, the sending setup and the domain's reputation before the wording.
+- Volume has technical rules as well as legal ones. Gmail, for example, requires every sender to authenticate with SPF or DKIM and keep the spam rate it reports below 0.3%, and senders of more than 5,000 messages a day to Gmail addresses also need DMARC and one-click unsubscribe on marketing mail. Check each mailbox provider's current sender guidelines before a sequence runs at volume, and consider a separate sending domain so that a reputation problem does not reach the user's everyday mail.
 - Keep the source and the date for every contact, so the origin of an address can be explained when someone asks.
 
 ## Objections by kind

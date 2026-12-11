@@ -72,7 +72,7 @@ describe("account resources", () => {
     const read = async (uri: string) => JSON.parse(((await client.readResource({ uri })).contents[0] as { text: string }).text) as Record<string, unknown>;
     const holdings = await read("tradepilot://demo/holdings");
     expect(holdings.environment).toBe("demo");
-    expect((holdings.positions as unknown[]).length).toBe(5);
+    expect((holdings.positions as unknown[]).length).toBe(6);
     expect(holdings).not.toHaveProperty("activity");
     expect(await read("tradepilot://demo/targets")).toEqual({ environment: "demo", targets: null });
     await services.targets.set("demo", { targets: [{ instrument: "AAPL", weight: 0.5 }] });

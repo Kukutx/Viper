@@ -7,7 +7,7 @@
 | | 应用（Worker、Node、插件） | 无界面 MCP 服务 |
 | --- | --- | --- |
 | 界面 | MCP App 组件，加文字 | 只有文字和结构化内容 |
-| 工具 | 62 个，其中 7 个是组件自己的刷新 | 55 个：模型用的全部工具，没有 `app_get_*` / `app_list_*` |
+| 工具 | 64 个，其中 7 个是组件自己的刷新 | 57 个：模型用的全部工具，没有 `app_get_*` / `app_list_*` |
 | 传输 | 带 OAuth 的 HTTP，或 stdio | stdio，或带 Bearer 令牌的 HTTP |
 | 写操作 | 在组件里确认，或在纯文字宿主里由模型调用 | `TRADEPILOT_WRITES=off`（默认）、`demo` 或 `live`（见下文） |
 
@@ -87,11 +87,11 @@ TRADEPILOT_MCP_TOKEN=$(openssl rand -hex 32) node tradepilot212/mcp/server.mjs -
 - **Live**（只有 `TRADEPILOT_WRITES=live`）：只有用户在宿主自己的确认框里勾选“确认发送”和“我明白这会使用真实资金”后才发送。模型不能代替用户：只传 `liveAcknowledged` 不够，不能弹表单的宿主会收到 `CONFIRMATION_UNAVAILABLE`。HTTP 模式下每个请求单独处理，无法弹确认框，所以 HTTP 永远不会向 Live 发送。
 - 同一个数据目录里由其他进程生成的令牌（比如开了 Live 的插件）在这里会再检查一次：只允许 Demo 的服务不会发送它。
 
-被拒绝时返回带错误码的工具错误：`LIVE_WRITES_DISABLED`、`CONFIRMATION_UNAVAILABLE`、`CONFIRMATION_DECLINED`，以及应用本身的错误码（`POLICY_BLOCKED`、`LIVE_ACK_REQUIRED` 等）。
+被拒绝时返回带错误码的工具错误：`LIVE_WRITES_DISABLED`、`CONFIRMATION_UNAVAILABLE`、`CONFIRMATION_DECLINED`，以及应用本身的错误码（`POLICY_BLOCKED`、`LIVE_ACK_REQUIRED`、`BROKER_UNAUTHORIZED`、带缺失权限的 `BROKER_FORBIDDEN`、`PIES_RETIRED` 等）。
 
 ## 提供的内容
 
-- 工具：账户（总览、当日涨跌、持仓、挂单、历史、现金、收入、税务年度）、分析（配置与风险、对比基准的业绩、收益归因、交易计划、按目标再平衡、报价和交易时间）、保存的状态（目标配置、投资目标、自选、价格/账户/新上市提醒、交易日志、定投计划），以及打开写操作后的上述下单流程。每个结果都有给模型看的文字摘要，以及带 `outputSchema` 的 `structuredContent`。
+- 工具：账户（总览、当日涨跌、持仓、挂单、历史、现金、收入、税务年度）、分析（配置与风险、对比基准的业绩、收益归因、交易计划、按目标再平衡、报价和交易时间）、保存的状态（目标配置、投资目标、自选、价格/账户/新上市提醒、交易日志、定投计划）及其备份与恢复（`manage_backup`，见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)）、连接检查（`check_connection`：Trading 212 是否接受密钥、缺少哪些权限，见 [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission)），以及打开写操作后的上述下单流程。每个结果都有给模型看的文字摘要，以及带 `outputSchema` 的 `structuredContent`。
 - 资源：`tradepilot://<demo|live>/holdings`、`journal`、`targets`、`watchlist` 和 `goal`，stdio 下支持订阅。
 - 提示词：插件的技能（组合复盘、每日简报、风险检查、再平衡、交易日志、订单跟进、税务年度）。
 

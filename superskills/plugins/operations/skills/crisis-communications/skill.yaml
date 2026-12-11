@@ -1,7 +1,8 @@
 name: crisis-communications
 title: Crisis Communications
-description: Handle a public crisis (data breach, outage backlash, billing error, viral complaint) by tiering it, deciding who hears first and writing the holding statement. Not for the technical fix.
+description: Tier a public crisis such as a breach, outage backlash, billing error or viral complaint, order who hears first and draft statements. Use when outsiders know, not to run the incident.
 category: operations
 include_in_prompt: false
 triggers:
 - crisis communications
+- outsiders know

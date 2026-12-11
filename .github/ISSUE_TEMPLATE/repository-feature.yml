@@ -1,0 +1,41 @@
+name: Repository tooling, CI or templates request
+description: Suggest an improvement to the root tooling (tools/), the shared workflows, Dependabot or the project templates
+title: "[repository] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a change inside one project, use that project's form instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - "tools/viper.mjs (check, verify, doctor, status, new, ...)"
+        - Pull request checks (viper.yml, Validation Gate)
+        - Repository checks (repository.yml)
+        - Dependabot or automatic merging
+        - A project template, or a new one
+        - Root documents
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What you want to do, or what slows you down today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: The command, check, workflow or template you would like, and how it would behave.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Effect on projects and security
+      description: Would it change what every project must do, widen workflow permissions or add a dependency? Say which.

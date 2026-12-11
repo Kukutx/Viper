@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Built by `npm run build` and committed, so that the plugin runs without an install step.
+dist/** linguist-generated=true -diff

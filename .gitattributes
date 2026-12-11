@@ -1,0 +1,19 @@
+# LF in the repository and in every checkout, whatever the platform; Windows command scripts need CRLF.
+# Projects keep their own .gitattributes for what only they have.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Never converted or diffed as text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.vsix binary
+*.woff binary
+*.woff2 binary

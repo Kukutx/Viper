@@ -1,7 +1,8 @@
 name: multilingual-docs
 title: Multilingual Docs
-description: Keep docs, articles or site copy in several languages in step with one source language at native quality, with parity checks and native review. Not for one-off translations or microcopy.
+description: Keep docs, articles or site copy in several languages in step with one source language at native quality, with parity checks. Use for maintained translations, not one-off ones or UI strings.
 category: writing
 include_in_prompt: false
 triggers:
 - multilingual docs
+- maintained translations

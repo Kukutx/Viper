@@ -3,10 +3,15 @@
 // the position, whatever was bought or sold.
 
 import type { PositionHistory } from "../../shared/position-history";
-import type { SupportedLocale } from "../i18n";
+import type { MessageKey, SupportedLocale } from "../i18n";
 import { dayLabel, money, qty, signedClass } from "../lib/format";
 import { fill, sentences, type Translator } from "../lib/messages";
 import { axisMoney, LineChart, type Grid } from "./charts";
+
+/** How each kind of corporate action counted in the net put in was counted. */
+const COUNTED_KEYS: Record<NonNullable<PositionHistory["counted"]>[number], MessageKey> = {
+  free: "positionCountedFree", close: "positionCountedClose", cost: "positionCountedCost", parent: "positionCountedParent",
+};
 
 /** Pence and pounds are one currency. */
 const major = (currency: string) => (currency.toUpperCase() === "GBX" ? "GBP" : currency.toUpperCase());
@@ -30,6 +35,8 @@ export function PositionChart({ history, currency, quoteCurrency, locale, t }: {
           fill(t(history.startShares > 0 ? "positionNote" : "positionNoteBought"), { date: dayLabel(first.date, locale), shares: qty(history.startShares, locale) }),
           rate,
           history.shortened && fill(t("positionShortened"), { date: dayLabel(first.date, locale) }),
+          ...(history.counted ?? []).map((kind) => t(COUNTED_KEYS[kind])),
+          !!history.counted?.length && t("positionCountedEstimate"),
         ])}
       </p>
     </>

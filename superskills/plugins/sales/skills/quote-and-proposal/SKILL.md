@@ -1,6 +1,7 @@
 ---
 name: quote-and-proposal
-description: Turn job notes, a call transcript, photos, drawings or a client brief into a priced quote, estimate, proposal or statement of work with scope and exclusions. Not for grants or contracts.
+description: Turn job notes, a transcript, photos, drawings or a brief into a priced quote, estimate, proposal or SOW with exclusions. Use when pricing a client job, not grants, tenders or contracts.
+license: MIT
 ---
 
 # Quote and Proposal
@@ -35,6 +36,7 @@ Every gap has exactly two outcomes: ask, when the answer is quick to get and cha
 3. Break the price into items the client can make a decision about (equipment, electrical work, access, permits), not into "materials" and "labour" and not down to the screws. A client can remove an item; faced with one number they can only say it is too much.
 4. At most two or three options, with the recommended one marked and one sentence of reason. Do not include a cheap option the user would not want to deliver.
 5. Terms come from the user's past proposals. Otherwise propose conservative defaults for confirmation: a deposit of 30% to 50% (higher when materials are heavy), payment in 15 or 30 days, validity of 30 days, changes approved in writing. Terms weaker than the user's usual ones are pointed out to the user.
+6. The price says whether tax (VAT, GST or sales tax) is included. Whether tax applies and at what rate comes from the user's past quotes or their accountant, not from a guess, since a quote that omits it either loses the margin or surprises the client.
 
 ## The document
 

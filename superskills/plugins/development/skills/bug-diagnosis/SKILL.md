@@ -1,9 +1,12 @@
 ---
 name: bug-diagnosis
-description: Diagnose a software bug, error, crash or failing behavior from symptoms, logs, code and recent changes, even when evidence is thin. Not for reviewing code that has no observed failure.
+description: Diagnose a software bug, error, crash, failing test or regression from symptoms, logs, code and recent changes. Use when something observably fails, not for reviewing code with no failure.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Bug Diagnosis
+
+Owns explaining and fixing an observed failure. Code with no observed failure goes to `development/code-review`. Running a live outage (severity, status updates, postmortem) is `operations/incident-response`; the root-cause hunt inside it still follows this Skill.
 
 ## First: a check that goes red on this bug
 
@@ -46,10 +49,10 @@ List alternative causes only when they are plausible enough to change the debug 
 
 - State confidence that matches the evidence; a cause is confirmed only when its prediction was tested.
 - Start from the evidence. Cache clearing, dependency reinstalls and rewrites come in only when evidence points there.
+- When more evidence is needed from the user, give the most useful first diagnostic path with what is already available in the same reply, so the request for logs is not the whole answer.
 - Explain the failing point itself first: the first faulting frame or the first real error. Something nearby that looks related is context, not evidence of cause.
-- Give a useful first diagnostic path before asking the user to gather more.
 - When the same fix fails a third time, stop repeating it. Write down only what has been verified and one hypothesis that has not been tested yet, and make the next step a different one. Discard the theory, not a diff that was correct on its own.
-- Account for differences between production and local environments.
+- When it fails in one environment only, diff that environment against a working one first: configuration, data, versions, feature flags, permissions and infrastructure in between.
 - When the same error appears for every valid input, suspect an account, environment or configuration gate before changing the payload. "Not found" and "not allowed" can be the same response, so confirm the identity and scope in use first.
 - A successful parse or build is not proof that runtime behavior is fixed. A check proves only its own layer: one piece valid, the combination valid, or the behavior in effect at runtime. Say which layer each check covered.
 - Replace secrets with a placeholder in every command, log and captured artifact that is shown, and ask for redacted versions when requesting logs, HAR files or dumps.

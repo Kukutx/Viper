@@ -1,7 +1,8 @@
 name: bills-and-payables
 title: Bills and Payables
-description: Process supplier bills and invoices — catch duplicates, code them to accounts, match against orders and propose which to pay this week against cash. Not for chasing money owed to you.
+description: Process supplier bills, catch duplicates, code them to accounts, match orders and propose this week's payment run against cash. Use when you owe suppliers, not for chasing money owed to you.
 category: finance
 include_in_prompt: false
 triggers:
 - bills and payables
+- you owe suppliers

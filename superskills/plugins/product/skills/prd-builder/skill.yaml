@@ -1,8 +1,8 @@
 name: prd-builder
 title: PRD Builder
-description: Turn a product or feature idea into a narrow, buildable PRD with MVP scope, out-of-scope, user flows and testable acceptance criteria. Use for PRDs and feature specs, not technical design.
+description: Turn a product or feature idea into a buildable PRD with MVP scope, non-goals, flows and testable acceptance criteria. Use when specifying a feature, not technical design or a Spec Kit spec.
 category: product
 include_in_prompt: false
 triggers:
 - prd builder
-- feature specs
+- specifying a feature

@@ -57,9 +57,9 @@ function payload(kinds: string, fields: string) {
 const drafted = "environment:s purpose:s title:s legs:a notes:a credentials:o writeEnabled:b";
 const dashboard = "appName:s environment:s credentials:o account:o positions:a orders:a activity:a preferences:o timestamp:s writeEnabled:b";
 const holding = "environment:s credentials:o ticker:s instrument:o accountCurrency:s accountRate:n position:o watching:o weight:n orders:a alerts:a journal:a market:o history:o prices:o day:o timestamp:s writeEnabled:b";
-const pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a writeEnabled:b";
+const pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a retired:o writeEnabled:b";
 const plan = "environment:s credentials:o candidates:a account:o timestamp:s writeEnabled:b";
-const automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o settings:o timestamp:s writeEnabled:b";
+const automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o connection:o settings:o timestamp:s writeEnabled:b";
 // What the broker sent back, as it sent it.
 const execution = "environment:s ok:b status:s order:u message:s";
 
@@ -70,7 +70,7 @@ export const TOOL_OUTPUT: Record<string, ReturnType<typeof payload>> = {
   app_execute_cancel: payload("order_execution", execution),
   app_execute_order: payload("order_execution", `${execution} verificationId:s`),
   app_execute_replace: payload("replace_execution", "environment:s orderId:s ok:b stage:s reason:s order:u newOrderId:s draft:o message:s verificationId:s"),
-  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s"),
+  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s error:o"),
   app_get_automation: payload("automation", automation),
   app_get_dashboard: payload("portfolio", dashboard),
   app_get_holding: payload("holding", holding),
@@ -84,6 +84,7 @@ export const TOOL_OUTPUT: Record<string, ReturnType<typeof payload>> = {
   app_prepare_replace: payload("replace_preview", "token:s expiresAt:s snapshotAt:s environment:s orderId:s original:o draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
   app_prepare_pie_change: payload("pie_change_preview", "token:s expiresAt:s environment:s action:s pieId:n request:o current:o changes:a notices:a"),
   app_verify_unknown_execution: payload("execution_verification", "verificationId:s environment:s operation:s status:s message:s"),
+  check_connection: payload("connection", "credentials:o environment:s environments:a timestamp:s"),
   get_automation_overview: payload("automation", automation),
   get_cash_history: payload("cash_history", "environment:s period:o items:a count:n offset:n maxPages:n totals:o currency:s filter:o truncated:b timestamp:s"),
   get_holding_detail: payload("holding", holding),
@@ -93,7 +94,7 @@ export const TOOL_OUTPUT: Record<string, ReturnType<typeof payload>> = {
   get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
   get_pie: payload("pies", pies),
   get_portfolio_dashboard: payload("portfolio", dashboard),
-  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
+  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a valueEstimate:o trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
   get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
   get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
   get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),
@@ -105,6 +106,7 @@ export const TOOL_OUTPUT: Record<string, ReturnType<typeof payload>> = {
   list_pies: payload("pies", pies),
   list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
   manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
+  manage_backup: payload("backup_export|backup_preview|backup_import", "environment:s fileName:s counts:o leftOut:n backup:o from:o mode:s crossEnvironment:b applied:b kinds:a notes:a timestamp:s"),
   manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
   manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
   manage_price_alerts: payload("price_alert", "alert:o deleted:u"),

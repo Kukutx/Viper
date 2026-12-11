@@ -1,0 +1,23 @@
+name: 玄枢 XuanShu feature request
+description: Suggest an improvement to XuanShu
+title: "[xuanshu] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What would you like to calculate, see or automate?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: The behavior, API or MCP tool you would like. If it follows a school or a classical source, name it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional workarounds or other designs.

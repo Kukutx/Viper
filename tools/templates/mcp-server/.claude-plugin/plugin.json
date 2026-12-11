@@ -1,0 +1,16 @@
+{
+  "name": "mcp-server-template",
+  "displayName": "MCP Server Template",
+  "version": "0.1.0",
+  "description": "An MCP server built from the Viper template: one example tool over stdio, packaged as a Claude Code plugin.",
+  "author": {
+    "name": "Kukutx",
+    "url": "https://github.com/Kukutx"
+  },
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/mcp-server-template#readme",
+  "repository": "https://github.com/Kukutx/Viper/tree/main/mcp-server-template",
+  "license": "MIT",
+  "keywords": [
+    "mcp"
+  ]
+}

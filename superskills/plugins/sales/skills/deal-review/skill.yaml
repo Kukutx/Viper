@@ -1,7 +1,8 @@
 name: deal-review
 title: Deal Review
-description: Review one B2B deal or customer account for health, qualification gaps, stakeholders, what blocks the next stage and renewal or churn risk. Use to judge will this deal close, not pipelines.
+description: Review one B2B deal or account for health, qualification gaps, stakeholders, next-stage blockers and renewal risk. Use when judging whether one deal will close, not a whole pipeline.
 category: sales
 include_in_prompt: false
 triggers:
 - deal review
+- judging whether one deal will close

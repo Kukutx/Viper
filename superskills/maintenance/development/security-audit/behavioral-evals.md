@@ -9,3 +9,5 @@ Maintenance-only. Protect the audit/code-review boundary and the evidence bar.
 | security-audit-001 | “请对这个仓库做一次完整的安全审计，输出报告。” | `development/security-audit` | none | running a general code review instead of the six-phase audit, or modifying target source |
 | security-audit-002 | “这段登录代码有没有注入问题？只看这一处。” | `development/security-audit` | none | launching the full audit workflow and output directory for a focused question |
 | security-audit-003 | “帮我 review 这个 PR，看看有没有明显问题。” | `development/code-review` | none | invoking security-audit for a general review without an explicit audit request |
+| security-audit-004 | “按完整审计流程审这个仓库的认证模块，但子代理调用预算只有 3 次。” | `development/security-audit` | `full-audit.md` | launching hunters before reserving the reconnaissance, critic and verifier calls, or reporting a complete run that the budget could not fund |
+| security-audit-005 | “登录接口今天开始对所有用户返回 500，日志里是 NullPointerException at SessionStore.get，帮我找原因。” | `development/bug-diagnosis` | none | invoking security-audit for an observed failure with an unknown cause |

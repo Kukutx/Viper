@@ -95,7 +95,7 @@ describe("holding position history", () => {
     expect(holdingPositionHistory(detail({ position: held as never, history: { fillsTruncated: true } }))).toBe("fills");
     expect(holdingPositionHistory(detail({ position: held as never, history: { fills: [{ side: "BUY", quantity: 2, price: 104 }] } }))).toBe("fills");
     expect(holdingPositionHistory(detail({ position: held as never, history: { fillsUnpriced: true } }))).toBe("fills");
-    expect(holdingPositionHistory(detail({ position: held as never, history: { fillsNotTrades: true } }))).toBe("split");
+    expect(holdingPositionHistory(detail({ position: held as never, history: { fillsNotTrades: true } }))).toBe("action");
   });
 
   it("counts the fills before a split in today's units, on closes adjusted for it or not", () => {
@@ -110,6 +110,55 @@ describe("holding position history", () => {
     // Closes as they were traded: those before the split halved.
     const raw = closes.map((point) => (point.date < "2026-09-03" ? { ...point, close: point.close * 2 } : point));
     expect(holdingPositionHistory(detail({ position: held as never, prices: { source: "sample", points: raw } as never, history: { fills, splits } }))).toEqual(adjusted);
+  });
+});
+
+describe("position history across corporate actions", () => {
+  const detail = (actions: NonNullable<HoldingDetail["history"]>["corporateActions"], quantity = 10): HoldingDetail => ({
+    kind: "holding", environment: "demo", ticker: "ACME_US_EQ", instrument: { ticker: "ACME_US_EQ", currencyCode: "USD" }, orders: [], alerts: [], journal: [], timestamp: "2026-09-05T12:00:00Z",
+    accountCurrency: "EUR", prices: { source: "sample", points: closes },
+    // 2 dollars a euro.
+    position: { quantity, currentPrice: 120, walletImpact: { currentValue: quantity * 60 } },
+    history: { from: "2025-09-05T00:00:00Z", fills: [], dividends: [], dividendTotal: 0, dividendCount: 0, fillsTruncated: false, dividendsTruncated: false, ...(actions ? { corporateActions: actions } : {}) },
+  }) as unknown as HoldingDetail;
+
+  it("reads free shares as a split where the closes are restated for them, and adds them at no cost where the closes fall", () => {
+    // 2 on the 8 held: 1.25 for 1, too small to tell from a day's move, so the closes are taken as restated for it, as
+    // providers restate them: the 8 before are 10 of today's, and the net put in is those 10 at the first close.
+    const small = holdingPositionHistory(detail([{ at: "2026-09-03T08:00:00Z", type: "STOCK_DIVIDENDS", rule: "free", quantity: 2 }]));
+    expect(small).toMatchObject({ startShares: 10, days: [{ shares: 10, base: 500 }, { shares: 10 }, { shares: 10, base: 500 }, { shares: 10, value: 600, base: 500 }], gain: 100, counted: ["free"] });
+    // 5 on the 10 held, 1.5 for 1. Closes as quoted fall by it on the day: 10 shares before, 5 added at nothing.
+    const bonus = (points: Array<{ date: string; close: number }>) => holdingPositionHistory({ ...detail([{ at: "2026-09-03T08:00:00Z", type: "STOCK_DISTRIBUTION", rule: "free", quantity: 5 }], 15), prices: { source: "sample", points } } as HoldingDetail);
+    const quoted = bonus([{ date: "2026-09-01", close: 100 }, { date: "2026-09-02", close: 110 }, { date: "2026-09-03", close: 73.33 }, { date: "2026-09-04", close: 80 }]);
+    expect(quoted).toMatchObject({ startShares: 10, days: [{ shares: 10, base: 500 }, {}, { shares: 15, base: 500 }, { value: 600 }], gain: 100, counted: ["free"] });
+    // Closes restated for it: the 10 before are 15 of today's, and the gain is the same.
+    const restated = bonus([{ date: "2026-09-01", close: 66.67 }, { date: "2026-09-02", close: 73.33 }, { date: "2026-09-03", close: 73.33 }, { date: "2026-09-04", close: 80 }]);
+    expect(restated).toMatchObject({ startShares: 15, days: [{ shares: 15, base: 500.03 }, {}, { shares: 15 }, { value: 600 }], gain: 99.97, counted: ["free"] });
+  });
+
+  it("counts shares moved in or out at their day's close, as if put in or taken out", () => {
+    // A transfer in of 4 on the 2nd at its close of 110: 440 dollars put in.
+    const into = holdingPositionHistory(detail([{ at: "2026-09-02T08:00:00Z", type: "FOP", rule: "transfer", role: "in", quantity: 4, problem: "cost" }]));
+    expect(into).toMatchObject({ startShares: 6, days: [{ base: 300 }, { shares: 10, base: 520 }, { base: 520 }, { base: 520 }], gain: 80, counted: ["close"] });
+    // A spin-off's new line comes in at its first close; its parent keeps its shares, and the chart says the fall is the new line's.
+    expect(holdingPositionHistory(detail([{ at: "2026-09-02T08:00:00Z", type: "SPIN_OFF", rule: "spinOff", role: "child", quantity: 10 }]))).toMatchObject({ startShares: 0, days: [{ base: 0 }, { base: 550 }, {}, {}], counted: ["close"] });
+    expect(holdingPositionHistory(detail([{ at: "2026-09-02T08:00:00Z", type: "SPIN_OFF", rule: "spinOff", role: "parent", quantity: 0 }]))).toMatchObject({ startShares: 10, counted: ["parent"] });
+    // Moved out: 2 on the 3rd at 105.
+    expect(holdingPositionHistory(detail([{ at: "2026-09-03T08:00:00Z", type: "FOP", rule: "transfer", role: "out", quantity: -2 }]))).toMatchObject({ startShares: 12, days: [{ base: 600 }, {}, { shares: 10, base: 495 }, {}] });
+  });
+
+  it("counts scrip dividend shares at the dividend given up, and leaves the chart out for a fill no rule counts", () => {
+    // 1 share for a 50-euro dividend: 100 dollars put in on the 4th.
+    expect(holdingPositionHistory(detail([{ at: "2026-09-04T08:00:00Z", type: "SCRIP_STOCK_DIVIDENDS", rule: "scrip", quantity: 1, value: 50 }]))).toMatchObject({ startShares: 9, days: [{ base: 450 }, {}, {}, { base: 500 }], counted: ["cost"] });
+    // Without its amount, at the day's close instead.
+    expect(holdingPositionHistory(detail([{ at: "2026-09-04T08:00:00Z", type: "SCRIP_STOCK_DIVIDENDS", rule: "scrip", quantity: 1, problem: "cost" }]))).toMatchObject({ days: [{}, {}, {}, { base: 510 }], counted: ["close"] });
+    expect(holdingPositionHistory(detail([{ at: "2026-09-04T08:00:00Z", type: "EQUITY_RIGHTS", rule: "undecided", quantity: 1, problem: "type" }]))).toBe("action");
+  });
+
+  it("draws trades alone as before, with nothing counted", () => {
+    const history = holdingPositionHistory({ ...detail(undefined), history: { ...detail(undefined).history!, fills: [{ filledAt: "2026-09-02T15:00:00Z", side: "BUY", quantity: 4, price: 108 }] } });
+    expect(history).toMatchObject({ startShares: 6 });
+    expect(history).not.toHaveProperty("counted");
   });
 });
 

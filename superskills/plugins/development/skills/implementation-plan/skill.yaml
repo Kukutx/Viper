@@ -1,7 +1,8 @@
 name: implementation-plan
 title: Implementation Plan
-description: Turn a settled technical direction into file-level changes, ordered tasks, tests and rollout steps. Use only when a plan is the requested output and the architecture is already decided.
+description: Turn a settled technical direction into file-level changes, ordered tasks, tests and rollout steps. Use when that plan is the deliverable, not for undecided architecture or a roadmap.
 category: development
 include_in_prompt: false
 triggers:
 - implementation plan
+- that plan is the deliverable

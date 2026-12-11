@@ -1,6 +1,6 @@
 name: conversion-review
 title: Conversion Review
-description: Review a landing page, signup or checkout flow, popup or lead form for conversion problems, with ranked fixes and tests. Use when a page does not convert, not for SEO, ads or UI critique.
+description: Review a landing page, signup or checkout flow, popup or lead form for conversion problems with ranked fixes. Use when a page does not convert, not for SEO, test design or UI critique.
 category: marketing
 include_in_prompt: false
 triggers:

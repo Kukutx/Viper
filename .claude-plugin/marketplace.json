@@ -13,7 +13,7 @@
     },
     {
       "name": "superskills-creative",
-      "description": "Image-generation direction, promo video planning, narrated knowledge videos and xTool F1 engraving design.",
+      "description": "Image-generation direction, art animated with code, promo video planning, narrated knowledge videos and xTool F1 engraving design.",
       "source": "./superskills/plugins/creative",
       "strict": false
     },
@@ -31,7 +31,7 @@
     },
     {
       "name": "superskills-development",
-      "description": "Bug diagnosis, code review, technical design, implementation planning, technical debt triage, Drupal and WordPress sites, Godot 4.x (shared, 2D, 3D) and sprite animation pipelines, plus security audits, Expo apps, GSAP web animation and Three.js browser games.",
+      "description": "Bug diagnosis, code review, technical design, spec-driven development, implementation planning, technical debt triage, Drupal and WordPress sites, Godot 4.x (shared, 2D, 3D) and sprite animation pipelines, plus security audits, Expo apps, GSAP web animation and Three.js browser games.",
       "source": "./superskills/plugins/development",
       "strict": false
     },
@@ -43,7 +43,7 @@
     },
     {
       "name": "superskills-finance",
-      "description": "Bookkeeping and close, cash flow, payables and collections, payroll checks, valuation, financial models, unit economics, buying and selling a business, stock research, company profiles, rates and currency analysis, and portfolio reports.",
+      "description": "Bookkeeping and close, cash flow, payables and collections, payroll checks, internal controls testing, variance analysis, valuation, financial models, unit economics, buying and selling a business, stock research and screening, company profiles, rates and currency analysis, portfolio reports and US self-employed tax preparation.",
       "source": "./superskills/plugins/finance",
       "strict": false
     },
@@ -103,7 +103,7 @@
     },
     {
       "name": "superskills-sales",
-      "description": "Sales call prep and recap, outreach, deal and pipeline reviews, quotes and bids.",
+      "description": "Sales call prep and recap, outreach, deal and pipeline reviews, RevOps, quotes and proposals, grant and RFP bids.",
       "source": "./superskills/plugins/sales",
       "strict": false
     },

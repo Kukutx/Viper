@@ -9,7 +9,8 @@ generated sidecars. After any SKILL.md or plugin.json change, run::
 
 This runs, in order: ``generate_skill_yaml.py`` (Muse), then
 ``generate_openai_yaml.py`` (ChatGPT + Codex), then ``build_manifests.py``
-(the two marketplace manifests). ``--check`` runs each generator's own
+(the two marketplace manifests, the README plugin table and the
+docs/skills.md Skill index). ``--check`` runs each generator's own
 ``--check`` mode and reports the first failure; it writes nothing.
 """
 
@@ -26,7 +27,7 @@ DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 STEPS = (
     ("generate_skill_yaml.py", "Muse skill.yaml"),
     ("generate_openai_yaml.py", "ChatGPT/Codex openai.yaml"),
-    ("build_manifests.py", "marketplace manifests"),
+    ("build_manifests.py", "marketplace manifests and generated documents"),
 )
 
 

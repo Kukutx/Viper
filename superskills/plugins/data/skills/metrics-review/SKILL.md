@@ -1,6 +1,7 @@
 ---
 name: metrics-review
 description: Turn business, product or marketing metrics into a KPI report or health check with a scorecard, trends and next actions. Use for weekly or monthly reviews, not for exploring a raw dataset.
+license: MIT
 ---
 
 # Metrics Review
@@ -43,11 +44,11 @@ Defaults to start from and to retune after a few weeks; the owner's own targets 
 
 | Measure | Green | Yellow | Red |
 | --- | --- | --- | --- |
-| revenue month over month | flat or up | down up to 5%–10% | down more |
+| revenue month over month | flat or up | down by less than 10% | down 10% or more |
 | cash runway | 6 months or more | 3 to 6 | under 3 |
 | receivables | nothing past 30 days | something 31 to 60 days late | anything past 60 |
 | share of revenue from one channel | under 60% | 60% to 80% | over 80% |
-| return on ad spend | 3 or more | 1.5 to 3 | under 1.5 |
+| return on ad spend, against break-even (1 ÷ gross margin) | 20% or more above break-even | within 20% of break-even | below break-even |
 
 The overall status is the worst section's. A named customer, amount and deadline within a week turns the whole report red regardless of the colours.
 

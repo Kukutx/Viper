@@ -1,6 +1,7 @@
 ---
 name: deal-review
-description: Review one B2B deal or customer account for health, qualification gaps, stakeholders, what blocks the next stage and renewal or churn risk. Use to judge will this deal close, not pipelines.
+description: Review one B2B deal or account for health, qualification gaps, stakeholders, next-stage blockers and renewal risk. Use when judging whether one deal will close, not a whole pipeline.
+license: MIT
 ---
 
 # Deal Review
@@ -72,6 +73,5 @@ Health verdict in one line; the numbers (stage and its reality label, amount, cl
 
 ## Constraints
 
-- Do not present an inference about the customer's priorities as something they said.
-- Do not score a dimension that the material does not show.
+- An inference about the customer's priorities is labelled as an inference, not reported as something they said.
 - The review proposes updates to the user's records; it changes nothing.

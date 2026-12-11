@@ -27,7 +27,7 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 
 之后可以在 `/plugin` → Installed → Configure options 中修改这些选项。
 
-插件自带预先构建好的服务（`plugin/server.mjs`），只需要 `PATH` 里有 `node` 22+。状态和审计日志保存在插件数据目录中，插件更新后依然保留。
+插件自带预先构建好的服务（`plugin/server.mjs`），只需要 `PATH` 里有 `node` 22+。状态和审计日志保存在插件数据目录中，插件更新后依然保留。如果想把交易日志、计划、提醒和每日账户价值另存一份，可以用自动化页的“备份”，或者让模型用 `manage_backup` 备份（[AUTOMATION.md](./AUTOMATION.md#backup-and-restore)）。
 
 插件会忽略你打开 Claude Code 的那个文件夹里的 `.env` 文件，这样其他项目的设置无法改变它的规则。上面没有对应选项的设置，例如 `POLICY_*` 规则、`TIMEZONE`、`TAX_YEAR_START`、`DIGEST_HOUR`、`REPORTS`、`BENCHMARK`、`NOTIFY_QUIET_HOURS` 或 `NOTIFY_WEBHOOK_SECRET`，请写进插件数据目录里的 `.env.local`。上面的选项优先于它。
 
@@ -61,7 +61,7 @@ TradePilot 可以作为本地进程运行，而不是部署成公网 Worker。�
 | `tradepilot://demo/watchlist` | 自选列表中的标的及其备注 |
 | `tradepilot://demo/goal` | 投资目标及已达到的进度节点，或 `null` |
 
-客户端可以订阅其中任何一个。资源变化时，服务器会发送 `notifications/resources/updated`，客户端再读一次：交易日志、目标配置、自选列表和投资目标在每次保存时都会通知，不管是在组件里、通过工具还是由调度器保存（包括达到进度节点）；持仓在 TradePilot 向 Trading 212 发送操作之后，以及调度器每次读取账户市值时（大约每小时一次）通知，因为在 Trading 212 应用里做的改动只有那时才看得到。只有保持打开的连接才能收到变化，所以这只在 stdio 下有效；HTTP 服务每个请求单独处理。同一个数据目录上另一个 TradePilot 进程做的改动不会通知。
+客户端可以订阅其中任何一个。资源变化时，服务器会发送 `notifications/resources/updated`，客户端再读一次：交易日志、目标配置、自选列表和投资目标在每次保存时都会通知，不管是在组件里、通过工具还是由调度器保存（包括达到进度节点；恢复备份时每个资源只通知一次，不管写入了多少条）；持仓在 TradePilot 向 Trading 212 发送操作之后，以及调度器每次读取账户市值时（大约每小时一次）通知，因为在 Trading 212 应用里做的改动只有那时才看得到。只有保持打开的连接才能收到变化，所以这只在 stdio 下有效；HTTP 服务每个请求单独处理。同一个数据目录上另一个 TradePilot 进程做的改动不会通知。
 
 这些 prompt 由 `skills/*/SKILL.md` 生成到 `src/core/skill-prompts.ts`，因为 Worker 和打包后的插件在运行时读不到 `skills/`。修改 skill 后，运行 `pnpm build:prompts`（`pnpm build:plugin` 也会运行它）；两者不一致时会有测试失败。
 

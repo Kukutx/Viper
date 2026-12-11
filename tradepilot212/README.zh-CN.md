@@ -45,7 +45,7 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - 券商原生止损和止盈单（GTC，长期有效），两张联动：一张成交后 TradePilot 自动撤另一张
 - 挂单成交通知（包括在 Trading 212 App 里下的单）：全部成交（附均价）、部分成交、未成交就关闭，写进操作记录并推送到 webhook（[docs/zh-CN/AUTOMATION.md](./docs/zh-CN/AUTOMATION.md#order-fill-notices)）
 - 每周或每月定投计划：到期后等你确认，每一项可以用市价单，或用限价单封顶以防跳空高开；也可以按保存的目标权重分配一笔金额，最低配的买得最多；Demo 计划可以选择无人值守自动执行
-- Trading 212 Pies：查看每个 Pie 的市值、收益、股息、目标进度，以及每个成分的目标占比和实际偏离；确认后可新建、修改、复制、删除 Pie（[docs/zh-CN/PIES.md](./docs/zh-CN/PIES.md)）
+- Trading 212 Pies：查看每个 Pie 的市值、收益、股息、目标进度，以及每个成分的目标占比和实际偏离；确认后可新建、修改、复制、删除 Pie；如果 Trading 212 停用了已弃用的 Pies 接口，页面仍会显示账户里 Pie 中的现金和股数（[docs/zh-CN/PIES.md](./docs/zh-CN/PIES.md)）
 - 价格提醒（持仓或任何能取到外部报价的标的）：高于或低于某价格、当日相对前收盘涨跌超过一定比例（每个交易日自动重新启用）、从最高点回撤一定比例（移动止损式提醒）、相对成本价盈利或亏损一定比例，每分钟检查
 - 账户提醒：账户总值或可用现金不低于或不高于某个金额，或整个账户单日涨跌达到一定比例（任一方向，每个交易日自动重新启用）；在“自动化”页添加，也可以直接让 Claude 设置（[docs/zh-CN/AUTOMATION.md](./docs/zh-CN/AUTOMATION.md#account-alerts)）
 - 在宿主支持的地方，组件和对话互通：**提问**把关于当前页面的问题发到对话里；**保存**把持仓、成交、资金流水或税年导出为 CSV（Excel 打开中文不乱码）或 JSON；模型也会知道你正在看哪一页、页面上显示了什么，问“这个为什么跌了”不用再解释
@@ -53,8 +53,10 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - 未持仓标的的外部报价，数据源可插拔：默认免费的 Stooq，无需注册；也可以填自己的 Finnhub、Twelve Data 或 Alpha Vantage Key。价格提醒、自选列表、未持有标的的详情页、定投、再平衡和日志复盘都能用
 - 可选的 webhook 通知（Slack、Discord 或你自己的接口）：计划到期、订单发出、止损止盈成交、价格提醒和账户提醒、结果不确定时都会推送；还可以每天推一条账户摘要，包括当日涨跌、上次摘要以来到账的分红和未来一周预计的分红
 - 界面里的“自动化”页：定投计划、价格提醒和账户提醒、联动的止损止盈、今日额度使用和各项设置一目了然
+- 连接检查（`check_connection`、自动化页的“连接”面板和 `pnpm doctor`）：Trading 212 是否接受 API 密钥，哪些权限正常、哪些缺少，以及每个接口剩余的请求数；每项权限只发一个小的读取请求，从不发测试订单。密钥被拒绝和缺少权限各有各的提示，写明要在 Trading 212 里改什么（[docs/zh-CN/TROUBLESHOOTING.md](./docs/zh-CN/TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission)）
 - 根据每只持仓过去 12 个月的派息，预计未来 12 个月的股息收入；分红日历按月显示本月已到账和预计金额，列出每笔预计分红的大概日期，持仓页也会显示这只标的接下来的分红
-- 账户市值走势图，来自 TradePilot 自己每天的记录（Trading 212 的 API 没有历史市值）
+- 账户市值走势图，来自 TradePilot 自己每天的记录（Trading 212 的 API 没有历史市值）；开始记录之前的一年根据交易历史和每日收盘价估算，用虚线表示，并与有记录的日子核对（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#estimated-values)）
+- 备份与恢复只有 TradePilot 保存的数据（交易日志、目标权重、自选、投资目标、定投计划、各类提醒和每日账户价值），存成一个 JSON 文件；可以在自动化页、用 `manage_backup` 工具，或在本地服务器上用 `pnpm backup` / `pnpm restore` 操作。恢复前会先预演，恢复的计划也不会自动执行（[docs/zh-CN/AUTOMATION.md](./docs/zh-CN/AUTOMATION.md#backup-and-restore)）
 - 时间加权收益，可以和同期指数基金对比：默认是标普 500，也可以选你持有或自选里的任意 ETF，在收益图上画成第二条线，并给出跑赢或跑输多少个百分点（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md)）
 - 风险指标：业绩页给出年化波动率、收益 ÷ 波动、相对基准的 Beta 和相关系数、单日最大涨跌幅，以及每日涨跌分布图（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#risk)）
 - 风险平价权重：配置页给出让每个持仓贡献相同风险份额的权重（相关性向平均值收缩，防止追着噪声走），和今天的权重并排对比；可以一键把调仓生成为待检查的订单篮，确认前不发送（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#equal-risk-weights)）
@@ -145,7 +147,7 @@ Trading 212 官方 API 文档：
 pnpm doctor
 ```
 
-这个命令检查 Node 版本、本地 OAuth 配置以及 Demo / Live 的 Trading 212 连接。所有券商检查均为只读，不会下单。
+这个命令检查 Node 版本、本地 OAuth 配置，以及每个填了密钥的 Trading 212 账户：Trading 212 是否接受密钥、有哪些权限、缺哪些，每项权限只发一个小的只读请求。它不会下单，也不会修改 Pie，所以下单和修改 Pie 的权限要到第一次操作时才知道。
 
 ### 4. 部署个人 Worker
 

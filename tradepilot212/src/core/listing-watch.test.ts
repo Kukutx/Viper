@@ -89,6 +89,16 @@ describe("listing alerts", () => {
     expect(events.map((event) => event.ticker)).toEqual(["ETF1"]);
   });
 
+  it("takes what is listed as seen at the first check of a watch with no list of its own, one restored from a backup", async () => {
+    const { watches, events, state, store } = setup();
+    await store.put("listing-watch:demo", { environment: "demo", types: [], currencies: [], createdAt: start.toISOString() });
+    state.instruments = [item("RECENT", 3), item("NEWER", 0)];
+    expect(await watches.check(later(LISTING_CHECK_EVERY_MS))).toMatchObject([{ action: "none" }]);
+    state.instruments = [item("RECENT", 3), item("NEWER", 0), item("NEWEST", 0)];
+    expect(await watches.check(later(2 * LISTING_CHECK_EVERY_MS))).toMatchObject([{ action: "found", tickers: ["NEWEST"] }]);
+    expect(events).toHaveLength(1);
+  });
+
   it("refuses bad filters and an account without keys, and turns off cleanly", async () => {
     const { watches, store } = setup();
     await expect(watches.set({ environment: "demo", currencies: ["dollars"] })).rejects.toThrow("three-letter");

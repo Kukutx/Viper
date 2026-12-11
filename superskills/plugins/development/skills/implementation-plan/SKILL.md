@@ -1,6 +1,7 @@
 ---
 name: implementation-plan
-description: Turn a settled technical direction into file-level changes, ordered tasks, tests and rollout steps. Use only when a plan is the requested output and the architecture is already decided.
+description: Turn a settled technical direction into file-level changes, ordered tasks, tests and rollout steps. Use when that plan is the deliverable, not for undecided architecture or a roadmap.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Implementation Plan
@@ -9,7 +10,7 @@ description: Turn a settled technical direction into file-level changes, ordered
 
 Use when the user knows what should be built and the main technical direction is already decided, but needs a concrete execution sequence.
 
-If ownership, data contracts or architecture are still materially unresolved, use `development/technical-design` first. If the plan spans multiple non-code workstreams or a broad project roadmap, use `planning/project-planner`.
+If ownership, data contracts or architecture are still materially unresolved, that is `development/technical-design`. A feature whose requirements are still open and needs a written spec first is `development/spec-driven-development`. A plan across non-code workstreams or a broad roadmap is `planning/project-planner`. When the user asks for the change itself rather than a plan, do the work and plan internally.
 
 ## Workflow
 
@@ -42,12 +43,11 @@ Default:
 - Do not invent exact file paths when the repository has not been inspected; label suggested paths as suggestions.
 - Do not repeat the PRD or technical design in full.
 - Do not reopen settled architecture without evidence that it blocks implementation.
-- Avoid vague tasks such as “implement backend” or “add tests”.
-- Prefer incremental, reversible changes.
+- Every task names the files or components it touches and the check that proves it done; “implement backend” or “add tests” is not a task.
 - Domain-specific implementation should follow the relevant domain Skill rather than generic patterns.
 
 ## References
 
 | Need | Load |
 | --- | --- |
-| write the test first and watch it fail before implementing | [references/test-driven-development.md](references/test-driven-development.md) |
+| the project or the user works test-first, or the plan is for a bugfix | [references/test-driven-development.md](references/test-driven-development.md) |

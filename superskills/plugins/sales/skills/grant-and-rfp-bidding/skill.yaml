@@ -1,8 +1,8 @@
 name: grant-and-rfp-bidding
 title: Grant and RFP Bidding
-description: Decide whether to bid on a grant, RFP or tender — go/no-go screen, compliance matrix, draft response without invented facts. Use for formal solicitations, not ordinary quotes.
+description: Grant, RFP or tender go/no-go screen, compliance matrix and response drafted without invented facts. Use when answering a formal solicitation, not for an ordinary client quote.
 category: sales
 include_in_prompt: false
 triggers:
 - grant and rfp bidding
-- formal solicitations
+- answering a formal solicitation

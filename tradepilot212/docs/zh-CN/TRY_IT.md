@@ -14,7 +14,7 @@
 <a id="1-sample-data-no-account"></a>
 ## 1. 样例数据（无需账户）
 
-TradePilot 内置一个样例账户：欧元现金，五个持仓（四个以 USD 计价、一个以 GBX 计价，买入时的汇率和今天不同），两个 Pie，一年的成交、分红和入金记录，一笔待成交的限价单和一笔止损单，另外还有两个观察中的标的（Amazon 和 ASML）。这些标的使用模拟报价，所以自选列表和价格图离线也能用。市价单在样例账户上立即成交；其他订单一直挂着，直到你撤销。Live 处于关闭状态，不会向 Trading 212 发送任何内容。
+TradePilot 内置一个样例账户：欧元现金，六个持仓（五个以 USD 计价、一个以 GBX 计价，买入时的汇率和今天不同），两个 Pie，一年的成交、分红和入金记录，四个公司行动（一次转入、一次股票股息、一次以股代息和一次分拆），一笔待成交的限价单和一笔止损单，另外还有两个观察中的标的（Amazon 和 ASML）。这些标的使用模拟报价，所以自选列表和价格图离线也能用。市价单在样例账户上立即成交；其他订单一直挂着，直到你撤销。Live 处于关闭状态，不会向 Trading 212 发送任何内容。
 
 在 Claude Code 中：
 
@@ -47,6 +47,15 @@ TRADEPILOT_SAMPLE_DATA=true pnpm stdio
 
 样例数据保存在内存里，所以每次启动服务都会从头开始。定投计划、提醒、自选列表和操作记录照常保存在数据目录里。
 
+有两个开关能让样例账户表现得像出了问题的账户，用来查看 TradePilot 怎么提示：
+
+| 变量 | 样例账户的表现 |
+| --- | --- |
+| `TRADEPILOT_SAMPLE_MISSING_SCOPES=history` | 模拟一个没有历史记录权限的 API 密钥：订单、分红和资金流水历史以及报表会像 Trading 212 一样返回 403。收益、收入和记录页面会提示开启哪项权限，总览、持仓和挂单照常可用。可以写任意权限名，用逗号分隔（`history:dividends,metadata`）；`history` 代表三项历史记录权限。 |
+| `TRADEPILOT_SAMPLE_PIES_RETIRED=true` | 对所有 Pies 请求返回 410，就像 Trading 212 停用了 Pies 接口：Pies 页面会显示账户里 Pie 中的现金和股数，Pie 修改会被拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。 |
+
+两个开关都只在 `TRADEPILOT_SAMPLE_DATA=true` 时生效，`pnpm preview` 和 `pnpm doctor` 也适用。
+
 <a id="2-your-trading-212-demo-account"></a>
 ## 2. 你的 Trading 212 Demo 账户
 
@@ -55,7 +64,7 @@ Demo（模拟）账户使用虚拟资金，可以放心在上面试下单。
 1. 在 Trading 212 App 或网站上，切换到 **Practice**（模拟）账户。
 2. 打开 **Settings → API (Beta)** 生成 Key。勾选你想试的权限：只读使用勾选账户数据、持仓、历史和元数据；要下单再勾选订单和 Pies。复制 Secret，它只显示一次。
 3. 在 Claude Code 里打开 `/plugin` → Installed → tradepilot212 → Configure options。关闭 **Try with sample data**，粘贴 **Demo API key** 和 **secret**。Live 相关的栏留空。
-4. 让它显示你的仪表盘。如果出错，在克隆的仓库里运行 `pnpm doctor`（把同样的 Key 填进 `.env.local`），它会逐项检查设置和连接。
+4. 让它显示你的仪表盘。如果出错，问它 *“我的 Trading 212 密钥设置好了吗？”*：TradePilot 会检查密钥有哪些权限、缺哪些。在克隆的仓库里运行 `pnpm doctor`（把同样的 Key 填进 `.env.local`），它会逐项检查设置和同样的权限。
 
 Demo 账户上的订单仍然每次都需要你确认；例外是你打开了 **Run Demo plans unattended**（无人值守执行 Demo 计划），并且定投计划标记了 `autoExecute`。
 
@@ -70,7 +79,7 @@ pnpm preview            # sample account
 pnpm preview --demo     # your Demo keys from .env.local
 ```
 
-打开 http://127.0.0.1:4212 。选择一个视图（仪表盘、配置、收益、收入、一笔订单、一次撤单、再平衡、保护性订单、订单篮子、Pies、自动化），并在页头切换语言、浅色或深色主题，以及手机、平板或桌面宽度。每个视图还会显示模型会读到的文字，以及界面发出的调用。
+打开 http://127.0.0.1:4212 。选择一个视图（仪表盘、配置、收益、收入、一笔订单、一次撤单、再平衡、保护性订单、订单篮子、Pies、自动化、连接检查），并在页头切换语言、浅色或深色主题，以及手机、平板或桌面宽度。每个视图还会显示模型会读到的文字，以及界面发出的调用。
 
 预览只监听 127.0.0.1，每次调用都需要本次运行生成的令牌。`--demo` 只使用你的 Demo Key：Live 关闭，Demo 自动化和 webhook 关闭，订单仍然需要你在界面里确认。
 

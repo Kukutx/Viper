@@ -4,6 +4,7 @@
 // the ratio, its price divided by it) and the split's own fills are left out, so what is held, matched and drawn
 // adds up across it.
 
+import { fillRule, isTradeType, signedQuantity } from "./corporate-actions.js";
 import type { HistoryOrderItem } from "./history.js";
 
 export const SPLIT_FILL = "STOCK_SPLIT";
@@ -11,9 +12,9 @@ export const SPLIT_FILL = "STOCK_SPLIT";
 const EVENT_MS = 86_400_000;
 const EPSILON = 1e-9;
 
-export const isSplitType = (type: string | undefined) => (type ?? "").toUpperCase() === SPLIT_FILL;
-/** A fill that was a trade: one without a type, or of type TRADE, not a split or another corporate action. */
-export const isTradeFill = (item: HistoryOrderItem) => !item.fill?.type || item.fill.type.toUpperCase() === "TRADE";
+export const isSplitType = (type: string | undefined) => !!type && fillRule(type) === "split";
+/** A fill that was a trade: one without a type, or of type TRADE, not a split or another corporate action (shared/corporate-actions.ts). */
+export const isTradeFill = (item: HistoryOrderItem) => isTradeType(item.fill?.type);
 
 /** A split read: `ratio` shares after it for each one before (2 for 2-for-1, 0.1 for a 1-for-10 consolidation). */
 export interface SplitEvent {
@@ -130,8 +131,7 @@ export function splitFactor(splits: readonly SplitEvent[] | undefined, time: num
 const tickerOf = (item: HistoryOrderItem) => item.order?.ticker ?? item.order?.instrument?.ticker;
 /** A history fill's shares, less than 0 for a sale (told by its side, or by the shares it took away). */
 export function signedFillQuantity(item: HistoryOrderItem): number {
-  const quantity = Math.abs(item.fill?.quantity ?? item.order?.filledQuantity ?? 0);
-  return (item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0 ? -quantity : quantity;
+  return signedQuantity(item.fill?.quantity ?? item.order?.filledQuantity, item.order?.side);
 }
 
 export interface RestatedFills<T> {
@@ -200,6 +200,55 @@ export function closesAdjusted(closes: ReadonlyArray<{ date: string; close: numb
     nearest = Math.min(nearest, Math.abs(Math.log((after.close / before.close) * split.ratio)));
   }
   return !(nearest < size * SPLIT_MOVE);
+}
+
+/** A change in one instrument's shares: added (fewer than 0 taken away) at a time, and whether they were free shares. */
+export interface ShareChange { time: number; quantity: number; free?: boolean }
+
+/** Fewer shares than this are none. */
+const NO_SHARES = 1e-6;
+
+/**
+ * Free shares (a bonus issue, a stock dividend, a distribution) on an instrument already held, read as a split where
+ * the closes are restated for them: quote providers usually restate earlier closes for a bonus issue as they do for a
+ * split. Its ratio is (held + free) ÷ held, from the shares held just before it, worked back from `held` (the shares
+ * held now) through `changes` (the instrument's, in today's units across its splits); free shares within a day of
+ * each other are one issue. Where the closes are adjusted for it (closesAdjusted, as for a split), the shares before
+ * it count in today's units (times the ratio, as splitFactor gives) and the free shares are not added again: the map
+ * gives each such change the split it is read as. Free shares of an instrument not held before, and ones the closes
+ * are not adjusted for, are not in it: they are shares added. The one rule the estimates, the holding page's position
+ * and the gains by instrument read free shares by.
+ */
+export function freeShareSplits<T extends ShareChange>(changes: readonly T[], held: number, closes: ReadonlyArray<{ date: string; close: number }>): Map<T, SplitEvent> {
+  const read = new Map<T, SplitEvent>();
+  const isFree = (change: T) => !!change.free && change.quantity > 0;
+  if (!changes.some(isFree)) return read;
+  // Newest first, from the shares held now.
+  const sorted = changes.filter((change) => Number.isFinite(change.time) && Number.isFinite(change.quantity)).sort((a, b) => b.time - a.time);
+  let shares = held;
+  for (let index = 0; index < sorted.length;) {
+    const change = sorted[index]!;
+    if (!isFree(change)) { shares -= change.quantity; index++; continue; }
+    let end = index;
+    for (let at = index + 1; at < sorted.length && change.time - sorted[at]!.time <= EVENT_MS; at++) if (isFree(sorted[at]!)) end = at;
+    const issue: T[] = [];
+    let free = 0;
+    for (let at = index; at <= end; at++) {
+      const item = sorted[at]!;
+      if (isFree(item)) { issue.push(item); free += item.quantity; }
+      shares -= item.quantity;
+    }
+    index = end + 1;
+    if (!(shares > NO_SHARES)) continue;
+    const split: SplitEvent = { at: new Date(sorted[end]!.time).toISOString(), ratio: Math.round(((shares + free) / shares) * 1e8) / 1e8 };
+    if (closesAdjusted(closes, split)) for (const item of issue) read.set(item, split);
+  }
+  return read;
+}
+
+/** The splits free shares are read as (freeShareSplits), each once, oldest first. */
+export function freeSplitEvents<T>(read: ReadonlyMap<T, SplitEvent>): SplitEvent[] {
+  return [...new Set(read.values())].sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /** Closes in today's units: those before a split they are not adjusted for, divided by its ratio. */

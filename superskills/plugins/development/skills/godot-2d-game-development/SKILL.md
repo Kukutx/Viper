@@ -1,6 +1,7 @@
 ---
 name: godot-2d-game-development
-description: Godot 4.x 2D runtime work — CharacterBody2D movement, Camera2D, TileMapLayer worlds, 2D combat, animation, VFX, navigation and performance. Use when 2D semantics change the implementation.
+description: Godot 4 2D runtime work such as CharacterBody2D movement, Camera2D, TileMapLayer, combat, animation, VFX, navigation, pixel-art import. Use when 2D semantics matter, not shared UI or save.
+license: MIT
 ---
 
 # Godot 2D Game Development
@@ -18,9 +19,8 @@ Use `development/godot-3d-game-development` for materially 3D/spatial work.
 1. Inspect the real project first: exact Godot version, `project.godot`, language, scene tree, collision setup, renderer/import settings and existing conventions.
 2. Gameplay/state systems own facts; animation/VFX/camera present them.
 3. Load one primary 2D reference first, then only focused neighbors required by the subproblem.
-4. Do not recreate shared input/UI/save/export architecture inside a 2D reference.
-5. Prefer existing/native patterns before dependencies.
-6. Match completion claims to actual runtime/visual evidence; use the shared verification guidance when needed.
+4. Shared input/UI/save/export architecture stays with `development/godot-project-systems`, so the 2D and 3D sides of a project do not grow two versions of it.
+5. Match completion claims to actual runtime/visual evidence: a scene that parses has not been shown to play correctly.
 
 ## Runtime references
 
@@ -37,8 +37,6 @@ Use `development/godot-3d-game-development` for materially 3D/spatial work.
 | seeded generation, waves/spawn rules, generated-layout validity | `references/procedural-generation.md` |
 | editable 2D asset source, import, FX/map/tiles handoff | `references/asset-pipeline.md` |
 | profiler, frame-time, memory and measured 2D optimization | `references/performance.md` |
-| architecture/input/UI/audio/save/inventory/dialogue/verification/export | `../godot-project-systems/SKILL.md` |
-| sprite-strip generation, exact frame geometry, slicing, timing metadata, naming/packing | `../sprite-animation-pipeline/SKILL.md` |
 
 ## Routing examples
 
@@ -47,9 +45,9 @@ Use `development/godot-3d-game-development` for materially 3D/spatial work.
 - runtime animation timing -> `animation-runtime.md`
 - gameplay contact/interaction correctness -> `combat-system.md`
 - feel/feedback after correctness is established -> `game-feel.md`
-- generate/slice/package a sprite strip -> `../sprite-animation-pipeline/SKILL.md`
+- generate/slice/package a sprite strip -> `development/sprite-animation-pipeline` when installed; otherwise treat it as asset production, not runtime code
 - bring a packaged strip or other 2D art into Godot (import type, filtering, regions, re-import safety) -> `asset-pipeline.md`
-- remapping/menu focus/save migration/export CI -> `../godot-project-systems/SKILL.md`
+- remapping/menu focus/save migration/export CI -> `development/godot-project-systems`
 
 ## Ownership
 

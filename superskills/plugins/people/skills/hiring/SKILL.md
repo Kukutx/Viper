@@ -1,6 +1,7 @@
 ---
 name: hiring
-description: Hire for a role — job post, resume screening rubric with fair scoring, structured interview guide with scorecards, candidate replies, offer letter draft. Not for your own resume.
+description: Job posts, resume screening rubrics, structured interview guides with scorecards, candidate replies and offer drafts. Use when you are hiring, not for your own resume or current staff.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Hiring
@@ -15,7 +16,7 @@ The user makes the hiring decision. This Skill ranks evidence and shows trade-of
 
 ## Domain inputs and blockers
 
-- The role: title, three to five responsibilities, what is required and what is a bonus, location, and the pay range if it will be published.
+- The role: title, three to five responsibilities, what is required and what is a bonus, location, and the pay range.
 - For screening: the resumes and the rubric. No score is given before the rubric exists.
 - For an offer: title, level, location, pay, start date, reporting line. Pay figures come from the user; a missing one stays a marked placeholder.
 
@@ -25,7 +26,7 @@ Market pay data is not supplied by this Skill. Without a source the user provide
 
 - Every requirement can be checked against a resume. "Strong leader" is not a requirement; "has led a team of three or more" is. Vague ones are rewritten or removed.
 - A requirement stays in the must-have list only if a strong candidate without it would be rejected. Everything else is a bonus.
-- Pay is a number or a range, or the section is left out. "Competitive" says nothing.
+- Pay is a number or a range; "competitive" says nothing. Leaving pay out is not always lawful: the EU Pay Transparency Directive, due in national law since June 2026, requires the starting pay or its range in the vacancy notice or before the interview and bars asking about pay history. Elsewhere, check whether the place of work requires a range in the post before leaving it out.
 - Shape: why the role exists, the company in a few sentences, what success looks like after a year, four to seven responsibilities starting with a verb, requirements split into required and bonus, pay and benefits, how to apply. About 400 to 700 words.
 - Plain, inclusive wording: no "rockstar" or "ninja", no gendered terms, no degree requirement unless the job needs it.
 
@@ -57,4 +58,4 @@ Market pay data is not supplied by this Skill. Without a source the user provide
 - Employment terms are jurisdiction-specific. Clauses such as at-will employment or exempt status are US concepts and are replaced, not translated, elsewhere; an offer letter is reviewed by someone who knows the local law before it is sent.
 - Whether someone is an employee or a contractor, and how they are paid, is confirmed with an accountant or lawyer, not chosen here.
 - No date of birth, home address, identity number or protected characteristic appears in any score, note or output.
-- Do not invent a reason for a rejection, a market rate or a benefit the company does not have.
+- Rejection reasons, market rates and benefits are only ones that are true and supplied; an invented one misleads the candidate and can create legal exposure.

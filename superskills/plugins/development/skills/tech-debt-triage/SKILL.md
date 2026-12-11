@@ -1,6 +1,7 @@
 ---
 name: tech-debt-triage
-description: Inventory and rank technical debt by impact, risk and effort, decide what to refactor first and which tests to add, and plan remediation with feature work. Not for reviewing a single diff.
+description: Inventory and rank technical debt by impact, risk and effort, choose what to refactor first and which tests to add. Use for a codebase-wide debt audit or refactor backlog, not for one diff.
+license: MIT
 ---
 
 # Tech Debt Triage
@@ -47,14 +48,14 @@ Cover first the business-critical paths, error handling, boundaries, security bo
 
 ## Remediation plan
 
-Phase the work so it runs alongside features instead of waiting for a rewrite window. As a default split of capacity, about 70% planned features, 20% technical health and 10% buffer for the unplanned; a mature product or one that just had incidents shifts towards health, a new product towards features.
+Phase the work so it runs alongside features instead of waiting for a rewrite window. When the team has no capacity rule of its own, start from a rough heuristic (about 70% planned features, 20% technical health, 10% buffer for the unplanned) and say it is one; a mature product or one that just had incidents shifts towards health, a new product towards features.
 
 ## Output
 
-The ranked inventory (item, category, impact, risk, effort, priority, estimate, business reason), the gaps in test coverage, and the phased plan with what each phase unlocks.
+The ranked inventory (item, category, where it was seen or "reported", impact, risk, effort, priority, estimate, business reason), the gaps in test coverage, and the phased plan with what each phase unlocks. The triage is complete when every item the team named and every hotspot found in the code has a row, including the ones ranked last.
 
 ## Constraints
 
-- Do not recommend a rewrite where a contained refactor removes the risk.
-- Do not list style preferences as debt.
+- Prefer the contained refactor that removes the risk; a rewrite needs a reason a refactor cannot meet.
+- Style preferences are not debt unless they cause defects or slow changes measurably.
 - An estimate is labelled an estimate, with what it assumes.

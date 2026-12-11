@@ -1,5 +1,6 @@
 // Contracts for the policy engine, multi-order baskets, rebalancing and standing (DCA) plans.
 
+import type { ConnectionEnvironment } from "./connection.js";
 import type { CredentialStatus, Instrument, OrderDraft, OrderExecutionResult, OrderNotice, TradingEnvironment } from "./contracts.js";
 import type { TradeTotals } from "./trade-cost.js";
 
@@ -363,6 +364,8 @@ export interface AutomationOverview {
   policy: TradingPolicy;
   /** The most one order may be worth (account currency) and its most shares; 0 is no limit. */
   orderLimits?: { notional: number; quantity: number };
+  /** The API key's permissions as Trading 212's answers of the last minutes said them, read for nothing (check_connection reads the rest). */
+  connection?: ConnectionEnvironment;
   settings: {
     demoAutomation: boolean;
     protectiveLinking: boolean;

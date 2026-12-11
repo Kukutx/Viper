@@ -1,6 +1,7 @@
 ---
 name: cash-flow-forecast
-description: Forecast cash for the next 30, 60 and 90 days from receivables, payables, payroll and fixed costs, with low and high cases and runway risks. Use for making payroll, not bookkeeping or tax.
+description: Forecast cash for the next 30, 60 and 90 days from receivables, payables, payroll and fixed costs, with low and high cases. Use to check if cash covers payroll, not for bookkeeping or tax.
+license: MIT
 ---
 
 # Cash Flow Forecast
@@ -16,7 +17,7 @@ Getting the books right first belongs to `finance/books-close-and-reconciliation
 - **Opening cash balance with its date.** Without it the forecast is titled "net change only" and makes no claim about cash on hand. A balance is never assumed.
 - Open receivables with due dates, open payables, payroll dates and amounts, and known fixed costs. A bank or ledger export works; confirm which column is which before computing, since a silent mis-mapping gives a confident wrong answer.
 - Payment history per customer, if available: the last six to twelve paid invoices.
-- For a store or app: the payout schedule of the payment processor or app store. Ask; do not infer it.
+- For a store or app: the payout schedule of the payment processor or app store. Ask for it, since payout delays differ by platform, account and country and a guessed one moves every inflow.
 
 A forecast built on books that are not closed inherits their errors. If the month has unreconciled or unclassified items, say so and name them.
 
@@ -50,7 +51,7 @@ Headline with the sources used and the opening balance and its date; a table of 
 
 ## Constraints
 
-- Do not present the expected case without the low case.
-- Do not reclassify or remove a suspected duplicate transaction to tidy the forecast; show it.
+- The expected case always appears with the low case beside it.
+- A suspected duplicate transaction stays in and is flagged; removing it to tidy the forecast hides a possible real outflow.
 - A summary total that disagrees with its detail lines is replaced by the sum of the lines, and the difference is mentioned.
 - This is a planning aid, not accounting advice; a borrowing or investment decision is checked with the bookkeeper or accountant first.

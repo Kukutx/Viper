@@ -1,8 +1,8 @@
 name: spec-driven-development
 title: Spec-Driven Development
-description: Start a feature from a written constitution and clarified spec, with a principles file and a specify then clarify gate. Use when direction is open, not for breaking decided work into tasks.
+description: Write a project constitution and a clarified feature spec in the Spec Kit style, with a specify then clarify gate. Use when what to build is open, not for task breakdown or MVP PRDs.
 category: development
 include_in_prompt: false
 triggers:
 - spec driven development
-- direction is open
+- what to build is open

@@ -127,6 +127,12 @@ describe("structured server codes", () => {
     expect(formatProblem({ code: "PRICE_OUT_OF_RANGE", message: "Server text." }, en, "en")).toBe("Server text.");
   });
 
+  it("claims no permission for a 403 that names none, and says to check the key's IP restriction too", () => {
+    expect(formatProblem({ code: "BROKER_FORBIDDEN", message: "x", details: { status: 403 } }, en, "en")).toMatch(/without naming a permission.*IP restriction/);
+    expect(formatProblem({ code: "BROKER_FORBIDDEN", message: "x", details: { status: 403 } }, zh, "zh-CN")).toMatch(/IP 限制/);
+    expect(formatProblem({ code: "BROKER_FORBIDDEN", message: "x", details: { status: 403, scope: null } }, en, "en")).toMatch(/^Trading 212 refused the reports/);
+  });
+
   it("says a busy execution leaves the confirmation valid", () => {
     expect(formatProblem({ code: "EXECUTION_BUSY", message: "busy" }, zh, "zh-CN")).toBe("这个账户还有一笔订单正在发送。请稍后再试，本次确认仍然有效。");
   });

@@ -1,17 +1,18 @@
 ---
 name: spec-driven-development
-description: Start a feature from a written constitution and clarified spec, with a principles file and a specify then clarify gate. Use when direction is open, not for breaking decided work into tasks.
+description: Write a project constitution and a clarified feature spec in the Spec Kit style, with a specify then clarify gate. Use when what to build is open, not for task breakdown or MVP PRDs.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Spec-Driven Development
 
+This Skill owns the constitution principles and the specify-then-clarify gate only. Planning, task decomposition and implementation have other owners.
+
 ## Use
 
-Use when a feature or application is still direction-open and the team needs the direction written down before anything is planned: writing the project's constitution, writing a specification from a feature idea, and running the clarify gate that removes ambiguity before planning starts.
+Use when a feature or application is still direction-open and the direction should be written down before anything is planned: the project's constitution, a specification from a feature idea, and the clarify gate that removes ambiguity before planning starts.
 
-Once direction is set, task breakdown still goes to `development/implementation-plan`. Open architecture questions belong to `development/technical-design`. A PRD with MVP scope belongs to `product/prd-builder`. Fixing an observed failure belongs to `development/bug-diagnosis`, not to this Skill.
-
-This Skill takes only two things from Spec Kit: the constitution principles file and the specify-then-clarify gate. It does not duplicate planning, task decomposition or implementation, which already have owners in this pack.
+Neighbours: task breakdown of a set direction is `development/implementation-plan`; open architecture questions are `development/technical-design`; a product PRD with MVP scope, user flows and launch acceptance is `product/prd-builder`; an observed failure is `development/bug-diagnosis`.
 
 ## The chain
 
@@ -19,72 +20,49 @@ This Skill takes only two things from Spec Kit: the constitution principles file
 constitution -> specify -> clarify -> (implementation-plan, then build)
 ```
 
-Each step's output is the next step's input. Skipping a step is how a feature drifts: a spec written without a constitution has nothing to be checked against, and a plan written from an unclarified spec bakes the ambiguity into tasks.
+Each step's output is the next step's input. A spec written without a constitution has nothing to be checked against, and a plan written from an unclarified spec bakes the ambiguity into tasks.
 
 ## Constitution
 
-A constitution is a short, ratified file of project-level principles that every later step is checked against. It lives in the project, not in a chat transcript, so it can be re-read by every step and amended deliberately.
+A constitution is a short, ratified file of project-level principles that every later step is checked against. It lives in the project, not in a chat transcript, so every step can re-read it and amendments are deliberate.
 
-Write one before the first spec. Keep it short: three to seven core principles, each a named rule with a one-paragraph description, plus the governance rule that the constitution supersedes other practices and that amendments need a recorded approval and a migration plan.
+- Three to seven core principles, each a named rule with a one-paragraph description, taken from the project's real constraints (existing AGENTS.md or CONTRIBUTING rules, CI gates, compliance, team practice). Typical subjects are test-first, explicit interfaces, simplicity and security requirements; use them only when they are true for this project.
+- Extra sections only for constraints that bind later decisions: security, performance standards, development workflow. A principle that no step ever checks is decoration; delete it.
+- Governance: the constitution supersedes other practices; an amendment records its approval, rationale and the migration of affected work. Version the file (semantic version, ratified date, last amended date).
 
-Principle shape, with examples of the kind of rule that belongs here:
-
-- **Library-first.** Every feature starts as a standalone, independently testable unit with a clear purpose; no organisational-only units.
-- **Test-first (non-negotiable).** Tests are written and approved before implementation; the red-green-refactor cycle is enforced, not aspirational.
-- **Explicit interfaces.** Every unit exposes its functionality through a defined interface with text in and out and errors on a separate channel.
-- **Simplicity.** Start simple; a more complex approach must be justified in writing.
-
-Add sections only for constraints that genuinely bind later decisions: additional constraints, security requirements, performance standards, the development workflow. A principle that no step ever checks is decoration; delete it.
-
-Version the file (semantic version, ratified date, last amended date). When a later step conflicts with the constitution, the constitution wins and the step is reworked, or the constitution is amended explicitly with a recorded rationale. Silent drift is the failure mode.
+When the user asks only for a spec and the project has no constitution, draft a minimal one from what the repository and request reveal, mark it unratified, and check the spec against it.
 
 ## Specify
 
 Turn a feature idea into a written specification before any plan exists. The spec answers, in order:
 
-1. **What and why.** The feature in two to four words as a short name, the problem it solves, and the outcome that proves it worked.
+1. **What and why.** A short name (two to four words), the problem it solves, and the outcome that proves it worked.
 2. **Who and what for.** The users, their goal, and what is explicitly out of scope.
 3. **Requirements.** Functional requirements as testable statements, each with a success criterion that can be checked without the author's help.
 4. **Constraints.** What the constitution imposes, plus technical, data and interface constraints that bind the design.
 5. **Open questions.** Anything unknown, listed explicitly rather than silently assumed.
 
-Quality bar before the spec leaves this step:
-
-- Every requirement has a stated success criterion; a requirement that cannot be checked is rewritten or dropped.
-- Scope is explicit on both sides: what is in, and what is deliberately out.
-- No requirement depends on a fact that only exists in someone's head. If it does, it goes in Open questions.
-- The spec is consistent with the constitution. A conflict is resolved here, not deferred to implementation.
+The spec leaves this step when every requirement has a checkable success criterion (rewrite or drop the rest), scope is explicit on both sides, every fact that exists only in someone's head is in Open questions, and any conflict with the constitution is resolved here rather than deferred to implementation.
 
 ## Clarify gate
 
-Clarify runs after specify and before any planning. It is a gate, not a discussion: the spec does not advance until the gate passes or its unresolved items are explicitly deferred with a rationale.
+Clarify runs after specify and before any planning, including when the spec "looks clear". It is a gate, not a discussion: the spec does not advance until the gate passes or its unresolved items are deferred with a rationale.
 
-1. **Scan the spec for ambiguity and coverage** across functional scope, data, interfaces, edge cases, non-functional requirements and success criteria. Mark each category Clear, Partial or Missing.
-2. **Ask at most five questions**, one at a time, highest-impact first. A question earns its place only if the answer would change the spec. Do not ask about a technology choice unless its absence blocks functional clarity.
-3. **Integrate each accepted answer into the spec immediately**, updating the affected requirements and marking the coverage map again. Do not batch answers for the end.
-4. **Stop conditions.** If no meaningful ambiguities are found, say so and suggest proceeding. If the user says stop, done or proceed, stop. If the question quota is reached with high-impact items unresolved, list them as Deferred with the reason each was deferred, and the plan carries them as risks.
-5. **Re-validate** the spec quality checklist after the gate: every requirement still has a success criterion, scope is still explicit, and the constitution still holds.
+1. **Scan for ambiguity and coverage** across functional scope, data, interfaces, edge cases, non-functional requirements and success criteria. Mark each category Clear, Partial or Missing.
+2. **Ask at most five questions**, one at a time, highest-impact first. A question earns its place only if the answer would change the spec; a technology choice is asked about only when its absence blocks functional clarity.
+3. **Integrate each accepted answer into the spec immediately**, updating the affected requirements and the coverage map.
+4. **Stop** when no meaningful ambiguity remains (say so), when the user says stop, done or proceed, or when the five questions are used. High-impact items still open are listed as Deferred with the reason, and the plan carries them as risks.
+5. **Re-validate** the specify exit conditions above.
 
-Never invent an answer to a clarification question. An unanswered high-impact question is a deferred risk, not a default.
+An unanswered high-impact question stays a deferred risk; the agent does not answer it on the user's behalf, because an invented answer looks exactly like a decided one in the spec.
 
-## Handoff
+## Constitution conflicts
 
-The clarified spec is the handoff artifact. It goes to `development/implementation-plan` for file-level tasks and tests, and to `development/technical-design` if an architecture decision is still open. The constitution stays with the project and is re-checked at review time: a change that violates it is sent back or amends the constitution explicitly.
+When a later step conflicts with the constitution, the constitution wins and the step is reworked, or the constitution is amended on the record. Silent drift is the failure mode this chain exists to prevent. The constitution stays with the project and is re-checked at review time.
 
 ## Output
 
-1. **Constitution** — principles, governance, version and dates.
-2. **Specification** — short name, problem and outcome, users, requirements with success criteria, constraints, open questions.
-3. **Clarify record** — questions asked with answers integrated, items deferred with rationale, coverage summary.
-4. **Handoff note** — what goes to implementation-plan, and any open architecture question for technical-design.
-
-## Constraints
-
-- Do not plan, decompose into tasks, or write implementation steps here. That is implementation-plan's job once direction is set.
-- Do not write a spec without a constitution to check it against, and do not skip the clarify gate because the spec "looks clear".
-- Do not ask more than five clarification questions, and do not ask a question whose answer would not change the spec.
-- Do not resolve a constitution conflict silently. The constitution wins, or it is amended on the record.
-
-## Source
-
-Adapted and rewritten from `github/spec-kit` (constitution template, specify and clarify commands), https://github.com/github/spec-kit (MIT). Only the constitution principles file and the specify-then-clarify gate are taken; planning, task decomposition and implementation are intentionally not duplicated here.
+1. **Constitution**: principles, governance, version and dates (or the existing one, with any amendment).
+2. **Specification**: short name, problem and outcome, users, requirements with success criteria, constraints, open questions.
+3. **Clarify record**: questions asked with answers integrated, items deferred with rationale, coverage summary.
+4. **Handoff note**: what goes to `development/implementation-plan`, and any open architecture question for `development/technical-design`. No tasks or implementation steps; those start from this handoff.

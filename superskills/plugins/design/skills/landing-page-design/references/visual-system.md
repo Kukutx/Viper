@@ -37,7 +37,7 @@ Phosphor, Solar or Iconamoon. Not Material Icons or Material Symbols.
 
 ## Motion
 
-- Base curve `cubic-bezier(0.22, 1, 0.36, 1)`, 500ms for layout and position; hover color/opacity 300ms, never under 200ms. No browser default curves (`ease`, `linear`, `ease-in-out`).
+- Base curve `cubic-bezier(0.22, 1, 0.36, 1)`, 500ms for layout and position; hover colour/opacity 150–300ms. No browser default curves (`ease`, `ease-in-out`) on transitions; continuous loops such as loaders use `linear`.
 - Animate only `transform` and `opacity`. Respect `prefers-reduced-motion` by replacing movement with a plain opacity change.
 - Navigation: a compact, centered bar floating off the top edge, translucent over a background blur. The menu icon morphs between open and close. Mobile menu opens as a full-height, strongly blurred panel; links enter in reading order, each rising 24px while fading in, 60ms apart, whole sequence capped at 400ms.
 - Scroll reveals: sections rise 32px and fade in over 600–800ms on the base curve, once only. Trigger with `IntersectionObserver` or `whileInView`, never an unthrottled scroll listener.

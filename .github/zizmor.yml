@@ -1,0 +1,16 @@
+# Exceptions to zizmor's findings (repository.yml runs it on every pull request). Each needs a reason.
+rules:
+  # DevMate's release restores the npm cache that its own checks on main wrote. Whether to give that up for a
+  # slower release is DevMate's decision, so the exception is recorded here and its workflow is left as it is.
+  cache-poisoning:
+    ignore:
+      - devmate-release.yml
+  # Suggests `$/...` for this repository's own reusable workflows; viper.yml keeps the `./...` form it has always used.
+  self-repository:
+    disable: true
+  # Online audit: the commit a pin points at must be the one its comment's tag points at now. Comments here name the
+  # major version (`# v7`), and Dependabot proposes a release only seven days after it, so for a week after every
+  # release the tag is ahead of the pin and unrelated pull requests would fail. impostor-commit and
+  # known-vulnerable-actions still check the pins themselves.
+  ref-version-mismatch:
+    disable: true

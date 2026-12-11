@@ -1,6 +1,7 @@
 ---
 name: customer-support-replies
-description: Triage a customer ticket, inquiry or complaint, draft the reply within policy, and write an escalation for engineering or a manager. Use for support, refund or outage replies, not email.
+description: Triage a customer ticket, inquiry or complaint, draft the reply within policy and write an escalation. Use for support or refund replies, not public reviews or social comments and DMs.
+license: MIT
 ---
 
 # Customer Support Replies
@@ -9,7 +10,7 @@ description: Triage a customer ticket, inquiry or complaint, draft the reply wit
 
 Use when a customer has written in and the work is to classify it, answer it or hand it on: a bug report, a how-to question, a billing complaint, an outage, a feature request, an angry message.
 
-An email that is not a response to a customer issue belongs to `writing/business-email`. A reusable article from a solved issue belongs to `support/help-center-article`.
+A public review, or a customer who went quiet, belongs to `support/review-replies-and-winback`. An email that is not a response to a customer issue belongs to `writing/business-email`. A reusable article from a solved issue belongs to `support/help-center-article`.
 
 ## Domain inputs and blockers
 
@@ -39,7 +40,7 @@ Read the whole ticket or thread first; later messages often change the classific
 - An upset or already-escalated customer gets a faster reply, a concrete plan and a shorter interval until the next update. No news is still an update: "still investigating, here is what we know".
 - Pricing, legal terms, security and roadmap statements are confirmed with their owner before they are sent.
 
-Policy, refunds and inquiries are in [references/policy-refunds-and-inquiries.md](references/policy-refunds-and-inquiries.md).
+For any refund, return, exception, chargeback or sales inquiry, read [references/policy-refunds-and-inquiries.md](references/policy-refunds-and-inquiries.md): written policy, statutory consumer rights and disputed charges change what the reply may offer.
 
 ## Escalation
 
@@ -62,6 +63,6 @@ After escalating, the customer relationship stays with whoever escalated: keep u
 
 ## Constraints
 
-- Do not promise a fix date, a refund or a feature that the user has not confirmed.
-- Do not blame another team, a vendor or the customer.
-- Do not paste internal notes, other customers' details or roadmap information into a customer-facing reply.
+- A fix date, refund or feature appears in a reply only after the user has confirmed it.
+- The reply owns the problem as "we"; it does not blame another team, a vendor or the customer.
+- Internal notes, other customers' details and roadmap information stay out of customer-facing text.

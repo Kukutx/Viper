@@ -1,0 +1,21 @@
+{
+  "$schema": "./template.schema.json",
+  "description": "TypeScript MCP server over stdio, bundled into one file and packaged as a Claude Code plugin",
+  "stack": "TypeScript, Node.js",
+  "license": "MIT",
+  "dependabot": ["npm"],
+  "claudePlugin": true,
+  "placeholders": {
+    "id": "mcp-server-template",
+    "name": "MCP Server Template",
+    "description": "An MCP server built from the Viper template: one example tool over stdio, packaged as a Claude Code plugin.",
+    "year": "2026"
+  },
+  "exclude": ["node_modules", "dist"],
+  "verify": ["npm ci", "npm run check", "npm test", "npm run build", "npm run smoke"],
+  "next": [
+    "cd {{id}} && npm install && npm run build && npm test",
+    "Replace the example tool in {{id}}/src/tools/ with your own, and describe it in {{id}}/README.md.",
+    "Commit {{id}}/dist/ with the sources: the plugin runs from it."
+  ]
+}

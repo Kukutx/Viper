@@ -6,7 +6,7 @@ import type { RuntimeConfig } from "../core/config.js";
 import { bearer, installOAuth, type OAuthVariables } from "../core/oauth.js";
 import type { StateStore } from "../core/state-store.js";
 import type { InstrumentCache } from "../core/trading-service.js";
-import { createMcpServer } from "../core/mcp.js";
+import { createMcpServer, MAX_MCP_REQUEST_BYTES, REQUEST_TOO_LARGE } from "../core/mcp.js";
 import { createServices, type Services } from "./services.js";
 import { APP_META } from "../shared/meta.js";
 
@@ -26,7 +26,7 @@ export function createApp(deps: AppDependencies) {
   app.use("/mcp", (c, next) => bearer(c, deps.config, next));
   app.all("/mcp", async (c) => {
     const length = Number(c.req.header("content-length") ?? 0);
-    if (length > 1_048_576) return c.json({ error: "request_too_large" }, 413);
+    if (length > MAX_MCP_REQUEST_BYTES) return c.json(REQUEST_TOO_LARGE, 413);
     try {
       const server = createMcpServer(services, deps.config, deps.widgetHtml, c.get("oauthScopes"));
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });

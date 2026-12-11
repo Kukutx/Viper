@@ -1,7 +1,8 @@
 name: prompt-optimizer
 title: Prompt Optimizer
-description: Write or improve a prompt, system prompt or reusable AI instruction as the deliverable. Use only when the user asks for a prompt itself, never as preprocessing for a task they want done.
+description: Write or improve a prompt, system prompt or reusable AI instruction as the deliverable. Use when the prompt itself is wanted, not as preprocessing for a task or for building an Agent Skill.
 category: meta
 include_in_prompt: false
 triggers:
 - prompt optimizer
+- the prompt itself is wanted

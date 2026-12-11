@@ -5,6 +5,7 @@ Maintenance-only.
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
 | coreyhaines31/marketingskills skills/attribution | https://github.com/coreyhaines31/marketingskills | Attribution models, MMM, incrementality and holdout tests, self-reported attribution, dark social, reconciliation framework, first-party attribution | 2026-11 |
+| Google Ads Help, about attribution models | https://support.google.com/google-ads/answer/6259715 | only last-click and data-driven are supported; first-click, linear, time-decay and position-based are no longer offered; no minimum data volume stated for data-driven | 2026-12 |
 
 Upstream license (applies to the adapted portions): MIT; see the upstream repository for the full license text.
 

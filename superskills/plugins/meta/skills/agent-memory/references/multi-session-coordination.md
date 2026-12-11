@@ -16,5 +16,3 @@ Use when several agent sessions work for the same user at once, or when one long
 - Split a long-running job into per-handoff state files plus an append-only log, so the next session resumes from files instead of from memory.
 - Each state file covers one handoff: what is done, what is open, the next step, and the decisions made in that handoff. The log records events in order and is never rewritten.
 - A new session reads the latest state file and the log tail before acting, then writes its own state file when it hands off again.
-
-Source: the session-ownership core of the author's Notion skill `owner-workspace` (2026-11), generalized, and the per-handoff state-file pattern from the inbox note "小红书三篇内容提炼" (2026-11-20 evaluation, 待做 item); the skill's personal references folder was not used.

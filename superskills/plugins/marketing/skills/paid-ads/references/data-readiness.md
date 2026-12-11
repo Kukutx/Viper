@@ -5,7 +5,7 @@ Minimum data before a verdict (working defaults; the account's own volume may ju
 | Decision | Minimum |
 | --- | --- |
 | pause a campaign | 30 days or 50 results, whichever comes first |
-| name a winning creative | 1,000 impressions and 15 results per variant |
+| name a winning creative | the per-variant sample a significance calculator gives for the expected difference, and never under about 30 results per variant |
 | call a cost trend | three consecutive weeks in the same direction |
 | judge a new campaign | at least 7 days |
 | move budget between two campaigns | both have run 30 days |
@@ -21,7 +21,7 @@ Status is judged against the account's own trailing 90-day average, not an indus
 
 Lead with cost per result, or cost per closed sale when the user's records allow it. Impressions never come first.
 
-A stop rule can also be written in spend instead of days: a new ad that has spent two to three times the target cost per result with nothing to show is stopped. In an audit, a check that could not be verified is reported as unknown and lowers coverage, never the health score. How to grade an audit, what zero conversions can and cannot prove, how to read a search-terms report and how to label statements for a client are in [reading-ad-data.md](reading-ad-data.md).
+Stop rules can also be written in spend instead of days, repeatable rather than statistically rigorous: a new ad that has spent two to three times the target cost per result with nothing to show is stopped; an ad older than one to two weeks whose cost per result runs at one and a half to two times the target is stopped. In an audit, a check that could not be verified is reported as unknown and lowers coverage, never the health score. How to grade an audit, what zero conversions can and cannot prove, how to read a search-terms report and how to label statements for a client are in [reading-ad-data.md](reading-ad-data.md).
 
 | Signal | Reading |
 | --- | --- |
@@ -33,6 +33,3 @@ A stop rule can also be written in spend instead of days: a new ad that has spen
 | one campaign delivers over 70% of results | the account is fragile; say so before touching that campaign |
 | results flat, cost creeping up | usually auction pressure |
 | "everything looks fine but the phone is quiet" | believe the phone: check whether the form works, where leads are delivered, and whether tracking counts twice |
-
-Two weeks of movement is not a trend.
-

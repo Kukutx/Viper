@@ -1,0 +1,48 @@
+name: Superskills bug report
+description: Report a skill that misbehaves, does not load or does not install
+title: "[superskills] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste confidential documents, credentials or personal data from the conversation. Shorten and redact what you share.
+  - type: input
+    id: skill
+    attributes:
+      label: Skill or plugin
+      placeholder: e.g. superskills-development, or the skill's name
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What the agent did with the skill, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Prompt and steps to reproduce
+      description: The prompt you used and what happened after it, redacted.
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where you use it
+      options:
+        - Claude Code
+        - claude.ai
+        - Codex
+        - ChatGPT Project
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: e.g. 1.2.0, or the commit you installed from
+    validations:
+      required: true

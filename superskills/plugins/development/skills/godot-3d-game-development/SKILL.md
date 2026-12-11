@@ -1,6 +1,7 @@
 ---
 name: godot-3d-game-development
-description: Godot 4.x 3D runtime work — transforms, CharacterBody3D physics, Camera3D rigs, 3D collision, rendering, rigged asset import and navigation. Use when 3D semantics change the implementation.
+description: Godot 4 3D runtime work such as transforms, CharacterBody3D physics, Camera3D, 3D collision, rendering, rigged imports, navigation. Use when 3D semantics matter, not for shared UI or saves.
+license: MIT
 ---
 
 # Godot 3D Game Development
@@ -12,8 +13,6 @@ Use for Godot 4.x work where the **3D dimension materially changes implementatio
 Use `development/godot-project-systems` for dimension-neutral Godot architecture, InputMap/remapping, Control UI, audio, save/inventory/dialogue, verification and export/CI.
 
 Use `development/godot-2d-game-development` for 2D/pixel runtime work.
-
-Do not recreate shared project-system knowledge here merely for completeness.
 
 ## Inspect first
 
@@ -52,9 +51,8 @@ Do not impose a starter architecture on an existing project.
 | materials, lights, Environment/GI, world rendering, LOD/occlusion and measured performance | `references/rendering-lighting-world.md` |
 | glTF/Blender import, Skeleton3D, AnimationPlayer/Tree, root motion and re-import safety | `references/animation-assets.md` |
 | NavigationAgent3D, nav geometry, perception and AI movement handoff | `references/navigation-ai.md` |
-| architecture/input/UI/audio/save/inventory/dialogue/verification/export | `../godot-project-systems/SKILL.md` |
 
-Normally load one 3D reference first. Add the shared Skill only when the task genuinely crosses into a dimension-neutral project-system concern.
+Normally load one 3D reference first. Architecture, input, UI, audio, save, inventory, dialogue, verification and export belong to `development/godot-project-systems`; bring it in only when the task genuinely crosses into one of them.
 
 ## Routing examples
 
@@ -64,7 +62,7 @@ Normally load one 3D reference first. Add the shared Skill only when the task ge
 - root motion visually moves through walls -> `animation-assets.md` + `spatial-movement-camera.md`
 - shadows/GI cause a measured frame-time problem -> `rendering-lighting-world.md`
 - NavigationAgent3D jitters near target -> `navigation-ai.md`
-- pause/settings focus, save migration or export CI -> `../godot-project-systems/SKILL.md`
+- pause/settings focus, save migration or export CI -> `development/godot-project-systems`
 
 ## Dependency rule
 

@@ -27,6 +27,7 @@ export { parseYearStart, validTimeZone } from "../shared/time-zone.js";
 import { calendarReturns } from "../shared/returns.js";
 import { riskOf } from "../shared/risk.js";
 import { resultSplit } from "../shared/result-split.js";
+import { fillRule, historyActionFill, scripDividendEntries, type CloseOn } from "../shared/corporate-actions.js";
 import { isTradeFill } from "../shared/splits.js";
 import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStart, type PaidDividend } from "./dividends.js";
 import { ukShareMatching } from "./uk-matching.js";
@@ -253,12 +254,42 @@ export function timeWeightedReturn(points: ValuePoint[], flows: Array<{ at: numb
   // move is not a day's.
   const today = now.toISOString().slice(0, 10);
   const risk = riskOf(series, today);
-  return {
+  const measured: TimeWeightedReturn = {
     return: round(growth - 1, 6), from: readings[0]!.point.date, to: readings[readings.length - 1]!.point.date, netFlows: round(netFlows), series,
     ...(drawdown ? { drawdown } : {}),
     months: calendarReturns(series, "month", today),
     years: calendarReturns(series, "year", today),
     ...(risk ? { risk } : {}),
+  };
+  return withEstimates(measured, new Set(readings.filter((reading) => reading.point.estimated).map((reading) => reading.point.date)));
+}
+
+/**
+ * Marks what of a time-weighted return rests on estimated days: a stretch between two readings is estimated when
+ * either end is, and a figure includes estimates when any stretch it runs over is one.
+ */
+export function withEstimates(returns: TimeWeightedReturn, estimated: ReadonlySet<string>): TimeWeightedReturn {
+  const { series } = returns;
+  const flagged = series.filter((point) => estimated.has(point.date));
+  if (!flagged.length) return returns;
+  const touches = (from: string | undefined, to: string | undefined) => {
+    if (!from || !to) return false;
+    for (let index = 1; index < series.length; index++) {
+      const start = series[index - 1]!, end = series[index]!;
+      if (start.date >= from && end.date <= to && (estimated.has(start.date) || estimated.has(end.date))) return true;
+    }
+    return false;
+  };
+  const mark = <T extends { from: string; to: string }>(item: T): T => (touches(item.from, item.to) ? { ...item, estimated: true as const } : item);
+  const { drawdown, risk } = returns;
+  const fallEstimated = drawdown && (touches(drawdown.peak, drawdown.trough) || touches(drawdown.currentPeak, returns.to));
+  return {
+    ...returns,
+    ...(drawdown ? { drawdown: fallEstimated ? { ...drawdown, estimated: true as const } : drawdown } : {}),
+    ...(returns.months ? { months: returns.months.map(mark) } : {}),
+    ...(returns.years ? { years: returns.years.map(mark) } : {}),
+    ...(risk ? { risk: mark(risk) } : {}),
+    estimated: { from: flagged[0]!.date, to: flagged[flagged.length - 1]!.date, days: flagged.length },
   };
 }
 
@@ -276,6 +307,13 @@ export function summarizePerformance(input: {
   values?: ValuePoint[];
   /** Whether the transactions stopped at the page limit; `truncated` covers every data set. */
   transactionsTruncated?: boolean;
+  /**
+   * Shares transferred in (above 0) or out (below 0) from outside the account, at their value on the day
+   * (value-backfill.ts): money in or out for the time-weighted return, as a deposit or a withdrawal is.
+   */
+  shareFlows?: Array<{ at: number; amount: number }>;
+  /** Transfers of shares that could not be valued, so the time-weighted return counts them as a gain or a loss. */
+  unvaluedTransfers?: number;
 }): PerformanceSummary {
   const { window } = input;
   const fills = input.orders.filter((item) => item.fill && inWindow(item.fill.filledAt ?? item.order?.createdAt, window));
@@ -382,8 +420,11 @@ export function summarizePerformance(input: {
         if (!Number.isFinite(at)) return [];
         return DEPOSIT.has(type) ? [{ at, amount }] : WITHDRAW.has(type) ? [{ at, amount: -amount }] : type === "TRANSFER" && item.amount ? [{ at, amount: item.amount }] : [];
       });
-      timeWeighted = timeWeightedReturn(input.values, flows, input.now);
+      // Shares moved in or out from another broker or account are money in or out too, at their value on the day.
+      const shares = (input.shareFlows ?? []).filter((flow) => Number.isFinite(flow.at) && Number.isFinite(flow.amount) && flow.amount !== 0);
+      timeWeighted = timeWeightedReturn(input.values, [...flows, ...shares], input.now);
       if (!timeWeighted) notes.push("timeWeighted is omitted because a stretch between recorded days began with nothing invested.");
+      else if (input.unvaluedTransfers) notes.push(`${input.unvaluedTransfers} transfer(s) of shares in or out could not be valued (no close or exchange rate for the day), so timeWeighted counts them as a gain or a loss.`);
     }
   }
 
@@ -665,12 +706,18 @@ export function taxYearWindow(year: number, start: { month: number; day: number 
 }
 
 /** All history for a UK year's matching: see `summarizeTaxYear`. */
-export interface UkHistory { orders: HistoryOrderItem[]; complete: boolean; holdings?: Array<{ ticker: string; isin?: string; quantity: number }> }
+export interface UkHistory {
+  orders: HistoryOrderItem[];
+  complete: boolean;
+  holdings?: Array<{ ticker: string; isin?: string; quantity: number }>;
+  /** The first close on or after a day, to split a spin-off's cost by. */
+  closeOn?: CloseOn;
+}
 
 /** The UK matching of a year, on the UK tax year's own days; said so when the summary counts days in another zone. */
 function ukMatchingFor(history: UkHistory, year: number, yearStart: { month: number; day: number }, timeZone: string, currency: string, now: Date): UkMatching {
   const window = taxYearWindow(year, yearStart, UK_ZONE);
-  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...(history.holdings ? { holdings: history.holdings } : {}), now });
+  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...(history.holdings ? { holdings: history.holdings } : {}), ...(history.closeOn ? { closeOn: history.closeOn } : {}), now });
   if (timeZone !== UK_ZONE) matching.notes.push(`The figures above count days in ${timeZone}; the UK matching counts them in UK time (Europe/London), so a sale just after midnight can fall in a different year in each.`);
   return matching;
 }
@@ -729,8 +776,23 @@ export function summarizeTaxYear(input: {
     row.realizedProfitLoss += pnl;
     perTicker.set(ticker, row);
   }
-  let dividends = 0, interest = 0;
-  for (const item of input.dividends) if (inWindow(item.paidOn, window)) dividends += item.amount ?? 0;
+  // Shares taken in place of a cash dividend (scrip): the cash dividend given up, beside the dividends paid in cash.
+  let scrip = 0, scripUnknown = 0;
+  for (const item of fills) {
+    if (fillRule(item.fill?.type) !== "scrip") continue;
+    const read = historyActionFill(item);
+    if (!read || !(read.quantity > 0)) continue;
+    if (read.value === undefined) scripUnknown++; else scrip += read.value;
+  }
+  // A dividend entry that is a scrip dividend's own record (same instrument and day, the same amount) is counted once,
+  // as the scrip dividend, not again as cash paid.
+  const scripEntries = scrip > 0 ? scripDividendEntries(input.dividends, input.orders) : new Set<HistoryDividendItem>();
+  let dividends = 0, interest = 0, scripListed = 0;
+  for (const item of input.dividends) {
+    if (!inWindow(item.paidOn, window)) continue;
+    if (scripEntries.has(item)) { scripListed++; continue; }
+    dividends += item.amount ?? 0;
+  }
   for (const item of input.transactions) {
     if (!inWindow(item.dateTime, window)) continue;
     const type = (item.type ?? "").toUpperCase();
@@ -743,6 +805,9 @@ export function summarizeTaxYear(input: {
     "Gains and losses are Trading 212's realised P/L per sale, worked out against your average purchase price at the exchange rate of the sale. Countries match purchases to sales in their own way (for example the UK's same-day and 30-day rules), so use these figures to prepare and check a return, not as the tax due.",
     "Dividends are the amounts paid into the account, after any tax withheld at source. The Trading 212 annual statement and CSV export (manage_history_export) give the detail a return may need.",
   ];
+  if (scrip > 0) notes.push(`Shares taken in place of cash dividends (scrip dividends) are worth ${round(scrip)}, the cash dividends given up (income.scripDividends); they are not in the dividends paid in cash. Many tax systems, the UK's among them, count them as dividend income.`);
+  if (scripListed) notes.push(`${scripListed} dividend entr${scripListed === 1 ? "y" : "ies"} matched a scrip dividend (same instrument and day, same amount) and ${scripListed === 1 ? "is" : "are"} counted once, as the scrip dividend, not again in the dividends paid in cash.`);
+  if (scripUnknown) notes.push(`${scripUnknown} scrip dividend(s) came without a cash amount TradePilot can read; they are left out of income.scripDividends.`);
   if (!ended) notes.push("This tax year is still running; the figures cover it up to now.");
   if (timeZone === "UTC") notes.push("Days are counted in UTC. Pass timeZone (for example Europe/London) so trades just after local midnight fall in the right year.");
   if (unvalued) notes.push(`${unvalued} sale(s) had no account-currency value from Trading 212; proceeds leave them out, but their realised P/L is counted.`);
@@ -762,7 +827,7 @@ export function summarizeTaxYear(input: {
     disposals: { count, proceeds: round(proceeds), gains: round(gains), losses: round(losses), net: round(gains + losses) },
     byTicker: [...perTicker].map(([ticker, row]) => ({ ticker, disposals: row.disposals, proceeds: round(row.proceeds), realizedProfitLoss: round(row.realizedProfitLoss) }))
       .sort((a, b) => Math.abs(b.realizedProfitLoss) - Math.abs(a.realizedProfitLoss)),
-    income: { dividends: round(dividends), interest: round(interest) },
+    income: { dividends: round(dividends), interest: round(interest), ...(scrip > 0 ? { scripDividends: round(scrip) } : {}) },
     costs: { total: round(costs.reduce((sum, item) => sum + item.amount, 0)), byType: sumBy(costs, (item) => item.key, (item) => item.amount) },
     ...(input.ukHistory ? { ukMatching: ukMatchingFor(input.ukHistory, input.year, input.yearStart, timeZone, input.accountCurrency, now) } : {}),
     truncated: input.truncated,

@@ -1,18 +1,20 @@
 {
   "name": "tradepilot212",
-  "version": "2.101.0",
+  "version": "2.102.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted Trading 212 MCP app for ChatGPT with portfolio dashboards, flexible order sizing, OAuth/PKCE, Demo/Live separation, and human-confirmed execution.",
   "scripts": {
     "setup": "node scripts/setup.mjs",
-    "doctor": "node scripts/doctor.mjs",
+    "doctor": "tsx scripts/doctor.ts",
     "deploy": "node scripts/deploy-selfhost.mjs",
     "dev": "pnpm build:widget && tsx watch src/adapters/node/index.ts",
     "dev:chatgpt": "node scripts/dev-chatgpt.mjs",
     "start": "node dist/node/adapters/node/index.js",
     "stdio": "tsx src/adapters/stdio/index.ts",
     "mcp": "tsx src/adapters/mcp/index.ts",
+    "backup": "tsx src/adapters/node/backup-cli.ts backup",
+    "restore": "tsx src/adapters/node/backup-cli.ts restore",
     "preview": "pnpm build:widget && tsx src/adapters/preview/index.ts",
     "dev:cloudflare": "pnpm build:widget && wrangler dev",
     "deploy:cloudflare": "pnpm build:widget && wrangler deploy",
@@ -39,7 +41,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "dotenv": "^18.0.10",
     "hono": "^4.13.23",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -48,14 +50,14 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   },
   "engines": {
     "node": ">=22"

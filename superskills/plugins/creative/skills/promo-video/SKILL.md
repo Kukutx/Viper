@@ -1,13 +1,14 @@
 ---
 name: promo-video
-description: Plan a promo, trailer or demo video for an app, game or product — capture, footage or AI shots, script, shot list and captions. Use for video planning, not still images or social posts.
+description: Plan a promo, trailer or demo video for an app, game or product with capture, footage or AI shots, script and shot list. Use for product video, not knowledge explainers or post copy.
+license: MIT
 ---
 
 # Promo Video
 
 ## Use
 
-Use when a video has to be planned before anything is recorded or generated: a product demo, an app or game trailer, an explainer, a launch clip, a batch of templated videos, or a video that should follow the editing style of a reference.
+Use when a video has to be planned before anything is recorded or generated: a product demo, an app or game trailer, a product explainer, a launch clip, a batch of templated videos, or a video that should follow the editing style of a reference.
 
 Prompts for still images belong to `creative/image-prompt-director`. The format rules for an app store's preview video belong to `design/app-store-assets`, which checks the store's current specification. The wording of a short social clip and its caption belongs to `writing/social-content`. A narrated short that teaches one knowledge point rather than promoting a product belongs to `creative/knowledge-video`.
 
@@ -39,22 +40,16 @@ AI-generated shots do not fit the real product, a specific brand or a real locat
 Three rules behind the table:
 
 - **The real product is captured, never generated.** A generation model invents interface details and misdraws a specific product, and a trailer that shows features that do not exist misleads.
-- **Readable text is added as an overlay in editing.** Titles, prices, button labels and captions do not come out of a video model legibly.
+- **Readable text is added as an overlay in editing.** Titles, prices, button labels and captions do not come out of a video model reliably, and an overlay can be corrected without regenerating the shot.
 - **More production is not automatically better.** On short-video feeds, a plain, honest clip often does better than a polished one.
 
 ## Script and shot list
-
-A product demo is built in this order: write the script; record the screen or gameplay to match it; lay titles and callouts over the capture; add generated or filmed cutaways where the screen alone is dull; add the voice (recorded or synthetic); export one version per platform. A demo that will be re-recorded after each release is worth scripting as a repeatable capture, so the same path can be recorded again.
 
 The shot list has one row per shot: time range, what is seen, the source (capture, footage, template, generated), what is said, the overlay text, and the asset still missing.
 
 A prompt for a generated shot states six things: the subject, the action, the camera (framing and movement, or "static"), the visual style, the mood, and the technical format (aspect ratio and resolution). A vague subject, no camera movement and no style are the three usual reasons for an unusable result; "realistic" is not a style until the light and the way of shooting are named. Keep the prompt to a short paragraph, since a very long one loses focus. Generate three or four variants of one concept, iterate on the best, and composite the text afterwards.
 
-**Narration against action in a demo.** Mark each scene with when the action happens relative to the voice: a click that changes the page comes after the line is spoken, otherwise the voice describes a screen that is already gone and every later scene is off by one; typing, dragging and expanding happen during the line. Narration runs several seconds and an action under two, so one pattern for every step drifts.
-
-**Demo details**: a step counter on screen, a visible cursor for clicks and typing, captions that never cover the element being used, a public-looking address bar instead of a local one, demo data reset before recording, no blank first frame, and a title card that doubles as the thumbnail.
-
-**Script the capture or record by hand?** Script it when the demo will be re-recorded at each release, when the interface changes often, or when several flows must share one look. Record a person when the explanation needs personality or is for one prospect. A one-off that takes ten minutes to record is not worth scripting.
+A product demo, a walkthrough of a real interface, has its own build order, narration timing and capture rules: read [references/product-demo.md](references/product-demo.md) when the video shows someone using the product.
 
 ## Format and captions
 
@@ -62,7 +57,7 @@ A prompt for a generated shot states six things: the subject, the action, the ca
 - **Captions are always included**, because many viewers watch without sound; treat that as a planning assumption, not a statistic. The video must make sense muted.
 - A video that plays in more than one placement gets one export per placement, each listed in the plan.
 
-Matching a reference edit is in [references/matching-a-reference-edit.md](references/matching-a-reference-edit.md).
+When the user wants the video to follow the editing style of an existing one, read [references/matching-a-reference-edit.md](references/matching-a-reference-edit.md).
 
 ## Output
 

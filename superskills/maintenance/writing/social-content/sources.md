@@ -12,3 +12,4 @@ Maintenance-only. Do not load for normal tasks.
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
 | FTC, Disclosures 101 for social media influencers | https://www.ftc.gov/business-guidance/resources/disclosures-101-social-media-influencers | the one constraint that a paid or gifted brand relationship is disclosed in the post | 2026-10 |
+| Social Media Today, Instagram implements new limits on hashtag use (secondary; quotes the Instagram @creators Threads post) | https://www.socialmediatoday.com/news/instagram-implements-new-limits-on-hashtag-use/808309/ | Instagram caps a post or reel caption at five hashtags (rolling out from December 2025), consistent with the Skill's three to five; the Skill points to the platform's current pages instead of stating the cap | 2026-12 |

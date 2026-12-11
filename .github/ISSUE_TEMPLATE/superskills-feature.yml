@@ -1,0 +1,23 @@
+name: Superskills skill request
+description: Suggest a new skill or an improvement to an existing one
+title: "[superskills] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Task or use case
+      description: The task you want an agent to do well, and where it falls short today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed skill or change
+      description: What the skill should do, and which category plugin it belongs in.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Prompts, guides or references it should build on, with links. Only material you may share.

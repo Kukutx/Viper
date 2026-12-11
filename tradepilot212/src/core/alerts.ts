@@ -14,7 +14,7 @@ import { resolveInstrumentFromList, type TradingService } from "./trading-servic
 import { randomToken } from "./web-utils.js";
 
 export const MAX_ALERTS = 50;
-const alertKey = (id: string) => `alert:${id}`;
+export const alertKey = (id: string) => `alert:${id}`;
 
 export interface AlertInput {
   environment: TradingEnvironment;

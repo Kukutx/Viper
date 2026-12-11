@@ -38,6 +38,7 @@ import { ErrorCard, Icon, SkeletonView } from "./components/common";
 import { Menu, type MenuItem } from "./components/menu";
 import { TipLayer } from "./components/tips";
 import { MAX_FAILURES, readAutoRefresh, refreshDelay, saveAutoRefresh, useAutoRefresh } from "./lib/auto-refresh";
+import { readValueEstimates, saveValueEstimates } from "./lib/estimates";
 import { joinPages } from "./lib/history-pages";
 import { canExport, exportFile, viewContext, type ExportFormat } from "./lib/bridge";
 import { bookFromPayload, mergeBooks, readSavedBook, saveBook, type InstrumentBook } from "./lib/instruments";
@@ -58,6 +59,9 @@ import { BasketView, type BasketDraftView } from "./views/BasketView";
 import { PieChangeView, PiesView } from "./views/PiesView";
 import type { PlanRequest, PlanSaveResult } from "./components/plans";
 import { AutomationView, type NotifyTestResult } from "./views/AutomationView";
+import { backupFileContents, type BackupStatus } from "./components/backup";
+import type { BackupExport, BackupImportReport, BackupMode } from "../shared/backup";
+import type { ConnectionEnvironment, ConnectionReport } from "../shared/connection";
 import { HoldingView } from "./views/HoldingView";
 import { JournalReviewView } from "./views/JournalView";
 import { WatchlistView } from "./views/WatchlistView";
@@ -147,7 +151,7 @@ const TABS = ["holdings", "watchlist", "allocation", "performance", "income", "h
  * Tool results shown on a page the widget already has, read for that page: the automation page for alerts, plans and
  * the trading rules, the allocation for targets, and the account, with its activity, for recent activity.
  */
-const ROUTES = { price_alerts: "automation", investment_plans: "automation", trading_policy: "automation", target_allocation: "allocation", activity: "holdings", new_listings: "watchlist", goal: "performance" } as const;
+const ROUTES = { price_alerts: "automation", investment_plans: "automation", trading_policy: "automation", connection: "automation", target_allocation: "allocation", activity: "holdings", new_listings: "watchlist", goal: "performance" } as const;
 type RoutedPayload = {
   kind: keyof typeof ROUTES; environment?: TradingEnvironment; defaultEnvironment?: TradingEnvironment; timestamp?: string; targets?: unknown;
   alerts?: Array<{ environment?: TradingEnvironment }>; plans?: Array<{ environment?: TradingEnvironment }>;
@@ -316,6 +320,11 @@ function EmptyRetry({ text, retryLabel, onRetry }: { text: string; retryLabel: s
   );
 }
 
+/** A glide where motion is welcome; a jump for "reduce motion", which CSS cannot ask of a script's scroll. */
+function scrollMotion(): ScrollBehavior {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 /** View tabs that scroll on narrow widths: the active tab is kept in view and fading edges show there is more. */
 function ViewTabs({ tab, history, busy, t, onSelect }: { tab: PortfolioTab; history: HistoryKind; busy: boolean; t: (key: MessageKey) => string; onSelect: (next: PortfolioTab) => void }) {
   const nav = useRef<HTMLElement>(null);
@@ -335,7 +344,7 @@ function ViewTabs({ tab, history, busy, t, onSelect }: { tab: PortfolioTab; hist
     const active = element?.querySelector<HTMLElement>("[aria-current='page']");
     if (!element || !active || element.scrollWidth <= element.clientWidth) return;
     const left = active.offsetLeft - (element.clientWidth - active.offsetWidth) / 2;
-    element.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    element.scrollTo({ left: Math.max(0, left), behavior: scrollMotion() });
   }, [tab]);
   return (
     <div className={`tabStrip${edges.start ? " fadeStart" : ""}${edges.end ? " fadeEnd" : ""}`}>
@@ -355,7 +364,7 @@ function ViewTabs({ tab, history, busy, t, onSelect }: { tab: PortfolioTab; hist
           keyboard moves through the tabs, so these are neither announced nor a Tab stop. */}
       {(["start", "end"] as const).filter((edge) => edges[edge]).map((edge) => (
         <button key={edge} type="button" className={`tabScroll ${edge}`} tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()}
-          onClick={() => nav.current?.scrollBy({ left: (edge === "end" ? 1 : -1) * nav.current.clientWidth * 0.7, behavior: "smooth" })}>
+          onClick={() => nav.current?.scrollBy({ left: (edge === "end" ? 1 : -1) * nav.current.clientWidth * 0.7, behavior: scrollMotion() })}>
           <Icon name="arrow" />
         </button>
       ))}
@@ -379,6 +388,8 @@ export default function App() {
   const [journalTag, setJournalTag] = useState<string | undefined>(undefined);
   /** The fund the performance tab compares with, once picked; the server's default until then. */
   const [benchmark, setBenchmark] = useState<string | undefined>(undefined);
+  /** Whether the performance tab asks for estimates of the days before recording began; kept in this browser. */
+  const [valueEstimates, setValueEstimates] = useState(readValueEstimates);
   /** The day's moves of the dashboard on screen, read after it: keyed by its account and when it was read. */
   const [today, setToday] = useState<TodayState & { key: string } | null>(null);
   const [tab, setTab] = useState<PortfolioTab>("holdings");
@@ -670,13 +681,19 @@ export default function App() {
 
   const credentials: CredentialStatus = useMemo(() => {
     if (!base) return { demo: false, live: false };
-    // A missing API key says which environments are set up, so the setup card can offer the other one.
-    if (base.kind === "error") return { demo: base.error.details?.demo === true, live: base.error.details?.live === true };
+    // A missing API key says which environments are set up, so the setup card can offer the other one. A key Trading
+    // 212 refused, or one lacking a permission, is set up all the same.
+    if (base.kind === "error") {
+      const details = base.error.details;
+      const refused = (base.error.code === "BROKER_UNAUTHORIZED" || base.error.code === "BROKER_FORBIDDEN") ? details?.environment : undefined;
+      return { demo: details?.demo === true || refused === "demo", live: details?.live === true || refused === "live" };
+    }
     return base.credentials;
   }, [base]);
 
   const writeEnabled = base && base.kind !== "error" ? base.writeEnabled !== false : false;
-  const connected = Boolean(base && base.kind !== "error" && credentials[environment]);
+  // A key that lacks a permission is still connected: only what needs the permission failed.
+  const connected = Boolean(base && credentials[environment] && (base.kind !== "error" || base.error.code === "BROKER_FORBIDDEN"));
 
   function changeLocale(next: SupportedLocale) {
     setLocale(next);
@@ -774,7 +791,7 @@ export default function App() {
   }
 
   /** Read a tab. The journal keeps the tag it shows unless `tag` changes it (null shows every trade). */
-  async function loadInsight(kind: InsightKind, env = environment, range = period, tag?: string | null, compareWith = benchmark, tax = taxSettings, scopes = historyScopes, custom = customRange): Promise<void> {
+  async function loadInsight(kind: InsightKind, env = environment, range = period, tag?: string | null, compareWith = benchmark, tax = taxSettings, scopes = historyScopes, custom = customRange, estimates = valueEstimates): Promise<void> {
     setStatus("loading");
     setProblem(null);
     setInsightError(null);
@@ -792,6 +809,7 @@ export default function App() {
           ...(kind === "trade_history" && scope?.filter?.source ? { source: scope.filter.source } : {}),
           ...(kind === "journal_review" && journalFilter ? { tag: journalFilter } : {}),
           ...(kind === "performance" && compareWith ? { benchmark: compareWith } : {}),
+          ...(kind === "performance" && !estimates ? { estimates: false } : {}),
           // Every fill the page can list, and the orders that never filled.
           ...(kind === "trade_history" ? { limit: 200, includeUnfilled: true } : {}),
           ...(kind === "cash_history" ? { limit: 500 } : {}),
@@ -809,7 +827,7 @@ export default function App() {
       readFor.current = { ...readFor.current, [kind]: scope?.window ? "host" : readKey(custom, range) };
       setInsights((current) => ({ ...current, [kind]: payload }));
     } catch (requestError) {
-      const retry = () => void loadInsight(kind, env, range, tag, compareWith, tax, scopes, custom);
+      const retry = () => void loadInsight(kind, env, range, tag, compareWith, tax, scopes, custom, estimates);
       const failure = problemFrom("errorTitleLoad", requestError, retry);
       // With nothing to show, the error takes the view's place; otherwise the older data stays below it.
       if (insights[kind]) setProblem(failure);
@@ -984,6 +1002,64 @@ export default function App() {
       results = (await callTool<{ results: NotifyTestResult[] }>("test_notifications", {})).results;
     });
     return results;
+  }
+
+  /**
+   * Check the account's API key and permissions again, reading each endpoint whose limit allows it; the panel shows what
+   * came back, or a failure's words. It sends no order and no pie change.
+   */
+  async function checkConnection(env: TradingEnvironment): Promise<ConnectionEnvironment | string | undefined> {
+    try {
+      const report = await callTool<ConnectionReport>("check_connection", { environment: env, fresh: true });
+      return report.environments.find((item) => item.environment === env);
+    } catch (requestError) {
+      return problemFrom("errorTitleLoad", requestError).message;
+    }
+  }
+
+  /**
+   * One manage_backup call with the shared busy state; a failure comes back as its words, for the backup panel to say
+   * beside the file. Nothing here trades.
+   */
+  async function backupCall<T>(title: MessageKey, args: Record<string, unknown>): Promise<T | string> {
+    let value: T | undefined;
+    let failure: string | undefined;
+    await run(title, async () => {
+      try {
+        value = await callTool<T>("manage_backup", args);
+      } catch (requestError) {
+        failure = problemFrom(title, requestError).message;
+      }
+    });
+    return failure ?? value ?? t(title);
+  }
+
+  /** Save the account's TradePilot data as a file, where the host takes one. */
+  async function exportBackup(env: TradingEnvironment): Promise<BackupStatus> {
+    const exported = await backupCall<BackupExport>("errorTitleBackup", { action: "export", environment: env });
+    if (typeof exported === "string") return { tone: "error", text: exported };
+    if (!app) return { tone: "error", text: t("saveFileFailed") };
+    try {
+      const result = await app.downloadFile({ contents: [{ type: "resource", resource: { uri: `file:///${exported.fileName}`, mimeType: "application/json", text: backupFileContents(exported.backup) } }] });
+      // The host says no when the reader closes its save dialog too: said plainly, not as a failure.
+      return result.isError ? { tone: "info", text: t("saveFileNotSaved") } : { tone: "success", text: fill(t("backupSaved"), { name: exported.fileName }) };
+    } catch {
+      return { tone: "error", text: t("saveFileFailed") };
+    }
+  }
+
+  /**
+   * Restore a backup into the account on the automation page: a dry run, or (`apply`) the restore itself. After one is
+   * applied, every page read before is read again when it next shows, and the automation page at once.
+   */
+  async function restoreBackup(env: TradingEnvironment, content: string, mode: BackupMode, apply: boolean, allowOtherEnvironment = false): Promise<BackupImportReport | string> {
+    const report = await backupCall<BackupImportReport>("errorTitleRestore", {
+      action: apply ? "import" : "preview", environment: env, content, mode, ...(allowOtherEnvironment ? { allowOtherEnvironment } : {}),
+    });
+    if (typeof report === "string" || !apply) return report;
+    setInsights({});
+    if (tab === "automation" && environment === env) await loadInsight("automation", env);
+    return report;
   }
 
   async function changePlan(env: TradingEnvironment, input: Record<string, unknown>, inForm = false): Promise<PlanSaveResult> {
@@ -1522,7 +1598,7 @@ export default function App() {
   const askItems: MenuItem[] = !canAsk || !pageName || reviewing ? [] : [
     { id: "general", label: t("askGeneral") },
     ...(base?.kind === "holding" ? [{ id: "page", label: fill(t("askHolding"), { name: base.instrument.shortName || base.instrument.name || base.ticker }) }]
-      : portfolioLike ? [{ id: "page", label: t(ASK_KEYS[tab]) }] : []),
+      : portfolioLike ? [{ id: "page", label: t(tab === "pies" && insights.pies?.retired ? "askPiesRetired" : ASK_KEYS[tab]) }] : []),
   ];
 
   return (
@@ -1693,6 +1769,7 @@ export default function App() {
               <PerformanceView data={insights.performance} book={book} locale={locale} t={t} period={customRange ? null : period} busy={loading} onPeriod={(next) => void changePeriod(next)}
                 onOpen={(ticker) => void openHolding(ticker)}
                 onBenchmark={(choice) => void loadInsight("performance", environment, period, undefined, choice)}
+                onEstimates={(on) => { saveValueEstimates(on); setValueEstimates(on); void loadInsight("performance", environment, period, undefined, benchmark, taxSettings, historyScopes, customRange, on); }}
                 onGoal={(request) => changeGoal(environment, { action: "set", ...request })}
                 onRemoveGoal={async () => { await changeGoal(environment, { action: "remove" }); return true; }} />
             )}
@@ -1796,6 +1873,7 @@ export default function App() {
             {portfolioLike && tab === "automation" && insights.automation && (
               <AutomationView data={insights.automation} book={book} locale={locale} t={t} busy={loading}
                 onTestNotifications={insights.automation.writeEnabled ? testNotifications : undefined}
+                onCheckConnection={credentials[insights.automation.environment] ? () => checkConnection(insights.automation!.environment) : undefined}
                 onDeleteAlert={(alertId) => void changeAlert({ action: "delete", alertId })}
                 onRearmAlert={(alertId) => void changeAlert({ action: "rearm", alertId })}
                 onSaveAccountAlert={(request) => changeAccountAlert({ action: "create", ...request })}
@@ -1807,7 +1885,12 @@ export default function App() {
                   onSkipPlan: (planId: string) => void changePlan(insights.automation!.environment, { action: "skip", planId }),
                   onDeletePlan: (planId: string) => void changePlan(insights.automation!.environment, { action: "delete", planId }),
                   onReviewPlan: (planId: string) => void reviewPlan(planId),
-                } : {})} />
+                } : {})}
+                backup={{
+                  ...(hostCan?.downloadFile ? { onExport: () => exportBackup(insights.automation!.environment) } : {}),
+                  onPreview: (content, mode) => restoreBackup(insights.automation!.environment, content, mode, false),
+                  onRestore: (content, mode, allowOther) => restoreBackup(insights.automation!.environment, content, mode, true, allowOther),
+                }} />
             )}
             {base?.kind === "order_draft" && !draft && (loading ? <SkeletonView label={t("refreshing")} /> : <div className="emptyState">{t("orderLoaded")}</div>)}
             {base?.kind === "replace_draft" && (loading

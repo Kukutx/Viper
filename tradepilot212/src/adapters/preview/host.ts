@@ -85,6 +85,7 @@ const labels: Record<string, { en: string; zh: string }> = {
   pie: { en: "One pie", zh: "单个 Pie" },
   piechange: { en: "Change a pie", zh: "修改 Pie" },
   automation: { en: "Automation", zh: "自动化" },
+  connection: { en: "Connection check", zh: "连接检查" },
 };
 
 function readState() {

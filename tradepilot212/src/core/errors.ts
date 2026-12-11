@@ -1,5 +1,7 @@
 import type { StructuredError, TradePilotErrorCode } from "../shared/contracts.js";
 import { ExecutionStatusUnknownError, Trading212ApiError } from "./trading212-client.js";
+import { refusedScope } from "./broker-access.js";
+import { HISTORY_SCOPES, scopeLabel } from "../shared/broker-scopes.js";
 
 export type ErrorDetails = Record<string, string | number | boolean | null>;
 
@@ -53,10 +55,42 @@ export function asStructuredError(error: unknown): StructuredError {
   // Broker errors carry their HTTP status, which says more than any wording in the message.
   if (error instanceof ExecutionStatusUnknownError) return { code: "EXECUTION_STATUS_UNKNOWN", message };
   if (error instanceof Trading212ApiError) {
-    const code = error.status === 429 ? "BROKER_RATE_LIMITED" : error.status === 401 || error.status === 403 ? "BROKER_REQUEST_FAILED" : inferredBrokerCode(message);
+    if (error.status === 401 || error.status === 403) return refusal(error);
+    const code = error.status === 429 ? "BROKER_RATE_LIMITED" : inferredBrokerCode(message);
     return { code, message, details: { status: error.status } };
   }
   return { code: inferredCode(message), message };
+}
+
+/**
+ * A request Trading 212 refused: 401, the key or secret is wrong or revoked; 403, the key lacks the permission Trading
+ * 212's answer names (shared/broker-scopes.ts), or the reports' unnamed one. A 403 that names none may as well be the
+ * key's IP restriction, so no permission is claimed for it (`details.scope` is left out). Never retried, so the message
+ * says what to change in Trading 212.
+ */
+function refusal(error: Trading212ApiError): StructuredError {
+  const environment = error.request?.environment;
+  const account = environment ? `${environment.toUpperCase()} ` : "";
+  const keys = environment ? ` and set T212_${environment.toUpperCase()}_API_KEY and T212_${environment.toUpperCase()}_API_SECRET to it` : "";
+  const where = { status: error.status, ...(environment ? { environment } : {}), ...(error.request ? { endpoint: error.request.operation } : {}) };
+  if (error.status === 401) {
+    return {
+      code: "BROKER_UNAUTHORIZED",
+      message: `Trading 212 refused the ${account}API key (401 Bad API key): the key or its secret is wrong, was revoked, or belongs to the other account (Demo and Live have their own keys). Create a new key in Trading 212's API settings${keys}.`,
+      details: where,
+    };
+  }
+  const scope = error.request ? refusedScope(error.request.operation, error.responseBody) : undefined;
+  const what = error.request ? `${error.request.operation} ` : "the request ";
+  return {
+    code: "BROKER_FORBIDDEN",
+    message: scope
+      ? `The ${account}API key does not have the "${scope}" permission (${scopeLabel(scope)}), so Trading 212 refused ${what}(403). Turn on "${scope}" for the key in Trading 212's API key settings, or create a key with it${keys}.`
+      : scope === null
+        ? `Trading 212 refused ${what}(403 Missing Permissions) and names no permission. Reports hold orders, dividends and transactions: check that the ${account}API key has the history permissions (${HISTORY_SCOPES.join(", ")}) in Trading 212's API key settings.`
+        : `Trading 212 refused ${what}(403) without naming a permission. The ${account}API key may lack the permission it needs, or its IP restriction may not include this server's address: check both in Trading 212's API key settings.`,
+    details: { ...where, ...(scope === undefined ? {} : { scope }) },
+  };
 }
 
 export function fail(

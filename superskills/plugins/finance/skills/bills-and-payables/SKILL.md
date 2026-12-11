@@ -1,6 +1,7 @@
 ---
 name: bills-and-payables
-description: Process supplier bills and invoices — catch duplicates, code them to accounts, match against orders and propose which to pay this week against cash. Not for chasing money owed to you.
+description: Process supplier bills, catch duplicates, code them to accounts, match orders and propose this week's payment run against cash. Use when you owe suppliers, not for chasing money owed to you.
+license: MIT
 ---
 
 # Bills and Payables
@@ -11,7 +12,7 @@ Use when the user has bills to deal with: a stack of supplier invoices to read a
 
 Money owed to the user belongs to `finance/invoice-collections`. The cash forecast belongs to `finance/cash-flow-forecast`. Month-end reconciliation belongs to `finance/books-close-and-reconciliation`.
 
-Nothing is paid from here. Coding a bill into the books and approving a payment are two separate decisions, each the user's.
+Coding a bill into the books and approving a payment are two separate decisions, both the user's.
 
 ## Domain inputs and blockers
 
@@ -28,6 +29,8 @@ Bills as PDFs, photos or forwarded emails; the chart of accounts or past coding;
 ## Duplicates, before coding
 
 Flag as a possible duplicate: the same supplier and invoice number; the same supplier and total within five days when one copy has no number; the same supplier and total already recorded or paid in the last 90 days. Show the pair with both sources and let the user decide, since some suppliers do bill the same amount every month.
+
+Where B2B e-invoicing is mandatory (in Belgium, for example, between VAT-registered businesses since 1 January 2026), the structured e-invoice is the invoice; a PDF or emailed copy of it is a second source for the same bill, not a second bill. The rules differ by country and are still being phased in, so ask which applies when a supplier sends both.
 
 A supplier statement is used to find gaps, not to create entries: on the statement but not in the books means a bill never arrived; in the books but not on the statement is usually already paid; a different amount is usually a credit or part-payment.
 
@@ -48,7 +51,7 @@ Name each exception with supplier, invoice number, both figures and the differen
 
 ## Payment proposal
 
-Order: overdue; early-payment discounts worth taking, stated in money (2% for paying 20 days early on 10,000 is 200); due within the run window; everything else waits. Exclude and list with the reason: bills with an open exception, unreadable totals, bills already paid by card, disputed bills.
+Order: overdue; early-payment discounts worth taking; due within the run window; everything else waits. State a discount in money (2% for paying 20 days early on 10,000 is 200) and as an annual rate, discount ÷ (1 − discount) × 365 ÷ days early (about 37% for that example). It is worth taking when that rate beats what the cash costs or earns elsewhere and the run still leaves cash above the floor. Exclude and list with the reason: bills with an open exception, unreadable totals, bills already paid by card, disputed bills.
 
 Read the aged payables by bucket before ranking. A negative amount in any bucket is a credit, and a supplier's net total hides it: show gross owed, credits and net, and do not treat a supplier whose net is zero or negative as owed.
 
@@ -57,6 +60,6 @@ State the result in one sentence with the numbers: total going out, the date, th
 ## Constraints
 
 - **Changed payment details are a fraud signal.** Bank details on a bill that differ from those on file, or any message asking to change them, are flagged for the user to confirm by phone on a number they already have. Supplier records are never updated from a bill or an email.
-- No payment is initiated, scheduled or described as made. The list can only be reduced by the user, not extended on the assistant's initiative.
+- No payment is initiated, scheduled or described as made. An approved run can be shortened by the user; the assistant adds nothing to it.
 - A part-payment records what was paid, what was withheld and why, and the disputed balance stays visible.
 - Corrections to a closed period go to the bookkeeper. This is not accounting or tax advice.

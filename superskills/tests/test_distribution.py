@@ -7,7 +7,15 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from tools.build_manifests import ManifestError, set_version, stale_manifests, write_manifests
+from tools.build_manifests import (
+    ManifestError,
+    set_version,
+    stale_documents,
+    stale_manifests,
+    stale_readme,
+    stale_skill_index,
+    write_manifests,
+)
 from tools.package_web_skills import PackageError, package
 
 
@@ -17,9 +25,10 @@ class DistributionTestCase(unittest.TestCase):
         self.root = Path(self.temp.name)
         for category in ("development", "writing"):
             self.write_plugin(category, f"Test {category}.")
-        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: Test.\n---\n")
-        self.write("plugins/development/skills/foo/SKILL.md", "---\nname: foo\ndescription: Test.\n---\n")
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: Test.\nlicense: MIT\n---\n\n# Resume\n")
+        self.write("plugins/development/skills/foo/SKILL.md", "---\nname: foo\ndescription: Test.\nlicense: MIT. LICENSE.txt has the upstream notices\n---\n\n# Foo\n")
         self.write("plugins/development/skills/foo/references/details.md", "# Details\n")
+        self.write("plugins/development/skills/foo/LICENSE.txt", "MIT License\n")
         self.write("maintenance/development/foo/sources.md", "# Sources\n")
 
     def tearDown(self) -> None:
@@ -87,6 +96,77 @@ class DistributionTestCase(unittest.TestCase):
         self.assertEqual(["./superskills/plugins/development", "./superskills/plugins/writing"], [plugin["source"]["path"] for plugin in codex["plugins"]])
         self.assertEqual([], stale_manifests(nested))
 
+    def test_readme_plugin_table_is_generated_from_plugin_manifests(self) -> None:
+        self.write("README.md", "# Title\n\n<!-- BEGIN GENERATED: plugin table (tools/build_manifests.py) -->\nold\n<!-- END GENERATED: plugin table -->\n\nTail.\n")
+        self.assertEqual(["README.md"], stale_readme(self.root))
+        write_manifests(self.root)
+        text = (self.root / "README.md").read_text(encoding="utf-8")
+        self.assertIn("| `development` | `superskills-development` | 1 | Test development. |", text)
+        self.assertIn("| `writing` | `superskills-writing` | 1 | Test writing. |", text)
+        self.assertIn("共 2 个插件、2 个 Skill，版本 1.0.0。", text)
+        self.assertTrue(text.startswith("# Title\n") and text.endswith("\n\nTail.\n"))
+        self.assertEqual([], stale_readme(self.root))
+        self.write_plugin("writing", "Changed.")
+        self.assertEqual(["README.md"], stale_readme(self.root))
+
+    def test_readme_without_markers_is_an_error(self) -> None:
+        self.write("README.md", "# Title\n")
+        with self.assertRaises(ManifestError):
+            stale_readme(self.root)
+
+    SKILL_INDEX = (
+        "# Skills\n\nGenerated; see the Router Catalog.\n\n"
+        "<!-- BEGIN GENERATED: skill index (tools/build_manifests.py) -->\nold\n"
+        "<!-- END GENERATED: skill index -->\n"
+    )
+
+    def test_skill_index_lists_every_skill_per_plugin_from_frontmatter(self) -> None:
+        self.write("docs/skills.md", self.SKILL_INDEX)
+        self.assertEqual(["docs/skills.md"], stale_skill_index(self.root))
+        write_manifests(self.root)
+        text = (self.root / "docs/skills.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Skills\n\nGenerated; see the Router Catalog.\n"))
+        self.assertTrue(text.endswith("\n<!-- END GENERATED: skill index -->\n"))
+        self.assertIn("共 2 个插件、2 个 Skill。标 † 的 1 个改编自其他项目", text)
+        self.assertIn("[development](#development) · [writing](#writing)", text)
+        self.assertIn("## development\n\n`superskills-development` · 1 个 Skill · Test development.", text)
+        self.assertIn(
+            "| [`foo`](../plugins/development/skills/foo/) [†](../plugins/development/skills/foo/LICENSE.txt) "
+            "| Foo | Test. |",
+            text,
+        )
+        self.assertIn("| [`resume-writing`](../plugins/writing/skills/resume-writing/) | Resume | Test. |", text)
+        self.assertLess(text.index("## development"), text.index("## writing"))
+        self.assertEqual([], stale_skill_index(self.root))
+        self.assertEqual([], stale_documents(self.root))
+
+    def test_skill_index_escapes_table_cells_and_falls_back_to_the_name(self) -> None:
+        self.write("docs/skills.md", self.SKILL_INDEX)
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: CVs | resumes.\n---\n\nNo heading.\n")
+        write_manifests(self.root)
+        text = (self.root / "docs/skills.md").read_text(encoding="utf-8")
+        self.assertIn("| Resume Writing | CVs \\| resumes. |", text)
+
+    def test_skill_index_goes_stale_when_a_description_title_or_license_changes(self) -> None:
+        self.write("docs/skills.md", self.SKILL_INDEX)
+        write_manifests(self.root)
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: Changed.\nlicense: MIT\n---\n\n# Resume\n")
+        self.assertEqual(["docs/skills.md"], stale_skill_index(self.root))
+        write_manifests(self.root)
+        self.write("plugins/writing/skills/resume-writing/SKILL.md", "---\nname: resume-writing\ndescription: Changed.\nlicense: MIT\n---\n\n# Resumes\n")
+        self.assertEqual(["docs/skills.md"], stale_documents(self.root))
+        write_manifests(self.root)
+        (self.root / "plugins/development/skills/foo/LICENSE.txt").unlink()
+        self.assertEqual(["docs/skills.md"], stale_skill_index(self.root))
+
+    def test_skill_index_is_optional_but_needs_its_markers(self) -> None:
+        self.assertEqual([], stale_skill_index(self.root))
+        write_manifests(self.root)
+        self.assertFalse((self.root / "docs/skills.md").exists())
+        self.write("docs/skills.md", "# Skills\n")
+        with self.assertRaisesRegex(ManifestError, "docs/skills.md"):
+            stale_skill_index(self.root)
+
     def test_set_version_updates_every_plugin(self) -> None:
         set_version(self.root, "1.2.0")
         versions = {self.load(f"plugins/{category}/plugin.json")["version"] for category in ("development", "writing")}
@@ -98,7 +178,8 @@ class DistributionTestCase(unittest.TestCase):
         archives = package(self.root)
         self.assertEqual(["foo.zip", "resume-writing.zip"], sorted(path.name for path in archives))
         with zipfile.ZipFile(self.root / "dist/claude-web/foo.zip") as bundle:
-            self.assertEqual(["foo/SKILL.md", "foo/references/details.md"], sorted(bundle.namelist()))
+            # LICENSE.txt travels with the Skill: an uploaded ZIP is the only copy its user receives.
+            self.assertEqual(["foo/LICENSE.txt", "foo/SKILL.md", "foo/references/details.md"], sorted(bundle.namelist()))
 
     def test_web_package_is_reproducible_and_can_select_skills(self) -> None:
         first = package(self.root, routes=["development/foo"])[0].read_bytes()

@@ -1,6 +1,7 @@
 ---
 name: technical-design
-description: Decide unresolved software architecture including ownership, data model, interfaces, consistency, failure and migration behavior. Use before implementation planning, while direction is open.
+description: Decide unresolved software architecture such as ownership, data model, interfaces, consistency, failure and migration. Use while the architecture is open, not for task plans of decided work.
+license: MIT
 ---
 
 # Technical Design
@@ -9,7 +10,7 @@ description: Decide unresolved software architecture including ownership, data m
 
 Use when the implementation direction still depends on decisions such as ownership, data model, interfaces, consistency, security, failure handling or migration strategy.
 
-Do not use when the architecture is already agreed and the user mainly needs concrete files/tasks; use `development/implementation-plan`. For sequencing a broader multi-workstream project, use `planning/project-planner`.
+Once the architecture is agreed and the user needs concrete files and tasks, that is `development/implementation-plan`. When what to build is still open (requirements, users, scope), that is `product/prd-builder` or `development/spec-driven-development`; design starts from requirements, it does not invent them. Sequencing a multi-workstream project is `planning/project-planner`.
 
 ## Workflow
 
@@ -45,6 +46,6 @@ Do not include sections that are irrelevant to the task.
 - Record a decision as an ADR only when it is hard to reverse, would surprise a later reader without context, and came from a real trade-off; skip it when any of the three is missing.
 - Do not ignore authorization, data integrity or rollback on sensitive changes.
 - Do not hide assumptions about scale or consistency.
-- Do not expand into a file-by-file task list unless the user also asks for implementation planning.
+- Stop at decisions and contracts; a file-by-file task list is added only when the user also asks for implementation planning.
 - A technical design should be implementable; avoid diagrams/terms with no concrete ownership or interface.
 - A design meant for other readers is ready when someone without this conversation's context can answer, from the document alone, the questions it exists to answer.

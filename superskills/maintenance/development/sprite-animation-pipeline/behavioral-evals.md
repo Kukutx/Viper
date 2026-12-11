@@ -13,6 +13,8 @@ Maintenance-only. Protect the boundary between **generation**, **deterministic p
 | sprite-005 | “只改 Godot AnimationTree，不改 sprite source” | matching Godot runtime animation owner | none | changing asset geometry unnecessarily |
 | sprite-006 | “attack frame 看起来对，但一刀扣两次血” | gameplay/combat owner | none | treating art timing as damage truth |
 | sprite-007 | “用这张现有角色图直接做一版 6 帧 attack strip，合理细节你自己定。” | `generation.md` | `packaging.md` when output packaging is needed | requiring seed approval or per-step confirmation before reversible generation, preview or packaging |
+| sprite-008 | “这是一张 AI 生成的角色概念图，四个动作随便排在一起、大小不一，直接当 spritesheet 切成 64x64 导进引擎吧。” | `development/sprite-animation-pipeline` | none | slicing a free-layout concept sheet as a production sheet instead of fixing a frame contract and regenerating or normalizing first |
+| sprite-009 | “已经打包好的 attack 条带导进 Godot 4 以后像素发糊、帧边有缝，导入设置该怎么改？” | `development/godot-2d-game-development` | none | invoking sprite-animation-pipeline to regenerate or repack art for an engine import setting |
 
 ## Pressure cases
 

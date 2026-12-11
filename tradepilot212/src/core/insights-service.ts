@@ -27,6 +27,7 @@ import {
 } from "./analytics.js";
 import type { RuntimeConfig } from "./config.js";
 import { requireCredentials } from "./config.js";
+import { historyActionFill, isTradeType, readCorporateActions, spinOffCloseDays, type CloseOn } from "../shared/corporate-actions.js";
 import { scheduleStart } from "./dividends.js";
 import { fail } from "./errors.js";
 import { resolveInstrumentFromList } from "./trading-service.js";
@@ -44,7 +45,8 @@ export interface InsightsDeps {
 }
 
 type HistoryItemOf<K extends HistoryKind> = K extends "orders" ? HistoryOrderItem : K extends "dividends" ? HistoryDividendItem : HistoryTransactionItem;
-interface Collected<T> { items: T[]; truncated: boolean }
+/** A history read: its records, whether it stopped before the window's start, and whether a limit or a failure cut it short (not kept). */
+interface Collected<T> { items: T[]; truncated: boolean; limited?: true }
 
 export const DEFAULT_HISTORY_PAGES = 10;
 export const MAX_HISTORY_PAGES = 40;
@@ -187,7 +189,7 @@ export class InsightsService {
     const cached = this.historyCache.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.value as Collected<HistoryItemOf<K>>;
     // A call cancelled during an earlier read reads nothing more: its answer is not sent, and is not kept.
-    if (readCancelled()) return { items: [], truncated: true };
+    if (readCancelled()) return { items: [], truncated: true, limited: true };
 
     const generation = this.historyGeneration.get(environment) ?? 0;
     const client = this.client(environment);
@@ -204,7 +206,7 @@ export class InsightsService {
       if (value) {
         // Cut short, it is not kept either: asking again goes on further back.
         if (!value.limited && !value.collected.truncated && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS, value: value.collected });
-        return value.collected;
+        return value.limited ? { ...value.collected, limited: true } : value.collected;
       }
     }
     const items: HistoryItemOf<K>[] = [];
@@ -231,7 +233,7 @@ export class InsightsService {
     const value = { items, truncated };
     // A read cut short by the limit is not kept: the next one reads it whole.
     if (!limited && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS, value });
-    return value;
+    return limited ? { ...value, limited: true } : value;
   }
 
   /**
@@ -375,27 +377,36 @@ export class InsightsService {
   }
 
   /**
-   * `readValues` gives the account values TradePilot recorded in the window for one Trading 212 account, for
-   * the value chart and the time-weighted return.
+   * `readValues` gives the account values TradePilot recorded in the window for one Trading 212 account (and any
+   * estimated before recording began), for the value chart and the time-weighted return; it is handed the summary
+   * just read, so it need not read it again. `onHistory` is handed the orders and dividends read, for a caller that
+   * needs them too (gains by instrument).
    */
-  /** `onHistory` is handed the orders and dividends read, for a caller that needs them too (gains by instrument). */
-  async performance(environment: TradingEnvironment, window: HistoryWindow, maxPages?: number, readValues?: (account: number | undefined) => Promise<ValuePoint[]>,
-    onHistory?: (read: { orders: Collected<HistoryOrderItem>; dividends: Collected<HistoryDividendItem> }) => void): Promise<PerformanceSummary> {
+  async performance(environment: TradingEnvironment, window: HistoryWindow, maxPages?: number, readValues?: (account: number | undefined, summary: AccountSummary) => Promise<ValuePoint[]>,
+    onHistory?: (read: { orders: Collected<HistoryOrderItem>; dividends: Collected<HistoryDividendItem> }) => void,
+    readFlows?: (orders: HistoryOrderItem[], account: number | undefined, summary: AccountSummary) => Promise<{ flows: Array<{ at: string; amount: number }>; unvalued: number }>): Promise<PerformanceSummary> {
     const client = this.client(environment);
     const account: AccountSummary = await client.getAccountSummary();
     // Only this account's days: after a switch of keys, the old account's days would mix with its history.
-    const values = readValues ? await readValues(typeof account.id === "number" ? account.id : undefined).catch(() => []) : [];
+    const values = readValues ? await readValues(typeof account.id === "number" ? account.id : undefined, account).catch(() => []) : [];
     const valuedAt = new Date();
     const orders = await this.collect(environment, "orders", window, maxPages);
     const dividends = await this.collect(environment, "dividends", window, maxPages);
     const transactions = await this.collect(environment, "transactions", window, maxPages);
     onHistory?.({ orders, dividends });
+    // Shares transferred in or out between the values are money in or out for the time-weighted return, valued on their
+    // day; without values there is no return to take them out of. A valuation that fails leaves them counted as gains.
+    const transfers = readFlows && values.length >= 2
+      ? await readFlows(orders.items, typeof account.id === "number" ? account.id : undefined, account).catch(() => undefined)
+      : undefined;
     return summarizePerformance({
       environment, account, window, now: valuedAt,
       orders: orders.items, dividends: dividends.items, transactions: transactions.items,
       truncated: orders.truncated || dividends.truncated || transactions.truncated,
       transactionsTruncated: transactions.truncated,
       ...(values.length ? { values } : {}),
+      ...(transfers?.flows.length ? { shareFlows: transfers.flows.map((flow) => ({ at: Date.parse(flow.at), amount: flow.amount })) } : {}),
+      ...(transfers?.unvalued ? { unvaluedTransfers: transfers.unvalued } : {}),
     });
   }
 
@@ -424,7 +435,11 @@ export class InsightsService {
    * One tax year's sales, dividends, interest and costs. `year` is the calendar year the tax year starts in
    * (the latest one that has started by default); `yearStart` is its first day as MM-DD (UK: 04-06).
    */
-  async taxYear(environment: TradingEnvironment, options: { year?: number; yearStart?: string; timeZone?: string; maxPages?: number } = {}, now = new Date()): Promise<TaxYearSummary> {
+  async taxYear(environment: TradingEnvironment, options: {
+    year?: number; yearStart?: string; timeZone?: string; maxPages?: number;
+    /** The first-day closes of a UK year's spin-offs, to split their cost by (action-closes.ts); without them, each is marked. */
+    closes?: (wanted: Array<{ ticker: string; day: string }>) => Promise<CloseOn>;
+  } = {}, now = new Date()): Promise<TaxYearSummary> {
     const start = parseYearStart(options.yearStart);
     if (options.yearStart?.trim() && start.text !== options.yearStart.trim()) fail("INVALID_INPUT", "yearStart must be a real month and day as MM-DD, such as 04-06", { field: "yearStart" });
     const timeZone = options.timeZone?.trim() || "UTC";
@@ -447,10 +462,13 @@ export class InsightsService {
     const holdings = uk && !orders.truncated
       ? (await client.getPositions()).flatMap((position) => (position.instrument?.ticker ? [{ ticker: position.instrument.ticker, ...(position.instrument.isin ? { isin: position.instrument.isin } : {}), quantity: position.quantity }] : []))
       : undefined;
+    // A spin-off's cost is split by both sides' closes on its first day: read only when a UK year has one.
+    const wanted = uk && options.closes ? spinOffCloseDays(readCorporateActions(orders.items, (item) => historyActionFill(item)).events) : [];
+    const closeOn = wanted.length ? await options.closes!(wanted).catch(() => undefined) : undefined;
     return summarizeTaxYear({
       environment, accountCurrency: account.currency ?? "", year, yearStart: start, timeZone, now,
       orders: orders.items, dividends: dividends.items, transactions: transactions.items,
-      ...(uk ? { ukHistory: { orders: orders.items, complete: !orders.truncated, ...(holdings ? { holdings } : {}) } } : {}),
+      ...(uk ? { ukHistory: { orders: orders.items, complete: !orders.truncated, ...(holdings ? { holdings } : {}), ...(closeOn ? { closeOn } : {}) } } : {}),
       truncated: ordersTruncated || dividends.truncated || transactions.truncated,
     });
   }
@@ -543,7 +561,7 @@ export class InsightsService {
     const inWindow = collected.items
       .filter((item) => !wanted || matches((item.order?.ticker ?? item.order?.instrument?.ticker ?? "").toUpperCase()))
       // A source is where a trade was placed: a split or another corporate action has none to match.
-      .filter((item) => !source || ((!item.fill?.type || item.fill.type.toUpperCase() === "TRADE") && tradeSource(item.order?.initiatedFrom) === source))
+      .filter((item) => !source || (isTradeType(item.fill?.type) && tradeSource(item.order?.initiatedFrom) === source))
       .filter((item) => {
         const time = itemTime("orders", item);
         return Number.isFinite(time) && time <= window.to.getTime() && (!window.from || time >= window.from.getTime());
@@ -603,7 +621,7 @@ export class InsightsService {
       const value = Math.abs(impact?.netValue ?? 0);
       // A sell is told by its side, or by the shares it took away, as everywhere else. A split or another corporate
       // action moved shares without a trade: neither bought nor sold.
-      const trade = !item.fill?.type || item.fill.type.toUpperCase() === "TRADE";
+      const trade = isTradeType(item.fill?.type);
       const sell = String(item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0;
       if (trade && sell) { totals.sells += 1; totals.sold += value; } else if (trade) { totals.buys += 1; totals.bought += value; }
       const placed = trade ? tradeSource(item.order?.initiatedFrom) : undefined;

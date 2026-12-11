@@ -1,0 +1,169 @@
+name: repository
+
+# Checks of what belongs to the repository rather than to one project: the project registry and everything generated
+# from it, the workflows, secrets in the history, the dependencies a pull request adds, and the project templates.
+# viper.yml calls this on every pull request; it also runs when root files change on main, and once a week so that
+# newly published advisories against pinned actions or a leaked secret do not wait for the next pull request.
+on:
+  push:
+    branches: [main]
+    paths: ['*', '.*', '.github/**', 'tools/**', '.claude-plugin/**', '.agents/**']
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  ZIZMOR_VERSION: 1.33.1
+
+jobs:
+  consistency:
+    name: Registry and conventions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: tools/.nvmrc
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - run: npm ci
+      - name: Type-check the root tooling
+        run: npm run typecheck
+      - name: Test the root tooling
+        run: npm test
+      - name: The repository agrees with tools/projects.json
+        run: node viper.mjs check
+
+  # The same tooling as people run it on Windows: paths, shells and line endings differ there.
+  windows:
+    name: Root tooling and templates on Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: tools/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            tools/package-lock.json
+            tools/templates/*/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/templates/*/uv.lock
+      - name: Install the root tooling
+        run: npm ci --prefix tools
+      - name: Test the root tooling
+        working-directory: tools
+        run: npm test
+      - name: The repository agrees with tools/projects.json
+        run: node tools/viper.mjs check
+      - name: Create a project from every template and run its checks
+        run: node tools/test/templates.mjs
+      - name: The repository agrees with tools/projects.json with the new projects in it
+        run: node tools/viper.mjs check
+
+  workflows:
+    name: Workflow lint and security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install actionlint ${{ env.ACTIONLINT_VERSION }}
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict -
+          tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP" actionlint
+      - name: actionlint (syntax, expressions, shellcheck of run steps)
+        run: |
+          echo "::add-matcher::.github/actionlint-matcher.json"
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/*.yml tools/templates/*.workflow.yml
+      # Online audits (known-vulnerable or impostor action commits) use the token; exceptions are in .github/zizmor.yml.
+      - name: zizmor (workflow and Dependabot security)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --format=github . tools/templates/*.workflow.yml
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks ${{ env.GITLEAKS_VERSION }}
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict -
+          tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP" gitleaks
+      # The whole history, not only this change: a secret removed in a later commit is still published.
+      - name: No credentials anywhere in the history
+        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --no-banner --verbose .'
+
+  dependencies:
+    name: Dependency review
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Fails when the pull request adds or upgrades to a package with a known moderate or worse vulnerability.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never
+
+  templates:
+    name: Project templates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: tools/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            tools/package-lock.json
+            tools/templates/*/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/templates/*/uv.lock
+      - name: Install the root tooling
+        run: npm ci --prefix tools
+      # Each template becomes a real project in this throwaway checkout; the new project's own checks must pass,
+      # and so must the repository checks with the project wired in.
+      - name: Create a project from every template and run its checks
+        run: node tools/test/templates.mjs
+      - name: The repository agrees with tools/projects.json with the new projects in it
+        run: node tools/viper.mjs check
+      - name: What a new project adds to the repository
+        if: ${{ always() }}
+        run: git status --short

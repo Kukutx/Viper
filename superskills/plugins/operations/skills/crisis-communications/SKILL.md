@@ -1,6 +1,7 @@
 ---
 name: crisis-communications
-description: Handle a public crisis (data breach, outage backlash, billing error, viral complaint) by tiering it, deciding who hears first and writing the holding statement. Not for the technical fix.
+description: Tier a public crisis such as a breach, outage backlash, billing error or viral complaint, order who hears first and draft statements. Use when outsiders know, not to run the incident.
+license: MIT
 ---
 
 # Crisis Communications
@@ -15,18 +16,18 @@ This prepares wording and sequence. It does not decide what the company may lega
 
 ## Domain inputs and blockers
 
-What is confirmed, as opposed to suspected; who is affected and how many; what has already been said, by whom and where; who can approve a statement. A statement is built only from confirmed facts. A fact that is not yet known is not guessed at to fill the page.
+What is confirmed, as opposed to suspected; who is affected and how many; what has already been said, by whom and where; who can approve a statement. A statement is built only from confirmed facts: cause, scope and the number of people affected stay out until they are confirmed, because a figure taken back later becomes the story.
 
-## Tier it first
+## Rate the level first
 
-| Tier | Example | Response |
+| Level | Example | Response |
 | --- | --- | --- |
-| 1 contained | a bug in one feature, an isolated complaint | support answers directly; no public statement |
-| 2 visible | degraded service, complaints gathering, a claim called out | public acknowledgement on the status page or social account, owned by the support or marketing lead |
-| 3 significant | a full outage, a widespread billing error, a customer's story spreading widely | a formal statement reviewed by leadership, with one named spokesperson |
-| 4 severe | a data breach or security incident, misconduct by a leader, a safety problem, a regulator's inquiry | a statement reviewed by a lawyer, an executive spokesperson, a dedicated incident page, and possibly a legal duty to notify |
+| contained | a bug in one feature, an isolated complaint | support answers directly; no public statement |
+| visible | degraded service, complaints gathering, a claim called out | public acknowledgement on the status page or social account, owned by the support or marketing lead |
+| significant | a full outage, a widespread billing error, a customer's story spreading widely | a formal statement reviewed by leadership, with one named spokesperson |
+| severe | a data breach or security incident, misconduct by a leader, a safety problem, a regulator's inquiry | a statement reviewed by a lawyer, an executive spokesperson, a dedicated incident page, and possibly a legal duty to notify |
 
-When unsure between two tiers, take the higher: under-reacting to a tier 3 looks worse than over-reacting to a tier 2.
+Levels are named, not numbered, because incident and support severities count the other way (SEV1 and P1 are the worst). When unsure between two levels, take the higher: under-reacting to a significant crisis looks worse than over-reacting to a visible one.
 
 ## Who hears, in what order
 
@@ -61,15 +62,14 @@ The press never learns before affected customers do. Getting the order wrong cre
 
 ## Afterwards
 
-Tier 3 and 4 get a public review: what happened, the root cause, and specific changes that can be checked; "we take this seriously" says nothing. The internal review is a separate document. Every repair, credit or policy change promised in a statement is tracked and reported back when done. Watch the conversation for another week or two, since a new detail can start a second wave.
+Significant and severe crises get a public review: what happened, the root cause, and specific changes that can be checked; "we take this seriously" says nothing. The internal review is a separate document. Every repair, credit or policy change promised in a statement is tracked and reported back when done. Watch the conversation for another week or two, since a new detail can start a second wave.
 
 ## Output
 
-The tier with its reason; the order of audiences with who sends what; the holding statement; the full statement and its short social version; the questions that must be answered before the next update; and the list of promises to track.
+The level with its reason; the order of audiences with who sends what; the holding statement; the full statement and its short social version; the questions that must be answered before the next update; and the list of promises to track.
 
 ## Constraints
 
-- Notification duties after a data incident, and their deadlines, differ by jurisdiction and kind of data. No deadline is stated here; a lawyer confirms what applies.
-- Nothing about cause, scope or affected people is written before it is confirmed.
-- Do not draft a statement that shifts blame to a customer, a supplier or an employee.
+- Notification duties after a data incident, and their deadlines, differ by jurisdiction and kind of data, and some clocks run in hours from discovery. No deadline is stated here; a lawyer confirms what applies on the first day, not after the statement is drafted.
+- A statement takes responsibility for the company's part; it does not shift blame to a customer, a supplier or an employee.
 - A statement is a draft until the person with authority has approved it.

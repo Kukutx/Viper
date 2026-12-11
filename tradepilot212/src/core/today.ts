@@ -2,6 +2,7 @@
 // previous close, so the close is the quote provider's: the last daily close before the trading day the price is from
 // (the closes the holding page's chart draws, cached for half an hour). Read-only: nothing here can place an order.
 
+import { isTradeType } from "../shared/corporate-actions.js";
 import type { Instrument, Position, TradingEnvironment } from "../shared/contracts.js";
 import type { Exchange } from "../shared/history.js";
 import type { PricePoint } from "../shared/prices.js";
@@ -307,7 +308,7 @@ export function fillsOfDay(items: Array<{ ticker?: string; side?: string; quanti
 
 /** The day's trades; a split or another corporate action moved shares without one, and is left out. */
 const dayFillsOf = (items: Array<{ ticker?: string; side?: string; quantity?: number; price?: number; filledAt?: string; fillType?: string }>): DayFill[] =>
-  items.flatMap((item) => (item.ticker && item.filledAt && (!item.fillType || item.fillType.toUpperCase() === "TRADE") && Number.isFinite(Date.parse(item.filledAt)) && item.price && item.price > 0 && item.quantity
+  items.flatMap((item) => (item.ticker && item.filledAt && isTradeType(item.fillType) && Number.isFinite(Date.parse(item.filledAt)) && item.price && item.price > 0 && item.quantity
     ? [{ ticker: item.ticker, side: sideOf(item), quantity: Math.abs(item.quantity), price: item.price, at: item.filledAt }]
     : []));
 
