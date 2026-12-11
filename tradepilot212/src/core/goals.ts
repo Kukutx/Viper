@@ -12,7 +12,7 @@ import type { NotifyLocale } from "./notify.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
 
-const goalKey = (environment: TradingEnvironment) => `goal:${environment}`;
+export const goalKey = (environment: TradingEnvironment) => `goal:${environment}`;
 /**
  * The milestone reached, kept apart from the goal so the scheduler never writes the goal itself: a save or a removal
  * made while it checks cannot be overwritten. It belongs to the goal created at `createdAt` with this `target`.

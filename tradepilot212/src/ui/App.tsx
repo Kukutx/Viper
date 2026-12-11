@@ -58,6 +58,8 @@ import { BasketView, type BasketDraftView } from "./views/BasketView";
 import { PieChangeView, PiesView } from "./views/PiesView";
 import type { PlanRequest, PlanSaveResult } from "./components/plans";
 import { AutomationView, type NotifyTestResult } from "./views/AutomationView";
+import type { BackupStatus } from "./components/backup";
+import type { BackupExport, BackupImportReport, BackupMode } from "../shared/backup";
 import { HoldingView } from "./views/HoldingView";
 import { JournalReviewView } from "./views/JournalView";
 import { WatchlistView } from "./views/WatchlistView";
@@ -986,6 +988,51 @@ export default function App() {
     return results;
   }
 
+  /**
+   * One manage_backup call with the shared busy state; a failure comes back as its words, for the backup panel to say
+   * beside the file. Nothing here trades.
+   */
+  async function backupCall<T>(title: MessageKey, args: Record<string, unknown>): Promise<T | string> {
+    let value: T | undefined;
+    let failure: string | undefined;
+    await run(title, async () => {
+      try {
+        value = await callTool<T>("manage_backup", args);
+      } catch (requestError) {
+        failure = problemFrom(title, requestError).message;
+      }
+    });
+    return failure ?? value ?? t(title);
+  }
+
+  /** Save the account's TradePilot data as a file, where the host takes one. */
+  async function exportBackup(env: TradingEnvironment): Promise<BackupStatus> {
+    const exported = await backupCall<BackupExport>("errorTitleBackup", { action: "export", environment: env });
+    if (typeof exported === "string") return { tone: "error", text: exported };
+    if (!app) return { tone: "error", text: t("saveFileFailed") };
+    try {
+      const result = await app.downloadFile({ contents: [{ type: "resource", resource: { uri: `file:///${exported.fileName}`, mimeType: "application/json", text: `${JSON.stringify(exported.backup, null, 2)}\n` } }] });
+      // The host says no when the reader closes its save dialog too: said plainly, not as a failure.
+      return result.isError ? { tone: "info", text: t("saveFileNotSaved") } : { tone: "success", text: fill(t("backupSaved"), { name: exported.fileName }) };
+    } catch {
+      return { tone: "error", text: t("saveFileFailed") };
+    }
+  }
+
+  /**
+   * Restore a backup into the account on the automation page: a dry run, or (`apply`) the restore itself. After one is
+   * applied, every page read before is read again when it next shows, and the automation page at once.
+   */
+  async function restoreBackup(env: TradingEnvironment, content: string, mode: BackupMode, apply: boolean, allowOtherEnvironment = false): Promise<BackupImportReport | string> {
+    const report = await backupCall<BackupImportReport>("errorTitleRestore", {
+      action: apply ? "import" : "preview", environment: env, content, mode, ...(allowOtherEnvironment ? { allowOtherEnvironment } : {}),
+    });
+    if (typeof report === "string" || !apply) return report;
+    setInsights({});
+    if (tab === "automation" && environment === env) await loadInsight("automation", env);
+    return report;
+  }
+
   async function changePlan(env: TradingEnvironment, input: Record<string, unknown>, inForm = false): Promise<PlanSaveResult> {
     // A form's failure is said in the form, beside what was typed; the list's buttons report at the top as elsewhere.
     let failure: string | undefined;
@@ -1807,7 +1854,12 @@ export default function App() {
                   onSkipPlan: (planId: string) => void changePlan(insights.automation!.environment, { action: "skip", planId }),
                   onDeletePlan: (planId: string) => void changePlan(insights.automation!.environment, { action: "delete", planId }),
                   onReviewPlan: (planId: string) => void reviewPlan(planId),
-                } : {})} />
+                } : {})}
+                backup={{
+                  ...(hostCan?.downloadFile ? { onExport: () => exportBackup(insights.automation!.environment) } : {}),
+                  onPreview: (content, mode) => restoreBackup(insights.automation!.environment, content, mode, false),
+                  onRestore: (content, mode, allowOther) => restoreBackup(insights.automation!.environment, content, mode, true, allowOther),
+                }} />
             )}
             {base?.kind === "order_draft" && !draft && (loading ? <SkeletonView label={t("refreshing")} /> : <div className="emptyState">{t("orderLoaded")}</div>)}
             {base?.kind === "replace_draft" && (loading

@@ -105,6 +105,7 @@ export const TOOL_OUTPUT: Record<string, ReturnType<typeof payload>> = {
   list_pies: payload("pies", pies),
   list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
   manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
+  manage_backup: payload("backup_export|backup_preview|backup_import", "environment:s fileName:s counts:o leftOut:n backup:o from:o mode:s crossEnvironment:b applied:b kinds:a notes:a timestamp:s"),
   manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
   manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
   manage_price_alerts: payload("price_alert", "alert:o deleted:u"),

@@ -13,6 +13,7 @@ import { DEFAULT_HISTORY_PAGES, MAX_EXPORT_RECORDS, MAX_HISTORY_PAGES, parseWind
 import { MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
 import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
+import { backupExportText, backupReportText, MAX_BACKUP_CHARS } from "./backup.js";
 import type { PieChangeDraft } from "../shared/pies.js";
 import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix } from "../shared/history.js";
 import { TRADE_SOURCES } from "../shared/history.js";
@@ -221,7 +222,7 @@ function listedRange(listed: number, offset: number | undefined, count: number):
 }
 
 export function createMcpServer(
-  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications }: Services,
+  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications, backups }: Services,
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
@@ -1520,6 +1521,40 @@ export function createMcpServer(
         const { item, added } = await watchlist.add(environment, instrument, note);
         return result({ kind: "watchlist_change", environment, action, item, added },
           added ? `Added ${item.ticker} to the ${environment.toUpperCase()} watchlist${item.addedPrice ? ` at ${num(item.addedPrice, 6)}` : ""}.` : `${item.ticker} is on the watchlist already${note === undefined ? "" : "; its note is updated"}.`);
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  // A backup is TradePilot's own data, never Trading 212's; restoring plans needs the order tools, as saving one does.
+  registerAppTool(
+    server,
+    "manage_backup",
+    {
+      title: "Back Up or Restore TradePilot Data",
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident. Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      inputSchema: z.object({
+        action: z.enum(["export", "preview", "import"]),
+        environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
+        content: z.string().min(1).max(MAX_BACKUP_CHARS).optional().describe("The backup file's JSON text; required for preview and import"),
+        mode: z.enum(["merge", "replace"]).default("merge").describe("merge keeps entries the backup lacks; replace removes them (never a recorded day of the account value)"),
+        allowOtherEnvironment: z.boolean().optional().describe("Required to restore into the other account than the backup's; only when the user asks for it"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      _meta: {},
+    },
+    async ({ action, environment, content, mode, allowOtherEnvironment }) => {
+      try {
+        if (action === "export") {
+          const exported = await backups.export(environment ?? config.defaultTradingEnvironment);
+          const text = `${backupExportText(exported)} Save the JSON below as ${exported.fileName}; restore it with manage_backup (preview, then import).`;
+          return { content: [{ type: "text" as const, text: `${text}\n\n${JSON.stringify(exported.backup)}` }], structuredContent: exported as unknown as Record<string, unknown> };
+        }
+        if (!content) return toolError(new Error("content (the backup file's JSON text) is required to preview or import a backup"));
+        const options = { ...(environment ? { environment } : {}), mode, ...(allowOtherEnvironment === undefined ? {} : { allowOtherEnvironment }), allowPlans: canWrite };
+        const report = action === "preview" ? await backups.preview(content, options) : await backups.restore(content, options);
+        return result(report, backupReportText(report));
       } catch (error) {
         return toolError(error);
       }

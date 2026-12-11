@@ -11,14 +11,18 @@ import type { TradingService } from "./trading-service.js";
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * 86_400_000;
 /** Points are kept for about six years. */
-const KEEP_MS = 6 * 366 * 86_400_000;
+export const VALUE_KEEP_MS = 6 * 366 * 86_400_000;
+const KEEP_MS = VALUE_KEEP_MS;
 // One key per month keeps each stored value small (Durable Object values are capped).
-const monthKey = (series: string, date: string) => `value-history:${series}:${date.slice(0, 7)}`;
+export const valueMonthKey = (series: string, date: string) => `value-history:${series}:${date.slice(0, 7)}`;
+const monthKey = valueMonthKey;
+/** The simulated account keeps its own days, so switching to a real Demo account starts a clean record. */
+export const valueSeries = (sampleData: boolean, environment: TradingEnvironment) => (sampleData && environment === "demo" ? "sample" : environment);
 const round = (value: number) => Math.round(value * 100) / 100;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A recorded day and the Trading 212 account it was read from; the account id is not shown. */
-interface StoredPoint extends ValuePoint { account?: number }
+export interface StoredPoint extends ValuePoint { account?: number }
 
 /** Whether a point is on the right side of a bound: a date compares whole days, a time compares when the value was read. */
 function within(point: ValuePoint, bound: string | undefined, side: "from" | "to"): boolean {
@@ -32,9 +36,8 @@ function within(point: ValuePoint, bound: string | undefined, side: "from" | "to
 export class ValueHistory {
   constructor(private readonly deps: { config: RuntimeConfig; store: StateStore; trading: TradingService }) {}
 
-  /** The simulated account keeps its own days, so switching to a real Demo account starts a clean record. */
   private series(environment: TradingEnvironment): string {
-    return this.deps.config.sampleData && environment === "demo" ? "sample" : environment;
+    return valueSeries(this.deps.config.sampleData, environment);
   }
 
   /** One scheduler tick: about once an hour per environment, record today's value. */

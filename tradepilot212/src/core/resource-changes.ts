@@ -4,7 +4,7 @@
 // change after TradePilot sends something there and after the scheduler records the account value each hour.
 
 import type { TradingEnvironment } from "../shared/contracts.js";
-import type { StateStore } from "./state-store.js";
+import type { StateStore, StateWrite } from "./state-store.js";
 
 export type ResourceName = "holdings" | "journal" | "targets" | "goal" | "watchlist";
 const ENVIRONMENTS: TradingEnvironment[] = ["demo", "live"];
@@ -57,6 +57,7 @@ export function watchingStore(store: StateStore, changes: ResourceChanges): Stat
     get(target, property, receiver) {
       if (property === "put") return async (key: string, value: unknown, expiresAt?: number) => { await target.put(key, value, expiresAt); said(key, value); };
       if (property === "delete") return async (key: string) => { await target.delete(key); said(key); };
+      if (property === "batch" && target.batch) return async (writes: StateWrite[]) => { await target.batch!(writes); for (const write of writes) said(write.key, "delete" in write ? undefined : write.value); };
       if (property === "consume") return async (key: string) => { const value = await target.consume(key); if (value !== undefined) said(key, value); return value; };
       const member = Reflect.get(target, property, receiver);
       return typeof member === "function" ? member.bind(target) : member;

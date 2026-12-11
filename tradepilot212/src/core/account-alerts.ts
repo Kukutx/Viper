@@ -22,7 +22,8 @@ export const DAY_MOVE_EVERY_MS = 10 * 60_000;
 export const SUMMARY_REUSE_MS = 30_000;
 /** How often a waiting alert writes its last value, to keep ticks cheap; one that fires writes at once. */
 const WRITE_EVERY_MS = 10 * 60_000;
-const alertKey = (id: string) => `account-alert:${id}`;
+export const accountAlertKey = (id: string) => `account-alert:${id}`;
+const alertKey = accountAlertKey;
 
 export interface AccountAlertInput {
   environment: TradingEnvironment;

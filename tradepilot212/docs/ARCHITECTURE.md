@@ -142,7 +142,11 @@ Read-only. `InsightsService` walks Trading 212's newest-first history pages with
 
 Provides the small durable state API used by OAuth, confirmations, rate limits, activity, and verification records.
 
-Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations.
+Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations. An optional `batch(writes)` puts and deletes many keys in one write (one file rewrite on Node, one SQLite transaction on Cloudflare); `writeAll` uses it where the store has it and writes one key at a time otherwise.
+
+### `Backups`
+
+`backup.ts` exports and restores TradePilot's own data for one account: journal notes, targets, the watchlist, the goal, plans, price, account and listing alerts, and the daily account value. `KEY_FAMILIES` is the one table that says, for every key family the app writes, whether a backup holds it and why not; a test scans the source and fails on a family the table does not name. A backup is validated with zod (`parseBackup`) and a `schemaVersion` it does not know is refused. A restore is planned in full before anything is written, so the dry run (`preview`) and the restore report the same counts, and the restore writes the plan with one `writeAll`. Restored plans go through `assertAutoExecuteAllowed` with `autoExecute` off; the account value merges by day and is never removed; restoring into the other environment needs `allowOtherEnvironment`. The `manage_backup` tool, the widget's Backup panel and `pnpm backup` / `pnpm restore` (`adapters/node/backup-cli.ts`) all call it. See [AUTOMATION.md](./AUTOMATION.md#backup-and-restore).
 
 ### MCP layer
 

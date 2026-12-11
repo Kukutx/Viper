@@ -37,6 +37,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   manage_trade_journal: { action: "add", instrument: "AAPL", thesis: "Steady" },
   manage_investment_plans: { action: "create", legs: [{ ticker: "AAPL_US_EQ", amount: 10 }], frequency: "monthly", dayOfMonth: 3 },
   manage_history_export: { action: "read", rows: 3 },
+  manage_backup: { action: "export" },
   app_prepare_order: { ...leg, environment: "demo" },
   app_prepare_cancel: { orderId: "81234" },
   app_prepare_replace: { orderId: "81235", stopPrice: 115 },
@@ -61,7 +62,7 @@ describe("tool output schemas", () => {
     const client = new Client({ name: "test", version: "0" });
     await client.connect(clientSide);
     const tools = (await client.listTools()).tools;
-    expect(tools.length).toBe(62);
+    expect(tools.length).toBe(63);
     for (const tool of tools) {
       expect(TOOL_OUTPUT[tool.name], tool.name).toBeDefined();
       expect(tool.outputSchema, tool.name).toMatchObject({ type: "object", required: ["kind"] });

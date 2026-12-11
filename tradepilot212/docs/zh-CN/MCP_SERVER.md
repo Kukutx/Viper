@@ -7,7 +7,7 @@
 | | 应用（Worker、Node、插件） | 无界面 MCP 服务 |
 | --- | --- | --- |
 | 界面 | MCP App 组件，加文字 | 只有文字和结构化内容 |
-| 工具 | 62 个，其中 7 个是组件自己的刷新 | 55 个：模型用的全部工具，没有 `app_get_*` / `app_list_*` |
+| 工具 | 63 个，其中 7 个是组件自己的刷新 | 56 个：模型用的全部工具，没有 `app_get_*` / `app_list_*` |
 | 传输 | 带 OAuth 的 HTTP，或 stdio | stdio，或带 Bearer 令牌的 HTTP |
 | 写操作 | 在组件里确认，或在纯文字宿主里由模型调用 | `TRADEPILOT_WRITES=off`（默认）、`demo` 或 `live`（见下文） |
 
@@ -91,7 +91,7 @@ TRADEPILOT_MCP_TOKEN=$(openssl rand -hex 32) node tradepilot212/mcp/server.mjs -
 
 ## 提供的内容
 
-- 工具：账户（总览、当日涨跌、持仓、挂单、历史、现金、收入、税务年度）、分析（配置与风险、对比基准的业绩、收益归因、交易计划、按目标再平衡、报价和交易时间）、保存的状态（目标配置、投资目标、自选、价格/账户/新上市提醒、交易日志、定投计划），以及打开写操作后的上述下单流程。每个结果都有给模型看的文字摘要，以及带 `outputSchema` 的 `structuredContent`。
+- 工具：账户（总览、当日涨跌、持仓、挂单、历史、现金、收入、税务年度）、分析（配置与风险、对比基准的业绩、收益归因、交易计划、按目标再平衡、报价和交易时间）、保存的状态（目标配置、投资目标、自选、价格/账户/新上市提醒、交易日志、定投计划）及其备份与恢复（`manage_backup`，见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)），以及打开写操作后的上述下单流程。每个结果都有给模型看的文字摘要，以及带 `outputSchema` 的 `structuredContent`。
 - 资源：`tradepilot://<demo|live>/holdings`、`journal`、`targets`、`watchlist` 和 `goal`，stdio 下支持订阅。
 - 提示词：插件的技能（组合复盘、每日简报、风险检查、再平衡、交易日志、订单跟进、税务年度）。
 

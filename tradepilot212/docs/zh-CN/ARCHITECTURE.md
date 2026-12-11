@@ -151,7 +151,11 @@ src/
 
 提供一个小型持久化状态 API，供 OAuth、确认、限流、操作记录和核对记录使用。
 
-Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。
+Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。
+
+### `Backups`
+
+`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除；恢复到另一个环境需要 `allowOtherEnvironment`。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
 
 <a id="mcp-layer"></a>
 ### MCP 层
