@@ -14539,6 +14539,10 @@
   "Palace of a void branch (dashed frame)",
   "空亡の地支がある宮（破線枠）"
  ],
+ "还没有结果：设好上面的条件后运行，结果会显示在这里。": [
+  "Nothing worked out yet: set the options above and run; the result will appear here.",
+  "まだ結果はありません。上の条件を設定して実行すると、ここに表示されます。"
+ ],
  "这个场景要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
   "This scenario uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
   "この場面では出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"

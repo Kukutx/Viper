@@ -13442,6 +13442,10 @@ const UI_EXTRA = {
 "No local profiles yet. Save one below the birth details and it can be ticked here.",
 "端末内のプロフィールはまだありません。出生情報の下で保存すると、ここでチェックできます。"
 ],
+"还没有结果：设好上面的条件后运行，结果会显示在这里。": [
+"Nothing worked out yet: set the options above and run; the result will appear here.",
+"まだ結果はありません。上の条件を設定して実行すると、ここに表示されます。"
+],
 "还没有记忆。AI 提议的内容或你手动添加的背景会显示在这里，并随每次提问发送给模型。": [
 "No memory yet. Content suggested by the AI or background you add manually will appear here and be sent to the model with each question.",
 "まだ記憶はありません。AI が提案した内容や手動で追加した背景がここに表示され、質問のたびにモデルへ送信されます。"

@@ -1044,9 +1044,10 @@ def main() -> None:
             # Pasted chart check: matching fields, then a differing hour pillar.
             page.locator('[data-tab="import-check"]').click()
             assert page.locator('.xs-empty .xs-empty-list li').count() == 3
-            # A click that only writes a message (nothing pasted) leaves the outline still.
+            # A click that only writes a message (nothing pasted) draws no placeholder: the idle line stays.
             page.locator('#import-check-run').click()
             assert '先粘贴' in page.locator('#result').inner_text() and page.locator('.xs-empty.is-busy').count() == 0
+            assert page.locator('.xs-empty .xs-ghosts').count() == 0 and page.locator('.xs-empty-idle').is_visible()
             page.locator('#import-text').fill('乾造 庚辰 甲申 丙午 庚寅\n命宫在午，木三局，命主：破军')
             page.locator('#import-check-run').click()
             page.locator('.import-table').wait_for(timeout=30000)
@@ -2422,10 +2423,13 @@ def main() -> None:
             page.locator('[data-tab="pair"]').click()
             page.evaluate("() => { pairDraft.year = 2026; }")  # the device year would make the luck section vary
             page.locator('#pair_gender').select_option('female')
-            # Before the first comparison the page lists what the result will hold over a still outline, which
-            # shimmers once the button has a request out and gives way to the result.
-            assert page.locator('.xs-empty .xs-empty-list li').count() == 7 and page.locator('.xs-empty .xs-ghosts[aria-hidden="true"]').count() == 1
-            assert page.evaluate("() => {document.getElementById('pair-run').click(); return document.querySelector('.xs-empty').classList.contains('is-busy');}")
+            # Before the first comparison the page lists what the result will hold, with an idle line and no
+            # placeholder; a placeholder (hidden from screen readers) shimmers only once the button has a request out,
+            # and gives way to the result.
+            assert page.locator('.xs-empty .xs-empty-list li').count() == 7 and page.locator('.xs-empty .xs-ghosts').count() == 0
+            assert page.locator('.xs-empty .xs-empty-idle').is_visible()
+            assert page.evaluate('''() => {document.getElementById('pair-run').click(); const box = document.querySelector('.xs-empty');
+              return box.classList.contains('is-busy') && box.querySelectorAll('.xs-ghosts[aria-hidden="true"]').length === 1 && box.querySelector('.xs-empty-idle').hidden;}''')
             page.locator('#ziwei-pair-grid tbody tr').first.wait_for(timeout=30000)
             assert page.locator('.xs-empty').count() == 0
             # A comparison this long lists its sections under the title too.
