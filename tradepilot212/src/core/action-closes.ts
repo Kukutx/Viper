@@ -3,7 +3,7 @@
 // seconds; what does not come leaves that spin-off marked rather than the summary waiting.
 
 import type { Instrument, TradingEnvironment } from "../shared/contracts.js";
-import type { DayClose } from "../shared/corporate-actions.js";
+import type { CloseOn } from "../shared/corporate-actions.js";
 import type { PricePoint } from "../shared/prices.js";
 import { eachLimited, settleWithin, type PriceHistoryRequest, type PriceHistoryResult } from "./price-history.js";
 import type { TradingService } from "./trading-service.js";
@@ -32,12 +32,19 @@ export function firstCloseFrom(points: readonly PricePoint[], day: string): Pric
   return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
 }
 
+/** The last close before `day` within a week, from closes oldest first. */
+export function lastCloseBefore(points: readonly PricePoint[], day: string): PricePoint | undefined {
+  const found = points.filter((point) => point.date < day && point.close > 0).at(-1);
+  if (!found) return undefined;
+  return Date.parse(`${day}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS ? found : undefined;
+}
+
 /**
  * The closes for `wanted` (each instrument and the day its spin-off's first fill fell on), as a lookup of the first
- * close on or after a day in the instrument's currency. An instrument Trading 212 does not list, or whose closes did
- * not come in time, has none.
+ * close on or after a day (or the last before it) in the instrument's currency. An instrument Trading 212 does not
+ * list, or whose closes did not come in time, has none.
  */
-export async function readActionCloses(deps: ActionClosesDeps, environment: TradingEnvironment, wanted: ReadonlyArray<{ ticker: string; day: string }>): Promise<(ticker: string, day: string) => DayClose | undefined> {
+export async function readActionCloses(deps: ActionClosesDeps, environment: TradingEnvironment, wanted: ReadonlyArray<{ ticker: string; day: string }>): Promise<CloseOn> {
   const earliest = new Map<string, string>();
   for (const { ticker, day } of wanted) if (!earliest.has(ticker) || day < earliest.get(ticker)!) earliest.set(ticker, day);
   const read = new Map<string, { points: PricePoint[]; currency?: string }>();
@@ -66,9 +73,9 @@ export async function readActionCloses(deps: ActionClosesDeps, environment: Trad
     }, async () => undefined);
     tickers.forEach((ticker, index) => { const found = results[index]; if (found) read.set(ticker, found); });
   }
-  return (ticker, day) => {
+  return (ticker, day, side = "from") => {
     const found = read.get(ticker);
-    const point = found ? firstCloseFrom(found.points, day) : undefined;
+    const point = found ? (side === "before" ? lastCloseBefore(found.points, day) : firstCloseFrom(found.points, day)) : undefined;
     return point ? { close: point.close, ...(found!.currency ? { currency: found!.currency } : {}) } : undefined;
   };
 }

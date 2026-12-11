@@ -122,10 +122,18 @@ describe("position history across corporate actions", () => {
     history: { from: "2025-09-05T00:00:00Z", fills: [], dividends: [], dividendTotal: 0, dividendCount: 0, fillsTruncated: false, dividendsTruncated: false, ...(actions ? { corporateActions: actions } : {}) },
   }) as unknown as HoldingDetail;
 
-  it("adds free shares at no cost, so what they are worth is counted as made", () => {
-    const history = holdingPositionHistory(detail([{ at: "2026-09-03T08:00:00Z", type: "STOCK_DIVIDENDS", rule: "free", quantity: 2 }]));
-    // 8 before, 10 from the 3rd; the net put in stays 8 × 100 dollars, 400 euros.
-    expect(history).toMatchObject({ startShares: 8, days: [{ shares: 8, base: 400 }, { shares: 8 }, { shares: 10, base: 400 }, { shares: 10, value: 600, base: 400 }], gain: 200, counted: ["free"] });
+  it("reads free shares as a split where the closes are restated for them, and adds them at no cost where the closes fall", () => {
+    // 2 on the 8 held: 1.25 for 1, too small to tell from a day's move, so the closes are taken as restated for it, as
+    // providers restate them: the 8 before are 10 of today's, and the net put in is those 10 at the first close.
+    const small = holdingPositionHistory(detail([{ at: "2026-09-03T08:00:00Z", type: "STOCK_DIVIDENDS", rule: "free", quantity: 2 }]));
+    expect(small).toMatchObject({ startShares: 10, days: [{ shares: 10, base: 500 }, { shares: 10 }, { shares: 10, base: 500 }, { shares: 10, value: 600, base: 500 }], gain: 100, counted: ["free"] });
+    // 5 on the 10 held, 1.5 for 1. Closes as quoted fall by it on the day: 10 shares before, 5 added at nothing.
+    const bonus = (points: Array<{ date: string; close: number }>) => holdingPositionHistory({ ...detail([{ at: "2026-09-03T08:00:00Z", type: "STOCK_DISTRIBUTION", rule: "free", quantity: 5 }], 15), prices: { source: "sample", points } } as HoldingDetail);
+    const quoted = bonus([{ date: "2026-09-01", close: 100 }, { date: "2026-09-02", close: 110 }, { date: "2026-09-03", close: 73.33 }, { date: "2026-09-04", close: 80 }]);
+    expect(quoted).toMatchObject({ startShares: 10, days: [{ shares: 10, base: 500 }, {}, { shares: 15, base: 500 }, { value: 600 }], gain: 100, counted: ["free"] });
+    // Closes restated for it: the 10 before are 15 of today's, and the gain is the same.
+    const restated = bonus([{ date: "2026-09-01", close: 66.67 }, { date: "2026-09-02", close: 73.33 }, { date: "2026-09-03", close: 73.33 }, { date: "2026-09-04", close: 80 }]);
+    expect(restated).toMatchObject({ startShares: 15, days: [{ shares: 15, base: 500.03 }, {}, { shares: 15 }, { value: 600 }], gain: 99.97, counted: ["free"] });
   });
 
   it("counts shares moved in or out at their day's close, as if put in or taken out", () => {

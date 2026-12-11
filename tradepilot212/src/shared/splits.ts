@@ -202,6 +202,55 @@ export function closesAdjusted(closes: ReadonlyArray<{ date: string; close: numb
   return !(nearest < size * SPLIT_MOVE);
 }
 
+/** A change in one instrument's shares: added (fewer than 0 taken away) at a time, and whether they were free shares. */
+export interface ShareChange { time: number; quantity: number; free?: boolean }
+
+/** Fewer shares than this are none. */
+const NO_SHARES = 1e-6;
+
+/**
+ * Free shares (a bonus issue, a stock dividend, a distribution) on an instrument already held, read as a split where
+ * the closes are restated for them: quote providers usually restate earlier closes for a bonus issue as they do for a
+ * split. Its ratio is (held + free) ÷ held, from the shares held just before it, worked back from `held` (the shares
+ * held now) through `changes` (the instrument's, in today's units across its splits); free shares within a day of
+ * each other are one issue. Where the closes are adjusted for it (closesAdjusted, as for a split), the shares before
+ * it count in today's units (times the ratio, as splitFactor gives) and the free shares are not added again: the map
+ * gives each such change the split it is read as. Free shares of an instrument not held before, and ones the closes
+ * are not adjusted for, are not in it: they are shares added. The one rule the estimates, the holding page's position
+ * and the gains by instrument read free shares by.
+ */
+export function freeShareSplits<T extends ShareChange>(changes: readonly T[], held: number, closes: ReadonlyArray<{ date: string; close: number }>): Map<T, SplitEvent> {
+  const read = new Map<T, SplitEvent>();
+  const isFree = (change: T) => !!change.free && change.quantity > 0;
+  if (!changes.some(isFree)) return read;
+  // Newest first, from the shares held now.
+  const sorted = changes.filter((change) => Number.isFinite(change.time) && Number.isFinite(change.quantity)).sort((a, b) => b.time - a.time);
+  let shares = held;
+  for (let index = 0; index < sorted.length;) {
+    const change = sorted[index]!;
+    if (!isFree(change)) { shares -= change.quantity; index++; continue; }
+    let end = index;
+    for (let at = index + 1; at < sorted.length && change.time - sorted[at]!.time <= EVENT_MS; at++) if (isFree(sorted[at]!)) end = at;
+    const issue: T[] = [];
+    let free = 0;
+    for (let at = index; at <= end; at++) {
+      const item = sorted[at]!;
+      if (isFree(item)) { issue.push(item); free += item.quantity; }
+      shares -= item.quantity;
+    }
+    index = end + 1;
+    if (!(shares > NO_SHARES)) continue;
+    const split: SplitEvent = { at: new Date(sorted[end]!.time).toISOString(), ratio: Math.round(((shares + free) / shares) * 1e8) / 1e8 };
+    if (closesAdjusted(closes, split)) for (const item of issue) read.set(item, split);
+  }
+  return read;
+}
+
+/** The splits free shares are read as (freeShareSplits), each once, oldest first. */
+export function freeSplitEvents<T>(read: ReadonlyMap<T, SplitEvent>): SplitEvent[] {
+  return [...new Set(read.values())].sort((a, b) => a.at.localeCompare(b.at));
+}
+
 /** Closes in today's units: those before a split they are not adjusted for, divided by its ratio. */
 export function adjustCloses<P extends { date: string; close: number }>(closes: readonly P[], splits: readonly SplitEvent[] | undefined): P[] {
   const unadjusted = (splits ?? []).filter((split) => !closesAdjusted(closes, split));

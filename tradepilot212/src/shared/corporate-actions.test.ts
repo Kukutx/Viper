@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FILL_KINDS, fillKind, fillRule, historyActionFill, isTradeType, readCorporateActions, scripValue, type ActionFill } from "./corporate-actions";
+import { FILL_KINDS, fillKind, fillRule, historyActionFill, isTradeType, readCorporateActions, scripDividendEntries, scripValue, type ActionFill, type CloseOn } from "./corporate-actions";
 import type { HistoryOrderItem } from "./history";
 
 const api = JSON.parse(readFileSync(new URL("../../docs/api/trading212-public-api-v0.json", import.meta.url), "utf8")) as { enums: Record<string, string[]> };
@@ -76,6 +76,37 @@ describe("the reading of corporate actions", () => {
     const apart = readCorporateActions(fills, (fill) => fill, { closeOn: (ticker) => ({ close: 6, currency: ticker === "P" ? "USD" : "EUR" }) });
     expect(apart.events.map((event) => event.problem)).toEqual(["closes", "closes"]);
     expect(readCorporateActions(fills, (fill) => fill).events.every((event) => event.problem === "closes" && event.costShare === undefined)).toBe(true);
+  });
+
+  it("takes a spin-off stamped the evening before its first day at the next day's closes", () => {
+    // The parent closed at 10 until the 2nd and at 8 from the 3rd; the new line first traded on the 3rd at 4.
+    const closes: Record<string, Array<{ date: string; close: number }>> = {
+      P: [{ date: "2026-03-01", close: 10 }, { date: "2026-03-02", close: 10 }, { date: "2026-03-03", close: 8 }, { date: "2026-03-04", close: 8 }],
+      K: [{ date: "2026-03-03", close: 4 }, { date: "2026-03-04", close: 4 }],
+    };
+    const closeOn: CloseOn = (ticker, day, side = "from") => {
+      const points = closes[ticker] ?? [];
+      const point = side === "before" ? points.filter((item) => item.date < day).at(-1) : points.find((item) => item.date >= day);
+      return point ? { close: point.close, currency: "USD" } : undefined;
+    };
+    const fills = (at: string) => [row("P", -40, at, "SPIN_OFF"), row("P", 40, at, "SPIN_OFF"), row("K", 20, at, "SPIN_OFF")];
+    // Stamped at 22:00 on the 2nd: the 2nd's parent close (10, the new line still in it) would give the new line 80 of 480.
+    const evening = readCorporateActions(fills("2026-03-02T22:00:00Z"), (fill) => fill, { closeOn });
+    // The 3rd's closes: 40 at 8 and 20 at 4, so the new line has 80 of 400, a fifth, and the value before (400) is kept.
+    expect(evening.events.find((event) => event.ticker === "K")).toMatchObject({ costShare: 0.2 });
+    // Stamped on its first day, its own day's closes.
+    const morning = readCorporateActions(fills("2026-03-03T07:00:00Z"), (fill) => fill, { closeOn });
+    expect(morning.events.find((event) => event.ticker === "K")).toMatchObject({ costShare: 0.2 });
+  });
+
+  it("finds the dividend entry that is a scrip dividend's own record, once", () => {
+    const scrip: HistoryOrderItem = { order: { ticker: "KO", side: "BUY", currency: "GBP" }, fill: { filledAt: "2026-03-02T09:00:00Z", quantity: 0.2, price: 60, type: "SCRIP_STOCK_DIVIDENDS", walletImpact: { currency: "GBP", netValue: 12 } } };
+    const own = { ticker: "KO", amount: 12.05, paidOn: "2026-03-02T08:00:00Z" };
+    const twice = { ticker: "KO", amount: 12, paidOn: "2026-03-02T10:00:00Z" };
+    const other = { ticker: "KO", amount: 30, paidOn: "2026-03-02T08:00:00Z" };
+    const elsewhere = { ticker: "PEP", amount: 12, paidOn: "2026-03-02T08:00:00Z" };
+    expect([...scripDividendEntries([own, twice, other, elsewhere], [scrip])]).toEqual([own]);
+    expect(scripDividendEntries([own], []).size).toBe(0);
   });
 
   it("marks a spin-off's new line without one parent, and a share exchange without one side on each", () => {

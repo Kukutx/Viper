@@ -5,8 +5,9 @@
 // rate is left empty rather than guessed. The estimates are kept as a series of their own (value-history.ts), and a
 // recorded day always wins over an estimate.
 //
-// Before they are used, they are checked against the days that have a record, and against the value Trading 212 gives
-// now: when the median gap is more than 2%, none are used, and the result says why. They are made when the
+// Before they are used, they are checked against the days that have a record (before there is any, against the value
+// Trading 212 gives now): when the median gap is more than 2%, none are used, and the result says why. Shares
+// transferred in or out are valued on their day as money in or out, for the time-weighted return. They are made when the
 // performance view has too few recorded days, and at most once a day by the scheduler, within a time budget, from the
 // same cached reads of closes as the holding page.
 
@@ -14,8 +15,8 @@ import type { AccountSummary, Instrument, Position, TradingEnvironment } from ".
 import type { HistoryDividendItem, HistoryOrderItem, HistoryTransactionItem, ValueEstimate, ValueEstimateMissing, ValuePoint } from "../shared/history.js";
 import { ESTIMATE_CHECK_LIMIT } from "../shared/history.js";
 import type { PricePoint } from "../shared/prices.js";
-import { fillRule, type FillRule } from "../shared/corporate-actions.js";
-import { adjustCloses, isSplitType, isTradeFill, restateSplits, signedFillQuantity, type SplitEvent } from "../shared/splits.js";
+import { fillRule, scripDividendEntries, type FillRule } from "../shared/corporate-actions.js";
+import { adjustCloses, freeShareSplits, freeSplitEvents, isSplitType, isTradeFill, restateSplits, signedFillQuantity, splitFactor, type ShareChange, type SplitEvent } from "../shared/splits.js";
 import { credentialStatus, type RuntimeConfig } from "./config.js";
 import { asStructuredError } from "./errors.js";
 import { knownFxRates } from "./fx.js";
@@ -139,25 +140,41 @@ function transactionCash(item: HistoryTransactionItem): number {
 /** Closes that could not be read: why, as the estimate reports it. */
 export interface ClosesMissing { missing: ValueEstimateMissing; problem: string }
 
-export interface EstimateInput {
+/**
+ * Shares moved in (`amount` above 0) or out from outside the account, by a transfer (FOP, FOP_CORRECTION): their value
+ * in the account currency at the day's close and exchange rate. The time-weighted return counts it as money paid in or
+ * taken out, as a deposit or a withdrawal, not as a gain.
+ */
+export interface ShareFlow { at: string; amount: number; ticker: string }
+
+/** What the estimates and the valuing of transfers read: the account, its fills, and the closes and rates. */
+export interface MarketInput {
   accountCurrency: string;
-  /** When the holdings and cash were read: records after it are not in them, and are left out. */
-  now: number;
   /** The shares held now, by ticker (today's units). */
   holdings: ReadonlyMap<string, number>;
-  /** All the cash now: free, in pies and held for orders, so the total value less the holdings'. */
-  cash: number;
   orders: HistoryOrderItem[];
-  dividends: HistoryDividendItem[];
-  transactions: HistoryTransactionItem[];
-  /** The history holds every record from this time on; undefined when it holds every record since before the first day. */
-  completeFrom?: number;
   /** Each instrument's daily closes in its own currency and unit, as the provider gives them, or why there are none. */
   closes: ReadonlyMap<string, readonly PricePoint[] | ClosesMissing>;
   /** Each instrument's quote currency. */
   currencies: ReadonlyMap<string, string>;
   /** Each quote currency's daily rates, instrument units per account unit, oldest first. */
   rates: ReadonlyMap<string, readonly PricePoint[]>;
+}
+
+export interface EstimateInput extends MarketInput {
+  /** When the holdings and cash were read: records after it are not in them, and are left out. */
+  now: number;
+  /** All the cash now: free, in pies and held for orders, so the total value less the holdings'. */
+  cash: number;
+  dividends: HistoryDividendItem[];
+  transactions: HistoryTransactionItem[];
+  /** The history holds every record from this time on; undefined when it holds every record since before the first day. */
+  completeFrom?: number;
+  /**
+   * When the first recorded value was read: a transfer from then on falls between recorded days, so one that cannot be
+   * valued does not stop the estimates before it.
+   */
+  recordedFrom?: number;
   /** The days to estimate, oldest first; today may be one, counted up to `now`. */
   days: string[];
 }
@@ -173,36 +190,133 @@ export interface EstimatedDay {
 /** A day left empty, and the first reason found for it. */
 export interface EstimateGap { date: string; reason: ValueEstimateMissing; ticker?: string; currency?: string }
 
+/** Why nothing is estimated on or before a day: the history (it stops, or misses a record), or shares that changed without a trade and cannot be rebuilt or valued. */
+export type EstimateStopReason = "history" | "split";
+
 export interface EstimateResult {
   /** Oldest first. */
   days: EstimatedDay[];
   gaps: EstimateGap[];
-  /** Nothing is estimated on or before this day, and why: the history stops, or shares changed without a trade. */
-  stop?: { through: string; reason: "history" | "split"; problem: string };
+  /**
+   * Nothing is estimated on or before this day, and why: the history stops (or leaves the cash below nothing), shares
+   * changed without a trade, or a transfer cannot be valued.
+   */
+  stop?: { through: string; reason: EstimateStopReason; problem: string };
   splits: Array<SplitEvent & { ticker: string }>;
+  /** Each transfer valued, oldest first: money in or out for the time-weighted return. */
+  flows: ShareFlow[];
+  /** The first day anything was held: the days before it, with no shares and no cash, are left out. */
+  opened?: string;
 }
 
 /** Corporate actions that move shares in or out with no cash: the estimate takes them back out like a trade. */
 const SHARES_ONLY_RULES: ReadonlySet<FillRule> = new Set(["free", "scrip", "spinOff", "exchange", "transfer"]);
+/** Rebuilt cash below this (in the account currency) is below nothing: a record is missing from the history. */
+const NEGATIVE_CASH = -1;
+/** An account holding no shares and less cash than this is not opened yet. */
+const EMPTY_CASH = 1;
+
+/** A fill restated in today's units: across its splits, and across free shares read as a split. */
+interface MarketFill { item: HistoryOrderItem; ticker: string; time: number; quantity: number }
+
+/**
+ * The fills in today's units, the closes in today's units, the rates, and a valuation of shares on a day. Fills before
+ * a split count in today's units and the closes are put in today's units too; free shares on a holding whose closes
+ * are restated for them are read as a split (shared/splits.ts, freeShareSplits): the shares before them count in
+ * today's units and the free shares are not added again.
+ */
+function prepareMarket(input: MarketInput) {
+  const restated = restateSplits(input.orders.filter((item) => item.fill && tickerOf(item)), (ticker) => ticker, { held: (key) => input.holdings.get(key) ?? 0 });
+  const raw = new Map<string, PricePoint[]>();
+  const closes = new Map<string, PricePoint[]>();
+  for (const [ticker, read] of input.closes) {
+    if (!Array.isArray(read)) continue;
+    const priced = (read as PricePoint[]).filter((point) => point.close > 0).sort((a, b) => a.date.localeCompare(b.date));
+    raw.set(ticker, priced);
+    closes.set(ticker, adjustCloses(priced, restated.splits.filter((split) => split.ticker === ticker)));
+  }
+  const changes = new Map<string, Array<ShareChange & { item: HistoryOrderItem }>>();
+  for (const item of restated.items) {
+    const ticker = tickerOf(item)!;
+    const list = changes.get(ticker) ?? [];
+    list.push({ item, time: Date.parse(item.fill!.filledAt ?? ""), quantity: signedFillQuantity(item), free: fillRule(item.fill!.type) === "free" });
+    changes.set(ticker, list);
+  }
+  const freeRead = new Set<HistoryOrderItem>();
+  const freeSplits = new Map<string, SplitEvent[]>();
+  for (const [ticker, list] of changes) {
+    const read = freeShareSplits(list, input.holdings.get(ticker) ?? 0, raw.get(ticker) ?? []);
+    if (!read.size) continue;
+    for (const change of read.keys()) freeRead.add(change.item);
+    freeSplits.set(ticker, freeSplitEvents(read));
+  }
+  const fills: MarketFill[] = [];
+  for (const item of restated.items) {
+    if (freeRead.has(item)) continue;
+    const ticker = tickerOf(item)!;
+    const time = Date.parse(item.fill!.filledAt ?? "");
+    fills.push({ item, ticker, time, quantity: signedFillQuantity(item) * (Number.isFinite(time) ? splitFactor(freeSplits.get(ticker), time) : 1) });
+  }
+  const account = major(input.accountCurrency);
+  const rateOn = (currency: string, date: string) => {
+    const instrument = major(currency);
+    if (instrument.code === account.code) return instrument.scale / account.scale;
+    const series = input.rates.get(currency.toUpperCase());
+    return series ? onOrBefore(series, date)?.close : undefined;
+  };
+  /** `quantity` shares (today's units) of `ticker` at the close and rate of `date`, in the account currency, or why not. */
+  const valueOn = (ticker: string, quantity: number, date: string): number | { reason: "closes" | "rate"; problem: string } => {
+    const close = onOrBefore(closes.get(ticker) ?? [], date);
+    if (!close) return { reason: "closes", problem: `No close of ${ticker} on or just before ${date} is known.` };
+    const currency = input.currencies.get(ticker);
+    const rate = currency ? rateOn(currency, date) : undefined;
+    if (!rate) return { reason: "rate", problem: `No exchange rate from ${input.accountCurrency} to ${currency ?? `${ticker}'s currency`} on or just before ${date} is known.` };
+    return (quantity * close.close) / rate;
+  };
+  return { restated, closes, fills, rateOn, valueOn };
+}
+
+/** A fill that moved shares between accounts or brokers: a transfer (FOP, FOP_CORRECTION). */
+const isTransfer = (fill: MarketFill) => fillRule(fill.item.fill?.type) === "transfer" && Math.abs(fill.quantity) > NO_SHARES && Number.isFinite(fill.time);
+
+/**
+ * Each transfer's value at its day's close and exchange rate (ShareFlow), oldest first, and the transfers that could not
+ * be valued, with why: what the time-weighted return takes in and out beside the deposits and withdrawals.
+ */
+export function valueTransfers(input: MarketInput & { now: number }): { flows: ShareFlow[]; unvalued: Array<{ ticker: string; at: string; reason: "closes" | "rate"; problem: string }> } {
+  const market = prepareMarket(input);
+  const flows: ShareFlow[] = [];
+  const unvalued: Array<{ ticker: string; at: string; reason: "closes" | "rate"; problem: string }> = [];
+  for (const fill of market.fills) {
+    if (!isTransfer(fill) || fill.time > input.now) continue;
+    const at = new Date(fill.time).toISOString();
+    const value = market.valueOn(fill.ticker, fill.quantity, dayOf(fill.time));
+    if (typeof value === "number") flows.push({ at, amount: round(value), ticker: fill.ticker });
+    else unvalued.push({ ticker: fill.ticker, at, ...value });
+  }
+  flows.sort((a, b) => a.at.localeCompare(b.at));
+  return { flows, unvalued };
+}
 
 /**
  * Each day's estimated value: today's holdings and cash with every record after the day taken back out, at the day's
  * closes and exchange rates. Fills before a split count in today's units, and the closes are put in today's units
- * too. Corporate actions with a rule move shares and no cash. A split whose ratio cannot be told, a corporate action
- * with no rule and a fill without an amount in the account currency stop the estimate before them; so does the start
- * of the history read.
+ * too; so do the shares before free shares the closes are restated for. Corporate actions with a rule move shares and
+ * no cash; a transfer's value is money in or out (`flows`), and one that cannot be valued stops the estimate before it.
+ * A split whose ratio cannot be told, a corporate action with no rule and a fill without an amount in the account
+ * currency stop the estimate before them; so do the start of the history read and cash rebuilt below nothing (a record
+ * missing). The days before the account held anything are left out.
  */
 export function estimateValues(input: EstimateInput): EstimateResult {
-  const restated = restateSplits(input.orders.filter((item) => item.fill && tickerOf(item)), (ticker) => ticker, { held: (key) => input.holdings.get(key) ?? 0 });
+  const market = prepareMarket(input);
   interface Movement { time: number; ticker?: string; quantity: number; cash: number }
   const movements: Movement[] = [];
-  let block: { time: number; reason: "history" | "split"; problem: string } | undefined;
-  const blockAt = (time: number, reason: "history" | "split", problem: string) => { if (!block || time > block.time) block = { time, reason, problem }; };
-  for (const item of restated.items) {
-    const ticker = tickerOf(item)!;
+  const flows: ShareFlow[] = [];
+  let block: { time: number; reason: EstimateStopReason; problem: string } | undefined;
+  const blockAt = (time: number, reason: EstimateStopReason, problem: string) => { if (!block || time > block.time) block = { time, reason, problem }; };
+  for (const marketFill of market.fills) {
+    const { item, ticker, time, quantity } = marketFill;
     const fill = item.fill!;
-    const time = Date.parse(fill.filledAt ?? "");
-    const quantity = signedFillQuantity(item);
     if (!Number.isFinite(time)) {
       if (quantity) blockAt(input.now, "history", `A fill of ${ticker} has no time.`);
       continue;
@@ -214,8 +328,18 @@ export function estimateValues(input: EstimateInput): EstimateResult {
       // cash was never paid out); the corporate-action table says which. A split whose ratio was not told, and a kind
       // with no rule, stop the estimate.
       const rule = fillRule(fill.type);
-      if (SHARES_ONLY_RULES.has(rule)) movements.push({ time, ticker, quantity, cash: 0 });
-      else blockAt(time, "split", isSplitType(fill.type) ? `${ticker}'s split on ${dayOf(time)} has a ratio that cannot be told.` : `${ticker} changed by ${fill.type} on ${dayOf(time)}, which has no rule.`);
+      if (!SHARES_ONLY_RULES.has(rule)) {
+        blockAt(time, "split", isSplitType(fill.type) ? `${ticker}'s split on ${dayOf(time)} has a ratio that cannot be told.` : `${ticker} changed by ${fill.type} on ${dayOf(time)}, which has no rule.`);
+        continue;
+      }
+      movements.push({ time, ticker, quantity, cash: 0 });
+      // Shares moved in or out from outside are money in or out for the return, at their value that day; without one,
+      // nothing before them is estimated (a transfer between recorded days does not stop the estimates before them).
+      if (rule === "transfer" && Math.abs(quantity) > NO_SHARES) {
+        const value = market.valueOn(ticker, quantity, dayOf(time));
+        if (typeof value === "number") flows.push({ at: new Date(time).toISOString(), amount: round(value), ticker });
+        else if (input.recordedFrom === undefined || time < input.recordedFrom) blockAt(time, "split", `${ticker}'s transfer on ${dayOf(time)} cannot be valued: ${value.problem}`);
+      }
       continue;
     }
     const net = fill.walletImpact?.netValue;
@@ -226,7 +350,10 @@ export function estimateValues(input: EstimateInput): EstimateResult {
     }
     movements.push({ time, ticker, quantity, cash: quantity < 0 ? Math.abs(net) : -Math.abs(net) });
   }
+  // A dividend entry that is a scrip dividend's own record paid no cash: its shares are the scrip fill's.
+  const scripEntries = scripDividendEntries(input.dividends, input.orders);
   for (const item of input.dividends) {
+    if (scripEntries.has(item)) continue;
     const time = Date.parse(item.paidOn ?? "");
     if (Number.isFinite(time) && time <= input.now && typeof item.amount === "number" && Number.isFinite(item.amount)) movements.push({ time, quantity: 0, cash: item.amount });
   }
@@ -236,24 +363,11 @@ export function estimateValues(input: EstimateInput): EstimateResult {
   }
   movements.sort((a, b) => b.time - a.time);
 
-  const closes = new Map<string, PricePoint[]>();
-  for (const [ticker, read] of input.closes) {
-    if (!Array.isArray(read)) continue;
-    const priced = (read as PricePoint[]).filter((point) => point.close > 0).sort((a, b) => a.date.localeCompare(b.date));
-    closes.set(ticker, adjustCloses(priced, restated.splits.filter((split) => split.ticker === ticker)));
-  }
-  const account = major(input.accountCurrency);
-  const rateOn = (currency: string, date: string) => {
-    const instrument = major(currency);
-    if (instrument.code === account.code) return instrument.scale / account.scale;
-    const series = input.rates.get(currency.toUpperCase());
-    return series ? onOrBefore(series, date)?.close : undefined;
-  };
-
   const quantities = new Map(input.holdings);
   let cash = input.cash;
   let next = 0;
   const days: EstimatedDay[] = [];
+  const empty = new Set<string>();
   const gaps: EstimateGap[] = [];
   let stop: EstimateResult["stop"];
   for (let index = input.days.length - 1; index >= 0; index--) {
@@ -270,26 +384,44 @@ export function estimateValues(input: EstimateInput): EstimateResult {
       break;
     }
     if (block && end < block.time) { stop = { through: date, reason: block.reason, problem: block.problem }; break; }
+    // Cash below nothing: a deposit or another record before this day is missing from the history.
+    if (cash < NEGATIVE_CASH) {
+      stop = { through: date, reason: "history", problem: `Going back through the history leaves ${round(cash)} ${input.accountCurrency} of cash at the end of ${date}, less than nothing: a deposit or another record before it is missing from the history, so the days up to it are not estimated.` };
+      break;
+    }
     let invested = 0;
+    let holds = false;
     let gap: EstimateGap | undefined;
     for (const [ticker, quantity] of quantities) {
       if (Math.abs(quantity) < NO_SHARES) continue;
+      holds = true;
       // More sold than the history shows bought: shares came in another way (a transfer, free shares).
       if (quantity < 0) { gap = { date, reason: "split", ticker }; break; }
       const read = input.closes.get(ticker);
-      const series = closes.get(ticker);
+      const series = market.closes.get(ticker);
       if (!series) { gap = { date, reason: read && !Array.isArray(read) ? (read as ClosesMissing).missing : "closes", ticker }; break; }
       const close = onOrBefore(series, date);
       if (!close) { gap = { date, reason: "closes", ticker }; break; }
       const currency = input.currencies.get(ticker);
-      const rate = currency ? rateOn(currency, date) : undefined;
+      const rate = currency ? market.rateOn(currency, date) : undefined;
       if (!rate) { gap = { date, reason: "rate", ticker, ...(currency ? { currency } : {}) }; break; }
       invested += (quantity * close.close) / rate;
     }
     if (gap) { gaps.push(gap); continue; }
+    if (!holds && cash < EMPTY_CASH) empty.add(date);
     days.push({ date, totalValue: round(cash + invested), invested: round(invested), cash: round(cash) });
   }
-  return { days: days.reverse(), gaps: gaps.reverse(), ...(stop ? { stop } : {}), splits: restated.splits };
+  days.reverse();
+  // Before the account held anything there is nothing to value: a young account has no year of empty days, which
+  // would read as a year of no change.
+  let first = 0;
+  while (first < days.length && empty.has(days[first]!.date)) first++;
+  const kept = first ? days.slice(first) : days;
+  const opened = first && kept.length ? kept[0]!.date : undefined;
+  return {
+    days: kept, gaps: (first ? gaps.filter((gap) => gap.date > days[first - 1]!.date) : gaps).reverse(),
+    ...(stop ? { stop } : {}), splits: market.restated.splits, flows: flows.sort((a, b) => a.at.localeCompare(b.at)), ...(opened ? { opened } : {}),
+  };
 }
 
 /**
@@ -321,6 +453,8 @@ export interface EstimateRun {
   problem?: string;
   /** Some reads ran out of time or failed: tried again soon. */
   late?: true;
+  /** The transfers of shares it valued, as money in or out for the time-weighted return. */
+  flows?: ShareFlow[];
 }
 
 /** Whether an environment's estimates are due again: never made, made for another account, older than a day, or cut short a while ago. */
@@ -333,9 +467,8 @@ export function estimatesDue(run: EstimateRun | undefined, now: Date, mode: "req
 }
 
 /** The reason of a run to report, and its details: a read cut short first, then where it stops, then the gaps. */
-function reasonOf(result: EstimateResult, missing: Map<string, ClosesMissing>, accountCurrency: string): { missing?: ValueEstimateMissing; problem?: string } {
-  const later = [...missing].filter(([, read]) => read.missing === "later").map(([ticker]) => ticker);
-  if (later.length) return { missing: "later", problem: `The closes of ${later.join(", ")} are still being read; the estimates are made again in a moment.` };
+function reasonOf(result: EstimateResult, missing: Map<string, ClosesMissing>, accountCurrency: string, late: string[] = []): { missing?: ValueEstimateMissing; problem?: string } {
+  if (late.length) return { missing: "later", problem: `${late.join(" ")} The estimates are made again in a moment.` };
   if (result.stop && !result.days.length) return { missing: result.stop.reason, problem: result.stop.problem };
   const counts = new Map<ValueEstimateMissing, EstimateGap[]>();
   for (const gap of result.gaps) counts.set(gap.reason, [...(counts.get(gap.reason) ?? []), gap]);
@@ -422,6 +555,94 @@ export class ValueBackfill {
     return { account, positions: await this.deps.trading.positions(environment), at: Date.now() };
   }
 
+  /**
+   * The closes and rates of `tickers`, read as the holding page reads them (one cached read a year back) within
+   * `deadline`: each instrument's closes four at a time, each currency's rates from the provider beside them (started
+   * with the closes, so they share the time), the fills' own rates and today's from the holdings' valuation. `late`
+   * names what ran out of time: closes not asked for, the instrument list or a currency's rates not in.
+   */
+  private async readMarket(environment: TradingEnvironment, input: { tickers: string[]; positions: Position[]; orders: HistoryOrderItem[]; accountCurrency: string; from: Date; today: string; deadline: number }):
+    Promise<{ closes: Map<string, PricePoint[] | ClosesMissing>; missing: Map<string, ClosesMissing>; currencies: Map<string, string>; rates: Map<string, PricePoint[]>; late: string[] }> {
+    const { tickers, positions, orders, accountCurrency, from, today, deadline } = input;
+    const late: string[] = [];
+    const held = new Map(positions.flatMap((position) => (position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position] as const] : [])));
+    // The instrument list is needed for what is not held now; a list that did not come in time is read again soon.
+    let instruments: Instrument[] = [];
+    if (tickers.length) {
+      const list = await settleWithin(this.deps.trading.instruments(environment).catch((): Instrument[] | null => null), LIST_WAIT_MS);
+      if (list === undefined && tickers.some((ticker) => !held.has(ticker))) late.push("Trading 212's instrument list did not come in time.");
+      instruments = list ?? [];
+    }
+    const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
+    const currencies = new Map<string, string>();
+    for (const ticker of tickers) {
+      const instrument = held.get(ticker)?.instrument as { currencyCode?: string; currency?: string } | undefined;
+      const order = orders.find((item) => tickerOf(item) === ticker)?.order;
+      const currency = listed.get(ticker)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
+      if (currency) currencies.set(ticker, currency.toUpperCase());
+    }
+
+    // Each currency's daily rates from the provider, asked for now so they come in while the closes are read.
+    const todayRates = knownFxRates(positions, accountCurrency);
+    const accountMajor = major(accountCurrency);
+    const foreign = [...new Set(currencies.values())].filter((currency) => major(currency).code !== accountMajor.code);
+    const fxReads = new Map(foreign.map((currency) => [currency, this.deps.quotes?.fxHistory
+      ? this.deps.quotes.fxHistory(accountMajor.code, major(currency).code, from).catch((): PricePoint[] | null => null)
+      : Promise.resolve(null)]));
+
+    // Each instrument's closes from a year back, as the holding page reads them: one cached read for both.
+    const missing = new Map<string, ClosesMissing>();
+    const closes = new Map<string, PricePoint[] | ClosesMissing>();
+    const read = async (ticker: string): Promise<PricePoint[] | ClosesMissing> => {
+      const position = held.get(ticker);
+      const instrument = listed.get(ticker) ?? position?.instrument;
+      if (!instrument) return { missing: "closes", problem: `Trading 212 does not list ${ticker} at the moment.` };
+      if (!this.deps.priceHistory) return { missing: "provider", problem: "No quote provider is configured, so there are no daily closes to value earlier days at." };
+      const anchors = orders.flatMap((item) => (tickerOf(item) === ticker && item.fill?.filledAt && item.fill.price ? [{ at: item.fill.filledAt, price: item.fill.price }] : []));
+      const result = await this.deps.priceHistory({
+        instrument,
+        from,
+        minDays: MIN_DAYS,
+        ...(position?.currentPrice ? { last: position.currentPrice } : {}),
+        // The sample account draws an instrument it no longer holds through its own price, as the gains do.
+        ...(this.deps.config.sampleData
+          ? (position ? {} : { quote: this.deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => undefined) })
+          : { fills: Promise.resolve(anchors) }),
+      }).catch((error: unknown): PriceHistoryResult => ({ missing: "data", problem: asStructuredError(error).message }));
+      if ("prices" in result) return result.prices.points;
+      if (result.late) return { missing: "later", problem: result.problem };
+      return { missing: result.missing === "provider" || result.missing === "plan" ? "provider" : "closes", problem: result.problem };
+    };
+    const later = async (ticker: string): Promise<ClosesMissing> => ({ missing: "later", problem: `${ticker}'s closes are asked for on the next run: this one ran out of time.` });
+    const results = await eachLimited(tickers, CONCURRENCY, deadline, read, later);
+    tickers.forEach((ticker, index) => {
+      const result = results[index]!;
+      closes.set(ticker, result);
+      if (!Array.isArray(result)) missing.set(ticker, result as ClosesMissing);
+    });
+
+    // Each currency's rates: the provider's daily closes, the fills' own rates, and today's from the holdings' valuation.
+    const rates = new Map<string, PricePoint[]>();
+    for (const currency of foreign) {
+      const instrument = major(currency);
+      const implied = todayRates[currency];
+      const answer = await settleWithin(fxReads.get(currency)!, Math.max(500, deadline - Date.now()));
+      if (answer === undefined) late.push(`The daily ${accountMajor.code}/${instrument.code} rates did not come in time.`);
+      let provider = answer?.map((point) => ({ date: point.date, close: (point.close * instrument.scale) / accountMajor.scale }));
+      // Far from today's rate, it is another unit or the wrong way round: the fills' rates are used instead.
+      const last = provider?.at(-1);
+      if (last && implied && Math.abs(last.close / implied - 1) > FX_CHECK) provider = undefined;
+      const fills = orders.flatMap((item) => {
+        const ticker = tickerOf(item);
+        const rate = ticker && currencies.get(ticker) === currency ? fillRate(item) : undefined;
+        return rate && item.fill?.filledAt ? [{ date: item.fill.filledAt.slice(0, 10), rate }] : [];
+      });
+      rates.set(currency, rateSeries({ ...(provider ? { provider } : {}), fills, ...(implied ? { today: { date: today, rate: implied } } : {}) }));
+    }
+    if ([...missing.values()].some((item) => item.missing === "later")) late.unshift(`The closes of ${[...missing].filter(([, item]) => item.missing === "later").map(([ticker]) => ticker).join(", ")} are still being read.`);
+    return { closes, missing, currencies, rates, late };
+  }
+
   /** The estimates made now and what they found; nothing is stored here. */
   private async estimate(environment: TradingEnvironment, now: Date, budgetMs: number, summary?: AccountSummary): Promise<{ run: EstimateRun; points: ValuePoint[] }> {
     const deadline = Date.now() + budgetMs;
@@ -453,101 +674,51 @@ export class ValueBackfill {
       transactions.truncated ? oldest(transactions.items.map((item) => Date.parse(item.dateTime ?? ""))) : undefined,
     ].filter((value): value is number => value !== undefined);
     const completeFrom = cut.length ? Math.max(...cut) : undefined;
+    // A read the rate limit cut short is not where the history ends: the run is made again soon.
+    const cutShort = [orders, dividends, transactions].some((read) => read.limited);
 
     const held = new Map(positions.flatMap((position) => (position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position] as const] : [])));
     const traded = [...new Set(orders.items.flatMap((item) => { const ticker = item.fill ? tickerOf(item) : undefined; return ticker ? [ticker] : []; }))];
     const tickers = [...new Set([...held.keys(), ...traded])];
-    const instruments = tickers.length ? await settleWithin(this.deps.trading.instruments(environment).catch((): Instrument[] => []), LIST_WAIT_MS) ?? [] : [];
-    const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
-    const currencies = new Map<string, string>();
-    for (const ticker of tickers) {
-      const instrument = held.get(ticker)?.instrument as { currencyCode?: string; currency?: string } | undefined;
-      const order = orders.items.find((item) => tickerOf(item) === ticker)?.order;
-      const currency = listed.get(ticker)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
-      if (currency) currencies.set(ticker, currency.toUpperCase());
-    }
+    const market = await this.readMarket(environment, { tickers, positions, orders: orders.items, accountCurrency, from, today, deadline });
+    const { closes, missing, currencies, rates } = market;
+    const lateWhy = [...market.late, ...(cutShort ? ["The history read was cut short by Trading 212's rate limit."] : [])];
 
-    // Each instrument's closes from a year back, as the holding page reads them: one cached read for both.
-    const missing = new Map<string, ClosesMissing>();
-    const closes = new Map<string, PricePoint[] | ClosesMissing>();
-    const read = async (ticker: string): Promise<PricePoint[] | ClosesMissing> => {
-      const position = held.get(ticker);
-      const instrument = listed.get(ticker) ?? position?.instrument;
-      if (!instrument) return { missing: "closes", problem: `Trading 212 does not list ${ticker} at the moment.` };
-      if (!this.deps.priceHistory) return { missing: "provider", problem: "No quote provider is configured, so there are no daily closes to value earlier days at." };
-      const anchors = orders.items.flatMap((item) => (tickerOf(item) === ticker && item.fill?.filledAt && item.fill.price ? [{ at: item.fill.filledAt, price: item.fill.price }] : []));
-      const result = await this.deps.priceHistory({
-        instrument,
-        from,
-        minDays: MIN_DAYS,
-        ...(position?.currentPrice ? { last: position.currentPrice } : {}),
-        // The sample account draws an instrument it no longer holds through its own price, as the gains do.
-        ...(this.deps.config.sampleData
-          ? (position ? {} : { quote: this.deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => undefined) })
-          : { fills: Promise.resolve(anchors) }),
-      }).catch((error: unknown): PriceHistoryResult => ({ missing: "data", problem: asStructuredError(error).message }));
-      if ("prices" in result) return result.prices.points;
-      if (result.late) return { missing: "later", problem: result.problem };
-      return { missing: result.missing === "provider" || result.missing === "plan" ? "provider" : "closes", problem: result.problem };
-    };
-    const later = async (ticker: string): Promise<ClosesMissing> => ({ missing: "later", problem: `${ticker}'s closes are asked for on the next run: this one ran out of time.` });
-    const results = await eachLimited(tickers, CONCURRENCY, deadline, read, later);
-    tickers.forEach((ticker, index) => {
-      const result = results[index]!;
-      closes.set(ticker, result);
-      if (!Array.isArray(result)) missing.set(ticker, result as ClosesMissing);
-    });
-
-    // Each currency's rates: the provider's daily closes, the fills' own rates, and today's from the holdings' valuation.
-    const todayRates = knownFxRates(positions, accountCurrency);
-    const accountMajor = major(accountCurrency);
-    const rates = new Map<string, PricePoint[]>();
-    for (const currency of new Set(currencies.values())) {
-      const instrument = major(currency);
-      if (instrument.code === accountMajor.code) continue;
-      const implied = todayRates[currency];
-      let provider: PricePoint[] | undefined;
-      if (this.deps.quotes?.fxHistory) {
-        const read = await settleWithin(this.deps.quotes.fxHistory(accountMajor.code, instrument.code, from).catch(() => undefined), Math.max(500, deadline - Date.now()));
-        provider = read?.map((point) => ({ date: point.date, close: (point.close * instrument.scale) / accountMajor.scale }));
-        // Far from today's rate, it is another unit or the wrong way round: the fills' rates are used instead.
-        const last = provider?.at(-1);
-        if (last && implied && Math.abs(last.close / implied - 1) > FX_CHECK) provider = undefined;
-      }
-      const fills = orders.items.flatMap((item) => {
-        const ticker = tickerOf(item);
-        const rate = ticker && currencies.get(ticker) === currency ? fillRate(item) : undefined;
-        return rate && item.fill?.filledAt ? [{ date: item.fill.filledAt.slice(0, 10), rate }] : [];
-      });
-      rates.set(currency, rateSeries({ ...(provider ? { provider } : {}), fills, ...(implied ? { today: { date: today, rate: implied } } : {}) }));
-    }
-
+    // The recorded days: the check, and where a transfer falls between recorded days.
+    const recorded = (await this.deps.values.points(environment, accountId === undefined ? {} : { account: accountId })).filter((point) => !point.estimated);
+    const recordedFrom = recorded.length ? Date.parse(recorded[0]!.at) : undefined;
     const yesterday = addDays(today, -1);
     const days = [...everyDay(dayOf(from.getTime()), yesterday), today];
     const result = estimateValues({
       accountCurrency, now: at, holdings: new Map([...held].map(([ticker, position]) => [ticker, position.quantity])), cash,
       orders: orders.items, dividends: dividends.items, transactions: transactions.items,
-      ...(completeFrom === undefined ? {} : { completeFrom }), closes, currencies, rates, days,
+      ...(completeFrom === undefined ? {} : { completeFrom }), ...(recordedFrom !== undefined && Number.isFinite(recordedFrom) ? { recordedFrom } : {}),
+      closes, currencies, rates, days,
     });
-    const late = missing.size > 0 && [...missing.values()].some((item) => item.missing === "later");
-    const reason = reasonOf(result, missing, accountCurrency);
+    const reason = reasonOf(result, missing, accountCurrency, lateWhy);
     const past = result.days.filter((day) => day.date < today);
-    const cutShort = late ? { late: true as const } : {};
+    const flows = result.flows.length ? { flows: result.flows } : {};
+    const late = lateWhy.length ? { late: true as const } : {};
     if (!past.length) {
-      return { run: { ...base, status: "unavailable", ...(reason.missing ? reason : { missing: "data", problem: "No earlier day could be estimated." }), ...cutShort }, points: [] };
+      // Nothing held before today (a new account): no earlier day to estimate, rather than days that failed.
+      const none = !result.stop && !result.gaps.length && (result.opened !== undefined || !result.days.length)
+        ? { missing: "opened" as const, problem: `The account held nothing before ${result.opened ?? today}, so there is no earlier day to estimate.` }
+        : { missing: "data" as const, problem: "No earlier day could be estimated." };
+      return { run: { ...base, status: "unavailable", ...(reason.missing ? reason : none), ...flows, ...late }, points: [] };
     }
-    // Checked against the recorded days, and today against the value Trading 212 gives now.
-    const recorded = (await this.deps.values.points(environment, accountId === undefined ? {} : { account: accountId })).filter((point) => !point.estimated);
-    const check = checkEstimates(result.days, [...recorded.filter((point) => point.date < today), { date: today, totalValue: account.totalValue }]);
+    // Checked against the recorded days; today, against the value Trading 212 gives now, only before there are any: the
+    // provider's last close is not the price of the moment, so today's gap is the day's move as much as the estimate's.
+    const before = recorded.filter((point) => point.date < today);
+    const check = checkEstimates(result.days, before.length ? before : [{ date: today, totalValue: account.totalValue }]);
     if (!check) {
-      return { run: { ...base, status: "unavailable", missing: "unchecked", problem: "There is no day with both a record and an estimate to check the estimates against, so they are not used.", ...cutShort }, points: [] };
+      return { run: { ...base, status: "unavailable", missing: "unchecked", problem: "There is no day with both a record and an estimate to check the estimates against, so they are not used.", ...flows, ...late }, points: [] };
     }
     if (check.medianError > ESTIMATE_CHECK_LIMIT) {
       return {
         run: {
           ...base, status: "rejected", check, missing: "check",
           problem: `On the ${check.days} day(s) with both a record and an estimate, the estimates were ${percent(check.medianError)} off in the middle, more than the ${percent(ESTIMATE_CHECK_LIMIT)} allowed, so none are used. Splits, transfers, closes in another unit or missing history can do this.`,
-          ...cutShort,
+          ...flows, ...late,
         },
         points: [],
       };
@@ -556,15 +727,52 @@ export class ValueBackfill {
     const first = recorded[0]?.date;
     const points: ValuePoint[] = past.filter((day) => first === undefined || day.date < first)
       .map((day) => ({ date: day.date, totalValue: day.totalValue, invested: day.invested, at: `${day.date}T23:59:59.000Z`, estimated: true as const }));
+    const opened = !points.length && !reason.missing && result.opened && first !== undefined && result.opened >= first
+      ? { missing: "opened" as const, problem: `The account held nothing before ${result.opened}, and every day since has a record, so there is nothing to estimate.` }
+      : {};
     return {
       run: {
         ...base, status: "used", check,
         ...(points.length ? { from: points[0]!.date, to: points[points.length - 1]!.date, days: points.length } : { days: 0 }),
-        ...reason,
-        ...cutShort,
+        ...reason, ...opened,
+        ...flows, ...late,
       },
       points,
     };
+  }
+
+  /**
+   * The transfers of shares among `orders` valued as money in or out (ShareFlow), for the time-weighted return over
+   * recorded days as over estimated ones: those the last run of the account's estimates valued, and the rest at their
+   * day's close and exchange rate, read now within `budgetMs`. `unvalued` counts those that could not be valued. With
+   * no transfer among `orders`, nothing is read.
+   */
+  async transferFlows(environment: TradingEnvironment, orders: HistoryOrderItem[], options: { account?: number; summary?: AccountSummary; budgetMs?: number; now?: Date } = {}): Promise<{ flows: ShareFlow[]; unvalued: number }> {
+    const now = options.now ?? new Date();
+    const run = await this.lastRun(environment).catch(() => undefined);
+    const known = run && (options.account === undefined || run.account === undefined || run.account === options.account) ? run.flows ?? [] : [];
+    const seen = new Set(known.map((flow) => `${flow.ticker}|${flow.at}`));
+    const fresh = orders.filter((item) => {
+      const ticker = tickerOf(item);
+      const time = Date.parse(item.fill?.filledAt ?? "");
+      return ticker && Number.isFinite(time) && time <= now.getTime() && fillRule(item.fill?.type) === "transfer" && signedFillQuantity(item) !== 0 && !seen.has(`${ticker}|${new Date(time).toISOString()}`);
+    });
+    if (!fresh.length) return { flows: known, unvalued: 0 };
+    const deadline = Date.now() + (options.budgetMs ?? REQUEST_BUDGET_MS);
+    const { account, positions } = await this.readAccount(environment, options.summary);
+    const accountCurrency = account.currency ?? "";
+    if (!accountCurrency) return { flows: known, unvalued: fresh.length };
+    const today = dayOf(now.getTime());
+    const earliest = Math.min(...fresh.map((item) => Date.parse(item.fill!.filledAt!)));
+    const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS, startOfDay(dayOf(earliest)) - (STALE_DAYS + 1) * DAY_MS));
+    const tickers = [...new Set(fresh.map((item) => tickerOf(item)!))];
+    const market = await this.readMarket(environment, { tickers, positions, orders, accountCurrency, from, today, deadline });
+    const holdings = new Map(positions.flatMap((position) => (position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position.quantity] as const] : [])));
+    // Every fill of those instruments, so their splits and free shares restate the transfers in today's units.
+    const valued = valueTransfers({ accountCurrency, holdings, orders: orders.filter((item) => tickers.includes(tickerOf(item) ?? "")), closes: market.closes, currencies: market.currencies, rates: market.rates, now: now.getTime() });
+    const wanted = new Set(fresh.map((item) => `${tickerOf(item)}|${new Date(Date.parse(item.fill!.filledAt!)).toISOString()}`));
+    const added = valued.flows.filter((flow) => wanted.has(`${flow.ticker}|${flow.at}`));
+    return { flows: [...known, ...added].sort((a, b) => a.at.localeCompare(b.at)), unvalued: valued.unvalued.filter((item) => wanted.has(`${item.ticker}|${item.at}`)).length };
   }
 
   /**

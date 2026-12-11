@@ -321,6 +321,63 @@ describe("UK share matching of corporate actions", () => {
     expect(into.incompleteBecause).toBeUndefined();
   });
 
+  it("gives a spin-off's new line no silent cost of nothing when the parent's pool is empty or short", () => {
+    const closeOn = () => ({ close: 8, currency: "GBP" });
+    // The parent's 100 shares were bought before the history read: its pool is empty when the spin-off comes.
+    const empty = match(spinOff.filter((item) => !(item.order?.ticker === "PAR" && item.fill?.type === undefined && (item.fill?.quantity ?? 0) > 0)), { closeOn });
+    const kid = empty.byTicker.find((row) => row.ticker === "KID")!;
+    expect(kid).toMatchObject({ unvalued: true, incomplete: true, corporateActions: [{ role: "child", problem: "cost" }] });
+    expect(empty.byTicker.find((row) => row.ticker === "PAR")).toMatchObject({ incomplete: true, corporateActions: [{ role: "parent", problem: "notHeld" }] });
+    // 60 of the parent's 100 shares in the pool: the new line's cost is not known, and the parent's sales are marked.
+    const short = match(spinOff.map((item) => (item.order?.ticker === "PAR" && item.fill?.type === undefined && (item.fill?.quantity ?? 0) > 0 ? fill("PAR", "BUY", 60, 600, "2025-01-10T10:00:00Z") : item)), { closeOn });
+    expect(short.byTicker.find((row) => row.ticker === "KID")).toMatchObject({ unvalued: true, incomplete: true, corporateActions: [{ problem: "cost" }] });
+    const parent = short.byTicker.find((row) => row.ticker === "PAR")!;
+    expect(parent).toMatchObject({ incomplete: true, corporateActions: [{ role: "parent", problem: "notHeld" }] });
+    expect(parent.unvalued).toBeUndefined();
+  });
+
+  it("moves a spin-off's cost before the same day's sales of the parent", () => {
+    const closeOn = (_ticker: string, day: string) => (day >= "2025-06-02" ? { close: 8, currency: "GBP" } : undefined);
+    const result = match([
+      ...spinOff.filter((item) => item.fill?.filledAt !== "2025-08-01T10:00:00Z"),
+      // Sold on the spin-off's day: the shares sold are the parent's after it, at four fifths of their cost.
+      fill("PAR", "SELL", 50, 500, "2025-06-02T14:00:00Z"),
+    ], { holdings: [{ ticker: "PAR", quantity: 50 }, { ticker: "KID", quantity: 25 }, { ticker: "Q", quantity: 10 }], closeOn });
+    expect(result.byTicker.find((row) => row.ticker === "PAR")).toMatchObject({ pool: 50, cost: 400, gain: 100 });
+    expect(result.byTicker.find((row) => row.ticker === "PAR")!.incomplete).toBeUndefined();
+  });
+
+  it("marks only the sales a transfer in of unknown cost reaches: not after it is taken back, nor once its pool emptied", () => {
+    // Transferred in, then taken back by a correction: the pool is as it was, and the sale after it is valued.
+    const reversed = match([
+      fill("T", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      action("T", 5, "2025-05-01T08:00:00Z", "FOP"),
+      action("T", -5, "2025-05-03T08:00:00Z", "FOP_CORRECTION"),
+      fill("T", "SELL", 6, 90, "2025-06-01T10:00:00Z"),
+    ], { holdings: [{ ticker: "T", quantity: 4 }] });
+    const row = reversed.byTicker[0]!;
+    expect(row).toMatchObject({ pool: 6, cost: 60, gain: 30 });
+    expect(row.unvalued).toBeUndefined();
+    expect(row.incomplete).toBeUndefined();
+    expect(row.corporateActions).toEqual([
+      { on: "2025-05-01", type: "FOP", rule: "transfer", role: "in", quantity: 5, problem: "cost" },
+      { on: "2025-05-03", type: "FOP_CORRECTION", rule: "transfer", role: "out", quantity: -5, cost: 0 },
+    ]);
+    // An old transfer in whose pool was sold out and bought again: the year's sale is from the new pool.
+    const old = match([
+      action("W", 5, "2024-03-01T08:00:00Z", "FOP"),
+      fill("W", "SELL", 5, 60, "2024-05-01T10:00:00Z"),
+      fill("W", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      fill("W", "SELL", 4, 60, "2025-06-01T10:00:00Z"),
+    ], { holdings: [{ ticker: "W", quantity: 6 }] });
+    expect(old.byTicker[0]).toMatchObject({ pool: 4, cost: 40, gain: 20 });
+    expect(old.byTicker[0]!.incomplete).toBeUndefined();
+    expect(old.complete).toBe(true);
+    // Still in the pool when the year's sale comes, it leaves that sale's gain out.
+    const still = match([action("W", 5, "2024-03-01T08:00:00Z", "FOP"), fill("W", "BUY", 10, 100, "2025-01-10T10:00:00Z"), fill("W", "SELL", 4, 60, "2025-06-01T10:00:00Z")], { holdings: [{ ticker: "W", quantity: 11 }] });
+    expect(still.byTicker[0]).toMatchObject({ unvalued: true, incomplete: true });
+  });
+
   it("marks the whole result only for history not read to its start or fills naming no instrument", () => {
     const result = match([fill("A", "BUY", 10, 100, "2025-05-01T10:00:00Z"), fill("A", "SELL", 4, 60, "2025-06-01T10:00:00Z"), { fill: { filledAt: "2025-06-01T10:00:00Z", quantity: 1 } }], { complete: false });
     expect(result.incompleteBecause).toEqual(["history", "unnamed"]);

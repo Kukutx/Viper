@@ -7,8 +7,8 @@
 import type { Instrument, Position, TradingEnvironment } from "../shared/contracts.js";
 import type { GainAttribution, HistoryDividendItem, HistoryOrderItem, HoldingGain, PerformanceSummary } from "../shared/history.js";
 import type { PricePoint } from "../shared/prices.js";
-import { fillRule, historyActionFill, readCorporateActions } from "../shared/corporate-actions.js";
-import { isTradeFill } from "../shared/splits.js";
+import { fillRule, historyActionFill, readCorporateActions, scripDividendEntries } from "../shared/corporate-actions.js";
+import { freeShareSplits, freeSplitEvents, isTradeFill, splitFactor, type ShareChange } from "../shared/splits.js";
 import type { HistoryWindow } from "./analytics.js";
 import { asStructuredError } from "./errors.js";
 import { knownFxRates, type FxRates } from "./fx.js";
@@ -62,9 +62,11 @@ export interface HoldingFlows {
    * the new ones are worth, so the instruments' gains add up across it.
    */
   moves: Array<{ at: string; direction: 1 | -1; ticker: string; quantity: number; type: string }>;
+  /** Each change in the shares the period's trades and counted corporate actions made, free shares marked: for free shares read as a split. */
+  changes: ShareChange[];
 }
 
-const emptyFlows = (): HoldingFlows => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0, unread: [], otherQuantity: 0, moves: [] });
+const emptyFlows = (): HoldingFlows => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0, unread: [], otherQuantity: 0, moves: [], changes: [] });
 
 /** Each instrument's fills and dividends from `from` (all history without it) to `to`. */
 export function holdingFlows(orders: HistoryOrderItem[], dividends: HistoryDividendItem[], from: number | undefined, to: number): Map<string, HoldingFlows> {
@@ -86,6 +88,7 @@ export function holdingFlows(orders: HistoryOrderItem[], dividends: HistoryDivid
     const other = event.counterparts ?? [];
     const paired = event.problem !== "parent" && event.problem !== "counterpart" && event.problem !== "type" && event.problem !== "sign";
     if (!paired || event.rule === "undecided") { unread(entry, event.type); continue; }
+    entry.changes.push({ time: Date.parse(event.at), quantity: event.quantity, ...(event.rule === "free" ? { free: true } : {}) });
     if (event.rule === "free" || event.rule === "scrip") { entry.otherQuantity += event.quantity; continue; }
     if (event.rule === "transfer" || (event.rule === "spinOff" && event.role === "child") || (event.rule === "exchange" && event.role === "to")) {
       entry.otherQuantity += event.quantity;
@@ -111,6 +114,7 @@ export function holdingFlows(orders: HistoryOrderItem[], dividends: HistoryDivid
     const net = fill.walletImpact?.netValue;
     const local = fill.price && fill.price > 0 ? quantity * fill.price : undefined;
     if (sell) entry.soldQuantity += quantity; else entry.boughtQuantity += quantity;
+    entry.changes.push({ time: Date.parse(fill.filledAt ?? item.order?.createdAt ?? ""), quantity: sell ? -quantity : quantity });
     if (typeof net === "number" && Number.isFinite(net)) {
       if (sell) entry.sold += Math.abs(net); else entry.bought += Math.abs(net);
       if (local) { entry.rated.local += local; entry.rated.account += Math.abs(net); }
@@ -120,9 +124,11 @@ export function holdingFlows(orders: HistoryOrderItem[], dividends: HistoryDivid
     if (fill.price && fill.price > 0 && fill.filledAt) entry.anchors.push({ at: fill.filledAt, price: fill.price });
     entry.realized += fill.walletImpact?.realisedProfitLoss ?? 0;
   }
+  // A dividend entry that is a scrip dividend's own record is in the gain as the scrip shares' value already.
+  const scripEntries = scripDividendEntries(dividends, orders);
   for (const item of dividends) {
     const ticker = item.ticker ?? item.instrument?.ticker;
-    if (!ticker || !item.amount || !within(item.paidOn)) continue;
+    if (!ticker || !item.amount || !within(item.paidOn) || scripEntries.has(item)) continue;
     of(ticker).dividends += item.amount;
   }
   return flows;
@@ -200,7 +206,10 @@ export function attributeGains(input: {
   closes: Map<string, StartClose>;
   currencies: Map<string, string>;
   rates: FxRates;
-  /** Closes of the instruments whose shares moved in or out by a corporate action in the period, to value them at. */
+  /**
+   * Closes of the instruments read: those whose shares moved in or out by a corporate action in the period, to value
+   * them at, and those held at the start, to tell whether they are restated for free shares.
+   */
   series?: Map<string, PricePoint[] | { missing: GainAttribution["missing"][number]["reason"]; problem: string }>;
 }): GainAttribution {
   const held = new Map(input.positions.filter((position) => position.instrument?.ticker && position.quantity > 0).map((position) => [position.instrument.ticker, position]));
@@ -212,6 +221,14 @@ export function attributeGains(input: {
     const flows = input.flows.get(ticker) ?? emptyFlows();
     const quantity = position?.quantity ?? 0;
     let startQuantity = quantity - flows.boughtQuantity + flows.soldQuantity - flows.otherQuantity;
+    // Free shares on a holding whose closes are restated for them are read as a split (shared/splits.ts): the shares at
+    // the start count in today's units, as the close before the start is, and the free shares are not added again.
+    const own = input.series?.get(ticker);
+    const freeRead = freeShareSplits(flows.changes, quantity, Array.isArray(own) ? own : []);
+    if (freeRead.size) {
+      const splits = freeSplitEvents(freeRead);
+      startQuantity = quantity - flows.changes.reduce((sum, change) => sum + (freeRead.has(change) ? 0 : change.quantity * splitFactor(splits, change.time)), 0);
+    }
     if (Math.abs(startQuantity) < NO_SHARES) startQuantity = 0;
     // Across a split the shares at the start are in other units than today's, and its close may be either; a corporate
     // action no rule counts leaves them unknown.
@@ -392,6 +409,6 @@ export async function readAttribution(deps: AttributionDeps, environment: Tradin
     });
   }
   return {
-    attribution: attributeGains({ from, to, positions, flows, closes, currencies, rates: knownFxRates(positions, accountCurrency), ...(moved.length ? { series } : {}) }),
+    attribution: attributeGains({ from, to, positions, flows, closes, currencies, rates: knownFxRates(positions, accountCurrency), series }),
   };
 }
