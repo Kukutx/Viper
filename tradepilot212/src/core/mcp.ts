@@ -1009,13 +1009,18 @@ export function createMcpServer(
       _meta: { ui: { resourceUri: WIDGET_URI } },
     },
     async ({ environment, pieId }) => {
+      // Retired: the page of what is in pies, from the account, as list_pies gives it.
+      const retiredPage = async () => {
+        const data = { ...(await pies.listPies(environment)), writeEnabled: canWrite };
+        return result(data, piesText(data));
+      };
       try {
-        // Retired: the page of what is in pies, from the account, as list_pies gives it.
-        if (await pies.retired(environment)) {
-          const data = { ...(await pies.listPies(environment)), writeEnabled: canWrite };
-          return result(data, piesText(data));
-        }
-        const pie = await pies.getPie(environment, pieId);
+        if (await pies.retired(environment)) return await retiredPage();
+        const pie = await pies.getPie(environment, pieId).catch(async (error: unknown) => {
+          if (asStructuredError(error).code === "PIES_RETIRED") return undefined;
+          throw error;
+        });
+        if (!pie) return await retiredPage();
         const data = { kind: "pies", environment, credentials: credentialStatus(config), writeEnabled: canWrite, pies: [pie], totals: { value: pie.value, invested: pie.invested, result: pie.result, cash: pie.cash }, notes: [], timestamp: new Date().toISOString() };
         return result(data, `${pie.name}: ${pie.instruments?.length ?? 0} slice(s).`);
       } catch (error) {

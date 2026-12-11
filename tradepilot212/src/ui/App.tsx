@@ -676,13 +676,19 @@ export default function App() {
 
   const credentials: CredentialStatus = useMemo(() => {
     if (!base) return { demo: false, live: false };
-    // A missing API key says which environments are set up, so the setup card can offer the other one.
-    if (base.kind === "error") return { demo: base.error.details?.demo === true, live: base.error.details?.live === true };
+    // A missing API key says which environments are set up, so the setup card can offer the other one. A key Trading
+    // 212 refused, or one lacking a permission, is set up all the same.
+    if (base.kind === "error") {
+      const details = base.error.details;
+      const refused = (base.error.code === "BROKER_UNAUTHORIZED" || base.error.code === "BROKER_FORBIDDEN") ? details?.environment : undefined;
+      return { demo: details?.demo === true || refused === "demo", live: details?.live === true || refused === "live" };
+    }
     return base.credentials;
   }, [base]);
 
   const writeEnabled = base && base.kind !== "error" ? base.writeEnabled !== false : false;
-  const connected = Boolean(base && base.kind !== "error" && credentials[environment]);
+  // A key that lacks a permission is still connected: only what needs the permission failed.
+  const connected = Boolean(base && credentials[environment] && (base.kind !== "error" || base.error.code === "BROKER_FORBIDDEN"));
 
   function changeLocale(next: SupportedLocale) {
     setLocale(next);

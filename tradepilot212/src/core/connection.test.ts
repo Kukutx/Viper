@@ -263,12 +263,14 @@ describe("the tools on a key without the history permissions, once the pies API 
     expect(performance.text).toMatch(/Turn on "history:/);
     expect((await call("get_portfolio_dashboard")).error).toBe(false);
 
+    // One pie, asked first, finds the pies API gone and gives the page of what is in pies; the list then asks nothing.
+    const pie = await call("get_pie", { pieId: 4101 });
+    expect(pie.error).toBe(false);
+    expect(pie.data).toMatchObject({ kind: "pies", retired: { status: 410 } });
     const list = await call("list_pies");
     expect(list.error).toBe(false);
     expect(list.text).toMatch(/retired the pies API/);
     expect(list.data).toMatchObject({ kind: "pies", retired: { status: 410 } });
-    const pie = await call("get_pie", { pieId: 4101 });
-    expect(pie.data).toMatchObject({ kind: "pies", retired: { status: 410 } });
     const change = await call("review_pie_change", { action: "create", name: "Growth", instrumentShares: { AAPL: 1 } });
     expect(change.error).toBe(true);
     expect(change.data).toMatchObject({ error: { code: "PIES_RETIRED", details: { status: 410 } } });
