@@ -21,6 +21,8 @@ Commands
       --dry-run                Print the commands without running them.
   doctor [<folder>...]         Check that this machine has the tools the projects need (default: every project), in
                                the versions their manifests ask for.
+  status [<folder>...]         What needs attention on GitHub: the last checks on main, the latest release tag, open
+                               pull requests and security alerts of each project. Reads GitHub with gh api.
   changed --files <file|->     For files changed by a pull request, one path per line, print <project>=true|false
                                for every project, in the format of $GITHUB_OUTPUT.
   readme [--write]             Print the generated README sections, or write them into README.md.
@@ -152,6 +154,26 @@ async function main() {
         console.log(formatReport(rows));
       }
       if (rows.some((row) => !row.ok)) process.exitCode = 1;
+      return;
+    }
+    case 'status': {
+      const { collectStatus, formatStatus, ghApi, ApiError } = await import('./lib/status.mjs');
+      const registry = readRegistry(root);
+      const unknown = rest.filter((id) => !registry.projects.some((project) => project.id === id));
+      if (unknown.length) fail(`Not a registered project: ${unknown.join(', ')}.`);
+      let result;
+      try {
+        result = collectStatus(registry, ghApi(), rest);
+      } catch (error) {
+        if (error instanceof ApiError) fail(error.message);
+        throw error;
+      }
+      if (values.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+      console.log(formatStatus(result.projects, result.pulls));
+      for (const warning of result.warnings) console.log(`\n${warning}`);
       return;
     }
     case 'templates': {

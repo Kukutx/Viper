@@ -29,7 +29,7 @@ cd xuanshu       && python -m pytest -q
 ```
 <!-- commands:end -->
 
-`node tools/viper.mjs verify` runs them for the projects your branch changed (`verify <folder>` or `verify --all` to choose). `node tools/viper.mjs doctor` first tells you whether this machine has the tools and versions they need, and what to install if not.
+`node tools/viper.mjs verify` runs them for the projects your branch changed (`verify <folder>` or `verify --all` to choose). `node tools/viper.mjs doctor` first tells you whether this machine has the tools and versions they need, and what to install if not. `node tools/viper.mjs status` shows, from GitHub, each project's last checks on `main`, latest release, open pull requests and security alerts.
 
 Changes outside the project folders (workflows, this README, the registry) are checked by the root tooling, which needs Node.js 22.18 or later:
 

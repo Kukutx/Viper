@@ -63,6 +63,11 @@
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "pattern": "^[^\\n\\r]+$" }
+          },
+          "tagPrefix": {
+            "description": "What comes before the version in the project's release tags. Default <id>/v; an empty string means bare X.Y.Z tags, which only DevMate uses.",
+            "type": "string",
+            "pattern": "^([a-z0-9][a-z0-9-]*/v?)?$"
           }
         }
       }
