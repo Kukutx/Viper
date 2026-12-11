@@ -90,7 +90,7 @@ describe("the portfolio on the day", () => {
 
   it("sets each holding against its last close before the day, in the account currency, biggest first", async () => {
     const today = await portfolioToday(base, "demo", saturday);
-    expect(today.moves.map((move) => move.ticker).sort()).toEqual(["AAPL_US_EQ", "KO_US_EQ", "MSFT_US_EQ", "NVDA_US_EQ", "VUSAl_EQ"]);
+    expect(today.moves.map((move) => move.ticker).sort()).toEqual(["AAPL_US_EQ", "CCEP_US_EQ", "KO_US_EQ", "MSFT_US_EQ", "NVDA_US_EQ", "VUSAl_EQ"]);
     for (const move of today.moves) {
       expect(move.day).toBe("2026-10-09");
       expect(move.previousClose).toMatchObject({ date: "2026-10-08", source: "stooq" });
@@ -103,7 +103,7 @@ describe("the portfolio on the day", () => {
     expect(vusa.profitLoss).toBeCloseTo(40 * (9175 - 9175 / 1.02) * 0.0118, 1);
     const sizes = today.moves.map((move) => Math.abs(move.profitLoss!));
     expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
-    expect(today.total).toMatchObject({ counted: 5, of: 5 });
+    expect(today.total).toMatchObject({ counted: 6, of: 6 });
     expect(today.total!.profitLoss).toBeCloseTo(today.moves.reduce((sum, move) => sum + move.profitLoss!, 0), 2);
     expect(today.total!.change).toBeCloseTo(0.02, 3);
     // Trading 212's value of the holdings comes along; without the schedules, the day is guessed and when it closed is not known.
@@ -114,7 +114,7 @@ describe("the portfolio on the day", () => {
     expect(today.moves.every((move) => move.guessed)).toBe(true);
     expect(apple.value).toBeCloseTo(12 * 231.55 * 0.92, 1);
     const text = describePayload(today);
-    expect(text).toMatch(/^Holdings on the day \(2026-10-09\), against each one's last close before it: \+[\d.]+ EUR \(\+2(\.0)?%\), 5 of 5 instrument\(s\) with a move\.$/m);
+    expect(text).toMatch(/^Holdings on the day \(2026-10-09\), against each one's last close before it: \+[\d.]+ EUR \(\+2(\.0)?%\), 6 of 6 instrument\(s\) with a move\.$/m);
     expect(text).toMatch(/^- Apple \(AAPL\): \+2(\.0)?% since the close on 2026-10-08 \(227\.0098\d* USD\), \+[\d.]+ EUR$/m);
   });
 
@@ -151,7 +151,7 @@ describe("the portfolio on the day", () => {
     expect(tesla.change).toBeUndefined();
     expect(tesla.profitLoss).toBeCloseTo(3 * (240 - 250) * 0.92, 2);
     expect(today.moves.some((move) => move.ticker === "AMZN_US_EQ")).toBe(false);
-    expect(today.total).toMatchObject({ counted: 6, of: 6 });
+    expect(today.total).toMatchObject({ counted: 7, of: 7 });
     expect(describePayload(today)).toMatch(/^- Tesla \(TSLA\): sold out on the day against the close on 2026-10-08 \(250 USD\), -[\d.]+ EUR \(sold 3 on the day, from the fill price\)$/m);
   });
 
@@ -195,10 +195,10 @@ describe("the portfolio on the day", () => {
     let asked = 0;
     const counted = async (request: PriceHistoryRequest) => { asked += 1; return priceHistory(request); };
     const first = await portfolioToday({ ...base, schedules, closes, priceHistory: counted }, "demo", saturday);
-    expect(asked).toBe(5);
+    expect(asked).toBe(6);
     expect(closes.get("demo:AAPL_US_EQ:2026-10-09")).toMatchObject({ date: "2026-10-08", source: "stooq" });
     const again = await portfolioToday({ ...base, schedules, closes, priceHistory: async () => { throw new Error("not asked"); } }, "demo", saturday);
-    expect(asked).toBe(5);
+    expect(asked).toBe(6);
     expect(again.total?.profitLoss).toBeCloseTo(first.total!.profitLoss, 6);
     // Without a schedule the last session is not known, and nothing is kept.
     const unknown = new Map();
@@ -209,7 +209,7 @@ describe("the portfolio on the day", () => {
   it("still gives the moves when the day's fills cannot be read, and says so", async () => {
     const today = await portfolioToday({ ...base, fills: async () => { throw new Error("Trading 212 rate limit"); } }, "demo", saturday);
     expect(today.fillsProblem).toBe("Trading 212 rate limit");
-    expect(today.total?.counted).toBe(5);
+    expect(today.total?.counted).toBe(6);
     expect(describePayload(today)).toContain("The day's fills could not be read (Trading 212 rate limit), so shares traded on the day count from the previous close.");
   });
 
@@ -223,7 +223,7 @@ describe("the portfolio on the day", () => {
     expect(today.moves.find((move) => move.ticker === "KO_US_EQ")).toMatchObject({
       missing: "lag", previousClose: { date: "2026-10-07" }, problem: "stooq's closes for KO.US end on 2026-10-07, before the last session (2026-10-08); the day's move shows once they have it.",
     });
-    expect(today.total).toMatchObject({ counted: 4, of: 5 });
+    expect(today.total).toMatchObject({ counted: 5, of: 6 });
     // Long after it, the instrument did not trade that day: its last close is the previous one.
     const later = await portfolioToday({ ...base, priceHistory: stale, schedules }, "demo", saturday);
     const ko = later.moves.find((move) => move.ticker === "KO_US_EQ")!;
@@ -237,7 +237,7 @@ describe("the portfolio on the day", () => {
 
   it("draws the sample account's moves from its own simulated closes", async () => {
     const today = await services.today("demo");
-    expect(today.moves.length).toBe(5);
+    expect(today.moves.length).toBe(6);
     expect(today.moves.every((move) => move.previousClose?.source === "sample" && move.change !== undefined)).toBe(true);
   });
 });

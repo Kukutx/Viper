@@ -5,7 +5,8 @@ import type { HoldingDetail, HoldingFill } from "../../shared/holding";
 import type { JournalEntry } from "../../shared/journal";
 import { stopOutcome, stopProtection, suggestedStop } from "../../shared/protection";
 import { resultSplit } from "../../shared/result-split";
-import { chartFactor, isSplitType } from "../../shared/splits";
+import { isTradeType } from "../../shared/corporate-actions";
+import { chartFactor } from "../../shared/splits";
 import type { SupportedLocale } from "../i18n";
 import { AlertActions, AlertForm, type AlertRequest } from "../components/alerts";
 import { Metric, SectionHeader } from "../components/common";
@@ -19,6 +20,7 @@ import type { PricesMissing } from "../../shared/prices";
 import type { MessageKey } from "../i18n";
 import { amount, dateTime, dayLabel, money, num, pct, qty, signedClass, time, walletNumber } from "../lib/format";
 import { instrumentLabel, type InstrumentBook } from "../lib/instruments";
+import { actionRuleText, fillTypeLabel } from "../lib/corporate-actions";
 import { alertConditionLabel, fill, instrumentTypeLabel, orderTypeLabel, quoteProviderLabel, type Translator } from "../lib/messages";
 import { alertTarget } from "./AutomationView";
 import { stopCoverageText, stopGuardText } from "../lib/orders";
@@ -100,7 +102,7 @@ export const MISSING_KEYS: Record<PricesMissing, MessageKey> = {
 export function chartTrades(fills: HoldingFill[], currency: string | undefined, t: Translator, locale: SupportedLocale, factorOf: (time: number) => number = () => 1): ChartTrade[] {
   return fills.flatMap((item, index) => {
     const time = item.filledAt ? Date.parse(item.filledAt) : Number.NaN;
-    if (!Number.isFinite(time) || !item.price || !(item.price > 0) || (item.fillType && item.fillType.toUpperCase() !== "TRADE")) return [];
+    if (!Number.isFinite(time) || !item.price || !(item.price > 0) || !isTradeType(item.fillType)) return [];
     const sell = String(item.side ?? "").toUpperCase() === "SELL" || (item.quantity ?? 0) < 0;
     const factor = factorOf(time);
     const traded = fill(t(sell ? "priceSold" : "priceBought"), { quantity: qty(Math.abs(item.quantity ?? 0), locale), price: amount(item.price, item.priceCurrency ?? currency, locale) });
@@ -281,7 +283,7 @@ export function HoldingView({
       ) : (
         <section className="dataPanel">
           <div className="pieHeader"><h2>{t("positionTitle")}</h2></div>
-          <p className="panelNote">{t(positionHistory === "quantity" ? "positionQuantity" : positionHistory === "split" ? "positionSplit" : "positionFills")}</p>
+          <p className="panelNote">{t(positionHistory === "quantity" ? "positionQuantity" : positionHistory === "split" ? "positionSplit" : positionHistory === "action" ? "positionAction" : "positionFills")}</p>
         </section>
       ))}
 
@@ -421,8 +423,10 @@ function FillsPanel({ fills, truncated, notes, locale, t, busy, formFor, form, o
         <ul className="historyList">
           {fills.map((item, index) => {
             const sell = String(item.side ?? "").toUpperCase() === "SELL" || (item.quantity ?? 0) < 0;
-            // A split or another corporate action moved the shares: not a trade, so neither a buy nor a sell.
-            const action = item.fillType ? (isSplitType(item.fillType) ? t("fillSplit") : t("fillCorporateAction")) : undefined;
+            // A split or another corporate action moved the shares: not a trade, so neither a buy nor a sell. Beside
+            // it, the rule it was counted by.
+            const action = item.fillType ? fillTypeLabel(item.fillType, sell, t) : undefined;
+            const rule = item.fillType ? actionRuleText(item.rule, item.role, t) : undefined;
             const note = item.orderId ? notes.get(item.orderId) : undefined;
             const writing = index === formAt;
             const text = note?.thesis ?? note?.review;
@@ -436,6 +440,7 @@ function FillsPanel({ fills, truncated, notes, locale, t, busy, formFor, form, o
                     {item.filledAt ? dayLabel(item.filledAt, locale) : "—"}{item.type ? ` · ${orderTypeLabel(item.type, t)}` : ""}
                     {!note && !writing && item.orderId && <>{" · "}<button type="button" className="inlineLink" disabled={busy} aria-label={`${t("journalAdd")}: ${action ?? (sell ? t("sell") : t("buy"))} ${qty(Math.abs(item.quantity ?? 0), locale)}${item.filledAt ? `, ${dayLabel(item.filledAt, locale)}` : ""}`} onClick={() => onAddNote(item.orderId!)}>{t("journalAdd")}</button></>}
                   </small>
+                  {rule && <small className="actionRule">{rule}</small>}
                 </div>
                 <div className="historyAmount">
                   <strong>{item.netValue === undefined ? "—" : money(item.netValue, item.accountCurrency ?? "EUR", locale)}</strong>
@@ -448,6 +453,7 @@ function FillsPanel({ fills, truncated, notes, locale, t, busy, formFor, form, o
           })}
         </ul>
       )}
+      {fills.some((item) => item.fillType && actionRuleText(item.rule, item.role, t)) && <p className="panelNote">{t("holdingActionsNote")}</p>}
       {truncated && <p className="panelNote">{t("holdingHistoryTruncated")}</p>}
     </section>
   );

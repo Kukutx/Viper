@@ -11,7 +11,7 @@ import { resolveInstrumentFromList, type TradingService } from "./trading-servic
 import { randomToken } from "./web-utils.js";
 
 export const MAX_JOURNAL_ENTRIES = 2_000;
-const entryKey = (id: string) => `journal:${id}`;
+export const entryKey = (id: string) => `journal:${id}`;
 /**
  * Taken atomically while a note on an order is saved, so two saves at once cannot both write one. It lapses
  * after a minute, by when the first note is stored and found by any later save; a failed write, and deleting

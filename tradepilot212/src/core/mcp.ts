@@ -13,8 +13,10 @@ import { DEFAULT_HISTORY_PAGES, MAX_EXPORT_RECORDS, MAX_HISTORY_PAGES, parseWind
 import { MAX_LIMIT_OFFSET_PERCENT, MAX_PLAN_LEGS } from "./automation.js";
 import { MAX_PIE_INSTRUMENTS } from "./pies.js";
 import { MAX_ACCOUNT_ALERTS } from "./account-alerts.js";
-import type { PieChangeDraft } from "../shared/pies.js";
-import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix } from "../shared/history.js";
+import { backupExportText, backupReportText } from "./backup.js";
+import { MAX_BACKUP_BYTES } from "../shared/backup.js";
+import type { PieChangeDraft, PiesPayload } from "../shared/pies.js";
+import type { AllocationAnalysis, AllocationDrift, HoldingCovariance, HoldingCovariancePayload, HoldingMix, ValueEstimate } from "../shared/history.js";
 import { TRADE_SOURCES } from "../shared/history.js";
 import type { TradeTotals } from "../shared/trade-cost.js";
 import { journalTagFilter, MAX_JOURNAL_TAG, MAX_JOURNAL_TAGS, MAX_JOURNAL_TEXT, MAX_REVIEW_QUOTES, REVIEW_AFTER_DAYS, type JournalPayload } from "../shared/journal.js";
@@ -27,6 +29,7 @@ import { holdingDetail } from "./holding.js";
 import { journalReview } from "./journal-review.js";
 import { watchlistView } from "./watchlist.js";
 import { readAttribution, type AttributionDeps } from "./attribution.js";
+import { readActionCloses } from "./action-closes.js";
 import { readHoldingRisk } from "./holding-risk.js";
 import { taxYearZone } from "../shared/time-zone.js";
 import { withTargetVolatility } from "../shared/holding-risk.js";
@@ -198,6 +201,19 @@ const registerWatchedTool = (ui: boolean) => ((server: McpServer, name: string, 
 /** The widget's refreshes (app_get_*, app_list_*): the same reads as the model's tools, shaped for the widget. */
 const UI_ONLY_TOOL = /^app_(get|list)_/;
 
+/**
+ * The largest request body the MCP endpoints take (the app's and the headless server's). A backup is the largest thing
+ * a request carries (manage_backup's content). Sent as a JSON string it grows: its quotes, backslashes and line breaks
+ * are escaped, and a client may write non-ASCII text as \uXXXX, which can double it. So twice the backup's limit, and
+ * a megabyte for the rest of the request; well under what Cloudflare Workers takes (100 MB).
+ */
+export const MAX_MCP_REQUEST_BYTES = 2 * MAX_BACKUP_BYTES + 1_048_576;
+/** The answer to a larger request: what the limit is, and that a backup within its own limit always fits. */
+export const REQUEST_TOO_LARGE = {
+  error: "request_too_large",
+  error_description: `The request is larger than ${Math.floor(MAX_MCP_REQUEST_BYTES / 1_000_000)} MB, the most this server takes. A backup of up to ${MAX_BACKUP_BYTES / 1_000_000} MB always fits.`,
+} as const;
+
 export interface McpServerOptions {
   /**
    * Serve the MCP App: the widget resource and the tools that render it (default). False serves plain MCP tools to any
@@ -214,6 +230,12 @@ export interface McpServerOptions {
 }
 
 
+/** The one-line summary of a pie list: how many, or that Trading 212 has retired the pies API. */
+function piesText(data: PiesPayload): string {
+  if (data.retired) return `Trading 212 has retired the pies API (${data.retired.status} at ${data.retired.at}): no pies can be read or changed; ${data.environment.toUpperCase()} holds ${data.retired.holdings.length} holding(s) with shares in pies${data.retired.cashInPies === undefined ? "" : ` and ${data.retired.cashInPies}${data.currency ? ` ${data.currency}` : ""} cash in pies`}.`;
+  return `${data.pies.length} ${data.environment.toUpperCase()} pie(s).`;
+}
+
 /** "1–200 of 950", or "40 of 40" for a whole first page: which of a window's entries a page lists. */
 function listedRange(listed: number, offset: number | undefined, count: number): string {
   if (!offset) return `${listed} of ${count}`;
@@ -221,7 +243,7 @@ function listedRange(listed: number, offset: number | undefined, count: number):
 }
 
 export function createMcpServer(
-  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications }: Services,
+  { changes, trading, insights, automation, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies, priceHistory, watchlist, schedules, today, closes, automationOverview, notifications, backups, connection }: Services,
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
@@ -468,23 +490,31 @@ export function createMcpServer(
     {
       title: "Portfolio Performance",
       description:
-        "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. Read-only.",
+        "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most 2%, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.",
       inputSchema: z.object({
         environment: environmentWithDefault,
         ...windowSchema,
         benchmark: z.string().min(1).max(40).optional().describe("Trading 212 ticker, symbol, ISIN or name of the fund to compare the time-weighted return with, or a US symbol; \"none\" for no comparison. Default: the server's BENCHMARK, else SPY"),
+        estimates: z.boolean().default(true).describe("Estimate the account value on the days before TradePilot began recording, when the recorded days do not cover the period. Default true"),
       }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } },
     },
-    async ({ environment, period, from, to, maxPages, benchmark }) => {
+    async ({ environment, period, from, to, maxPages, benchmark, estimates }) => {
       try {
         const window = parseWindow({ period, ...(from ? { from } : {}), ...(to ? { to } : {}) });
-        // The value TradePilot recorded each day; Trading 212 itself has no value history.
+        // The value TradePilot recorded each day (Trading 212 itself has no value history), and the days before
+        // recording began estimated, when the recorded ones do not cover the period.
         let history: AttributionDeps["history"];
-        const summary = await insights.performance(environment, window, maxPages, (account) =>
-          values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString(), withStart: true, ...(account === undefined ? {} : { account }) }),
-        (read) => { history = read; });
+        let valueEstimate: ValueEstimate | undefined;
+        const summary = await insights.performance(environment, window, maxPages, async (account, summary) => {
+          const read = await valueEstimates.forWindow(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() },
+            { ...(account === undefined ? {} : { account }), summary, estimates });
+          valueEstimate = read.estimate;
+          return read.points;
+        }, (read) => { history = read; },
+        // Shares transferred in or out, valued on their day: money in or out for the time-weighted return, not a gain.
+        (orders, account, summary) => valueEstimates.transferFlows(environment, orders, { ...(account === undefined ? {} : { account }), summary }));
         const [compared, attributed] = await Promise.all([
           compareWithBenchmark({ config, trading, watchlist, priceHistory }, environment, summary, benchmark),
           // Gains by instrument are optional: a read that fails leaves them out and says why.
@@ -492,8 +522,9 @@ export function createMcpServer(
             .catch((error: unknown) => ({ attributionMissing: "data" as const, attributionProblem: asStructuredError(error).message })),
         ]);
         const goal = await goals.get(environment);
-        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, ...summary, ...compared, ...attributed, ...(goal ? { goal } : {}) };
-        return result(data, `Realized P/L ${num(data.realizedProfitLoss)} ${data.accountCurrency}, income ${num(data.income.dividends + data.income.interest)} ${data.accountCurrency}, costs ${num(data.costs.total)} ${data.accountCurrency}${data.timeWeighted ? `, time-weighted return ${data.timeWeighted.return >= 0 ? "+" : ""}${num(data.timeWeighted.return * 100, 1)}% from ${data.timeWeighted.from} to ${data.timeWeighted.to}${data.benchmark ? ` (${data.benchmark.shortName ?? data.benchmark.ticker} ${data.benchmark.return >= 0 ? "+" : ""}${num(data.benchmark.return * 100, 1)}%)` : ""}` : ""}${data.attribution?.holdings.length ? `; by instrument ${data.attribution.total >= 0 ? "+" : ""}${num(data.attribution.total)} ${data.accountCurrency} (${[...data.attribution.holdings].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 3).map((holding) => `${holding.ticker} ${holding.gain >= 0 ? "+" : ""}${num(holding.gain)}`).join(", ")})` : ""}${data.coverage.truncated ? " (history truncated)" : ""}.`);
+        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, ...summary, ...(valueEstimate ? { valueEstimate } : {}), ...compared, ...attributed, ...(goal ? { goal } : {}) };
+        const estimated = data.timeWeighted?.estimated;
+        return result(data, `Realized P/L ${num(data.realizedProfitLoss)} ${data.accountCurrency}, income ${num(data.income.dividends + data.income.interest)} ${data.accountCurrency}, costs ${num(data.costs.total)} ${data.accountCurrency}${data.timeWeighted ? `, time-weighted return ${data.timeWeighted.return >= 0 ? "+" : ""}${num(data.timeWeighted.return * 100, 1)}% from ${data.timeWeighted.from} to ${data.timeWeighted.to}${estimated ? ` (values from ${estimated.from} to ${estimated.to} estimated, not recorded)` : ""}${data.benchmark ? ` (${data.benchmark.shortName ?? data.benchmark.ticker} ${data.benchmark.return >= 0 ? "+" : ""}${num(data.benchmark.return * 100, 1)}%)` : ""}` : ""}${data.attribution?.holdings.length ? `; by instrument ${data.attribution.total >= 0 ? "+" : ""}${num(data.attribution.total)} ${data.accountCurrency} (${[...data.attribution.holdings].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 3).map((holding) => `${holding.ticker} ${holding.gain >= 0 ? "+" : ""}${num(holding.gain)}`).join(", ")})` : ""}${data.coverage.truncated ? " (history truncated)" : ""}.`);
       } catch (error) {
         return toolError(error);
       }
@@ -528,7 +559,7 @@ export function createMcpServer(
     {
       title: "Tax Year Summary",
       description:
-        "Summarize one tax year for preparing a tax return: sales with Trading 212's realised gains and losses kept apart, proceeds, per-instrument results, dividends, interest and costs. The year starts on the server's TAX_YEAR_START (01-01 unless set) unless yearStart says otherwise (UK: 04-06), with days counted in timeZone (UK: Europe/London; default the server's TIMEZONE, else Europe/London for a year from 04-06 and UTC for any other). Figures are Trading 212's average-cost results in the account currency, not a tax calculation. For a UK year (04-06) it also returns ukMatching: the same sales matched by HMRC's same-day, 30-day and section 104 pool rules on UK days from all history, gains and losses per disposal, per instrument beside Trading 212's figure and checked against the shares held now (complete false when any sale could not be matched, valued or reconciled), an estimate. Read-only.",
+        "Summarize one tax year for preparing a tax return: sales with Trading 212's realised gains and losses kept apart, proceeds, per-instrument results, dividends, interest and costs. The year starts on the server's TAX_YEAR_START (01-01 unless set) unless yearStart says otherwise (UK: 04-06), with days counted in timeZone (UK: Europe/London; default the server's TIMEZONE, else Europe/London for a year from 04-06 and UTC for any other). Figures are Trading 212's average-cost results in the account currency, not a tax calculation. For a UK year (04-06) it also returns ukMatching: the same sales matched by HMRC's same-day, 30-day and section 104 pool rules on UK days from all history, gains and losses per disposal, per instrument beside Trading 212's figure and checked against the shares held now, with corporate actions other than splits counted by fixed rules (corporateActions); an instrument whose sales could not be matched, valued or reconciled is marked incomplete on its own, and complete is false when any is. Scrip dividends come apart as income.scripDividends. An estimate. Read-only.",
       inputSchema: z.object({
         environment: environmentWithDefault,
         year: z.number().int().min(2000).max(2100).optional().describe("Calendar year the tax year starts in; defaults to the latest tax year that has started"),
@@ -542,7 +573,8 @@ export function createMcpServer(
     async ({ environment, year, yearStart, timeZone, maxPages }) => {
       try {
         const zone = timeZone ?? config.timeZone ?? taxYearZone(yearStart) ?? "UTC";
-        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, preferences, ...await insights.taxYear(environment, { ...(year === undefined ? {} : { year }), yearStart, timeZone: zone, maxPages }) };
+        const closes = (wanted: Array<{ ticker: string; day: string }>) => readActionCloses({ config, trading, priceHistory }, environment, wanted);
+        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, preferences, ...await insights.taxYear(environment, { ...(year === undefined ? {} : { year }), yearStart, timeZone: zone, maxPages, closes }) };
         return result(data, `Tax year ${data.firstDay} to ${data.lastDay} (${data.timeZone})${data.ended ? "" : " (still running)"}: ${data.disposals.count} sale(s), gains ${num(data.disposals.gains)}, losses ${num(data.disposals.losses)}, net ${num(data.disposals.net)} ${data.accountCurrency}; dividends ${num(data.income.dividends)}, interest ${num(data.income.interest)}${data.truncated ? " (history truncated)" : ""}.${data.ukMatching ? ` UK matching (estimate): net ${num(data.ukMatching.net)} ${data.ukMatching.currency} against Trading 212's ${num(data.ukMatching.realizedProfitLoss)}${data.ukMatching.complete ? "" : ", incomplete: see its notes"}.` : ""}`);
       } catch (error) {
         return toolError(error);
@@ -963,7 +995,7 @@ export function createMcpServer(
     "list_pies",
     {
       title: "Trading 212 Pies",
-      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly.",
+      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly. Trading 212 marks the pies API deprecated: once it stops serving it, the result has `retired` (when, and the HTTP status) with the cash in pies and each holding's shares in pies from the account, no pies, and TradePilot asks again a day later.",
       inputSchema: z.object({
         environment: environmentWithDefault,
         details: z.number().int().min(0).max(30).default(10).describe("How many pies to read slices for, newest first"),
@@ -975,7 +1007,7 @@ export function createMcpServer(
     async ({ environment, details, fresh }) => {
       try {
         const data = { ...(await pies.listPies(environment, { details, fresh })), writeEnabled: canWrite };
-        return result(data, `${data.pies.length} ${environment.toUpperCase()} pie(s).`);
+        return result(data, piesText(data));
       } catch (error) {
         return toolError(error);
       }
@@ -993,8 +1025,18 @@ export function createMcpServer(
       _meta: { ui: { resourceUri: WIDGET_URI } },
     },
     async ({ environment, pieId }) => {
+      // Retired: the page of what is in pies, from the account, as list_pies gives it.
+      const retiredPage = async () => {
+        const data = { ...(await pies.listPies(environment)), writeEnabled: canWrite };
+        return result(data, piesText(data));
+      };
       try {
-        const pie = await pies.getPie(environment, pieId);
+        if (await pies.retired(environment)) return await retiredPage();
+        const pie = await pies.getPie(environment, pieId).catch(async (error: unknown) => {
+          if (asStructuredError(error).code === "PIES_RETIRED") return undefined;
+          throw error;
+        });
+        if (!pie) return await retiredPage();
         const data = { kind: "pies", environment, credentials: credentialStatus(config), writeEnabled: canWrite, pies: [pie], totals: { value: pie.value, invested: pie.invested, result: pie.result, cash: pie.cash }, notes: [], timestamp: new Date().toISOString() };
         return result(data, `${pie.name}: ${pie.instruments?.length ?? 0} slice(s).`);
       } catch (error) {
@@ -1017,6 +1059,33 @@ export function createMcpServer(
       try {
         const data = { ...(await automationOverview(environment)), writeEnabled: canWrite };
         return result(data, `${environment.toUpperCase()}: ${data.plans.length} plan(s), ${data.alerts.length} price alert(s), ${data.accountAlerts?.length ?? 0} account alert(s), ${data.links.length} linked pair(s); ${data.usageToday.orders} order(s) sent today.`);
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
+    "check_connection",
+    {
+      title: "Check the Trading 212 Connection",
+      description: "Check each Trading 212 account with an API key (or the one asked for): whether Trading 212 accepts the key, which of its permissions work and which are missing, with the permission to turn on in Trading 212's API key settings, and how many requests each endpoint's limit has left. It reads one cheap endpoint per read permission (account summary, positions, pending orders, one record of each history, the report list, exchanges, the pie list), takes answers of the last minutes instead of reading again, and leaves an endpoint whose limit is used up, so it does not take requests from other reads; fresh reads each endpoint again whose limit allows it. Write permissions (orders:execute, pies:write) are never tested with a write: they are known at the first order or pie change. Use it when a read fails with BROKER_UNAUTHORIZED or BROKER_FORBIDDEN, or the user asks whether the key is set up. Read-only; sends no order.",
+      inputSchema: z.object({
+        environment: environmentEnum.optional().describe("The account to check; both accounts when left out"),
+        fresh: z.boolean().default(false).describe("Read every endpoint again whose limit allows it, rather than taking answers of the last 15 minutes"),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+      _meta: { ui: { resourceUri: WIDGET_URI } },
+    },
+    async ({ environment, fresh }) => {
+      try {
+        const data = await connection.report({ ...(environment ? { environment } : {}), fresh });
+        const configured = data.environments.filter((item) => item.status !== "not_configured");
+        const summary = configured.length
+          ? configured.map((item) => `${item.environment.toUpperCase()} ${item.status === "missing" ? `missing ${item.missing.join(", ") || "the reports' permission"}` : item.status}`).join("; ")
+          : "no account has an API key";
+        return result(data, `Trading 212 connection: ${summary}.`);
       } catch (error) {
         return toolError(error);
       }
@@ -1137,6 +1206,7 @@ export function createMcpServer(
       async (draft) => {
         try {
           if (draft.action !== "create" && !draft.pieId) return toolError(new Error(`pieId is required to ${draft.action} a pie; list_pies shows the ids.`));
+          await pies.assertServed(draft.environment);
           const current = draft.action === "create" || !draft.pieId ? undefined : await pies.getPie(draft.environment, draft.pieId);
           const data = { kind: "pie_change_draft", draft: draft as PieChangeDraft, ...(current ? { current } : {}), credentials: credentialStatus(config), writeEnabled: true };
           return result(data, `Opened a pie ${draft.action} for review. Nothing has been changed.`);
@@ -1526,6 +1596,41 @@ export function createMcpServer(
     },
   );
 
+  // A backup is TradePilot's own data, never Trading 212's; restoring plans needs the order tools, as saving one does.
+  registerAppTool(
+    server,
+    "manage_backup",
+    {
+      title: "Back Up or Restore TradePilot Data",
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      inputSchema: z.object({
+        action: z.enum(["export", "preview", "import"]),
+        environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
+        // Its size is checked by the restore, which says how large it is and what the limit is.
+        content: z.string().min(1).optional().describe(`The backup file's JSON text, ${MAX_BACKUP_BYTES / 1_000_000} MB at most; required for preview and import`),
+        mode: z.enum(["merge", "replace"]).default("merge").describe("merge keeps entries the backup lacks; replace removes them (never a recorded day of the account value)"),
+        allowOtherEnvironment: z.boolean().optional().describe("Required to restore into the other account than the backup's; only when the user asks for it"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      _meta: {},
+    },
+    async ({ action, environment, content, mode, allowOtherEnvironment }) => {
+      try {
+        if (action === "export") {
+          const exported = await backups.export(environment ?? config.defaultTradingEnvironment);
+          const text = `${backupExportText(exported)} Save the JSON below as ${exported.fileName}; restore it with manage_backup (preview, then import).`;
+          return { content: [{ type: "text" as const, text: `${text}\n\n${JSON.stringify(exported.backup)}` }], structuredContent: exported as unknown as Record<string, unknown> };
+        }
+        if (!content) return toolError(new Error("content (the backup file's JSON text) is required to preview or import a backup"));
+        const options = { ...(environment ? { environment } : {}), mode, ...(allowOtherEnvironment === undefined ? {} : { allowOtherEnvironment }), allowPlans: canWrite };
+        const report = action === "preview" ? await backups.preview(content, options) : await backups.restore(content, options);
+        return result(report, backupReportText(report));
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
   if (canWrite) {
     registerAppTool(
       server,
@@ -1888,7 +1993,7 @@ export function createMcpServer(
     async ({ environment, fresh }) => {
       try {
         const data = { ...(await pies.listPies(environment, { fresh: fresh === true })), writeEnabled: canWrite };
-        return result(data, "Pies refreshed.");
+        return result(data, data.retired ? piesText(data) : "Pies refreshed.");
       } catch (error) {
         return toolError(error);
       }

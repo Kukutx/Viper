@@ -27,7 +27,7 @@ describe("the headless MCP server", () => {
   it("lists plain tools: no widget, no app-only visibility and none of the widget's own reads", async () => {
     const { client, instructions } = await connect({});
     const tools = (await client.listTools()).tools;
-    expect(tools.length).toBe(55);
+    expect(tools.length).toBe(57);
     expect(tools.filter((tool) => tool._meta && "ui" in tool._meta)).toEqual([]);
     expect(tools.some((tool) => /^app_(get|list)_/.test(tool.name))).toBe(false);
     expect(tools.filter((tool) => /app-only/i.test(tool.description ?? "")).map((tool) => tool.name)).toEqual([]);

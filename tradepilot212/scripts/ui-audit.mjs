@@ -284,11 +284,13 @@ function inspect(host = []) {
     const box = control.getBoundingClientRect();
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
-    let shown = x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
+    // A box holds its left and top edges but not its right and bottom ones, as the browser finds what is at a point:
+    // a tab scrolled exactly half out of its strip has its middle on the strip's edge, which is not drawn.
+    let shown = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
     for (let parent = control.parentElement; shown && parent && parent !== document.body; parent = parent.parentElement) {
       if (getComputedStyle(parent).overflow === "visible") continue;
       const edge = parent.getBoundingClientRect();
-      shown = x >= edge.left && x <= edge.right && y >= edge.top && y <= edge.bottom;
+      shown = x >= edge.left && x < edge.right && y >= edge.top && y < edge.bottom;
     }
     if (!shown) continue;
     const top = document.elementFromPoint(x, y);
@@ -322,6 +324,27 @@ function inspect(host = []) {
   }
   return problems;
 }
+
+/**
+ * A backup of the other account (the preview shows Demo) to answer the backup panel's file window with, so the dry run
+ * of a restore is checked too: its rows, its notes and the tick box that restoring into another account needs.
+ */
+const auditStart = Date.now();
+const daysAgo = (ago) => new Date(auditStart - ago * 86_400_000).toISOString();
+const SAMPLE_BACKUP = JSON.stringify({
+  format: "tradepilot212-backup", schemaVersion: 1, exportedAt: daysAgo(2), app: { name: "TradePilot 212", version: "2.101.0" }, environment: "live",
+  data: {
+    journal: [{ id: "jrn_audit1", environment: "live", ticker: "AAPL_US_EQ", orderId: "81234", thesis: "Services keep growing", tags: ["earnings"], createdAt: daysAgo(40) }],
+    targets: [{ environment: "live", targets: [{ ticker: "VUSAl_EQ", weight: 0.6 }, { ticker: "AAPL_US_EQ", weight: 0.3 }], cashWeight: 0.1, driftThreshold: 0.05, updatedAt: daysAgo(30) }],
+    goal: [],
+    watchlist: [{ environment: "live", ticker: "TSLA_US_EQ", note: "Wait for delivery numbers", addedAt: daysAgo(20) }],
+    plans: [{ id: "dca_audit1", environment: "live", label: "Monthly ETF", legs: [{ ticker: "VUSAl_EQ", amount: 200 }], frequency: "monthly", dayOfMonth: 3, hour: 15, timeZone: "UTC", autoExecute: true, paused: false, nextRunAt: daysAgo(8), createdAt: daysAgo(90) }],
+    priceAlerts: [{ id: "alt_audit1", environment: "live", ticker: "AAPL_US_EQ", condition: "below", price: 180, createdAt: daysAgo(10) }],
+    accountAlerts: [],
+    listingAlert: [],
+    valueHistory: [3, 2].map((ago) => ({ date: daysAgo(ago).slice(0, 10), totalValue: 10_000 + ago, at: daysAgo(ago), account: 1 })),
+  },
+});
 
 /** Waits until the widget shows something and has stopped loading for a moment; false when it never does. */
 async function settle(page, limit = 80) {
@@ -452,10 +475,20 @@ async function audit(context, base, run) {
     // elsewhere closes it.
     for (let round = 0; round < 2; round++) {
       await frame.evaluate(() => {
-        // (data-reveals marks a button that shows a form in its place, such as "Add alert".)
-        for (const element of document.querySelectorAll("figcaption button.linkButton, details:not([open]) > summary, button[aria-expanded=false]:not(.rangeButton, .selectBox, [aria-haspopup=menu]), button[data-reveals]")) element.click();
+        // (data-reveals marks a button that shows a form in its place, such as "Add alert". The backup panel's opens
+        // a file window, which only a real click does: it has its own step below.)
+        for (const element of document.querySelectorAll("figcaption button.linkButton, details:not([open]) > summary, button[aria-expanded=false]:not(.rangeButton, .selectBox, [aria-haspopup=menu]), button[data-reveals]:not(.backupPanel button)")) element.click();
       });
       await settle(page, 20);
+    }
+    // The backup panel's file window, opened with a real click (a script's opens none) and answered with a backup.
+    const restore = frame.locator(".backupPanel button[data-reveals]");
+    if (await restore.count()) {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), restore.first().click().catch(() => null)]);
+      if (chooser) {
+        await chooser.setFiles({ name: "tradepilot212-backup-live.json", mimeType: "application/json", buffer: Buffer.from(SAMPLE_BACKUP) });
+        await settle(page, 20);
+      } else problems.push("the backup panel's restore button opened no file window");
     }
     await frame.evaluate(() => document.querySelector("button.rangeButton[aria-expanded=false]")?.click());
     await settle(page, 20);

@@ -4,6 +4,8 @@ import type { Instrument, TradingEnvironment } from "../shared/contracts.js";
 import type { Exchange, MarketStatus } from "../shared/history.js";
 import type { HoldingDetail } from "../shared/holding.js";
 import type { JournalEntry } from "../shared/journal.js";
+import { isTradeType, readCorporateActions, scripValue, signedQuantity, type CorporateAction } from "../shared/corporate-actions.js";
+import type { HoldingAction } from "../shared/holding.js";
 import { isSplitType, readSplits } from "../shared/splits.js";
 import type { PriceAlerts } from "./alerts.js";
 import { marketStatus } from "./analytics.js";
@@ -74,7 +76,7 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
     deps.insights.cashHistory(environment, dividendWindow, { ticker, types: ["DIVIDEND"], limit: MAX_DIVIDENDS, maxPages: HISTORY_PAGES }),
   ]).catch((error: unknown) => asStructuredError(error));
   const fills = historyRead.then((read): PriceAnchor[] => (Array.isArray(read)
-    ? read[0].fills.flatMap((fill) => (fill.filledAt && fill.price && (!fill.fillType || fill.fillType.toUpperCase() === "TRADE") ? [{ at: fill.filledAt, price: fill.price }] : []))
+    ? read[0].fills.flatMap((fill) => (fill.filledAt && fill.price && isTradeType(fill.fillType) ? [{ at: fill.filledAt, price: fill.price }] : []))
     : []));
   // Trading 212's holdings name an instrument without its exchange schedule: the instrument list has it. The history
   // read below waits for the same list (one shared request, cached ten minutes), so this adds no wait of its own.
@@ -135,6 +137,23 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
   /** A fill of a split read: its shares are the split's, not a trade's. */
   const splitFills: ReadonlySet<unknown> = splitRead?.used ?? new Set();
   const splitFill = (fill: unknown) => splitFills.has(fill);
+  // The other corporate actions, each counted by its rule. Only this instrument's fills are read, so a spin-off's or a
+  // share exchange's other side is not seen: the cost split is the tax year's matching's, not this page's.
+  const actionRead = Array.isArray(history)
+    ? readCorporateActions(history[0].fills, (fill) => {
+      const quantity = signedQuantity(fill.quantity, fill.side);
+      const value = scripValue({ quantity, ...(fill.price === undefined ? {} : { price: fill.price }), ...(fill.netValue === undefined ? {} : { netValue: fill.netValue }), ...(fill.priceCurrency ? { priceCurrency: fill.priceCurrency } : {}), ...(fill.accountCurrency ? { accountCurrency: fill.accountCurrency } : {}) });
+      return { key: ticker, ticker, time: Date.parse(fill.filledAt ?? ""), quantity, type: fill.fillType, ...(value === undefined ? {} : { value }) };
+    })
+    : undefined;
+  const actionOf = (fill: unknown): CorporateAction | undefined => actionRead?.eventOf.get(fill as never);
+  /** A fill no rule counts: a corporate action of a kind without one, or a split whose ratio cannot be told. */
+  const uncounted = (fill: { fillType?: string }) => !isTradeType(fill.fillType) && !splitFill(fill) && (actionOf(fill)?.rule ?? "undecided") === "undecided";
+  const actions: HoldingAction[] = (actionRead?.events ?? []).map((event) => {
+    // The other side of a spin-off or an exchange is another instrument's: not a gap on this page.
+    const problem = event.problem === "type" || event.problem === "sign" || event.problem === "cost" ? event.problem : undefined;
+    return { at: event.at, type: event.type, rule: event.rule, ...(event.role ? { role: event.role } : {}), quantity: Math.round(event.quantity * 1e8) / 1e8, ...(event.value === undefined ? {} : { value: event.value }), ...(problem ? { problem } : {}) };
+  });
   const filled = new Set(listedFills.flatMap((fill) => (fill.orderId ? [fill.orderId] : [])));
   const onFill = (note: JournalEntry) => note.orderId !== undefined && filled.has(note.orderId);
   const relevant = notes.filter((note) => note.ticker === ticker || onFill(note));
@@ -204,10 +223,11 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
               ...(fill.netValue === undefined ? {} : { netValue: fill.netValue }),
               ...(fill.accountCurrency ? { accountCurrency: fill.accountCurrency } : {}),
               ...(fill.realisedProfitLoss === undefined ? {} : { realisedProfitLoss: fill.realisedProfitLoss }),
-              ...(fill.fillType && fill.fillType.toUpperCase() !== "TRADE" ? { fillType: fill.fillType } : {}),
+              ...(fill.fillType && !isTradeType(fill.fillType) ? { fillType: fill.fillType } : {}),
+              ...(actionOf(fill) ? { rule: actionOf(fill)!.rule, ...(actionOf(fill)!.role ? { role: actionOf(fill)!.role } : {}) } : {}),
             })),
             ...(history[0].fills.length > MAX_FILLS ? {
-              olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => (fill.filledAt && fill.price && (!fill.fillType || fill.fillType.toUpperCase() === "TRADE")
+              olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => (fill.filledAt && fill.price && isTradeType(fill.fillType)
                 ? [{ filledAt: fill.filledAt, side: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }]
                 : [])),
             } : {}),
@@ -221,9 +241,10 @@ export async function holdingDetail(deps: HoldingDeps, environment: TradingEnvir
             dividendTotal: history[1].totals.DIVIDEND ?? 0,
             dividendCount: history[1].count,
             fillsTruncated: history[0].truncated,
-            ...(history[0].fills.some((fill) => fill.quantity && (!fill.filledAt || !fill.price) && (!fill.fillType || fill.fillType.toUpperCase() === "TRADE")) ? { fillsUnpriced: true as const } : {}),
-            ...(history[0].fills.some((fill) => fill.fillType && fill.fillType.toUpperCase() !== "TRADE" && !splitFill(fill)) ? { fillsNotTrades: true as const } : {}),
+            ...(history[0].fills.some((fill) => fill.quantity && (!fill.filledAt || !fill.price) && isTradeType(fill.fillType)) ? { fillsUnpriced: true as const } : {}),
+            ...(history[0].fills.some(uncounted) ? { fillsNotTrades: true as const } : {}),
             ...(splits ? { splits } : {}),
+            ...(actions.length ? { corporateActions: actions } : {}),
             dividendsTruncated: history[1].truncated,
             ...(nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: new Date(payment.at).toISOString().slice(0, 10), amount: payment.amount })) } : {}),
             ...(nextDividends.length && schedule?.frequency ? { dividendFrequency: schedule.frequency } : {}),

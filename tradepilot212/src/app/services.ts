@@ -4,6 +4,8 @@ import { ListingWatches } from "../core/listing-watch.js";
 import { Goals } from "../core/goals.js";
 import { AccountAlerts } from "../core/account-alerts.js";
 import { AutomationService } from "../core/automation.js";
+import { Backups } from "../core/backup.js";
+import { ConnectionCheck } from "../core/connection.js";
 import { credentialStatus, type RuntimeConfig } from "../core/config.js";
 import type { AutomationOverview } from "../shared/automation.js";
 import type { Instrument, TradingEnvironment } from "../shared/contracts.js";
@@ -22,6 +24,7 @@ import { ProtectiveLinks } from "../core/protective-links.js";
 import { DAY_ORDER_PAGES, dayCloseOf, daySessionOf, portfolioToday } from "../core/today.js";
 import { TargetAllocations } from "../core/targets.js";
 import { ValueHistory } from "../core/value-history.js";
+import { ValueBackfill } from "../core/value-backfill.js";
 import { Watchlist } from "../core/watchlist.js";
 import type { StateStore } from "../core/state-store.js";
 import { HistoryLedgers } from "../core/history-ledger.js";
@@ -47,12 +50,20 @@ const OVERVIEW_SUMMARY_MS = 60_000;
 const OVERVIEW_WAIT_MS = 3_000;
 
 /** Build the runtime-neutral services shared by the HTTP and stdio transports and the scheduler. */
-// One simulated account per process, so the HTTP handlers and the scheduler see the same sample data.
-let processSampleBroker: typeof fetch | undefined;
+// One simulated account per process (per misbehaviour asked for), so the HTTP handlers and the scheduler see the same
+// sample data.
+const processSampleBrokers = new Map<string, typeof fetch>();
 
 export function createServices(input: ServiceDependencies) {
   // Sample mode answers Trading 212 requests from the simulated account; other requests pass through.
-  const sampleFetcher = () => (input.fetcher ? createSampleBroker(input.fetcher) : (processSampleBroker ??= createSampleBroker()));
+  const sampleFetcher = () => {
+    const scenario = input.config.sampleScenario;
+    if (input.fetcher) return createSampleBroker(input.fetcher, scenario);
+    const key = JSON.stringify(scenario ?? {});
+    let broker = processSampleBrokers.get(key);
+    if (!broker) processSampleBrokers.set(key, broker = createSampleBroker(undefined, scenario));
+    return broker;
+  };
   // The saved state says what it changed, for the clients subscribed to the account's resources.
   const changes = new ResourceChanges();
   const watched = { ...input, store: watchingStore(input.store, changes) };
@@ -100,6 +111,8 @@ export function createServices(input: ServiceDependencies) {
         .flatMap((fill) => (fill.filledAt && fill.price ? [{ at: fill.filledAt, price: fill.price }] : [])),
     } : {}),
   });
+  /** The account values before recording began, from the history, the closes and the exchange rates. */
+  const estimates = new ValueBackfill({ config: deps.config, store: deps.store, trading, insights, values, ...(quotes ? { quotes } : {}), priceHistory });
   /** Trading 212's exchange schedules: the trading day a price is from. */
   const schedules = (environment: TradingEnvironment) => insights.schedules(environment);
   /** Previous closes that will not change today, kept across the day's reads. */
@@ -118,6 +131,10 @@ export function createServices(input: ServiceDependencies) {
   const accountAlerts = new AccountAlerts({ config: deps.config, store: deps.store, trading, today: (environment, now) => today(environment, now) });
   const listings = new ListingWatches({ config: deps.config, store: deps.store, trading });
   const goals = new Goals({ config: deps.config, store: deps.store, trading });
+  /** Which permissions the API keys hold, from earlier answers and one cheap read per permission. */
+  const connection = new ConnectionCheck({ config: deps.config, trading, insights, pies, ...(deps.fetcher ? { fetcher: deps.fetcher } : {}) });
+  /** Backups of TradePilot's own data, through the watched store so a restore reaches the resources' subscribers. */
+  const backups = new Backups({ config: deps.config, store: deps.store });
   const digest = new DailyDigest({
     config: deps.config, store: deps.store, trading, targets: (environment) => targets.get(environment), today,
     // A year of dividends is a page or two of Trading 212's history; at most as many pages as the Income tab reads.
@@ -128,12 +145,13 @@ export function createServices(input: ServiceDependencies) {
   const reports = new PeriodicReports({
     config: deps.config, store: deps.store, trading,
     performance: (environment, window) => insights.performance(environment, window, undefined, (account) =>
-      values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString(), withStart: true, ...(account === undefined ? {} : { account }) })),
+      values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString(), withStart: true, ...(account === undefined ? {} : { account }) }),
+    undefined, (orders, account, summary) => estimates.transferFlows(environment, orders, { ...(account === undefined ? {} : { account }), summary })),
     goal: (environment) => goals.get(environment),
     lastValue: async (environment, window) => (await values.points(environment, { ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() })).at(-1)?.totalValue,
     ...(notify ? { notify } : {}),
   });
-  /** One scheduler tick: settle protective pairs first, then how open orders ended, the daily value record and the goal measured against it, due plans, price, account and listing alerts, target drift and the daily digest. */
+  /** One scheduler tick: settle protective pairs first, then how open orders ended, the daily value record and the goal measured against it, due plans, price, account and listing alerts, target drift, the daily digest and reports, and the day's estimate of the values before recording began. */
   // Each stage runs even when an earlier one fails, so one broken read cannot stop the others.
   const stage = async <T>(name: string, run: () => Promise<T[]>): Promise<T[]> => {
     try {
@@ -161,6 +179,8 @@ export function createServices(input: ServiceDependencies) {
       targets: await stage("targets", () => targets.check()),
       digest: await stage("digest", () => digest.run()),
       reports: await stage("reports", () => reports.run()),
+      // At most once a day, and only while the recorded days reach back less than a year.
+      estimates: await stage("value estimates", () => estimates.scheduled()),
       notifications: await stage("notifications", () => notifications?.flush() ?? Promise.resolve([])),
     };
   };
@@ -205,6 +225,8 @@ export function createServices(input: ServiceDependencies) {
           : trading.accountCurrency(environment).then((currency) => (currency ? { currency } : {}), () => ({})))),
       policy: deps.config.policy[environment],
       orderLimits: { notional: deps.config.maxOrderNotional, quantity: deps.config.maxOrderQuantity },
+      // What earlier answers said of the key, without a read: the page's button checks the rest.
+      connection: await connection.environment(environment, { read: false }),
       settings: {
         demoAutomation: deps.config.demoAutomationEnabled,
         protectiveLinking: deps.config.protectiveLinking,
@@ -227,5 +249,5 @@ export function createServices(input: ServiceDependencies) {
       timestamp: new Date().toISOString(),
     };
   };
-  return { changes, trading, insights, automation, links, orders, values, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview };
+  return { changes, trading, insights, automation, links, orders, values, estimates, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview, backups, connection };
 }

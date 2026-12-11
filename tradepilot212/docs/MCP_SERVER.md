@@ -7,7 +7,7 @@ English · [简体中文](./zh-CN/MCP_SERVER.md)
 | | App (Worker, Node, plugin) | Headless MCP server |
 | --- | --- | --- |
 | Interface | MCP App widget, plus text | Text and structured content only |
-| Tools | 62, seven of them the widget's own refreshes | 55: every model tool, no `app_get_*` / `app_list_*` |
+| Tools | 64, seven of them the widget's own refreshes | 57: every model tool, no `app_get_*` / `app_list_*` |
 | Transport | HTTP with OAuth, or stdio | stdio, or HTTP with a bearer token |
 | Writes | confirmed in the widget, or by the model in a text-only host | `TRADEPILOT_WRITES=off` (default), `demo` or `live` (see below) |
 
@@ -87,11 +87,11 @@ The flow is the app's, as two calls the model makes: `review_*` tools and `plan_
 - **Live** (`TRADEPILOT_WRITES=live` only): sent only after the user ticks **Send it** and **I understand this uses real money** in the host's own form. The model cannot stand in for that: `liveAcknowledged` alone is not enough, and a host that cannot show forms gets `CONFIRMATION_UNAVAILABLE`. Over HTTP the server answers each request on its own and cannot ask, so Live is never sent over HTTP.
 - A token made by another process on the same data directory (the plugin, with Live on) is checked again here: a Demo-only server does not send it.
 
-Refusals come back as tool errors with a code: `LIVE_WRITES_DISABLED`, `CONFIRMATION_UNAVAILABLE`, `CONFIRMATION_DECLINED`, and the app's own (`POLICY_BLOCKED`, `LIVE_ACK_REQUIRED`, …).
+Refusals come back as tool errors with a code: `LIVE_WRITES_DISABLED`, `CONFIRMATION_UNAVAILABLE`, `CONFIRMATION_DECLINED`, and the app's own (`POLICY_BLOCKED`, `LIVE_ACK_REQUIRED`, `BROKER_UNAUTHORIZED`, `BROKER_FORBIDDEN` with the missing permission, `PIES_RETIRED`, …).
 
 ## What it serves
 
-- Tools: the account (dashboard, today's moves, holdings, orders, history, cash, income, tax year), analysis (allocation and risk, performance against a benchmark, attribution, trade plans, rebalancing to targets, quotes and market hours), saved state (targets, goal, watchlist, price, account and listing alerts, journal, investment plans) and, with writes on, the order flow above. Each result has a text summary for the model and `structuredContent` with an `outputSchema`.
+- Tools: the account (dashboard, today's moves, holdings, orders, history, cash, income, tax year), analysis (allocation and risk, performance against a benchmark, attribution, trade plans, rebalancing to targets, quotes and market hours), saved state (targets, goal, watchlist, price, account and listing alerts, journal, investment plans) and its backup and restore (`manage_backup`, [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)), the connection check (`check_connection`: whether Trading 212 accepts the key and which permissions it lacks, [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission)) and, with writes on, the order flow above. Each result has a text summary for the model and `structuredContent` with an `outputSchema`.
 - Resources `tradepilot://<demo|live>/holdings`, `journal`, `targets`, `watchlist` and `goal`, with subscriptions over stdio.
 - Prompts: the plugin's skills (portfolio review, daily brief, risk check, rebalance, trade journal, order follow-up, tax year).
 

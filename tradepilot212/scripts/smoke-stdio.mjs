@@ -59,8 +59,10 @@ const day = today.structuredContent?.today;
 if (today.isError || today.structuredContent?.kind !== "portfolio" || day?.kind !== "portfolio_today" || day.moves.length !== today.structuredContent.positions.length
   || !day.moves.every((move) => move.previousClose && move.change !== undefined && move.profitLoss !== undefined) || day.total?.counted !== day.moves.length)
   throw new Error(`Portfolio today failed: ${JSON.stringify(today).slice(0, 400)}`);
-// A fresh store has no recorded values, so no time-weighted return and nothing to compare; the benchmark choice is accepted.
-if (performance.isError || performance.structuredContent?.kind !== "performance" || performance.structuredContent.benchmark) throw new Error(`Performance with a benchmark failed: ${JSON.stringify(performance).slice(0, 300)}`);
+// A fresh store has no recorded values: the sample account's estimated values stand in, marked as estimated, and the
+// time-weighted return over them is compared with the benchmark chosen.
+const estimated = performance.structuredContent?.valueEstimate;
+if (performance.isError || performance.structuredContent?.kind !== "performance" || estimated?.status !== "used" || !performance.structuredContent.timeWeighted?.estimated || !performance.structuredContent.benchmark) throw new Error(`Performance with a benchmark failed: ${JSON.stringify(performance).slice(0, 300)}`);
 // The journal review reads the sample fills; a fresh store has no notes on them.
 if (review.isError || review.structuredContent?.kind !== "journal_review" || !(review.structuredContent.fills > 0) || review.structuredContent.withNote !== 0) throw new Error(`Journal review failed: ${JSON.stringify(review).slice(0, 300)}`);
 // One holding: its position, the sample stop-loss, a year of fills and the simulated daily closes ending at the last price.

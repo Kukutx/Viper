@@ -13,7 +13,8 @@ import type { TradingService } from "./trading-service.js";
 /** How often a watch reads the instrument list; Trading 212 allows it about once a minute, and lists change slowly. */
 export const LISTING_CHECK_EVERY_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
-const watchKey = (environment: TradingEnvironment) => `listing-watch:${environment}`;
+export const listingWatchKey = (environment: TradingEnvironment) => `listing-watch:${environment}`;
+const watchKey = listingWatchKey;
 /** The tickers dated in the window that a watch has seen, kept apart so the watch itself stays small. */
 const seenKey = (environment: TradingEnvironment) => `listing-seen:${environment}`;
 
@@ -124,7 +125,9 @@ export class ListingWatches {
         continue;
       }
       const recent = recentlyDated(instruments, now);
-      const seen = new Set((await this.deps.store.get<string[]>(seenKey(environment))) ?? []);
+      // A watch with no list of what it saw (one restored from a backup) takes what is listed now as seen, as one turned on does.
+      const stored = await this.deps.store.get<string[]>(seenKey(environment));
+      const seen = new Set(stored ?? recent.map((item) => item.ticker));
       // Re-read: the watch may have been changed or removed while the list was read; what it matches now decides.
       const current = await this.get(environment);
       if (!current || current.createdAt !== watch.createdAt) continue;

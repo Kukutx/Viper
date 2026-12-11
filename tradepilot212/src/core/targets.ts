@@ -14,7 +14,7 @@ import { MAX_BASKET_LEGS, resolveInstrumentFromList, type TradingService } from 
 export const DEFAULT_DRIFT_THRESHOLD = 0.05;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
-const targetKey = (environment: TradingEnvironment) => `targets:${environment}`;
+export const targetKey = (environment: TradingEnvironment) => `targets:${environment}`;
 const share = (value: number) => Math.round(value * 10_000) / 10_000;
 // Weights and drift keep six places so the widget rounds them once, as it does the other weights.
 const exact = (value: number) => Math.round(value * 1_000_000) / 1_000_000;

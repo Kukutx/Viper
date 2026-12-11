@@ -1,5 +1,8 @@
 export interface StoredValue<T> { value: T; expiresAt?: number }
 
+/** One write of a batch: a value to store (with its expiry), or a key to delete. */
+export type StateWrite = { key: string; value: unknown; expiresAt?: number } | { key: string; delete: true };
+
 export interface StateStore {
   put<T>(key: string, value: T, expiresAt?: number): Promise<void>;
   get<T>(key: string): Promise<T | undefined>;
@@ -7,6 +10,21 @@ export interface StateStore {
   delete(key: string): Promise<void>;
   list<T>(prefix: string): Promise<Array<{ key: string; value: T }>>;
   increment(key: string, windowMs: number, now?: number): Promise<{ count: number; retryAfterSeconds: number }>;
+  /**
+   * Several writes as one: all or none, in one file write or one transaction. Optional: `writeAll` falls back to the
+   * writes one by one where a store has no batch.
+   */
+  batch?(writes: StateWrite[]): Promise<void>;
+}
+
+/** Apply writes in order, as one batch where the store has one. */
+export async function writeAll(store: StateStore, writes: StateWrite[]): Promise<void> {
+  if (!writes.length) return;
+  if (store.batch) return store.batch(writes);
+  for (const write of writes) {
+    if ("delete" in write) await store.delete(write.key);
+    else await store.put(write.key, write.value, write.expiresAt);
+  }
 }
 
 export class MemoryStateStore implements StateStore {
@@ -40,6 +58,25 @@ export class MemoryStateStore implements StateStore {
     });
   }
   async delete(key: string): Promise<void> { await this.serialize(async () => { this.values.delete(key); await this.changed(); }); }
+  async batch(writes: StateWrite[]): Promise<void> {
+    await this.serialize(async () => {
+      // What the keys held before, so a batch whose write fails (the file store's) leaves them as they were: all or none.
+      const before = new Map(writes.map((write) => [write.key, this.values.get(write.key)]));
+      for (const write of writes) {
+        if ("delete" in write) this.values.delete(write.key);
+        else this.values.set(write.key, { value: write.value, ...(write.expiresAt === undefined ? {} : { expiresAt: write.expiresAt }) });
+      }
+      try {
+        await this.changed();
+      } catch (error) {
+        for (const [key, item] of before) {
+          if (item === undefined) this.values.delete(key);
+          else this.values.set(key, item);
+        }
+        throw error;
+      }
+    });
+  }
   async list<T>(prefix: string): Promise<Array<{ key: string; value: T }>> {
     return this.serialize(async () => {
       let dirty = false; const result: Array<{ key: string; value: T }> = [];

@@ -58,7 +58,9 @@ src/
 ├─ core/
 │  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
 │  ├─ automation.ts        standing plans and the due-plan scheduler
+│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
 │  ├─ config.ts
+│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
 │  ├─ errors.ts
 │  ├─ insights-service.ts  paginated history reads feeding analytics
 │  ├─ mcp.ts
@@ -70,11 +72,15 @@ src/
 │  ├─ state-store.ts
 │  ├─ trading-service.ts
 │  ├─ value-history.ts     daily account value record for the performance chart
+│  ├─ value-backfill.ts    estimated account values before the record began
 │  ├─ trading212-client.ts
 │  └─ web-utils.ts
 ├─ shared/
 │  ├─ automation.ts        policy, basket, rebalance and plan contracts
+│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
+│  ├─ connection.ts        the connection check's result
 │  ├─ contracts.ts
+│  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
 │  ├─ history.ts
 │  └─ meta.ts
 └─ ui/
@@ -91,7 +97,8 @@ Owns HTTP interaction with Trading 212.
 
 - read requests have bounded retry/backoff for transient failures;
 - write requests are sent exactly once;
-- a write timeout or ambiguous server error becomes an unknown execution state rather than a retry.
+- a write timeout or ambiguous server error becomes an unknown execution state rather than a retry;
+- a 401 (`BROKER_UNAUTHORIZED`) or 403 (`BROKER_FORBIDDEN`, with the permission the answer names or, failing that, the one `shared/broker-scopes.ts` gives the operation) is never retried, and each answer is noted in `broker-access.ts` so the connection check (`connection.ts`, the `check_connection` tool, the Automation page's Connection panel and `pnpm doctor`) can report a permission without reading it again.
 
 ### `TradingService`
 
@@ -116,7 +123,7 @@ Owns application rules.
 
 ### `PiesService`, `PriceAlerts`, `AccountAlerts` and notifications
 
-`PiesService` (`pies.ts`) reads pies with short caches, because Trading 212 allows one list read every 30 seconds and one detail read every 5 seconds, and adds drift and totals. Pie changes follow the order pattern: `preparePieChange` resolves tickers, normalises shares and issues a one-time token; `executePieChange` consumes it, needs `liveAcknowledged` on Live, and sends the write once.
+`PiesService` (`pies.ts`) reads pies with short caches, because Trading 212 allows one list read every 30 seconds and one detail read every 5 seconds, and adds drift and totals. Pie changes follow the order pattern: `preparePieChange` resolves tickers, normalises shares and issues a one-time token; `executePieChange` consumes it, needs `liveAcknowledged` on Live, and sends the write once. Only the pie list marks the pies API retired, for 24 hours (`pies-retired:<account>`, the sample account apart from a real Demo account): a 410 at once, a 404 or 405 when it comes again at least three minutes after the first with no served answer between; a pie's detail or a pie change answered 404 never does, and a read with `fresh` (`list_pies`, `app_list_pies`, `check_connection`) clears the mark and asks again. Once retired, the list falls back to the cash and shares in pies from the account summary and positions, and every pie change is refused with `PIES_RETIRED` before it is sent ([PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)).
 
 `PriceAlerts` (`alerts.ts`) is checked on every scheduler tick after protective links and plans. It reads positions once per environment, evaluates each armed alert with the pure `evaluateAlert`, and writes one `price_alert_triggered` event. It never writes to the broker.
 
@@ -132,6 +139,8 @@ Owns application rules.
 
 `ValueHistory` (`value-history.ts`) runs on the tick after the order watch. About once an hour per environment it reads only the account summary (`TradingService.accountSummary`) and upserts the day's point under `value-history:<env>:<YYYY-MM>`. One key per month keeps every stored value well under the Durable Object value limit. `get_portfolio_performance` reads the points in its window with `points()`.
 
+`ValueBackfill` (`value-backfill.ts`) estimates the account value on the days before `ValueHistory` began recording. It reads the account summary and positions, a year of history through `InsightsService.collect`, each instrument's closes through the price history (four at a time, within a time budget) and each currency's daily rates through the quote provider's optional `fxHistory`. The pure `estimateValues` takes today's holdings and cash back to the end of each earlier day and values them at that day's closes and rates; `checkEstimates` compares the result with the recorded days. Estimates that pass are kept with `ValueHistory.replaceEstimates` under `value-history:estimated:<series>:<YYYY-MM>`, and what the run found under `value-estimate:<series>`. `points({ estimated: true })` puts them before the account's first recorded day. `get_portfolio_performance` asks `forWindow()`, which runs it when the recorded days do not cover the period and the last run is over a day old; the scheduler's `scheduled()` stage runs it at most once a day while the record is under a year. The run also values each transfer of shares (`FOP`) at its day's close and rate (`ShareFlow`, kept with the run), and `transferFlows()` values the ones after it when the performance is read, so the time-weighted return takes them as money in or out rather than as a gain. It never writes to the broker.
+
 `notify.ts` builds an optional `Notifications` from `NOTIFY_WEBHOOK_URL` (one or more endpoints, each with its format). `TradingService.recordActivity` passes every event to its `send`; it filters by type, writes the message in `NOTIFY_LOCALE`, lays it out per endpoint, signs each body when a secret is set, and never throws. A delivery an endpoint did not accept, and one held for `NOTIFY_QUIET_HOURS`, is kept under `notify-outbox:<event>:<endpoint hash>`, and the scheduler's last stage, `flush()`, sends what is due (held ones as one message per endpoint) and keeps what fails for its next wait. Each entry is taken with `consume` before it is sent, so two ticks never send it twice. The store holds a hash of each endpoint, never its URL.
 
 ### `InsightsService` and `analytics`
@@ -142,7 +151,11 @@ Read-only. `InsightsService` walks Trading 212's newest-first history pages with
 
 Provides the small durable state API used by OAuth, confirmations, rate limits, activity, and verification records.
 
-Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations.
+Node uses an atomic file-backed implementation. Cloudflare uses a named Durable Object backed by SQLite. The confirmation consume operation is atomic in both implementations. An optional `batch(writes)` puts and deletes many keys in one write (one file rewrite on Node, one SQLite transaction on Cloudflare); `writeAll` uses it where the store has it and writes one key at a time otherwise.
+
+### `Backups`
+
+`backup.ts` exports and restores TradePilot's own data for one account: journal notes, targets, the watchlist, the goal, plans, price, account and listing alerts, and the daily account value. `KEY_FAMILIES` is the one table that says, for every key family the app writes, whether a backup holds it and why not; a test scans the source and fails on a family the table does not name. A backup is validated with zod (`parseBackup`) and a `schemaVersion` it does not know is refused. A restore is planned in full before anything is written, so the dry run (`preview`) and the restore report the same counts, and the restore writes the plan with one `writeAll`. Restored plans go through `assertAutoExecuteAllowed` with `autoExecute` off; the account value merges by day and is never removed, a day read from another Trading 212 account than the record's is left out, and it is never restored into another account (the other environment, or between the simulated account and a real one); restoring into the other environment needs `allowOtherEnvironment`. `MAX_BACKUP_BYTES` (shared/backup.ts) is the one size limit: the widget checks a file against it, `parseBackup` refuses a larger one with its size, and `MAX_MCP_REQUEST_BYTES` (core/mcp.ts), the request body both MCP endpoints take, is derived from it. The `manage_backup` tool, the widget's Backup panel and `pnpm backup` / `pnpm restore` (`adapters/node/backup-cli.ts`) all call it. See [AUTOMATION.md](./AUTOMATION.md#backup-and-restore).
 
 ### MCP layer
 

@@ -5,7 +5,7 @@
 import { projectGoal, type GoalView, type InvestmentGoal } from "../shared/goal.js";
 import type { NewListingsView } from "../shared/listings.js";
 import type { ExportSummary } from "./export-csv.js";
-import type { HoldingDetail } from "../shared/holding.js";
+import type { HoldingAction, HoldingDetail } from "../shared/holding.js";
 import { equalRiskTargets, marketScenarios, PARITY_MIN_VOLATILITY } from "../shared/holding-risk.js";
 import { holdingPositionHistory } from "../shared/position-history.js";
 import { PRICE_RANGES, priceMove, pricesIn, rangeCovered } from "../shared/prices.js";
@@ -22,6 +22,8 @@ import { fxShown, resultSplit, resultSplitOf } from "../shared/result-split.js";
 import { splitTerms } from "../shared/splits.js";
 import { WATCH_PERIODS, type WatchLevel, type WatchlistView, type WatchRow } from "../shared/watchlist.js";
 import type { OrderStatusReport } from "./trading-service.js";
+import { firstWriteOf, scopeLabel, type BrokerScope } from "../shared/broker-scopes.js";
+import type { ConnectionAccess, ConnectionEnvironment, ConnectionReport } from "../shared/connection.js";
 
 const MAX_ROWS = 30;
 
@@ -465,7 +467,8 @@ function performance(data: PerformanceSummary): string[] {
     ...(data.annualizedReturn === undefined ? [] : [`Annualized return (money-weighted, since ${day(data.annualizedSince)}) ${signed(data.annualizedReturn * 100, 1)}% a year.`]),
     `Trades: ${data.trades.buys} buys, ${data.trades.sells} sells, turnover ${num(data.trades.turnover)}.`,
     ...valueHistoryLines(data.valueHistory),
-    ...(data.timeWeighted ? [`Time-weighted return from ${data.timeWeighted.from} to ${data.timeWeighted.to}: ${signed(data.timeWeighted.return * 100, 1)}%${data.timeWeighted.netFlows ? `, with ${num(Math.abs(data.timeWeighted.netFlows))} of net ${data.timeWeighted.netFlows < 0 ? "withdrawals" : "deposits"} in between taken out` : ""}. It measures how the money invested did, whatever was paid in or taken out.`] : []),
+    ...estimateLines(data.valueEstimate),
+    ...(data.timeWeighted ? [`Time-weighted return from ${data.timeWeighted.from} to ${data.timeWeighted.to}: ${signed(data.timeWeighted.return * 100, 1)}%${data.timeWeighted.netFlows ? `, with ${num(Math.abs(data.timeWeighted.netFlows))} of net ${data.timeWeighted.netFlows < 0 ? "withdrawals" : "deposits"} in between taken out` : ""}. It measures how the money invested did, whatever was paid in or taken out.${data.timeWeighted.estimated ? ` It includes estimated values from ${data.timeWeighted.estimated.from} to ${data.timeWeighted.estimated.to}.` : ""}`] : []),
     ...drawdownLines(data.timeWeighted?.drawdown),
     ...calendarLines(data.timeWeighted),
     ...benchmarkLines(data),
@@ -500,7 +503,7 @@ function calendarLines(returns: PerformanceSummary["timeWeighted"]): string[] {
   if (!returns?.months?.length) return [];
   const days = (entry: CalendarReturn) => entry.extended ? ` (from ${entry.from}, the last recorded day before it, to ${entry.to})`
     : entry.partial ? ` (${entry.from} to ${entry.to} only)` : "";
-  const item = (entry: CalendarReturn) => `${entry.period} ${signed(entry.return * 100, 1)}%${days(entry)}`;
+  const item = (entry: CalendarReturn) => `${entry.period} ${signed(entry.return * 100, 1)}%${days(entry)}${entry.estimated ? " (includes estimates)" : ""}`;
   return [
     `Time-weighted return by month: ${returns.months.slice(-24).map(item).join(", ")}.`,
     ...(returns.years?.length ? [`By year: ${returns.years.map(item).join(", ")}.`] : []),
@@ -517,7 +520,7 @@ function riskLines(data: PerformanceSummary): string[] {
   const day = (move: DailyMove) => `${signed(move.return * 100, 2)}% on ${move.date}`;
   const days = [risk.best && `best day ${day(risk.best)}`, risk.worst && `worst ${day(risk.worst)}`].filter(Boolean).join(", ");
   return [[
-    `Risk from ${risk.from} to ${risk.to}, ${risk.days} weekdays (${risk.stretches} stretches between readings; today is left out until it is over): volatility ${num(risk.volatility * 100, 1)}% a year${bench ? ` (${name} ${num(bench.volatility * 100, 1)}%)` : ""}.`,
+    `Risk from ${risk.from} to ${risk.to}, ${risk.days} weekdays (${risk.stretches} stretches between readings; today is left out until it is over${risk.estimated ? "; includes estimated values" : ""}): volatility ${num(risk.volatility * 100, 1)}% a year${bench ? ` (${name} ${num(bench.volatility * 100, 1)}%)` : ""}.`,
     ...(risk.ratio !== undefined && risk.annualized !== undefined ? [`Return ${signed(risk.annualized * 100, 1)}% a year at this rate, ${num(risk.ratio, 2)} times the volatility.`] : []),
     ...(bench?.beta !== undefined ? [`Beta ${num(bench.beta, 2)}${bench.correlation !== undefined ? ` and correlation ${num(bench.correlation, 2)}` : ""} to ${name}, counting its day before and after too.`]
       : bench ? [`Beta and correlation to ${name} need 60 stretches and a benchmark that moves.`] : []),
@@ -531,7 +534,23 @@ function drawdownLines(drawdown: Drawdown | undefined): string[] {
   if (!drawdown) return [];
   if (!drawdown.peak || !drawdown.trough) return ["Over these days it never fell below an earlier high."];
   const now = drawdown.current < 0 ? ` Now ${num(-drawdown.current * 100, 1)}% below the high of ${drawdown.currentPeak}.` : " Now at its high.";
-  return [`Largest fall from a high (time-weighted): ${signed(drawdown.max * 100, 1)}%, from the high on ${drawdown.peak} to the low on ${drawdown.trough}, ${drawdown.recovered ? `made up on ${drawdown.recovered}` : "not made up yet"}.${now}`];
+  return [`Largest fall from a high (time-weighted): ${signed(drawdown.max * 100, 1)}%, from the high on ${drawdown.peak} to the low on ${drawdown.trough}, ${drawdown.recovered ? `made up on ${drawdown.recovered}` : "not made up yet"}.${now}${drawdown.estimated ? " It includes estimated values." : ""}`];
+}
+
+/** Which days of the value history are estimated, how they compared with the recorded ones, or why there are none. */
+function estimateLines(estimate: PerformanceSummary["valueEstimate"]): string[] {
+  if (!estimate) return [];
+  const check = estimate.check ? ` Checked against ${estimate.check.days} day(s) with a known value (the recorded days, and today's value from Trading 212): ${num(estimate.check.medianError * 100, 2)}% apart in the middle, within the ${num(estimate.check.limit * 100, 0)}% allowed.` : "";
+  switch (estimate.status) {
+    case "used":
+      return [`The values from ${estimate.from} to ${estimate.to} (${estimate.days} day(s)) are estimates, not records: TradePilot was not recording yet, so each day's holdings and cash were rebuilt from the trades and cash movements since, at that day's closes and exchange rates. A recorded day always wins over an estimate.${check}${estimate.problem ? ` ${estimate.problem}` : ""}`];
+    case "rejected":
+      return [`Estimated values before recording began are not used: ${estimate.problem ?? "they were too far from the recorded days."}`];
+    case "off":
+      return ["Estimated values before recording began were turned off for this read; only recorded days are shown."];
+    default:
+      return estimate.problem ? [`No estimated values before recording began: ${estimate.problem}`] : [];
+  }
 }
 
 /** The benchmark over the same days, and how far ahead or behind the time-weighted return is. */
@@ -557,8 +576,9 @@ function valueHistoryLines(points: PerformanceSummary["valueHistory"]): string[]
   const change = last.totalValue - first.totalValue;
   const low = points.reduce((min, point) => (point.totalValue < min.totalValue ? point : min));
   const high = points.reduce((max, point) => (point.totalValue > max.totalValue ? point : max));
+  const estimated = points.filter((point) => point.estimated).length;
   return [
-    `Account value recorded on ${points.length} day(s): ${num(first.totalValue)} on ${first.date} to ${num(last.totalValue)} on ${last.date} (${signed(change)}${first.totalValue ? `, ${signed((change / first.totalValue) * 100, 1)}%` : ""}; includes deposits and withdrawals). Low ${num(low.totalValue)} on ${low.date}, high ${num(high.totalValue)} on ${high.date}.`,
+    `Account value ${estimated ? `on ${points.length} day(s), ${estimated} of them estimated and ${points.length - estimated} recorded` : `recorded on ${points.length} day(s)`}: ${num(first.totalValue)} on ${first.date} to ${num(last.totalValue)} on ${last.date} (${signed(change)}${first.totalValue ? `, ${signed((change / first.totalValue) * 100, 1)}%` : ""}; includes deposits and withdrawals). Low ${num(low.totalValue)} on ${low.date}, high ${num(high.totalValue)} on ${high.date}.`,
   ];
 }
 
@@ -589,12 +609,34 @@ function positionHistoryLine(data: HoldingDetail): string[] {
   if (history === "quantity") return ["No position history: going back through the year's fills leaves fewer than no shares on some day (a split, or shares moved out without a fill)."];
   if (history === "split") return ["No position history: the closes or the fill prices jump as across a split, so the shares before it cannot be matched to the closes."];
   if (history === "fills") return ["No position history: some fills were read without a price or date."];
+  if (history === "action") return ["No position history: a fill was a corporate action no rule counts (such as rights, or a takeover paid partly in cash), so the shares before it are not known."];
   if (!history) return [];
   const first = history.days[0]!, last = history.days[history.days.length - 1]!;
   const c = data.accountCurrency ? ` ${data.accountCurrency}` : "";
   const rate = !foreign(data) ? "" : history.fillRates ? ", at its fills' exchange rates (today's is not known: nothing in its currency is held)" : ", at today's exchange rate";
   const since = history.shortened ? ` Older fills were not read, so it starts on ${first.date}.` : "";
-  return [`Position from ${first.date} to ${last.date} at the closes${rate}: value ${num(last.value)}${c} against ${num(last.base)}${c} net put in (${num(history.startShares, 8)} shares at the first close, plus buys less sells at their prices), so the price ${history.gain >= 0 ? "added" : "took"} ${num(Math.abs(history.gain))}${c}.${since}`];
+  const counted = history.counted?.length ? ` Corporate actions in it: ${history.counted.map((kind) => POSITION_RULE_TEXT[kind]).join("; ")}.` : "";
+  return [`Position from ${first.date} to ${last.date} at the closes${rate}: value ${num(last.value)}${c} against ${num(last.base)}${c} net put in (${num(history.startShares, 8)} shares at the first close, plus buys less sells at their prices), so the price ${history.gain >= 0 ? "added" : "took"} ${num(Math.abs(history.gain))}${c}.${since}${counted}`];
+}
+
+const POSITION_RULE_TEXT = {
+  free: "free shares add to the shares at no cost",
+  close: "shares moved in or out count at that day's close, as if put in or taken out",
+  cost: "scrip dividend shares count at the dividend given up",
+  parent: "a spin-off's new line took part of the value, which shows here as a fall",
+} as const;
+
+/** A corporate action other than a split as the text lists it, with the rule it is counted by (shared/corporate-actions.ts). */
+export function corporateActionText(action: HoldingAction, currency: string | undefined): string {
+  // A spin-off's parent can keep its shares: then only its cost moves.
+  const shares = action.quantity === 0 ? "shares unchanged" : `${action.quantity < 0 ? "-" : "+"}${num(Math.abs(action.quantity), 8)}`;
+  const rule = action.rule === "free" ? "free shares at no cost"
+    : action.rule === "scrip" ? (action.value === undefined ? "bought with a dividend, its amount not known" : `bought with a ${money(action.value, currency)} dividend`)
+    : action.rule === "transfer" ? (action.role === "out" ? "moved out, not a sale" : "moved in, not a purchase; its cost is not known")
+    : action.rule === "spinOff" ? (action.role === "parent" ? "its new line takes part of the cost by first-day values" : "a new line taking part of its parent's cost by first-day values")
+    : action.rule === "exchange" ? (action.role === "from" ? "given for another instrument's shares, the cost carried to them, not a sale" : "received for another instrument's shares, at their cost")
+    : "no rule fits: counted as a trade";
+  return `${action.at.slice(0, 10)} ${action.type} ${shares} (${rule})`;
 }
 
 /** Whether the instrument is priced in another currency than the account's (pence and pounds are one). */
@@ -624,6 +666,7 @@ function holding(data: HoldingDetail): string[] {
       ? [
           ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${(fill.quantity ?? 0) < 0 || String(fill.side).toUpperCase() === "SELL" ? "-" : "+"}` : `${fill.side ?? "?"} `}${num(Math.abs(fill.quantity ?? 0), 8)} @ ${num(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === undefined ? "" : `, ${money(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
           ...(history.splits?.length ? [`Splits: ${history.splits.map((split) => `${split.at.slice(0, 10)} ${splitLabel(split.ratio)}`).join("; ")}. Fills before one are listed as traded; the position's history counts them in today's units.`] : []),
+          ...(history.corporateActions?.length ? [`Corporate actions, each counted by a fixed rule (an estimate): ${history.corporateActions.map((action) => corporateActionText(action, c)).join("; ")}.`] : []),
           `Dividends since ${(history.dividendsFrom ?? history.from).slice(0, 10)}: ${money(history.dividendTotal, c)} from ${history.dividendCount} payment(s)${history.dividends[0] ? `, last ${money(history.dividends[0].amount, history.dividends[0].currency)} on ${history.dividends[0].date.slice(0, 10)}` : ""}${history.dividendsTruncated ? "; older payments were not read, so the total covers only the newer part of the window" : ""}.`,
           ...(history.nextDividends ? [`Expected next dividends${history.dividendFrequency ? ` (${FREQUENCY_TEXT[history.dividendFrequency]})` : ""}, at today's quantity, dates approximate: ${history.nextDividends.slice(0, 4).map((payment) => `${payment.on < data.timestamp.slice(0, 10) ? `due ${payment.on}, not paid yet` : `about ${payment.on}`} ${money(payment.amount, c)}`).join("; ")}.`] : []),
         ]
@@ -642,7 +685,7 @@ function taxYear(data: TaxYearSummary): string[] {
   return [
     `Tax year ${data.firstDay} to ${data.lastDay} (${data.timeZone})${data.ended ? "" : " (still running)"}, amounts in ${c}.`,
     `Sales: ${data.disposals.count}, proceeds ${num(data.disposals.proceeds)}; gains ${num(data.disposals.gains)}, losses ${num(data.disposals.losses)}, net ${signed(data.disposals.net)}.`,
-    `Dividends ${num(data.income.dividends)}; interest ${num(data.income.interest)}; costs ${num(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num(item.amount)}`).join(", ")})` : ""}.`,
+    `Dividends ${num(data.income.dividends)}${data.income.scripDividends ? ` (and ${num(data.income.scripDividends)} taken as shares)` : ""}; interest ${num(data.income.interest)}; costs ${num(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num(item.amount)}`).join(", ")})` : ""}.`,
     ...section("Sales by instrument", rows(data.byTicker, (item) => `${item.ticker}: ${item.disposals} sale(s), proceeds ${num(item.proceeds)}, realized ${signed(item.realizedProfitLoss)}`)),
     ...data.notes,
   ];
@@ -935,6 +978,16 @@ function sliceLines(pie: PieOverview): string[] {
 }
 
 function pies(data: PiesPayload): string[] {
+  const retired = data.retired;
+  if (retired) {
+    return [
+      ...credentialsLine(data.environment, data.credentials),
+      `Trading 212 has retired the pies API (it answered ${retired.status} at ${retired.at}); TradePilot asks again a day later. Pie changes are refused (PIES_RETIRED) and nothing is sent.`,
+      ...(retired.cashInPies === undefined ? [] : [`Cash in pies: ${money(retired.cashInPies, data.currency)}.`]),
+      ...section("Shares in pies", rows(retired.holdings, (item) => `${item.ticker}${item.name ? ` (${item.name})` : ""}: ${num(item.quantityInPies)} of ${num(item.quantity)}${item.value === undefined ? "" : `, about ${money(item.value, data.currency)}`}`)),
+      ...data.notes,
+    ];
+  }
   return [
     ...credentialsLine(data.environment, data.credentials),
     `Totals: value ${money(data.totals.value, data.currency)}, invested ${num(data.totals.invested)}, return ${signed(data.totals.result)}, cash ${num(data.totals.cash)}.`,
@@ -1047,6 +1100,37 @@ function goalLines(goal: InvestmentGoal, value: number | undefined, currency: st
   ];
 }
 
+/** One permission's row: what it allows, whether it works and how much of its endpoint's limit is left. */
+function accessLine(row: ConnectionAccess): string {
+  const name = row.access === "reports" ? "reports (CSV exports; Trading 212 names no permission for them)" : `${row.access} (${scopeLabel(row.access as BrokerScope)})`;
+  const when = row.checkedAt ? `, ${row.earlier ? "seen" : "read"} ${minute(row.checkedAt)}` : "";
+  const budget = row.budget ? `; ${row.budget.remaining}${row.budget.limit === undefined ? "" : ` of ${row.budget.limit}`} request(s) left until ${minute(row.budget.resetAt)}` : "";
+  const state = {
+    ok: `works${when}`,
+    missing: `MISSING: Trading 212 refused ${row.endpoint ?? "it"} (403)${when}`,
+    untested: `not tested: known at the first ${firstWriteOf(row.access) === "pie_change" ? "pie change" : "order"}, as TradePilot sends no write to find out`,
+    unknown: "not checked yet",
+    skipped: "not read now: its limit is used up",
+    failed: `could not be checked (${row.error?.message ?? "no answer"})`,
+    retired: `Trading 212 has retired this endpoint${when}`,
+  }[row.status];
+  return `${name}: ${state}${budget}`;
+}
+
+/** An account's connection: the key, the permissions missing and what to do, then every permission. */
+export function connectionLines(item: ConnectionEnvironment): string[] {
+  const account = `${env(item.environment)}${item.sample ? " (sample account, not Trading 212)" : ""}`;
+  const head = {
+    ok: `${account}: Trading 212 accepts the API key and every read permission works.`,
+    missing: `${account}: the API key lacks ${item.missing.length ? item.missing.map((scope) => `"${scope}" (${scopeLabel(scope)})`).join(", ") : "the reports' permission"}. Turn ${item.missing.length === 1 ? "it" : "them"} on for the key in Trading 212's API key settings, or create a key with ${item.missing.length === 1 ? "it" : "them"}; what needs ${item.missing.length === 1 ? "it" : "them"} fails until then and everything else works.`,
+    unauthorized: `${account}: ${item.error?.message ?? "Trading 212 refused the API key (401)."}`,
+    unavailable: `${account}: the account could not be read (${item.error?.message ?? "no answer"}).`,
+    unchecked: `${account}: not every permission is checked yet; call check_connection.`,
+    not_configured: `${account}: no API key is set (T212_${env(item.environment)}_API_KEY and T212_${env(item.environment)}_API_SECRET).`,
+  }[item.status];
+  return [head, ...rows(item.access, accessLine)];
+}
+
 export function describePayload(data: unknown): string {
   if (!data || typeof data !== "object") return "";
   const payload = data as Record<string, unknown> & { kind?: string };
@@ -1103,6 +1187,7 @@ export function describePayload(data: unknown): string {
     case "investment_plans": lines = rows((payload.plans as DcaPlan[]) ?? [], planLine); break;
     case "investment_plan": lines = payload.plan ? [planLine(payload.plan as DcaPlan)] : []; break;
     case "automation": lines = automation(payload as unknown as AutomationOverview); break;
+    case "connection": lines = (payload as unknown as ConnectionReport).environments.flatMap(connectionLines); break;
     case "pies": lines = pies(payload as unknown as PiesPayload); break;
     case "pie_change_draft":
     case "pie_change_preview":

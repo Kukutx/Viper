@@ -60,7 +60,9 @@ src/
 ├─ core/
 │  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
 │  ├─ automation.ts        standing plans and the due-plan scheduler
+│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
 │  ├─ config.ts
+│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
 │  ├─ errors.ts
 │  ├─ insights-service.ts  paginated history reads feeding analytics
 │  ├─ mcp.ts
@@ -72,11 +74,15 @@ src/
 │  ├─ state-store.ts
 │  ├─ trading-service.ts
 │  ├─ value-history.ts     daily account value record for the performance chart
+│  ├─ value-backfill.ts    estimated account values before the record began
 │  ├─ trading212-client.ts
 │  └─ web-utils.ts
 ├─ shared/
 │  ├─ automation.ts        policy, basket, rebalance and plan contracts
+│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
+│  ├─ connection.ts        the connection check's result
 │  ├─ contracts.ts
+│  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
 │  ├─ history.ts
 │  └─ meta.ts
 └─ ui/
@@ -95,7 +101,8 @@ src/
 
 - 读请求遇到临时故障时，有次数受限的重试和退避；
 - 写请求只发送一次；
-- 写请求超时或服务端返回含糊的错误时，结果记为“执行状态未知”，而不是重试。
+- 写请求超时或服务端返回含糊的错误时，结果记为“执行状态未知”，而不是重试；
+- 401（`BROKER_UNAUTHORIZED`）或 403（`BROKER_FORBIDDEN`，带上回复里写明的权限，没写明时取 `shared/broker-scopes.ts` 为这个操作列出的权限）都不会重试；每次回复都会记到 `broker-access.ts`，这样连接检查（`connection.ts`、`check_connection` 工具、自动化页面的“连接”面板和 `pnpm doctor`）不用再读一次就能报告某项权限。
 
 <a id="tradingservice"></a>
 ### `TradingService`
@@ -123,7 +130,7 @@ src/
 <a id="piesservice-pricealerts-accountalerts-and-notifications"></a>
 ### `PiesService`、`PriceAlerts`、`AccountAlerts` 和通知
 
-`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。
+`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。只有 Pie 列表会把 Pies 接口标记为已停用 24 小时（`pies-retired:<账户>`，示例账户和真实模拟盘账户分开）：返回 410 时立即标记，返回 404 或 405 时要在第一次之后至少三分钟再次出现、中间没有正常返回才标记；某个 Pie 的详情或某次 Pie 修改返回 404 都不会标记，带 `fresh` 的读取（`list_pies`、`app_list_pies`、`check_connection`）会清除标记并重新检查。标记之后，列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
 
 `PriceAlerts`（`alerts.ts`）在每次定时检查中、处理完联动保护单和计划之后运行。它每个环境只读一次持仓，用纯函数 `evaluateAlert` 评估每个已启用的提醒，并写入一条 `price_alert_triggered` 事件。它从不向券商写入。
 
@@ -139,6 +146,8 @@ src/
 
 `ValueHistory`（`value-history.ts`）在定时检查中排在订单跟踪之后。每个环境大约每小时一次，它只读取账户概要（`TradingService.accountSummary`），把当天的数据点更新写入 `value-history:<env>:<YYYY-MM>`。每月一个键，保证每个存储值都远低于 Durable Object 的单值上限。`get_portfolio_performance` 用 `points()` 读取时间范围内的数据点。
 
+`ValueBackfill`（`value-backfill.ts`）估算 `ValueHistory` 开始记录之前那些日子的账户市值。它读取账户概要和持仓，通过 `InsightsService.collect` 读取一年的历史，通过价格历史读取每个标的的收盘价（每次四个，有时间限制），并通过行情源可选的 `fxHistory` 读取每种货币的每日汇率。纯函数 `estimateValues` 把今天的持仓和现金倒推到之前每一天结束时，按当天的收盘价和汇率估值；`checkEstimates` 把结果与记录日比较。通过核对的估算值由 `ValueHistory.replaceEstimates` 保存在 `value-history:estimated:<series>:<YYYY-MM>`，本次估算的结果保存在 `value-estimate:<series>`。`points({ estimated: true })` 把它们排在该账户第一个记录日之前。`get_portfolio_performance` 调用 `forWindow()`：记录日没有覆盖所选区间、且上次估算已超过一天时就会估算；记录不满一年时，调度器的 `scheduled()` 阶段每天最多估算一次。每次估算还会按当天的收盘价和汇率给每笔股份转仓（`FOP`）估值（`ShareFlow`，随本次估算的结果保存），读取收益数据时由 `transferFlows()` 给之后发生的转仓估值，这样时间加权收益把它们当作投入或取出的钱，而不是盈亏。它从不向券商写入。
+
 `notify.ts` 根据 `NOTIFY_WEBHOOK_URL`（一个或多个地址，各有自己的格式）构建一个可选的 `Notifications`。`TradingService.recordActivity` 会把每个事件交给它的 `send`；它按类型过滤，用 `NOTIFY_LOCALE` 的语言书写，按每个地址排版，设置了密钥时对每个消息体签名，并且从不抛出错误。某个地址没有接收的通知，以及因 `NOTIFY_QUIET_HOURS` 暂存的通知，保存在 `notify-outbox:<事件>:<地址哈希>` 下；定时任务的最后一步 `flush()` 发送到期的通知（暂存的按地址合成一条），失败的留到下一次等待。每条在发送前先用 `consume` 取出，所以两次定时任务不会重复发送。存储里只保存每个地址的哈希，从不保存 URL。
 
 <a id="insightsservice-and-analytics"></a>
@@ -151,7 +160,11 @@ src/
 
 提供一个小型持久化状态 API，供 OAuth、确认、限流、操作记录和核对记录使用。
 
-Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。
+Node 使用基于文件、原子写入的实现。Cloudflare 使用一个以 SQLite 为后端的命名 Durable Object。两种实现中，“消耗确认”这一操作都是原子的。可选的 `batch(writes)` 能在一次写入里存入和删除多个键（Node 上只重写一次文件，Cloudflare 上是一个 SQLite 事务）；`writeAll` 在存储支持时使用它，不支持时逐个键写入。
+
+### `Backups`
+
+`backup.ts` 负责导出和恢复一个账户在 TradePilot 里的数据：交易日志、目标权重、自选列表、投资目标、定投计划、价格提醒、账户提醒、上架提醒和每日账户价值。`KEY_FAMILIES` 是唯一的一张表，列出应用写入的每一类键是否进入备份，不进入的写明原因；有一个测试会扫描源代码，遇到表里没有的键类就失败。备份用 zod 校验（`parseBackup`），不认识的 `schemaVersion` 会被拒绝。恢复在写入任何数据之前就完整算好要做的改动，所以预演（`preview`）和真正恢复报告的数量一致，恢复时用一次 `writeAll` 写入。恢复的计划会关闭 `autoExecute` 并通过 `assertAutoExecuteAllowed`；账户价值按天合并，不会被删除，来自另一个 Trading 212 账户的日期会被跳过，也永远不会恢复到另一个账户（另一个环境，或样例账户和真实账户之间）；恢复到另一个环境需要 `allowOtherEnvironment`。`MAX_BACKUP_BYTES`（shared/backup.ts）是唯一的大小上限：界面用它检查文件，`parseBackup` 拒绝更大的备份并说明大小，两个 MCP 接口接收的请求体上限 `MAX_MCP_REQUEST_BYTES`（core/mcp.ts）也由它算出。`manage_backup` 工具、界面里的备份面板和 `pnpm backup` / `pnpm restore`（`adapters/node/backup-cli.ts`）都调用它。详见 [AUTOMATION.md](./AUTOMATION.md#backup-and-restore)。
 
 <a id="mcp-layer"></a>
 ### MCP 层

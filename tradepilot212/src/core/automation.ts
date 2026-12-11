@@ -64,7 +64,7 @@ const DEFAULT_HOUR_UTC = 15;
 const RUN_LOCK_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 
-const planKey = (id: string) => `plan:${id}`;
+export const planKey = (id: string) => `plan:${id}`;
 const floorTo = (value: number, digits: number) => Math.floor(value * 10 ** digits + 1e-9) / 10 ** digits;
 /** Target splits below this, in the account currency, are left in cash rather than sent as a tiny order. */
 export const MIN_TARGET_LEG = 1;
@@ -183,7 +183,8 @@ function scheduleOf(input: Pick<DcaPlan, "frequency" | "dayOfMonth" | "weekday" 
   };
 }
 
-function assertAutoExecuteAllowed(environment: TradingEnvironment, autoExecute: boolean | undefined) {
+/** Only a Demo plan may run unattended: every path that saves a plan (a backup restored included) passes through this. */
+export function assertAutoExecuteAllowed(environment: TradingEnvironment, autoExecute: boolean | undefined) {
   if (autoExecute && environment !== "demo") fail("INVALID_INPUT", "Unattended execution is only available for Demo plans. Live plans always wait for your confirmation.", { field: "autoExecute" });
 }
 

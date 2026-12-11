@@ -88,6 +88,26 @@ export interface LinePoint {
   display: string;
   /** When the point is from (ms). With a time on every point, gaps between points keep their real length. */
   time?: number;
+  /** An estimate rather than a reading: the line to and from it is dashed. */
+  estimated?: boolean;
+}
+
+/**
+ * The main line as two paths: the stretches between readings solid, and those that start or end at an estimate
+ * dashed. Each path starts a new stroke where the other one took over.
+ */
+export function splitLine(points: ReadonlyArray<{ x: number; y: number; estimated?: boolean }>): { solid: string; estimated: string } {
+  const paths = { solid: "", estimated: "" };
+  let last: keyof typeof paths | undefined;
+  for (let index = 1; index < points.length; index++) {
+    const from = points[index - 1]!;
+    const to = points[index]!;
+    const kind = from.estimated || to.estimated ? "estimated" : "solid";
+    if (kind !== last) paths[kind] += `M${from.x.toFixed(1)},${from.y.toFixed(1)}`;
+    paths[kind] += `L${to.x.toFixed(1)},${to.y.toFixed(1)}`;
+    last = kind;
+  }
+  return paths;
 }
 
 const LINE_HEIGHT = 184;
@@ -141,7 +161,7 @@ export function axisMoney(value: number, grid: Grid, currency: string, locale: S
  * and last dates, and a crosshair with a tooltip on hover or arrow keys. A table view lists every point.
  * With `zero`, a line marks zero and the area fills between it and the series, for values that go negative.
  */
-export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, zero, flat = 1, belowZero, controls, compare }: {
+export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, zero, flat = 1, belowZero, controls, compare, estimate }: {
   data: LinePoint[];
   title: string;
   labels: ChartLabels;
@@ -161,6 +181,11 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
    * legend, and given beside it in the tooltip and the table. A day without a value is left out of its line.
    */
   compare?: { name: string; mainName: string; points: Array<{ value: number; display: string } | undefined> };
+  /**
+   * How estimated points are named: `name` in the legend beside the dashed stretch and after their date in the
+   * tooltip and the table, `recorded` beside the solid one when there is no second series. Unused without one.
+   */
+  estimate?: { name: string; recorded: string };
 }) {
   const [asTable, setAsTable] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -194,6 +219,11 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
   const x = (index: number) => LINE_PAD.left + position(index) * plotWidth;
   const y = (value: number) => LINE_PAD.top + (1 - (value - low) / (high - low)) * plotHeight;
   const line = data.map((item, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(item.value).toFixed(1)}`).join("");
+  const estimated = Boolean(estimate) && data.some((item) => item.estimated);
+  // Without estimates the solid path is the whole line, as before.
+  const paths = estimated ? splitLine(data.map((item, index) => ({ x: x(index), y: y(item.value), estimated: Boolean(item.estimated) }))) : { solid: line, estimated: "" };
+  const dated = (item: LinePoint) => (estimated && item.estimated ? `${item.label} · ${estimate!.name}` : item.label);
+  const estimatedSpan = estimated ? data.filter((item) => item.estimated) : [];
   // A gap in the second series starts a new stroke rather than bridging it.
   const compareLine = compare?.points.map((item, index) => {
     if (!item) return "";
@@ -232,14 +262,14 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
         <table className="chartTable">
           <thead><tr><th>{nameHeader}</th><th>{compare ? compare.mainName : valueHeader}</th>{compare && <th>{compare.name}</th>}</tr></thead>
           <tbody>{data.map((item, index) => (
-            <tr key={item.key}><td>{item.label}</td><td>{item.display}</td>{compare && <td>{compare.points[index]?.display ?? "—"}</td>}</tr>
+            <tr key={item.key}><td>{dated(item)}</td><td>{item.display}</td>{compare && <td>{compare.points[index]?.display ?? "—"}</td>}</tr>
           )).reverse()}</tbody>
         </table>
       ) : (
         <div className="lineChart" ref={box}>
           <svg
             width={width} height={LINE_HEIGHT} role="img" tabIndex={0}
-            aria-label={`${title}: ${first?.label} ${first?.display}, ${latest?.label} ${latest?.display}${compare && latestOther ? `; ${compare.name} ${latestOther.display}` : ""}`}
+            aria-label={`${title}: ${first?.label} ${first?.display}, ${latest?.label} ${latest?.display}${compare && latestOther ? `; ${compare.name} ${latestOther.display}` : ""}${estimatedSpan.length ? `; ${estimate!.name} ${estimatedSpan[0]!.label} – ${estimatedSpan[estimatedSpan.length - 1]!.label}` : ""}`}
             onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setActive(null)} onKeyDown={step} onBlur={() => setActive(null)}
           >
             {grid.ticks.map((tick) => (
@@ -251,7 +281,8 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
             {zero && <line className="lineZero" x1={LINE_PAD.left} x2={width - LINE_PAD.right} y1={floor} y2={floor} />}
             <path className="lineArea" d={area} />
             {compareLine && <path className="lineCompare" d={compareLine} />}
-            <path className="linePath" d={line} />
+            {paths.solid && <path className="linePath" d={paths.solid} />}
+            {paths.estimated && <path className="linePath lineEstimate" d={paths.estimated} />}
             <text className="lineAxis" x={x(0)} y={LINE_HEIGHT - 6} textAnchor="start">{first?.label}</text>
             {data.length > 1 && <text className="lineAxis" x={x(data.length - 1)} y={LINE_HEIGHT - 6} textAnchor="end">{latest?.label}</text>}
             {point && active !== null && (
@@ -264,7 +295,7 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
           </svg>
           {point && active !== null && (
             <div className={compare ? "lineTip withCompare" : "lineTip"} role="status" style={{ left: `${Math.min(width - (compare ? 190 : 150), Math.max(0, x(active) - (compare ? 95 : 75)))}px` }}>
-              <span>{point.label}</span>
+              <span>{dated(point)}</span>
               {compare ? (
                 <>
                   <span className="tipSeries"><i className="swatch main" aria-hidden="true" />{compare.mainName}<strong>{point.display}</strong></span>
@@ -275,10 +306,11 @@ export function LineChart({ data, title, labels, nameHeader, valueHeader, axis, 
           )}
         </div>
       )}
-      {compare && (
+      {(compare || estimated) && (
         <ul className="priceLegend lineLegend">
-          <li><svg className="legendLine" width="20" height="4" aria-hidden="true"><line className="legendMain" x1="0" x2="20" y1="2" y2="2" /></svg>{compare.mainName}</li>
-          <li><svg className="legendLine" width="20" height="4" aria-hidden="true"><line className="legendCompare" x1="0" x2="20" y1="2" y2="2" /></svg>{compare.name}</li>
+          <li><svg className="legendLine" width="20" height="4" aria-hidden="true"><line className="legendMain" x1="0" x2="20" y1="2" y2="2" /></svg>{compare ? compare.mainName : estimate!.recorded}</li>
+          {estimated && <li><svg className="legendLine" width="20" height="4" aria-hidden="true"><line className="legendMain legendEstimate" x1="0" x2="20" y1="2" y2="2" /></svg>{estimate!.name}</li>}
+          {compare && <li><svg className="legendLine" width="20" height="4" aria-hidden="true"><line className="legendCompare" x1="0" x2="20" y1="2" y2="2" /></svg>{compare.name}</li>}
         </ul>
       )}
     </figure>
