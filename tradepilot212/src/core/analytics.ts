@@ -27,6 +27,7 @@ export { parseYearStart, validTimeZone } from "../shared/time-zone.js";
 import { calendarReturns } from "../shared/returns.js";
 import { riskOf } from "../shared/risk.js";
 import { resultSplit } from "../shared/result-split.js";
+import { fillRule, historyActionFill, type DayClose } from "../shared/corporate-actions.js";
 import { isTradeFill } from "../shared/splits.js";
 import { addMonths, dividendSchedule, expectedPayments, monthStart, scheduleStart, type PaidDividend } from "./dividends.js";
 import { ukShareMatching } from "./uk-matching.js";
@@ -665,12 +666,18 @@ export function taxYearWindow(year: number, start: { month: number; day: number 
 }
 
 /** All history for a UK year's matching: see `summarizeTaxYear`. */
-export interface UkHistory { orders: HistoryOrderItem[]; complete: boolean; holdings?: Array<{ ticker: string; isin?: string; quantity: number }> }
+export interface UkHistory {
+  orders: HistoryOrderItem[];
+  complete: boolean;
+  holdings?: Array<{ ticker: string; isin?: string; quantity: number }>;
+  /** The first close on or after a day, to split a spin-off's cost by. */
+  closeOn?: (ticker: string, day: string) => DayClose | undefined;
+}
 
 /** The UK matching of a year, on the UK tax year's own days; said so when the summary counts days in another zone. */
 function ukMatchingFor(history: UkHistory, year: number, yearStart: { month: number; day: number }, timeZone: string, currency: string, now: Date): UkMatching {
   const window = taxYearWindow(year, yearStart, UK_ZONE);
-  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...(history.holdings ? { holdings: history.holdings } : {}), now });
+  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...(history.holdings ? { holdings: history.holdings } : {}), ...(history.closeOn ? { closeOn: history.closeOn } : {}), now });
   if (timeZone !== UK_ZONE) matching.notes.push(`The figures above count days in ${timeZone}; the UK matching counts them in UK time (Europe/London), so a sale just after midnight can fall in a different year in each.`);
   return matching;
 }
@@ -729,6 +736,14 @@ export function summarizeTaxYear(input: {
     row.realizedProfitLoss += pnl;
     perTicker.set(ticker, row);
   }
+  // Shares taken in place of a cash dividend (scrip): the cash dividend given up, beside the dividends paid in cash.
+  let scrip = 0, scripUnknown = 0;
+  for (const item of fills) {
+    if (fillRule(item.fill?.type) !== "scrip") continue;
+    const read = historyActionFill(item);
+    if (!read || !(read.quantity > 0)) continue;
+    if (read.value === undefined) scripUnknown++; else scrip += read.value;
+  }
   let dividends = 0, interest = 0;
   for (const item of input.dividends) if (inWindow(item.paidOn, window)) dividends += item.amount ?? 0;
   for (const item of input.transactions) {
@@ -743,6 +758,8 @@ export function summarizeTaxYear(input: {
     "Gains and losses are Trading 212's realised P/L per sale, worked out against your average purchase price at the exchange rate of the sale. Countries match purchases to sales in their own way (for example the UK's same-day and 30-day rules), so use these figures to prepare and check a return, not as the tax due.",
     "Dividends are the amounts paid into the account, after any tax withheld at source. The Trading 212 annual statement and CSV export (manage_history_export) give the detail a return may need.",
   ];
+  if (scrip > 0) notes.push(`Shares taken in place of cash dividends (scrip dividends) are worth ${round(scrip)}, the cash dividends given up (income.scripDividends); they are not in the dividends paid in cash. Many tax systems, the UK's among them, count them as dividend income.`);
+  if (scripUnknown) notes.push(`${scripUnknown} scrip dividend(s) came without a cash amount TradePilot can read; they are left out of income.scripDividends.`);
   if (!ended) notes.push("This tax year is still running; the figures cover it up to now.");
   if (timeZone === "UTC") notes.push("Days are counted in UTC. Pass timeZone (for example Europe/London) so trades just after local midnight fall in the right year.");
   if (unvalued) notes.push(`${unvalued} sale(s) had no account-currency value from Trading 212; proceeds leave them out, but their realised P/L is counted.`);
@@ -762,7 +779,7 @@ export function summarizeTaxYear(input: {
     disposals: { count, proceeds: round(proceeds), gains: round(gains), losses: round(losses), net: round(gains + losses) },
     byTicker: [...perTicker].map(([ticker, row]) => ({ ticker, disposals: row.disposals, proceeds: round(row.proceeds), realizedProfitLoss: round(row.realizedProfitLoss) }))
       .sort((a, b) => Math.abs(b.realizedProfitLoss) - Math.abs(a.realizedProfitLoss)),
-    income: { dividends: round(dividends), interest: round(interest) },
+    income: { dividends: round(dividends), interest: round(interest), ...(scrip > 0 ? { scripDividends: round(scrip) } : {}) },
     costs: { total: round(costs.reduce((sum, item) => sum + item.amount, 0)), byType: sumBy(costs, (item) => item.key, (item) => item.amount) },
     ...(input.ukHistory ? { ukMatching: ukMatchingFor(input.ukHistory, input.year, input.yearStart, timeZone, input.accountCurrency, now) } : {}),
     truncated: input.truncated,

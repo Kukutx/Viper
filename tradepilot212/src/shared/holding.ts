@@ -2,6 +2,7 @@
 
 import type { PriceAlert } from "./automation.js";
 import type { CredentialStatus, Instrument, PendingOrder, Position, TradingEnvironment } from "./contracts.js";
+import type { CorporateActionProblem, CorporateActionRole, FillRule } from "./corporate-actions.js";
 import type { MarketStatus } from "./history.js";
 import type { JournalEntry } from "./journal.js";
 import type { PriceHistory, PricesMissing } from "./prices.js";
@@ -25,6 +26,28 @@ export interface HoldingFill {
   realisedProfitLoss?: number;
   /** Trading 212's kind of fill when it was not a trade: STOCK_SPLIT, or another corporate action. */
   fillType?: string;
+  /** For a corporate action other than a split: the rule it was counted by (shared/corporate-actions.ts) and its side. */
+  rule?: FillRule;
+  role?: CorporateActionRole;
+}
+
+/**
+ * A corporate action other than a split among the holding's fills: one kind's fills within a day. Shares in the units
+ * of its time (a later split restates them), amounts in the account currency.
+ */
+export interface HoldingAction {
+  at: string;
+  /** Trading 212's Fill.type. */
+  type: string;
+  /** The rule it is counted by; "undecided" when none fits. */
+  rule: FillRule;
+  role?: CorporateActionRole;
+  /** Shares it added in all, fewer than 0 taken away. */
+  quantity: number;
+  /** A scrip dividend's cash dividend given up, when its fills tell it. */
+  value?: number;
+  /** What keeps it from being counted in full here: no rule ("type", "sign"), or a cost not known ("cost"). */
+  problem?: CorporateActionProblem;
 }
 
 /** One dividend paid on this instrument; the amount is in the account currency. */
@@ -83,8 +106,10 @@ export interface HoldingDetail {
     fillsTruncated: boolean;
     /** A fill read had shares but no price or date. */
     fillsUnpriced?: true;
-    /** A fill read was not a trade (a distribution, a merger, or a split whose ratio cannot be told). */
+    /** A fill read was not a trade and no rule counts it (rights, a takeover partly in cash, or a split whose ratio cannot be told). */
     fillsNotTrades?: true;
+    /** The corporate actions other than splits among the fills read, oldest first, each with its rule. */
+    corporateActions?: HoldingAction[];
     /**
      * The splits and consolidations read, oldest first: `ratio` shares after for each before. The fills before one
      * are in the units of their time; the price chart and the position's history count them in today's.

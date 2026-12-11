@@ -27,6 +27,7 @@ import { holdingDetail } from "./holding.js";
 import { journalReview } from "./journal-review.js";
 import { watchlistView } from "./watchlist.js";
 import { readAttribution, type AttributionDeps } from "./attribution.js";
+import { readActionCloses } from "./action-closes.js";
 import { readHoldingRisk } from "./holding-risk.js";
 import { taxYearZone } from "../shared/time-zone.js";
 import { withTargetVolatility } from "../shared/holding-risk.js";
@@ -542,7 +543,8 @@ export function createMcpServer(
     async ({ environment, year, yearStart, timeZone, maxPages }) => {
       try {
         const zone = timeZone ?? config.timeZone ?? taxYearZone(yearStart) ?? "UTC";
-        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, preferences, ...await insights.taxYear(environment, { ...(year === undefined ? {} : { year }), yearStart, timeZone: zone, maxPages }) };
+        const closes = (wanted: Array<{ ticker: string; day: string }>) => readActionCloses({ config, trading, priceHistory }, environment, wanted);
+        const data = { credentials: credentialStatus(config), writeEnabled: canWrite, preferences, ...await insights.taxYear(environment, { ...(year === undefined ? {} : { year }), yearStart, timeZone: zone, maxPages, closes }) };
         return result(data, `Tax year ${data.firstDay} to ${data.lastDay} (${data.timeZone})${data.ended ? "" : " (still running)"}: ${data.disposals.count} sale(s), gains ${num(data.disposals.gains)}, losses ${num(data.disposals.losses)}, net ${num(data.disposals.net)} ${data.accountCurrency}; dividends ${num(data.income.dividends)}, interest ${num(data.income.interest)}${data.truncated ? " (history truncated)" : ""}.${data.ukMatching ? ` UK matching (estimate): net ${num(data.ukMatching.net)} ${data.ukMatching.currency} against Trading 212's ${num(data.ukMatching.realizedProfitLoss)}${data.ukMatching.complete ? "" : ", incomplete: see its notes"}.` : ""}`);
       } catch (error) {
         return toolError(error);

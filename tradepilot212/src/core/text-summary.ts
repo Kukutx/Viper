@@ -5,7 +5,7 @@
 import { projectGoal, type GoalView, type InvestmentGoal } from "../shared/goal.js";
 import type { NewListingsView } from "../shared/listings.js";
 import type { ExportSummary } from "./export-csv.js";
-import type { HoldingDetail } from "../shared/holding.js";
+import type { HoldingAction, HoldingDetail } from "../shared/holding.js";
 import { equalRiskTargets, marketScenarios, PARITY_MIN_VOLATILITY } from "../shared/holding-risk.js";
 import { holdingPositionHistory } from "../shared/position-history.js";
 import { PRICE_RANGES, priceMove, pricesIn, rangeCovered } from "../shared/prices.js";
@@ -589,12 +589,33 @@ function positionHistoryLine(data: HoldingDetail): string[] {
   if (history === "quantity") return ["No position history: going back through the year's fills leaves fewer than no shares on some day (a split, or shares moved out without a fill)."];
   if (history === "split") return ["No position history: the closes or the fill prices jump as across a split, so the shares before it cannot be matched to the closes."];
   if (history === "fills") return ["No position history: some fills were read without a price or date."];
+  if (history === "action") return ["No position history: a fill was a corporate action no rule counts (such as rights, or a takeover paid partly in cash), so the shares before it are not known."];
   if (!history) return [];
   const first = history.days[0]!, last = history.days[history.days.length - 1]!;
   const c = data.accountCurrency ? ` ${data.accountCurrency}` : "";
   const rate = !foreign(data) ? "" : history.fillRates ? ", at its fills' exchange rates (today's is not known: nothing in its currency is held)" : ", at today's exchange rate";
   const since = history.shortened ? ` Older fills were not read, so it starts on ${first.date}.` : "";
-  return [`Position from ${first.date} to ${last.date} at the closes${rate}: value ${num(last.value)}${c} against ${num(last.base)}${c} net put in (${num(history.startShares, 8)} shares at the first close, plus buys less sells at their prices), so the price ${history.gain >= 0 ? "added" : "took"} ${num(Math.abs(history.gain))}${c}.${since}`];
+  const counted = history.counted?.length ? ` Corporate actions in it: ${history.counted.map((kind) => POSITION_RULE_TEXT[kind]).join("; ")}.` : "";
+  return [`Position from ${first.date} to ${last.date} at the closes${rate}: value ${num(last.value)}${c} against ${num(last.base)}${c} net put in (${num(history.startShares, 8)} shares at the first close, plus buys less sells at their prices), so the price ${history.gain >= 0 ? "added" : "took"} ${num(Math.abs(history.gain))}${c}.${since}${counted}`];
+}
+
+const POSITION_RULE_TEXT = {
+  free: "free shares add to the shares at no cost",
+  close: "shares moved in or out count at that day's close, as if put in or taken out",
+  cost: "scrip dividend shares count at the dividend given up",
+  parent: "a spin-off's new line took part of the value, which shows here as a fall",
+} as const;
+
+/** A corporate action other than a split as the text lists it, with the rule it is counted by (shared/corporate-actions.ts). */
+export function corporateActionText(action: HoldingAction, currency: string | undefined): string {
+  const shares = `${action.quantity < 0 ? "-" : "+"}${num(Math.abs(action.quantity), 8)}`;
+  const rule = action.rule === "free" ? "free shares at no cost"
+    : action.rule === "scrip" ? (action.value === undefined ? "bought with a dividend, its amount not known" : `bought with a ${money(action.value, currency)} dividend`)
+    : action.rule === "transfer" ? (action.role === "out" ? "moved out, not a sale" : "moved in, not a purchase; its cost is not known")
+    : action.rule === "spinOff" ? (action.role === "parent" ? "its new line takes part of the cost by first-day values" : "a new line taking part of its parent's cost by first-day values")
+    : action.rule === "exchange" ? (action.role === "from" ? "given for another instrument's shares, the cost carried to them, not a sale" : "received for another instrument's shares, at their cost")
+    : "no rule fits: counted as a trade";
+  return `${action.at.slice(0, 10)} ${action.type} ${shares} (${rule})`;
 }
 
 /** Whether the instrument is priced in another currency than the account's (pence and pounds are one). */
@@ -624,6 +645,7 @@ function holding(data: HoldingDetail): string[] {
       ? [
           ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${(fill.quantity ?? 0) < 0 || String(fill.side).toUpperCase() === "SELL" ? "-" : "+"}` : `${fill.side ?? "?"} `}${num(Math.abs(fill.quantity ?? 0), 8)} @ ${num(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === undefined ? "" : `, ${money(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
           ...(history.splits?.length ? [`Splits: ${history.splits.map((split) => `${split.at.slice(0, 10)} ${splitLabel(split.ratio)}`).join("; ")}. Fills before one are listed as traded; the position's history counts them in today's units.`] : []),
+          ...(history.corporateActions?.length ? [`Corporate actions, each counted by a fixed rule (an estimate): ${history.corporateActions.map((action) => corporateActionText(action, c)).join("; ")}.`] : []),
           `Dividends since ${(history.dividendsFrom ?? history.from).slice(0, 10)}: ${money(history.dividendTotal, c)} from ${history.dividendCount} payment(s)${history.dividends[0] ? `, last ${money(history.dividends[0].amount, history.dividends[0].currency)} on ${history.dividends[0].date.slice(0, 10)}` : ""}${history.dividendsTruncated ? "; older payments were not read, so the total covers only the newer part of the window" : ""}.`,
           ...(history.nextDividends ? [`Expected next dividends${history.dividendFrequency ? ` (${FREQUENCY_TEXT[history.dividendFrequency]})` : ""}, at today's quantity, dates approximate: ${history.nextDividends.slice(0, 4).map((payment) => `${payment.on < data.timestamp.slice(0, 10) ? `due ${payment.on}, not paid yet` : `about ${payment.on}`} ${money(payment.amount, c)}`).join("; ")}.`] : []),
         ]

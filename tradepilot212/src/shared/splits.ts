@@ -4,6 +4,7 @@
 // the ratio, its price divided by it) and the split's own fills are left out, so what is held, matched and drawn
 // adds up across it.
 
+import { fillRule, isTradeType, signedQuantity } from "./corporate-actions.js";
 import type { HistoryOrderItem } from "./history.js";
 
 export const SPLIT_FILL = "STOCK_SPLIT";
@@ -11,9 +12,9 @@ export const SPLIT_FILL = "STOCK_SPLIT";
 const EVENT_MS = 86_400_000;
 const EPSILON = 1e-9;
 
-export const isSplitType = (type: string | undefined) => (type ?? "").toUpperCase() === SPLIT_FILL;
-/** A fill that was a trade: one without a type, or of type TRADE, not a split or another corporate action. */
-export const isTradeFill = (item: HistoryOrderItem) => !item.fill?.type || item.fill.type.toUpperCase() === "TRADE";
+export const isSplitType = (type: string | undefined) => !!type && fillRule(type) === "split";
+/** A fill that was a trade: one without a type, or of type TRADE, not a split or another corporate action (shared/corporate-actions.ts). */
+export const isTradeFill = (item: HistoryOrderItem) => isTradeType(item.fill?.type);
 
 /** A split read: `ratio` shares after it for each one before (2 for 2-for-1, 0.1 for a 1-for-10 consolidation). */
 export interface SplitEvent {
@@ -130,8 +131,7 @@ export function splitFactor(splits: readonly SplitEvent[] | undefined, time: num
 const tickerOf = (item: HistoryOrderItem) => item.order?.ticker ?? item.order?.instrument?.ticker;
 /** A history fill's shares, less than 0 for a sale (told by its side, or by the shares it took away). */
 export function signedFillQuantity(item: HistoryOrderItem): number {
-  const quantity = Math.abs(item.fill?.quantity ?? item.order?.filledQuantity ?? 0);
-  return (item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0 ? -quantity : quantity;
+  return signedQuantity(item.fill?.quantity ?? item.order?.filledQuantity, item.order?.side);
 }
 
 export interface RestatedFills<T> {

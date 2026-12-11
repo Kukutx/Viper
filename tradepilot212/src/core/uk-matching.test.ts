@@ -154,10 +154,16 @@ describe("UK share matching", () => {
     expect(off.complete).toBe(false);
     expect(off.byTicker[0]).toMatchObject({ reconciliation: { held: 16, fills: 6 } });
     expect(off.notes.join(" ")).toMatch(/do not add up to the shares held now/);
+    // A distribution of free shares joins the pool at no cost: counted by its rule, not matched as a purchase.
     const distributed = match([...orders, fill("A", "BUY", 6, 0, "2025-07-01T10:00:00Z", { type: "STOCK_DISTRIBUTION" })], { holdings: [{ ticker: "A", quantity: 12 }] });
-    expect(distributed.complete).toBe(false);
-    expect(distributed.byTicker[0]).toMatchObject({ notTrades: 1 });
+    expect(distributed.complete).toBe(true);
+    expect(distributed.byTicker[0]).toMatchObject({ quantity: 4, pool: 4, cost: 40, gain: 20, corporateActions: [{ on: "2025-07-01", type: "STOCK_DISTRIBUTION", rule: "free", quantity: 6, cost: 0 }] });
+    expect(distributed.byTicker[0]!.notTrades).toBeUndefined();
     expect(distributed.byTicker[0]!.reconciliation).toBeUndefined();
+    // A kind no rule fits is matched as a purchase, as before, and marks its instrument.
+    const rights = match([...orders, fill("A", "BUY", 6, 30, "2025-07-01T10:00:00Z", { type: "EQUITY_RIGHTS" })], { holdings: [{ ticker: "A", quantity: 12 }] });
+    expect(rights.complete).toBe(false);
+    expect(rights.byTicker[0]).toMatchObject({ notTrades: 1, incomplete: true, corporateActions: [{ type: "EQUITY_RIGHTS", rule: "undecided", problem: "type" }] });
     // A split of the same shares is the same holding in other units: 4 sold then are 8 now.
     const split = match([...orders, fill("A", "BUY", 6, 0, "2025-07-01T10:00:00Z", { type: "STOCK_SPLIT" })], { holdings: [{ ticker: "A", quantity: 12 }] });
     expect(split.complete).toBe(true);
@@ -177,5 +183,147 @@ describe("UK share matching", () => {
     expect(result.byTicker.find((row) => row.ticker === "FREE")).toMatchObject({ pool: 2, gain: 0, unvalued: true });
     expect(result.complete).toBe(false);
     expect(result.notes.join(" ")).toMatch(/in EUR, not GBP.*could not be matched.*no account-currency value.*not read back to the first purchase/);
+  });
+});
+
+/** A corporate action's fill: no price or value unless given, in an account in GBP. */
+const action = (ticker: string, quantity: number, filledAt: string, type: string, extra: { price?: number; value?: number; currency?: string } = {}): HistoryOrderItem => ({
+  order: { ticker, side: quantity < 0 ? "SELL" : "BUY", currency: extra.currency ?? "GBP" },
+  fill: { filledAt, quantity, type, price: extra.price ?? 0, walletImpact: { currency: "GBP", netValue: extra.value ?? 0 } },
+});
+
+describe("UK share matching of corporate actions", () => {
+  it("adds free shares to the pool at no cost, never as a purchase the 30-day rule matches", () => {
+    const result = match([
+      fill("A", "BUY", 10, 100, "2025-05-01T10:00:00Z"),
+      fill("A", "SELL", 4, 60, "2025-06-01T10:00:00Z"),
+      // A stock dividend 9 days after the sale: free shares, not bought, so not matched with it.
+      action("A", 1, "2025-06-10T08:00:00Z", "STOCK_DIVIDENDS"),
+      action("A", 3, "2025-07-01T08:00:00Z", "CUSTOM_STOCK_DISTRIBUTION"),
+      fill("A", "SELL", 5, 70, "2025-08-01T10:00:00Z"),
+    ], { holdings: [{ ticker: "A", quantity: 5 }] });
+    // 4 from a pool of 10 that cost 100; then 5 from the 10 left (6 + 1 + 3), which cost 60: 30.
+    expect(result.byTicker[0]).toMatchObject({ quantity: 9, thirtyDay: 0, pool: 9, cost: 70, gain: 60 });
+    expect(result.byTicker[0]!.corporateActions).toEqual([
+      { on: "2025-06-10", type: "STOCK_DIVIDENDS", rule: "free", quantity: 1, cost: 0 },
+      { on: "2025-07-01", type: "CUSTOM_STOCK_DISTRIBUTION", rule: "free", quantity: 3, cost: 0 },
+    ]);
+    expect(result.complete).toBe(true);
+    expect(result.notes.join(" ")).toMatch(/1 instrument\(s\) had other corporate actions .*free shares .* join the pool at no cost/);
+  });
+
+  it("marks free shares of an instrument not held before, as they may be a demerger's", () => {
+    const result = match([
+      action("NEW", 5, "2025-05-01T08:00:00Z", "STOCK_DISTRIBUTION"),
+      fill("NEW", "SELL", 5, 50, "2025-06-01T10:00:00Z"),
+      fill("B", "BUY", 10, 100, "2025-05-01T10:00:00Z"),
+      fill("B", "SELL", 5, 60, "2025-06-01T10:00:00Z"),
+    ]);
+    expect(result.byTicker.find((row) => row.ticker === "NEW")).toMatchObject({ gain: 50, incomplete: true, corporateActions: [{ rule: "free", problem: "notHeld" }] });
+    expect(result.byTicker.find((row) => row.ticker === "B")!.incomplete).toBeUndefined();
+    expect(result.complete).toBe(false);
+    expect(result.incompleteBecause).toBeUndefined();
+  });
+
+  it("buys scrip dividend shares for the dividend given up, and matches them as purchases", () => {
+    const result = match([
+      fill("S", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      fill("S", "SELL", 5, 75, "2025-06-01T10:00:00Z"),
+      // 1 share in place of a 12-pound dividend, 9 days after the sale: the 30-day rule matches it first.
+      action("S", 1, "2025-06-10T08:00:00Z", "SCRIP_STOCK_DIVIDENDS", { price: 12 }),
+    ], { holdings: [{ ticker: "S", quantity: 6 }] });
+    // 1 at 12, then 4 from the pool of 10 that cost 100: 52.
+    expect(result.byTicker[0]).toMatchObject({ thirtyDay: 1, pool: 4, cost: 52, gain: 23, corporateActions: [{ type: "SCRIP_STOCK_DIVIDENDS", rule: "scrip", quantity: 1, cost: 12 }] });
+    expect(result.complete).toBe(true);
+    // Its netValue when given; in another currency without one, the dividend is not known.
+    const valued = match([fill("S", "BUY", 10, 100, "2025-01-10T10:00:00Z"), action("S", 1, "2025-03-10T08:00:00Z", "SCRIP_STOCK_DIVIDENDS", { value: 11 }), fill("S", "SELL", 11, 132, "2025-06-01T10:00:00Z")]);
+    expect(valued.byTicker[0]).toMatchObject({ cost: 111, gain: 21 });
+    const unknown = match([fill("S", "BUY", 10, 100, "2025-01-10T10:00:00Z"), action("S", 1, "2025-03-10T08:00:00Z", "SCRIP_STOCK_DIVIDENDS", { price: 15, currency: "USD" }), fill("S", "SELL", 11, 132, "2025-06-01T10:00:00Z")]);
+    expect(unknown.byTicker[0]).toMatchObject({ unvalued: true, incomplete: true, corporateActions: [{ rule: "scrip", problem: "cost" }] });
+  });
+
+  const spinOff = [
+    fill("PAR", "BUY", 100, 1000, "2025-01-10T10:00:00Z"),
+    // The parent's shares closed and reopened, and the new line's opened, on one day.
+    action("PAR", -100, "2025-06-02T07:00:00Z", "SPIN_OFF"),
+    action("PAR", 100, "2025-06-02T07:00:00Z", "SPIN_OFF"),
+    action("KID", 25, "2025-06-02T07:00:00Z", "SPIN_OFF"),
+    fill("KID", "SELL", 25, 300, "2025-08-01T10:00:00Z"),
+    fill("PAR", "SELL", 50, 500, "2025-08-01T10:00:00Z"),
+    fill("Q", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+    fill("Q", "SELL", 10, 120, "2025-08-01T10:00:00Z"),
+  ];
+  const holdings = [{ ticker: "PAR", quantity: 50 }, { ticker: "KID", quantity: 0 }, { ticker: "Q", quantity: 0 }];
+
+  it("splits a spin-off's cost between the parent and the new line by their first-day values", () => {
+    // First closes: 100 parent shares at 8 and 25 new ones at 8, so the new line has a fifth of the value.
+    const closeOn = (ticker: string, day: string) => (day >= "2025-06-02" ? { close: 8, currency: ticker === "Q" ? "GBX" : "GBP" } : undefined);
+    const result = match(spinOff, { holdings, closeOn });
+    const kid = result.byTicker.find((row) => row.ticker === "KID")!;
+    const parent = result.byTicker.find((row) => row.ticker === "PAR")!;
+    // The new line costs a fifth of 1,000; the parent's 50 sold cost half of the 800 left.
+    expect(kid).toMatchObject({ pool: 25, cost: 200, gain: 100, corporateActions: [{ type: "SPIN_OFF", rule: "spinOff", role: "child", quantity: 25, cost: 200, costShare: 0.2, counterparts: ["PAR"] }] });
+    expect(parent).toMatchObject({ pool: 50, cost: 400, gain: 100, corporateActions: [{ rule: "spinOff", role: "parent", quantity: 0, cost: -200, costShare: 0.2, counterparts: ["KID"] }] });
+    expect(result.complete).toBe(true);
+    expect(result.byTicker.every((row) => !row.incomplete)).toBe(true);
+  });
+
+  it("marks only the spin-off's instruments when its cost cannot be split", () => {
+    const result = match(spinOff, { holdings });
+    expect(result.byTicker.find((row) => row.ticker === "KID")).toMatchObject({ unvalued: true, incomplete: true, corporateActions: [{ role: "child", problem: "closes" }] });
+    expect(result.byTicker.find((row) => row.ticker === "PAR")).toMatchObject({ cost: 500, incomplete: true, corporateActions: [{ role: "parent", problem: "closes" }] });
+    // The rest stands: no instrument besides them is marked, and nothing marks the whole result.
+    expect(result.byTicker.find((row) => row.ticker === "Q")!.incomplete).toBeUndefined();
+    expect(result.complete).toBe(false);
+    expect(result.incompleteBecause).toBeUndefined();
+    expect(result.notes.join(" ")).toMatch(/2 instrument\(s\) are marked incomplete \((KID, PAR|PAR, KID)\).*The other 1 are complete\./);
+    // A new line with no parent listed has no cost to take.
+    const orphan = match(spinOff.filter((item) => item.order?.ticker !== "PAR"), { closeOn: () => ({ close: 8 }) });
+    expect(orphan.byTicker.find((row) => row.ticker === "KID")).toMatchObject({ incomplete: true, corporateActions: [{ role: "child", problem: "parent" }] });
+  });
+
+  it("carries the cost of shares given in a share exchange to the shares received, with no disposal", () => {
+    const result = match([
+      fill("OLD", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      action("OLD", -10, "2025-07-01T07:00:00Z", "STOCK_ACQUISITION"),
+      action("NEW", 20, "2025-07-01T07:00:00Z", "STOCK_ACQUISITION"),
+      fill("NEW", "SELL", 20, 150, "2025-08-01T10:00:00Z"),
+    ], { holdings: [{ ticker: "NEW", quantity: 0 }, { ticker: "OLD", quantity: 0 }] });
+    // The old shares were not sold: only the new line has a disposal, at their cost.
+    expect(result.byTicker).toEqual([expect.objectContaining({ ticker: "NEW", disposals: 1, pool: 20, cost: 100, gain: 50, corporateActions: [{ on: "2025-07-01", type: "STOCK_ACQUISITION", rule: "exchange", role: "to", quantity: 20, cost: 100, counterparts: ["OLD"] }] })]);
+    expect(result.complete).toBe(true);
+  });
+
+  it("takes a transfer out at the pool's average cost, and marks a transfer in as of unknown cost", () => {
+    const out = match([
+      fill("T", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      action("T", -4, "2025-05-01T08:00:00Z", "FOP"),
+      fill("T", "SELL", 6, 90, "2025-06-01T10:00:00Z"),
+    ], { holdings: [{ ticker: "T", quantity: 0 }] });
+    expect(out.byTicker[0]).toMatchObject({ disposals: 1, quantity: 6, cost: 60, gain: 30, corporateActions: [{ type: "FOP", rule: "transfer", role: "out", quantity: -4, cost: -40 }] });
+    expect(out.complete).toBe(true);
+    const into = match([
+      fill("T", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      action("T", 5, "2025-05-01T08:00:00Z", "FOP", { price: 20 }),
+      fill("T", "SELL", 6, 90, "2025-06-01T10:00:00Z"),
+      fill("U", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      fill("U", "SELL", 5, 60, "2025-06-01T10:00:00Z"),
+      // After the year's last sale of V, a transfer in does not touch its matching: listed, not marked.
+      fill("V", "BUY", 10, 100, "2025-01-10T10:00:00Z"),
+      fill("V", "SELL", 5, 60, "2025-06-01T10:00:00Z"),
+      action("V", 2, "2025-07-01T08:00:00Z", "FOP"),
+    ]);
+    expect(into.byTicker.find((row) => row.ticker === "T")).toMatchObject({ unvalued: true, incomplete: true, corporateActions: [{ rule: "transfer", role: "in", quantity: 5, problem: "cost" }] });
+    expect(into.byTicker.find((row) => row.ticker === "U")!.incomplete).toBeUndefined();
+    const later = into.byTicker.find((row) => row.ticker === "V")!;
+    expect(later.corporateActions).toEqual([{ on: "2025-07-01", type: "FOP", rule: "transfer", role: "in", quantity: 2, problem: "cost" }]);
+    expect(later.incomplete).toBeUndefined();
+    expect(into.incompleteBecause).toBeUndefined();
+  });
+
+  it("marks the whole result only for history not read to its start or fills naming no instrument", () => {
+    const result = match([fill("A", "BUY", 10, 100, "2025-05-01T10:00:00Z"), fill("A", "SELL", 4, 60, "2025-06-01T10:00:00Z"), { fill: { filledAt: "2025-06-01T10:00:00Z", quantity: 1 } }], { complete: false });
+    expect(result.incompleteBecause).toEqual(["history", "unnamed"]);
+    expect(result.complete).toBe(false);
   });
 });

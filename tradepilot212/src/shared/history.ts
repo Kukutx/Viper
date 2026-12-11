@@ -1,6 +1,7 @@
 // Trading 212 history, schedule, and report shapes, plus the analytics payloads built from them.
 // Broker fields are optional because the Public API is still marked Beta and omits empty values.
 
+import type { CorporateActionProblem, CorporateActionRole, FillRule } from "./corporate-actions.js";
 import type { InvestmentGoal } from "./goal.js";
 import type { Preferences, TradingEnvironment } from "./contracts.js";
 import type { PricesMissing } from "./prices.js";
@@ -765,7 +766,8 @@ export interface TaxYearSummary {
   /** Sales: Trading 212's realised P/L per sale, gains and losses kept apart. */
   disposals: { count: number; proceeds: number; gains: number; losses: number; net: number };
   byTicker: Array<{ ticker: string; disposals: number; proceeds: number; realizedProfitLoss: number }>;
-  income: { dividends: number; interest: number };
+  /** `scripDividends`: shares taken in place of cash dividends in the year, at the cash dividends given up; not in `dividends`. */
+  income: { dividends: number; interest: number; scripDividends?: number };
   costs: { total: number; byType: MoneyBucket[] };
   /** The same sales matched by the UK rules (same day, 30 days, section 104 pool), for a UK tax year: from 2.67. */
   ukMatching?: UkMatching;
@@ -795,10 +797,42 @@ export interface UkMatchingTicker {
   unvalued?: true;
   /** The fills read add up to other than the shares held now: shares came or went another way. */
   reconciliation?: { held: number; fills: number };
-  /** Fills that were not trades (a corporate action, or a split whose ratio could not be told), matched as purchases and sales. */
+  /**
+   * Fills that were not trades and that no rule counts (a kind without one, such as rights or a takeover paid partly in
+   * cash, or a split whose ratio could not be told), matched as purchases and sales.
+   */
   notTrades?: number;
   /** Splits and consolidations, by UK day: `ratio` shares after for each before. Earlier fills count in today's units. */
   splits?: Array<{ on: string; ratio: number }>;
+  /** Other corporate actions up to the year's end, oldest first, with the rule each was counted by. */
+  corporateActions?: UkCorporateAction[];
+  /**
+   * Its gain cannot be trusted as it stands: a sale without a value or a match, fills that do not add up to the shares
+   * held, fills no rule counts, or a corporate action before its last sale that could not be counted in full. Only this
+   * instrument is marked.
+   */
+  incomplete?: true;
+}
+
+/** A corporate action as the UK matching counted it. Amounts in the account currency, shares in today's units. */
+export interface UkCorporateAction {
+  /** The UK day of its first fill. */
+  on: string;
+  /** Trading 212's Fill.type (STOCK_DIVIDENDS, SPIN_OFF, FOP …). */
+  type: string;
+  /** The rule it was counted by (shared/corporate-actions.ts): "undecided" when none fits and it was matched as a trade. */
+  rule: FillRule;
+  role?: CorporateActionRole;
+  /** Shares it added, fewer than 0 taken away. */
+  quantity: number;
+  /** The cost it added to the pool, or below 0 took out of it (to a spin-off's new line, or with shares moved out), when known. */
+  cost?: number;
+  /** A spin-off's share of the parent's cost, by first-day market values. */
+  costShare?: number;
+  /** The other side's tickers: a spin-off's parent or new lines, a share exchange's old or new instrument. */
+  counterparts?: string[];
+  /** Why it could not be counted in full. */
+  problem?: CorporateActionProblem;
 }
 
 /** A tax year's sales matched as HMRC matches them, beside Trading 212's figures. An estimate. */
@@ -807,6 +841,11 @@ export interface UkMatching {
   currency: string;
   /** Every sale was matched and valued, from history read back to its start that adds up to the shares held. */
   complete: boolean;
+  /**
+   * What leaves the whole result incomplete, beside the instruments marked `incomplete`: history not read back to its
+   * start (the pool may miss older purchases), or fills naming no instrument.
+   */
+  incompleteBecause?: Array<"history" | "unnamed">;
   /** The year's last sales can still be matched with buys in the 30 days after them, not all past yet. */
   provisional?: true;
   /** Per disposal (one instrument's sales on one UK day), gains and losses kept apart. */
