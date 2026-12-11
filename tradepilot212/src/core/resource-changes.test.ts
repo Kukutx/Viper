@@ -93,4 +93,17 @@ describe("resource subscriptions", () => {
     await store.put("targets:demo", {});
     expect(heard).toEqual(["tradepilot://demo/goal", "tradepilot://demo/watchlist"]);
   });
+
+  it("says each resource a batch changed once, however many of its keys it wrote", async () => {
+    const changes = new ResourceChanges();
+    const heard: string[] = [];
+    changes.on((uri) => heard.push(uri));
+    const store = watchingStore(new MemoryStateStore(), changes);
+    await store.batch!([
+      ...["AAPL_US_EQ", "MSFT_US_EQ", "NVDA_US_EQ"].map((ticker) => ({ key: `watch:demo:${ticker}`, value: { ticker } })),
+      { key: "journal:a", value: { environment: "live" } }, { key: "journal:b", delete: true as const }, { key: "journal:c", value: { environment: "demo" } },
+      { key: "confirm:x", value: {} },
+    ]);
+    expect(heard.sort()).toEqual(["tradepilot://demo/journal", "tradepilot://demo/watchlist", "tradepilot://live/journal"]);
+  });
 });
