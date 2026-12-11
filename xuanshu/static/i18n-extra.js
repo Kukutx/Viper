@@ -1078,9 +1078,9 @@ const UI_EXTRA = {
 "Quan Shu (Complete Book) public Ten Stems Four Transformations table · school differences must be checked",
 "『全書』系の公開十干四化表 · 流派差は要確認"
 ],
-"《渊海子平》卷一·天厨歌诀「甲丙爱行双女游，乙丁狮子己金牛，戊坐阴阳庚鱼腹……癸用天蝎壬人马，辛到宝瓶禄自由」（据网上公开录文，未注明底本）": [
-"Yuan Hai Zi Ping, vol. 1: the Tian Chu verse, which places 甲 and 丙 in Virgo, 乙 and 丁 in Leo, 己 in Taurus, 戊 in Gemini, 庚 in Pisces … 癸 in Scorpio, 壬 in Sagittarius and 辛 in Aquarius (from a public online transcription that names no edition)",
-"『淵海子平』巻一・天厨の歌訣「甲丙は双女に遊び、乙丁は獅子、己は金牛、戊は陰陽、庚は魚腹……癸は天蝎、壬は人馬、辛は宝瓶に至りて禄自由なり」（ネット上で公開されている翻刻による。底本の記載なし）"
+"《渊海子平》卷一（录文编号 4-8）歌诀「甲丙爱行双女游，乙丁狮子己金牛，戊坐阴阳庚鱼腹……癸用天蝎壬人马，辛到宝瓶禄自由」（据网上公开录文，未注明底本）": [
+"Yuan Hai Zi Ping, vol. 1 (numbered 4-8 in the transcription): a verse that places 甲 and 丙 in Virgo, 乙 and 丁 in Leo, 己 in Taurus, 戊 in Gemini, 庚 in Pisces … 癸 in Scorpio, 壬 in Sagittarius and 辛 in Aquarius (from a public online transcription that names no edition)",
+"『淵海子平』巻一（翻刻の番号 4-8）の歌訣「甲丙は双女に遊び、乙丁は獅子、己は金牛、戊は陰陽、庚は魚腹……癸は天蝎、壬は人馬、辛は宝瓶に至りて禄自由なり」（ネット上で公開されている翻刻による。底本の記載なし）"
 ],
 "《紫微斗数全书》，据网上公开录文（未注明底本）": [
 "Zi Wei Dou Shu Quan Shu, from a public online transcription that names no edition",
@@ -4258,6 +4258,18 @@ const UI_EXTRA = {
 "Vol. 1 gives the phases as Fire and Metal",
 "巻一は五行を火・金とする"
 ],
+"卷一作「主掌造化樞機」": [
+"Vol. 1 says instead that it “holds the pivot of creation” (主掌造化樞機)",
+"巻一は「主掌造化樞機」とする"
+],
+"卷一作「為司爵之宿」": [
+"Vol. 1 calls it “the lodge in charge of rank” (為司爵之宿)",
+"巻一は「為司爵之宿」とする"
+],
+"卷一作「為財帛之主宰」": [
+"Vol. 1 calls it “the master of wealth” (為財帛之主宰)",
+"巻一は「為財帛之主宰」とする"
+],
 "卷一作为田宅主": [
 "Vol. 1 calls it the ruler of the Property Palace",
 "巻一は田宅宮の主とする"
@@ -4265,6 +4277,10 @@ const UI_EXTRA = {
 "卷一作化贵、化禄": [
 "Vol. 1 says it transforms into both Nobility and Prosperity (Lu)",
 "巻一は化貴・化禄とする"
+],
+"卷一化气作「化囚為殺」": [
+"Vol. 1 words the transformed nature as “turning Confinement into Killing” (化囚為殺)",
+"巻一は化気を「化囚為殺」とする"
 ],
 "卷一化气作荫、福寿": [
 "Vol. 1 gives the transformed nature as Shelter, and as blessings and longevity",
@@ -8574,7 +8590,7 @@ const UI_EXTRA = {
 "Day pillar 丙子, 丁丑, 戊寅, 辛卯, 壬辰, 癸巳, 丙午, 丁未, 戊申, 辛酉, 壬戌 or 癸亥; the day pillar only, and vol. 10 (Yu Jing Ao Jue) also reads it from the day; the text does not divide it by sex, while some software splits it into a Yin Cha group and a Yang Cuo group for women and men; it is not split here",
 "日柱が丙子・丁丑・戊寅・辛卯・壬辰・癸巳・丙午・丁未・戊申・辛酉・壬戌・癸亥。日柱のみを見る。巻十〈玉井奥訣〉も日辰で論じる。原文は男女を分けないが、ソフトによっては男女で陰差・陽錯の二組に分ける。ここでは分けない"
 ],
-"日柱为乙巳、丁巳、辛亥、戊申、甲寅、丙午、戊午、壬子：歌诀「木火逢蛇大不祥，金猪何必强猖狂；土猴木虎夫何在，时对孤鸾舞一场」，木火逢蛇为乙巳、丁巳，金猪为辛亥，土猴为戊申，木虎为甲寅（只取六十甲子里有的干支），又「丙午、戊午、壬子等日」；只看日柱": [
+"日柱为乙巳、丁巳、辛亥、戊申、甲寅、丙午、戊午、壬子：歌诀「木火逢蛇……金猪……土猴木虎……」，木火逢蛇为乙巳、丁巳，金猪为辛亥，土猴为戊申，木虎为甲寅（只取六十甲子里有的干支），又「丙午、戊午、壬子等日」；只看日柱": [
 "Day pillar 乙巳, 丁巳, 辛亥, 戊申, 甲寅, 丙午, 戊午 or 壬子: the verse names Wood and Fire meeting the Snake, the Metal Pig, the Earth Monkey and the Wood Tiger, which are 乙巳 and 丁巳, 辛亥, 戊申 and 甲寅 (only pairs that exist in the sixty-pillar cycle), and adds “also days such as 丙午, 戊午 and 壬子”; the day pillar only",
 "日柱が乙巳・丁巳・辛亥・戊申・甲寅・丙午・戊午・壬子。歌訣は「木火が蛇に逢う」「金の猪」「土の猿」「木の虎」を挙げ、それぞれ乙巳・丁巳、辛亥、戊申、甲寅にあたる（六十干支にある組み合わせのみ）。さらに「丙午・戊午・壬子などの日」とある。日柱のみを見る"
 ],
@@ -9110,9 +9126,9 @@ const UI_EXTRA = {
 "The star notes could not be loaded",
 "星曜の説明を取得できませんでした"
 ],
-"星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主，附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶": [
-"The star notes give what the Zi Wei Dou Shu Quan Shu writes of each star in vol. 2 (On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases): its phase, dipper, transformed nature and what it governs, with what vol. 1 (Questions and Answers on the Stars) says and where it differs. Quotations keep the characters of a public online transcription that names no edition. Neither chapter gives a yin-yang polarity, so none is listed. This is a comparison of texts only, with no good-or-bad reading",
-"星曜の説明は『紫微斗数全書』巻二〈論諸星分属南北斗化吉凶并分属五行〉に書かれた五行・南北斗・化気・主るものをそのまま示し、巻一〈諸星問答論〉の記述と異なる点を添えます。引用はネット上で公開されている翻刻（底本の記載なし）の字のままです。両章とも陰陽を書いていないので、ここでも示しません。文献の対照にすぎず、吉凶は判断しません"
+"星曜说明照录《紫微斗数全书》卷二〈论诸星分属南北斗化吉凶并分属五行〉所写的五行、南北斗、化气与所主（左辅、右弼在卷二录文里那一句文字错乱，取卷一歌诀），附卷一〈诸星问答论〉的说法和不同处；引文照网上公开录文的用字（未注明底本）。两章都没写阴阳，这里不列。只是文献对照，不断吉凶": [
+"The star notes give what the Zi Wei Dou Shu Quan Shu writes of each star in vol. 2 (On the Stars of the Southern and Northern Dippers, Their Transformations for Good and Ill, and Their Five Phases): its phase, dipper, transformed nature and what it governs (for Zuo Fu and You Bi, whose line in the transcribed vol. 2 is garbled, the phase comes from the verse in vol. 1), with what vol. 1 (Questions and Answers on the Stars) says and where it differs. Quotations keep the characters of a public online transcription that names no edition. Neither chapter gives a yin-yang polarity, so none is listed. This is a comparison of texts only, with no good-or-bad reading",
+"星曜の説明は『紫微斗数全書』巻二〈論諸星分属南北斗化吉凶并分属五行〉に書かれた五行・南北斗・化気・主るものをそのまま示し（左輔・右弼は翻刻の巻二の一文が乱れているため、五行を巻一の歌訣による）、巻一〈諸星問答論〉の記述と異なる点を添えます。引用はネット上で公開されている翻刻（底本の記載なし）の字のままです。両章とも陰陽を書いていないので、ここでも示しません。文献の対照にすぎず、吉凶は判断しません"
 ],
 "星曜说明（《紫微斗数全书》）": [
 "Star notes (Zi Wei Dou Shu Quan Shu)",
@@ -11402,9 +11418,9 @@ const UI_EXTRA = {
 "甲戌 decade",
 "甲戌旬"
 ],
-"甲日时柱为乙丑、己巳、癸酉：原文「止有三时，乃癸酉、己巳、乙丑」，「此格六甲日为主」；原文又说己日也可论，这里只标甲日；原文还论月令与火等成格条件，这里不评估，只标出时柱；以日干查时柱": [
-"On a 甲 day, an hour pillar of 乙丑, 己巳 or 癸酉: the text says there are only three hours, 癸酉, 己巳 and 乙丑, and that the pattern rests on the six 甲 days; it adds that 己 days may also be considered, but only 甲 days are marked here; the text also discusses further conditions such as the month and Fire, which are not evaluated here: only the hour pillar is labelled; looked up from the day stem",
-"甲日で時柱が乙丑・己巳・癸酉。原文「ただ三時のみ、癸酉・己巳・乙丑」「この格は六甲日を主とする」。原文は己日も論じうるとするが、ここでは甲日のみ示す。原文は月令や火などの成格条件も論じるが、ここでは評価せず時柱にラベルを付けるだけにする。日干から時柱を見る"
+"甲日时柱为乙丑、己巳、癸酉：原文「止有三时，乃癸酉、己巳、乙丑」，「此格六甲日为主」，其后括注「己日亦可论，见卷九」，这里只标甲日；原文还论月令与火等成格条件，这里不评估，只标出时柱；以日干查时柱": [
+"On a 甲 day, an hour pillar of 乙丑, 己巳 or 癸酉: the text says there are only three hours, 癸酉, 己巳 and 乙丑, and that the pattern rests on the six 甲 days, followed by a bracketed note that 己 days may also be considered, see vol. 9; only 甲 days are marked here; the text also discusses further conditions such as the month and Fire, which are not evaluated here: only the hour pillar is labelled; looked up from the day stem",
+"甲日で時柱が乙丑・己巳・癸酉。原文「ただ三時のみ、癸酉・己巳・乙丑」「この格は六甲日を主とする」に続けて「己日も論じうる、巻九を見よ」との割注があるが、ここでは甲日のみ示す。原文は月令や火などの成格条件も論じるが、ここでは評価せず時柱にラベルを付けるだけにする。日干から時柱を見る"
 ],
 "甲申旬": [
 "甲申 decade",
@@ -11642,9 +11658,9 @@ const UI_EXTRA = {
 "Shen Sha: only the twenty-one whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source, as labels only, with no good-or-bad reading",
 "神煞：古典で配置法を確認できる二十一種のみ。日干・年干・年支・日支・月支と年柱の納音から四柱を見て、時柱は起点にしない。各々に求め方と出典を付け、ラベルとしてのみ扱い吉凶は判断しない"
 ],
-"神煞：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，只作标签，不断吉凶": [
-"Shen Sha: only the twenty-six whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source, as labels only, with no good-or-bad reading",
-"神煞：古典で配置法を確認できる二十六種のみ。日干・年干・年支・日支・月支と年柱の納音から四柱を見て、時柱は起点にしない。各々に求め方と出典を付け、ラベルとしてのみ扱い吉凶は判断しない"
+"神煞：只收能在古籍里查到安法的二十六种，以日干、年干、年支、日支、月支和年柱纳音查四柱，时柱不作查法起点；每种附查法与出处，引文由原书或录文的繁体转成简体，只作标签，不断吉凶": [
+"Shen Sha: only the twenty-six whose placement can be found in a classical text, read from the day stem, year stem, year branch, day branch, month branch and the year pillar's Na Yin against the four pillars, never from the hour pillar; each with its rule and source (Chinese quotations converted from the traditional characters of the book or transcription to simplified ones), as labels only, with no good-or-bad reading",
+"神煞：古典で配置法を確認できる二十六種のみ。日干・年干・年支・日支・月支と年柱の納音から四柱を見て、時柱は起点にしない。各々に求め方と出典を付け（引用は原書や翻刻の繁体字を簡体字に改めた）、ラベルとしてのみ扱い吉凶は判断しない"
 ],
 "神煞：随时辰而定": [
 "Auxiliary stars: depend on the hour",

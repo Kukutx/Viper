@@ -116,15 +116,22 @@ def split_stats(rows: list[dict], key: str) -> dict:
 
 
 class Tally:
-    """Mismatch counter with a few examples, per reference and field."""
+    """Mismatch counter with a few examples, per reference and field.
 
-    def __init__(self):
+    With ``positives`` it also counts the checks where either side found something (a star present on one side at
+    least), so that a star that never occurs in the sample cannot pass for one that always agrees.
+    """
+
+    def __init__(self, positives: bool = False):
         self.checked = Counter()
         self.mismatch = Counter()
+        self.positive: Counter | None = Counter() if positives else None
         self.examples: dict[str, list] = {}
 
     def check(self, key: str, ours, theirs, example: dict) -> None:
         self.checked[key] += 1
+        if self.positive is not None and (ours or theirs):
+            self.positive[key] += 1
         if ours != theirs:
             self.mismatch[key] += 1
             bucket = self.examples.setdefault(key, [])
@@ -133,6 +140,7 @@ class Tally:
 
     def report(self) -> dict:
         return {key: {'checked': self.checked[key], 'mismatches': self.mismatch[key],
+                      **({'positives': self.positive[key]} if self.positive is not None else {}),
                       'examples': self.examples.get(key, [])} for key in sorted(self.checked)}
 
 
@@ -271,6 +279,10 @@ def _season(branch: str) -> str:
 def compare_shensha(years) -> dict:
     """XuanShu's 神煞 against @soul-atelier/bazi, one chart a day: the noon year, month and day pillars, an hour pillar
     that steps through the twelve branches from day to day, and a luck or year pillar that steps through all sixty.
+    Both also move on by one with every sixty-day round of the day pillar, so each day pillar meets all twelve hours
+    (all 720 day and hour pairs) and all sixty luck pillars (all 3,600 pairs); otherwise the hour branch would always
+    sit at the same distance from the day branch, a 甲 day would never see 丑, 巳 or 酉, and a star read from the day
+    and the hour pillar, such as 金神, would never occur.
 
     Both read the same bases, so the comparison covers the tables and which pillars carry each star. Where the two
     follow different rules the star is not compared: @soul-atelier/bazi also gives the five yin stems a 羊刃 (阴刃),
@@ -282,10 +294,12 @@ def compare_shensha(years) -> dict:
     charts, ours = [], []
     for day in all_days(years):
         (y, m, d, _), _, _ = pillar_indices(datetime(day.year, day.month, day.day, 12, tzinfo=CHINA))
-        branch = day.toordinal() % 12
+        ordinal = day.toordinal()
+        rounds = ordinal // 60  # sixty-day rounds of the day pillar; shifts the hour and the luck pillar against it
+        branch = (ordinal + rounds) % 12
         hour = GZ_INDEX[STEMS[(2 * (d % 5) + branch) % 10] + BRANCHES[branch]]
         pillars = {'year': gz(y), 'month': gz(m), 'day': gz(d), 'hour': gz(hour)}
-        fortune = gz(day.toordinal() * 7 % 60)
+        fortune = gz((ordinal * 7 + rounds) % 60)
         natal, by_day_stem = {}, {}
         for key, stars in natal_shensha(pillars).items():
             for star in stars:
@@ -296,7 +310,7 @@ def compare_shensha(years) -> dict:
         charts.append({'pillars': pillars, 'fortune': fortune})
         ours.append((natal, {star['name'] for star in fortune_stars}, by_day_stem,
                      {star['name'] for star in fortune_stars if any(b['basis'] == 'day_stem' for b in star['by'])}))
-    tally, skipped, others = Tally(), Counter(), set()
+    tally, skipped, others = Tally(positives=True), Counter(), set()
     for chart, (natal, fortune, by_day_stem, fortune_by_day_stem), theirs in zip(charts, ours, shensha_js(charts), strict=True):
         others |= {*theirs['natal'], *theirs['fortune']}
         reference = {SHENSHA_ALIASES.get(name, name): where for name, where in theirs['natal'].items()}
@@ -335,7 +349,7 @@ def compare_char8ex(charts: list[dict], natal: list[dict]) -> dict:
     day stem (XuanShu labels the three hours on 甲 days only), so only the hour pillar is compared and 己 days with one of
     those hours are left out.
     """
-    tally, skipped = Tally(), Counter()
+    tally, skipped = Tally(positives=True), Counter()
     for chart, mine, theirs in zip(charts, natal, char8ex_js(charts), strict=True):
         p = chart['pillars']
         for name, their_name in CHAR8EX_NAMES.items():
@@ -743,13 +757,14 @@ def write_markdown(result: dict, path: Path) -> None:
 
     def shensha_row(name):
         natal, fortune = shensha['results']['natal.' + name], shensha['results'].get('fortune.' + name)
-        tail = f"{fortune['checked']:,} | {fortune['mismatches']:,}" if fortune else '— | —'
-        return f"| {name} | {natal['checked']:,} | {natal['mismatches']:,} | {tail} |"
+        tail = f"{fortune['checked']:,} | {fortune['positives']:,} | {fortune['mismatches']:,}" if fortune else '— | — | —'
+        return f"| {name} | {natal['checked']:,} | {natal['positives']:,} | {natal['mismatches']:,} | {tail} |"
     char8ex = shensha['char8ex']
 
     def char8ex_row(name):
         item = char8ex['results']['natal.' + name]
-        return f"| {name} | {item['checked']:,} | {item['mismatches']:,} | {char8ex['not_compared'].get(name, 0):,} |"
+        return (f"| {name} | {item['checked']:,} | {item['positives']:,} | {item['mismatches']:,} | "
+                f"{char8ex['not_compared'].get(name, 0):,} |")
     lines = [
         '# 玄枢计算交叉核验评测',
         '',
@@ -798,8 +813,10 @@ def write_markdown(result: dict, path: Path) -> None:
         # Set only by --only-shensha, which re-runs this section and keeps the others.
         (f"这一节于 {shensha['generated']} 单独重跑，其余各节仍是 {result['generated']} 的结果。"
          if 'generated' in shensha else '') +
-        f"每天一张盘，共 {shensha['charts']:,} 张：当天正午的年、月、日柱，时柱逐日轮换十二个时辰，另配一个逐日轮换六十甲子的大运或流年干支。"
+        f"每天一张盘，共 {shensha['charts']:,} 张：当天正午的年、月、日柱，时柱逐日轮换十二个时辰，另配一个逐日轮换六十甲子的大运或流年干支；"
+        '日柱每走完一轮六十天，时辰和大运流年干支各再错开一位，所以每个日柱都配到全部十二个时辰（720 种日柱与时柱的组合）和全部六十个大运流年干支（3,600 种组合）。'
         '两边按同样的原局日干、年干、年支、日支、月支查，比较每种神煞在原局落在哪几柱（柱位完全相同才算一致），以及大运流年干支带不带它。'
+        '表中「有此星」是至少一边标出该星的盘数，不一致为 0 而有此星的盘数也多，才说明这颗星确实核对过。'
         '参考库在几处与玄枢所引规则不同，这些盘上该星不比较：五阴干的羊刃（阴刃，'
         f"{shensha['not_compared'].get('羊刃', 0):,} 张盘），孤辰、寡宿兼以日支查（日支与年支不在同一方的 {shensha['not_compared'].get('孤辰', 0):,} 张盘），"
         f"大运流年上的魁罡（玄枢只看原局日柱），太极贵人在日干或年干为戊、己时（玄枢按《三命通会》原文戊己见申和辰戌丑未，参考库只取辰戌丑未，{shensha['not_compared'].get('太极贵人', 0):,} 张盘），"
@@ -808,8 +825,8 @@ def write_markdown(result: dict, path: Path) -> None:
         '天厨贵人参考库只以日干查，这里只比较玄枢由日干查出的柱位；阴差阳错参考库按男女分作阴差（坤造）、阳错（乾造）两组，参考脚本两样都取，合起来比较。'
         '十恶大败、孤鸾、金神参考库没有，只在下一节对照 @lunisolar/plugin-char8ex。',
         '',
-        '| 神煞 | 原局核对 | 不一致 | 大运流年核对 | 不一致 |',
-        '| --- | ---: | ---: | ---: | ---: |',
+        '| 神煞 | 原局核对 | 有此星 | 不一致 | 大运流年核对 | 有此星 | 不一致 |',
+        '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
     ] + [shensha_row(name) for name in SHENSHA_COMPARED] + [
         '',
         '参考库另列、玄枢暂未收录的神煞（找到可引用的统一安法前不收）：' + '、'.join(shensha['reference_only']) + '。',
@@ -824,8 +841,8 @@ def write_markdown(result: dict, path: Path) -> None:
         f"金神不论日干，日柱、时柱是乙丑、己巳、癸酉都标（玄枢依「此格六甲日为主」只标甲日的时柱），只比较时柱，己日而时柱为这三个干支的 {char8ex['not_compared'].get('金神', 0):,} 张盘不比较。"
         '十恶大败两边都是己丑，没有《渊海子平》歌诀的乙丑。',
         '',
-        '| 神煞 | 原局核对 | 不一致 | 规则不同未比较 |',
-        '| --- | ---: | ---: | ---: |',
+        '| 神煞 | 原局核对 | 有此星 | 不一致 | 规则不同未比较 |',
+        '| --- | ---: | ---: | ---: | ---: |',
     ] + [char8ex_row(name) for name in CHAR8EX_NAMES] + [
         '',
         '## 节气与月相时刻',
