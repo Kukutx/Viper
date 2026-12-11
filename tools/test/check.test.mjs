@@ -134,7 +134,8 @@ test('a link to a heading that does not exist is reported', () => {
     ]) {
       assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
     }
-    assert.ok(!found.includes('#contributing-to-viper') && !found.includes('example.com'), found);
+    // The link to an existing heading and the link to another site are not reported: only the two broken ones are.
+    assert.equal(found.split('\n').filter((line) => line.startsWith('CONTRIBUTING.md: ')).length, 2, found);
   } finally {
     copy.remove();
   }
