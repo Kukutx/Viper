@@ -52,9 +52,12 @@ function renderAnnual() {
         }
       }
     }
-    catch (e) {error.textContent = '查询失败：' + e.message;}
+    catch (e) {if (error.isConnected) error.textContent = '查询失败：' + e.message; else if (active === 'annual') render();}
     finally {if (prev.isConnected) {button.disabled = false; if (now) now.disabled = false; edges();}}
   };
+  // Opened again while a run is out: the controls stay as the run left them.
+  const busy = chartSlotStatus('/api/annual', button, error, '正在查询…', '查询失败：');
+  if (busy) [prev, next, now].forEach(b => {if (b) b.disabled = true;});
   // The automatic run on opening presses this button from script, and leaves the keyboard where it was.
   button.addEventListener('click', e => run(typed(), e.isTrusted ? 'annual-run' : null));
   year.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); run(typed(), 'annual-year');}});
@@ -65,7 +68,7 @@ function renderAnnual() {
     const target = $('#' + annualFocus); annualFocus = null;
     (target && !target.disabled ? target : year).focus();
   }
-  if (!annualResult) {append(result, 'p', 'info-inline', '选择目标农历年，查看其干四化在本命盘星曜中的位置。'); return;}
+  if (!annualResult) {append(result, 'p', 'info-inline', '选择目标农历年，查看其干四化在本命盘星曜中的位置。'); if (busy) loadingGhost(result, 'cards', 'table'); return;}
   const a = annualResult, z = current.ziwei;
   // Near the lunar new year an unknown hour can change the birth-year stem, so the birth-year four are left out.
   const natalOpen = currentHourUnknown && lunarYearOpen(current.bazi, z);
@@ -413,9 +416,10 @@ function renderTimeAudit() {
       const data = await postForChart('/api/time-audit',{birth});
       if (data !== STALE) {timeResult = data; timeRun = {birth, ownLongitude: formLongitude === null}; render();}
     }
-    catch(e){error.textContent='计算失败：'+e.message;}
+    catch(e){if (error.isConnected) error.textContent='计算失败：'+e.message; else if (active === 'time') render();}
     finally{run.disabled=false;}
   });
+  const busy = chartSlotStatus('/api/time-audit', run, error, '正在计算…', '计算失败：');
   if (formLongitude === null) append(result, 'p', 'field-help', '出生资料里没有经度：这里选的城市或经度只用于本页对照，不改出生资料，也不保存。');
   if(timeResult) {
     const used = timeRun ? timeRun.birth : {...inp, longitude: timeResult.longitude};
@@ -482,7 +486,7 @@ function renderTimeAudit() {
     const open = append(others, 'button', 'tiny-button', '打开规则差异对照'); open.type = 'button'; open.id = 'time-open-rules';
     open.addEventListener('click', () => cwOpenPage('rule-matrix', '规则差异对照'));
     timeResult.warnings.forEach(t=>note(result,t,true));
-  } else append(result,'p','info-inline','不会自动保存出生资料或经度；审计结果包含具体时差与命盘差异。');
+  } else {append(result,'p','info-inline','不会自动保存出生资料或经度；审计结果包含具体时差与命盘差异。'); if (busy) loadingGhost(result, 'table');}
   renderBirthWindowSection();
 }
 function renderQualityAudit() {
@@ -501,10 +505,11 @@ function renderQualityAudit() {
       const input = chartBirth();
       const data = await postForChart('/api/quality-audit', {birth:input, boundary_window_minutes:value});
       if (data !== STALE) {qualityResult = data; qualityRun = {input, window: value}; render();}
-    } catch(e) {msg.textContent = '核验失败：' + e.message;}
+    } catch(e) {if (msg.isConnected) msg.textContent = '核验失败：' + e.message; else if (active === 'quality') render();}
     finally {run.disabled = false;}
   });
-  if (!qualityResult) {append(result, 'p', 'info-inline', '选择核验后列出实测四柱、日期、节令距离和需要复核的输入假设。');return;}
+  const busy = chartSlotStatus('/api/quality-audit', run, msg, '正在核验…', '核验失败：');
+  if (!qualityResult) {append(result, 'p', 'info-inline', '选择核验后列出实测四柱、日期、节令距离和需要复核的输入假设。'); if (busy) loadingGhost(result, 'cards', 'table'); return;}
   const q = qualityResult, snap = q.calculation_snapshot, used = qualityRun || {input: chartBirth(), window: qualityMinutesDraft};
   const near = used.window, reviews = q.flags.filter(f => f.severity === 'review').length;
   const status = append(result, 'div', 'qa-status ' + (q.review_needed ? 'is-review' : 'is-clear')); status.id = 'quality-status';
@@ -587,10 +592,11 @@ function renderDeep() {
       const data=await postForChart('/api/deep-review',{birth:chartBirth(),focus_palace:deepDraft.focus_palace,
         lunar_year:y?Number(y):null, question:deepDraft.question||null,include_quality:true});
       if(data!==STALE){deepResult=data;render();}
-    }catch(e){msg.textContent='分析失败：'+e.message;}
+    }catch(e){if(msg.isConnected)msg.textContent='分析失败：'+e.message;else if(active==='deep')render();}
     finally{run.disabled=false;}
   });
-  if(!deepResult)return;
+  const busy=chartSlotStatus('/api/deep-review',run,msg,'正在计算…','分析失败：');
+  if(!deepResult){if(busy)loadingGhost(result,'cards');return;}
   meta(result,[`关注 ${deepResult.focus_palace}`,`${deepResult.findings.length} 组可追溯观察`,`${deepResult.checks.filter(c=>c.passed).length}/${deepResult.checks.length} 条内部一致性检查`]);
   // Findings by group, with a row of links to each group; every card states the observation first, then its limit,
   // and keeps the exact fields, values and hashes it rests on one click away.

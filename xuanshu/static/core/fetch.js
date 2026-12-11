@@ -52,7 +52,17 @@ async function runSlot(slot, key, task, done, {button, message, busy = '', faile
 // Requests about the chart shown, one slot per address: a reply is dropped when another chart was cast or the same
 // tool asked again meanwhile.
 const chartSlots = {};
-const postForChart = (url, body) => (chartSlots[url] ||= requestSlot({chart: true})).run(url, signal => postJSON(url, body, signal));
+const chartSlot = url => chartSlots[url] ||= requestSlot({chart: true});
+const postForChart = (url, body) => chartSlot(url).run(url, signal => postJSON(url, body, signal));
+// A chart tool's page drawn while its request is out (left and opened again while its first automatic run is on its
+// way): its button stays disabled with ``busy`` beside it, so a press cannot abort the run and send it again, and the
+// reply draws the page when it lands. After a failure the message says so until the next run. Returns whether a
+// request is out, so a page without a result yet can hold its space with a placeholder (loadingGhost).
+function chartSlotStatus(url, button, message, busy, failed) {
+  const slot = chartSlot(url);
+  slotStatus(slot, button, message, busy, failed);
+  return slot.pending !== null;
+}
 // Tools that need nothing but the chart shown and their settings show their result as soon as they open, once per
 // chart, by pressing their own button; a changed setting still waits for that button. They all compute on the chart
 // shown (chartBirth), so edits on the form not yet cast do not hold them back.

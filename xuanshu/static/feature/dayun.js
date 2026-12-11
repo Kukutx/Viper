@@ -606,9 +606,10 @@ function renderBirthBoundaries(){
     const value=Number(radius.value);if(!Number.isInteger(value)||value<1||value>120){error.textContent='误差范围必须是1–120的整数';return;}
     boundaryDraft={uncertainty_minutes:value};run.disabled=true;error.textContent='';
     try{const data=await postForChart('/api/birth-boundaries',{birth:chartBirth(),uncertainty_minutes:value});if(data!==STALE){boundaryResult=data;render();}}
-    catch(e){error.textContent='查询失败：'+e.message;}finally{run.disabled=false;}
+    catch(e){if(error.isConnected)error.textContent='查询失败：'+e.message;else if(active==='boundaries')render();}finally{run.disabled=false;}
   });
-  if(!boundaryResult)return;
+  const busy=chartSlotStatus('/api/birth-boundaries',run,error,'正在查询…','查询失败：');
+  if(!boundaryResult){if(busy)loadingGhost(result,'table');return;}
   const d=boundaryResult;
   meta(result,[`检测区间 ±${d.uncertainty_minutes}分钟`,`${d.boundaries.length}个边界`,`${d.segments.length}个区间`]);
   // Near the edge of the supported years the window stops there, and the page says which side was cut.
