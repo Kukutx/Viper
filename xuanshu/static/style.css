@@ -1450,7 +1450,7 @@ html[lang=en] .qh-name,html[lang=en] .qh-bureau,html[lang=en] .qh-duty{white-spa
 .luck-natal{font-size:.75rem;color:var(--text2);margin:-2px 0 8px;line-height:1.7}
 
 /* 四柱反查 and 导入核对 */
-.ps-builder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 6px;max-width:760px}
+.ps-builder{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5em),1fr));gap:10px;margin:10px 0 6px;max-width:760px}
 .ps-col{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--panel2);min-width:0}
 .ps-label{display:flex;flex-direction:column;gap:5px;font-size:.75rem;color:var(--muted)}
 .ps-label select{width:100%;min-height:36px;font-family:'Songti SC','STSong','Noto Serif SC',serif;font-size:.9375rem}
