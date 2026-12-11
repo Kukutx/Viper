@@ -684,12 +684,30 @@ def main() -> None:
                 page.locator('#chat-settings > summary').click()
                 assert not page.locator('#chat-mode').is_visible()
             page.locator('[data-tab="date-scan"]').click()
-            # An officer cannot be kept and excluded at once: ticking one side clears the other.
-            page.locator('#scan-include input[value="建"]').check()
-            page.locator('#scan-exclude input[value="建"]').check()
-            assert not page.locator('#scan-include input[value="建"]').is_checked()
-            page.locator('#scan-exclude input[value="建"]').uncheck()
-            page.locator('#scan-exclude input[value="破"]').check()
+            # Each officer is one chip with three states, pressed in turn: no condition, keep (✓), exclude (✕), no
+            # condition again, so one officer is never kept and excluded at once. A chip is a toggle button, pressed
+            # while it sets a condition, its state also said in words.
+            jian, po, clear_officers = page.locator('#scan-officer-0'), page.locator('#scan-officer-6'), page.locator('#scan-officers-reset')
+            assert page.locator('#scan-officers .ds-officer').count() == 12 and page.locator('#scan-officers input').count() == 0
+            assert page.locator('#scan-officers').get_attribute('role') == 'group' and jian.get_attribute('aria-pressed') == 'false'
+            assert clear_officers.is_disabled()
+            jian.click()
+            assert [jian.get_attribute('data-state'), jian.get_attribute('aria-pressed'), jian.locator('.ds-officer-mark').text_content()] == ['keep', 'true', '✓']
+            assert '保留' in jian.text_content() and page.evaluate('[dateScanDraft.include, dateScanDraft.exclude]') == [['建'], []]
+            jian.click()
+            assert [jian.get_attribute('data-state'), jian.get_attribute('aria-pressed'), jian.locator('.ds-officer-mark').text_content()] == ['drop', 'true', '✕']
+            assert '排除' in jian.text_content() and page.evaluate('[dateScanDraft.include, dateScanDraft.exclude]') == [[], ['建']]
+            jian.click()
+            assert jian.get_attribute('aria-pressed') == 'false' and page.evaluate('[dateScanDraft.include, dateScanDraft.exclude]') == [[], []]
+            # The chips keep their state over a redraw, and one press clears them all.
+            jian.click()
+            page.evaluate('render()')
+            assert page.locator('#scan-officer-0').get_attribute('data-state') == 'keep' and not clear_officers.is_disabled()
+            clear_officers.click()
+            assert page.evaluate('[dateScanDraft.include, dateScanDraft.exclude, document.activeElement.id]') == [[], [], 'scan-officer-0']
+            assert page.locator('#scan-officers [aria-pressed="true"]').count() == 0 and clear_officers.is_disabled()
+            po.click()
+            po.click()
             page.locator('#scan-hours').fill('23:30')
             assert page.locator('.xs-empty .xs-empty-list li').count() == 5
             page.locator('#scan-run').click()
@@ -699,6 +717,8 @@ def main() -> None:
             scan = page.evaluate("({picks: dateScanResult.candidates.map(c => c.date), out: dateScanResult.excluded_days.map(d => [d.date, d.reason])})")
             assert page.locator('#scan-grid .ds-day.is-pick').count() == len(scan['picks']) and len(scan['picks']) + len(scan['out']) == 30
             assert scan['out'] and all(reason == 'officer_excluded' for _, reason in scan['out'])
+            criteria = page.evaluate('dateScanResult.criteria')
+            assert criteria['include_officers'] == [] and criteria['exclude_officers'] == ['破'], criteria
             assert '排除的值日' in page.locator('#scan-day-' + scan['out'][0][0]).inner_text()
             assert page.locator('#scan-detail h4').inner_text().startswith(scan['picks'][0])
             # Edits not yet scanned survive choosing a candidate and switching views; focus stays on the chosen day.

@@ -658,12 +658,23 @@ button:disabled{cursor:not-allowed}
 #consult-question,.inline-control textarea{border:1px solid var(--field-line);border-radius:var(--radius-sm);background:var(--field);color:var(--text);padding:8px 10px;line-height:1.6;resize:vertical}
 #consult-question{display:block;width:100%;min-height:86px;margin-top:6px}
 .inline-control textarea{width:min(100%,340px);min-height:60px}
-/* 择日的十二值日：可点的标签，选中的着色；排除一栏用红色。 */
-#scan-include,#scan-exclude{align-items:center}
-#scan-include .check-line,#scan-exclude .check-line{border:1px solid var(--border);border-radius:999px;padding:3px 11px 3px 8px;background:var(--panel2);color:var(--text2);font-size:var(--fs-md);cursor:pointer}
-#scan-include .check-line:has(input:checked){border-color:var(--gold);background:var(--accent-soft);color:var(--gold2)}
-#scan-exclude .check-line:has(input:checked){border-color:var(--red);color:var(--red)}
-#scan-exclude .check-line input{accent-color:var(--red)}
+/* 择日的十二值日：一排十二个三态标签，不限（素色）→ 保留（金色 ✓）→ 排除（红色 ✕，字划掉）。 */
+.ds-officers{margin:var(--sp-3) 0}
+.ds-officers-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);margin-bottom:var(--sp-2)}
+.ds-officers-head strong{font-size:var(--fs-md);color:var(--text)}
+.ds-officers-head .tiny-button{margin-left:auto}
+.ds-officer-list{display:flex;flex-wrap:wrap;gap:6px}
+.ds-officer{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:3.2em;min-height:var(--control-h-sm);padding:0 var(--sp-3);border:1px solid var(--border-strong);border-radius:var(--radius-pill);background:var(--panel2);color:var(--text2);font:inherit;font-size:var(--fs-base);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.ds-officer:hover{background:var(--hover)}
+.ds-officer:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.ds-officer-name{font-family:var(--serif);font-weight:600}
+:lang(en) .ds-officer-name{font-family:var(--sans);font-weight:500}
+.ds-officer-mark{min-width:.9em;font-weight:700;text-align:center}
+.ds-officer-mark:empty{display:none}
+.ds-officer[data-state=keep]{border-color:var(--gold);background:var(--accent-soft);color:var(--gold2)}
+.ds-officer[data-state=drop]{border-color:var(--red);border-style:dashed;color:var(--red)}
+.ds-officer[data-state=drop] .ds-officer-name{text-decoration:line-through;text-decoration-thickness:1.5px}
+@media (forced-colors:active){.ds-officer[aria-pressed=true]{border-width:2px}}
 .consult-shortcuts>button.scan-run{min-height:var(--control-h);color:var(--on-gold);background:var(--gold);border:0;border-radius:var(--radius-sm);padding:9px 16px;font-weight:600;cursor:pointer}
 .consult-shortcuts>button.scan-run:disabled{opacity:.6}
 .dayun-table tr.is-current td{background:var(--accent-soft)}

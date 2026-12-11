@@ -140,8 +140,9 @@ const UI_TEXT = [
   // Date selection
   ['起始日', 'Start date', '開始日'], ['扫描天数', 'Days to scan', 'スキャン日数'],
   ['候选时刻（选填，逗号分隔，如 09:00,15:00）', 'Candidate times (optional, comma-separated, e.g. 09:00,15:00)', '候補時刻（任意、カンマ区切り。例：09:00,15:00）'],
-  ['只保留这些值日（不选=不限）', 'Keep only these officers (none = any)', 'これらの十二直のみ（未選択＝制限なし）'],
-  ['排除这些值日', 'Exclude these officers', 'これらの十二直を除外'],
+  ['点一下只保留（✓），再点排除（✕），第三下恢复不限；一个都不保留时不限值日。', 'Press once to keep only this officer (✓), again to exclude it (✕), a third time for no condition; with none kept, any officer is allowed.', '1 回押すとその直だけを残し（✓）、もう 1 回で除外（✕）、3 回目で指定なしに戻ります。残す直がなければ制限しません。'],
+  ['全部恢复不限', 'Clear all', 'すべて指定なしに戻す'], ['十二值日全部恢复不限', 'All twelve officers set back to any', '十二直をすべて指定なしに戻しました'],
+  ['保留', 'Kept', '残す'],
   [' 排除交节当天', ' Exclude solar-term change days', ' 節入りの日を除外'],
   [' 排除与左侧本命年支、日支相冲的日子', ' Exclude days clashing with the natal year or day branch', ' 本命の年支・日支と冲になる日を除外'],
   ['扫描候选日', 'Scan candidate days', '候補日をスキャン'],
