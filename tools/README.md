@@ -1,6 +1,6 @@
 # Root tooling
 
-The repository's own tools: the project registry, the checks of everything outside the project folders, the routing of pull requests to project checks, local verification of projects, and the templates for new projects. Node.js 22.18 or later; `yaml` is the only runtime dependency, and TypeScript type-checks the JavaScript through its JSDoc comments.
+The repository's own tools: the project registry, the checks of everything outside the project folders, the routing of pull requests to project checks, local verification of projects, and the templates for new projects. Node.js 22.18 or later (CI uses the version in [`.nvmrc`](.nvmrc), the active LTS release); `yaml` is the only runtime dependency, and TypeScript type-checks the JavaScript through its JSDoc comments.
 
 ```bash
 cd tools && npm ci

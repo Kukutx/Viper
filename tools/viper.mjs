@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Root tooling of the Viper monorepo. Run `node tools/viper.mjs help` for the commands.
-// `list`, `changed`, `readme` and `verify` need nothing but Node; `check` and `new` need `npm ci` in tools/ first.
+// `check`, `new` and `templates` read YAML and need `npm ci` in tools/ first; the other commands need only Node
+// (and `status` the GitHub CLI).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -215,4 +216,10 @@ async function main() {
   }
 }
 
-main().catch((error) => fail(error instanceof Error ? error.message : String(error)));
+main().catch((error) => {
+  // The commands that read YAML import the tooling's one dependency lazily, so the rest work without npm ci.
+  if (error?.code === 'ERR_MODULE_NOT_FOUND' && /'yaml'/.test(String(error.message))) {
+    fail(`${command} needs the tooling's dependencies: run npm ci in tools/ first.`);
+  }
+  fail(error instanceof Error ? error.message : String(error));
+});

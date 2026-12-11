@@ -21,9 +21,11 @@ npm run typecheck              # TypeScript checks the tooling through its JSDoc
 npm test                       # tests of the tooling itself
 node viper.mjs check           # the repository agrees with tools/projects.json and the conventions below
 node viper.mjs check --fix     # also rewrite what is generated (the README project table and project commands)
+node viper.mjs doctor          # whether this machine has the tools and versions the projects need
+node viper.mjs status          # each project on GitHub: checks on main, latest release, open pull requests, alerts
 ```
 
-`check` reports each problem against the file to change. It covers the registry, the generated README sections, every project's workflow and its job in `viper.yml`, Dependabot coverage of every manifest, the issue forms, the plugin marketplaces, workflow hygiene, root text files and the links in root Markdown files.
+`check` reports each problem against the file to change. It covers the registry and its schema, the project templates, the generated README sections, every project's workflow and its job in `viper.yml`, Dependabot coverage of every manifest, the issue forms, the plugin marketplaces, workflow hygiene, root text files, and the links in root Markdown files down to the heading they point at.
 
 ## Adding a project
 
@@ -66,7 +68,7 @@ Commit subjects name the kind of change and the project: `fix(tradepilot212): ..
 ### Releases and tags
 
 - DevMate tags the bare version, `X.Y.Z`: Obsidian finds community plugin releases by it.
-- Every other project tags `<folder>/v<version>` and marks its GitHub releases as not latest (`gh release create --latest=false`), so that GitHub's "Latest" stays DevMate's.
+- Every other project tags `<folder>/v<version>` (its `tagPrefix` in `tools/projects.json` says otherwise only for DevMate) and marks its GitHub releases as not latest (`gh release create --latest=false`), so that GitHub's "Latest" stays DevMate's.
 - A ruleset protects both tag patterns from being moved or deleted.
 
 ### Workflows
@@ -86,7 +88,7 @@ Exceptions to zizmor's findings go in [`.github/zizmor.yml`](.github/zizmor.yml)
 
 - UTF-8 without a byte order mark, LF line endings (CRLF only for `.cmd` and `.bat`), a final newline, no trailing white space outside Markdown. [`.editorconfig`](.editorconfig) sets this up in most editors and [`.gitattributes`](.gitattributes) keeps it in Git.
 - Two-space indentation, four for Python.
-- Relative links in Markdown must point at files that exist.
+- Relative links in Markdown must point at files that exist, and a `#fragment` at a heading or anchor in that file.
 
 ### Secrets and personal data
 

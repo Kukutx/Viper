@@ -4,7 +4,7 @@ An MCP server in TypeScript, on the official MCP TypeScript SDK v2 (`@modelconte
 
 ## Commands
 
-Run them in this folder. Node 22.18 or later runs the TypeScript sources directly; CI uses Node 26, the active LTS release.
+Run them in this folder. Node 22.18 or later runs the TypeScript sources directly; CI uses the Node version in `.nvmrc` (26, the active LTS release), and `nvm use` or `fnm use` picks the same one locally.
 
 | Command | What it does |
 | --- | --- |
