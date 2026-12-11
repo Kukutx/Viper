@@ -3016,7 +3016,8 @@ def main() -> None:
             }""")
             assert gap is not None and gap >= -1, gap
             # The browser's own scrolling keeps clear of that column too: the grid's scroll padding is as wide as it.
-            assert page.evaluate("Math.abs(parseFloat(getComputedStyle(document.querySelector('.yt-wrap')).scrollPaddingInlineStart) - document.querySelector('#timeline-matrix .yt-corner').offsetWidth) <= 1")
+            # Measured again when the column changes width (here: the grid back to its own width after the test above).
+            page.wait_for_function("Math.abs(parseFloat(getComputedStyle(document.querySelector('.yt-wrap')).scrollPaddingInlineStart) - document.querySelector('#timeline-matrix .yt-corner').offsetWidth) <= 1", timeout=5000)
             # Print leaves the grid out (it cannot fit a page) and carries every year as the list.
             page.emulate_media(media='print')
             assert not page.locator('#timeline-matrix').is_visible() and page.locator('.yt-print-list tbody tr').count() == 10

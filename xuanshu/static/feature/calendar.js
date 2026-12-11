@@ -696,13 +696,13 @@ function renderTimeline() {
       });
     });
     // The palace column stays put while the years scroll, so a year reached by the keyboard is brought out from under
-    // it: the browser's own scrolling keeps clear of the column (scroll padding as wide as it, measured once laid out
-    // in the interface language), and a focused year still under it or past the far edge is moved into view.
+    // it: the browser's own scrolling keeps clear of the column (scroll padding as wide as it, measured again whenever
+    // the column changes width: laid out in the interface language, or the grid given another width), and a focused
+    // year still under it or past the far edge is moved into view.
     const keepClear = () => {wrap.style.scrollPaddingInlineStart = table.querySelector('.yt-corner').offsetWidth + 'px';};
-    requestAnimationFrame(() => requestAnimationFrame(keepClear));
+    new ResizeObserver(keepClear).observe(table.querySelector('.yt-corner'));
     wrap.addEventListener('focusin', e => {
       const cell = e.target.closest('.yt-year-cell'); if (!cell) return;
-      keepClear();
       const left = cell.offsetLeft - table.querySelector('.yt-corner').offsetWidth, right = cell.offsetLeft + cell.offsetWidth - wrap.clientWidth;
       if (wrap.scrollLeft > left) wrap.scrollLeft = left; else if (wrap.scrollLeft < right) wrap.scrollLeft = right;
     });
