@@ -1544,9 +1544,27 @@ def main() -> None:
             page.locator('[data-tab="bazi"]').click()
             # A long page lists its sections under the title; a click scrolls there and focuses the section heading.
             assert page.locator('#page-index .page-index-link').all_inner_texts() == ['大运与流年', '五行生克', '五行分布', '地支关系标签与藏干统计', '神煞与查法出处']
+            # On a wide screen the row is a contents bar that stays under the header and marks the section being read.
+            assert page.evaluate("getComputedStyle(document.getElementById('page-index')).position") == 'sticky'
+            assert page.locator('#page-index .page-index-link[aria-current]').count() == 0
             page.locator('#page-index .page-index-link').last.click()
             page.wait_for_function("document.activeElement.tagName === 'H4' && document.activeElement.textContent === '神煞与查法出处'", timeout=5000)
             assert page.locator('#page-index .page-index-link').last.get_attribute('aria-controls') == page.evaluate('document.activeElement.id')
+            page.wait_for_function("document.querySelector('#page-index .page-index-link:last-child').getAttribute('aria-current') === 'location'", timeout=5000)
+            # The jump scrolls smoothly: let it come to rest before the next step.
+            page.evaluate('''() => new Promise(done => {let y = -1, still = 0;
+              const tick = () => {if (scrollY === y) still++; else still = 0; y = scrollY; if (still > 5) done(); else requestAnimationFrame(tick);}; tick();})''')
+            contents_bar = '''i => {const nav = document.getElementById('page-index'), link = nav.querySelectorAll('.page-index-link')[i];
+              const head = document.getElementById(link.getAttribute('aria-controls')).getBoundingClientRect(), bar = nav.getBoundingClientRect();
+              return {current: [...nav.querySelectorAll('[aria-current]')].map(l => l.textContent), stuck: Math.abs(bar.top - parseFloat(getComputedStyle(nav).top)) <= 1,
+                clear: head.top >= bar.bottom};}'''
+            page.evaluate("document.getElementById(document.querySelectorAll('#page-index .page-index-link')[1].getAttribute('aria-controls')).scrollIntoView({block: 'start'})")
+            page.wait_for_function("document.querySelectorAll('#page-index .page-index-link')[1].getAttribute('aria-current') === 'location'", timeout=5000)
+            bar_state = page.evaluate(contents_bar, 1)
+            assert bar_state == {'current': ['五行生克'], 'stuck': True, 'clear': True}, bar_state
+            page.evaluate('scrollTo(0, 0)')
+            page.wait_for_function("document.querySelectorAll('#page-index [aria-current]').length === 0", timeout=5000)
+            page.locator('#to-top').wait_for(state='hidden', timeout=5000)
             # A screen past the tool tabs a round button appears; it scrolls back and focuses the opened tool's tab.
             assert not page.locator('#to-top').is_visible()
             page.evaluate('scrollTo(0, document.documentElement.scrollHeight)')
@@ -3360,6 +3378,8 @@ def main() -> None:
             page.screenshot(path=str(screenshot_dir / '20-qimen-mobile.png'), full_page=True)
             page.locator('[data-tab="bazi"]').click()
             page.screenshot(path=str(screenshot_dir / '08-mobile-bazi.png'), full_page=True)
+            # On a phone the contents row stays under the title: the header is the only bar over the text.
+            assert page.evaluate("getComputedStyle(document.getElementById('page-index')).position") == 'static'
             page.locator('[data-tab="ziwei"]').click()
             page.screenshot(path=str(screenshot_dir / '09-mobile-ziwei.png'), full_page=True)
             # On a phone the board is compact and fits the screen: no palace overflows, the minor stars stay out unless

@@ -73,6 +73,61 @@ function foldNotes(root = result) {
 const PRINT_OPENS = 'details.notes-fold,details.ev-more';
 addEventListener('beforeprint', () => document.querySelectorAll(PRINT_OPENS).forEach(d => {if (!d.open) {d.open = true; d.dataset.printOpened = '';}}));
 addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
+// The contents bar of a long page (built by pageIndex in app/view.js; sticky on a wide screen) marks the section being
+// read. A section counts once its heading has passed under the bar; an IntersectionObserver says when a heading crosses
+// that line, and another when the end of the page comes into view (the last sections may be too short to reach the line).
+// A click marks its link at once. Set up again after each draw, and when the bar's height or position changes.
+let pageIndexWatch = null, pageIndexLine = null;
+// The line sits a little below where a jump puts a heading: the page's scroll padding (under the header) plus, while the
+// bar is sticky, the bar (the heading's scroll margin).
+function pageIndexGeometry(nav) {
+  const stuck = getComputedStyle(nav).position === 'sticky', root = getComputedStyle(document.documentElement);
+  const padding = parseFloat(root.scrollPaddingTop) || (parseFloat(root.getPropertyValue('--header-h')) || 0) + 14;
+  const height = stuck ? nav.offsetHeight : 0;
+  return {height, line: Math.round(padding + (stuck ? height + 4 : 0) + 10)};
+}
+function watchPageIndex() {
+  if (pageIndexWatch) pageIndexWatch.forEach(o => o.disconnect());
+  pageIndexWatch = pageIndexLine = null;
+  const nav = document.getElementById('page-index');
+  if (!nav || typeof IntersectionObserver !== 'function') return;
+  const links = [...nav.querySelectorAll('.page-index-link')];
+  const heads = links.map(link => document.getElementById(link.getAttribute('aria-controls')));
+  if (!heads.length || heads.some(head => !head)) return;
+  const {height, line} = pageIndexGeometry(nav);
+  pageIndexLine = line;
+  // Jumping to a section leaves it under the bar's lower edge, not behind it.
+  result.style.setProperty('--page-index-h', height + 'px');
+  // A sticky bar is one row that scrolls sideways when its links do not fit: the marked link is brought into view.
+  const mark = index => {
+    links.forEach((link, i) => {if (i === index) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');});
+    const link = links[index];
+    if (link && (link.offsetLeft < nav.scrollLeft || link.offsetLeft + link.offsetWidth > nav.scrollLeft + nav.clientWidth))
+      nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+  };
+  const update = () => {
+    let index = -1;
+    heads.forEach((head, i) => {if (head.getBoundingClientRect().top < line + 1) index = i;});
+    if (result.getBoundingClientRect().bottom <= innerHeight + 2)
+      heads.forEach((head, i) => {if (i > index && head.getBoundingClientRect().top < innerHeight - 40) index = i;});
+    mark(index);
+  };
+  // Threshold 1: a heading's top edge passing the line takes it from wholly to partly inside the observed area.
+  const crossing = new IntersectionObserver(update, {rootMargin: `-${line}px 0px 0px 0px`, threshold: [0, 1]});
+  heads.forEach(head => crossing.observe(head));
+  const end = new IntersectionObserver(update);
+  if (result.lastElementChild) end.observe(result.lastElementChild);
+  // The bar's height changes when the translator puts another language in or the window narrows: measure again.
+  const size = new ResizeObserver(() => {if (pageIndexGeometry(nav).line !== pageIndexLine) watchPageIndex();});
+  size.observe(nav);
+  links.forEach((link, i) => link.addEventListener('click', () => mark(i)));
+  pageIndexWatch = [crossing, end, size];
+}
+let pageIndexResize = 0;
+addEventListener('resize', () => {clearTimeout(pageIndexResize); pageIndexResize = setTimeout(() => {
+  const nav = document.getElementById('page-index');
+  if (nav && pageIndexGeometry(nav).line !== pageIndexLine) watchPageIndex();
+}, 150);});
 function meta(parent, items) {
   const el = append(parent, 'div', 'meta-tags');
   items.forEach(item => append(el, 'span', null, item));

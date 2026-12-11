@@ -11,10 +11,12 @@
 //                with ``ghost`` the rough shape of the result drawn meanwhile.
 // Feature files register at their end, so every function they name is declared.
 const FEATURES = [];
-// A page drawn, its notes are folded (foldNotes in core/dom.js) before render() puts back what was open and focused.
+// A page drawn, its notes are folded (foldNotes in core/dom.js) before render() puts back what was open and focused;
+// once render() has added the contents bar of a long page, the bar starts following the reader (watchPageIndex).
 const afterDraw = draws => Object.fromEntries(Object.entries(draws || {}).map(([tab, draw]) => [tab, (...args) => {
   const drawn = draw(...args);
   foldNotes(result);
+  queueMicrotask(watchPageIndex);
   return drawn;
 }]));
 function registerFeature(name, spec) {

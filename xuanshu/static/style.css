@@ -327,6 +327,17 @@ html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-
 /* A small downward chevron: these jump within the page, unlike the plain tags elsewhere. */
 .page-index-link::after{content:'';width:5px;height:5px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.7}
 @media (forced-colors:active){.page-index-link{border-color:ButtonText}.page-index-link::after{border-color:ButtonText}}
+/* The section being read (core/dom.js watchPageIndex). On a wide screen the row stays under the header as a contents
+   bar; on a phone it stays a row under the title, so the header is the only bar over the text. */
+.page-index-link[aria-current]{color:var(--text);border-color:var(--gold);background:var(--accent-soft);font-weight:600}
+@media (forced-colors:active){.page-index-link[aria-current]{border-color:Highlight;border-width:2px}}
+@media(min-width:861px){
+  /* One row: links that do not fit scroll sideways, the last one cut at the edge, and the marked one kept in view. */
+  .page-index{position:sticky;top:calc(var(--header-h) + var(--strip-h, 0px));z-index:6;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-6px -26px 16px;padding:8px 26px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 6px 10px -10px rgba(0,0,0,.35)}
+  .page-index::-webkit-scrollbar{display:none}
+  .page-index-link{flex:none}
+  #result:has(>.page-index) h4.subheading{scroll-margin-top:calc(var(--page-index-h, 0px) + 4px)}
+}
 h4.subheading[tabindex="-1"]:focus{outline:none}
 h4.subheading[tabindex="-1"]:focus-visible{outline:2px solid var(--gold2);outline-offset:4px;border-radius:4px}
 @media print{.page-index{display:none}}
