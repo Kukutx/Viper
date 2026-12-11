@@ -25,6 +25,8 @@ const widgetCandidates = [
   process.env.TRADEPILOT_WIDGET_HTML,
   path.join(here, "widget.html"),
   path.resolve(here, "..", "..", "..", "dist", "widget", "index.html"),
+  // The compiled entry (dist/node/adapters/stdio/index.js) beside dist/widget.
+  path.resolve(here, "..", "..", "..", "widget", "index.html"),
 ].filter((item): item is string => Boolean(item));
 
 async function widgetHtml(): Promise<string> {

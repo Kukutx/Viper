@@ -26,6 +26,16 @@ describe("figures and times", () => {
     expect(accountCurrency(null)).toBe("GBP");
     expect(money(10, accountCurrency(undefined), "en")).toBe("£10.00");
   });
+
+  it("keeps each account's currency apart, so switching account never shows the other one's", () => {
+    rememberAccountCurrency({ kind: "portfolio", environment: "demo", account: { currency: "EUR" } });
+    rememberAccountCurrency({ kind: "portfolio", environment: "live", account: { currency: "GBP" } });
+    expect(accountCurrency(undefined)).toBe("GBP");
+    rememberAccountCurrency({ kind: "history", environment: "demo" });
+    expect(accountCurrency(undefined)).toBe("EUR");
+    rememberAccountCurrency({ kind: "history", environment: "paper" });
+    expect(accountCurrency(undefined)).toBeUndefined();
+  });
 });
 
 describe("choices kept in the browser", () => {

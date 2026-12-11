@@ -29,21 +29,25 @@ export interface MoneyOptions {
   digits?: number;
 }
 
-// The account's currency as last read. A result that leaves it out (an account read that failed, a host's older saved
-// result) shows its account amounts in it rather than in a guessed currency; before any is known they are plain numbers.
-let knownAccountCurrency: string | undefined;
+// Each account's currency as last read, by environment, and the environment of the last result. A result that leaves
+// its currency out (an account read that failed, a host's older saved result) shows its account amounts in its own
+// account's currency rather than a guessed one, never in the other account's; before any is known they are plain
+// numbers.
+const knownAccountCurrencies = new Map<string, string>();
+let currentEnvironment = "";
 
-/** Remembers the account currency a tool result names (`account.currency` or `accountCurrency`). */
+/** Remembers the account currency a tool result names (`account.currency` or `accountCurrency`), for its environment. */
 export function rememberAccountCurrency(payload: unknown): void {
   if (!payload || typeof payload !== "object") return;
-  const record = payload as { account?: { currency?: unknown } | null; accountCurrency?: unknown };
+  const record = payload as { environment?: unknown; account?: { currency?: unknown } | null; accountCurrency?: unknown };
+  if (typeof record.environment === "string") currentEnvironment = record.environment;
   const code = record.account?.currency ?? record.accountCurrency;
-  if (typeof code === "string" && /^[A-Z]{3}$/.test(code)) knownAccountCurrency = code;
+  if (typeof code === "string" && /^[A-Z]{3}$/.test(code)) knownAccountCurrencies.set(currentEnvironment, code);
 }
 
-/** A result's own account currency, or else the one last read. */
+/** A result's own account currency, or else the one last read for the account shown. */
 export function accountCurrency(own: string | null | undefined): string | undefined {
-  return own || knownAccountCurrency;
+  return own || knownAccountCurrencies.get(currentEnvironment);
 }
 
 /** An amount in its currency; with none known (an account currency not read yet), a plain number. */

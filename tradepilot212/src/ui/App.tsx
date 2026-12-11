@@ -1312,12 +1312,18 @@ export default function App() {
 
   /**
    * A prepare call for a review (an order, basket, pie change, cancellation or change): its result, or undefined when
-   * the draft was closed, or another review asked for, before it came back.
+   * the draft was closed, or another review asked for, before it came back. A failure of a review no longer wanted is
+   * dropped with it, so a closed draft never comes back as an error.
    */
   async function prepareReview<T>(name: string, args: Record<string, unknown>): Promise<T | undefined> {
     const ticket = ++reviewTicket.current;
-    const value = await callTool<T>(name, args);
-    return reviewTicket.current === ticket ? value : undefined;
+    try {
+      const value = await callTool<T>(name, args);
+      return reviewTicket.current === ticket ? value : undefined;
+    } catch (reviewError) {
+      if (reviewTicket.current === ticket) throw reviewError;
+      return undefined;
+    }
   }
 
   async function closeOrderDraft(): Promise<void> {

@@ -17,9 +17,18 @@ const root = path.resolve(process.env.TRADEPILOT_ROOT?.trim() || process.cwd());
 loadEnvFiles(root);
 const port = Number(process.env.PORT ?? 8000), config = createConfig(process.env, process.env.PUBLIC_BASE_URL ?? `http://localhost:${port}`);
 const dataDir = path.join(root, ".data");
-await ensurePrivateDir(dataDir, { narrow: true });
-const store = await FileStateStore.open(path.join(dataDir, "state.json"));
-const ledgerStore = await FileStateStore.open(path.join(dataDir, "ledger.json"));
+let store: FileStateStore, ledgerStore: FileStateStore;
+try {
+  await ensurePrivateDir(dataDir, { narrow: true });
+  store = await FileStateStore.open(path.join(dataDir, "state.json"));
+  ledgerStore = await FileStateStore.open(path.join(dataDir, "ledger.json"));
+} catch (error) {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code !== "EACCES" && code !== "EPERM") throw error;
+  // Most often a Docker volume made by an image before 2.103, which ran as root; this one runs as the node user.
+  console.error(`TradePilot cannot write its data folder ${dataDir} (${code}). Make it writable by the user the server runs as${process.getuid ? ` (uid ${process.getuid()})` : ""}; for a Docker volume made by an earlier image, run chown -R 1000:1000 on it once.`);
+  process.exit(1);
+}
 const audit = createAuditLog(dataDir, (message, error) => console.error(message, error));
 // One set of services for the HTTP handlers and the scheduler, so they share caches and the tick guard.
 const scheduler = createServices({ config, store, ledgerStore, audit });

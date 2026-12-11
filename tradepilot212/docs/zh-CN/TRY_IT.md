@@ -6,15 +6,15 @@
 
 | | 需要 | 你能看到 |
 |---|---|---|
-| [1. 样例数据](#1-sample-data-no-account) | Claude Code 和 Node 22+ | 在模拟账户上使用全部工具 |
-| [2. 你的 Demo 账户](#2-your-trading-212-demo-account) | Trading 212 模拟账户的 API Key | 你自己的 Demo 持仓和历史；订单发到模拟账户 |
-| [本地界面预览](#preview-the-ui-locally) | 克隆的仓库和 Node 22+ | 在浏览器里打开真实界面，用样例账户或你的 Demo 账户 |
+| [1. 示例数据](#1-sample-data-no-account) | Claude Code 和 Node 22+ | 在示例账户上使用全部工具 |
+| [2. 你的 Demo 账户](#2-your-trading-212-demo-account) | Trading 212 模拟盘账户的 API Key | 你自己的 Demo 持仓和历史；订单发到模拟盘账户 |
+| [本地界面预览](#preview-the-ui-locally) | 克隆的仓库和 Node 22+ | 在浏览器里打开真实界面，用示例账户或你的 Demo 账户 |
 | [3. 完整界面](#3-the-full-ui-in-chatgpt-or-claude) | 一个已部署的 Worker（Cloudflare 免费套餐即可） | ChatGPT 或 Claude 里的仪表盘、图表和确认页面 |
 
 <a id="1-sample-data-no-account"></a>
-## 1. 样例数据（无需账户）
+## 1. 示例数据（无需账户）
 
-TradePilot 内置一个样例账户：欧元现金，六个持仓（五个以 USD 计价、一个以 GBX 计价，买入时的汇率和今天不同），两个 Pie，一年的成交、分红和入金记录，四个公司行动（一次转入、一次股票股息、一次以股代息和一次分拆），一笔待成交的限价单和一笔止损单，另外还有两个观察中的标的（Amazon 和 ASML）。这些标的使用模拟报价，所以自选列表和价格图离线也能用。市价单在样例账户上立即成交；其他订单一直挂着，直到你撤销。Live 处于关闭状态，不会向 Trading 212 发送任何内容。
+TradePilot 内置一个示例账户：欧元现金，六个持仓（五个以 USD 计价、一个以 GBX 计价，买入时的汇率和今天不同），两个 Pie，一年的成交、分红和入金记录，四个公司行动（一次转入、一次股票股息、一次以股代息和一次分拆），一笔待成交的限价单和一笔止损单，另外还有两个观察中的标的（Amazon 和 ASML）。这些标的使用模拟报价，所以自选列表和价格图离线也能用。市价单在示例账户上立即成交；其他订单一直挂着，直到你撤销。Live 处于关闭状态，不会向 Trading 212 发送任何内容。
 
 在 Claude Code 中：
 
@@ -23,7 +23,7 @@ TradePilot 内置一个样例账户：欧元现金，六个持仓（五个以 US
 /plugin install tradepilot212@viper
 ```
 
-出现选项时，打开 **Try with sample data**（样例数据）；如果还想试下单，同时打开 **Enable order tools**（下单工具）。之后可以在 `/plugin` → Installed → Configure options 里修改选项。
+出现选项时，打开 **Try with sample data**（示例数据）；如果还想试下单，同时打开 **Enable order tools**（下单工具）。之后可以在 `/plugin` → Installed → Configure options 里修改选项。
 
 然后可以这样问，例如：
 
@@ -45,11 +45,11 @@ pnpm install
 TRADEPILOT_SAMPLE_DATA=true pnpm stdio
 ```
 
-样例数据保存在内存里，所以每次启动服务都会从头开始。定投计划、提醒、自选列表和操作记录照常保存在数据目录里。
+示例数据保存在内存里，所以每次启动服务都会从头开始。定投计划、提醒、自选列表和操作记录照常保存在数据目录里。
 
-有两个开关能让样例账户表现得像出了问题的账户，用来查看 TradePilot 怎么提示：
+有两个开关能让示例账户表现得像出了问题的账户，用来查看 TradePilot 怎么提示：
 
-| 变量 | 样例账户的表现 |
+| 变量 | 示例账户的表现 |
 | --- | --- |
 | `TRADEPILOT_SAMPLE_MISSING_SCOPES=history` | 模拟一个没有历史记录权限的 API 密钥：订单、分红和资金流水历史以及报表会像 Trading 212 一样返回 403。收益、收入和记录页面会提示开启哪项权限，总览、持仓和挂单照常可用。可以写任意权限名，用逗号分隔（`history:dividends,metadata`）；`history` 代表三项历史记录权限。 |
 | `TRADEPILOT_SAMPLE_PIES_RETIRED=true` | 对所有 Pies 请求返回 410，就像 Trading 212 停用了 Pies 接口：Pies 页面会显示账户里 Pie 中的现金和股数，Pie 修改会被拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。 |
@@ -88,7 +88,7 @@ pnpm preview --demo     # your Demo keys from .env.local
 
 仪表盘、图表、订单审查和确认页面会在支持 MCP Apps 的宿主中显示，例如 ChatGPT（开发者模式）以及网页版、桌面版和移动版 Claude。这些宿主通过 URL 连接，所以 TradePilot 要作为你自己的 Cloudflare Worker 运行：
 
-1. 按 README 里的[安装与部署](../../README.zh-CN.md#安装与部署)完成配置和部署。如果想先不用 Trading 212 Key，设 `TRADEPILOT_SAMPLE_DATA=true`。在 Worker 上，样例订单可能在两次请求之间被重置，所以除了随便看看，其他用途请用你的 Demo Key。
+1. 按 README 里的[安装与部署](../../README.zh-CN.md#安装与部署)完成配置和部署。如果想先不用 Trading 212 Key，设 `TRADEPILOT_SAMPLE_DATA=true`。在 Worker 上，示例订单可能在两次请求之间被重置，所以除了随便看看，其他用途请用你的 Demo Key。
 2. 把 Worker 的 `/mcp` 地址添加为自定义连接器，并用你的 `APP_LOGIN_PASSWORD` 登录。
 3. 让它显示你的仪表盘，逐个试用各个视图：持仓、自选、配置、收益、收入、记录（成交、资金和税年）、日志、Pies 和自动化标签页（含交易规则）、订单状态、CSV 报表、订单编辑器，以及再平衡和保护性订单篮子。
 

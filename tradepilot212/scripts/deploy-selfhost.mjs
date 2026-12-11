@@ -3,10 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 import { flag, secretProblem } from "../src/core/config.js";
-import { CREDENTIAL_PAIRS, workerSecrets } from "./deploy-settings.js";
+import { CREDENTIAL_PAIRS, unsetSettings, workerSecrets } from "./deploy-settings.js";
 
 const root = process.cwd();
 const dryRun = process.argv.includes("--dry-run");
+const prune = process.argv.includes("--prune");
 const workerNameArg = process.argv.find((arg) => arg.startsWith("--name="));
 const workerName = workerNameArg?.slice("--name=".length) || process.env.TRADEPILOT_WORKER_NAME || "tradepilot212";
 
@@ -100,9 +101,15 @@ if (!authenticated) {
   run(["exec", "wrangler", "login"]);
 }
 
-// Every setting in src/core/config.ts's list but the ones handled apart (scripts/deploy-settings.ts); one not set is
-// deleted from the Worker, so it falls back to the default in code.
-const secrets = workerSecrets(process.env);
+// Every setting in src/core/config.ts's list but the ones handled apart (scripts/deploy-settings.ts). One that
+// .env.local leaves out stays on the Worker as it is, unless --prune deletes it so the default in code applies.
+const secrets = workerSecrets(process.env, { prune });
+const unset = unsetSettings(process.env);
+if (unset.length) {
+  console.log(prune
+    ? `Deleting from the Worker the settings .env.local does not set (their defaults apply): ${unset.join(", ")}`
+    : "Settings .env.local does not set are left on the Worker as they are; `pnpm deploy -- --prune` deletes them so their defaults apply.");
+}
 const secretResult = managerCommand(["exec", "wrangler", "secret", "bulk", "--name", workerName], {
   input: JSON.stringify(secrets),
   stdio: ["pipe", "inherit", "inherit"],

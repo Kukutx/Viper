@@ -40932,7 +40932,7 @@ var Notifications = class {
     const keys = await this.targetKeys();
     const entries = await store.list(PREFIX);
     const stale = entries.filter((item) => !keys.includes(item.value.target)).concat([...entries].sort((a, b) => b.value.event.timestamp.localeCompare(a.value.event.timestamp)).slice(MAX_PENDING));
-    await Promise.all(stale.map((item) => store.delete(item.key)));
+    await writeAll(store, [...new Set(stale.map((item) => item.key))].map((key) => ({ key, delete: true })));
     const due = entries.filter((item) => item.value.dueAt <= now && !stale.includes(item));
     const delivered = [];
     for (const [index, target] of this.targets.entries()) {
@@ -56064,7 +56064,8 @@ var FileStateStore = class _FileStateStore extends MemoryStateStore {
         await fs2.writeFile(this.lock, owner, { flag: "wx", mode: PRIVATE_FILE_MODE });
         break;
       } catch (error62) {
-        if (error62.code !== "EEXIST") throw error62;
+        const code = error62.code;
+        if (code !== "EEXIST" && !(process.platform === "win32" && (code === "EPERM" || code === "EBUSY"))) throw error62;
         if (await this.takeOverStale()) continue;
         if (Date.now() > deadline) throw new Error(`TradePilot state is locked by another process (${this.lock})`);
         await sleep4(15);

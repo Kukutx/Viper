@@ -149,7 +149,7 @@ The deployment command:
 
 1. validates the local configuration and project,
 2. opens Cloudflare authentication when required,
-3. synchronizes the instance settings through Worker Secrets: every setting the server reads (`RUNTIME_ENV_NAMES` in `src/core/config.ts`) except `PUBLIC_BASE_URL`, which the Worker takes from each request; a setting no longer in `.env.local` is deleted from the Worker, so it falls back to its default,
+3. synchronizes the instance settings through Worker Secrets: every setting the server reads (`RUNTIME_ENV_NAMES` in `src/core/config.ts`) except `PUBLIC_BASE_URL`, which the Worker takes from each request; a setting `.env.local` does not set is left on the Worker as it is (it may have been set with `wrangler secret put`), and `pnpm deploy -- --prune` deletes those so their defaults apply,
 4. builds the app,
 5. deploys the Worker,
 6. prints the App and MCP endpoints.
@@ -323,7 +323,7 @@ Local MCP endpoint:
 http://localhost:8000/mcp
 ```
 
-The Node server (`pnpm dev`, `pnpm start`) listens on 127.0.0.1 only while `PUBLIC_BASE_URL` is a loopback address, and on every interface otherwise. `HOST` sets the address to listen on, such as `HOST=127.0.0.1` behind a reverse proxy on the same machine. The Docker image sets `HOST=0.0.0.0` and runs as the unprivileged `node` user, which owns `/app/.data`; a volume mounted there must be writable by that user (uid 1000): for a volume made by an earlier image, run `chown -R 1000:1000` on it once.
+The Node server (`pnpm dev`, `pnpm start`) listens on 127.0.0.1 only while `PUBLIC_BASE_URL` is a loopback address, and on every interface otherwise. `TRADEPILOT_HOST` sets the address to listen on, such as `TRADEPILOT_HOST=127.0.0.1` behind a reverse proxy on the same machine. The Docker image sets `TRADEPILOT_HOST=0.0.0.0` and runs as the unprivileged `node` user, which owns `/app/.data`; a volume mounted there must be writable by that user (uid 1000): for a volume made by an earlier image, run `chown -R 1000:1000` on it once.
 
 For temporary ChatGPT testing from a local Node process:
 

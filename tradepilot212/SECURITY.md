@@ -72,7 +72,7 @@ Recommended public deployment: Cloudflare Workers with Worker Secrets. Do not pu
 
 For Node/VPS/Docker, inject credentials with environment variables or a private `.env.local` file that is never copied into a public image/repository.
 
-- The Node server listens on loopback (127.0.0.1) while `PUBLIC_BASE_URL` is a loopback address, the default included, and on every interface for a public address, for the reverse proxy or tunnel in front of it. `HOST` sets the address outright. The Docker image sets `HOST=0.0.0.0`, since a published port reaches the container's own interface.
+- The Node server listens on loopback (127.0.0.1) while `PUBLIC_BASE_URL` is a loopback address, the default included, and on every interface for a public address, for the reverse proxy or tunnel in front of it. `TRADEPILOT_HOST` sets the address outright. The Docker image sets `TRADEPILOT_HOST=0.0.0.0`, since a published port reaches the container's own interface.
 - The Docker image runs as the unprivileged `node` user; only `/app/.data` is writable by it.
 - The Node servers keep their state, its backup and lock, the history ledger and `audit.jsonl` readable by their owner alone (files 0600, folders TradePilot makes 0700); files from older versions are narrowed when they are next opened. `pnpm setup` writes `.env.local` the same way. Keep any `.env.local` you write yourself private too (`chmod 600`).
 - `pnpm preview` answers only requests addressed to `127.0.0.1` or `localhost`, so a web page cannot reach it under a name of its own (DNS rebinding).

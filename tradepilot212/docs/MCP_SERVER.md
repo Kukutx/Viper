@@ -18,7 +18,7 @@ English · [简体中文](./zh-CN/MCP_SERVER.md)
 TRADEPILOT_SAMPLE_DATA=true node tradepilot212/mcp/server.mjs
 ```
 
-From a clone of the repository, `pnpm mcp` runs the same server from source; `TRADEPILOT_ROOT=. pnpm mcp` also reads the clone's `.env.local`.
+From a clone of the repository, `pnpm mcp` runs the same server from source; `TRADEPILOT_ROOT=. pnpm mcp` also reads the clone's `.env.local` (on Windows: `$env:TRADEPILOT_ROOT = "."; pnpm mcp` in PowerShell, `set "TRADEPILOT_ROOT=." && pnpm mcp` in cmd).
 
 ### Claude Desktop, Cursor and other hosts with an `mcpServers` file
 

@@ -12,14 +12,14 @@
 - Cancelling an order needs its numeric id, and the Trading 212 client refuses an order or pie id that is not a number.
 - An `fxRate` passed with an order can make the cap checks stricter but never looser than the quote source's rate.
 - Over HTTP the model is told the server cannot ask in the host's own form.
-- The Node server listens on 127.0.0.1 when `PUBLIC_BASE_URL` is a loopback address; `HOST` sets the listen address. The Docker image runs as the `node` user (a volume created by an earlier image needs `chown -R 1000:1000`).
+- The Node server listens on 127.0.0.1 when `PUBLIC_BASE_URL` is a loopback address; `TRADEPILOT_HOST` sets the listen address. The Docker image runs as the `node` user (a volume created by an earlier image needs `chown -R 1000:1000`; the server says so at start instead of failing with a stack trace).
 - Webhook deliveries no longer follow redirects; a redirect counts as a failed delivery. The preview server answers only requests addressed to its own loopback address.
 - Importing a backup needs order tools (`trade:write` and writes on); export and the dry run still work read-only.
 
 ### One source for settings, limits and versions
 
-- Deploying to Cloudflare forwards every setting the server reads, from one list in `config.ts` (`HISTORY_MAX_RECORDS`, the token lifetimes and the sample switches were left out before), deletes settings that are no longer set, and no longer sends defaults of its own.
-- `TRADEPILOT_ALLOW_WRITES` and `TRADEPILOT_MCP_ALLOW_REMOTE` accept `on`, like every other on/off setting. Setup, doctor, deploy and the server share one rule for secrets, and doctor checks the configuration the way the server does.
+- Deploying to Cloudflare forwards every setting the server reads, from one list in `config.ts` (`HISTORY_MAX_RECORDS`, the token lifetimes and the sample switches were left out before), and no longer sends defaults of its own. Settings set only in Cloudflare are kept; `pnpm deploy -- --prune` deletes the ones no longer set locally.
+- `TRADEPILOT_ALLOW_WRITES` and `TRADEPILOT_MCP_ALLOW_REMOTE` accept `on`, like every other on/off setting. Setup, doctor, deploy and the server share one rule for secrets, and doctor checks the configuration the way the server does. That rule now also refuses a secret that still starts with the example's `change-this` or `replace-with`, so a deployment started from an unedited example stops with a message.
 - Enums and limits (environments, order types, validity, plan frequencies, alert conditions, goal limits, note and label lengths, quote providers) are defined once in `src/shared` and used by the tool schemas, the backup reader and the widget. Tool descriptions take their defaults and limits from the code.
 - Tests keep the version (package.json, the app, the plugin manifest, this file), `.env.example` and `.dev.vars.example`, the plugin manifest's options, the tool counts in the docs and the architecture map in step with the code. CI takes the pnpm version from `packageManager`.
 - New `pnpm smoke:stdio`. The Docker build context leaves out `plugin/`, `mcp/` and `docs/`.
@@ -30,15 +30,16 @@
 - The trade history's text summary no longer counts splits and other corporate actions as buys or sells when a result has no totals. `GBp` counts as pence wherever pence and pounds are compared.
 - History ledger, value estimate and activity writes are batched into one store write. The Cloudflare store reads keys by range on its primary key and clears expired entries at most every ten minutes, instead of on every read.
 - Caches are bounded, open orders are matched to their history through one index, and the automation overview's reads run in parallel.
+- On Windows, a state file lock held by another process is waited for instead of failing the write. The compiled stdio entry finds the widget next to it.
 
 ### Widget
 
-- A review closed while it is still being checked no longer reopens. Escape during Chinese input no longer closes a draft, and a confirmation stays open while it is being sent.
+- A review closed while it is still being checked no longer reopens, or comes back as an error. Escape during Chinese input no longer closes a draft, and a confirmation stays open while it is being sent.
 - Enter submits the order and change editors. Both validate the same way, and every editor focuses its heading when it opens and returns focus to the button that opened it.
 - The order, basket, change, cancel and pie confirmations share one layout: LIVE or DEMO on the confirm button, the same "Submitting…" label, "Back to edit", and "Confirmation expires at {time}". Pie delete says Delete.
 - Removing a goal or a watchlist entry asks first. Delete confirmations keep keyboard focus, and removing a basket order announces it and moves focus to the next one. An error from an action lower on the page scrolls into view.
 - Messages from the server (pie notes, trade-plan lookup errors, every error code) are shown in the widget's language; a new error code fails the type check until it has its words.
-- Lists, sentences, plurals, dates on times not from today, and the account currency (instead of an assumed EUR) are formatted for each language. The trade plan's horizon switch is a radio group, and several screen-reader labels were fixed.
+- Lists, sentences, plurals, dates on times not from today, and the account currency (instead of an assumed EUR, and kept per account so Demo and Live in different currencies never mix) are formatted for each language. The trade plan's horizon switch is a radio group, and several screen-reader labels were fixed.
 - A smaller widget (about 51 kB raw, 16 kB gzip less): the model context reuses the summary in each tool result instead of bundling the server's summarizer. Number and date formatters are cached, and the price chart recomputes its geometry only when its data changes.
 - Chinese: one term for each idea across the widget: 标的, 挂单, 批量订单, Pie, 模拟盘/实盘, 复核, 分红, 笔, 示例账户, 行情源.
 

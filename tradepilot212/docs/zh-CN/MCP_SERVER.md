@@ -14,11 +14,11 @@
 ## 运行
 
 ```bash
-# 先在模拟账户上试：不需要 Trading 212 Key，不会连接 Trading 212。
+# 先在示例账户上试：不需要 Trading 212 Key，不会连接 Trading 212。
 TRADEPILOT_SAMPLE_DATA=true node tradepilot212/mcp/server.mjs
 ```
 
-在仓库里也可以用 `pnpm mcp` 从源码运行同一个服务；用 `TRADEPILOT_ROOT=. pnpm mcp` 还会读取仓库里的 `.env.local`。
+在仓库里也可以用 `pnpm mcp` 从源码运行同一个服务；用 `TRADEPILOT_ROOT=. pnpm mcp` 还会读取仓库里的 `.env.local`（Windows 上：PowerShell 用 `$env:TRADEPILOT_ROOT = "."; pnpm mcp`，cmd 用 `set "TRADEPILOT_ROOT=." && pnpm mcp`）。
 
 ### Claude Desktop、Cursor 等使用 `mcpServers` 配置文件的宿主
 
@@ -98,4 +98,4 @@ TRADEPILOT_MCP_TOKEN=$(openssl rand -hex 32) node tradepilot212/mcp/server.mjs -
 
 ## 构建
 
-`pnpm build:plugin` 会在插件包旁边生成 `mcp/server.mjs`；提交的文件过期时 CI 会失败。`pnpm smoke:mcp` 在空目录里分别通过 stdio 和 HTTP 启动这个包，在模拟账户上做冒烟检查。入口是 `src/adapters/mcp/index.ts`；让工具变成普通 MCP 工具的是 `src/core/mcp.ts` 里的 `createMcpServer(…, { ui: false })`。
+`pnpm build:plugin` 会在插件包旁边生成 `mcp/server.mjs`；提交的文件过期时 CI 会失败。`pnpm smoke:mcp` 在空目录里分别通过 stdio 和 HTTP 启动这个包，在示例账户上做冒烟检查。入口是 `src/adapters/mcp/index.ts`；让工具变成普通 MCP 工具的是 `src/core/mcp.ts` 里的 `createMcpServer(…, { ui: false })`。

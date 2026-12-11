@@ -7,7 +7,7 @@
 import type { ActivityEvent, ActivityType } from "../shared/contracts.js";
 import { localDay, localHour, localHourStart } from "../shared/time-zone.js";
 import type { RuntimeConfig } from "./config.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 
 export const DEFAULT_NOTIFY_EVENTS: ActivityType[] = [
   "order_submitted",
@@ -408,7 +408,7 @@ export class Notifications {
     // Kept to the newest few hundred; one for an endpoint no longer set is dropped.
     const stale = entries.filter((item) => !keys.includes(item.value.target))
       .concat([...entries].sort((a, b) => b.value.event.timestamp.localeCompare(a.value.event.timestamp)).slice(MAX_PENDING));
-    await Promise.all(stale.map((item) => store.delete(item.key)));
+    await writeAll(store, [...new Set(stale.map((item) => item.key))].map((key) => ({ key, delete: true as const })));
     const due = entries.filter((item) => item.value.dueAt <= now && !stale.includes(item));
     const delivered: string[] = [];
     for (const [index, target] of this.targets.entries()) {

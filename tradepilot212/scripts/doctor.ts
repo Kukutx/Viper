@@ -26,7 +26,10 @@ function result(name: string, ok: boolean, detail?: string, warn = false) {
 }
 
 result("Node.js", Number(process.versions.node.split(".")[0]) >= 22, process.versions.node);
-result(".env.local", fs.existsSync(path.join(root, ".env.local")), fs.existsSync(path.join(root, ".env.local")) ? "found" : "run pnpm setup");
+// The web server reads this folder's .env.local; the stdio and headless MCP servers read it only with TRADEPILOT_ROOT set
+// to this folder, and otherwise the data folder's (src/adapters/node/local-runtime.ts).
+const envLocal = fs.existsSync(path.join(root, ".env.local"));
+result(".env.local", envLocal, envLocal ? "found (the stdio and MCP servers read it only with TRADEPILOT_ROOT=.)" : "run pnpm setup");
 
 const env = process.env as RuntimeEnv;
 for (const [name, label] of [["APP_LOGIN_PASSWORD", "OAuth login password"], ["AUTH_SIGNING_SECRET", "OAuth signing secret"]] as const) {

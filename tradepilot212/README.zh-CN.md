@@ -15,22 +15,22 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - **异常可恢复**：写入结果不确定时不会自动重试，而是提供只读状态检查。
 - **界面可扩展**：支持内嵌/全屏、自适应桌面和移动端；订单审查使用正常文档流，不依赖固定 iframe 浮层；当前提供中文和英文。
 
-**先试用：** 打开样例数据，不需要 Trading 212 Key 就能在模拟账户上体验全部功能，然后再接入你的 Demo 账户。步骤见 [docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md)，下方“快速试用”有中文简版。
+**先试用：** 打开示例数据，不需要 Trading 212 Key 就能在示例账户上体验全部功能，然后再接入你的 Demo 账户。步骤见 [docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md)，下方“快速试用”有中文简版。
 
 ## 快速试用
 
 1. 在 Claude Code 里安装插件：`/plugin marketplace add Kukutx/Viper`，然后 `/plugin install tradepilot212@viper`。
-2. 在插件选项里打开 **Try with sample data**（样例数据）；想试下单就同时打开 **Enable order tools**。
+2. 在插件选项里打开 **Try with sample data**（示例数据）；想试下单就同时打开 **Enable order tools**。
 3. 直接问：“看一下我的持仓”“今年收益和分红怎么样”“把组合再平衡到苹果 30%、微软 30%、英伟达 20%、VUSA 20%”“英伟达设 110 止损、150 止盈”“每月 5 号定投 200 欧 VUSA”。
-4. 想用自己的账户：在 Trading 212 切到 **Practice（模拟）账户**，在 **Settings → API (Beta)** 生成 Key 和 Secret，填进插件的 Demo 选项，并关闭样例数据。Live 栏留空。
-5. 想先在本机看看图形界面：克隆仓库后运行 `pnpm install && pnpm preview`，浏览器打开 http://127.0.0.1:4212 ，就能在样例账户上点遍仪表盘、图表、下单确认、再平衡、Pies 和自动化页面。加 `--demo` 会改用你 `.env.local` 里的 Demo Key（Live 始终关闭）。
+4. 想用自己的账户：在 Trading 212 切到 **Practice（模拟盘）账户**，在 **Settings → API (Beta)** 生成 Key 和 Secret，填进插件的 Demo 选项，并关闭示例数据。Live 栏留空。
+5. 想先在本机看看图形界面：克隆仓库后运行 `pnpm install && pnpm preview`，浏览器打开 http://127.0.0.1:4212 ，就能在示例账户上点遍仪表盘、图表、下单确认、再平衡、Pies 和自动化页面。加 `--demo` 会改用你 `.env.local` 里的 Demo Key（Live 始终关闭）。
 6. 想在 ChatGPT 或 Claude 里用图形界面：按下方“安装与部署”部署 Worker，把 `/mcp` 地址作为自定义连接器加进去。
 
-样例数据只在内存里，重启后重置；Live 在样例模式下始终关闭，不会连接 Trading 212。
+示例数据只在内存里，重启后重置；Live 在示例模式下始终关闭，不会连接 Trading 212。
 
 ## 功能
 
-- Trading 212 Invest 账户概览、持仓、待处理订单和近期 TradePilot 操作记录
+- Trading 212 Invest 账户概览、持仓、挂单和近期 TradePilot 操作记录
 - 持仓可以看列表，也可以看热力图：列表能按市值、当日涨跌、盈亏或名称排序；热力图每个持仓一块，面积按市值，颜色按当日涨跌或持有以来的收益，点一块就进入该持仓的页面（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#the-holdings-map)）
 - 每个持仓和整个账户的当日涨跌：现价对比前一交易日收盘价，盈亏换算成账户币种，当天买卖的股数按成交价计算；开盘前和周末显示上个交易日的涨跌。看板开着、持仓所在的市场开盘时，每分钟自己刷新一次，变动的数字会闪一下。持仓详情页也显示该标的的当日涨跌，每日摘要开头就是它（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md#the-days-move)）
 - 每个持仓一页：持仓和占账户比例、过去一年日线价格走势图（标出你的买卖点，成本价、挂单止损限价和提醒价横线）、同样价位的价格阶梯、过去一年成交和分红，以及它的交易日志
@@ -49,7 +49,7 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - 价格提醒（持仓或任何能取到外部报价的标的）：高于或低于某价格、当日相对前收盘涨跌超过一定比例（每个交易日自动重新启用）、从最高点回撤一定比例（移动止损式提醒）、相对成本价盈利或亏损一定比例，每分钟检查
 - 账户提醒：账户总值或可用现金不低于或不高于某个金额，或整个账户单日涨跌达到一定比例（任一方向，每个交易日自动重新启用）；在“自动化”页添加，也可以直接让 Claude 设置（[docs/zh-CN/AUTOMATION.md](./docs/zh-CN/AUTOMATION.md#account-alerts)）
 - 在宿主支持的地方，组件和对话互通：**提问**把关于当前页面的问题发到对话里；**保存**把持仓、成交、资金流水或税年导出为 CSV（Excel 打开中文不乱码）或 JSON；模型也会知道你正在看哪一页、页面上显示了什么，问“这个为什么跌了”不用再解释
-- 内置样例账户（`TRADEPILOT_SAMPLE_DATA=true`），不需要 API Key 就能试用全部功能（[docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md)）
+- 内置示例账户（`TRADEPILOT_SAMPLE_DATA=true`），不需要 API Key 就能试用全部功能（[docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md)）
 - 未持仓标的的外部报价，数据源可插拔：默认免费的 Stooq，无需注册；也可以填自己的 Finnhub、Twelve Data 或 Alpha Vantage Key。价格提醒、自选列表、未持有标的的详情页、定投、再平衡和日志复盘都能用
 - 可选的 webhook 通知（Slack、Discord 或你自己的接口）：计划到期、订单发出、止损止盈成交、价格提醒和账户提醒、结果不确定时都会推送；还可以每天推一条账户摘要，包括当日涨跌、上次摘要以来到账的分红和未来一周预计的分红
 - 界面里的“自动化”页：定投计划、价格提醒和账户提醒、联动的止损止盈、今日额度使用和各项设置一目了然
@@ -69,7 +69,7 @@ TradePilot 212 是一个面向 Trading 212 Invest 的自托管 MCP 应用。它�
 - 年化资金加权收益（XIRR），以及按税务年度汇总：已实现盈利和亏损分开列、股息、利息和费用（[docs/zh-CN/ANALYTICS.md](./docs/zh-CN/ANALYTICS.md)）
 - Claude Code 插件：本地 stdio 服务，附带复盘、简报、风险检查、交易日志、订单跟进、再平衡和税务年度七个 skill（[docs/zh-CN/CLAUDE_PLUGIN.md](./docs/zh-CN/CLAUDE_PLUGIN.md)）
 - 无界面 MCP 服务 `mcp/server.mjs`：同一套工具，不带界面组件，打包成单个文件，任何 MCP 宿主（Claude Desktop、Cursor、VS Code、Codex、agent）都能通过 stdio 或 HTTP 使用。默认只读；`TRADEPILOT_WRITES=demo` 时只能写 Demo；Live 必须由用户在宿主自己的确认框里确认（[docs/zh-CN/MCP_SERVER.md](./docs/zh-CN/MCP_SERVER.md)）
-- 本地界面预览（`pnpm preview`）：在样例账户上打开真实的界面，可切换中英文、深浅色和屏幕宽度（[docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md#preview-the-ui-locally)）
+- 本地界面预览（`pnpm preview`）：在示例账户上打开真实的界面，可切换中英文、深浅色和屏幕宽度（[docs/zh-CN/TRY_IT.md](./docs/zh-CN/TRY_IT.md#preview-the-ui-locally)）
 - Demo / Live 独立凭据和独立状态提示
 - 短期 / 中期 / 长期交易计划卡片
 - 可展开查看核心逻辑、催化剂、风险、反方观点、来源和数据时间
@@ -159,7 +159,7 @@ pnpm deploy
 
 1. 检查本地配置与项目状态；
 2. 必要时打开 Cloudflare 登录；
-3. 把实例配置同步到 Worker Secrets：服务器读取的每一项设置（`src/core/config.ts` 中的 `RUNTIME_ENV_NAMES`），`PUBLIC_BASE_URL` 除外，Worker 从每个请求取得地址；`.env.local` 中已删除的设置也会从 Worker 删除，从而回到默认值；
+3. 把实例配置同步到 Worker Secrets：服务器读取的每一项设置（`src/core/config.ts` 中的 `RUNTIME_ENV_NAMES`），`PUBLIC_BASE_URL` 除外，Worker 从每个请求取得地址；`.env.local` 没有写的设置在 Worker 上保持原样（可能是用 `wrangler secret put` 单独设的），`pnpm deploy -- --prune` 会把它们删掉，回到默认值；
 4. 构建应用；
 5. 部署 Worker；
 6. 输出 App 和 MCP 地址。
@@ -237,7 +237,7 @@ TradePilot 会把自然语言请求解析成 Trading 212 能接受的标准数�
 写入 Trading 212
 ```
 
-如果写请求超时，或 Trading 212 返回无法确定执行结果的服务端错误，TradePilot **不会再次发送原请求**。界面会提供只读状态检查，用当前待处理订单和持仓变化判断是否存在执行迹象。如果仍无法确认，就保持“不确定”，不会擅自转换成重试。
+如果写请求超时，或 Trading 212 返回无法确定执行结果的服务端错误，TradePilot **不会再次发送原请求**。界面会提供只读状态检查，用当前挂单和持仓变化判断是否存在执行迹象。如果仍无法确认，就保持“不确定”，不会擅自转换成重试。
 
 具体规则见 [docs/zh-CN/ORDERING.md](./docs/zh-CN/ORDERING.md)。
 
@@ -331,7 +331,7 @@ pnpm dev
 http://localhost:8000/mcp
 ```
 
-Node 服务（`pnpm dev`、`pnpm start`）在 `PUBLIC_BASE_URL` 是本机回环地址时只监听 127.0.0.1，否则监听所有网卡。`HOST` 可以指定监听地址，比如反向代理在同一台机器上时设 `HOST=127.0.0.1`。Docker 镜像设置了 `HOST=0.0.0.0`，并以无特权的 `node` 用户运行，`/app/.data` 归它所有；挂载到那里的卷必须让这个用户（uid 1000）可写：如果卷是旧版镜像创建的，对它运行一次 `chown -R 1000:1000`。
+Node 服务（`pnpm dev`、`pnpm start`）在 `PUBLIC_BASE_URL` 是本机回环地址时只监听 127.0.0.1，否则监听所有网卡。`TRADEPILOT_HOST` 可以指定监听地址，比如反向代理在同一台机器上时设 `TRADEPILOT_HOST=127.0.0.1`。Docker 镜像设置了 `TRADEPILOT_HOST=0.0.0.0`，并以无特权的 `node` 用户运行，`/app/.data` 归它所有；挂载到那里的卷必须让这个用户（uid 1000）可写：如果卷是旧版镜像创建的，对它运行一次 `chown -R 1000:1000`。
 
 本地开发时临时接入 ChatGPT：
 

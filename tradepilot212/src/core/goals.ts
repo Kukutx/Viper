@@ -14,12 +14,12 @@ import type { TradingService } from "./trading-service.js";
 import { isoDay } from "../shared/day.js";
 
 export const goalKey = (environment: TradingEnvironment) => `goal:${environment}`;
+/** A fraction as a whole percentage, as the limits are written: 0.3 is "30%". */
+const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 /**
  * The milestone reached, kept apart from the goal so the scheduler never writes the goal itself: a save or a removal
  * made while it checks cannot be overwritten. It belongs to the goal created at `createdAt` with this `target`.
  */
-/** A fraction as a whole percentage, as the limits are written: 0.3 is "30%". */
-const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 const milestoneKey = (environment: TradingEnvironment) => `goal-milestone:${environment}`;
 interface MilestoneRecord { createdAt: string; target: number; mark: number }
 const belongs = (record: MilestoneRecord | undefined, goal: InvestmentGoal) => !!record && record.createdAt === goal.createdAt && record.target === goal.target;

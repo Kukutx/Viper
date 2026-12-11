@@ -158,7 +158,9 @@ export class FileStateStore extends MemoryStateStore {
         await fs.writeFile(this.lock, owner, { flag: "wx", mode: PRIVATE_FILE_MODE });
         break;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        // Windows answers EPERM or EBUSY for a lock file that another process is deleting: taken as held, as EEXIST.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "EEXIST" && !(process.platform === "win32" && (code === "EPERM" || code === "EBUSY"))) throw error;
         if (await this.takeOverStale()) continue;
         if (Date.now() > deadline) throw new Error(`TradePilot state is locked by another process (${this.lock})`);
         await sleep(15);

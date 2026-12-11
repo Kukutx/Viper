@@ -53,7 +53,7 @@ function maybeStartServer(chunk) {
       ...process.env,
       PORT: port,
       // The tunnel reaches the server on this machine, so it need not listen on the network.
-      HOST: process.env.HOST || "127.0.0.1",
+      TRADEPILOT_HOST: process.env.TRADEPILOT_HOST || "127.0.0.1",
       PUBLIC_BASE_URL: publicBaseUrl,
       APP_LOGIN_PASSWORD: loginPassword,
       AUTH_SIGNING_SECRET: signingSecret,

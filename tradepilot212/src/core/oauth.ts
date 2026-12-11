@@ -3,7 +3,7 @@ import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { RuntimeConfig } from "./config.js";
 import { assertAuthConfigured, isLoopbackHost } from "./config.js";
-import type { StateStore } from "./state-store.js";
+import { writeAll, type StateStore } from "./state-store.js";
 import { randomToken, safeEqual, sha256Base64Url } from "./web-utils.js";
 import { oauthPageCopy, renderOAuthMessagePage, renderOAuthPage, resolveOAuthLocale } from "./oauth-page.js";
 
@@ -185,7 +185,7 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
     if (existing.length < MAX_CLIENTS) return;
     const oldestFirst = existing.sort((a, b) =>
       (a.value.last_used_at ?? 0) - (b.value.last_used_at ?? 0) || a.value.created_at - b.value.created_at);
-    for (const old of oldestFirst.slice(0, EVICT_BATCH)) await store.delete(old.key);
+    await writeAll(store, oldestFirst.slice(0, EVICT_BATCH).map((old) => ({ key: old.key, delete: true as const })));
   }
 
   async function markClientUsed(clientId: string) {
@@ -394,8 +394,8 @@ export function installOAuth(app: Hono<{ Variables: OAuthVariables }>, config: R
     // Tokens from before rotation have no record yet; they are accepted once and then rotate.
     if (claim.count > 1 || revoked || (current !== undefined && current !== verified.jti)) {
       // The flag outlives a rotation the winning request finishes later; only a new sign-in clears it.
-      await store.put(revokedKey(clientId), true, refreshExpiry());
-      await store.put(refreshKey(clientId), "revoked", refreshExpiry());
+      const until = refreshExpiry();
+      await writeAll(store, [{ key: revokedKey(clientId), value: true, expiresAt: until }, { key: refreshKey(clientId), value: "revoked", expiresAt: until }]);
       return c.json({ error: "invalid_grant", error_description: "Refresh token reuse detected; sign in again." }, 400);
     }
     // A refresh may narrow the granted scope but never widen it.

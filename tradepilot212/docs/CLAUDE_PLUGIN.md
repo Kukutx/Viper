@@ -87,6 +87,8 @@ pnpm install
 TRADEPILOT_ROOT=. pnpm stdio   # reads this clone's .env.local, writes are disabled
 ```
 
+On Windows, set the variable first: `$env:TRADEPILOT_ROOT = "."; pnpm stdio` in PowerShell, or `set "TRADEPILOT_ROOT=." && pnpm stdio` in cmd.
+
 The server reads its settings from the environment it is started with, then from `.env.local` and `.env` in `TRADEPILOT_ROOT` when that is set, else in the data directory. It never reads the folder it is started in, because hosts start it in whatever project is open and a `.env` there could otherwise point it at another server, turn order tools on or loosen the policy. The plugin sets `TRADEPILOT_ROOT` to its data directory.
 
 Several clients (for example Claude Desktop and Claude Code) can run the server on the same data directory at once. The state file is locked for every change and reloaded when another process wrote it, so plans, alerts, linked orders and confirmation tokens stay consistent and a due plan is sent by only one of them.

@@ -21,19 +21,24 @@ export const HANDLED_APART = [
   ...CREDENTIAL_PAIRS.flatMap(([, key, secret]) => [key, secret]),
 ] as const satisfies readonly RuntimeEnvName[];
 
-/**
- * Every other setting: sent when set, and deleted from the Worker when not, so a setting removed from `.env.local`
- * does not stay behind. Unset ones take their defaults in config.ts, never a copy of them here.
- */
+/** Every other setting the server reads: sent when set. */
 export const FORWARDED: readonly RuntimeEnvName[] = RUNTIME_ENV_NAMES.filter((name) => !(HANDLED_APART as readonly string[]).includes(name));
 
-/** The body of `wrangler secret bulk`: a value sets a secret, null deletes it. */
-export function workerSecrets(env: RuntimeEnv): Record<string, string | null> {
+/**
+ * The body of `wrangler secret bulk`: a value sets a secret, null deletes it. A setting not in `.env.local` is left as
+ * it is on the Worker (it may have been set with `wrangler secret put` or in the dashboard) unless `prune` is given,
+ * which deletes it so the Worker falls back to the default in code. A Trading 212 key goes only with its secret: an
+ * account with either missing is deleted, as before.
+ */
+export function workerSecrets(env: RuntimeEnv, { prune = false }: { prune?: boolean } = {}): Record<string, string | null> {
   const secrets: Record<string, string | null> = {
     APP_LOGIN_PASSWORD: env.APP_LOGIN_PASSWORD || null,
     AUTH_SIGNING_SECRET: env.AUTH_SIGNING_SECRET || null,
   };
-  for (const name of FORWARDED) secrets[name] = env[name] || null;
+  for (const name of FORWARDED) {
+    if (env[name]) secrets[name] = env[name]!;
+    else if (prune) secrets[name] = null;
+  }
   for (const [, keyName, secretName] of CREDENTIAL_PAIRS) {
     const both = Boolean(env[keyName] && env[secretName]);
     secrets[keyName] = both ? env[keyName]! : null;
@@ -41,3 +46,6 @@ export function workerSecrets(env: RuntimeEnv): Record<string, string | null> {
   }
   return secrets;
 }
+
+/** The settings `.env.local` leaves out: kept on the Worker as they are, or deleted with `prune`. */
+export const unsetSettings = (env: RuntimeEnv): RuntimeEnvName[] => FORWARDED.filter((name) => !env[name]);

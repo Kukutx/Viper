@@ -14,7 +14,7 @@ ENV NODE_ENV=production
 ENV PORT=8000
 # A published port reaches the container's own interface, not its loopback; outside Docker the server listens on
 # loopback while PUBLIC_BASE_URL is a localhost address.
-ENV HOST=0.0.0.0
+ENV TRADEPILOT_HOST=0.0.0.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 COPY --from=build /app/dist ./dist
