@@ -1807,6 +1807,33 @@ def main() -> None:
             # scrolled to lands below both, not under them.
             assert abs(page.evaluate("document.getElementById('page-index').getBoundingClientRect().top - document.getElementById('tool-strip').getBoundingClientRect().bottom")) <= 1
             assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.getElementById('tool-strip').getBoundingClientRect().bottom - 1")
+            # Nor does a control reached with Tab or Shift+Tab: while the bar sticks its height is part of the page's
+            # scroll padding (--page-index-h on the root, core/dom.js), the one sum the jumps and the result reveal use.
+            # In English at 1100 and 900 px the links wrap onto a second row or the bar stays under the title, every
+            # link in reach of a pointer.
+            assert page.evaluate("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--page-index-h')) === document.getElementById('page-index').offsetHeight")
+            under_bar = '''() => {const el = document.activeElement, nav = document.getElementById('page-index');
+              if (!document.getElementById('result').contains(el) || nav.contains(el) || getComputedStyle(nav).position !== 'sticky') return null;
+              const bar = nav.getBoundingClientRect(), top = el.getBoundingClientRect().top;
+              return top < bar.bottom - 1 && Math.abs(bar.top - parseFloat(getComputedStyle(nav).top)) <= 1 ? (el.id || el.className) + ' at ' + Math.round(top) : null;}'''
+            size = page.viewport_size
+            for lang, width in (('zh-CN', 1440), ('en', 1100), ('en', 900)):
+                page.locator('#ui-language').select_option(lang)
+                page.set_viewport_size({'width': width, 'height': 920})
+                page.wait_for_timeout(300)
+                reach = page.evaluate('''() => [...document.querySelectorAll('#page-index .page-index-link')].filter(link => {
+                  const r = link.getBoundingClientRect(); link.scrollIntoView({block: 'nearest'});
+                  const at = document.elementFromPoint(r.left + r.width / 2, link.getBoundingClientRect().top + r.height / 2);
+                  return !(at && link.contains(at));}).map(link => link.textContent)''')
+                assert reach == [], (lang, width, reach)
+                page.locator('#result button, #result a[href]').first.focus()
+                covered = []
+                for key in ['Tab'] * 40 + ['Shift+Tab'] * 40:
+                    page.keyboard.press(key)
+                    covered += [found] if (found := page.evaluate(under_bar)) else []
+                assert covered == [], (lang, width, covered)
+            page.locator('#ui-language').select_option('zh-CN')
+            page.set_viewport_size(size)
             page.evaluate('scrollTo(0, 0)')
             page.wait_for_function("document.querySelectorAll('#page-index [aria-current]').length === 0", timeout=5000)
             page.locator('#to-top').wait_for(state='hidden', timeout=5000)
