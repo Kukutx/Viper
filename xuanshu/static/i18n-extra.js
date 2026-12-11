@@ -4898,6 +4898,14 @@ const UI_EXTRA = {
 "Next year →",
 "翌年 →"
 ],
+"后加五种原局神煞": [
+"The five later-added Shen Sha, natal",
+"後から加えた五種の神煞（原局）"
+],
+"后加的天厨贵人、十恶大败、阴差阳错、孤鸾、金神另与 @lunisolar/plugin-char8ex 对照，只比原局。它的孤鸾要日柱和时柱都在八个干支里才标，金神不论日干都标，与玄枢所引规则不同：这两种只比日柱或时柱，规则不同的盘不比较。": [
+"The later-added Tian Chu Noble, Shi E Da Bai, Yin Cha Yang Cuo, Gu Luan and Jin Shen are checked against @lunisolar/plugin-char8ex instead, on the natal pillars only. It marks Gu Luan only when both the day and the hour pillar are among the eight, and Jin Shen whatever the day stem; these differ from the rules XuanShu cites, so for these two only the day or the hour pillar is compared and the charts where the rules differ are left out.",
+"後から加えた天厨貴人・十悪大敗・陰差陽錯・孤鸞・金神は、別に @lunisolar/plugin-char8ex と照合し、原局だけを比べます。同ライブラリは孤鸞を日柱と時柱がともに八つの干支にあるときだけ付け、金神を日干にかかわらず付けます。玄枢が引く規則と異なるため、この二つは日柱か時柱だけを比べ、規則の異なる盤は比較しません。"
+],
 "后辈、教养与创造性表达": [
 "Juniors, upbringing and creative expression",
 "後輩、養育と創造的な表現"

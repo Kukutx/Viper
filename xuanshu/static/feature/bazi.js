@@ -300,10 +300,12 @@ function renderBazi(b) {
     append(box, 'div', 'pillar-head', nameMap[key]);
     append(box, 'div', 'pillar-god', p.ten_god_of_stem);
     append(box, 'div', 'pillar-stem ' + elementClass(p.stem_element), p.stem);
-    const branch = append(box, 'div', 'pillar-branch ' + elementClass(p.branch_element), p.branch);
-    // A branch inside the day pillar's or the year pillar's 旬空 is marked on the branch itself.
+    // A branch inside the day pillar's or the year pillar's 旬空 is marked beside its tile, or under it in a narrow
+    // pillar: the mark follows the tile rather than sitting in it, so the tile keeps the size of the stem's.
+    const branchBox = append(box, 'div', 'pillar-branch-box');
+    append(branchBox, 'div', 'pillar-branch ' + elementClass(p.branch_element), p.branch);
     if ((p.void_of || []).length) {
-      const mark = append(branch, 'span', 'void-mark', p.void_of.map(k => k === 'day' ? '日空' : '年空').join('·'));
+      const mark = append(branchBox, 'span', 'void-mark', p.void_of.map(k => k === 'day' ? '日空' : '年空').join('·'));
       tip(mark, p.void_of.map(k => k === 'day' ? '落在日柱旬空' : '落在年柱旬空').join('；'));
     }
     append(box, 'div', 'pillar-sub', p.stem_element + ' / ' + p.branch_element);

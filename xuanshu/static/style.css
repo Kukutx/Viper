@@ -1025,13 +1025,14 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 .pillar-stage{font-size:var(--fs-sm);color:var(--text2);margin-top:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px}
 .pillar-stage b{font-weight:500}
 .pillar-stage-label{color:var(--muted)}
-.pillar-branch{position:relative}
+.pillar-branch-box{position:relative;width:fit-content;max-width:100%;margin:4px auto 0}
+.pillar-branch-box>.pillar-branch{margin:0 auto}
 .void-mark{position:absolute;top:4px;left:calc(100% + 6px);font-family:var(--sans);font-size:var(--fs-xs);font-weight:400;line-height:1.4;white-space:nowrap;padding:0 5px;border:1px dashed var(--border-strong);border-radius:999px;color:var(--muted);background:var(--panel)}
-/* In a narrow pillar the void mark goes under the branch instead of over its right side; an English mark (year void) needs
+/* In a narrow pillar the void mark goes under the branch tile instead of beside it; an English mark (year void) needs
    a wider column to sit beside the glyph than a two-character one. */
 .pillar{container:pillar / inline-size}
-@container pillar (max-width:190px){.void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:0 auto 4px;white-space:normal}}
-@container pillar (max-width:240px){:lang(en) .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:0 auto 4px;white-space:normal}}
+@container pillar (max-width:190px){.void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:4px auto 0;white-space:normal}}
+@container pillar (max-width:240px){:lang(en) .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:4px auto 0;white-space:normal}}
 .pillar-links{--gap:11px;display:flex;flex-direction:column;gap:2px;margin:2px 0 6px}
 .pillar-links.below{margin:6px 0 2px}
 .pillar-link-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:var(--gap)}
@@ -2474,7 +2475,7 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   .header-right{gap:8px}
   .pillar-grid{gap:5px}
   .pillar-links{--gap:5px}
-  .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:0 auto 4px;white-space:normal}
+  .void-mark{position:static;display:block;width:fit-content;max-width:100%;margin:4px auto 0;white-space:normal}
   .pillar-link-label{font-size:var(--fs-xs)}
   .pillar{--pad-top:22px;--pad-x:3px;padding:var(--pad-top) var(--pad-x) 10px}
   .dayun-now{display:block;width:max-content;margin:3px 0 0}

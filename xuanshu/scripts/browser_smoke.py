@@ -851,6 +851,22 @@ def main() -> None:
             assert page.locator('.pillar-stage').count() == 8
             assert page.locator('.pillar').nth(1).locator('.void-mark').inner_text() == '年空'
             assert page.locator('.pillar').nth(3).locator('.void-mark').inner_text() == '日空'
+            # The void mark follows the branch tile instead of sitting in it, so the tile stays the size of the stem's:
+            # beside the tile in a wide pillar, under it in a phone's narrow one.
+            void_js = '''() => [...document.querySelectorAll('.pillar .void-mark')].map(m => {
+                const tile = m.previousElementSibling, stem = m.closest('.pillar').querySelector('.pillar-stem');
+                const t = tile.getBoundingClientRect(), k = m.getBoundingClientRect(), s = stem.getBoundingClientRect();
+                return {inTile: !!m.closest('.pillar-branch'), after: tile.classList.contains('pillar-branch'),
+                        sameSize: Math.abs(t.width - s.width) < 1 && Math.abs(t.height - s.height) < 1,
+                        beside: k.left >= t.right - 1, under: k.top >= t.bottom - 1};
+            })'''
+            marks = page.evaluate(void_js)
+            assert len(marks) == 2 and all(not m['inTile'] and m['after'] and m['sameSize'] and m['beside'] for m in marks), marks
+            page.set_viewport_size({'width': 390, 'height': 844})
+            page.wait_for_timeout(200)
+            marks = page.evaluate(void_js)
+            assert all(not m['inTile'] and m['sameSize'] and m['under'] for m in marks), marks
+            page.set_viewport_size({'width': 1440, 'height': 920})
             assert '星运帝旺自坐帝旺' in page.locator('.pillar.day-master').inner_text().replace('\n', '')
             # Relations between pillars as labelled brackets: stems above, branches below.
             assert sorted(page.locator('.pillar-links:not(.below) .pillar-link-label').all_inner_texts()) == ['庚甲相冲', '甲庚相冲']
@@ -2014,10 +2030,16 @@ def main() -> None:
             # Calculation cross-check: the committed evaluation summary in a dialog.
             page.locator('#crosscheck-open').click()
             page.locator('#crosscheck-differences li').first.wait_for(timeout=30000)
-            assert page.locator('#crosscheck-dialog .crosscheck-table tbody tr').count() == 41
+            assert page.locator('#crosscheck-dialog .crosscheck-table tbody tr').count() == 42
             assert page.locator('#crosscheck-dialog h4', has_text='八字神煞对照').count() == 1
             shensha_line = page.locator('#crosscheck-dialog p', has_text='种神煞逐柱比较').inner_text()
-            rerun = json.loads((ROOT / 'static/crosscheck-summary.json').read_text(encoding='utf-8'))['shensha'].get('generated')
+            shensha_summary = json.loads((ROOT / 'static/crosscheck-summary.json').read_text(encoding='utf-8'))['shensha']
+            rerun = shensha_summary.get('generated')
+            # The five later stars, checked against @lunisolar/plugin-char8ex, sit in the same table as a third row.
+            char8ex = shensha_summary['char8ex']['natal']
+            assert [row.split('\t') for row in page.locator('#crosscheck-shensha tbody tr').all_inner_texts()][2] == [
+                '后加五种原局神煞', '@lunisolar/plugin-char8ex', f"{char8ex['checked']:,}", str(char8ex['mismatches']), '100.000%']
+            assert page.locator('#crosscheck-dialog p', has_text='另与 @lunisolar/plugin-char8ex 对照，只比原局').count() == 1
             assert '21 种神煞逐柱比较' in shensha_line and (('这一节单独重跑于 ' + rerun) in shensha_line if rerun else '重跑' not in shensha_line), shensha_line
             assert '100.000%' in page.locator('#crosscheck-dialog').inner_text()
             # The dialog's wide tables are marked like the page's own: an edge fade wherever one scrolls sideways.
