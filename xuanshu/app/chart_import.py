@@ -16,7 +16,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .engines import BRANCHES, STEMS, BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
+from .engines import BRANCHES, PALACE_NAMES, STEMS, BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
 from .hours import day_hours
 from .reference import FOUR_TYPES
 from .ziwei_extensions import BODYMASTER_BY_YEAR_BRANCH, BRIGHTNESS_LEVELS, LIFEMASTER_BY_BRANCH
@@ -24,12 +24,10 @@ from .ziwei_extensions import BODYMASTER_BY_YEAR_BRANCH, BRIGHTNESS_LEVELS, LIFE
 MAJOR_STARS = ('紫微', '天机', '太阳', '武曲', '天同', '廉贞', '天府', '太阴', '贪狼', '巨门', '天相', '天梁', '七杀', '破军')
 TRANSFORMING_STARS = MAJOR_STARS + ('文昌', '文曲', '左辅', '右弼')
 MASTER_STARS = frozenset(LIFEMASTER_BY_BRANCH + BODYMASTER_BY_YEAR_BRANCH)
-# Pasted name -> XuanShu palace name. 交友/奴仆 and 事业 are common alternative names.
-PALACE_ALIASES = {
-    '命宫': '命宫', '兄弟': '兄弟宫', '夫妻': '夫妻宫', '子女': '子女宫', '财帛': '财帛宫', '疾厄': '疾厄宫',
-    '迁移': '迁移宫', '仆役': '仆役宫', '交友': '仆役宫', '奴仆': '仆役宫', '官禄': '官禄宫', '事业': '官禄宫',
-    '田宅': '田宅宫', '福德': '福德宫', '父母': '父母宫',
-}
+# Pasted name -> XuanShu palace name: each palace name without its 宫 (命宫 keeps it), and the common alternative
+# names 交友/奴仆 and 事业.
+PALACE_ALIASES = {**{name if name == '命宫' else name.removesuffix('宫'): name for name in PALACE_NAMES},
+                  '交友': '仆役宫', '奴仆': '仆役宫', '事业': '官禄宫'}
 # Traditional characters that appear in chart terms, so charts from Taiwan and Hong Kong parse too.
 TRADITIONAL = str.maketrans('宮財遷僕祿機陽貞貪門軍權時殺陰輔羅鈴鉞業體帛無於廟', '宫财迁仆禄机阳贞贪门军权时杀阴辅罗铃钺业体帛无于庙')
 STEM_CLASS, BRANCH_CLASS = '[' + ''.join(STEMS) + ']', '[' + ''.join(BRANCHES) + ']'

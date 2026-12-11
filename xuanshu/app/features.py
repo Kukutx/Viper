@@ -10,9 +10,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .astronomy import calendar_time, from_jd, solar_term_jd, TERMS, chinese_lunar_date
-from .engines import BirthInput, calculate_bazi, calculate_ziwei, STEMS, BRANCHES
+from .engines import BirthInput, PALACE_NAMES, calculate_bazi, calculate_ziwei, branch_labels
+from .ganzhi import BRANCHES, SEXAGENARY, STEMS, day_index, year_index
 from .festivals import day_marks, lunar_or_rollover
-from .reference import BRANCH_HARMONY, BRANCH_CLASH, PALACE_TOPICS
+from .reference import PALACE_TOPICS
 
 
 class CalendarRequest(BaseModel):
@@ -45,15 +46,11 @@ class PairComparisonInput(PairInput):
 class PalaceRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     birth: BirthInput
-    palace: Literal[
-        '命宫', '兄弟宫', '夫妻宫', '子女宫', '财帛宫', '疾厄宫',
-        '迁移宫', '仆役宫', '官禄宫', '田宅宫', '福德宫', '父母宫',
-    ]
+    palace: Literal[PALACE_NAMES]
 
 
 def _day_pillar(day: date) -> str:
-    i = (54 + (day - date(2000, 1, 1)).days) % 60
-    return STEMS[i % 10] + BRANCHES[i % 12]
+    return SEXAGENARY[day_index(day)]
 
 
 def calendar_days(request: CalendarRequest) -> dict:
@@ -90,14 +87,8 @@ def calendar_days(request: CalendarRequest) -> dict:
 
 
 def _branch_relation(left: str, right: str) -> str:
-    if left == right:
-        return '同支'
-    pair = frozenset((left, right))
-    if pair in BRANCH_HARMONY:
-        return '六合'
-    if pair in BRANCH_CLASH:
-        return '六冲'
-    return '未标记六合或六冲'
+    # The one of 同支, 六合 and 六冲 two branches form (at most one applies), from the shared branch labels.
+    return next((label for label in branch_labels(left, right) if label in ('同支', '六合', '六冲')), '未标记六合或六冲')
 
 
 def compare_charts(request: PairInput) -> dict:
@@ -199,13 +190,11 @@ def annual_transformations(request: AnnualRequest, chart: dict | None = None) ->
     are NOT implied by these labels. ``chart`` is the natal Zi Wei chart of ``request.birth`` when the
     caller already has it (it is only read).
     """
-    from .engines import PALACE_NAMES
     from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
     if chart is None:
         chart = calculate_ziwei(request.birth)
-    stem_idx = (request.lunar_year - 1984) % 10
-    stem = STEMS[stem_idx]
-    year_branch = BRANCHES[(request.lunar_year - 1984) % 12]
+    stem = STEMS[year_index(request.lunar_year) % 10]
+    year_branch = BRANCHES[year_index(request.lunar_year) % 12]
     natal_ming_branch_idx = BRANCHES.index(chart['ming_palace'])
     palace_at = lambda branch: PALACE_NAMES[(natal_ming_branch_idx - BRANCHES.index(branch)) % 12]
     natal = {t['star']: t['type'] for t in chart['birth_year_transformations']}

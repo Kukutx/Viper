@@ -8,32 +8,24 @@ edges of every matching run are bisected to the second.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import from_jd, solar_term_jd
-from .engines import BRANCHES, STEMS, chart_lunar_date, pillar_indices
+from .engines import chart_lunar_date, pillar_indices
+from .ganzhi import BRANCHES, SEXAGENARY, STEMS, day_index, sexagenary_index, year_index
+from .localtime import IanaZone, local_time_issue
 
 STEP = timedelta(minutes=15)
 MAX_MATCHES = 40
 UTC = timezone.utc
 
 
-def sexagenary_index(text: str) -> int:
-    """Sexagenary index (0 = jia-zi) of a two-character stem-branch pair; ValueError if impossible."""
-    if len(text) != 2 or text[0] not in STEMS or text[1] not in BRANCHES:
-        raise ValueError(f'{text!r} is not a heavenly stem followed by an earthly branch')
-    stem, branch = STEMS.index(text[0]), BRANCHES.index(text[1])
-    if stem % 2 != branch % 2:
-        raise ValueError(f'{text} never occurs: a yang stem pairs only with a yang branch')
-    return next(i for i in range(60) if i % 10 == stem and i % 12 == branch)
-
-
 def pillar_text(index: int) -> str:
-    return STEMS[index % 10] + BRANCHES[index % 12]
+    return SEXAGENARY[index % 60]
 
 
 class PillarSearchRequest(BaseModel):
@@ -42,7 +34,7 @@ class PillarSearchRequest(BaseModel):
     month: str = Field(description='Month pillar, same form')
     day: str = Field(description='Day pillar, same form')
     hour: str | None = Field(default=None, description='Hour pillar, same form; omit to match whole days')
-    timezone: str = Field(default='Asia/Shanghai', description='IANA timezone the results are shown in')
+    timezone: IanaZone = Field(default='Asia/Shanghai', description='IANA timezone the results are shown in')
     late_zi_day_rollover: bool = Field(default=False, description='Set true for traditional 23:00 day change')
     time_mode: Literal['clock', 'mean_solar', 'apparent_solar'] = 'clock'
     longitude: float | None = Field(default=None, ge=-180, le=180, description='Birthplace longitude, east positive; required for solar-time modes')
@@ -55,15 +47,6 @@ class PillarSearchRequest(BaseModel):
         if value is not None:
             sexagenary_index(value.strip())
             return value.strip()
-        return value
-
-    @field_validator('timezone')
-    @classmethod
-    def valid_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f'Unknown IANA timezone: {value}') from exc
         return value
 
     @model_validator(mode='after')
@@ -111,9 +94,7 @@ def _form_reading(start: datetime, end: datetime, zone: ZoneInfo) -> str | None:
     chart engines, so the midpoint is tried first and other points of the interval after it."""
     for fraction in (0.5, 0.25, 0.75, 0.1, 0.9, 0.02, 0.98):
         reading = (start + (end - start) * fraction).astimezone(zone).replace(second=0, microsecond=0, tzinfo=None, fold=0)
-        first, second = reading.replace(tzinfo=zone), reading.replace(tzinfo=zone, fold=1)
-        exists = first.astimezone(UTC).astimezone(zone).replace(tzinfo=None) == reading
-        if exists and first.utcoffset() == second.utcoffset() and start <= first < end:
+        if local_time_issue(reading, zone) is None and start <= reading.replace(tzinfo=zone) < end:
             return reading.isoformat(timespec='minutes')
     return None
 
@@ -158,13 +139,13 @@ def pillars_to_dates(req: PillarSearchRequest) -> dict:
     if not problems:
         offset = (month % 12 - 2) % 12
         for solar_year in range(req.start_year - 1, req.end_year + 1):
-            if (solar_year - 1984) % 60 != year:
+            if year_index(solar_year) != year:
                 continue
             opens, closes = _month_window(solar_year, offset)
             if closes <= lower or opens >= upper:
                 continue
             first, last = (opens - timedelta(days=2)).date(), (closes + timedelta(days=2)).date()
-            candidate = first + timedelta(days=(day - (54 + (first - date(2000, 1, 1)).days)) % 60)
+            candidate = first + timedelta(days=(day - day_index(first)) % 60)
             while candidate <= last:
                 # Sample the effective day widely: solar time can move a clock reading by several hours.
                 begin = datetime.combine(candidate - timedelta(days=1), datetime.min.time(), zone).astimezone(UTC)

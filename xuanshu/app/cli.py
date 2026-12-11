@@ -11,7 +11,7 @@ from .qimen import QimenRequest, qimen_chart
 from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart
 from .chart_audit import QimenAuditRequest, qimen_reference_audit
 from .astronomy import chinese_lunar_date, get_solar_terms
-from .engines import BirthInput, calculate_bazi, calculate_ziwei, combined_chart
+from .engines import PALACE_NAMES, BirthInput, calculate_bazi, calculate_ziwei, combined_chart
 from .extended import BirthWindowRequest, LunarToGregorianRequest, birth_window, lunar_to_gregorian
 from .features import AnnualRequest, TimeAuditRequest, annual_transformations, time_audit
 from .mcp import TOOL_DEFS
@@ -36,7 +36,7 @@ def main(argv=None) -> int:
         p.add_argument('--longitude', type=float)
         p.add_argument('--late-zi', action='store_true')
         if name == 'deep-review':
-            p.add_argument('--palace',choices=['命宫','兄弟宫','夫妻宫','子女宫','财帛宫','疾厄宫','迁移宫','仆役宫','官禄宫','田宅宫','福德宫','父母宫'],default='命宫')
+            p.add_argument('--palace',choices=PALACE_NAMES,default='命宫')
             p.add_argument('--year',type=int,help='Optional annual transformation year')
         if name == 'ziwei-pro':
             p.add_argument('--target', help='Optional YYYY-MM-DD for flow horoscopes')

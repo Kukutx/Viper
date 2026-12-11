@@ -239,6 +239,27 @@ def chinese_lunar_date(solar_date: date, allow_rollover_day: bool = False, allow
     return dict(_lunar_date(solar_date))
 
 
+@lru_cache(maxsize=256)
+def _term_window(year: int) -> tuple[tuple[tuple[datetime, str], ...], tuple[datetime, ...]]:
+    """The 72 solar terms of year-1..year+1 sorted by instant, and their instants for bisect."""
+    events = tuple(sorted(
+        ((from_jd(solar_term_jd(y, lon)), name) for y in (year - 1, year, year + 1) for name, lon, _, _ in TERMS),
+        key=lambda item: item[0],
+    ))
+    return events, tuple(time for time, _ in events)
+
+
+def term_neighbors(instant: datetime) -> tuple[tuple[str, datetime], tuple[str, datetime]]:
+    """The latest of the 24 solar terms at or before an aware instant (inclusive) and the one after it, as
+    (name, UTC instant). The one search for the current solar term."""
+    events, instants = _term_window(instant.year)
+    i = bisect_right(instants, instant)
+    if i == 0 or i == len(events):
+        raise ValueError('No previous solar term')
+    (start, name), (end, following) = events[i - 1], events[i]
+    return (name, start), (following, end)
+
+
 @lru_cache(maxsize=1024)
 def _jie_around_year(year: int) -> tuple[tuple[str, datetime], ...]:
     """The 12 solar-term month boundaries (jie), as UTC-aware instants."""

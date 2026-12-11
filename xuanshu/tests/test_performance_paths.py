@@ -13,12 +13,12 @@ from fastapi.testclient import TestClient
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from app.astronomy import TERMS, _jie_around_year, chinese_lunar_date, from_jd, jie_neighbors, solar_term_jd
+from app.astronomy import TERMS, _jie_around_year, chinese_lunar_date, from_jd, jie_neighbors, solar_term_jd, term_neighbors
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei, normalized_dt
 from app.extended import BirthWindowRequest, birth_window
 from app.festivals import sanfu, starts_of_year
 from app.main import app, plain_json
-from app.qimen import QimenRequest, _term_at, qimen_chart
+from app.qimen import QimenRequest, qimen_chart
 from app.static_cache import CachedStaticFiles
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,8 +52,8 @@ def test_bisected_term_lookups_match_a_linear_scan_at_exact_instants(year):
             assert jie_neighbors(instant) == _jie_brute(instant)
     for name, longitude, _, _ in TERMS:
         event = from_jd(solar_term_jd(year, longitude))
-        assert _term_at(event) == (event, name)
-        assert _term_at(event - tick)[1] != name
+        assert term_neighbors(event)[0] == (name, event)
+        assert term_neighbors(event - tick)[1] == (name, event)
 
 
 def _window_by_full_charts(request: BirthWindowRequest) -> list[tuple]:

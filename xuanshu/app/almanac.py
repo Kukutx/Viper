@@ -9,22 +9,19 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, time, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
-from .astronomy import TERMS, chinese_lunar_date, from_jd, moon_data, signed_degrees, solar_term_jd, sun_data, to_jd
-from .engines import (ANIMALS, BRANCHES, STEMS, STEM_ELEMENT, BirthInput, _ten_god, calculate_bazi, local_time_issue,
-                      normalized_dt, pillar_indices)
+from .astronomy import chinese_lunar_date, from_jd, moon_data, signed_degrees, sun_data, term_neighbors, to_jd
+from .engines import ANIMALS, BRANCHES, STEMS, STEM_ELEMENT, BirthInput, _ten_god, calculate_bazi, normalized_dt, pillar_indices
+from .ganzhi import LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS
+from .localtime import IanaZone, local_time_issue
 from .festivals import day_marks
 from .life_path import _relations
 from .workflows import DAY_OFFICERS
 
-LUNAR_MONTHS = ('正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月')
-LUNAR_DAYS = ('初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
-              '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
-              '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十')
 WEEKDAYS = tuple('一二三四五六日')
 # Elongation of the Moon from the Sun; the four principal phases get a window of
 # about half a day either side, the rest of the cycle the intermediate names.
@@ -36,17 +33,8 @@ PILLAR_KEYS = ('year', 'month', 'day', 'hour')
 class DailyAlmanacRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     moment: str | None = Field(default=None, description='ISO time such as 2026-10-11T09:30 read in timezone, or with an offset (2026-10-11T09:30+08:00) to pick one reading of a repeated daylight-saving hour; omit for the current time')
-    timezone: str = Field(default='Asia/Shanghai', description='IANA timezone of the moment')
+    timezone: IanaZone = Field(default='Asia/Shanghai', description='IANA timezone of the moment')
     birth: BirthInput | None = Field(default=None, description='Optional natal data for ten gods and branch relations; not stored')
-
-    @field_validator('timezone')
-    @classmethod
-    def valid_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f'Unknown IANA timezone: {value}') from exc
-        return value
 
     @field_validator('moment')
     @classmethod
@@ -88,13 +76,6 @@ class DailyAlmanacRequest(BaseModel):
 
 def lunar_label(lunar: dict) -> str:
     return ('闰' if lunar['is_leap_month'] else '') + LUNAR_MONTHS[lunar['month'] - 1] + LUNAR_DAYS[lunar['day'] - 1]
-
-
-def _terms_around(instant: datetime) -> tuple[tuple[str, datetime], tuple[str, datetime]]:
-    events = sorted((from_jd(solar_term_jd(year, lon)), name)
-                    for year in (instant.year - 1, instant.year, instant.year + 1) for name, lon, _, __ in TERMS)
-    index = max(i for i, (when, _) in enumerate(events) if when <= instant)
-    return (events[index][1], events[index][0]), (events[index + 1][1], events[index + 1][0])
 
 
 def _day_officer(instant: datetime) -> dict:
@@ -202,7 +183,7 @@ def daily_almanac(req: DailyAlmanacRequest) -> dict:
     indices, _, _ = pillar_indices(instant)
     pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices)}
     lunar = chinese_lunar_date(instant.date())
-    (current_name, current_start), (next_name, next_start) = _terms_around(instant)
+    (current_name, current_start), (next_name, next_start) = term_neighbors(instant)
     current_local, next_local = current_start.astimezone(instant.tzinfo), next_start.astimezone(instant.tzinfo)
     span = (next_start - current_start).total_seconds()
     result = {

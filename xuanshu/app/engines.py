@@ -8,24 +8,24 @@ and 10-year palace periods. No fortune telling by a language model.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from functools import lru_cache
-from typing import Annotated, Literal, NamedTuple
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Literal, NamedTuple
+from zoneinfo import ZoneInfo
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import chinese_lunar_date, from_jd, solar_term_jd, solar_month_offset, nearest_jie
 
 from .reference import (HIDDEN_STEMS, NAYIN_NAMES, FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL, BRANCH_HARMONY, BRANCH_CLASH, BRANCH_HARM, BRANCH_PUNISH,
                         BRANCH_SEASONS, BRANCH_TRIADS, GROWTH_START, STEM_CLASHES, STEM_COMBINATIONS)
+from .ganzhi import BRANCHES, STEMS, day_index, sexagenary_by_pair, year_index
+from .localtime import IanaZone, local_time_issue
 from .timebasis import time_basis
 from .shensha import natal_bases, natal_shensha, rule_notes, stars_on
 from .ziwei_extensions import (BRIGHTNESS, CHANGSHENG, adjunct_stars, cycle_positions, nominal_small_limit_ages,
                                LIFEMASTER_BY_BRANCH, BODYMASTER_BY_YEAR_BRANCH)
 
-STEMS = tuple('甲乙丙丁戊己庚辛壬癸')
-BRANCHES = tuple('子丑寅卯辰巳午未申酉戌亥')
 ELEMENTS = tuple('木火土金水')
 STEM_ELEMENT = tuple('木木火火土土金金水水')
 BRANCH_ELEMENT = tuple('水土木木土火火土金金土水')
@@ -42,24 +42,12 @@ KUI_YUE_BY_STEM = ((1, 7), (0, 8), (11, 9), (11, 9), (1, 7), (0, 8), (1, 7), (6,
 TIANMA_BY_BRANCH = tuple((2, 11, 8, 5)[branch % 4] for branch in range(12))
 
 
-def valid_zone(value: str) -> str:
-    """An IANA time zone name the server's tz database knows."""
-    try:
-        ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValueError(f'Unknown IANA timezone: {value}') from exc
-    return value
-
-
-IanaZone = Annotated[str, AfterValidator(valid_zone)]
-
-
 class BirthInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     birth_datetime: str = Field(description='ISO 8601 local birth time, e.g. 1995-06-08T14:30; for a clock time repeated or skipped by a '
                                 'daylight-saving change, append the UTC offset the clock showed, e.g. 1988-09-11T01:30+09:00')
-    timezone: str = Field(default='Asia/Shanghai', description='IANA timezone, e.g. Asia/Shanghai, Europe/Rome')
+    timezone: IanaZone = Field(default='Asia/Shanghai', description='IANA timezone, e.g. Asia/Shanghai, Europe/Rome')
     gender: Literal['male', 'female', 'unspecified'] = 'unspecified'
     late_zi_day_rollover: bool = Field(default=False, description='Set true for traditional 23:00 day change')
     leap_month_second_half_as_next: bool = True
@@ -82,32 +70,12 @@ class BirthInput(BaseModel):
             raise ValueError('Use ISO 8601 datetime like 1995-06-08T14:30') from exc
         return value
 
-    @field_validator('timezone')
-    @classmethod
-    def valid_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f'Unknown IANA timezone: {value}') from exc
-        return value
-
 
 def _offset_text(delta) -> str:
     seconds = int(delta.total_seconds())
     sign, seconds = ('-' if seconds < 0 else '+'), abs(seconds)
     text = f'{sign}{seconds // 3600:02d}:{seconds % 3600 // 60:02d}'
     return text + (f':{seconds % 60:02d}' if seconds % 60 else '')
-
-
-def local_time_issue(reading: datetime, zone) -> str | None:
-    """Whether a naive wall-clock reading names exactly one instant in ``zone``: 'skipped' when a daylight-saving
-    (or calendar) jump leaves it out, 'repeated' when a fall-back shows it twice, None when it is unambiguous."""
-    local = reading.replace(tzinfo=zone, fold=0)
-    if local.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None) != reading.replace(fold=0):
-        return 'skipped'
-    if local.utcoffset() != local.replace(fold=1).utcoffset():
-        return 'repeated'
-    return None
 
 
 def normalized_dt(inp: BirthInput) -> datetime:
@@ -172,7 +140,7 @@ def natal_interactions(pillar: str, natal: dict, pillar_keys: tuple[str, ...] = 
         'ten_god_of_stem': _ten_god(master, stem),
         'hidden_stems': [{'stem': hidden, 'element': STEM_ELEMENT[STEMS.index(hidden)], 'ten_god': _ten_god(master, STEMS.index(hidden))}
                          for hidden in HIDDEN_STEMS[pillar[1]]],
-        'na_yin': NAYIN_NAMES[_sexagenary_by_pair(stem, branch) // 2],
+        'na_yin': NAYIN_NAMES[sexagenary_by_pair(stem, branch) // 2],
         'growth_stage': growth_stage(master, branch),
         'self_stage': growth_stage(stem, branch),
         'void_of': [key for key in ('day', 'year') if key in natal_pillars and pillar[1] in natal_pillars[key]['xun_kong']],
@@ -189,10 +157,6 @@ def natal_interactions(pillar: str, natal: dict, pillar_keys: tuple[str, ...] = 
                           for group, element in table
                           if pillar[1] in group and all(b in present for b in group if b != pillar[1])],
     }
-
-
-def _sexagenary_by_pair(stem: int, branch: int) -> int:
-    return next(i for i in range(60) if i % 10 == stem and i % 12 == branch)
 
 
 def hour_branch_index(hour: int) -> int:
@@ -238,7 +202,7 @@ def pillar_indices(dt: datetime, late_zi_day_rollover: bool = False, time_mode: 
     effective, time_meta = time_basis(dt, time_mode, longitude)
     li_chun = from_jd(solar_term_jd(dt.year, 315))
     solar_year = dt.year if dt >= li_chun else dt.year - 1
-    year_idx = (solar_year - 1984) % 60
+    year_idx = year_index(solar_year)
     year_stem = year_idx % 10
 
     # Determine the month by an actual Jie event instant (inclusive), rather
@@ -246,14 +210,12 @@ def pillar_indices(dt: datetime, late_zi_day_rollover: bool = False, time_mode: 
     month_offset = solar_month_offset(dt)
     month_branch = (2 + month_offset) % 12
     month_stem = (2 + 2 * (year_stem % 5) + month_offset) % 10
-    month_idx = _sexagenary_by_pair(month_stem, month_branch)
+    month_idx = sexagenary_by_pair(month_stem, month_branch)
 
-    day_date = chart_day(effective, late_zi_day_rollover)
-    # Independently verified anchor: 2000-01-01 is 戊午日 (index 54).
-    day_idx = (54 + (day_date - date(2000,1,1)).days) % 60
+    day_idx = day_index(chart_day(effective, late_zi_day_rollover))
     hour_branch = hour_branch_index(effective.hour)
     hour_stem = (2 * (day_idx % 5) + hour_branch) % 10
-    hour_idx = _sexagenary_by_pair(hour_stem, hour_branch)
+    hour_idx = sexagenary_by_pair(hour_stem, hour_branch)
     return (year_idx, month_idx, day_idx, hour_idx), effective, time_meta
 
 
@@ -364,7 +326,7 @@ def _month_stem_for_branch(lunar_year_stem: int, palace_branch: int) -> int:
 
 
 def _bureau(ming_stem: int, ming_branch: int) -> tuple[str, int]:
-    sexagenary = _sexagenary_by_pair(ming_stem, ming_branch)
+    sexagenary = sexagenary_by_pair(ming_stem, ming_branch)
     element = NAYIN_ELEMENT_30[sexagenary // 2]
     return element, BUREAU_NUM[element]
 
@@ -443,7 +405,7 @@ def ziwei_core(inp: BirthInput) -> ZiweiCore:
     time_index = hour_branch_index(effective.hour)
     ming = (2 + (month - 1) - time_index) % 12
     shen = (2 + (month - 1) + time_index) % 12
-    year_idx = (lunar['year'] - 1984) % 60
+    year_idx = year_index(lunar['year'])
     year_stem, year_branch = year_idx % 10, year_idx % 12
     ming_stem = _month_stem_for_branch(year_stem, ming)
     bureau_el, bureau_value = _bureau(ming_stem, ming)

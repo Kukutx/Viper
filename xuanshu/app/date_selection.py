@@ -14,12 +14,13 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import chinese_lunar_date
-from .engines import BirthInput, IanaZone, calculate_bazi, local_time_issue
+from .engines import BirthInput, calculate_bazi
+from .localtime import IanaZone, local_time_issue
 from .qimen import QimenRequest, qimen_chart
 from .reference import BRANCH_CLASH
-from .workflows import DayOfficerRequest, day_officer_calendar
+from .workflows import DAY_OFFICERS, DayOfficerRequest, day_officer_calendar
 
-Officer = Literal['建', '除', '满', '平', '定', '执', '破', '危', '成', '收', '开', '闭']
+Officer = Literal[DAY_OFFICERS]
 
 MAX_QIMEN_CHARTS = 40
 MISSING_HOURS_NOTE = '时钟拨动的日子（夏令时切换或整天跳过）里被跳过（skipped）或重复（repeated）的钟点不对应唯一的时刻，不排奇门盘，列在当天的 missing_hours 里。'

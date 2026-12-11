@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 
 from .astronomy import ROLLOVER_DAY_AFTER_RANGE, TERMS, calendar_time, chinese_lunar_date, solar_term_jd
-from .engines import STEMS
+from .ganzhi import LUNAR_DAY_NAMES as DAY_NAMES, LUNAR_MONTH_NAMES as MONTH_NAMES, STEMS, day_index
 
 # Lunar month and day of each festival. A leap month repeats the month's number but not its festivals: 闰五月初五 is
 # not 端午. 小年 differs by region, so both customary days are named.
@@ -18,10 +18,6 @@ LUNAR_FESTIVALS = {
     (7, 7): '七夕', (7, 15): '中元节', (8, 15): '中秋节', (9, 9): '重阳节', (10, 1): '寒衣节',
     (10, 15): '下元节', (12, 8): '腊八节', (12, 23): '北方小年', (12, 24): '南方小年',
 }
-MONTH_NAMES = ('正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月')
-DAY_NAMES = ('初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
-             '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
-             '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十')
 NINES = ('一九', '二九', '三九', '四九', '五九', '六九', '七九', '八九', '九九')
 SANFU_RULES = {
     '初伏': '夏至当天起数第三个庚日（夏至逢庚当天算第一个），初伏十天',
@@ -45,7 +41,7 @@ _LONGITUDE = {name: longitude for name, longitude, _month, _day in TERMS}
 
 
 def _stem(day: date) -> str:
-    return STEMS[(54 + (day - date(2000, 1, 1)).days) % 60 % 10]  # 2000-01-01 was a 戊午 day
+    return STEMS[day_index(day) % 10]
 
 
 @lru_cache(maxsize=512)

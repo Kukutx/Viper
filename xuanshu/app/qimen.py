@@ -6,16 +6,14 @@ including center-palace lodging, so alternative schools are never implicit.
 """
 from __future__ import annotations
 
-from bisect import bisect_right
-from datetime import datetime, timedelta, timezone
-from functools import lru_cache
+from datetime import timedelta, timezone
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .astronomy import TERMS, from_jd, solar_term_jd
-from .engines import (BirthInput, BRANCHES, STEMS, _sexagenary, _sexagenary_by_pair,
-                      chart_lunar_date, normalized_dt, pillar_indices)
+from .astronomy import term_neighbors
+from .engines import BirthInput, _sexagenary, chart_lunar_date, normalized_dt, pillar_indices
+from .ganzhi import BRANCHES, STEMS, sexagenary_by_pair
 
 # The 24 terms each have an upper/middle/lower bureau. Table values are the
 # standard published 時家拆補三元局数 table. Grouping is a convention, not astronomy.
@@ -51,25 +49,6 @@ class QimenRequest(BaseModel):
     system: Literal['hour-qimen-chabu-rotating'] = 'hour-qimen-chabu-rotating'
     include_day_hours: bool = Field(default=False, description='Also summarize the same day once per double hour (early and late Zi apart)')
     step_days: int = Field(default=0, ge=-7, le=7, description='Cast the same double hour this many days away instead (same time zone and time basis; days counted on the day the chart uses)')
-
-
-@lru_cache(maxsize=256)
-def _term_window(year: int) -> tuple[tuple[tuple[datetime, str], ...], tuple[datetime, ...]]:
-    """The 72 solar terms of year-1..year+1 sorted by instant, and their instants for bisect."""
-    events = tuple(sorted(
-        ((from_jd(solar_term_jd(y, lon)), name) for y in (year - 1, year, year + 1) for name, lon, _, _ in TERMS),
-        key=lambda item: item[0],
-    ))
-    return events, tuple(time for time, _ in events)
-
-
-def _term_at(instant):
-    """The latest solar term at or before an instant, as (instant, name)."""
-    events, instants = _term_window(instant.year)
-    i = bisect_right(instants, instant)
-    if i == 0:
-        raise ValueError('No previous solar term')
-    return events[i - 1]
 
 
 def _ground(bureau: int, yang: bool) -> dict[int, str]:
@@ -119,9 +98,9 @@ def qimen_chart(req: QimenRequest) -> dict:
         req = QimenRequest(moment=moment, include_day_hours=req.include_day_hours)
     instant = normalized_dt(req.moment)
     day, hour, time_meta = _pillars(req.moment)
-    day_index = _sexagenary_by_pair(STEMS.index(day['stem']), BRANCHES.index(day['branch']))
-    hour_index = _sexagenary_by_pair(STEMS.index(hour['stem']), BRANCHES.index(hour['branch']))
-    term_time, term = _term_at(instant.astimezone(timezone.utc))
+    day_index = sexagenary_by_pair(STEMS.index(day['stem']), BRANCHES.index(day['branch']))
+    hour_index = sexagenary_by_pair(STEMS.index(hour['stem']), BRANCHES.index(hour['branch']))
+    (term, term_time), _ = term_neighbors(instant.astimezone(timezone.utc))
     # The symbolic head of each 5-day group is 甲 or 己. Its earthly branch
     # determines the upper/middle/lower grouping.
     preceding_in_group = day_index % 5

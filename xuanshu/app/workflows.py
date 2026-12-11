@@ -13,7 +13,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .astronomy import day_calendar_zone, jie_neighbors, solar_month_offset
-from .engines import BRANCHES, STEMS, PALACE_NAMES, BirthInput, calculate_ziwei
+from .engines import PALACE_NAMES, BirthInput, calculate_ziwei
+from .ganzhi import BRANCHES, STEMS, year_index
 from .features import _day_pillar
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
 
@@ -25,7 +26,7 @@ class DayOfficerRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     start_date: date = Field(description='Gregorian date in Asia/Shanghai, 1901–2099')
     days: int = Field(default=14, ge=1, le=93)
-    filter_officers: list[Literal['建','除','满','平','定','执','破','危','成','收','开','闭']] = Field(default_factory=list, max_length=12)
+    filter_officers: list[Literal[DAY_OFFICERS]] = Field(default_factory=list, max_length=12)
 
     @field_validator('start_date')
     @classmethod
@@ -131,8 +132,8 @@ def annual_timeline(request: TimelineRequest) -> dict:
     occurrence_count = {name: 0 for name in PALACE_NAMES}
     entries = []
     for year in range(request.start_lunar_year, request.start_lunar_year + request.years):
-        stem = STEMS[(year - 1984) % 10]
-        branch = BRANCHES[(year - 1984) % 12]
+        stem = STEMS[year_index(year) % 10]
+        branch = BRANCHES[year_index(year) % 12]
         overlays = []
         for label, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
             target_branch = chart['star_positions'][star]

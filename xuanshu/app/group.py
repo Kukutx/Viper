@@ -13,16 +13,18 @@ is produced.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, timedelta
 from itertools import combinations
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .advanced import DayunRequest, dayun_sequence
-from .engines import (ANIMALS, BRANCH_ELEMENT, BRANCHES, ELEMENTS, STEM_ELEMENT, STEMS, BirthInput, _ten_god, calculate_bazi,
-                      natal_interactions)
-from .reference import BRANCH_CLASH, BRANCH_HARM, BRANCH_HARMONY, BRANCH_PUNISH, BRANCH_TRIADS, STEM_COMBINATIONS
+from .engines import (ANIMALS, BRANCH_ELEMENT, ELEMENTS, STEM_ELEMENT, BirthInput, _ten_god, branch_labels as _labels,
+                      calculate_bazi, natal_interactions)
+from .ganzhi import BRANCHES, SEXAGENARY, STEMS, year_index
+from .localtime import day_start as _day_start
+from .reference import BRANCH_TRIADS, STEM_COMBINATIONS
 
 PILLARS = (('year', '年柱'), ('month', '月柱'), ('day', '日柱'), ('hour', '时柱'))
 LINK_TYPES = ('同支', '六合', '六冲', '六害', '相刑')
@@ -59,36 +61,7 @@ class GroupRequest(BaseModel):
         return members
 
 
-def _labels(left: str, right: str) -> list[str]:
-    pair = frozenset((left, right))
-    found = []
-    if left == right:
-        found.append('同支')
-    if pair in BRANCH_HARMONY:
-        found.append('六合')
-    if pair in BRANCH_CLASH:
-        found.append('六冲')
-    if pair in BRANCH_HARM:
-        found.append('六害')
-    if (left, right) in BRANCH_PUNISH or (right, left) in BRANCH_PUNISH:
-        found.append('相刑')
-    return found
-
-
 DAY_START, DAY_END = 'start', 'end'
-
-
-def _day_start(zone: ZoneInfo, day: date) -> datetime:
-    """The first instant of the local ``day``: a daylight-saving jump at midnight can skip local 00:00 (the day
-    then begins at the later clock reading) or repeat it (the day begins at the first 00:00)."""
-    found = []
-    for fold in (0, 1):
-        moment = datetime.combine(day, time(0), tzinfo=zone).replace(fold=fold).astimezone(timezone.utc)
-        if moment.astimezone(zone).date() == day:
-            found.append(moment)
-    if not found:
-        raise ValueError(f'{day} does not exist in {zone.key}')
-    return min(found)
 
 
 def _birth_at(birth: BirthInput, day: str, edge: str) -> tuple[BirthInput, dict]:
@@ -278,7 +251,7 @@ def _timeline_row(m: GroupMember, member: dict, period_cases: list[list[dict]] |
 
 def _year_view(req: GroupRequest, members: list[dict]) -> dict:
     year = req.year
-    pillar = STEMS[(year - 4) % 10] + BRANCHES[(year - 4) % 12]
+    pillar = SEXAGENARY[year_index(year)]
     rows = []
     timeline = []
     for m, member in zip(req.members, members):
@@ -315,7 +288,7 @@ def _year_view(req: GroupRequest, members: list[dict]) -> dict:
     if any(r['luck'] and r['luck']['status'] == 'uncertain_pillars' for r in rows):
         notes.append('时辰不详且出生当天交节的成员，月柱可能有两种，大运无法确定；流年也不与其原局比较。')
     return {
-        'year': year, 'year_pillar': pillar, 'zodiac': ANIMALS[(year - 4) % 12],
+        'year': year, 'year_pillar': pillar, 'zodiac': ANIMALS[year_index(year) % 12],
         'members': rows, 'luck_pairs': pairs, 'luck_timeline': timeline,
         'rules': {'year_pillar': '立春换年，公历年对应的干支', 'luck': '与大运页相同：三日折一岁，顺逆按年干阴阳与性别',
                   'luck_links': '成员两两比较大运：天干五合，地支同支、六合、六冲、六害、相刑',

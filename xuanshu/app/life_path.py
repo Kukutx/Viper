@@ -16,9 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .advanced import DayunRequest, dayun_sequence
 from .astronomy import chinese_lunar_date
-from .engines import BirthInput, _sexagenary, calculate_bazi, calculate_ziwei, normalized_dt, pillar_indices
+from .engines import BirthInput, _sexagenary, branch_labels, calculate_bazi, calculate_ziwei, normalized_dt, pillar_indices
 from .features import AnnualRequest, annual_transformations
-from .reference import BRANCH_CLASH, BRANCH_HARMONY
 
 class LifeEvent(BaseModel):
     """A user-reported past event used as an anchor for retrospective review."""
@@ -47,15 +46,12 @@ class LifePathRequest(BaseModel):
 
 
 def _relations(branch: str, natal: dict[str, str]) -> list[dict]:
+    # 同支, 六冲 or 六合 (at most one applies to a pair) of a branch with each natal branch, from the shared labels.
     found = []
     for key, natal_branch in natal.items():
-        pair = frozenset((branch, natal_branch))
-        if branch == natal_branch:
-            found.append({'type': '同支', 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
-        elif pair in BRANCH_CLASH:
-            found.append({'type': '六冲', 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
-        elif pair in BRANCH_HARMONY:
-            found.append({'type': '六合', 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
+        label = next((label for label in branch_labels(branch, natal_branch) if label in ('同支', '六冲', '六合')), None)
+        if label:
+            found.append({'type': label, 'with': PILLAR_NAMES[key], 'natal_branch': natal_branch})
     return found
 
 

@@ -17,6 +17,8 @@ from .astronomy import TERMS, from_jd, reading_day_supported, solar_term_jd, jie
 from .engines import (BirthInput, BRANCHES, STEMS, normalized_dt, calculate_bazi, calculate_ziwei, chart_day,
                       hour_branch_index, natal_interactions, pillar_indices)
 from .features import _day_pillar
+from .ganzhi import SEXAGENARY, year_index
+from .localtime import day_exists, local_time_issue
 from .shensha import rule_notes
 from .timebasis import time_basis
 
@@ -45,7 +47,7 @@ class DayunRequest(BaseModel):
 def month_pillars(year: int, natal: dict, keys: tuple[str, ...], zone, day_month: int | None = None) -> dict:
     """The twelve month pillars of a 立春 year: the 寅 month opens at 立春 and each month runs to the next jie. The
     stems follow from the year stem by the five-tiger rule (五虎遁): 甲己之年丙作首, so 寅 takes 丙 in a 甲 or 己 year."""
-    year_stem = (year - 4) % 10
+    year_stem = year_index(year) % 10
     first = (year_stem % 5 * 2 + 2) % 10
     jie = jie_months(year)
     months = []
@@ -63,11 +65,10 @@ def month_pillars(year: int, natal: dict, keys: tuple[str, ...], zone, day_month
         first_day = jie[day_month - 1][1].astimezone(zone).date()
         count = (jie[day_month][1].astimezone(zone).date() - first_day).days
         # A date the zone skipped (Samoa went from 29 to 31 December 2011) has no day to list.
-        exists = lambda day: datetime(day.year, day.month, day.day, 12, tzinfo=zone).astimezone(timezone.utc).astimezone(zone).date() == day
         month['days'] = [{'date': day.isoformat(), 'jie_day': n == 0,
                           **{k: v for k, v in natal_interactions(_day_pillar(day), natal, keys).items() if k != 'hidden_stems'}}
-                         for n in range(count) if exists(day := first_day + timedelta(days=n))]
-    return {'year': year, 'year_pillar': STEMS[year_stem] + BRANCHES[(year - 4) % 12], 'months': months}
+                         for n in range(count) if day_exists(day := first_day + timedelta(days=n), zone)]
+    return {'year': year, 'year_pillar': SEXAGENARY[year_index(year)], 'months': months}
 
 
 def hour_pillars(day: date, natal: dict, keys: tuple[str, ...], zone, late_zi: bool) -> dict:
@@ -78,7 +79,7 @@ def hour_pillars(day: date, natal: dict, keys: tuple[str, ...], zone, late_zi: b
         return datetime(day.year, day.month, day.day, tzinfo=zone) + timedelta(minutes=minutes)
 
     def exists(moment: datetime) -> bool:  # not inside a clock jump (a DST gap or a skipped day)
-        return moment.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None) == moment.replace(tzinfo=None)
+        return local_time_issue(moment.replace(tzinfo=None), zone) != 'skipped'
 
     hours = []
     for n in range(13):
@@ -88,9 +89,9 @@ def hour_pillars(day: date, natal: dict, keys: tuple[str, ...], zone, late_zi: b
         if moment is None:
             continue
         (_, _, day_index, hour_index), _, _ = pillar_indices(moment, late_zi)
-        pillar = STEMS[hour_index % 10] + BRANCHES[hour_index % 12]
+        pillar = SEXAGENARY[hour_index]
         hours.append({'branch': pillar[1], 'start': f'{start:02d}:00', 'end': f'{end:02d}:00', 'pillar': pillar,
-                      'day_pillar': STEMS[day_index % 10] + BRANCHES[day_index % 12],
+                      'day_pillar': SEXAGENARY[day_index],
                       **{k: v for k, v in natal_interactions(pillar, natal, keys).items() if k != 'hidden_stems'}})
     return {'date': day.isoformat(), 'day_pillar': _day_pillar(day), 'day_boundary': '23:00' if late_zi else '00:00',
             'hours': hours}
@@ -123,7 +124,7 @@ def dayun_sequence(request: DayunRequest) -> dict:
     # Not calendrical precision: numeric year age is an idealized 365.2425 days.
     start_utc = birthday.astimezone(timezone.utc) + timedelta(days=traditional_years * 365.2425)
     month_pillar = natal['pillars']['month']['text']
-    index = next(i for i in range(60) if STEMS[i % 10] + BRANCHES[i % 12] == month_pillar)
+    index = SEXAGENARY.index(month_pillar)
     sign = 1 if direction == 'forward' else -1
     keys = ('year', 'month', 'day') if request.hour_unknown else ('year', 'month', 'day', 'hour')
     periods = []
@@ -134,12 +135,12 @@ def dayun_sequence(request: DayunRequest) -> dict:
         cycle = (index + sign * (i + 1)) % 60
         periods.append({
             'sequence': i + 1,
-            'pillar': STEMS[cycle % 10] + BRANCHES[cycle % 12],
+            'pillar': SEXAGENARY[cycle],
             'approx_start_age_years': round(from_age, 4),
             'approx_end_age_years': round(from_age + 10, 4),
             'approx_start_local': begin.astimezone(birthday.tzinfo).isoformat(timespec='minutes'),
             'approx_end_local_exclusive': finish.astimezone(birthday.tzinfo).isoformat(timespec='minutes'),
-            'natal_interactions': natal_interactions(STEMS[cycle % 10] + BRANCHES[cycle % 12], natal, keys),
+            'natal_interactions': natal_interactions(SEXAGENARY[cycle], natal, keys),
         })
         if request.include_years:
             # The common 交运年 listing: from the civil year the period begins in up to the year the next one
@@ -147,7 +148,7 @@ def dayun_sequence(request: DayunRequest) -> dict:
             # periods share no year and skip none; the pillar is the one that 立春 opens in that year.
             first, last = begin.astimezone(birthday.tzinfo).year, finish.astimezone(birthday.tzinfo).year
             # The hidden stems stay with the decade: per year they would add a quarter to the reply for nothing shown.
-            periods[-1]['years'] = [{'year': y, **{k: v for k, v in natal_interactions(STEMS[(y - 4) % 10] + BRANCHES[(y - 4) % 12], natal, keys).items()
+            periods[-1]['years'] = [{'year': y, **{k: v for k, v in natal_interactions(SEXAGENARY[year_index(y)], natal, keys).items()
                                                    if k != 'hidden_stems'}}
                                     for y in range(first, last)]
     flow_months = (month_pillars(request.month_year, natal, keys, birthday.tzinfo, request.day_month)
