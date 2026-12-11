@@ -258,3 +258,5 @@ def test_design_review_polish():
     assert '@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto}}' in CSS
     # BaZi glyph tiles never grow wider than their pillar (larger text, narrow phone).
     assert 'width:1.55em;max-width:100%;' in CSS
+    # Notes in a row share one rule down their side; the last keeps its room before what follows.
+    assert '.disclaimer:has(+.disclaimer){margin-bottom:0}' in CSS and '.disclaimer+.disclaimer{margin-top:0;' in CSS

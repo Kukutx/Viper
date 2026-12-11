@@ -314,7 +314,7 @@ html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-
 
 /* ---- shared result pieces ---- */
 .result-intro{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:18px;flex-wrap:wrap}
-.result-intro h3{margin:0;font-size:var(--fs-2xl);font-weight:600}
+.result-intro h3{margin:0;font-size:var(--fs-2xl);line-height:1.35;font-weight:600}
 .result-intro span{font-size:var(--fs-sm);color:var(--muted)}
 #result .result-intro:not(:first-child){margin-top:var(--sp-5)}
 /* Section headings of a long page: clearly above the text they head, with room above them. */
@@ -330,8 +330,9 @@ html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-
 h4.subheading[tabindex="-1"]:focus{outline:none}
 h4.subheading[tabindex="-1"]:focus-visible{outline:2px solid var(--gold2);outline-offset:4px;border-radius:4px}
 @media print{.page-index{display:none}}
-.disclaimer{font-size:var(--fs-sm);line-height:1.7;color:var(--muted);border-left:2px solid var(--accent-line);padding-left:var(--sp-3);margin:var(--sp-5) 0 0}
+.disclaimer{font-size:var(--fs-sm);line-height:1.7;color:var(--muted);border-left:2px solid var(--accent-line);padding-left:var(--sp-3);margin:var(--sp-5) 0 1em}
 /* Notes in a row share one rule down their side, as one block of notes. */
+.disclaimer:has(+.disclaimer){margin-bottom:0}
 .disclaimer+.disclaimer{margin-top:0;padding-top:6px}
 .meta-tags{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 16px}
 /* Only the tags themselves are pills: a name or a day count set inside a tag stays plain text. The radius is half a
