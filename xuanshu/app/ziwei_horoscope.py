@@ -77,7 +77,7 @@ def flow_star_positions(stem: int, branch: int, scope: str) -> list[tuple[str, i
     luan = (3 - branch) % 12
     places = (*KUI_YUE_BY_STEM[stem], *CHANG_QU_BY_STEM[stem], lu, (lu + 1) % 12, (lu - 1) % 12,
               TIANMA_BY_BRANCH[branch], luan, (luan + 6) % 12)
-    stars = list(zip(FLOW_STAR_NAMES[scope], places))
+    stars = list(zip(FLOW_STAR_NAMES[scope], places, strict=True))
     if scope == 'year':
         stars.append(('年解', (10 - branch) % 12))  # 子年在戌，逆行
     return stars
@@ -87,7 +87,7 @@ def _layer(name: str, label: str, ming: int, stem: str, branch: str, chart: dict
     """One period: its Life palace, the names it gives the twelve palaces, its stem's transformations and its stars."""
     natal = {p['branch']: p['name'] for p in chart['palaces']}
     transformations = []
-    for kind, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+    for kind, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
         where = chart['star_positions'].get(star)
         index = BRANCHES.index(where) if where else None
         transformations.append({'type': kind, 'star': star, 'branch': where,
@@ -180,7 +180,7 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
         for key in ('small_limit', 'year'):
             if layers[key]['available']:
                 _without_natal_positions(layers[key])
-        for key, name in zip(HOUR_LAYERS, ('流月', '流日', '流时')):
+        for key, name in zip(HOUR_LAYERS, ('流月', '流日', '流时'), strict=True):
             layers[key] = _unavailable(name, '流月、流日、流时按出生时辰定斗君；时辰不详时无法确定。')
     else:
         dou_jun = (year_branch - (chart['adjusted_lunar_month'] - 1) + birth_hour) % 12

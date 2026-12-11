@@ -6,7 +6,7 @@ Swiss Ephemeris time_equ returns apparent minus mean solar time in DAYS.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import swisseph as swe
 
 
@@ -20,7 +20,7 @@ def time_basis(dt: datetime, mode: str = 'clock', longitude: float | None = None
     if longitude is not None and not -180 <= longitude <= 180:
         raise ValueError('longitude must be between -180 and 180')
 
-    utc = dt.astimezone(timezone.utc)
+    utc = dt.astimezone(UTC)
     local_clock = dt.replace(tzinfo=None)
     jd = swe.julday(utc.year, utc.month, utc.day,
                     utc.hour + utc.minute / 60 + utc.second / 3600 + utc.microsecond / 3.6e9)

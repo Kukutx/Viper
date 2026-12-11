@@ -17,9 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from fastapi.testclient import TestClient
-from app.main import app
-from app.mcp import TOOL_DEFS
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+from app.mcp import TOOL_DEFS  # noqa: E402
 
 BIRTH = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai', 'gender': 'male'}
 MOMENT = {'birth_datetime': '2024-06-15T14:30', 'timezone': 'Asia/Shanghai'}
@@ -91,10 +92,7 @@ def test_all():
     client = TestClient(app)
     for name, (endpoint, payload) in CASES.items():
         try:
-            if name == 'solar_terms':
-                rest = client.get(endpoint)
-            else:
-                rest = client.post(endpoint, json=payload)
+            rest = client.get(endpoint) if name == 'solar_terms' else client.post(endpoint, json=payload)
             status, rpc = invoke(client, name, payload)
             if name == 'ziwei_professional_chart' and rest.status_code == 422 and not app_professional_available():
                 if status != 200 or not rpc.get('result', {}).get('isError', False):

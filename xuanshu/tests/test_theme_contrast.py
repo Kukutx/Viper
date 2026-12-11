@@ -64,7 +64,7 @@ def test_five_phases_differ_from_quiet_text_and_the_accent():
         f = [v ** (1 / 3) if v > .008856 else 7.787 * v + 16 / 116 for v in xyz]
         return 116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])
     def delta(a, b):
-        return sum((x - y) ** 2 for x, y in zip(lab(a), lab(b))) ** .5
+        return sum((x - y) ** 2 for x, y in zip(lab(a), lab(b), strict=True)) ** .5
     for theme, t in THEMES.items():
         assert delta(t['earth'], t['gold']) >= 12, theme
         for quiet in ('muted', 'faint', 'text2'):

@@ -39,7 +39,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 from importlib.metadata import version
 from pathlib import Path
 
@@ -53,11 +53,11 @@ import swisseph as swe  # noqa: E402
 import sxtwl  # noqa: E402
 # Only the sections that use them need these two; --only-shensha runs without them.
 try:
-    from iztro_py import astro  # noqa: E402
+    from iztro_py import astro
 except ImportError:
     astro = None
 try:
-    from lunar_python import Solar  # noqa: E402
+    from lunar_python import Solar
 except ImportError:
     Solar = None
 
@@ -67,7 +67,6 @@ from app.engines import ZIWEI_STARS, TIANFU_STARS, BirthInput, calculate_ziwei, 
 from app.shensha import RULES as SHENSHA_RULES, SEASONS, natal_bases, natal_shensha, stars_on  # noqa: E402
 from app.ziwei_horoscope import ZiweiHoroscopeRequest, ziwei_horoscope  # noqa: E402
 
-UTC = timezone.utc
 CHINA = timezone(timedelta(hours=8))
 STEMS, BRANCHES = '甲乙丙丁戊己庚辛壬癸', '子丑寅卯辰巳午未申酉戌亥'
 LAST_OBSERVED_DELTA_T_YEAR = 2025  # later years rest on Delta T forecasts
@@ -203,12 +202,12 @@ def compare_days(years) -> dict:
         if ld is not None:
             lunar.check('lunardate', xs, ld, example)
         pillars.check('sxtwl.day', ours_pillars[2], sx[4], example)
-        for name, ours_value, theirs in zip(('year', 'month', 'day', 'hour'), ours_pillars, lp_pillars):
+        for name, ours_value, theirs in zip(('year', 'month', 'day', 'hour'), ours_pillars, lp_pillars, strict=True):
             pillars.check('lunar_python.' + name, ours_value, theirs, {'moment': noon.isoformat()})
         # Growth stages and voids, applied to lunar_python's own pillars so that only the tables are compared.
         lp_eight, lp_stages, lp_voids = lunar_python_stages(noon)
         indices = [GZ_INDEX[text] for text in lp_eight]
-        for name, index, stage, void in zip(('year', 'month', 'day', 'hour'), indices, lp_stages, lp_voids):
+        for name, index, stage, void in zip(('year', 'month', 'day', 'hour'), indices, lp_stages, lp_voids, strict=True):
             where = {'moment': noon.isoformat(), 'pillar': name, 'ganzhi': gz(index)}
             pillars.check('lunar_python.growth_stage', growth_stage(indices[2] % 10, index % 12), stage, where)
             pillars.check('lunar_python.xun_kong', xun_kong(index), void, where)
@@ -297,7 +296,7 @@ def compare_shensha(years) -> dict:
         ours.append((natal, {star['name'] for star in fortune_stars}, by_day_stem,
                      {star['name'] for star in fortune_stars if any(b['basis'] == 'day_stem' for b in star['by'])}))
     tally, skipped, others = Tally(), Counter(), set()
-    for chart, (natal, fortune, by_day_stem, fortune_by_day_stem), theirs in zip(charts, ours, shensha_js(charts)):
+    for chart, (natal, fortune, by_day_stem, fortune_by_day_stem), theirs in zip(charts, ours, shensha_js(charts), strict=True):
         others |= {*theirs['natal'], *theirs['fortune']}
         reference = {SHENSHA_ALIASES.get(name, name): where for name, where in theirs['natal'].items()}
         reference_fortune = {SHENSHA_ALIASES.get(name, name) for name in theirs['fortune']}
@@ -336,7 +335,7 @@ def compare_char8ex(charts: list[dict], natal: list[dict]) -> dict:
     those hours are left out.
     """
     tally, skipped = Tally(), Counter()
-    for chart, mine, theirs in zip(charts, natal, char8ex_js(charts)):
+    for chart, mine, theirs in zip(charts, natal, char8ex_js(charts), strict=True):
         p = chart['pillars']
         for name, their_name in CHAR8EX_NAMES.items():
             ours_at, theirs_at = mine.get(name, []), theirs['natal'].get(their_name, [])
@@ -567,7 +566,7 @@ def compare_ziwei(count: int, late_count: int) -> dict:
     def run_other(births) -> tuple[dict, dict]:
         # Every other star and the four twelve-god cycles, against iztro itself (iztro-py lacks some of them).
         tally, stars = Tally(), Counter()
-        for (birth, gender), row in zip(births, iztro_js([_iztro_query(*item) for item in births])):
+        for (birth, gender), row in zip(births, iztro_js([_iztro_query(*item) for item in births]), strict=True):
             ours = _xuanshu_other_values(birth, gender)
             theirs = _iztro_js_values(row, ours['other_stars'])
             example = {'birth': birth.isoformat(timespec='minutes'), 'gender': gender}
@@ -641,7 +640,7 @@ def compare_horoscope(count: int) -> dict:
     # Period stars come from iztro itself: iztro-py 0.5.0 leaves them out.
     flows = iztro_js([{**_iztro_query(birth, gender), 'target': f'{target.year}-{target.month}-{target.day}',
                        'target_hour': (hour + 1) // 2} for birth, gender, target, hour in samples])
-    for (birth, gender, target, hour), flow in zip(samples, flows):
+    for (birth, gender, target, hour), flow in zip(samples, flows, strict=True):
         chart = astro.by_solar(f'{birth.year}-{birth.month}-{birth.day}', (birth.hour + 1) // 2, '男' if gender == 'male' else '女',
                                True, 'zh-CN')
         theirs = chart.horoscope(f'{target.year}-{target.month}-{target.day}', (hour + 1) // 2).model_dump(mode='json')

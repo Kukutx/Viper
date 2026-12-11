@@ -1,8 +1,6 @@
 """Regression and negative tests for independently implemented workflows."""
 from __future__ import annotations
 
-from datetime import date, timedelta
-
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -234,7 +232,9 @@ def test_default_officer_year_range_not_capped_to_31_days():
 
 
 def test_new_cli_workflows_match_rest(tmp_path):
-    import json, subprocess, sys
+    import json
+    import subprocess
+    import sys
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     scenarios = [
@@ -254,7 +254,9 @@ def test_new_cli_workflows_match_rest(tmp_path):
 
 
 def test_cli_decision_stdin_and_invalid_input():
-    import json, subprocess, sys
+    import json
+    import subprocess
+    import sys
     valid=subprocess.run([sys.executable,'-m','app.cli','decide','--input','-'],
         input=json.dumps(valid_matrix(),ensure_ascii=False),text=True,capture_output=True,timeout=20)
     assert valid.returncode == 0

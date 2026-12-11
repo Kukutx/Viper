@@ -71,7 +71,7 @@ def parse_chart_text(text: str) -> dict:
             if len(run) == 4:
                 break
         if len(run) >= 3:
-            pillars = dict(zip(('year', 'month', 'day', 'hour'), (pair for _, pair in run)))
+            pillars = dict(zip(('year', 'month', 'day', 'hour'), (pair for _, pair in run), strict=False))
     if pillars:
         parsed['pillars'] = pillars
 

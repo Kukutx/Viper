@@ -8,7 +8,6 @@ substitute for a live calculator or OAuth login.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 import zipfile

@@ -6,7 +6,7 @@ proof that no intermediate chart differs.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -32,8 +32,8 @@ def lunar_month_catalog(lunar_year: int) -> tuple[tuple[int, bool, date, int], .
     """
     if not 1901 <= lunar_year <= 2099:
         raise ValueError('Supported lunar years: 1901–2099')
-    start = to_jd(datetime(lunar_year, 1, 1, tzinfo=timezone.utc))
-    end = to_jd(datetime(lunar_year + 1, 3, 1, tzinfo=timezone.utc))
+    start = to_jd(datetime(lunar_year, 1, 1, tzinfo=UTC))
+    end = to_jd(datetime(lunar_year + 1, 3, 1, tzinfo=UTC))
     months = []
     seen = set()
     for jd in _new_moons_between(start - 45, end + 5):
@@ -89,7 +89,7 @@ def birth_window(request: BirthWindowRequest) -> dict:
     """
     from .advanced import CLIPPED_WINDOW_NOTE, within_supported_years
     original = normalized_dt(request.birth)
-    center = original.astimezone(timezone.utc)
+    center = original.astimezone(UTC)
     radius = request.uncertainty_minutes
     offsets = sorted(set(range(-radius, radius + 1, request.sample_every_minutes)) | {-radius, 0, radius})
     # Like the boundary map, a window reaching past the supported years keeps the side that can be charted.
@@ -120,7 +120,7 @@ def birth_window(request: BirthWindowRequest) -> dict:
         if signature not in groups:
             group_number[signature] = len(groups) + 1
             groups[signature] = {
-                'pillars': dict(zip(('year', 'month', 'day', 'hour'), pillars)),
+                'pillars': dict(zip(('year', 'month', 'day', 'hour'), pillars, strict=True)),
                 'ming_palace': ming_palace,
                 'shen_palace': shen_palace,
                 'five_elements_bureau': bureau,

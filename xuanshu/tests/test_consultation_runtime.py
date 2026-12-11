@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.consultation import ConsultationRequest, Continuation, execute_consultation, route
-from app.engines import BirthInput
 from app.main import app
 from app.mcp import call_tool, inventory, process_rpc, MODERN_PROTOCOL
 from frontend_source import workbench_js

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime, timedelta
-from functools import lru_cache
 from typing import Literal, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -430,7 +429,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
     natal_transformations = [
         {'type': tag, 'star': star, 'palace': BRANCHES[stars[star]],
          'palace_name': PALACE_NAMES[(ming - stars[star]) % 12]}
-        for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[year_stem]])
+        for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[year_stem]], strict=True)
     ]
 
     starts = {}
@@ -452,7 +451,7 @@ def calculate_ziwei(inp: BirthInput) -> dict:
         flying = [
             {'type': tag, 'star': star, 'target_branch': BRANCHES[stars[star]],
              'target_palace': PALACE_NAMES[(ming - stars[star]) % 12], 'self_transform': stars[star] == branch}
-            for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[stem_idx]])
+            for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[STEMS[stem_idx]], strict=True)
         ]
         triangle = [(branch + 4) % 12, (branch + 8) % 12]
         opposite = (branch + 6) % 12

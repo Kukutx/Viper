@@ -22,7 +22,7 @@ def test_advertises_skills_in_both_protocols():
 def test_paginated_catalog_sha256_and_exact_frontmatter():
     cursor = None
     discovered=[]
-    for page in range(3):
+    for _page in range(3):
         result=rpc('skills/list', {} if cursor is None else {'cursor':cursor})['result']
         discovered.extend(result['skills'])
         cursor=result.get('nextCursor')

@@ -168,7 +168,7 @@ def test_shi_e_da_bai_is_the_lu_in_the_void_rule_and_corrects_the_printed_yi_cho
 def test_yin_cha_yang_cuo_and_gu_luan_follow_the_san_ming_tong_hui_lists():
     assert set(RULE_BY_NAME['阴差阳错']['table']) == set('丙子 丁丑 戊寅 辛卯 壬辰 癸巳 丙午 丁未 戊申 辛酉 壬戌 癸亥'.split())
     # 木火逢蛇, 金猪, 土猴, 木虎: every pillar of the sixty with a stem of that phase on that branch, then 丙午、戊午、壬子.
-    phase = dict(zip(STEMS, '木木火火土土金金水水'))
+    phase = dict(zip(STEMS, '木木火火土土金金水水', strict=True))
     verse = [('木', '巳'), ('火', '巳'), ('金', '亥'), ('土', '申'), ('木', '寅')]
     from_verse = {p for p in SEXAGENARY for element, branch in verse if phase[p[0]] == element and p[1] == branch}
     assert from_verse == {'乙巳', '丁巳', '辛亥', '戊申', '甲寅'}

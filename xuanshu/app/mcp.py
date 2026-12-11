@@ -9,7 +9,6 @@ import json
 import logging
 import re
 from datetime import date
-from pathlib import Path
 from .asset_paths import resource_root
 from .mcp_skill_import import list_importable_skills, get_importable_skill, get_skill_resource
 from typing import Any

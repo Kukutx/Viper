@@ -7,7 +7,8 @@ panel specialists may call a tool and which argument of a tool holds another per
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from pydantic import BaseModel, ConfigDict, Field
 

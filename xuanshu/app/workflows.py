@@ -135,7 +135,7 @@ def annual_timeline(request: TimelineRequest) -> dict:
         stem = STEMS[year_index(year) % 10]
         branch = BRANCHES[year_index(year) % 12]
         overlays = []
-        for label, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+        for label, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
             target_branch = chart['star_positions'][star]
             palace = PALACE_NAMES[(ming_idx - BRANCHES.index(target_branch)) % 12]
             occurrence_count[palace] += 1
@@ -242,7 +242,7 @@ def _weight_thresholds(request: DecisionMatrixRequest, leaders: list[str]) -> li
     for criterion in request.criteria:
         rest = sum(c.weight for c in request.criteria if c.name != criterion.name)
         def others(option):
-            return sum(c.weight * option.ratings[c.name] for c in request.criteria if c.name != criterion.name)
+            return sum(c.weight * option.ratings[c.name] for c in request.criteria if c.name != criterion.name)  # noqa: B023 - used in this iteration only
         sides = {'lower': [], 'upper': []}
         for option in request.options:
             slope = option.ratings[criterion.name] - leader.ratings[criterion.name]

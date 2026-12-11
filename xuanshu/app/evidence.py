@@ -149,7 +149,7 @@ def deep_evidence_review(request: DeepReviewRequest) -> dict:
         [{'path': 'bazi.branch_relations', 'value': active_relations}],
         '关系可能叠加，标记不带强弱权重，也不等于个人关系或事件的吉凶。')
 
-    add('ziwei.natal', '紫微', f"{request.focus_palace}（{focus['branch']}）结构", 
+    add('ziwei.natal', '紫微', f"{request.focus_palace}（{focus['branch']}）结构",
         f"命宫{ziwei['ming_palace']}、身宫{ziwei['shen_palace']}；{request.focus_palace}主星：{'、'.join(focus['main_stars']) or '无'}；"
         f"已实现辅/杂曜：{'、'.join(focus['auxiliary_stars']) or '无'}。",
         [{'path': 'ziwei.ming_palace', 'value': ziwei['ming_palace']},

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from itertools import pairwise
 from pathlib import Path
 import sys
 import time
@@ -22,9 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from fastapi.testclient import TestClient
+from fastapi.testclient import TestClient  # noqa: E402
 
-from app.main import app
+from app.main import app  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 # A table that stacks (stackTable, fitStacks) either keeps columns that fit its wrapper or stacks each row, the cells
@@ -50,8 +51,8 @@ def install_professional_stand_in(birth: dict) -> None:
     import importlib.machinery
     import types
     from app.engines import BirthInput, calculate_ziwei
-    keys = dict(zip('子丑寅卯辰巳午未申酉戌亥', ('zi', 'chou', 'yin', 'mao', 'chen', 'si', 'wu', 'wei', 'shen', 'you', 'xu', 'hai')))
-    stems = dict(zip('甲乙丙丁戊己庚辛壬癸', ('jia', 'yi', 'bing', 'ding', 'wu', 'ji', 'geng', 'xin', 'ren', 'gui')))
+    keys = dict(zip('子丑寅卯辰巳午未申酉戌亥', ('zi', 'chou', 'yin', 'mao', 'chen', 'si', 'wu', 'wei', 'shen', 'you', 'xu', 'hai'), strict=True))
+    stems = dict(zip('甲乙丙丁戊己庚辛壬癸', ('jia', 'yi', 'bing', 'ding', 'wu', 'ji', 'geng', 'xin', 'ren', 'gui'), strict=True))
     palace_keys = {'命宫': 'soulPalace', '兄弟宫': 'siblingsPalace', '夫妻宫': 'spousePalace', '子女宫': 'childrenPalace',
                    '财帛宫': 'wealthPalace', '疾厄宫': 'healthPalace', '迁移宫': 'surfacePalace', '仆役宫': 'friendsPalace',
                    '官禄宫': 'careerPalace', '田宅宫': 'propertyPalace', '福德宫': 'spiritPalace', '父母宫': 'parentsPalace'}
@@ -70,7 +71,7 @@ def install_professional_stand_in(birth: dict) -> None:
     moved, dropped = '八座', '天贵'
     palaces = []
     for p in z['palaces']:
-        star = lambda n, kind: {'name': key(n), 'type': kind, 'brightness': p['star_brightness'].get(n, ''), 'mutagen': hua.get(n, '')}
+        star = lambda n, kind: {'name': key(n), 'type': kind, 'brightness': p['star_brightness'].get(n, ''), 'mutagen': hua.get(n, '')}  # noqa: B023 - called in this iteration
         aux = [n for n in p['auxiliary_stars'] if n not in (moved, dropped)]
         palaces.append({'index': len(palaces), 'name': palace_keys[p['name']], 'is_body_palace': p['is_shen'],
                         'heavenly_stem': stems[p['stem']] + 'Heavenly',
@@ -422,8 +423,8 @@ def request_races(page) -> None:
     assert cast == {'birth': '1985-01-01T10:00', 'stale': False, 'sent': ['1990-03-03T08:00', '1985-01-01T10:00']}, cast
     # Tools about the chart send the chart shown, not edits on the form that were never cast.
     page.evaluate("() => {window.xsHolds = []; window.xsSent = []; $('#birth_datetime').value = '1970-05-05T05:00'; updateStaleBirthNotice();}")
-    for tab, button, path in (('quality', '#quality-run', '/api/quality-audit'), ('deep', '#deep-run', '/api/deep-review'),
-                              ('boundaries', '#boundary-run', '/api/birth-boundaries')):
+    for tab, _button, path in (('quality', '#quality-run', '/api/quality-audit'), ('deep', '#deep-run', '/api/deep-review'),
+                               ('boundaries', '#boundary-run', '/api/birth-boundaries')):
         page.evaluate(f"() => activateTab(tabs.find(t => t.dataset.tab === '{tab}'), false)")
         page.wait_for_function(f"() => window.xsSent.some(r => r.url.endsWith('{path}'))", timeout=30000)
         sent = page.evaluate(f"() => JSON.parse(window.xsSent.filter(r => r.url.endsWith('{path}')).pop().body).birth.birth_datetime")
@@ -726,7 +727,7 @@ def main() -> None:
             page.locator('#scan-qimen-0').click()
             page.wait_for_function("active === 'qimen' && qimenResult", timeout=30000)
             assert page.evaluate("document.activeElement.dataset.tab") == 'qimen'
-            card = page.evaluate("dateScanResult.candidates.find(c => c.date === %r).hour_charts[0]" % scan['picks'][2])
+            card = page.evaluate(f"dateScanResult.candidates.find(c => c.date === {scan['picks'][2]!r}).hour_charts[0]")
             shown = page.evaluate("qimenResult")
             assert card['instant'].startswith(scan['picks'][2] + 'T23:30')
             assert all(shown[k] == v for k, v in card.items() if k != 'local_time'), (card, {k: shown.get(k) for k in card})
@@ -1085,7 +1086,7 @@ def main() -> None:
             # With nothing typed, the box lists the tools opened before this one, newest first.
             page.keyboard.press('Control+k')
             page.locator('#tool-palette:not([hidden]) .palette-opt').first.wait_for(timeout=5000)
-            assert page.locator('#tool-palette .palette-opt').first.inner_text().split('\n')[:2] == ['最近打开', page.evaluate("tabs.find(t => t.dataset.tab === %r).textContent" % before)]
+            assert page.locator('#tool-palette .palette-opt').first.inner_text().split('\n')[:2] == ['最近打开', page.evaluate(f"tabs.find(t => t.dataset.tab === {before!r}).textContent")]
             assert not any('建除值日' in t for t in page.locator('#tool-palette .palette-opt').all_inner_texts())
             page.keyboard.press('Escape')
             assert page.locator('#tool-palette').is_hidden()
@@ -1655,7 +1656,7 @@ def main() -> None:
             sampled = page.evaluate('windowResult')
             assert sampled['uncertainty_minutes'] == 60 and sampled['sample_every_minutes'] == 10
             assert page.locator('#window-cards .bt-card').count() == sampled['variant_count'] and page.locator('#window-cards .bt-card.is-birth').count() == 1
-            switches = sum(1 for a, b in zip(sampled['samples'], sampled['samples'][1:]) if a['variant_index'] != b['variant_index'])
+            switches = sum(1 for a, b in pairwise(sampled['samples']) if a['variant_index'] != b['variant_index'])
             assert page.locator('#window-changes li').count() == switches and page.locator('#window-line .bw-dot').count() == sampled['sample_count']
             assert all('\u4e00' <= ch <= '\u9fff' for ch in sampled['limitations'][0][:2])
             assert page.locator('#window-line .bt-pin').count() == 1
@@ -2583,8 +2584,8 @@ def main() -> None:
             # month, both jie named with their moments and UTC offset; the twelfth runs into the next calendar year.
             month_tag = page.evaluate("chartTag(['year', 'month', 'day', 'hour'].map(k => dayunOpenness().open.has(k) ? '' : current.bazi.pillars[k].text).join(' '))")
             events = [dict(line.split(':', 1) for line in block.split('\r\n') if ':' in line) for block in months_text.split('BEGIN:VEVENT')[1:]]
-            for i, (event, month) in enumerate(zip(events, flow_months['months'])):
-                assert event['UID'] == 'flow-month-%d%02d-%s@xuanshu.local' % (flow_months['year'], month['month'], month_tag), event['UID']
+            for i, (event, month) in enumerate(zip(events, flow_months['months'], strict=True)):
+                assert event['UID'] == f"flow-month-{flow_months['year']:d}{month['month']:02d}-{month_tag}@xuanshu.local", event['UID']
                 assert event['DTSTART;VALUE=DATE'] == month['start_local'][:10].replace('-', '') < event['DTEND;VALUE=DATE'] == month['end_local_exclusive'][:10].replace('-', '')
                 following = flow_months['months'][i + 1]['jie'] if i < 11 else '立春'
                 assert event['DESCRIPTION'].startswith(month['jie'] + ' ' + month['start_local'][:16].replace('T', ' ')) and (' – ' + following + ' ') in event['DESCRIPTION']

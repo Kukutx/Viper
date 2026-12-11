@@ -181,7 +181,7 @@ def _personal(birth: BirthInput, instant: datetime, today: dict[str, str]) -> di
 def daily_almanac(req: DailyAlmanacRequest) -> dict:
     instant = req.instant()
     indices, _, _ = pillar_indices(instant)
-    pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices)}
+    pillars = {key: STEMS[i % 10] + BRANCHES[i % 12] for key, i in zip(PILLAR_KEYS, indices, strict=True)}
     lunar = chinese_lunar_date(instant.date())
     (current_name, current_start), (next_name, next_start) = term_neighbors(instant)
     current_local, next_local = current_start.astimezone(instant.tzinfo), next_start.astimezone(instant.tzinfo)

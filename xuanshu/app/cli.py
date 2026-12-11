@@ -9,7 +9,6 @@ from datetime import date
 from . import __version__
 from .qimen import QimenRequest, qimen_chart
 from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart
-from .chart_audit import QimenAuditRequest, qimen_reference_audit
 from .astronomy import chinese_lunar_date, get_solar_terms
 from .engines import PALACE_NAMES, BirthInput, calculate_bazi, calculate_ziwei, combined_chart
 from .extended import BirthWindowRequest, LunarToGregorianRequest, birth_window, lunar_to_gregorian

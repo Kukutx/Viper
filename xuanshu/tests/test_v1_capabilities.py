@@ -2,13 +2,13 @@
 import json
 import subprocess
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.astronomy import chinese_lunar_date, get_solar_terms
+from app.astronomy import chinese_lunar_date
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 from app.exports import solar_terms_ics
 from app.features import (AnnualRequest, TimeAuditRequest, RuleComparisonRequest,

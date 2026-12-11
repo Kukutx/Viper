@@ -148,7 +148,7 @@ def test_release_verification_rejects_hashed_secret_file(tmp_path):
     with zipfile.ZipFile(path, 'w') as archive:
         archive.writestr(f'{PREFIX}/.env.local', content)
         archive.writestr(f'{PREFIX}/{MANIFEST}',
-                         f'{digest}  .env.local\n'.encode('utf-8'))
+                         f'{digest}  .env.local\n'.encode())
     with pytest.raises(ValueError, match='Forbidden release entry'):
         verify(path)
 

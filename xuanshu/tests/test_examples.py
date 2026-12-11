@@ -33,7 +33,7 @@ def test_expanded_ziwei_preserves_independent_legacy_fixture():
         assert actual['ziwei'][key] == old['ziwei'][key], key
     for star, branch in old['ziwei']['star_positions'].items():
         assert actual['ziwei']['star_positions'][star] == branch, star
-    for current, original in zip(actual['ziwei']['palaces'], old['ziwei']['palaces']):
+    for current, original in zip(actual['ziwei']['palaces'], old['ziwei']['palaces'], strict=True):
         assert current['name'] == original['name']
         assert current['main_stars'] == original['main_stars']
         assert sorted(current['auxiliary_star_groups']['original_selected']) == sorted(original['auxiliary_stars'])

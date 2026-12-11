@@ -20,7 +20,7 @@ def run() -> None:
                 negotiated = response['result'].get('protocolVersion')
             if response is not None:
                 print(json.dumps(response, ensure_ascii=False, separators=(',', ':')), flush=True)
-        except (ValueError, UnicodeError) as exc:
+        except (ValueError, UnicodeError):
             print(json.dumps({'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}},ensure_ascii=False),flush=True)
         except Exception:
             # Never leak server internals or private data to clients.

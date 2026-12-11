@@ -6,8 +6,9 @@ school-neutral charts. The boundary map inventories discontinuities in the
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone, date
+from datetime import datetime, timedelta, date, UTC
 from math import floor, ceil
+from itertools import pairwise
 from zoneinfo import ZoneInfo
 from typing import Literal
 
@@ -122,7 +123,7 @@ def dayun_sequence(request: DayunRequest) -> dict:
     distance_seconds = abs((target - birthday).total_seconds())
     traditional_years = distance_seconds / (3 * 86400)
     # Not calendrical precision: numeric year age is an idealized 365.2425 days.
-    start_utc = birthday.astimezone(timezone.utc) + timedelta(days=traditional_years * 365.2425)
+    start_utc = birthday.astimezone(UTC) + timedelta(days=traditional_years * 365.2425)
     month_pillar = natal['pillars']['month']['text']
     index = SEXAGENARY.index(month_pillar)
     sign = 1 if direction == 'forward' else -1
@@ -282,7 +283,7 @@ def birth_boundary_map(request: BirthBoundaryRequest) -> dict:
     deterministic numerical inventory for implemented rules only.
     """
     original = normalized_dt(request.birth)
-    midpoint = original.astimezone(timezone.utc)
+    midpoint = original.astimezone(UTC)
     start = midpoint - timedelta(minutes=request.uncertainty_minutes)
     end = midpoint + timedelta(minutes=request.uncertainty_minutes)
     # A birth within the window of the supported years' edge keeps the side that can be charted: the interval stops
@@ -329,7 +330,7 @@ def birth_boundary_map(request: BirthBoundaryRequest) -> dict:
     boundaries = sorted(event for event in raw_events if start < event < end)
     times = [start, *boundaries, end]
     segments = []
-    for i, (begin, finish) in enumerate(zip(times[:-1], times[1:]), 1):
+    for i, (begin, finish) in enumerate(pairwise(times), 1):
         instant = begin + (finish - begin) / 2
         local = instant.astimezone(original.tzinfo)
         variant = request.birth.model_copy(update={'birth_datetime': local.isoformat(timespec='microseconds')})

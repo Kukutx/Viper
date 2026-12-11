@@ -13,13 +13,12 @@ calendar (1901-1911) used older astronomy that is not reproduced here.
 from __future__ import annotations
 
 from bisect import bisect_right
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 from functools import lru_cache
 import math
 import swisseph as swe
 
 CHINA = timezone(timedelta(hours=8))
-UTC = timezone.utc
 # Before 1929 the calendar was computed for the Beijing meridian, 116°25'E
 # (Aslaksen, "The Mathematics of the Chinese Calendar", sections 4.2 and 4.6).
 # Applied from 1912, the first Republican calendar year.

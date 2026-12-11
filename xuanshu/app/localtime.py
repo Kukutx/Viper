@@ -3,7 +3,7 @@ reading names exactly one instant (daylight-saving gaps and repeats, and whole s
 day begins."""
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, UTC
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -26,7 +26,7 @@ def local_time_issue(reading: datetime, zone) -> str | None:
     """Whether a naive wall-clock reading names exactly one instant in ``zone``: 'skipped' when a daylight-saving
     (or calendar) jump leaves it out, 'repeated' when a fall-back shows it twice, None when it is unambiguous."""
     local = reading.replace(tzinfo=zone, fold=0)
-    if local.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None) != reading.replace(fold=0):
+    if local.astimezone(UTC).astimezone(zone).replace(tzinfo=None) != reading.replace(fold=0):
         return 'skipped'
     if local.utcoffset() != local.replace(fold=1).utcoffset():
         return 'repeated'
@@ -35,7 +35,7 @@ def local_time_issue(reading: datetime, zone) -> str | None:
 
 def day_exists(day: date, zone) -> bool:
     """Whether a civil day happened in ``zone``: Samoa went from 29 to 31 December 2011. Read at local noon."""
-    return datetime.combine(day, time(12), tzinfo=zone).astimezone(timezone.utc).astimezone(zone).date() == day
+    return datetime.combine(day, time(12), tzinfo=zone).astimezone(UTC).astimezone(zone).date() == day
 
 
 def day_start(zone: ZoneInfo, day: date) -> datetime:
@@ -43,7 +43,7 @@ def day_start(zone: ZoneInfo, day: date) -> datetime:
     then begins at the later clock reading) or repeat it (the day begins at the first 00:00)."""
     found = []
     for fold in (0, 1):
-        moment = datetime.combine(day, time(0), tzinfo=zone).replace(fold=fold).astimezone(timezone.utc)
+        moment = datetime.combine(day, time(0), tzinfo=zone).replace(fold=fold).astimezone(UTC)
         if moment.astimezone(zone).date() == day:
             found.append(moment)
     if not found:

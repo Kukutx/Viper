@@ -187,7 +187,6 @@ def test_calculation_hash_stable_for_repeated_identical_births():
 
 def test_published_reference_fixture_is_reproducible_and_explicitly_not_independent():
     from app.asset_paths import resource_root
-    from pathlib import Path
     root=resource_root()
     fixture=json.loads((root/'examples/deep-evidence-reference-2024-02-07.json').read_text(encoding='utf-8'))
     assert fixture['input_parameters']['birth']['gender']=='unspecified'

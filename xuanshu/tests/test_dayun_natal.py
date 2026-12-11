@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import pairwise
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -12,6 +14,7 @@ from app.mcp import process_rpc
 from frontend_source import workbench_js
 
 BIRTH = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai', 'gender': 'female'}  # 庚辰 甲申 丙午 庚寅
+STYLE = Path(__file__).resolve().parents[1] / 'static' / 'style.css'
 
 
 def test_punishment_belongs_to_the_pair_in_either_order():
@@ -76,7 +79,7 @@ def test_month_pillars_of_a_year():
     assert [m['pillar'] for m in months] == ['庚寅', '辛卯', '壬辰', '癸巳', '甲午', '乙未', '丙申', '丁酉', '戊戌', '己亥', '庚子', '辛丑']
     assert [m['jie'] for m in months] == ['立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪', '小寒']
     # Each month ends where the next begins, at the exact jie, and the twelfth ends at the next 立春.
-    assert all(a['end_local_exclusive'] == b['start_local'] for a, b in zip(months, months[1:]))
+    assert all(a['end_local_exclusive'] == b['start_local'] for a, b in pairwise(months))
     assert months[0]['start_local'].startswith('2026-02-04') and months[-1]['end_local_exclusive'].startswith('2027-02-04')
     # A chart cast two days into each month has that month pillar.
     for m in months:
@@ -136,10 +139,10 @@ def test_luck_page_years_open_their_months():
     assert "const closed = day.date > FLOW_HOUR_LAST_DATE;" in script and "append(item, closed ? 'div' : 'button'" in script and "if (!closed) open.addEventListener('click'" in script
     assert "texts(append(panel, 'p', 'field-help dy-hour-day'), '当日', '：', natalText(settledInteractions(day, o)))" in script
     assert 'const expanded = !loading && !!hours && hours.date === day.date;' in script and "failed.date.slice(5).replace('-', '/'), ' ', '流时计算失败：'" in script
-    assert '.dy-year-toggle[aria-expanded="true"]' in open('static/style.css', encoding='utf-8').read()
+    style = STYLE.read_text(encoding='utf-8')
+    assert '.dy-year-toggle[aria-expanded="true"]' in style
     # At phone width the four tables stack each row; the roles keep them tables to screen readers, a cell label only
     # where a stacked cell needs it, hidden from them.
-    style = open('static/style.css', encoding='utf-8').read()
     # The four luck tables, the 神煞 rules, today's pillars and the year's four transformations.
     assert script.count('  stackTable(table);') == 7 and "table.querySelectorAll('td').forEach(cell => cell.setAttribute('role', 'cell'));" in script
     assert "label.setAttribute('aria-hidden', 'true');" in script and "stackLabel(append(tr, 'td'), '虚龄')" in script and "stackLabel(append(tr,'td'),'起运')" in script

@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from app import chat as chat_module
 from app.chat import ChatConfig, ChatRequest, build_system, chat_config, chat_status, run_chat, tool_specs, with_profile
 from app.main import app
+from datetime import UTC
 
 CLIENT = TestClient(app)
 BIRTH = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai', 'gender': 'female'}
@@ -137,8 +138,8 @@ def test_malformed_openai_arguments_are_traced(monkeypatch):
 
 
 def test_today_comes_from_the_browser_within_a_day():
-    from datetime import datetime, timedelta, timezone
-    today = datetime.now(timezone.utc).date()
+    from datetime import datetime, timedelta
+    today = datetime.now(UTC).date()
     req = ChatRequest(messages=[{'role': 'user', 'content': '今天'}], today=today + timedelta(days=1))
     assert f'{(today + timedelta(days=1)).isoformat()}（用户本地日期）' in build_system(req)[1]
     with pytest.raises(ValidationError):

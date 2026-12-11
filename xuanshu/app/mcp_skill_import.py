@@ -8,7 +8,6 @@ from the exact UTF-8 response text, never from a stale manifest.
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 
 from .asset_paths import resource_root
 

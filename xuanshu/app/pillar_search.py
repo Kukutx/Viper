@@ -8,7 +8,7 @@ edges of every matching run are bisected to the second.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -21,7 +21,6 @@ from .localtime import IanaZone, local_time_issue
 
 STEP = timedelta(minutes=15)
 MAX_MATCHES = 40
-UTC = timezone.utc
 
 
 def pillar_text(index: int) -> str:

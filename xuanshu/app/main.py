@@ -14,7 +14,6 @@ import re
 from .json_safety import scrub_chat_surrogates, strict_json_loads
 from ipaddress import ip_address
 from urllib.parse import urlsplit
-from pathlib import Path
 from .api_docs import enrich_openapi
 from .provenance import runtime_provenance
 from .asset_paths import resource_root
@@ -248,7 +247,7 @@ _chat_slots = threading.BoundedSemaphore(CHAT_WORKERS)
 CHAT_BUSY = 'Too many conversations are running on this server; try again shortly'
 
 
-def _start_chat(work, *args) -> 'asyncio.Future | None':
+def _start_chat(work, *args) -> asyncio.Future | None:
     if not _chat_slots.acquire(blocking=False):
         return None
     try:
@@ -453,7 +452,7 @@ def oauth_protected_resource():
     try:
         return JSONResponse(oauth_metadata(), headers={'Cache-Control': 'public, max-age=300'})
     except ValueError:
-        raise HTTPException(status_code=404, detail='OAuth is not enabled')
+        raise HTTPException(status_code=404, detail='OAuth is not enabled') from None
 
 
 def _mcp_http_error(payload: dict, code: int, message: str, status: int = 400) -> JSONResponse:

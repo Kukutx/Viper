@@ -1,8 +1,7 @@
 """Static plugin package acceptance; a private install is a separate action."""
 import json
-from pathlib import Path
 from app.mcp import inventory
-from scripts.build_plugin import MANIFEST, ROOT, build
+from scripts.build_plugin import MANIFEST, build
 
 
 def test_manifest_is_explicit_about_unhosted_mcp():

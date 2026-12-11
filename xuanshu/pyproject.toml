@@ -36,3 +36,33 @@ packages = ["app"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+# Lint: `ruff check .` (version pinned in requirements-lint.txt). No formatter is applied to the codebase.
+[tool.ruff]
+target-version = "py311"
+# Lines carrying Chinese rule text are long on purpose (E501 is off); this length only decides how imports wrap.
+line-length = 160
+
+[tool.ruff.lint]
+select = [
+  "F",       # pyflakes
+  "E", "W",  # pycodestyle errors and warnings
+  "B",       # bugbear
+  "UP",      # pyupgrade (Python 3.11+)
+  "SIM",     # simplify
+  "DTZ",     # timezone-naive datetimes (app/ only, see below)
+  "RUF100",  # noqa comments that suppress nothing
+]
+ignore = [
+  "E501",    # long lines with Chinese rule text are deliberate
+  "E701", "E702",  # one-line `if x: ...` dispatch in cli.py and compact test tables
+  "E731",    # short named lambdas used as local helpers
+  "SIM102",  # nested ifs kept where each level carries its own comment or else branch
+  "SIM300",  # range checks are written low <= value deliberately
+  "SIM905",  # whitespace-split word lists are a deliberate compact idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Charts are always computed on aware instants in app/; scripts and tests build naive reference dates on purpose.
+"scripts/**" = ["DTZ"]
+"tests/**" = ["DTZ"]

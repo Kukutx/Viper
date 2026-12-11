@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .astronomy import calendar_time, from_jd, solar_term_jd, TERMS, chinese_lunar_date
+from .astronomy import calendar_time, solar_term_jd, TERMS
 from .engines import BirthInput, PALACE_NAMES, calculate_bazi, calculate_ziwei, branch_labels
 from .ganzhi import BRANCHES, SEXAGENARY, STEMS, day_index, year_index
 from .festivals import day_marks, lunar_or_rollover
@@ -204,7 +204,7 @@ def annual_transformations(request: AnnualRequest, chart: dict | None = None) ->
     palace_at = lambda branch: PALACE_NAMES[(natal_ming_branch_idx - BRANCHES.index(branch)) % 12]
     natal = {t['star']: t['type'] for t in chart['birth_year_transformations']}
     overlays = []
-    for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
+    for tag, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem], strict=True):
         target_branch = chart['star_positions'][star]
         overlays.append({
             'type': tag, 'star': star, 'natal_branch': target_branch,

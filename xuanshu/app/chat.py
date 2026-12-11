@@ -15,9 +15,10 @@ import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, UTC
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Callable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -95,7 +96,7 @@ class ChatRequest(BaseModel):
             raise ValueError('panel_agents must not repeat')
         if self.messages[0].role != 'user' or self.messages[-1].role != 'user':
             raise ValueError('conversation must start and end with a user message')
-        if self.today is not None and abs((self.today - datetime.now(timezone.utc).date()).days) > 1:
+        if self.today is not None and abs((self.today - datetime.now(UTC).date()).days) > 1:
             raise ValueError('today must be within one day of the current UTC date')
         return self
 
@@ -254,7 +255,7 @@ def with_profile(history: list[dict], req: ChatRequest) -> list[dict]:
 def build_system(req: ChatRequest) -> list[str]:
     """Stable instructions first (cacheable), then per-request context written by the server, never by the user:
     the profile's own text goes into the first user message (``with_profile``)."""
-    today = req.today.isoformat() + '（用户本地日期）' if req.today else datetime.now(timezone.utc).date().isoformat() + '（UTC）'
+    today = req.today.isoformat() + '（用户本地日期）' if req.today else datetime.now(UTC).date().isoformat() + '（UTC）'
     consent = '用户已勾选：已获对方同意（双人或多人）。' if req.partner_authorized else '用户未勾选对方同意。'
     context = [f"本次回答语言：{LANGUAGE_NAMES[req.language]}。今天日期：{today}。{consent}"]
     profile = req.profile
@@ -493,7 +494,7 @@ def anthropic_loop(config: ChatConfig, system: list[str], history: list[dict], t
             served_by = connection.name
             return response
 
-        response = llm_router.call(config, attempt, committed=lambda: streamed, start=served_by)
+        response = llm_router.call(config, attempt, committed=lambda: streamed, start=served_by)  # noqa: B023 - read during this round's call
         if response.stop_reason == 'refusal':
             return '这个请求被模型拒绝回答。请换一种问法，或只询问传统文化层面的结构说明。', 'refusal'
         tool_uses = [b for b in response.content if b.type == 'tool_use']
@@ -617,7 +618,7 @@ def _run_panel(req: ChatRequest, config: ChatConfig, loop: LoopFn, history: list
     with ThreadPoolExecutor(max_workers=len(req.panel_agents)) as pool:
         outcomes = list(pool.map(consult, req.panel_agents))
     reports = []
-    for agent, (sub, reply, stop) in zip(req.panel_agents, outcomes):
+    for agent, (sub, reply, stop) in zip(req.panel_agents, outcomes, strict=True):
         offset = len(run.trace)  # renumber so steps stay unique across specialists
         for entry in sub.trace:
             run.trace.append({**entry, 'step': entry['step'] + offset})

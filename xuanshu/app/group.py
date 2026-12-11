@@ -240,7 +240,7 @@ def _timeline_row(m: GroupMember, member: dict, period_cases: list[list[dict]] |
     if period_cases is None or any([p['pillar'] for p in c] != [p['pillar'] for p in period_cases[0]] for c in period_cases):
         return {**row, 'status': 'uncertain_pillars'}
     master = member['day_master']
-    for found in zip(*period_cases):
+    for found in zip(*period_cases, strict=True):
         starts = sorted({p['start_year'] for p in found})
         ends = sorted({p['end_year'] for p in found})
         pillar = found[0]['pillar']
@@ -254,7 +254,7 @@ def _year_view(req: GroupRequest, members: list[dict]) -> dict:
     pillar = SEXAGENARY[year_index(year)]
     rows = []
     timeline = []
-    for m, member in zip(req.members, members):
+    for m, member in zip(req.members, members, strict=True):
         luck_known = m.birth.gender != 'unspecified' and not {'year', 'month'} & set(member['uncertain_pillars'])
         period_cases = _period_cases(m, member) if luck_known else None
         timeline.append(_timeline_row(m, member, period_cases))
