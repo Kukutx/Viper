@@ -89,3 +89,41 @@ def test_contents_bar_links_wrap_within_reach():
     # Past two rows the bar stays under the title instead of covering the page.
     assert '.page-index.is-tall{position:static;' in css
     assert 'const PAGE_INDEX_ROWS = 2;' in dom and "nav.classList.toggle('is-tall', rows > PAGE_INDEX_ROWS);" in dom
+
+
+AUTO_OPEN_PAGES = [  # file, address, page name
+    ('feature/audits.js', '/api/annual', 'annual'), ('feature/audits.js', '/api/time-audit', 'time'),
+    ('feature/audits.js', '/api/quality-audit', 'quality'), ('feature/audits.js', '/api/deep-review', 'deep'),
+    ('feature/dayun.js', '/api/birth-boundaries', 'boundaries'), ('feature/calendar.js', '/api/annual-timeline', 'timeline'),
+]
+
+
+def test_auto_open_pages_drawn_mid_run_show_it_and_keep_the_run():
+    fetch = read('core/fetch.js')
+    assert 'const chartSlot = url => chartSlots[url] ||= requestSlot({chart: true});' in fetch
+    assert 'function chartSlotStatus(url, button, message, busy, failed) {' in fetch
+    for name, url, page in AUTO_OPEN_PAGES:
+        source = read(name)
+        # Drawn while its run is out: button disabled, progress written, a placeholder where the result goes.
+        assert f"chartSlotStatus('{url}'," in source, (page, url)
+        # A failure that lands after the page was drawn again draws it again, so the message shows and the button frees.
+        assert f"active === '{page}'" in source.replace('active===', 'active === ') and 'isConnected' in source, page
+    audits = read('feature/audits.js')
+    assert "if (busy) [prev, next, now].forEach(b => {if (b) b.disabled = true;});" in audits
+
+
+def test_star_notes_print_keep_their_fold_and_ask_once():
+    assert "const PRINT_OPENS = 'details.notes-fold,details.ev-more,details.sn-notes';" in read('core/dom.js')
+    notes = read('feature/starnotes.js')
+    # A stable id and one open state, so a translated summary does not close it on the next draw.
+    assert "box.id = 'star-notes';" in notes and 'box.open = starNotesOpen;' in notes
+    # A request on its way is kept per chart and palace, so drawing the panel again does not ask again.
+    assert 'kept.set(palaceName, asked);' in notes and 'await kept.get(palaceName)' in notes
+    assert 'kept.delete(palaceName)' in notes  # a failure is asked again next time
+
+
+def test_qimen_now_is_cast_again_for_a_new_chart_and_officer_names_are_announced_translated():
+    assert 'setTimeout(refreshQimenNow);' in feature_reset(read('feature/qimen.js'), 'qimen')
+    calendar = read('feature/calendar.js')
+    assert "announce(calT(o) + ' ' + calT(OFFICER_STATES[next][0]));" in calendar
+    assert "announce(o + ' '" not in calendar

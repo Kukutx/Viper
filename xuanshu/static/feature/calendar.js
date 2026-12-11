@@ -436,7 +436,8 @@ function officerChips() {
       if (next === 'keep') keep.add(o); else if (next === 'drop') drop.add(o);
       dateScanDraft = {...dateScanDraft, include: DAY_OFFICER_ORDER.filter(x => keep.has(x)), exclude: DAY_OFFICER_ORDER.filter(x => drop.has(x))};
       show(); showReset();
-      announce(o + ' ' + calT(OFFICER_STATES[next][0]));
+      // The officer's name as its chip shows it in the interface language (Jian (Establish) in English).
+      announce(calT(o) + ' ' + calT(OFFICER_STATES[next][0]));
     });
     show();
     return show;

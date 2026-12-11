@@ -621,6 +621,9 @@ registerFeature('qimen', {
   pages: {qimen: renderQimen, 'qimen-audit': renderQimenAudit},
   reset() {
     qimenResult = null; qimenFingerprint = null; qimenTicket++;
+    // The 此刻 chart reads the birth form's day-change rule, so it is cast again for the new chart once the page has
+    // drawn (refreshQimenNow does nothing unless the page is open on 此刻), not left empty until the minute check.
+    setTimeout(refreshQimenNow);
     // A reference chart for a chosen moment does not depend on the birth; one for the birth moment does.
     if (!referenceAuditResult || referenceAuditResult.xsMode !== 'custom') {referenceAuditResult = null; referenceAuditChart = null; referenceAuditSent = null;}
     // So with a check still out: one for the birth moment is dropped, one for a chosen moment lands as usual.
