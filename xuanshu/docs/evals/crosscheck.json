@@ -14,7 +14,8 @@
   "iztro_py": "0.5.0",
   "pyswisseph": "2.10.3.2",
   "iztro": "2.6.1",
-  "@soul-atelier/bazi": "0.9.1"
+  "@soul-atelier/bazi": "0.9.1",
+  "@lunisolar/plugin-char8ex": "0.2.5"
  },
  "delta_t_seconds": {
   "1901": -0.1,
@@ -1577,6 +1578,11 @@
     "mismatches": 0,
     "examples": []
    },
+   "fortune.天厨贵人": {
+    "checked": 72684,
+    "mismatches": 0,
+    "examples": []
+   },
    "fortune.天喜": {
     "checked": 72684,
     "mismatches": 0,
@@ -1667,6 +1673,11 @@
     "mismatches": 0,
     "examples": []
    },
+   "natal.天厨贵人": {
+    "checked": 72684,
+    "mismatches": 0,
+    "examples": []
+   },
    "natal.天喜": {
     "checked": 72684,
     "mismatches": 0,
@@ -1727,6 +1738,11 @@
     "mismatches": 0,
     "examples": []
    },
+   "natal.阴差阳错": {
+    "checked": 72684,
+    "mismatches": 0,
+    "examples": []
+   },
    "natal.驿马": {
     "checked": 72684,
     "mismatches": 0,
@@ -1753,7 +1769,6 @@
    "国印贵人",
    "大耗",
    "天医",
-   "天厨贵人",
    "天官贵人",
    "天狗",
    "天赦贵",
@@ -1768,11 +1783,44 @@
    "血刃",
    "进神贵",
    "金匮",
-   "阳错",
    "飞刃",
    "龙德贵人"
   ],
-  "generated": "2026-10-31"
+  "char8ex": {
+   "charts": 72684,
+   "results": {
+    "natal.十恶大败": {
+     "checked": 72684,
+     "mismatches": 0,
+     "examples": []
+    },
+    "natal.天厨贵人": {
+     "checked": 72684,
+     "mismatches": 0,
+     "examples": []
+    },
+    "natal.孤鸾": {
+     "checked": 64207,
+     "mismatches": 0,
+     "examples": []
+    },
+    "natal.金神": {
+     "checked": 69049,
+     "mismatches": 0,
+     "examples": []
+    },
+    "natal.阴差阳错": {
+     "checked": 72684,
+     "mismatches": 0,
+     "examples": []
+    }
+   },
+   "not_compared": {
+    "金神": 3635,
+    "孤鸾": 8477
+   }
+  },
+  "generated": "2026-12-11"
  },
  "ziwei": {
   "sample": {

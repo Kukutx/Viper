@@ -1683,7 +1683,7 @@ def main() -> None:
             assert page.locator('#crosscheck-dialog h4', has_text='八字神煞对照').count() == 1
             shensha_line = page.locator('#crosscheck-dialog p', has_text='种神煞逐柱比较').inner_text()
             rerun = json.loads((ROOT / 'static/crosscheck-summary.json').read_text(encoding='utf-8'))['shensha'].get('generated')
-            assert '19 种神煞逐柱比较' in shensha_line and (('这一节单独重跑于 ' + rerun) in shensha_line if rerun else '重跑' not in shensha_line), shensha_line
+            assert '21 种神煞逐柱比较' in shensha_line and (('这一节单独重跑于 ' + rerun) in shensha_line if rerun else '重跑' not in shensha_line), shensha_line
             assert '100.000%' in page.locator('#crosscheck-dialog').inner_text()
             # The dialog's wide tables are marked like the page's own: an edge fade wherever one scrolls sideways.
             page.wait_for_timeout(100)

@@ -3,6 +3,8 @@
   "private": true,
   "description": "Reference libraries for scripts/eval_crosscheck.py only; XuanShu itself does not need them.",
   "dependencies": {
+    "@lunisolar/plugin-char8ex": "0.2.5",
+    "@lunisolar/plugin-takesound": "0.1.2",
     "@soul-atelier/bazi": "0.9.1",
     "iztro": "2.6.1"
   },
