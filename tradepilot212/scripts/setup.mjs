@@ -22,30 +22,50 @@ function setValue(text, key, value) {
   return matcher.test(text) ? text.replace(matcher, line) : `${text.trimEnd()}\n${line}\n`;
 }
 
-if (!fs.existsSync(target)) {
-  let text = fs.readFileSync(example, "utf8");
-  text = setValue(text, "APP_LOGIN_PASSWORD", `tp-${randomSecret(18)}`);
-  text = setValue(text, "AUTH_SIGNING_SECRET", randomSecret(48));
-  fs.writeFileSync(target, text, { encoding: "utf8", flag: "wx", mode: 0o600 });
+// The file is opened once and read and written through that handle, so nothing can swap it between a check and the
+// write: a new one is created owner-only and never over an existing file, and an existing one keeps its contents.
+let created;
+try {
+  created = fs.openSync(target, "wx", 0o600);
+} catch (error) {
+  if (error?.code !== "EEXIST") throw error;
+}
+
+if (created !== undefined) {
+  try {
+    let text = fs.readFileSync(example, "utf8");
+    text = setValue(text, "APP_LOGIN_PASSWORD", `tp-${randomSecret(18)}`);
+    text = setValue(text, "AUTH_SIGNING_SECRET", randomSecret(48));
+    fs.writeFileSync(created, text, "utf8");
+  } finally {
+    fs.closeSync(created);
+  }
   console.log("Created .env.local with secure OAuth secrets.");
 } else {
-  let text = fs.readFileSync(target, "utf8");
-  let changed = false;
-  const password = /^APP_LOGIN_PASSWORD=(.*)$/m.exec(text)?.[1]?.trim() ?? "";
-  const signing = /^AUTH_SIGNING_SECRET=(.*)$/m.exec(text)?.[1]?.trim() ?? "";
-  if (secretProblem("APP_LOGIN_PASSWORD", password)) {
-    text = setValue(text, "APP_LOGIN_PASSWORD", `tp-${randomSecret(18)}`);
-    changed = true;
-  }
-  if (secretProblem("AUTH_SIGNING_SECRET", signing)) {
-    text = setValue(text, "AUTH_SIGNING_SECRET", randomSecret(48));
-    changed = true;
-  }
-  if (changed) {
-    fs.writeFileSync(target, text, { encoding: "utf8", mode: 0o600 }); fs.chmodSync(target, 0o600);
-    console.log("Updated weak/missing OAuth secrets in .env.local.");
-  } else {
-    console.log("Existing .env.local kept unchanged.");
+  const existing = fs.openSync(target, "r+");
+  try {
+    let text = fs.readFileSync(existing, "utf8");
+    let changed = false;
+    const password = /^APP_LOGIN_PASSWORD=(.*)$/m.exec(text)?.[1]?.trim() ?? "";
+    const signing = /^AUTH_SIGNING_SECRET=(.*)$/m.exec(text)?.[1]?.trim() ?? "";
+    if (secretProblem("APP_LOGIN_PASSWORD", password)) {
+      text = setValue(text, "APP_LOGIN_PASSWORD", `tp-${randomSecret(18)}`);
+      changed = true;
+    }
+    if (secretProblem("AUTH_SIGNING_SECRET", signing)) {
+      text = setValue(text, "AUTH_SIGNING_SECRET", randomSecret(48));
+      changed = true;
+    }
+    if (changed) {
+      fs.ftruncateSync(existing, 0);
+      fs.writeSync(existing, text, 0, "utf8");
+      fs.fchmodSync(existing, 0o600);
+      console.log("Updated weak/missing OAuth secrets in .env.local.");
+    } else {
+      console.log("Existing .env.local kept unchanged.");
+    }
+  } finally {
+    fs.closeSync(existing);
   }
 }
 

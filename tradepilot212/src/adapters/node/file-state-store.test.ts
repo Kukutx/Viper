@@ -151,7 +151,7 @@ describe("file state lock and backup", () => {
     const old = new Date(Date.now() - 60_000);
     await fs.utimes(lock, old, old);
     await store.put("plan:1", { label: "A" });
-    await expect(fs.access(lock)).rejects.toThrow();
+    await expect(fs.readFile(lock, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
     // A lock just taken is waited for, not removed.
     await fs.writeFile(lock, "live-process");
     let done = false;
