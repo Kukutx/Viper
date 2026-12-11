@@ -10,6 +10,8 @@
 - `pnpm backup` and `pnpm restore <file>` for Node deployments (`--env`, `--out`, `--mode`, `--other-env`, `--dry-run`, `--yes`, `--data`); in the Docker image, `node dist/node/adapters/node/backup-cli.js`.
 - `StateStore` has an optional `batch` for writing many keys at once (one file write on Node, one transaction on Cloudflare).
 - A listing alert with no record of the listings it has seen now records the current ones silently, instead of announcing every recent listing.
+- A restore never removes or hides a recorded day of the account value: a day read from another Trading 212 account than this server's record is left out, and the account value is never restored into the other environment or between the sample account and a real one (the dry run says so).
+- Backups have one size limit, 16 MB in bytes, and the MCP endpoints accept a request large enough to carry one; an oversized backup is refused with its size, and the widget saves compact JSON. A backup is refused if a day's reading is later than the server's clock or not on its date, or if it is nested deeper than 32 levels. In replace mode, entries the backup holds are kept first when the other account uses part of a server-wide limit. A restore sends one resource update per resource, and a batch whose file write fails leaves the store as it was.
 
 ### Corporate actions
 
@@ -17,14 +19,18 @@
 - The holding page, the trades page and the UK matching name each corporate action by its kind and say which rule counted it. The position chart and gain by instrument count them by the same rules.
 - A corporate action that cannot be counted (a rights issue, a takeover partly in cash, a transfer in at an unknown cost, a spin-off without closes) marks only its own instrument as incomplete. The UK matching no longer warns about the whole year because of it, and compares the other instruments with Trading 212's figure.
 - The sample account has a transfer in, a stock dividend, a scrip dividend and a spin-off, so the preview shows each rule.
+- Free shares on an instrument already held are read as a split when the quote provider restated earlier closes (estimates, position chart, gain by instrument). A spin-off's cost uses the next day's closes when its fill was stamped in the evening.
+- UK matching moves a spin-off's cost before the day's sales; a spin-off from an empty or short pool marks both lines incomplete; a transfer reversed by `FOP_CORRECTION` no longer leaves the pool unvalued; only the sales a transfer in affects are marked. A dividend entry that matches a scrip dividend is counted once, as the scrip dividend.
 
 ### Estimated account value before recording began
 
 - The Performance tab and `get_portfolio_performance` estimate the account value for up to a year before TradePilot's first recorded day. Each day's holdings and cash are rebuilt from the fills (corporate actions included, by their rules), dividends and cash movements, and valued at that day's closes and exchange rates. Splits are counted in today's shares. A recorded day always wins over an estimate.
 - A day on which anything held has no close or no exchange rate is left empty, not guessed. A close or rate stands for at most four days.
-- Estimates are checked against the recorded days and today's value. When they are more than 2% off in the middle, none are used, and the tab and the tool say why.
+- Estimates are checked against the recorded days, or today's live total while none is recorded. When they are more than 2% off in the middle, none are used, and the tab and the tool say why.
 - Estimated stretches are drawn dashed with a legend entry. The time-weighted return, drawdown, risk, monthly returns and the goal's "Use my account's figures" say when they include estimates. **Estimate earlier days** turns them off in the widget (kept in the browser); `get_portfolio_performance` takes `estimates: false` and returns `valueEstimate`.
 - Estimates are made during a performance read when the recorded days do not cover the period, and by the scheduler at most once a day. With Stooq or Twelve Data, daily exchange rates come from the quote provider.
+- Transfers of shares in or out (`FOP`) are valued on their day and count as money in or out in the time-weighted return, on estimated and recorded days; an estimate stops before a transfer it cannot value.
+- Estimates start on the account's first day with something in it, and stop where the rebuilt cash would fall below nothing (a missing record). Runs weakened by late exchange rates, a late instrument list or a rate-limited history read are marked late and never replace good estimates.
 
 ### Connection check and API key permissions
 
@@ -32,10 +38,11 @@
 - `check_connection` and a Connection panel on the Automation tab read one cheap endpoint per permission through the existing caches and rate-limit windows, and show what works, what is missing and the requests left per endpoint. `orders:execute` and `pies:write` are never tested with a write: they are known at the first order or pie change.
 - `pnpm doctor` runs the same check and prints each permission.
 - The sample account takes `TRADEPILOT_SAMPLE_MISSING_SCOPES` (for example `history`) to show how each page reads a key without a permission.
+- After a 401 the check reports the key as refused instead of reusing earlier answers. A 403 that names no permission does not claim one; the message says to check the key's permissions and its IP restriction. A report request right after the check no longer waits a minute for the report list.
 
 ### Pies API retirement
 
-- Trading 212 marks every pies endpoint deprecated. A 404, 405 or 410 on the pie list, or on a listed pie's detail, is kept as "retired" for 24 hours. The Pies page then says so and still shows the cash in pies and each holding's shares in pies from the account summary and positions; pie changes return `PIES_RETIRED` before anything is sent, and other pages are unaffected. `TRADEPILOT_SAMPLE_PIES_RETIRED` shows it on the sample account.
+- Trading 212 marks every pies endpoint deprecated. Only the pie list can retire the API: a 410 at once, a 404 or 405 when it repeats at least three minutes later; it is then kept as "retired" for 24 hours, kept apart for the sample account, and a fresh read (`list_pies`, `check_connection`) asks again. A pie's detail or a pie change answered 404 is `PIE_NOT_FOUND`. The Pies page then says so and still shows the cash in pies and each holding's shares in pies from the account summary and positions; pie changes return `PIES_RETIRED` before anything is sent, and other pages are unaffected. `TRADEPILOT_SAMPLE_PIES_RETIRED` shows it on the sample account.
 - `docs/api` records each operation's permission and the pie list and detail fields, so `pnpm check:api` covers them.
 
 ### Widget

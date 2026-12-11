@@ -35646,10 +35646,13 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
 }
 
 // src/core/broker-access.ts
+var textOf = (body) => typeof body === "string" ? body : body == null ? "" : JSON.stringify(body);
 var accounts = /* @__PURE__ */ new Map();
 var MAX_ACCOUNTS = 50;
 function refusedScope(operation, body) {
-  return scopeFromRefusal(body) ?? scopeOfOperation(operation);
+  const named = scopeFromRefusal(body);
+  if (named) return named;
+  return scopeOfOperation(operation) === null && /missing permissions/i.test(textOf(body)) ? null : void 0;
 }
 function noteAccess(account, operation, status, body, now = Date.now()) {
   const notes = [];
@@ -35670,6 +35673,7 @@ function noteAccess(account, operation, status, body, now = Date.now()) {
     accounts.set(account, known);
     if (accounts.size > MAX_ACCOUNTS) accounts.delete(accounts.keys().next().value);
   }
+  if (status === 401) known.clear();
   for (const [subject, ok] of notes) known.set(subject, { ok, at: now });
 }
 function accessOf(account, subject) {
@@ -35750,7 +35754,12 @@ function retryDelayMs(response, attempt, now = Date.now()) {
 var globalFetch = (input2, init) => globalThis.fetch(input2, init);
 var reads = /* @__PURE__ */ new WeakMap();
 var SHARED_READ_MS = 5e3;
-var KEPT_READS = /* @__PURE__ */ new Set(["/equity/account/summary", "/equity/positions", "/equity/orders"]);
+var KEPT_READS = /* @__PURE__ */ new Map([
+  ["/equity/account/summary", SHARED_READ_MS],
+  ["/equity/positions", SHARED_READ_MS],
+  ["/equity/orders", SHARED_READ_MS],
+  ["/equity/history/exports", 6e4]
+]);
 var MAX_SHARED_READS = 200;
 var PENDING_READ_MAX_MS = 18e4;
 var joinPending = true;
@@ -35822,7 +35831,7 @@ var Trading212Client = class {
     const kept = shared.get(key);
     const now = Date.now();
     if (!fresh && kept?.promise && joinPending && now - kept.started < PENDING_READ_MAX_MS) return kept.promise;
-    if (!fresh && kept?.at !== void 0 && now - kept.at < SHARED_READ_MS && waitIfSent(limitKey(this.account, "GET", path4)) > 0) return Promise.resolve(kept.value);
+    if (!fresh && kept?.at !== void 0 && now - kept.at < (KEPT_READS.get(path4) ?? 0) && waitIfSent(limitKey(this.account, "GET", path4)) > 0) return Promise.resolve(kept.value);
     if (!joinPending && !KEPT_READS.has(path4)) return this.send("GET", path4);
     const promise2 = this.send("GET", path4).then(
       (value) => {
@@ -35943,8 +35952,8 @@ var Trading212Client = class {
     const page = await this.request("GET", path4);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }
-  listExports() {
-    return this.request("GET", "/equity/history/exports");
+  async listExports() {
+    return [...unwrapArray(await this.request("GET", "/equity/history/exports"))];
   }
   requestExport(body) {
     return this.request("POST", "/equity/history/exports", body);
@@ -36038,8 +36047,8 @@ function refusal(error62) {
   const what = error62.request ? `${error62.request.operation} ` : "the request ";
   return {
     code: "BROKER_FORBIDDEN",
-    message: scope ? `The ${account}API key does not have the "${scope}" permission (${scopeLabel(scope)}), so Trading 212 refused ${what}(403). Turn on "${scope}" for the key in Trading 212's API key settings, or create a key with it${keys}.` : scope === null ? `Trading 212 refused ${what}(403 Missing Permissions) and names no permission. Reports hold orders, dividends and transactions: check that the ${account}API key has the history permissions (${HISTORY_SCOPES.join(", ")}) in Trading 212's API key settings.` : `Trading 212 refused ${what}(403): the ${account}API key lacks a permission it needs. Check the key's permissions in Trading 212's API key settings.`,
-    details: { ...where, scope: scope ?? null }
+    message: scope ? `The ${account}API key does not have the "${scope}" permission (${scopeLabel(scope)}), so Trading 212 refused ${what}(403). Turn on "${scope}" for the key in Trading 212's API key settings, or create a key with it${keys}.` : scope === null ? `Trading 212 refused ${what}(403 Missing Permissions) and names no permission. Reports hold orders, dividends and transactions: check that the ${account}API key has the history permissions (${HISTORY_SCOPES.join(", ")}) in Trading 212's API key settings.` : `Trading 212 refused ${what}(403) without naming a permission. The ${account}API key may lack the permission it needs, or its IP restriction may not include this server's address: check both in Trading 212's API key settings.`,
+    details: { ...where, ...scope === void 0 ? {} : { scope } }
   };
 }
 function fail(code, message, details) {
@@ -37003,6 +37012,11 @@ function watchingStore(store, changes) {
   const said = (key, value) => {
     for (const [environment2, name] of resourcesOfKey(key, value)) changes.emit(environment2, name);
   };
+  const saidOnce = (writes) => {
+    const resources = /* @__PURE__ */ new Map();
+    for (const write of writes) for (const resource of resourcesOfKey(write.key, "delete" in write ? void 0 : write.value)) resources.set(resource.join("/"), resource);
+    for (const [environment2, name] of resources.values()) changes.emit(environment2, name);
+  };
   return new Proxy(store, {
     get(target, property, receiver) {
       if (property === "put") return async (key, value, expiresAt) => {
@@ -37015,7 +37029,7 @@ function watchingStore(store, changes) {
       };
       if (property === "batch" && target.batch) return async (writes) => {
         await target.batch(writes);
-        for (const write of writes) said(write.key, "delete" in write ? void 0 : write.value);
+        saidOnce(writes);
       };
       if (property === "consume") return async (key) => {
         const value = await target.consume(key);
@@ -39731,6 +39745,33 @@ function historyActionFill(item, key = (ticker2) => ticker2) {
   }) : void 0;
   return { key: key(ticker2), ticker: ticker2, time: Date.parse(item.fill.filledAt ?? ""), quantity, type: item.fill.type, ...value === void 0 ? {} : { value } };
 }
+function scripDividendEntries(dividends, orders) {
+  const found = /* @__PURE__ */ new Set();
+  const scrips = [];
+  for (const item of orders) {
+    if (fillRule(item.fill?.type) !== "scrip") continue;
+    const read = historyActionFill(item);
+    if (!read || !(read.quantity > 0) || read.value === void 0 || !Number.isFinite(read.time)) continue;
+    const same = scrips.find((scrip) => scrip.ticker === read.ticker && Math.abs(scrip.time - read.time) <= EVENT_MS);
+    if (same) {
+      same.value += read.value;
+      same.time = Math.min(same.time, read.time);
+    } else scrips.push({ ticker: read.ticker, time: read.time, value: read.value, used: false });
+  }
+  if (!scrips.length) return found;
+  for (const dividend of dividends) {
+    const ticker2 = dividend.ticker ?? dividend.instrument?.ticker;
+    const time4 = Date.parse(dividend.paidOn ?? "");
+    const amount2 = dividend.amount;
+    if (!ticker2 || !Number.isFinite(time4) || typeof amount2 !== "number" || !(amount2 > 0)) continue;
+    const scrip = scrips.find((candidate) => !candidate.used && candidate.ticker === ticker2 && Math.abs(candidate.time - time4) <= EVENT_MS && Math.abs(candidate.value - amount2) <= Math.max(0.01, candidate.value * 0.01));
+    if (scrip) {
+      scrip.used = true;
+      found.add(dividend);
+    }
+  }
+  return found;
+}
 var EVENT_MS = 864e5;
 var EPSILON = 1e-9;
 function comparable(point) {
@@ -39847,19 +39888,32 @@ function splitCost(parent, children, options) {
     for (const event of [parent, ...children]) event.problem ??= "closes";
   };
   if (!options.closeOn) return mark();
+  const closeOn = options.closeOn;
   const shares2 = parent.opened > EPSILON ? parent.opened : options.held?.(parent.key, Date.parse(parent.at));
-  const parentClose = options.closeOn(parent.ticker, parent.at.slice(0, 10));
-  if (!shares2 || !(shares2 > EPSILON) || !parentClose || !(parentClose.close > 0)) return mark();
-  const base = comparable(parentClose);
-  const values = [];
-  for (const child of children) {
-    const close = options.closeOn(child.ticker, child.at.slice(0, 10));
-    if (!close || !(close.close > 0)) return mark();
-    const own2 = comparable(close);
-    if (own2.currency && base.currency && own2.currency !== base.currency) return mark();
-    values.push(child.quantity * own2.value);
+  if (!shares2 || !(shares2 > EPSILON)) return mark();
+  let best;
+  for (const offset of [0, 1]) {
+    const dayOf5 = (event) => new Date(Date.parse(`${event.at.slice(0, 10)}T00:00:00Z`) + offset * EVENT_MS).toISOString().slice(0, 10);
+    const parentClose = closeOn(parent.ticker, dayOf5(parent));
+    if (!parentClose || !(parentClose.close > 0)) continue;
+    const base = comparable(parentClose);
+    const values2 = [];
+    for (const child of children) {
+      const close = closeOn(child.ticker, dayOf5(child));
+      if (!close || !(close.close > 0)) break;
+      const own2 = comparable(close);
+      if (own2.currency && base.currency && own2.currency !== base.currency) break;
+      values2.push(child.quantity * own2.value);
+    }
+    if (values2.length < children.length) continue;
+    const after = shares2 * base.value + values2.reduce((sum, value) => sum + value, 0);
+    const before = closeOn(parent.ticker, dayOf5(parent), "before");
+    const gap = before && before.close > 0 ? Math.abs(Math.log(after / (shares2 * comparable(before).value))) : Infinity;
+    if (!best || gap < best.gap) best = { parent: shares2 * base.value, values: values2, gap };
   }
-  const total = shares2 * base.value + values.reduce((sum, value) => sum + value, 0);
+  if (!best) return mark();
+  const { values } = best;
+  const total = best.parent + values.reduce((sum, value) => sum + value, 0);
   children.forEach((child, index) => {
     child.costShare = Math.round(values[index] / total * 1e6) / 1e6;
   });
@@ -40012,6 +40066,42 @@ function closesAdjusted(closes2, split2) {
   }
   return !(nearest < size * SPLIT_MOVE);
 }
+var NO_SHARES = 1e-6;
+function freeShareSplits(changes, held, closes2) {
+  const read = /* @__PURE__ */ new Map();
+  const isFree = (change) => !!change.free && change.quantity > 0;
+  if (!changes.some(isFree)) return read;
+  const sorted = changes.filter((change) => Number.isFinite(change.time) && Number.isFinite(change.quantity)).sort((a, b) => b.time - a.time);
+  let shares2 = held;
+  for (let index = 0; index < sorted.length; ) {
+    const change = sorted[index];
+    if (!isFree(change)) {
+      shares2 -= change.quantity;
+      index++;
+      continue;
+    }
+    let end = index;
+    for (let at = index + 1; at < sorted.length && change.time - sorted[at].time <= EVENT_MS2; at++) if (isFree(sorted[at])) end = at;
+    const issue2 = [];
+    let free = 0;
+    for (let at = index; at <= end; at++) {
+      const item = sorted[at];
+      if (isFree(item)) {
+        issue2.push(item);
+        free += item.quantity;
+      }
+      shares2 -= item.quantity;
+    }
+    index = end + 1;
+    if (!(shares2 > NO_SHARES)) continue;
+    const split2 = { at: new Date(sorted[end].time).toISOString(), ratio: Math.round((shares2 + free) / shares2 * 1e8) / 1e8 };
+    if (closesAdjusted(closes2, split2)) for (const item of issue2) read.set(item, split2);
+  }
+  return read;
+}
+function freeSplitEvents(read) {
+  return [...new Set(read.values())].sort((a, b) => a.at.localeCompare(b.at));
+}
 function adjustCloses(closes2, splits) {
   const unadjusted = (splits ?? []).filter((split2) => !closesAdjusted(closes2, split2));
   if (!unadjusted.length) return [...closes2];
@@ -40156,7 +40246,7 @@ function keysBy(orders, holdings) {
     return isin ? `isin:${isin}` : `ticker:${ticker2}`;
   };
 }
-var newDay = (day3) => ({ day: day3, bought: 0, cost: 0, sold: 0, soldTotal: 0, proceeds: 0, matched: { sameDay: 0, thirtyDay: 0, pool: 0, cost: 0 }, unvalued: false, buyUnvalued: false, saleTimes: [], realised: 0, poolIn: [], poolOut: [], costOut: [] });
+var newDay = (day3) => ({ day: day3, bought: 0, cost: 0, sold: 0, soldTotal: 0, proceeds: 0, matched: { sameDay: 0, thirtyDay: 0, pool: 0, cost: 0 }, unvalued: false, flagged: false, buyUnvalued: false, saleTimes: [], realised: 0, poolIn: [], poolOut: [], costOut: [], taint: [] });
 function dayOf(instrument, time4) {
   const day3 = localDay(time4, UK_ZONE);
   let entry = instrument.days.get(day3);
@@ -40164,7 +40254,7 @@ function dayOf(instrument, time4) {
   return entry;
 }
 var counted = (event) => !!event && event.rule !== "undecided";
-function byInstrument(orders, keyOf, actions) {
+function byInstrument(orders, keyOf, actions, heldBefore) {
   const instruments = /* @__PURE__ */ new Map();
   const instrumentOf = (key, ticker2) => {
     let instrument = instruments.get(key);
@@ -40224,14 +40314,15 @@ function byInstrument(orders, keyOf, actions) {
         if (event.value === void 0) day3.buyUnvalued = true;
         break;
       case "transfer":
-        if (event.role === "in") day3.poolIn.push({ id: event.id, quantity: event.quantity });
-        else if (event.role === "out") day3.poolOut.push({ id: event.id, quantity: -event.quantity });
+        if (event.role === "in") day3.poolIn.push({ id: event.id, quantity: event.quantity, transfer: true });
+        else if (event.role === "out") day3.poolOut.push({ id: event.id, quantity: -event.quantity, ...event.type === "FOP_CORRECTION" ? { correction: true } : {} });
         break;
       case "spinOff":
         if (event.role === "child") day3.poolIn.push({ id: event.id, quantity: event.quantity, ...known ? { carried: event.id } : {} });
         else if (event.role === "parent" && known && event.counterparts?.length) {
-          day3.costOut.push({ id: event.id, moves: event.counterparts.map((child) => ({ id: child.id, share: byId2.get(child.id)?.costShare ?? 0 })) });
-        }
+          const held = event.opened > EPSILON3 ? event.opened : heldBefore?.(event.key, Date.parse(event.at));
+          day3.costOut.push({ id: event.id, moves: event.counterparts.map((child) => ({ id: child.id, share: byId2.get(child.id)?.costShare ?? 0 })), ...held !== void 0 && held > EPSILON3 ? { shares: held } : {} });
+        } else if (event.role === "parent") day3.taint.push(event.id);
         break;
       case "exchange":
         if (event.role === "to") day3.poolIn.push({ id: event.id, quantity: event.quantity, ...known ? { carried: event.id } : {} });
@@ -40305,24 +40396,51 @@ function matchDays(days, ledger) {
       day3.sold -= quantity;
     }
   }
-  let pool = 0, poolCost = 0, poolUnvalued = false;
+  let pool = 0, poolCost = 0, poolUnvalued = false, transferred = 0, poolFlagged = false;
   const emptied = () => {
     if (pool < EPSILON3) {
       pool = 0;
       poolCost = 0;
       poolUnvalued = false;
+      transferred = 0;
+      poolFlagged = false;
     }
   };
+  const unknown2 = () => poolUnvalued || transferred > EPSILON3;
+  const leave = (quantity) => {
+    if (pool > EPSILON3) transferred = Math.max(0, transferred * (1 - Math.min(1, quantity / pool)));
+  };
   for (const day3 of days) {
+    for (const entry of day3.costOut) {
+      const short = pool <= EPSILON3 || entry.shares !== void 0 && pool < entry.shares - Math.max(1e-6, entry.shares * 1e-6);
+      if (short) {
+        ledger.problems.set(entry.id, "notHeld");
+        if (pool > EPSILON3) poolFlagged = true;
+      }
+      let moved = 0;
+      for (const target of entry.moves) {
+        const cost = poolCost * target.share;
+        ledger.carried.set(target.id, { cost, unvalued: unknown2() || short });
+        if (short) ledger.problems.set(target.id, "cost");
+        moved += cost;
+      }
+      poolCost -= moved;
+      ledger.costs.set(entry.id, -moved);
+    }
+    if (day3.taint.length && pool > EPSILON3) poolFlagged = true;
     if (day3.bought > EPSILON3 && day3.buyUnvalued) poolUnvalued = true;
     pool += day3.bought;
     poolCost += day3.cost;
     for (const entry of day3.poolIn) {
-      if (entry.free && pool <= EPSILON3) ledger.problems.set(entry.id, "notHeld");
+      if (entry.free && pool <= EPSILON3) {
+        ledger.problems.set(entry.id, "notHeld");
+        poolFlagged = true;
+      }
       const carried = entry.carried ? ledger.carried.get(entry.carried) : void 0;
       if (entry.carried && !carried) ledger.problems.set(entry.id, "counterpart");
       const cost = entry.cost ?? carried?.cost;
-      if (cost === void 0 || carried?.unvalued) poolUnvalued = true;
+      if (entry.transfer) transferred += entry.quantity;
+      else if (cost === void 0 || carried?.unvalued) poolUnvalued = true;
       if (cost !== void 0) ledger.costs.set(entry.id, cost);
       pool += entry.quantity;
       poolCost += cost ?? 0;
@@ -40330,10 +40448,12 @@ function matchDays(days, ledger) {
     const quantity = Math.min(day3.sold, pool);
     if (quantity > EPSILON3) {
       const cost = poolCost * (quantity / pool);
-      if (poolUnvalued) day3.unvalued = true;
+      if (unknown2()) day3.unvalued = true;
+      if (poolFlagged) day3.flagged = true;
       day3.matched.cost += cost;
       day3.matched.pool += quantity;
       day3.sold -= quantity;
+      leave(quantity);
       pool -= quantity;
       poolCost -= cost;
       emptied();
@@ -40341,22 +40461,17 @@ function matchDays(days, ledger) {
     for (const entry of day3.poolOut) {
       const moved = Math.min(entry.quantity, pool);
       if (entry.quantity - moved > Math.max(1e-6, entry.quantity * 1e-6)) ledger.problems.set(entry.id, "notHeld");
-      const cost = pool > EPSILON3 ? poolCost * (moved / pool) : 0;
-      if (entry.carryTo) ledger.carried.set(entry.carryTo, { cost, unvalued: poolUnvalued || moved < entry.quantity - 1e-6 });
-      ledger.costs.set(entry.id, -cost);
+      const back = entry.correction ? Math.min(moved, transferred) : 0;
+      const rest = moved - back;
+      const valued = pool - transferred;
+      const cost = rest > EPSILON3 ? back > 0 ? valued > EPSILON3 ? poolCost * (rest / valued) : 0 : poolCost * (rest / pool) : 0;
+      if (entry.carryTo) ledger.carried.set(entry.carryTo, { cost, unvalued: unknown2() || moved < entry.quantity - 1e-6 });
+      ledger.costs.set(entry.id, cost ? -cost : 0);
+      transferred -= back;
+      if (rest > EPSILON3) leave(rest);
       pool -= moved;
       poolCost -= cost;
       emptied();
-    }
-    for (const entry of day3.costOut) {
-      let moved = 0;
-      for (const target of entry.moves) {
-        const cost = poolCost * target.share;
-        ledger.carried.set(target.id, { cost, unvalued: poolUnvalued });
-        moved += cost;
-      }
-      poolCost -= moved;
-      ledger.costs.set(entry.id, -moved);
     }
   }
 }
@@ -40396,7 +40511,7 @@ function ukShareMatching(input2) {
   }
   const heldBefore = (key, time4) => (timeline.get(key) ?? []).reduce((sum, fill) => sum + (fill.time < time4 ? fill.quantity : 0), 0);
   const actions = readCorporateActions(restated.items, (item) => historyActionFill(item, keyOf), { ...input2.closeOn ? { closeOn: input2.closeOn } : {}, held: heldBefore });
-  const { instruments, unnamed } = byInstrument(restated.items, keyOf, actions);
+  const { instruments, unnamed } = byInstrument(restated.items, keyOf, actions, heldBefore);
   const ledger = { carried: /* @__PURE__ */ new Map(), costs: /* @__PURE__ */ new Map(), problems: /* @__PURE__ */ new Map() };
   const matched = /* @__PURE__ */ new Map();
   for (const key of inCostOrder(instruments)) {
@@ -40412,8 +40527,9 @@ function ukShareMatching(input2) {
     const sales = days.filter((day3) => day3.saleTimes.some((time4) => time4 >= input2.from.getTime() && time4 <= input2.to.getTime()));
     if (!sales.length) continue;
     const row = { ticker: instrument.ticker, disposals: 0, quantity: 0, proceeds: 0, cost: 0, gain: 0, sameDay: 0, thirtyDay: 0, pool: 0, unmatched: 0, realizedProfitLoss: 0 };
-    let rowUnvalued = false;
+    let rowUnvalued = false, rowFlagged = false;
     for (const day3 of sales) {
+      if (day3.flagged) rowFlagged = true;
       row.disposals += day3.saleTimes.length;
       row.quantity += day3.soldTotal;
       row.sameDay += day3.matched.sameDay;
@@ -40442,11 +40558,9 @@ function ukShareMatching(input2) {
     if (instrument.notTrades) notTrades++;
     const splits = splitsOf.get(key);
     if (splits) split2++;
-    const lastSale = sales.at(-1).day;
     const listed = instrument.actions.filter((event) => localDay(Date.parse(event.at), UK_ZONE) <= yearEnd).map((event) => actionRow(event, ledger, event.problem ?? ledger.problems.get(event.id)));
     if (listed.length) actioned++;
-    const actionGap = listed.some((event) => event.problem && event.on <= lastSale);
-    const incomplete = rowUnvalued || row.unmatched > EPSILON3 || !!off || instrument.notTrades > 0 || actionGap;
+    const incomplete = rowUnvalued || rowFlagged || row.unmatched > EPSILON3 || !!off || instrument.notTrades > 0;
     rows2.push({
       ...row,
       quantity: shares(row.quantity),
@@ -40787,8 +40901,10 @@ function summarizePerformance(input2) {
         if (!Number.isFinite(at)) return [];
         return DEPOSIT.has(type) ? [{ at, amount: amount2 }] : WITHDRAW.has(type) ? [{ at, amount: -amount2 }] : type === "TRANSFER" && item.amount ? [{ at, amount: item.amount }] : [];
       });
-      timeWeighted = timeWeightedReturn(input2.values, flows, input2.now);
+      const shares2 = (input2.shareFlows ?? []).filter((flow) => Number.isFinite(flow.at) && Number.isFinite(flow.amount) && flow.amount !== 0);
+      timeWeighted = timeWeightedReturn(input2.values, [...flows, ...shares2], input2.now);
       if (!timeWeighted) notes.push("timeWeighted is omitted because a stretch between recorded days began with nothing invested.");
+      else if (input2.unvaluedTransfers) notes.push(`${input2.unvaluedTransfers} transfer(s) of shares in or out could not be valued (no close or exchange rate for the day), so timeWeighted counts them as a gain or a loss.`);
     }
   }
   return {
@@ -41061,8 +41177,16 @@ function summarizeTaxYear(input2) {
     if (read.value === void 0) scripUnknown++;
     else scrip += read.value;
   }
-  let dividends = 0, interest = 0;
-  for (const item of input2.dividends) if (inWindow(item.paidOn, window)) dividends += item.amount ?? 0;
+  const scripEntries = scrip > 0 ? scripDividendEntries(input2.dividends, input2.orders) : /* @__PURE__ */ new Set();
+  let dividends = 0, interest = 0, scripListed = 0;
+  for (const item of input2.dividends) {
+    if (!inWindow(item.paidOn, window)) continue;
+    if (scripEntries.has(item)) {
+      scripListed++;
+      continue;
+    }
+    dividends += item.amount ?? 0;
+  }
   for (const item of input2.transactions) {
     if (!inWindow(item.dateTime, window)) continue;
     const type = (item.type ?? "").toUpperCase();
@@ -41076,6 +41200,7 @@ function summarizeTaxYear(input2) {
     "Dividends are the amounts paid into the account, after any tax withheld at source. The Trading 212 annual statement and CSV export (manage_history_export) give the detail a return may need."
   ];
   if (scrip > 0) notes.push(`Shares taken in place of cash dividends (scrip dividends) are worth ${round9(scrip)}, the cash dividends given up (income.scripDividends); they are not in the dividends paid in cash. Many tax systems, the UK's among them, count them as dividend income.`);
+  if (scripListed) notes.push(`${scripListed} dividend entr${scripListed === 1 ? "y" : "ies"} matched a scrip dividend (same instrument and day, same amount) and ${scripListed === 1 ? "is" : "are"} counted once, as the scrip dividend, not again in the dividends paid in cash.`);
   if (scripUnknown) notes.push(`${scripUnknown} scrip dividend(s) came without a cash amount TradePilot can read; they are left out of income.scripDividends.`);
   if (!ended) notes.push("This tax year is still running; the figures cover it up to now.");
   if (timeZone2 === "UTC") notes.push("Days are counted in UTC. Pass timeZone (for example Europe/London) so trades just after local midnight fall in the right year.");
@@ -41392,7 +41517,7 @@ var InsightsService = class {
     const key = `${environment2}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker2 ?? ""}`;
     const cached2 = this.historyCache.get(key);
     if (cached2 && cached2.expiresAt > Date.now()) return cached2.value;
-    if (readCancelled()) return { items: [], truncated: true };
+    if (readCancelled()) return { items: [], truncated: true, limited: true };
     const generation = this.historyGeneration.get(environment2) ?? 0;
     const client = this.client(environment2);
     const ledgers = this.deps.ledgers;
@@ -41405,7 +41530,7 @@ var InsightsService = class {
       });
       if (value2) {
         if (!value2.limited && !value2.collected.truncated && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value: value2.collected });
-        return value2.collected;
+        return value2.limited ? { ...value2.collected, limited: true } : value2.collected;
       }
     }
     const items = [];
@@ -41440,7 +41565,7 @@ var InsightsService = class {
     }
     const value = { items, truncated };
     if (!limited && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value });
-    return value;
+    return limited ? { ...value, limited: true } : value;
   }
   /**
    * The history from the ledger, or nothing when it cannot be used this time (the open orders cannot be read). A new
@@ -41591,7 +41716,7 @@ var InsightsService = class {
    * just read, so it need not read it again. `onHistory` is handed the orders and dividends read, for a caller that
    * needs them too (gains by instrument).
    */
-  async performance(environment2, window, maxPages, readValues, onHistory) {
+  async performance(environment2, window, maxPages, readValues, onHistory, readFlows) {
     const client = this.client(environment2);
     const account = await client.getAccountSummary();
     const values = readValues ? await readValues(typeof account.id === "number" ? account.id : void 0, account).catch(() => []) : [];
@@ -41600,6 +41725,7 @@ var InsightsService = class {
     const dividends = await this.collect(environment2, "dividends", window, maxPages);
     const transactions = await this.collect(environment2, "transactions", window, maxPages);
     onHistory?.({ orders, dividends });
+    const transfers = readFlows && values.length >= 2 ? await readFlows(orders.items, typeof account.id === "number" ? account.id : void 0, account).catch(() => void 0) : void 0;
     return summarizePerformance({
       environment: environment2,
       account,
@@ -41610,7 +41736,9 @@ var InsightsService = class {
       transactions: transactions.items,
       truncated: orders.truncated || dividends.truncated || transactions.truncated,
       transactionsTruncated: transactions.truncated,
-      ...values.length ? { values } : {}
+      ...values.length ? { values } : {},
+      ...transfers?.flows.length ? { shareFlows: transfers.flows.map((flow) => ({ at: Date.parse(flow.at), amount: flow.amount })) } : {},
+      ...transfers?.unvalued ? { unvaluedTransfers: transfers.unvalued } : {}
     });
   }
   /** `readValues` reads the days the account's value was recorded since a date (value-history.ts), for the rate its free cash earned. */
@@ -42549,9 +42677,11 @@ var DEFAULT_PIE_DETAILS = 10;
 var LIST_CACHE_MS = 3e4;
 var DETAIL_CACHE_MS = 6e4;
 var PIES_RETIRED_RECHECK_MS = 24 * 36e5;
+var PIES_RETIRED_CONFIRM_MS = 3 * 6e4;
+var PIES_FIRST_ANSWER_KEEP_MS = 6 * 36e5;
 var RETIRED_STATUSES = /* @__PURE__ */ new Set([404, 405, 410]);
+var GONE = 410;
 var IN_PIES_SUMMARY_MS = 6e4;
-var retiredKey = (environment2) => `pies-retired:${environment2}`;
 var SHARE_DIGITS = 4;
 var round11 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 var num = (value) => typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -42616,13 +42746,36 @@ var PiesService = class {
   assertCredentials(environment2) {
     requireCredentials(this.deps.config, environment2);
   }
+  /**
+   * The account the pies' keys are kept for: the simulated account apart from a real Demo account, as both may use one
+   * store in turn (the value record is kept apart the same way).
+   */
+  account(environment2) {
+    return this.deps.config.sampleData && environment2 === "demo" ? "sample" : environment2;
+  }
+  retiredKey(environment2) {
+    return `pies-retired:${this.account(environment2)}`;
+  }
+  /** Where the first 404 or 405 of the pie list is kept until a second one confirms it, or an answer that served it. */
+  firstAnswerKey(environment2) {
+    return `pies-retired:${this.account(environment2)}:first`;
+  }
+  listKey(environment2) {
+    return `pies-cache:${this.account(environment2)}`;
+  }
+  detailKey(environment2, id2) {
+    return `pie-cache:${this.account(environment2)}:${id2}`;
+  }
   /** When Trading 212 was found to have retired the pies API, in the last day; undefined while it serves it. */
   async retired(environment2) {
-    return await this.deps.store.get(retiredKey(environment2)) ?? void 0;
+    return await this.deps.store.get(this.retiredKey(environment2)) ?? void 0;
   }
-  /** Reads the pie list (or takes the one of the last 30 seconds), for the connection check: throws what a read would. */
-  async reachable(environment2) {
-    await this.summaries(environment2);
+  /**
+   * Reads the pie list (or takes the one of the last 30 seconds), for the connection check: throws what a read would.
+   * `fresh` reads it again, a retirement found before included.
+   */
+  async reachable(environment2, fresh = false) {
+    await this.summaries(environment2, fresh);
   }
   /** Stops with PIES_RETIRED when Trading 212 was found to have retired the pies API in the last day. */
   async assertServed(environment2) {
@@ -42632,13 +42785,29 @@ var PiesService = class {
   /** Keep that Trading 212 retired the pies API, for a day, and drop what was kept of its pies. */
   async retire(environment2, status) {
     const retirement = { at: (/* @__PURE__ */ new Date()).toISOString(), status };
-    await this.deps.store.put(retiredKey(environment2), retirement, Date.now() + PIES_RETIRED_RECHECK_MS);
-    await this.deps.store.delete(`pies-cache:${environment2}`);
+    await this.deps.store.put(this.retiredKey(environment2), retirement, Date.now() + PIES_RETIRED_RECHECK_MS);
+    await this.deps.store.delete(this.firstAnswerKey(environment2));
+    await this.deps.store.delete(this.listKey(environment2));
     return retiredError(retirement);
   }
+  /**
+   * The pie list answered 404, 405 or 410. A 410 retires the pies API at once, and so does any of them right after a
+   * fresh read cleared a retirement (`wasRetired`): it was found before. A 404 or 405 retires it when the first one
+   * was at least PIES_RETIRED_CONFIRM_MS ago; otherwise it is kept as the first, and the read fails as it is.
+   */
+  async listAnswered(environment2, status, wasRetired) {
+    if (status === GONE || wasRetired) await this.retire(environment2, status);
+    const key = this.firstAnswerKey(environment2);
+    const first = await this.deps.store.get(key);
+    if (first && Date.now() - Date.parse(first.at) >= PIES_RETIRED_CONFIRM_MS) await this.retire(environment2, status);
+    if (!first) await this.deps.store.put(key, { at: (/* @__PURE__ */ new Date()).toISOString(), status }, Date.now() + PIES_FIRST_ANSWER_KEEP_MS);
+  }
+  /** `fresh` reads the list now, even when the pies API was found retired: the answer decides again. */
   async summaries(environment2, fresh = false) {
-    await this.assertServed(environment2);
-    const key = `pies-cache:${environment2}`;
+    const retired = await this.retired(environment2);
+    if (retired && !fresh) retiredError(retired);
+    if (retired) await this.deps.store.delete(this.retiredKey(environment2));
+    const key = this.listKey(environment2);
     if (!fresh) {
       const cached2 = await this.deps.store.get(key);
       if (cached2) return cached2;
@@ -42646,19 +42815,30 @@ var PiesService = class {
     try {
       const pies3 = await this.client(environment2).getPies();
       await this.deps.store.put(key, pies3, Date.now() + LIST_CACHE_MS);
+      if (await this.deps.store.get(this.firstAnswerKey(environment2))) await this.deps.store.delete(this.firstAnswerKey(environment2));
       return pies3;
     } catch (error62) {
-      if (error62 instanceof Trading212ApiError && RETIRED_STATUSES.has(error62.status)) return this.retire(environment2, error62.status);
+      if (error62 instanceof Trading212ApiError && RETIRED_STATUSES.has(error62.status)) await this.listAnswered(environment2, error62.status, Boolean(retired));
+      else if (retired) await this.deps.store.put(this.retiredKey(environment2), retired, Date.parse(retired.at) + PIES_RETIRED_RECHECK_MS);
       throw error62;
     }
   }
   /**
-   * One pie's detail. A 404 for a pie the list just named is the endpoint gone, not the pie; for any other it is the
-   * pie that is not found.
+   * The pie list read again after a pie's detail answered 404, 405 or 410, where its limit allows a read now (it never
+   * waits for it); undefined where it does not. Its own answer decides whether the pies API is retired.
    */
-  async detail(environment2, id2, fresh = false, listed = false) {
+  async relist(environment2) {
+    if (this.client(environment2).waitBeforeSending("GET", "/equity/pies") > 0) return void 0;
+    return this.summaries(environment2, true);
+  }
+  /**
+   * One pie's detail. Its 404, 405 or 410 never says the pies API is retired: the pie may have been deleted since the
+   * list was read. The list is read again where its limit allows, and that answer decides; a pie it no longer names, or
+   * a 404, is the pie not found.
+   */
+  async detail(environment2, id2, fresh = false) {
     await this.assertServed(environment2);
-    const key = `pie-cache:${environment2}:${id2}`;
+    const key = this.detailKey(environment2, id2);
     if (!fresh) {
       const cached2 = await this.deps.store.get(key);
       if (cached2) return cached2;
@@ -42668,8 +42848,9 @@ var PiesService = class {
       await this.deps.store.put(key, pie, Date.now() + DETAIL_CACHE_MS);
       return pie;
     } catch (error62) {
-      if (error62 instanceof Trading212ApiError && (error62.status === 405 || error62.status === 410 || error62.status === 404 && listed)) return this.retire(environment2, error62.status);
-      if (error62 instanceof Trading212ApiError && error62.status === 404) fail("PIE_NOT_FOUND", `Pie ${id2} was not found`, { pieId: id2 });
+      if (!(error62 instanceof Trading212ApiError) || !RETIRED_STATUSES.has(error62.status)) throw error62;
+      const listed = await this.relist(environment2);
+      if (error62.status === 404 || listed && !listed.some((item) => item.id === id2)) fail("PIE_NOT_FOUND", `Pie ${id2} was not found`, { pieId: id2 });
       throw error62;
     }
   }
@@ -42708,8 +42889,8 @@ var PiesService = class {
     };
   }
   async forget(environment2, id2) {
-    await this.deps.store.delete(`pies-cache:${environment2}`);
-    if (id2 !== void 0) await this.deps.store.delete(`pie-cache:${environment2}:${id2}`);
+    await this.deps.store.delete(this.listKey(environment2));
+    if (id2 !== void 0) await this.deps.store.delete(this.detailKey(environment2, id2));
   }
   /** All pies with totals. Details (names, slices) are read for up to `details` pies, newest first. */
   async listPies(environment2, options = {}) {
@@ -42735,7 +42916,7 @@ var PiesService = class {
       let detail;
       if (index < limit) {
         try {
-          detail = await this.detail(environment2, summary.id, options.fresh, true);
+          detail = await this.detail(environment2, summary.id, options.fresh);
         } catch (error62) {
           if (isRetired(error62)) throw error62;
           notes.push(`Pie ${summary.id}: details unavailable (${asStructuredError(error62).message}).`);
@@ -42758,7 +42939,7 @@ var PiesService = class {
   async getPie(environment2, id2) {
     this.assertCredentials(environment2);
     const summaries = await this.summaries(environment2);
-    const detail = await this.detail(environment2, id2, false, summaries.some((item) => item.id === id2));
+    const detail = await this.detail(environment2, id2);
     const pie = pieOverview(summaries.find((item) => item.id === id2), detail, id2);
     const currency = await this.deps.trading.accountCurrency(environment2);
     return currency ? { ...pie, currency } : pie;
@@ -42873,8 +43054,8 @@ var PiesService = class {
       await this.forget(pending.environment, pending.pieId);
       const unknown2 = error62 instanceof ExecutionStatusUnknownError;
       await this.deps.trading.recordActivity(unknown2 ? "pie_status_unknown" : "pie_rejected", pending.environment, { outcome: pending.action, ...pending.pieId ? { pieId: pending.pieId } : {} });
-      const gone = !unknown2 && error62 instanceof Trading212ApiError && (error62.status === 405 || error62.status === 410 || error62.status === 404 && pending.action === "create");
-      const refusal2 = gone ? asStructuredError(await this.retire(pending.environment, error62.status).catch((retired) => retired)) : unknown2 ? void 0 : asStructuredError(error62);
+      const missing = !unknown2 && error62 instanceof Trading212ApiError && error62.status === 404 && pending.pieId !== void 0;
+      const refusal2 = unknown2 ? void 0 : missing ? { code: "PIE_NOT_FOUND", message: `Pie ${pending.pieId} was not found at Trading 212 (404): it may have been deleted since the review. Nothing was changed; refresh your pies.`, details: { pieId: pending.pieId, status: 404 } } : asStructuredError(error62);
       const message = unknown2 ? "Trading 212 did not clearly confirm the pie change. Refresh your pies before trying again." : refusal2.message;
       return { ...base, ok: false, status: unknown2 ? "unknown" : "rejected", ...pending.pieId ? { pieId: pending.pieId } : {}, message, ...refusal2 ? { error: refusal2 } : {} };
     }
@@ -43061,6 +43242,20 @@ var AccountAlerts = class {
 // src/shared/backup.ts
 var BACKUP_FORMAT = "tradepilot212-backup";
 var BACKUP_SCHEMA_VERSION = 1;
+var MAX_BACKUP_BYTES = 16e6;
+function utf8Length(text) {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 128) bytes += 1;
+    else if (code < 2048) bytes += 2;
+    else if (code >= 55296 && code <= 56319 && index + 1 < text.length && (text.charCodeAt(index + 1) & 64512) === 56320) {
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
 var BACKUP_KINDS = ["journal", "targets", "goal", "watchlist", "plans", "priceAlerts", "accountAlerts", "listingAlert", "valueHistory"];
 
 // src/shared/listings.ts
@@ -43792,11 +43987,20 @@ var MemoryStateStore = class {
   }
   async batch(writes) {
     await this.serialize(async () => {
+      const before = new Map(writes.map((write) => [write.key, this.values.get(write.key)]));
       for (const write of writes) {
         if ("delete" in write) this.values.delete(write.key);
         else this.values.set(write.key, { value: write.value, ...write.expiresAt === void 0 ? {} : { expiresAt: write.expiresAt } });
       }
-      await this.changed();
+      try {
+        await this.changed();
+      } catch (error62) {
+        for (const [key, item] of before) {
+          if (item === void 0) this.values.delete(key);
+          else this.values.set(key, item);
+        }
+        throw error62;
+      }
     });
   }
   async list(prefix) {
@@ -44563,8 +44767,9 @@ async function watchlistView(deps, environment2, now = /* @__PURE__ */ new Date(
 }
 
 // src/core/backup.ts
-var MAX_BACKUP_CHARS = 16e6;
 var MAX_VALUE_DAYS = 5e3;
+var VALUE_CLOCK_SKEW_MS = 10 * 6e4;
+var MAX_DEPTH = 32;
 var environment = external_exports.enum(["demo", "live"]);
 var time3 = external_exports.string().max(40).refine((value) => Number.isFinite(Date.parse(value)), "Expected an ISO date-time");
 var day = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
@@ -44695,7 +44900,7 @@ var listingWatch = external_exports.object({
   lastFoundAt: time3.optional(),
   lastFound: external_exports.number().int().min(0).optional()
 });
-var valuePoint = external_exports.object({
+var storedValuePoint = external_exports.object({
   date: day,
   totalValue: external_exports.number(),
   cash: external_exports.number().optional(),
@@ -44704,6 +44909,8 @@ var valuePoint = external_exports.object({
   /** The Trading 212 account the value was read from, so a restored record keeps one account's days together. */
   account: external_exports.number().int().optional()
 });
+var valuePoint = storedValuePoint.refine((point) => new Date(Date.parse(point.at)).toISOString().slice(0, 10) === point.date, { message: "The reading is not on the day it is for", path: ["at"] });
+var readLater = (point, now) => Date.parse(point.at) > now.getTime() + VALUE_CLOCK_SKEW_MS;
 var itemKind = (kind) => kind;
 var byCreated = (a, b) => a.createdAt.localeCompare(b.createdAt);
 var byId = () => ({ of: (item) => item.id, with: (item, next) => ({ ...item, id: next }) });
@@ -44862,10 +45069,11 @@ var documentSchema = external_exports.object({
     });
   }
 });
-function withoutNulls(value) {
-  if (Array.isArray(value)) return value.map(withoutNulls);
+function withoutNulls(value, depth = 0) {
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item)]));
+  if (depth >= MAX_DEPTH) invalid("too_deep", `The backup does not pass its checks: it nests deeper than ${MAX_DEPTH} levels, which no TradePilot backup does.`);
+  if (Array.isArray(value)) return value.map((item) => withoutNulls(item, depth + 1));
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item, depth + 1)]));
 }
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -44873,10 +45081,12 @@ function canonical(value) {
   return JSON.stringify(value) ?? "null";
 }
 var invalid = (reason, message, details = {}) => fail("BACKUP_INVALID", message, { reason, ...details });
-function parseBackup(content) {
+var megabytes = (bytes) => Math.round(bytes / 1e5) / 10;
+function parseBackup(content, now = /* @__PURE__ */ new Date()) {
   let raw = content;
   if (typeof content === "string") {
-    if (content.length > MAX_BACKUP_CHARS) invalid("too_large", `The backup is larger than ${MAX_BACKUP_CHARS / 1e6} MB.`);
+    const size = utf8Length(content);
+    if (size > MAX_BACKUP_BYTES) invalid("too_large", `The backup is ${megabytes(size)} MB, more than the ${MAX_BACKUP_BYTES / 1e6} MB a restore reads.`, { size, max: MAX_BACKUP_BYTES });
     try {
       raw = JSON.parse(content.replace(/^﻿/, ""));
     } catch {
@@ -44886,15 +45096,25 @@ function parseBackup(content) {
   const head = raw && typeof raw === "object" ? raw : {};
   if (head.format !== BACKUP_FORMAT) invalid("not_backup", `This is not a TradePilot backup: format is not "${BACKUP_FORMAT}".`);
   if (head.schemaVersion !== BACKUP_SCHEMA_VERSION) {
-    const found = typeof head.schemaVersion === "number" ? head.schemaVersion : String(head.schemaVersion);
-    invalid("schema_version", typeof found === "number" && found > BACKUP_SCHEMA_VERSION ? `This backup is schema version ${found}, from a newer TradePilot; this one reads version ${BACKUP_SCHEMA_VERSION}. Update TradePilot, then restore it.` : `This backup's schema version (${found}) is not one TradePilot reads; it reads version ${BACKUP_SCHEMA_VERSION}.`, { found, version: BACKUP_SCHEMA_VERSION });
+    const found = Number.isSafeInteger(head.schemaVersion) ? head.schemaVersion : void 0;
+    invalid(
+      "schema_version",
+      found !== void 0 && found > BACKUP_SCHEMA_VERSION ? `This backup is schema version ${found}, from a newer TradePilot; this one reads version ${BACKUP_SCHEMA_VERSION}. Update TradePilot, then restore it.` : `This backup's schema version ${found === void 0 ? "is not a version number" : `(${found}) is not one`} TradePilot reads; it reads version ${BACKUP_SCHEMA_VERSION}.`,
+      { ...found === void 0 ? {} : { found }, version: BACKUP_SCHEMA_VERSION }
+    );
   }
   const parsed = documentSchema.safeParse(withoutNulls(raw));
   if (!parsed.success) {
     const issues = parsed.error.issues.slice(0, 3).map((issue2) => `${issue2.path.join(".") || "document"}: ${issue2.message}`);
     invalid("invalid", `The backup does not pass its checks: ${issues.join("; ")}${parsed.error.issues.length > 3 ? ` (and ${parsed.error.issues.length - 3} more)` : ""}.`, { issue: issues[0] });
   }
-  return parsed.data;
+  const document = parsed.data;
+  const later = document.data.valueHistory?.findIndex((point) => readLater(point, now)) ?? -1;
+  if (later >= 0) {
+    const issue2 = `data.valueHistory.${later}.at: Later than this server's clock`;
+    invalid("invalid", `The backup does not pass its checks: ${issue2}.`, { issue: issue2 });
+  }
+  return document;
 }
 var emptyCounts = (inBackup) => ({ inBackup, added: 0, overwritten: 0, unchanged: 0, skipped: 0, removed: 0 });
 var Backups = class {
@@ -44908,7 +45128,7 @@ var Backups = class {
     const counts = Object.fromEntries(BACKUP_KINDS.map((kind) => [kind, 0]));
     let leftOut = 0;
     for (const kind of BACKUP_KINDS) {
-      const items = kind === "valueHistory" ? await this.exportValues(environment2) : await this.exportItems(itemKindOf(kind), environment2);
+      const items = kind === "valueHistory" ? await this.exportValues(environment2, now) : await this.exportItems(itemKindOf(kind), environment2);
       leftOut += items.leftOut;
       data[kind] = items.items;
       counts[kind] = items.items.length;
@@ -44936,10 +45156,10 @@ var Backups = class {
     const items = [];
     let leftOut = 0;
     for (const entry of await this.deps.store.list(prefixOf(kind.kind))) {
-      const raw = withoutNulls(entry.value);
-      if (!raw || typeof raw !== "object" || raw.environment !== environment2) continue;
+      if (entry.value?.environment !== environment2) continue;
       let parsed;
       try {
+        const raw = withoutNulls(entry.value);
         parsed = kind.item.safeParse(kind.stored ? kind.stored(raw) : raw);
       } catch {
         leftOut += 1;
@@ -44951,27 +45171,39 @@ var Backups = class {
     items.sort(kind.order);
     return { items: items.slice(0, kind.max), leftOut: leftOut + Math.max(0, items.length - kind.max) };
   }
-  async exportValues(environment2) {
-    const series = valueSeries(this.deps.config.sampleData, environment2);
+  async exportValues(environment2, now) {
     const points3 = [];
     let leftOut = 0;
-    for (const entry of await this.deps.store.list(`value-history:${series}:`)) {
-      for (const point of Array.isArray(entry.value) ? entry.value : []) {
-        const parsed = valuePoint.safeParse(withoutNulls(point));
-        if (parsed.success) points3.push(parsed.data);
-        else leftOut += 1;
-      }
+    for (const point of await this.storedPoints(environment2)) {
+      const parsed = point === void 0 ? void 0 : valuePoint.safeParse(point);
+      if (parsed?.success && !readLater(parsed.data, now)) points3.push(parsed.data);
+      else leftOut += 1;
     }
     points3.sort((a, b) => a.date.localeCompare(b.date));
     return { items: points3.slice(-MAX_VALUE_DAYS), leftOut: leftOut + Math.max(0, points3.length - MAX_VALUE_DAYS) };
   }
+  /** The recorded days of an account's value as stored, without their null fields; undefined for one nested too deep. */
+  async storedPoints(environment2) {
+    const series = valueSeries(this.deps.config.sampleData, environment2);
+    const points3 = [];
+    for (const entry of await this.deps.store.list(`value-history:${series}:`)) {
+      for (const point of Array.isArray(entry.value) ? entry.value : []) {
+        try {
+          points3.push(withoutNulls(point));
+        } catch {
+          points3.push(void 0);
+        }
+      }
+    }
+    return points3;
+  }
   /** The dry run: what a restore would do, with nothing written. */
   async preview(content, options = {}) {
-    return (await this.plan(parseBackup(content), options)).report;
+    return (await this.plan(parseBackup(content, options.now), options)).report;
   }
   /** Restore a backup: the same plan as the dry run, then written in one batch. */
   async restore(content, options = {}) {
-    const backup = parseBackup(content);
+    const backup = parseBackup(content, options.now);
     const target = options.environment ?? backup.environment;
     if (target !== backup.environment && !options.allowOtherEnvironment)
       fail("INVALID_INPUT", `This backup is of the ${backup.environment.toUpperCase()} account. Restoring it into ${target.toUpperCase()} needs allowOtherEnvironment: true.`, { field: "allowOtherEnvironment", from: backup.environment, to: target });
@@ -45006,6 +45238,11 @@ var Backups = class {
         kinds.push({ name: kind, ...emptyCounts(incoming.length), skipped: incoming.length });
         continue;
       }
+      if (kind === "valueHistory" && (cross || Boolean(backup.sampleData) !== (this.deps.config.sampleData && target === "demo"))) {
+        if (incoming.length) note("days_other_environment", kind);
+        kinds.push({ name: kind, ...emptyCounts(incoming.length), skipped: incoming.length });
+        continue;
+      }
       const counts = kind === "valueHistory" ? await this.planValues(incoming, target, mode, now, writes, (code, count) => note(code, kind, count)) : await this.planItems(itemKindOf(kind), incoming, { target, cross, mode, now }, writes, (code) => note(code, kind));
       kinds.push({ name: kind, ...counts });
     }
@@ -45033,22 +45270,27 @@ var Backups = class {
     const others = existing.length - mine.length;
     const limit = !kind.limit ? Infinity : kind.limit.per === "account" ? kind.limit.count : kind.limit.count - others;
     const mineKeys = new Set(mine.map((entry) => entry.key));
-    let size = run.mode === "merge" ? mine.length : 0;
-    const kept = /* @__PURE__ */ new Set();
-    const handled = /* @__PURE__ */ new Set();
     const heldElsewhere = (key) => {
       const holder = byKey.get(key);
       return holder !== void 0 && holder.environment !== run.target;
     };
-    for (const original of incoming) {
+    const prepared = incoming.map((original) => {
       let item = { ...original, environment: run.target };
-      let key = kind.key(item);
-      if (kind.id && heldElsewhere(key)) {
+      if (kind.id && heldElsewhere(kind.key(item))) {
         const derived2 = kind.id.with(item, `${kind.id.of(item).slice(0, 56)}-${run.target}`);
-        item = heldElsewhere(kind.key(derived2)) ? kind.id.with(item, `${kind.id.of(item).split("_")[0]}_${randomToken(12)}`) : derived2;
-        key = kind.key(item);
+        if (!heldElsewhere(kind.key(derived2))) item = derived2;
+        else {
+          const token = randomToken(12);
+          item = kind.id.with(item, `${kind.id.of(item).split("_")[0].slice(0, 63 - token.length)}_${token}`);
+        }
         note("new_ids");
       }
+      return { item, key: kind.key(item) };
+    });
+    let size = run.mode === "merge" ? mine.length : new Set(prepared.map((entry) => entry.key).filter((key) => mineKeys.has(key))).size;
+    const kept = /* @__PURE__ */ new Set();
+    const handled = /* @__PURE__ */ new Set();
+    for (const { item, key } of prepared) {
       if (handled.has(key)) {
         counts.skipped += 1;
         continue;
@@ -45060,7 +45302,7 @@ var Backups = class {
         counts.skipped += 1;
         continue;
       }
-      const counted2 = run.mode === "replace" || !mineKeys.has(key);
+      const counted2 = !mineKeys.has(key);
       if (counted2 && size >= limit) {
         note("over_limit");
         counts.skipped += 1;
@@ -45087,23 +45329,40 @@ var Backups = class {
   }
   /**
    * The account value merges by day: a day only one side has is kept, and a day both have keeps the later reading. A
-   * restore never removes a recorded day, a replace included: a day lost cannot be read again.
+   * restore never removes a recorded day, a replace included: a day lost cannot be read again. Readers show one
+   * Trading 212 account's days (value-history.ts), so a day read from another account than this record's (a backup of
+   * another server's account) never takes a recorded day's place, and is not added beside them either, where it could
+   * become the newest and hide them.
    */
   async planValues(incoming, target, mode, now, writes, note) {
     const counts = emptyCounts(incoming.length);
     const series = valueSeries(this.deps.config.sampleData, target);
+    const stored = /* @__PURE__ */ new Map();
     const byDate = /* @__PURE__ */ new Map();
+    const unreadable = /* @__PURE__ */ new Set();
     for (const entry of await this.deps.store.list(`value-history:${series}:`)) {
-      for (const point of Array.isArray(entry.value) ? entry.value : []) {
-        const parsed = valuePoint.safeParse(withoutNulls(point));
-        if (parsed.success) byDate.set(parsed.data.date, parsed.data);
+      const points3 = Array.isArray(entry.value) ? entry.value : [];
+      stored.set(entry.key, points3);
+      for (const point of points3) {
+        const parsed = (() => {
+          try {
+            return storedValuePoint.safeParse(withoutNulls(point));
+          } catch {
+            return void 0;
+          }
+        })();
+        if (parsed?.success) byDate.set(parsed.data.date, parsed.data);
+        else unreadable.add(String(point?.date ?? ""));
       }
     }
+    const account = [...byDate.values()].filter((point) => point.account !== void 0).sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.account;
     const before = new Set(byDate.keys());
-    const touched = /* @__PURE__ */ new Set();
+    const taken = /* @__PURE__ */ new Map();
     const seen = /* @__PURE__ */ new Set();
     let old = 0;
     let newer = 0;
+    let otherAccount = 0;
+    const otherThan = (point, mine) => point.account !== void 0 && mine !== void 0 && point.account !== mine;
     for (const point of [...incoming].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
       if (seen.has(point.date)) {
         counts.skipped += 1;
@@ -45116,6 +45375,15 @@ var Backups = class {
         continue;
       }
       const current = byDate.get(point.date);
+      if (!current && unreadable.has(point.date)) {
+        counts.skipped += 1;
+        continue;
+      }
+      if (otherThan(point, account) || current && otherThan(point, current.account)) {
+        otherAccount += 1;
+        counts.skipped += 1;
+        continue;
+      }
       if (!current) counts.added += 1;
       else if (canonical(current) === canonical(point)) {
         counts.unchanged += 1;
@@ -45126,19 +45394,21 @@ var Backups = class {
         counts.skipped += 1;
         continue;
       }
-      byDate.set(point.date, point);
-      touched.add(point.date.slice(0, 7));
+      taken.set(point.date, point);
     }
     if (old) note("old_days", old);
     if (newer) note("newer_days", newer);
+    if (otherAccount) note("other_account_days", otherAccount);
     if (mode === "replace") {
       const kept = [...before].filter((date5) => !seen.has(date5)).length;
       if (kept) note("days_kept", kept);
     }
-    for (const month of [...touched].sort()) {
-      const points3 = [...byDate.values()].filter((point) => point.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
-      const latest = Math.max(...points3.map((point) => Date.parse(point.at)));
-      writes.push({ key: valueMonthKey(series, `${month}-01`), value: points3, expiresAt: latest + VALUE_KEEP_MS });
+    const dateOf = (point) => String(point?.date ?? "");
+    for (const month of [...new Set([...taken.keys()].map((date5) => date5.slice(0, 7)))].sort()) {
+      const key = valueMonthKey(series, `${month}-01`);
+      const points3 = [...(stored.get(key) ?? []).filter((point) => !taken.has(dateOf(point))), ...[...taken.values()].filter((point) => point.date.startsWith(month))].sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
+      const latest = Math.max(...points3.map((point) => Date.parse(String(point?.at))).filter(Number.isFinite));
+      writes.push({ key, value: points3, expiresAt: latest + VALUE_KEEP_MS });
     }
     return counts;
   }
@@ -45193,6 +45463,10 @@ function backupReportText(report, otherEnvironment = "Restoring it into the othe
         return `${count} day(s) of account value left out: older than the record keeps (about six years).`;
       case "newer_days":
         return `${count} day(s) of account value left out: this account recorded them later than the backup.`;
+      case "other_account_days":
+        return `${count} day(s) of account value left out: they were read from another Trading 212 account than the days recorded here, which are kept.`;
+      case "days_other_environment":
+        return "The days of account value are left out: they are the record of another account than the one restored into (the other environment, or the simulated account), and a day is never moved between accounts.";
       case "days_kept":
         return `${count} recorded day(s) not in the backup are kept: a restore never removes a day of the account value.`;
       case "sample_data":
@@ -45547,7 +45821,7 @@ function marketScenarios(beta, value, accountValue) {
 }
 
 // src/shared/position-history.ts
-var NO_SHARES = 1e-6;
+var NO_SHARES2 = 1e-6;
 var SPLIT_JUMP = { up: 1.8, down: 0.55 };
 var FILL_OFF = { up: 1.4, down: 0.7 };
 var round17 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
@@ -45569,12 +45843,12 @@ function positionHistory(input2) {
   const putIn = (fill) => fill.quantity * (fill.kind === "free" ? 0 : fill.kind === "close" ? closeOf(dayOf5(fill.at)).close : fill.price);
   const after = (date5) => fills.filter((fill) => dayOf5(fill.at) > date5).reduce((sum, fill) => sum + fill.quantity, 0);
   let startShares = input2.quantity - after(closes2[0].date);
-  if (Math.abs(startShares) < NO_SHARES) startShares = 0;
+  if (Math.abs(startShares) < NO_SHARES2) startShares = 0;
   const startValue = startShares * closes2[0].close / input2.rate;
   const days = [];
   for (const point of closes2) {
     let shares2 = input2.quantity - after(point.date);
-    if (Math.abs(shares2) < NO_SHARES) shares2 = 0;
+    if (Math.abs(shares2) < NO_SHARES2) shares2 = 0;
     if (shares2 < 0) return "quantity";
     const traded = fills.filter((fill) => dayOf5(fill.at) > closes2[0].date && dayOf5(fill.at) <= point.date).reduce((sum, fill) => sum + putIn(fill), 0);
     days.push({ date: point.date, shares: round17(shares2, 8), value: round17(shares2 * point.close / input2.rate), base: round17(startValue + traded / input2.rate) });
@@ -45611,7 +45885,7 @@ function holdingPositionHistory(data) {
     const factor = splitFactor(history.splits, Date.parse(at));
     return { at, quantity: quantity * factor, price: price / factor, ...kind ? { kind } : {} };
   };
-  const fills = [
+  const read = [
     ...traded.flatMap((fill) => {
       if (!fill.filledAt || !fill.price || !fill.quantity) return [];
       const sell = String(fill.side ?? "").toUpperCase() === "SELL" || fill.quantity < 0;
@@ -45625,17 +45899,27 @@ function holdingPositionHistory(data) {
       return [today(action.at, action.quantity, 0, "close")];
     })
   ];
+  const changes = read.map((fill) => ({ fill, time: Date.parse(fill.at), quantity: fill.quantity, free: fill.kind === "free" }));
+  const freeRead = freeShareSplits(changes, position?.quantity ?? 0, data.prices.points);
+  const freeSplits = freeSplitEvents(freeRead);
+  const restated = new Set([...freeRead.keys()].map((change) => change.fill));
+  const fills = freeSplits.length ? read.flatMap((fill) => {
+    if (restated.has(fill)) return [];
+    const factor = splitFactor(freeSplits, Date.parse(fill.at));
+    return [factor === 1 ? fill : { ...fill, quantity: fill.quantity * factor, price: fill.price / factor }];
+  }) : read;
   let closes2 = adjustCloses(data.prices.points, history.splits);
   const shortened = history.fillsTruncated || history.fills.length + (history.olderFills?.length ?? 0) >= MAX_READ_FILLS;
   if (shortened) {
-    if (!fills.length) return "fills";
-    const oldest = fills.reduce((day3, fill) => fill.at.slice(0, 10) < day3 ? fill.at.slice(0, 10) : day3, fills[0].at.slice(0, 10));
+    if (!read.length) return "fills";
+    const oldest = read.reduce((day3, fill) => fill.at.slice(0, 10) < day3 ? fill.at.slice(0, 10) : day3, read[0].at.slice(0, 10));
     closes2 = closes2.filter((point) => point.date >= oldest);
   }
   const drawn = positionHistory({ closes: closes2, fills, quantity: position?.quantity ?? 0, rate });
   if (!drawn || typeof drawn !== "object") return drawn;
   const parent = closes2.length > 0 && actions.some((action) => action.rule === "spinOff" && action.role === "parent" && action.at.slice(0, 10) > closes2[0].date);
-  const counted2 = [...drawn.counted ?? [], ...parent ? ["parent"] : []];
+  const freeInside = closes2.length > 0 && [...restated].some((fill) => fill.at.slice(0, 10) > closes2[0].date);
+  const counted2 = [.../* @__PURE__ */ new Set([...drawn.counted ?? [], ...freeInside ? ["free"] : [], ...parent ? ["parent"] : []])];
   const { counted: _counted, ...rest } = drawn;
   return { ...rest, ...shortened ? { shortened: true } : {}, ...fillRates ? { fillRates: true } : {}, ...counted2.length ? { counted: counted2 } : {} };
 }
@@ -47030,10 +47314,10 @@ var CONCURRENCY3 = 4;
 var READ_BUDGET_MS3 = 5e3;
 var LIST_WAIT_MS2 = 3e3;
 var STALE_CLOSE_DAYS = 10;
-var NO_SHARES2 = 1e-6;
+var NO_SHARES3 = 1e-6;
 var round19 = (value) => Math.round(value * 100) / 100;
 var dayOf3 = (time4) => new Date(time4).toISOString().slice(0, 10);
-var emptyFlows = () => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0, unread: [], otherQuantity: 0, moves: [] });
+var emptyFlows = () => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0, unread: [], otherQuantity: 0, moves: [], changes: [] });
 function holdingFlows(orders, dividends, from, to) {
   const flows = /* @__PURE__ */ new Map();
   const of = (ticker2) => {
@@ -47059,6 +47343,7 @@ function holdingFlows(orders, dividends, from, to) {
       unread(entry, event.type);
       continue;
     }
+    entry.changes.push({ time: Date.parse(event.at), quantity: event.quantity, ...event.rule === "free" ? { free: true } : {} });
     if (event.rule === "free" || event.rule === "scrip") {
       entry.otherQuantity += event.quantity;
       continue;
@@ -47090,6 +47375,7 @@ function holdingFlows(orders, dividends, from, to) {
     const local = fill.price && fill.price > 0 ? quantity * fill.price : void 0;
     if (sell) entry.soldQuantity += quantity;
     else entry.boughtQuantity += quantity;
+    entry.changes.push({ time: Date.parse(fill.filledAt ?? item.order?.createdAt ?? ""), quantity: sell ? -quantity : quantity });
     if (typeof net === "number" && Number.isFinite(net)) {
       if (sell) entry.sold += Math.abs(net);
       else entry.bought += Math.abs(net);
@@ -47104,9 +47390,10 @@ function holdingFlows(orders, dividends, from, to) {
     if (fill.price && fill.price > 0 && fill.filledAt) entry.anchors.push({ at: fill.filledAt, price: fill.price });
     entry.realized += fill.walletImpact?.realisedProfitLoss ?? 0;
   }
+  const scripEntries = scripDividendEntries(dividends, orders);
   for (const item of dividends) {
     const ticker2 = item.ticker ?? item.instrument?.ticker;
-    if (!ticker2 || !item.amount || !within3(item.paidOn)) continue;
+    if (!ticker2 || !item.amount || !within3(item.paidOn) || scripEntries.has(item)) continue;
     of(ticker2).dividends += item.amount;
   }
   return flows;
@@ -47171,7 +47458,13 @@ function attributeGains(input2) {
     const flows = input2.flows.get(ticker2) ?? emptyFlows();
     const quantity = position?.quantity ?? 0;
     let startQuantity = quantity - flows.boughtQuantity + flows.soldQuantity - flows.otherQuantity;
-    if (Math.abs(startQuantity) < NO_SHARES2) startQuantity = 0;
+    const own2 = input2.series?.get(ticker2);
+    const freeRead = freeShareSplits(flows.changes, quantity, Array.isArray(own2) ? own2 : []);
+    if (freeRead.size) {
+      const splits = freeSplitEvents(freeRead);
+      startQuantity = quantity - flows.changes.reduce((sum, change) => sum + (freeRead.has(change) ? 0 : change.quantity * splitFactor(splits, change.time)), 0);
+    }
+    if (Math.abs(startQuantity) < NO_SHARES3) startQuantity = 0;
     if (flows.notTrades) {
       missing.push({ ticker: ticker2, reason: "quantity", problem: `${ticker2} had a split or another corporate action since the start (${kindText(flows.unread)}, ${flows.notTrades} fill(s) that were not trades), so its shares then and now cannot be set against each other.` });
       continue;
@@ -47272,7 +47565,7 @@ async function readAttribution(deps, environment2, window, maxPages, now = /* @_
   const held = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position]] : []));
   const starting = [.../* @__PURE__ */ new Set([...held.keys(), ...flows.keys()])].filter((ticker2) => {
     const entry = flows.get(ticker2);
-    return (held.get(ticker2)?.quantity ?? 0) - (entry?.boughtQuantity ?? 0) + (entry?.soldQuantity ?? 0) - (entry?.otherQuantity ?? 0) > NO_SHARES2;
+    return (held.get(ticker2)?.quantity ?? 0) - (entry?.boughtQuantity ?? 0) + (entry?.soldQuantity ?? 0) - (entry?.otherQuantity ?? 0) > NO_SHARES3;
   });
   const moved = [...new Set([...flows.values()].flatMap((entry) => entry.moves.map((move) => move.ticker)))];
   const reading = [.../* @__PURE__ */ new Set([...starting, ...moved])];
@@ -47321,7 +47614,7 @@ async function readAttribution(deps, environment2, window, maxPages, now = /* @_
     });
   }
   return {
-    attribution: attributeGains({ from, to, positions, flows, closes: closes2, currencies, rates: knownFxRates(positions, accountCurrency), ...moved.length ? { series } : {} })
+    attribution: attributeGains({ from, to, positions, flows, closes: closes2, currencies, rates: knownFxRates(positions, accountCurrency), series })
   };
 }
 
@@ -47335,6 +47628,11 @@ function firstCloseFrom(points3, day3) {
   const found = points3.find((point) => point.date >= day3 && point.close > 0);
   if (!found) return void 0;
   return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day3}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS16 ? found : void 0;
+}
+function lastCloseBefore(points3, day3) {
+  const found = points3.filter((point) => point.date < day3 && point.close > 0).at(-1);
+  if (!found) return void 0;
+  return Date.parse(`${day3}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS16 ? found : void 0;
 }
 async function readActionCloses(deps, environment2, wanted) {
   const earliest = /* @__PURE__ */ new Map();
@@ -47368,9 +47666,9 @@ async function readActionCloses(deps, environment2, wanted) {
       if (found) read.set(ticker2, found);
     });
   }
-  return (ticker2, day3) => {
+  return (ticker2, day3, side = "from") => {
     const found = read.get(ticker2);
-    const point = found ? firstCloseFrom(found.points, day3) : void 0;
+    const point = found ? side === "before" ? lastCloseBefore(found.points, day3) : firstCloseFrom(found.points, day3) : void 0;
     return point ? { close: point.close, ...found.currency ? { currency: found.currency } : {} } : void 0;
   };
 }
@@ -47892,6 +48190,11 @@ var registerWatchedTool = (ui) => ((server2, name, config3, handler) => {
   return server2.registerTool(name, plain, watched);
 });
 var UI_ONLY_TOOL = /^app_(get|list)_/;
+var MAX_MCP_REQUEST_BYTES = 2 * MAX_BACKUP_BYTES + 1048576;
+var REQUEST_TOO_LARGE = {
+  error: "request_too_large",
+  error_description: `The request is larger than ${Math.floor(MAX_MCP_REQUEST_BYTES / 1e6)} MB, the most this server takes. A backup of up to ${MAX_BACKUP_BYTES / 1e6} MB always fits.`
+};
 function piesText(data) {
   if (data.retired) return `Trading 212 has retired the pies API (${data.retired.status} at ${data.retired.at}): no pies can be read or changed; ${data.environment.toUpperCase()} holds ${data.retired.holdings.length} holding(s) with shares in pies${data.retired.cashInPies === void 0 ? "" : ` and ${data.retired.cashInPies}${data.currency ? ` ${data.currency}` : ""} cash in pies`}.`;
   return `${data.pies.length} ${data.environment.toUpperCase()} pie(s).`;
@@ -48132,17 +48435,25 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
         let history;
         let valueEstimate;
-        const summary = await insights.performance(environment2, window, maxPages, async (account, summary2) => {
-          const read = await valueEstimates.forWindow(
-            environment2,
-            { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() },
-            { ...account === void 0 ? {} : { account }, summary: summary2, estimates }
-          );
-          valueEstimate = read.estimate;
-          return read.points;
-        }, (read) => {
-          history = read;
-        });
+        const summary = await insights.performance(
+          environment2,
+          window,
+          maxPages,
+          async (account, summary2) => {
+            const read = await valueEstimates.forWindow(
+              environment2,
+              { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() },
+              { ...account === void 0 ? {} : { account }, summary: summary2, estimates }
+            );
+            valueEstimate = read.estimate;
+            return read.points;
+          },
+          (read) => {
+            history = read;
+          },
+          // Shares transferred in or out, valued on their day: money in or out for the time-weighted return, not a gain.
+          (orders, account, summary2) => valueEstimates.transferFlows(environment2, orders, { ...account === void 0 ? {} : { account }, summary: summary2 })
+        );
         const [compared, attributed] = await Promise.all([
           compareWithBenchmark({ config: config3, trading, watchlist: watchlist2, priceHistory }, environment2, summary, benchmark2),
           // Gains by instrument are optional: a read that fails leaves them out and says why.
@@ -49201,11 +49512,12 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "manage_backup",
     {
       title: "Back Up or Restore TradePilot Data",
-      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident. Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
       inputSchema: external_exports.object({
         action: external_exports.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
-        content: external_exports.string().min(1).max(MAX_BACKUP_CHARS).optional().describe("The backup file's JSON text; required for preview and import"),
+        // Its size is checked by the restore, which says how large it is and what the limit is.
+        content: external_exports.string().min(1).optional().describe(`The backup file's JSON text, ${MAX_BACKUP_BYTES / 1e6} MB at most; required for preview and import`),
         mode: external_exports.enum(["merge", "replace"]).default("merge").describe("merge keeps entries the backup lacks; replace removes them (never a recorded day of the account value)"),
         allowOtherEnvironment: external_exports.boolean().optional().describe("Required to restore into the other account than the backup's; only when the user asks for it")
       }),
@@ -49869,7 +50181,8 @@ var PROBES = [
   { path: "/equity/history/transactions?limit=1", read: (_deps, client) => client.getHistoryPage("transactions", void 0, void 0, 1) },
   { path: "/equity/history/exports", read: (deps, _client, environment2) => deps.insights.listExports(environment2) },
   { path: "/equity/metadata/exchanges", read: (deps, _client, environment2) => deps.insights.schedules(environment2) },
-  { path: "/equity/pies", read: (deps, _client, environment2) => deps.pies.reachable(environment2) }
+  // Fresh reads the list again even when the pies API was found retired: that answer decides again.
+  { path: "/equity/pies", read: (deps, _client, environment2, fresh) => deps.pies.reachable(environment2, fresh) }
 ];
 var subjectOf = (path4) => scopeOfOperation(endpointOf("GET", path4)) ?? "reports";
 var ACCOUNT_PATH = PROBES[0].path;
@@ -49900,7 +50213,7 @@ var ConnectionCheck = class {
     };
   }
   /** One account's connection (see `report`). */
-  async environment(environment2, { read = true, fresh = false } = {}) {
+  async environment(environment2, { read = true, fresh: freshCheck = false } = {}) {
     const started = Date.now();
     const credentials = credentialStatus(this.deps.config);
     const sample = credentials.sample && environment2 === "demo" ? { sample: true } : {};
@@ -49920,15 +50233,17 @@ var ConnectionCheck = class {
       earlier: true,
       ...endpoint ? budgetOf(endpoint) : {}
     });
-    const probe = async ({ path: path4, read: reader }) => {
+    const retiredRow = (subject, endpoint, since) => ({ access: subject, status: "retired", endpoint, checkedAt: since.at, earlier: Date.parse(since.at) < started });
+    const probe = async ({ path: path4, read: reader }, fresh = freshCheck) => {
       const subject = subjectOf(path4);
       const endpoint = endpointOf("GET", path4);
-      if (subject === PIES_READ && retired) return { access: subject, status: "retired", endpoint, checkedAt: retired.at, earlier: Date.parse(retired.at) < started };
+      if (subject === PIES_READ && retired && !(read && fresh)) return retiredRow(subject, endpoint, retired);
       const known = client.access(subject);
       if (known && (!read || !fresh && started - known.at < KNOWN_FOR_MS)) return fromKnown(subject, known, endpoint);
       if (!read) return { access: subject, status: "unknown", endpoint, ...budgetOf(path4) };
       const limit = client.limitFor("GET", path4);
       if (client.waitBeforeSending("GET", path4) > 0 || limit && (limit.limit ?? 0) > 1 && limit.remaining <= 1) {
+        if (subject === PIES_READ && retired) return retiredRow(subject, endpoint, retired);
         return known ? fromKnown(subject, known, endpoint) : { access: subject, status: "skipped", endpoint, ...budgetOf(path4) };
       }
       try {
@@ -49941,15 +50256,15 @@ var ConnectionCheck = class {
           const since = typeof problem.details?.since === "string" ? problem.details.since : iso(Date.now());
           return { access: subject, status: "retired", endpoint, checkedAt: since, ...Date.parse(since) < started ? { earlier: true } : {} };
         }
-        const status2 = problem.code === "BROKER_FORBIDDEN" ? "missing" : "failed";
+        const status2 = problem.code === "BROKER_FORBIDDEN" && problem.details && "scope" in problem.details ? "missing" : "failed";
         return { access: subject, status: status2, endpoint, checkedAt: iso(Date.now()), error: problem, ...budgetOf(path4) };
       }
     };
-    const account = await probe(PROBES[0]);
+    const account = await probe(PROBES[0], freshCheck || client.access("key")?.ok === false);
     rows2.set(account.access, account);
-    const refused = account.error?.code === "BROKER_UNAUTHORIZED" || !read && client.access("key")?.ok === false;
+    const refused = account.error?.code === "BROKER_UNAUTHORIZED" || client.access("key")?.ok === false;
     const rest = PROBES.slice(1);
-    if (!refused && account.status !== "failed") for (const row of await Promise.all(rest.map(probe))) rows2.set(row.access, row);
+    if (!refused && account.status !== "failed") for (const row of await Promise.all(rest.map((item) => probe(item)))) rows2.set(row.access, row);
     else {
       for (const { path: path4 } of rest) {
         const subject = subjectOf(path4);
@@ -49957,7 +50272,7 @@ var ConnectionCheck = class {
         rows2.set(subject, known ? fromKnown(subject, known, endpointOf("GET", path4)) : { access: subject, status: "unknown", endpoint: endpointOf("GET", path4) });
       }
     }
-    const piesGone = retired ?? (rows2.get(PIES_READ)?.status === "retired" ? await this.deps.pies.retired(environment2).catch(() => void 0) : void 0);
+    const piesGone = await this.deps.pies.retired(environment2).catch(() => void 0);
     for (const scope of WRITE_SCOPES) {
       const known = client.access(scope);
       rows2.set(scope, scope === PIES_WRITE && piesGone ? { access: scope, status: "retired", checkedAt: piesGone.at, ...Date.parse(piesGone.at) < started ? { earlier: true } : {} } : known && !refused ? fromKnown(scope, known) : { access: scope, status: "untested" });
@@ -50581,7 +50896,7 @@ var ProtectiveLinks = class {
 var DAY_MS23 = 864e5;
 var ESTIMATE_DAYS = 365;
 var STALE_DAYS = 4;
-var NO_SHARES3 = 1e-6;
+var NO_SHARES4 = 1e-6;
 var FILL_RATE_TOLERANCE = 0.03;
 var FX_CHECK = 0.1;
 var CONCURRENCY6 = 4;
@@ -50654,18 +50969,83 @@ function transactionCash(item) {
   return amount2;
 }
 var SHARES_ONLY_RULES = /* @__PURE__ */ new Set(["free", "scrip", "spinOff", "exchange", "transfer"]);
-function estimateValues(input2) {
+var NEGATIVE_CASH = -1;
+var EMPTY_CASH = 1;
+function prepareMarket(input2) {
   const restated = restateSplits(input2.orders.filter((item) => item.fill && tickerOf3(item)), (ticker2) => ticker2, { held: (key) => input2.holdings.get(key) ?? 0 });
+  const raw = /* @__PURE__ */ new Map();
+  const closes2 = /* @__PURE__ */ new Map();
+  for (const [ticker2, read] of input2.closes) {
+    if (!Array.isArray(read)) continue;
+    const priced = read.filter((point) => point.close > 0).sort((a, b) => a.date.localeCompare(b.date));
+    raw.set(ticker2, priced);
+    closes2.set(ticker2, adjustCloses(priced, restated.splits.filter((split2) => split2.ticker === ticker2)));
+  }
+  const changes = /* @__PURE__ */ new Map();
+  for (const item of restated.items) {
+    const ticker2 = tickerOf3(item);
+    const list2 = changes.get(ticker2) ?? [];
+    list2.push({ item, time: Date.parse(item.fill.filledAt ?? ""), quantity: signedFillQuantity(item), free: fillRule(item.fill.type) === "free" });
+    changes.set(ticker2, list2);
+  }
+  const freeRead = /* @__PURE__ */ new Set();
+  const freeSplits = /* @__PURE__ */ new Map();
+  for (const [ticker2, list2] of changes) {
+    const read = freeShareSplits(list2, input2.holdings.get(ticker2) ?? 0, raw.get(ticker2) ?? []);
+    if (!read.size) continue;
+    for (const change of read.keys()) freeRead.add(change.item);
+    freeSplits.set(ticker2, freeSplitEvents(read));
+  }
+  const fills = [];
+  for (const item of restated.items) {
+    if (freeRead.has(item)) continue;
+    const ticker2 = tickerOf3(item);
+    const time4 = Date.parse(item.fill.filledAt ?? "");
+    fills.push({ item, ticker: ticker2, time: time4, quantity: signedFillQuantity(item) * (Number.isFinite(time4) ? splitFactor(freeSplits.get(ticker2), time4) : 1) });
+  }
+  const account = major2(input2.accountCurrency);
+  const rateOn = (currency, date5) => {
+    const instrument = major2(currency);
+    if (instrument.code === account.code) return instrument.scale / account.scale;
+    const series = input2.rates.get(currency.toUpperCase());
+    return series ? onOrBefore(series, date5)?.close : void 0;
+  };
+  const valueOn = (ticker2, quantity, date5) => {
+    const close = onOrBefore(closes2.get(ticker2) ?? [], date5);
+    if (!close) return { reason: "closes", problem: `No close of ${ticker2} on or just before ${date5} is known.` };
+    const currency = input2.currencies.get(ticker2);
+    const rate = currency ? rateOn(currency, date5) : void 0;
+    if (!rate) return { reason: "rate", problem: `No exchange rate from ${input2.accountCurrency} to ${currency ?? `${ticker2}'s currency`} on or just before ${date5} is known.` };
+    return quantity * close.close / rate;
+  };
+  return { restated, closes: closes2, fills, rateOn, valueOn };
+}
+var isTransfer = (fill) => fillRule(fill.item.fill?.type) === "transfer" && Math.abs(fill.quantity) > NO_SHARES4 && Number.isFinite(fill.time);
+function valueTransfers(input2) {
+  const market = prepareMarket(input2);
+  const flows = [];
+  const unvalued = [];
+  for (const fill of market.fills) {
+    if (!isTransfer(fill) || fill.time > input2.now) continue;
+    const at = new Date(fill.time).toISOString();
+    const value = market.valueOn(fill.ticker, fill.quantity, dayOf4(fill.time));
+    if (typeof value === "number") flows.push({ at, amount: round23(value), ticker: fill.ticker });
+    else unvalued.push({ ticker: fill.ticker, at, ...value });
+  }
+  flows.sort((a, b) => a.at.localeCompare(b.at));
+  return { flows, unvalued };
+}
+function estimateValues(input2) {
+  const market = prepareMarket(input2);
   const movements = [];
+  const flows = [];
   let block;
   const blockAt = (time4, reason, problem) => {
     if (!block || time4 > block.time) block = { time: time4, reason, problem };
   };
-  for (const item of restated.items) {
-    const ticker2 = tickerOf3(item);
+  for (const marketFill of market.fills) {
+    const { item, ticker: ticker2, time: time4, quantity } = marketFill;
     const fill = item.fill;
-    const time4 = Date.parse(fill.filledAt ?? "");
-    const quantity = signedFillQuantity(item);
     if (!Number.isFinite(time4)) {
       if (quantity) blockAt(input2.now, "history", `A fill of ${ticker2} has no time.`);
       continue;
@@ -50674,8 +51054,16 @@ function estimateValues(input2) {
     if (!isTradeFill(item)) {
       if (!quantity) continue;
       const rule = fillRule(fill.type);
-      if (SHARES_ONLY_RULES.has(rule)) movements.push({ time: time4, ticker: ticker2, quantity, cash: 0 });
-      else blockAt(time4, "split", isSplitType(fill.type) ? `${ticker2}'s split on ${dayOf4(time4)} has a ratio that cannot be told.` : `${ticker2} changed by ${fill.type} on ${dayOf4(time4)}, which has no rule.`);
+      if (!SHARES_ONLY_RULES.has(rule)) {
+        blockAt(time4, "split", isSplitType(fill.type) ? `${ticker2}'s split on ${dayOf4(time4)} has a ratio that cannot be told.` : `${ticker2} changed by ${fill.type} on ${dayOf4(time4)}, which has no rule.`);
+        continue;
+      }
+      movements.push({ time: time4, ticker: ticker2, quantity, cash: 0 });
+      if (rule === "transfer" && Math.abs(quantity) > NO_SHARES4) {
+        const value = market.valueOn(ticker2, quantity, dayOf4(time4));
+        if (typeof value === "number") flows.push({ at: new Date(time4).toISOString(), amount: round23(value), ticker: ticker2 });
+        else if (input2.recordedFrom === void 0 || time4 < input2.recordedFrom) blockAt(time4, "split", `${ticker2}'s transfer on ${dayOf4(time4)} cannot be valued: ${value.problem}`);
+      }
       continue;
     }
     const net = fill.walletImpact?.netValue;
@@ -50686,7 +51074,9 @@ function estimateValues(input2) {
     }
     movements.push({ time: time4, ticker: ticker2, quantity, cash: quantity < 0 ? Math.abs(net) : -Math.abs(net) });
   }
+  const scripEntries = scripDividendEntries(input2.dividends, input2.orders);
   for (const item of input2.dividends) {
+    if (scripEntries.has(item)) continue;
     const time4 = Date.parse(item.paidOn ?? "");
     if (Number.isFinite(time4) && time4 <= input2.now && typeof item.amount === "number" && Number.isFinite(item.amount)) movements.push({ time: time4, quantity: 0, cash: item.amount });
   }
@@ -50695,23 +51085,11 @@ function estimateValues(input2) {
     if (Number.isFinite(time4) && time4 <= input2.now && typeof item.amount === "number" && Number.isFinite(item.amount)) movements.push({ time: time4, quantity: 0, cash: transactionCash(item) });
   }
   movements.sort((a, b) => b.time - a.time);
-  const closes2 = /* @__PURE__ */ new Map();
-  for (const [ticker2, read] of input2.closes) {
-    if (!Array.isArray(read)) continue;
-    const priced = read.filter((point) => point.close > 0).sort((a, b) => a.date.localeCompare(b.date));
-    closes2.set(ticker2, adjustCloses(priced, restated.splits.filter((split2) => split2.ticker === ticker2)));
-  }
-  const account = major2(input2.accountCurrency);
-  const rateOn = (currency, date5) => {
-    const instrument = major2(currency);
-    if (instrument.code === account.code) return instrument.scale / account.scale;
-    const series = input2.rates.get(currency.toUpperCase());
-    return series ? onOrBefore(series, date5)?.close : void 0;
-  };
   const quantities = new Map(input2.holdings);
   let cash = input2.cash;
   let next = 0;
   const days = [];
+  const empty = /* @__PURE__ */ new Set();
   const gaps = [];
   let stop;
   for (let index = input2.days.length - 1; index >= 0; index--) {
@@ -50730,16 +51108,22 @@ function estimateValues(input2) {
       stop = { through: date5, reason: block.reason, problem: block.problem };
       break;
     }
+    if (cash < NEGATIVE_CASH) {
+      stop = { through: date5, reason: "history", problem: `Going back through the history leaves ${round23(cash)} ${input2.accountCurrency} of cash at the end of ${date5}, less than nothing: a deposit or another record before it is missing from the history, so the days up to it are not estimated.` };
+      break;
+    }
     let invested = 0;
+    let holds = false;
     let gap;
     for (const [ticker2, quantity] of quantities) {
-      if (Math.abs(quantity) < NO_SHARES3) continue;
+      if (Math.abs(quantity) < NO_SHARES4) continue;
+      holds = true;
       if (quantity < 0) {
         gap = { date: date5, reason: "split", ticker: ticker2 };
         break;
       }
       const read = input2.closes.get(ticker2);
-      const series = closes2.get(ticker2);
+      const series = market.closes.get(ticker2);
       if (!series) {
         gap = { date: date5, reason: read && !Array.isArray(read) ? read.missing : "closes", ticker: ticker2 };
         break;
@@ -50750,7 +51134,7 @@ function estimateValues(input2) {
         break;
       }
       const currency = input2.currencies.get(ticker2);
-      const rate = currency ? rateOn(currency, date5) : void 0;
+      const rate = currency ? market.rateOn(currency, date5) : void 0;
       if (!rate) {
         gap = { date: date5, reason: "rate", ticker: ticker2, ...currency ? { currency } : {} };
         break;
@@ -50761,9 +51145,22 @@ function estimateValues(input2) {
       gaps.push(gap);
       continue;
     }
+    if (!holds && cash < EMPTY_CASH) empty.add(date5);
     days.push({ date: date5, totalValue: round23(cash + invested), invested: round23(invested), cash: round23(cash) });
   }
-  return { days: days.reverse(), gaps: gaps.reverse(), ...stop ? { stop } : {}, splits: restated.splits };
+  days.reverse();
+  let first = 0;
+  while (first < days.length && empty.has(days[first].date)) first++;
+  const kept = first ? days.slice(first) : days;
+  const opened = first && kept.length ? kept[0].date : void 0;
+  return {
+    days: kept,
+    gaps: (first ? gaps.filter((gap) => gap.date > days[first - 1].date) : gaps).reverse(),
+    ...stop ? { stop } : {},
+    splits: market.restated.splits,
+    flows: flows.sort((a, b) => a.at.localeCompare(b.at)),
+    ...opened ? { opened } : {}
+  };
 }
 function checkEstimates(estimates, recorded) {
   const byDay = new Map(estimates.map((day3) => [day3.date, day3.totalValue]));
@@ -50782,9 +51179,8 @@ function estimatesDue(run, now, mode, account) {
   if (!Number.isFinite(age)) return true;
   return age >= (run.late ? RETRY_MS3[mode] : DAY_MS23);
 }
-function reasonOf(result2, missing, accountCurrency) {
-  const later = [...missing].filter(([, read]) => read.missing === "later").map(([ticker2]) => ticker2);
-  if (later.length) return { missing: "later", problem: `The closes of ${later.join(", ")} are still being read; the estimates are made again in a moment.` };
+function reasonOf(result2, missing, accountCurrency, late = []) {
+  if (late.length) return { missing: "later", problem: `${late.join(" ")} The estimates are made again in a moment.` };
   if (result2.stop && !result2.days.length) return { missing: result2.stop.reason, problem: result2.stop.problem };
   const counts = /* @__PURE__ */ new Map();
   for (const gap of result2.gaps) counts.set(gap.reason, [...counts.get(gap.reason) ?? [], gap]);
@@ -50855,6 +51251,80 @@ var ValueBackfill = class {
     const account = summary ?? await this.deps.trading.accountSummary(environment2, 6e4);
     return { account, positions: await this.deps.trading.positions(environment2), at: Date.now() };
   }
+  /**
+   * The closes and rates of `tickers`, read as the holding page reads them (one cached read a year back) within
+   * `deadline`: each instrument's closes four at a time, each currency's rates from the provider beside them (started
+   * with the closes, so they share the time), the fills' own rates and today's from the holdings' valuation. `late`
+   * names what ran out of time: closes not asked for, the instrument list or a currency's rates not in.
+   */
+  async readMarket(environment2, input2) {
+    const { tickers, positions, orders, accountCurrency, from, today, deadline } = input2;
+    const late = [];
+    const held = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position]] : []));
+    let instruments = [];
+    if (tickers.length) {
+      const list2 = await settleWithin(this.deps.trading.instruments(environment2).catch(() => null), LIST_WAIT_MS5);
+      if (list2 === void 0 && tickers.some((ticker2) => !held.has(ticker2))) late.push("Trading 212's instrument list did not come in time.");
+      instruments = list2 ?? [];
+    }
+    const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
+    const currencies = /* @__PURE__ */ new Map();
+    for (const ticker2 of tickers) {
+      const instrument = held.get(ticker2)?.instrument;
+      const order = orders.find((item) => tickerOf3(item) === ticker2)?.order;
+      const currency = listed.get(ticker2)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
+      if (currency) currencies.set(ticker2, currency.toUpperCase());
+    }
+    const todayRates = knownFxRates(positions, accountCurrency);
+    const accountMajor = major2(accountCurrency);
+    const foreign2 = [...new Set(currencies.values())].filter((currency) => major2(currency).code !== accountMajor.code);
+    const fxReads = new Map(foreign2.map((currency) => [currency, this.deps.quotes?.fxHistory ? this.deps.quotes.fxHistory(accountMajor.code, major2(currency).code, from).catch(() => null) : Promise.resolve(null)]));
+    const missing = /* @__PURE__ */ new Map();
+    const closes2 = /* @__PURE__ */ new Map();
+    const read = async (ticker2) => {
+      const position = held.get(ticker2);
+      const instrument = listed.get(ticker2) ?? position?.instrument;
+      if (!instrument) return { missing: "closes", problem: `Trading 212 does not list ${ticker2} at the moment.` };
+      if (!this.deps.priceHistory) return { missing: "provider", problem: "No quote provider is configured, so there are no daily closes to value earlier days at." };
+      const anchors = orders.flatMap((item) => tickerOf3(item) === ticker2 && item.fill?.filledAt && item.fill.price ? [{ at: item.fill.filledAt, price: item.fill.price }] : []);
+      const result2 = await this.deps.priceHistory({
+        instrument,
+        from,
+        minDays: MIN_DAYS2,
+        ...position?.currentPrice ? { last: position.currentPrice } : {},
+        // The sample account draws an instrument it no longer holds through its own price, as the gains do.
+        ...this.deps.config.sampleData ? position ? {} : { quote: this.deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => void 0) } : { fills: Promise.resolve(anchors) }
+      }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
+      if ("prices" in result2) return result2.prices.points;
+      if (result2.late) return { missing: "later", problem: result2.problem };
+      return { missing: result2.missing === "provider" || result2.missing === "plan" ? "provider" : "closes", problem: result2.problem };
+    };
+    const later = async (ticker2) => ({ missing: "later", problem: `${ticker2}'s closes are asked for on the next run: this one ran out of time.` });
+    const results = await eachLimited(tickers, CONCURRENCY6, deadline, read, later);
+    tickers.forEach((ticker2, index) => {
+      const result2 = results[index];
+      closes2.set(ticker2, result2);
+      if (!Array.isArray(result2)) missing.set(ticker2, result2);
+    });
+    const rates = /* @__PURE__ */ new Map();
+    for (const currency of foreign2) {
+      const instrument = major2(currency);
+      const implied = todayRates[currency];
+      const answer = await settleWithin(fxReads.get(currency), Math.max(500, deadline - Date.now()));
+      if (answer === void 0) late.push(`The daily ${accountMajor.code}/${instrument.code} rates did not come in time.`);
+      let provider = answer?.map((point) => ({ date: point.date, close: point.close * instrument.scale / accountMajor.scale }));
+      const last = provider?.at(-1);
+      if (last && implied && Math.abs(last.close / implied - 1) > FX_CHECK) provider = void 0;
+      const fills = orders.flatMap((item) => {
+        const ticker2 = tickerOf3(item);
+        const rate = ticker2 && currencies.get(ticker2) === currency ? fillRate(item) : void 0;
+        return rate && item.fill?.filledAt ? [{ date: item.fill.filledAt.slice(0, 10), rate }] : [];
+      });
+      rates.set(currency, rateSeries({ ...provider ? { provider } : {}, fills, ...implied ? { today: { date: today, rate: implied } } : {} }));
+    }
+    if ([...missing.values()].some((item) => item.missing === "later")) late.unshift(`The closes of ${[...missing].filter(([, item]) => item.missing === "later").map(([ticker2]) => ticker2).join(", ")} are still being read.`);
+    return { closes: closes2, missing, currencies, rates, late };
+  }
   /** The estimates made now and what they found; nothing is stored here. */
   async estimate(environment2, now, budgetMs, summary) {
     const deadline = Date.now() + budgetMs;
@@ -50883,69 +51353,18 @@ var ValueBackfill = class {
       transactions.truncated ? oldest(transactions.items.map((item) => Date.parse(item.dateTime ?? ""))) : void 0
     ].filter((value) => value !== void 0);
     const completeFrom = cut3.length ? Math.max(...cut3) : void 0;
+    const cutShort = [orders, dividends, transactions].some((read) => read.limited);
     const held = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position]] : []));
     const traded = [...new Set(orders.items.flatMap((item) => {
       const ticker2 = item.fill ? tickerOf3(item) : void 0;
       return ticker2 ? [ticker2] : [];
     }))];
     const tickers = [.../* @__PURE__ */ new Set([...held.keys(), ...traded])];
-    const instruments = tickers.length ? await settleWithin(this.deps.trading.instruments(environment2).catch(() => []), LIST_WAIT_MS5) ?? [] : [];
-    const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
-    const currencies = /* @__PURE__ */ new Map();
-    for (const ticker2 of tickers) {
-      const instrument = held.get(ticker2)?.instrument;
-      const order = orders.items.find((item) => tickerOf3(item) === ticker2)?.order;
-      const currency = listed.get(ticker2)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
-      if (currency) currencies.set(ticker2, currency.toUpperCase());
-    }
-    const missing = /* @__PURE__ */ new Map();
-    const closes2 = /* @__PURE__ */ new Map();
-    const read = async (ticker2) => {
-      const position = held.get(ticker2);
-      const instrument = listed.get(ticker2) ?? position?.instrument;
-      if (!instrument) return { missing: "closes", problem: `Trading 212 does not list ${ticker2} at the moment.` };
-      if (!this.deps.priceHistory) return { missing: "provider", problem: "No quote provider is configured, so there are no daily closes to value earlier days at." };
-      const anchors = orders.items.flatMap((item) => tickerOf3(item) === ticker2 && item.fill?.filledAt && item.fill.price ? [{ at: item.fill.filledAt, price: item.fill.price }] : []);
-      const result3 = await this.deps.priceHistory({
-        instrument,
-        from,
-        minDays: MIN_DAYS2,
-        ...position?.currentPrice ? { last: position.currentPrice } : {},
-        // The sample account draws an instrument it no longer holds through its own price, as the gains do.
-        ...this.deps.config.sampleData ? position ? {} : { quote: this.deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => void 0) } : { fills: Promise.resolve(anchors) }
-      }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
-      if ("prices" in result3) return result3.prices.points;
-      if (result3.late) return { missing: "later", problem: result3.problem };
-      return { missing: result3.missing === "provider" || result3.missing === "plan" ? "provider" : "closes", problem: result3.problem };
-    };
-    const later = async (ticker2) => ({ missing: "later", problem: `${ticker2}'s closes are asked for on the next run: this one ran out of time.` });
-    const results = await eachLimited(tickers, CONCURRENCY6, deadline, read, later);
-    tickers.forEach((ticker2, index) => {
-      const result3 = results[index];
-      closes2.set(ticker2, result3);
-      if (!Array.isArray(result3)) missing.set(ticker2, result3);
-    });
-    const todayRates = knownFxRates(positions, accountCurrency);
-    const accountMajor = major2(accountCurrency);
-    const rates = /* @__PURE__ */ new Map();
-    for (const currency of new Set(currencies.values())) {
-      const instrument = major2(currency);
-      if (instrument.code === accountMajor.code) continue;
-      const implied = todayRates[currency];
-      let provider;
-      if (this.deps.quotes?.fxHistory) {
-        const read2 = await settleWithin(this.deps.quotes.fxHistory(accountMajor.code, instrument.code, from).catch(() => void 0), Math.max(500, deadline - Date.now()));
-        provider = read2?.map((point) => ({ date: point.date, close: point.close * instrument.scale / accountMajor.scale }));
-        const last = provider?.at(-1);
-        if (last && implied && Math.abs(last.close / implied - 1) > FX_CHECK) provider = void 0;
-      }
-      const fills = orders.items.flatMap((item) => {
-        const ticker2 = tickerOf3(item);
-        const rate = ticker2 && currencies.get(ticker2) === currency ? fillRate(item) : void 0;
-        return rate && item.fill?.filledAt ? [{ date: item.fill.filledAt.slice(0, 10), rate }] : [];
-      });
-      rates.set(currency, rateSeries({ ...provider ? { provider } : {}, fills, ...implied ? { today: { date: today, rate: implied } } : {} }));
-    }
+    const market = await this.readMarket(environment2, { tickers, positions, orders: orders.items, accountCurrency, from, today, deadline });
+    const { closes: closes2, missing, currencies, rates } = market;
+    const lateWhy = [...market.late, ...cutShort ? ["The history read was cut short by Trading 212's rate limit."] : []];
+    const recorded = (await this.deps.values.points(environment2, accountId === void 0 ? {} : { account: accountId })).filter((point) => !point.estimated);
+    const recordedFrom = recorded.length ? Date.parse(recorded[0].at) : void 0;
     const yesterday = addDays2(today, -1);
     const days = [...everyDay(dayOf4(from.getTime()), yesterday), today];
     const result2 = estimateValues({
@@ -50957,22 +51376,24 @@ var ValueBackfill = class {
       dividends: dividends.items,
       transactions: transactions.items,
       ...completeFrom === void 0 ? {} : { completeFrom },
+      ...recordedFrom !== void 0 && Number.isFinite(recordedFrom) ? { recordedFrom } : {},
       closes: closes2,
       currencies,
       rates,
       days
     });
-    const late = missing.size > 0 && [...missing.values()].some((item) => item.missing === "later");
-    const reason = reasonOf(result2, missing, accountCurrency);
+    const reason = reasonOf(result2, missing, accountCurrency, lateWhy);
     const past = result2.days.filter((day3) => day3.date < today);
-    const cutShort = late ? { late: true } : {};
+    const flows = result2.flows.length ? { flows: result2.flows } : {};
+    const late = lateWhy.length ? { late: true } : {};
     if (!past.length) {
-      return { run: { ...base, status: "unavailable", ...reason.missing ? reason : { missing: "data", problem: "No earlier day could be estimated." }, ...cutShort }, points: [] };
+      const none = !result2.stop && !result2.gaps.length && (result2.opened !== void 0 || !result2.days.length) ? { missing: "opened", problem: `The account held nothing before ${result2.opened ?? today}, so there is no earlier day to estimate.` } : { missing: "data", problem: "No earlier day could be estimated." };
+      return { run: { ...base, status: "unavailable", ...reason.missing ? reason : none, ...flows, ...late }, points: [] };
     }
-    const recorded = (await this.deps.values.points(environment2, accountId === void 0 ? {} : { account: accountId })).filter((point) => !point.estimated);
-    const check2 = checkEstimates(result2.days, [...recorded.filter((point) => point.date < today), { date: today, totalValue: account.totalValue }]);
+    const before = recorded.filter((point) => point.date < today);
+    const check2 = checkEstimates(result2.days, before.length ? before : [{ date: today, totalValue: account.totalValue }]);
     if (!check2) {
-      return { run: { ...base, status: "unavailable", missing: "unchecked", problem: "There is no day with both a record and an estimate to check the estimates against, so they are not used.", ...cutShort }, points: [] };
+      return { run: { ...base, status: "unavailable", missing: "unchecked", problem: "There is no day with both a record and an estimate to check the estimates against, so they are not used.", ...flows, ...late }, points: [] };
     }
     if (check2.medianError > ESTIMATE_CHECK_LIMIT) {
       return {
@@ -50982,13 +51403,15 @@ var ValueBackfill = class {
           check: check2,
           missing: "check",
           problem: `On the ${check2.days} day(s) with both a record and an estimate, the estimates were ${percent(check2.medianError)} off in the middle, more than the ${percent(ESTIMATE_CHECK_LIMIT)} allowed, so none are used. Splits, transfers, closes in another unit or missing history can do this.`,
-          ...cutShort
+          ...flows,
+          ...late
         },
         points: []
       };
     }
     const first = recorded[0]?.date;
     const points3 = past.filter((day3) => first === void 0 || day3.date < first).map((day3) => ({ date: day3.date, totalValue: day3.totalValue, invested: day3.invested, at: `${day3.date}T23:59:59.000Z`, estimated: true }));
+    const opened = !points3.length && !reason.missing && result2.opened && first !== void 0 && result2.opened >= first ? { missing: "opened", problem: `The account held nothing before ${result2.opened}, and every day since has a record, so there is nothing to estimate.` } : {};
     return {
       run: {
         ...base,
@@ -50996,10 +51419,44 @@ var ValueBackfill = class {
         check: check2,
         ...points3.length ? { from: points3[0].date, to: points3[points3.length - 1].date, days: points3.length } : { days: 0 },
         ...reason,
-        ...cutShort
+        ...opened,
+        ...flows,
+        ...late
       },
       points: points3
     };
+  }
+  /**
+   * The transfers of shares among `orders` valued as money in or out (ShareFlow), for the time-weighted return over
+   * recorded days as over estimated ones: those the last run of the account's estimates valued, and the rest at their
+   * day's close and exchange rate, read now within `budgetMs`. `unvalued` counts those that could not be valued. With
+   * no transfer among `orders`, nothing is read.
+   */
+  async transferFlows(environment2, orders, options = {}) {
+    const now = options.now ?? /* @__PURE__ */ new Date();
+    const run = await this.lastRun(environment2).catch(() => void 0);
+    const known = run && (options.account === void 0 || run.account === void 0 || run.account === options.account) ? run.flows ?? [] : [];
+    const seen = new Set(known.map((flow) => `${flow.ticker}|${flow.at}`));
+    const fresh = orders.filter((item) => {
+      const ticker2 = tickerOf3(item);
+      const time4 = Date.parse(item.fill?.filledAt ?? "");
+      return ticker2 && Number.isFinite(time4) && time4 <= now.getTime() && fillRule(item.fill?.type) === "transfer" && signedFillQuantity(item) !== 0 && !seen.has(`${ticker2}|${new Date(time4).toISOString()}`);
+    });
+    if (!fresh.length) return { flows: known, unvalued: 0 };
+    const deadline = Date.now() + (options.budgetMs ?? REQUEST_BUDGET_MS);
+    const { account, positions } = await this.readAccount(environment2, options.summary);
+    const accountCurrency = account.currency ?? "";
+    if (!accountCurrency) return { flows: known, unvalued: fresh.length };
+    const today = dayOf4(now.getTime());
+    const earliest = Math.min(...fresh.map((item) => Date.parse(item.fill.filledAt)));
+    const from = new Date(Math.min(startOfDay(today) - ESTIMATE_DAYS * DAY_MS23, startOfDay(dayOf4(earliest)) - (STALE_DAYS + 1) * DAY_MS23));
+    const tickers = [...new Set(fresh.map((item) => tickerOf3(item)))];
+    const market = await this.readMarket(environment2, { tickers, positions, orders, accountCurrency, from, today, deadline });
+    const holdings = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position.quantity]] : []));
+    const valued = valueTransfers({ accountCurrency, holdings, orders: orders.filter((item) => tickers.includes(tickerOf3(item) ?? "")), closes: market.closes, currencies: market.currencies, rates: market.rates, now: now.getTime() });
+    const wanted = new Set(fresh.map((item) => `${tickerOf3(item)}|${new Date(Date.parse(item.fill.filledAt)).toISOString()}`));
+    const added = valued.flows.filter((flow) => wanted.has(`${flow.ticker}|${flow.at}`));
+    return { flows: [...known, ...added].sort((a, b) => a.at.localeCompare(b.at)), unvalued: valued.unvalued.filter((item) => wanted.has(`${item.ticker}|${item.at}`)).length };
   }
   /**
    * The scheduler's run: for each account with keys whose recorded days do not reach back a year, at most once a day
@@ -51159,7 +51616,14 @@ function createServices(input2) {
     config: deps.config,
     store: deps.store,
     trading,
-    performance: (environment2, window) => insights.performance(environment2, window, void 0, (account) => values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } })),
+    performance: (environment2, window) => insights.performance(
+      environment2,
+      window,
+      void 0,
+      (account) => values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } }),
+      void 0,
+      (orders2, account, summary) => estimates.transferFlows(environment2, orders2, { ...account === void 0 ? {} : { account }, summary })
+    ),
     goal: (environment2) => goals.get(environment2),
     lastValue: async (environment2, window) => (await values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() })).at(-1)?.totalValue,
     ...notify ? { notify } : {}
