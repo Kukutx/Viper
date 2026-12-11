@@ -3,7 +3,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
+RAW_CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
+# Font sizes are tokens of one type scale (--fs-*, defined once on :root); the rules below are checked with each
+# token replaced by its value, so they read as the sizes the browser uses.
+FS = dict(re.findall(r'--(fs-[\w-]+):([^;}]+)', RAW_CSS[:RAW_CSS.index('}')]))
+CSS = re.sub(r'var\(--(fs-[\w-]+)\)', lambda m: FS[m.group(1)], RAW_CSS)
 APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
 HTML = (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
@@ -187,7 +191,7 @@ def test_wider_text_spacing_cuts_nothing_off():
     assert '.luck-cell .luck-marks{margin-inline:-5px;max-width:calc(100% + 10px)}' in CSS
     assert '.luck-cell .luck-mark,.group-year-row .luck-mark{max-width:100%;white-space:normal}' in CSS
     assert '.group-member-head strong{min-width:0}' in CSS
-    assert '.ag-method{min-width:0;' in CSS and '.ag-param code{min-width:0;font-size:.71875rem;overflow-wrap:anywhere}' in CSS
+    assert '.ag-method{min-width:0;' in CSS and '.ag-param code{min-width:0;font-size:.75rem;overflow-wrap:anywhere}' in CSS
     assert '.chat-panel .profile-actions button{width:auto;flex:0 1 auto;max-width:100%;' in CSS
     assert '.qr-value dd{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;color:var(--text);overflow-wrap:anywhere}' in CSS
     assert 'width:max-content;margin:2px auto 0' not in CSS
