@@ -19,6 +19,9 @@ day pillars the 三命通会 lists (孤鸾 from its verse, keeping only pairs th
 of the three hour pillars on a 甲 day, without the month and fire conditions the books go on to discuss; 天厨贵人 reads
 the 渊海子平 verse, whose places are zodiac signs, through the usual sign-to-branch correspondence, which the verse does
 not state, from the day and the year stem like 天乙贵人, since the verse names no stem.
+
+Quotations in ``rule`` and ``source`` are given in simplified characters, converted from the traditional characters of
+the text they were read in (the 四库全书 text or the transcription); the Zi Wei star notes keep the transcription's own.
 """
 from __future__ import annotations
 
@@ -143,7 +146,7 @@ RULES: tuple[dict[str, Any], ...] = (
     {'name': '天厨贵人', 'bases': ('day_stem', 'year_stem'), 'looks_at': 'branch',
      'table': {'甲': '巳', '乙': '午', '丙': '巳', '丁': '午', '戊': '申', '己': '酉', '庚': '亥', '辛': '子', '壬': '寅', '癸': '卯'},
      'rule': '甲丙见巳，乙丁见午，戊见申，己见酉，庚见亥，辛见子，壬见寅，癸见卯；歌诀用黄道十二宫名记位，这里按宫名与地支的通常对应读出（双女巳、狮子午、金牛酉、阴阳申、鱼腹即双鱼亥、天蝎卯、人马寅、宝瓶子），这一对应歌诀里没有写；歌诀也没写以哪一干查，这里同天乙贵人以日干、年干查四柱地支',
-     'source': '《渊海子平》卷一·天厨歌诀「甲丙爱行双女游，乙丁狮子己金牛，戊坐阴阳庚鱼腹……癸用天蝎壬人马，辛到宝瓶禄自由」（据网上公开录文，未注明底本）'},
+     'source': '《渊海子平》卷一（录文编号 4-8）歌诀「甲丙爱行双女游，乙丁狮子己金牛，戊坐阴阳庚鱼腹……癸用天蝎壬人马，辛到宝瓶禄自由」（据网上公开录文，未注明底本）'},
     {'name': '红鸾', 'bases': ('year_branch',), 'looks_at': 'branch',
      'table': {b: BRANCH_ORDER[(3 - i) % 12] for i, b in enumerate(BRANCH_ORDER)},
      'rule': '子年在卯，逆行十二支（丑年在寅，寅年在丑……亥年在辰）；以年支查',
@@ -162,10 +165,10 @@ RULES: tuple[dict[str, Any], ...] = (
      'rule': '日柱为丙子、丁丑、戊寅、辛卯、壬辰、癸巳、丙午、丁未、戊申、辛酉、壬戌、癸亥；只看日柱，卷十〈玉井奥诀〉也以日辰论；原文不分男女，有的软件按男女分作阴差、阳错两组，这里不分',
      'source': '《三命通会》卷三·总论诸神煞；卷十〈玉井奥诀〉（均据网上公开录文，未注明底本）'},
     {'name': '孤鸾', 'bases': ('day_pillar',), 'looks_at': 'pillar', 'table': {p: p for p in GU_LUAN},
-     'rule': '日柱为乙巳、丁巳、辛亥、戊申、甲寅、丙午、戊午、壬子：歌诀「木火逢蛇大不祥，金猪何必强猖狂；土猴木虎夫何在，时对孤鸾舞一场」，木火逢蛇为乙巳、丁巳，金猪为辛亥，土猴为戊申，木虎为甲寅（只取六十甲子里有的干支），又「丙午、戊午、壬子等日」；只看日柱',
+     'rule': '日柱为乙巳、丁巳、辛亥、戊申、甲寅、丙午、戊午、壬子：歌诀「木火逢蛇……金猪……土猴木虎……」，木火逢蛇为乙巳、丁巳，金猪为辛亥，土猴为戊申，木虎为甲寅（只取六十甲子里有的干支），又「丙午、戊午、壬子等日」；只看日柱',
      'source': '《三命通会》卷三·总论诸神煞（孤鸾寡鹄煞）（据网上公开录文，未注明底本）'},
     {'name': '金神', 'bases': ('day_stem',), 'looks_at': 'hour_pillar', 'table': {'甲': ('乙丑', '己巳', '癸酉')},
-     'rule': '甲日时柱为乙丑、己巳、癸酉：原文「止有三时，乃癸酉、己巳、乙丑」，「此格六甲日为主」；原文又说己日也可论，这里只标甲日；原文还论月令与火等成格条件，这里不评估，只标出时柱；以日干查时柱',
+     'rule': '甲日时柱为乙丑、己巳、癸酉：原文「止有三时，乃癸酉、己巳、乙丑」，「此格六甲日为主」，其后括注「己日亦可论，见卷九」，这里只标甲日；原文还论月令与火等成格条件，这里不评估，只标出时柱；以日干查时柱',
      'source': '《三命通会》卷六·金神；《渊海子平》卷二「夫金神者，止有三时，癸酉己巳乙丑」（均据网上公开录文，未注明底本）'},
 )
 RULE_BY_NAME = {rule['name']: rule for rule in RULES}

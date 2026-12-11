@@ -212,3 +212,15 @@ def test_new_sources_say_they_come_from_a_transcription_without_a_named_edition(
     for name in ('天厨贵人', '十恶大败', '阴差阳错', '孤鸾', '金神'):
         assert '据网上公开录文' in RULE_BY_NAME[name]['source'] and '未注明底本' in RULE_BY_NAME[name]['source'], name
     assert '不评估' in RULE_BY_NAME['金神']['rule'] and '己日' in RULE_BY_NAME['金神']['rule']
+
+
+def test_quotes_keep_to_what_the_transcription_says():
+    # 孤鸾: only the words that name the days, not the verse's verdicts; 金神: the bracketed note on 己 days as it stands;
+    # 天厨: the chapter the transcription gives, with no section title of its own.
+    gu_luan, jin_shen = RULE_BY_NAME['孤鸾']['rule'], RULE_BY_NAME['金神']['rule']
+    assert '「木火逢蛇……金猪……土猴木虎……」' in gu_luan and not any(w in gu_luan for w in ('大不祥', '夫何在', '舞一场'))
+    assert '「此格六甲日为主」，其后括注「己日亦可论，见卷九」' in jin_shen and '己日也可论' not in jin_shen
+    assert RULE_BY_NAME['天厨贵人']['source'].startswith('《渊海子平》卷一（录文编号 4-8）歌诀「') and '天厨歌诀' not in RULE_BY_NAME['天厨贵人']['source']
+    # The quotations are in simplified characters, converted from the traditional texts, and the chart says so.
+    chart = calculate_bazi(BirthInput(birth_datetime='2000-08-16T04:00', timezone='Asia/Shanghai'))
+    assert '繁体转成简体' in chart['rules']['shensha']
