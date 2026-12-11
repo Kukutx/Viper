@@ -1,6 +1,7 @@
 ---
 name: internal-controls-testing
-description: Plan and document control testing for SOX 404 or an audit, with control matrices, sampling, workpapers and deficiency classification. Use for controls and audit prep, not bookkeeping.
+description: Plan and document control testing for SOX 404 or an audit, with control matrices, sampling, workpapers and deficiency classification. Use when preparing controls work, not for bookkeeping.
+license: MIT
 ---
 
 # Internal Controls Testing
@@ -22,7 +23,7 @@ This prepares the work. Materiality and the final rating of a deficiency are jud
 
 ## Scoping
 
-An account is significant when a material misstatement is more than remotely possible. Quantitative signals: a balance above roughly 3% to 5% of the benchmark, high transaction volume, heavy estimation. Qualitative signals: complex accounting, exposure to fraud (cash, revenue, related parties), a history of adjustments, management judgement, a new process.
+An account or disclosure is significant when there is a reasonable possibility (reasonably possible or probable) that it contains a misstatement that, alone or with others, is material. Quantitative signals: a balance above roughly 3% to 5% of the benchmark, high transaction volume, heavy estimation. Qualitative signals: complex accounting, exposure to fraud (cash, revenue, related parties), a history of adjustments, management judgement, a new process.
 
 Assertions that usually matter:
 
@@ -38,7 +39,7 @@ Assertions that usually matter:
 ## Testing
 
 - **Design** is tested by a walkthrough of one transaction end to end, at least yearly and whenever the process changes.
-- **Operation** is tested by inspection, observation, re-performance or inquiry. Inquiry alone is never enough.
+- **Operation** is tested by inspection, observation, re-performance or inquiry. Inquiry is always combined with another procedure, because inquiry alone does not support a conclusion that a control is effective.
 - **Selection**: random by default; targeted (large, unusual, period-end, related-party, manual override) with the reason recorded; systematic with interval = population ÷ sample size and a random start.
 - **Sample size by frequency**, low to high risk: annual 1; quarterly 2 to 3; monthly 2 to 4; weekly 5 to 15; daily 20 to 40; per transaction 25 to 60. Increase it when inherent risk is high, the control is the only one covering the risk, it failed last year, it is new, or the external auditor relies on this testing.
 - An automated control whose configuration has not changed can be tested once, provided change management over the system is tested too. A manual control that depends on a system report needs both the review and the report's completeness and accuracy tested.
@@ -47,13 +48,15 @@ Evidence that stands: a screenshot showing the system enforcing the rule, a sign
 
 ## Evaluating deficiencies
 
-- **Deficiency**: a design or operating gap that falls below the two levels that follow.
-- **Significant deficiency**: less severe than a material weakness, important enough for those charged with governance.
-- **Material weakness**: a reasonable possibility that a material misstatement would not be prevented or detected in time.
+The levels follow the PCAOB definitions used for SOX 404:
 
-Indicators of a material weakness: fraud by senior management of any amount, restatement of issued statements, a material misstatement found by the auditor that the company's controls missed, ineffective oversight by the audit committee, a pervasive failure in entity-level or IT general controls.
+- **Deficiency**: the design or operation of a control does not let people, in their normal work, prevent or detect misstatements on a timely basis.
+- **Significant deficiency**: a deficiency or combination less severe than a material weakness, yet important enough to merit the attention of those who oversee financial reporting.
+- **Material weakness**: a deficiency or combination such that there is a reasonable possibility that a material misstatement of the annual or interim statements will not be prevented or detected on a timely basis.
 
-Deficiencies touching the same process or assertion are evaluated together, and a failed compensating control aggravates the result. A remediation records the root cause (design gap, execution, staffing, training, system), the fix, the owner, the date, and how it will be retested.
+Severity depends on what could go wrong, not on whether a misstatement actually occurred; "no error was found" does not lower the level. Indicators of a material weakness: fraud of any amount by senior management, a restatement to correct a material misstatement, a material misstatement found by the auditor that the company's controls would have missed, and ineffective audit-committee oversight.
+
+Deficiencies touching the same account, process or assertion are evaluated together, since several minor ones can add up to a material weakness. A compensating control lowers the level only if it operates precisely enough to catch a material misstatement; one that failed makes the result worse. A remediation records the root cause (design gap, execution, staffing, training, system), the fix, the owner, the date, and how it will be retested.
 
 ## Output
 
@@ -63,7 +66,7 @@ Deficiencies touching the same process or assertion are evaluated together, and 
 
 ## Constraints
 
-- A test with an exception is reported with the exception; an unexplained failure is not re-sampled away.
+- A test with an exception is reported with the exception. Extending the sample is a decision recorded with its reason, never a way to dilute an unexplained failure.
 - Do not rate a deficiency as final; give the proposed level and the reasoning for the auditor.
 - Evidence that could not be inspected is listed as not inspected.
 - This is not audit or legal advice.

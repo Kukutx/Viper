@@ -15,6 +15,7 @@ Maintenance-only. Do not load for normal game tasks.
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
 | Godot documentation | https://docs.godotengine.org/ | version-matched engine behavior, APIs, import, navigation, rendering and migration | 2026-09 |
+| Godot release announcements | https://godotengine.org/news/release | latest stable 4.8 (10 Dec 2026); still the 4.x line the description names, no Godot 5 | 2026-12 |
 | Godot demo projects | https://github.com/godotengine/godot-demo-projects | working native patterns and reproducible examples | 2026-09 |
 | awesome-godot | https://github.com/godotengine/awesome-godot | ecosystem discovery only; not proof of suitability | 2026-09 |
 | GD-Agentic-Skills | https://github.com/thedivergentai/GD-Agentic-Skills | Godot domain decomposition and engineering failure cases | 2026-09 |

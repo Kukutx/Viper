@@ -1,6 +1,6 @@
 # Link Building
 
-Rules for earning links and third-party mentions, adapted and rewritten from `coreyhaines31/marketingskills` link-building (MIT).
+Rules for earning links and third-party mentions.
 
 `marketing/seo-audit` diagnoses whether a page's problem is authority or the page itself; this file is the work that follows when links are the bottleneck.
 
@@ -77,7 +77,3 @@ Let other people choose the anchor text; natural profiles are mostly branded, UR
 Report placements by target page. A total link count hides where the links went: ten links to the blog do not help a pricing page that is losing.
 
 Link building works as a weekly habit more than a campaign: find new targets, qualify them, draft outreach for approval, and track who has already been contacted.
-
-## Source
-
-Adapted and rewritten from `coreyhaines31/marketingskills` skills/link-building/SKILL.md, https://github.com/coreyhaines31/marketingskills (MIT). The paid-links compliance paragraph above (Step 5) is kept from the source's rule, restated in this file's words.

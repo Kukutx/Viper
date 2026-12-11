@@ -1,0 +1,58 @@
+name: 玄枢 XuanShu bug report
+description: Report a wrong result or a reproducible problem in XuanShu
+title: "[xuanshu] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Birth dates, times and places are personal data. Reproduce the problem with an invented or public example where you can, and do not include API keys, tokens or private URLs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Calendar and solar terms
+        - BaZi
+        - Zi Wei
+        - Qimen
+        - Web workbench
+        - REST API
+        - MCP server
+        - Installation or Docker
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What XuanShu returned, and what you expected instead. For a result you believe is wrong, name the reference you compared it with.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Input and steps to reproduce
+      description: The date, time, time zone and place you entered (an example is fine), or the request you sent.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: e.g. v.0.1.0 or the commit you run
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Python version, and how you run it (local, Docker, MCP host).
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized logs
+      description: Paste only redacted lines.
+      render: text

@@ -10,4 +10,3 @@ integrity, build and release signing, configuration and deployment defaults,
 logging and audit trails, client-side trust (mobile, desktop, IPC), protocols
 and messaging, memory safety, and AI/LLM-specific surfaces (prompt injection
 through untrusted input, tool-call confusion, data exfiltration via model output).
-

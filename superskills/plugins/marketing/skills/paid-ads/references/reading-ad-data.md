@@ -48,7 +48,3 @@ The report shows only part of the clicks, and the visible terms are a biased sam
 ## Statements for someone else
 
 Label each as **verified** (pulled in this conversation, unfiltered and reconciled to the total), **inferred** (reasoned from verified data) or **stale** (from a document, an earlier session or what the client said, with its date). Before sending, ask whether the client could disprove the sentence from their own account in a minute. State the limits first: disclosure share, sample size, configuration changes. When the client is right about an error, accept it once and plainly.
-
-## Tracking before launch
-
-A purchase event fires on confirmed payment, not on the button click; browser and server events share an identifier so they are counted once; internal traffic is excluded; test amounts are removed; where consent is required, it is collected before any tag fires; a pixel with no conversion action defined gives the platform nothing to optimize for. Always excluded from targeting: existing customers unless the campaign is an upsell, recent converters, visits of a few seconds, staff, and visitors to careers or support pages. A lookalike audience is seeded with the best customers, not all of them.

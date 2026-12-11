@@ -1,6 +1,7 @@
 ---
 name: roadmap-prioritization
-description: Prioritize features and initiatives with RICE or value versus effort, build a Now/Next/Later roadmap and reshuffle it when capacity changes. Use for what to build next, not schedules.
+description: Rank features and initiatives with RICE or value versus effort, build a Now/Next/Later roadmap as capacity changes. Use to choose what to build next, not project plans or idea go/no-go.
+license: MIT
 ---
 
 # Roadmap Prioritization
@@ -9,11 +10,11 @@ description: Prioritize features and initiatives with RICE or value versus effor
 
 Use when the question is which product work comes first and how to show it: ranking a backlog of ideas, building a roadmap, adding an initiative and deciding what moves, or explaining a change of plan.
 
-A dated plan across workstreams with dependencies belongs to `planning/project-planner`. Specifying one feature belongs to `product/prd-builder`. Ranking technical debt belongs to `development/tech-debt-triage`.
+A dated plan across workstreams with dependencies belongs to `planning/project-planner`; whether one idea is worth doing at all belongs to `planning/idea-evaluation`. Specifying one feature belongs to `product/prd-builder`. Ranking technical debt belongs to `development/tech-debt-triage`.
 
 ## Domain inputs and blockers
 
-The list of candidates, what each is for, a rough effort, and the capacity available. For a change to an existing roadmap: the current roadmap in any form, and what happened that prompts the change. Reach and impact estimates come from the user's data where it exists; where they are guesses, the confidence factor says so.
+The list of candidates, what each is for, a rough effort, and the capacity available. For a change to an existing roadmap: the current roadmap in any form, and what happened that prompts the change. Reach and impact estimates come from the user's data where it exists; a figure with no data behind it is entered as a guess at 50% confidence, never as a measurement.
 
 ## Scoring
 
@@ -56,6 +57,5 @@ Status overview; items grouped by Now, Next and Later, each with a one-line desc
 
 ## Constraints
 
-- Do not invent reach or impact numbers; a guess is entered as a guess at 50% confidence.
-- Do not put dates on Later items.
-- Do not hide a cut item; say what was dropped and why.
+- Later items carry no dates; a date there is read as a promise.
+- A cut item is named in the update with the reason it was dropped.

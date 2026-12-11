@@ -1,6 +1,6 @@
 # Skill Distillation
 
-How to grow a new Skill out of real work sessions, adapted and rewritten from `tigerless-labs/autoharness` skills/learn (MIT). Method only: the source's `stage_skill` toolchain and its deterministic promoter are not ported.
+How to grow a new Skill out of real work sessions.
 
 Use this reference when a session produced something worth keeping, not after every session. Most sessions produce nothing worth keeping, and that is the correct outcome.
 
@@ -47,7 +47,3 @@ Keep the distilled set small. A skill library that grows by one lesson per sessi
 - Not a session summary. A summary retells what happened; distillation keeps only what changes future behaviour.
 - Not a changelog. Git history already records what changed.
 - Not a place for tooling. The source repository's staging tool and promoter are its own harness; this Skill's landing path is a normal repository change, reviewed like any other.
-
-## Source
-
-Adapted and rewritten from `tigerless-labs/autoharness` skills/learn/SKILL.md, https://github.com/tigerless-labs/autoharness (MIT). Only the four-step method is taken; the source's toolchain is not ported.

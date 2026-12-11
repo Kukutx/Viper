@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Text insights</title>
+    <!-- npm run build puts the bundled styles here -->
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <main class="app" aria-busy="true">
+      <header class="app-header">
+        <div>
+          <h1>Text insights</h1>
+          <p class="status" id="status" role="status" aria-live="polite">Waiting for the text…</p>
+        </div>
+        <button class="ghost" id="display-mode" type="button" hidden>Full screen</button>
+      </header>
+
+      <section class="stats" aria-label="Counts">
+        <div class="stat"><span class="stat-value" data-stat="characters">–</span><span class="stat-label">Characters</span></div>
+        <div class="stat"><span class="stat-value" data-stat="words">–</span><span class="stat-label">Words</span></div>
+        <div class="stat"><span class="stat-value" data-stat="sentences">–</span><span class="stat-label">Sentences</span></div>
+        <div class="stat"><span class="stat-value" data-stat="lines">–</span><span class="stat-label">Lines</span></div>
+        <div class="stat"><span class="stat-value" data-stat="readingSeconds">–</span><span class="stat-label">Reading time</span></div>
+      </section>
+
+      <section class="panel" aria-labelledby="top-words-title">
+        <h2 id="top-words-title">Most frequent words</h2>
+        <ol class="bars" id="top-words"></ol>
+        <p class="muted" id="top-words-empty" hidden>No word of two or more characters yet.</p>
+      </section>
+
+      <section class="panel editor" aria-labelledby="editor-title">
+        <h2 id="editor-title"><label for="text">Edit and analyze again</label></h2>
+        <textarea id="text" rows="5" maxlength="200000" placeholder="Paste or type a text"></textarea>
+        <div class="actions">
+          <span class="muted" id="length"></span>
+          <button class="secondary" id="share" type="button" hidden>Share in chat</button>
+          <button class="primary" id="analyze" type="button" aria-keyshortcuts="Control+Enter Meta+Enter">Analyze</button>
+        </div>
+        <p class="error" id="error" role="alert" hidden></p>
+      </section>
+    </main>
+    <!-- npm run build puts the bundled script here -->
+    <script type="module" src="./app.ts"></script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 ---
 name: sales-pipeline-review
-description: Review a sales pipeline or CRM export for stale, stuck and slipping deals, coverage against a target, a commit forecast and win-loss patterns, or set up a spreadsheet CRM. Not for one deal.
+description: Review a pipeline or CRM export for stale, stuck and slipping deals, coverage, a commit forecast and win-loss patterns, or set up a spreadsheet CRM. Use for many deals, not one deal.
+license: MIT
 ---
 
 # Sales Pipeline Review
@@ -36,7 +37,7 @@ Sort flagged deals by amount, then by length of silence. For each, draft the nex
 
 ## Coverage and forecast
 
-- Coverage = weighted open pipeline ÷ the remaining gap to target. Three times the gap is the customary comfort level; below it, say so.
+- Coverage = open pipeline closing in the period, unweighted, ÷ the remaining gap to target. The customary comfort level of about three times assumes a win rate near one in three; with the user's own win rate the needed multiple is about 1 ÷ win rate. Weighted pipeline is compared with the gap itself: below the gap, the target is not covered even if every probability holds. Say which measure is used, since three times weighted pipeline and three times unweighted mean very different things.
 - Forecast buckets: closed won, commit, best case, pipeline. When the user's records carry their own forecast category, use it rather than inferring from stage.
 - For each commit and best-case deal, one line: where it stands, what must still happen, and the risk. If the commit total is above the stage-weighted total, the stages are optimistic.
 - **A deal that was in the last export and is missing from this one is "closed or removed, outcome not in the file".** It is never assumed won.
@@ -48,7 +49,7 @@ Model three cases: it moves to the next period, it shrinks, it is lost. Recomput
 
 ## Win-loss review
 
-State the sample size first. Code each deal with one primary reason (product fit, price against value, time to value, trust or risk, relationship or process, timing or no decision), so the counts add up to the number of deals; a one-word reason from the CRM is coded and marked low confidence. Reasons entered by the seller lean towards price and timing and almost never name a product gap, so the buyer's own words win when the two differ. Keep losses to a competitor apart from "no decision", since they call for different fixes, and name the winner only when it is known. With few deals, write "6 of 9" rather than a percentage, and treat any slice of fewer than about five as a signal to watch. Cut win rate by source, deal size, industry and new versus existing customer; show at which stage losses happen, and the median cycle and size of wins against losses. From the largest wins and losses, pull the stated loss reasons, the objections that appear only in losses, and what wins have in common. Lead with the single most important pattern in one or two sentences, with its numbers. Recommendations are of three kinds: change the process, coach a skill, or start recording something that is suspected but not yet provable.
+State the sample size first and lead with the single most important pattern and its numbers. How to code loss reasons, weigh seller-entered against buyer-stated reasons, handle small samples and cut win rate is in [references/win-loss-review.md](references/win-loss-review.md).
 
 ## Record hygiene
 

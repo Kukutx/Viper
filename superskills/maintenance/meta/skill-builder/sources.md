@@ -14,12 +14,12 @@ Maintenance-only. These sources back the repository's structure, `description` s
 
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
-| Agent Skills specification | https://agentskills.io/specification | `SKILL.md` entrypoint, `name` equals folder, frontmatter fields | 2026-10 |
-| claude.ai custom Skills | https://support.claude.com/en/articles/12512198-how-to-create-custom-skills | 200-character `description` limit, one ZIP per Skill with the folder as its root | 2026-10 |
-| Claude Code Skills | https://code.claude.com/docs/en/skills | discovery paths, frontmatter, Skill listing budget | 2026-10 |
+| Agent Skills specification | https://agentskills.io/specification | `SKILL.md` entrypoint, `name` equals folder (1–64 chars, lowercase, no leading, trailing or double hyphen), `description` up to 1,024 chars, optional `license`, `compatibility` (≤500 chars), `metadata`, experimental `allowed-tools`; optional `scripts/`, `references/`, `assets/`; body under 500 lines and about 5,000 tokens; references one level deep | 2026-12 |
+| claude.ai custom Skills | https://support.claude.com/en/articles/12512198-how-to-create-custom-skills | 200-character `description` limit, 64-character name, one ZIP per Skill with the folder as its root. The page still names a `dependencies` field, which the Claude Code docs' upload rule (six keys only) does not allow; follow the stricter rule | 2026-12 |
+| Claude Code Skills | https://code.claude.com/docs/en/skills | discovery paths and frontmatter; unknown keys ignored silently; claude.ai uploads, the Skills API and `package_skill.py` accept only `name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools` and fail hard on others; listing budget scales at 1% of the context window and drops descriptions of the least-invoked Skills first; description plus `when_to_use` capped at 1,536 chars; after compaction the first 5,000 tokens of each invoked Skill are re-attached within a 25,000-token total; command injection is Claude Code-only | 2026-12 |
 | Claude Code plugins | https://code.claude.com/docs/en/plugins | plugin layout, `skills/<skill>/SKILL.md` discovery | 2026-10 |
 | Claude Code plugin marketplaces | https://code.claude.com/docs/en/plugin-marketplaces | `.claude-plugin/marketplace.json` entries | 2026-10 |
-| Codex Skills | https://learn.chatgpt.com/docs/build-skills | Skill roots, description truncation under the listing budget, plugin Skills in ChatGPT | 2026-10 |
+| Codex Skills | https://learn.chatgpt.com/docs/build-skills | Skill roots (`.agents/skills` up to the repository root, `$HOME/.agents/skills`); initial list capped at 2% of the context window or 8,000 characters, descriptions shortened first and some Skills left out when over budget; optional `agents/openai.yaml` with `allow_implicit_invocation` | 2026-12 |
 | Codex plugins | https://developers.openai.com/plugins/build/plugins | portable `plugin.json`, `.agents/plugins/marketplace.json`, version-keyed cache | 2026-10 |
 | skills installer | https://github.com/vercel-labs/skills | discovery of `SKILL.md` in a repository, per-host install paths, lock files | 2026-10 |
 | Anthropic Skills | https://github.com/anthropics/skills | multi-plugin marketplace layout, skill-creator eval approach | 2026-10 |
@@ -47,3 +47,10 @@ Maintenance-only. These sources back the repository's structure, `description` s
 | SkillsMP | https://skillsmp.com/zh/skills | ecosystem discovery only; not a quality or safety review | 2026-10 |
 | Claude Marketplaces | https://claudemarketplaces.com/skills | adoption signals for candidate Skills; not a quality or safety review | 2026-10 |
 | tigerless-labs/autoharness skills/learn | https://github.com/tigerless-labs/autoharness | skill-distillation reference: class-level lessons, patch-don't-duplicate, repo-wide contradiction reconciliation, verbatim evidence per lesson | 2026-11 |
+
+## Adapted material
+
+- [alibaba/skill-up](https://github.com/alibaba/skill-up), Apache-2.0: `references/skill-evaluation.md` takes its evaluation method; its CLI was not ported.
+- [tigerless-labs/autoharness](https://github.com/tigerless-labs/autoharness), MIT: `references/skill-distillation.md` takes the four-step method of its learn skill; its toolchain was not ported.
+
+Upstream licenses: Apache-2.0, MIT. The full notices ship in the Skill's `LICENSE.txt`, which is the only copy.

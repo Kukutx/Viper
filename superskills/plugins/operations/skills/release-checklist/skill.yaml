@@ -1,8 +1,8 @@
 name: release-checklist
 title: Release Checklist
-description: Build a go/no-go release gate with blocking checks, a smoke path, rollback and post-release monitoring. Use when a release has no project or domain workflow, not for shipping a site change.
+description: Build a go/no-go release gate (blocking checks, smoke path, rollback, monitoring) or an app's first go-live. Use when no project workflow owns the release, not for shipping a site change.
 category: operations
 include_in_prompt: false
 triggers:
 - release checklist
-- a release has no project or domain workflow
+- no project workflow owns the release

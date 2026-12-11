@@ -1,6 +1,6 @@
 # Build native dependencies (pyswisseph) in a dedicated compiler stage.
 # Runtime does not contain gcc, package manager metadata, or build tools.
-FROM python:3.12-slim AS wheel-builder
+FROM python:3.13-slim AS wheel-builder
 WORKDIR /build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
@@ -8,7 +8,7 @@ RUN apt-get update \
 COPY requirements.txt ./
 RUN python -m pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
 
-FROM python:3.12-slim
+FROM python:3.13-slim
 WORKDIR /opt/xuanshu
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=wheel-builder /wheels /wheels

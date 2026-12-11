@@ -1,6 +1,7 @@
 ---
 name: single-cell-model-guide
-description: Choose and sanity-check scvi-tools models such as scVI, scANVI or totalVI and read their training logs, integration metrics and errors. Use for single-cell integration, not general analysis.
+description: Choose and sanity-check scvi-tools models such as scVI, scANVI or totalVI and read their training logs, integration metrics and errors. Use for single-cell integration, not QC cutoffs.
+license: MIT
 ---
 
 # Single-Cell Model Guide
@@ -65,12 +66,11 @@ For moderate differences such as chemistry versions of one platform, the plain m
 - Report the distribution of confidence, taking the highest predicted probability per cell. Cells under one half are low confidence; a stricter analysis uses a higher bar, and the bar used is stated. Many low-confidence cells mean a cell type absent from the reference or a mismatched reference, not a failure to be thresholded away.
 - Check the transferred labels against known marker genes.
 
-## Other checks
+## Errors and downstream checks
 
-- **Differential expression**: say which thresholds defined a marker (the false-discovery cut and the effect size), and whether only up-regulated genes were kept.
-- **Spatial deconvolution**: the reference comes from matching tissue, contains every expected cell type and shares enough genes with the spatial data. Every spot receiving the same type suggests over-smoothing; undefined proportions suggest a missing type.
-- **Velocity**: confirm the spliced and unspliced layers exist. Evaluation is qualitative: do the streamlines follow the known direction of differentiation, does latent time agree with marker genes. No signal is first a question of unspliced depth; a reversed direction is corrected by setting the root cells.
-- **Errors**: a complaint that the matrix should contain integers points at the counts layer; a key that is not found points at a column name; a setup function that cannot be found usually means code written for another major version, where it was called differently.
+An error saying the matrix should contain integers points at the counts layer; a key that is not found points at a column name; a setup function that cannot be found usually means code written for another major version, where it was called differently.
+
+For differential expression, spatial deconvolution with DestVI, or velocity with veloVI, read [references/downstream-checks.md](references/downstream-checks.md).
 
 ## Output
 

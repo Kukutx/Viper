@@ -1,6 +1,7 @@
 ---
 name: sms-marketing
 description: Plan SMS or WhatsApp marketing such as cart recovery and promo texts with consent, opt-out, quiet hours and message-length checks. Use for text-message marketing, not for email sequences.
+license: MIT
 ---
 
 # SMS Marketing
@@ -10,8 +11,6 @@ description: Plan SMS or WhatsApp marketing such as cart recovery and promo text
 Use when a shop or app wants to market by text message: deciding whether SMS is the right channel, cart-recovery and browse-recovery texts, promotional sends, post-purchase and win-back texts, the opt-in wording, WhatsApp campaigns, and checking a planned message for length and compliance gaps.
 
 Email flows belong to `marketing/email-sequences`. Privacy law in general (data rights, policies, processors) belongs to `legal/privacy-compliance-check`.
-
-Text marketing is regulated and mistakes are expensive. Every answer starts with the compliance check and only then turns to strategy. This Skill is an orientation for a non-lawyer; the rules differ by country and by state, and a lawyer confirms compliance before the first send.
 
 ## Domain inputs and blockers
 
@@ -24,7 +23,7 @@ Registration status, deliverability and real opt-in data cannot be checked from 
 
 ## Compliance gate
 
-The full compliance gate (US consent, quiet hours, opt-out, 10DLC, other countries, WhatsApp) is in [references/compliance.md](references/compliance.md). Every answer starts with that check and only then turns to strategy. This Skill is an orientation for a non-lawyer; the rules differ by country and by state, and a lawyer confirms compliance before the first send.
+Text marketing is regulated and mistakes are expensive, so every answer starts with the compliance check and only then turns to strategy. Read [references/compliance.md](references/compliance.md) for every task: US consent, quiet hours, opt-out and its confirmation text, 10DLC, other countries and WhatsApp. This Skill is an orientation for a non-lawyer; rules differ by country and by state, and a lawyer confirms compliance before the first send.
 
 ## Channel fit and flows
 
@@ -52,7 +51,7 @@ The number type (a registered ten-digit number, a toll-free number or a short co
 
 - Start with the brand name, so the recipient knows who is writing.
 - One call to action and one short link carrying campaign tags. At most one emoji, and only when it is worth the extra segments; text pasted from a word processor brings curly quotes and long dashes that silently switch the whole message to the shorter encoding.
-- **Length**: a message in the basic GSM character set fits 160 characters in one segment; beyond that it is billed as more than one. A single emoji, accented letter or curly quotation mark switches the whole message to an encoding with 70 characters per segment. State the character count and the segment count of every draft, and tell the user to confirm with the platform's own counter.
+- **Length**: a message in the basic GSM-7 character set fits 160 characters in one segment; a longer one is split into segments of 153 characters each. One emoji, curly quotation mark or character outside GSM-7 switches the whole message to UCS-2: 70 characters in one segment, 67 per segment when split. State the character count and segment count of every draft, and tell the user to confirm with the platform's own counter.
 - A picture message is priced above a text; get the provider's current rate before planning one.
 
 ## Output
@@ -68,8 +67,8 @@ Six parts, in this order:
 
 ## Constraints
 
-- Do not call a plan compliant. State what was checked, against which source, and that a lawyer confirms it.
-- Do not treat a purchased list, an email opt-in or an existing customer relationship as consent for marketing texts.
-- Do not state a legal requirement for a country or state that was not checked on an official page in this conversation; write it as a question to confirm.
-- Do not quote carrier fees, throughput limits or message prices; they change and are the provider's to quote.
-- Do not draft a text that hides the sender, omits the way to stop, or is timed outside the recipient's quiet hours.
+- A plan is never called compliant: state what was checked, against which source, and that a lawyer confirms it.
+- A purchased list, an email opt-in or an existing customer relationship is not consent for marketing texts.
+- A legal requirement for a country or state that was not checked on an official page in this conversation is written as a question to confirm.
+- Carrier fees, throughput limits and message prices change and are the provider's to quote.
+- Every draft names the sender, carries the way to stop, and is timed outside the recipient's quiet hours.

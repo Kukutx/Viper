@@ -1,6 +1,6 @@
 # Offers, Models and Price Research
 
-Read when choosing a charging model, designing a guarantee or bonuses, running price research or reviewing a pricing page in detail.
+Read when choosing a charging model, diagnosing or strengthening an offer, designing a guarantee or bonuses, running price research or reviewing a pricing page.
 
 ## Charging models
 
@@ -21,9 +21,14 @@ Two tiers suit a clean split between small and large customers; three is the nor
 
 **Free plan or trial.** A free plan fits when free users bring value (content, data, referrals), the market is large, serving a user costs little and there is a clear upgrade trigger; the risks are users who never convert and a product that looks cheap. A trial fits when value takes time to show and the price is higher: long enough for the value to appear, with full access rather than a cut-down version. A reverse trial gives full access first and drops to the free plan at the end.
 
-## Strengthening an offer
+## Offer diagnosis
 
-How to pull each lever:
+- **Value rises with** the outcome the buyer wants and how likely they believe it is, **and falls with** the time until they get it and the effort it costs them. Many requests to lower the price are better answered by raising one of the first two or lowering one of the last two.
+- **A complete offer has six parts**: the core deliverable, bonuses, a guarantee, a real limit on time or quantity, a name, and the price with its payment structure. Weak offers usually lack bonuses, a guarantee or a limit.
+- **Diagnosis**: write the current offer down; score the four value levers from 1 to 10; the lowest is the constraint; change one lever per round and measure before changing another. Promise no uplift figure; a claim that one change multiplies conversion is not credible.
+- **Output**: the six parts as they stand, the four lever scores, the one change to make first and how to tell whether it worked.
+
+## Strengthening an offer
 
 - **Outcome**: state the result behind the surface request, specifically.
 - **Believability**: named cases, a named method, a guarantee, proof from people like the buyer, and what happens when it does not work. A stuck offer usually lacks proof, not features.
@@ -42,7 +47,7 @@ Find the real objections before diagnosing: read the refund requests and sales c
 
 **Bonuses** answer objections: no time (the first week done for them), which tools (a vetted list), what if I get stuck (a way to ask), my team will not agree (material for convincing them), I tried this before (a case in the same situation). Three to five, each named and with a price that could be defended; something that would never be sold on its own gets no price. Bonuses sit on top of a complete core; a weak core with strong bonuses produces angry refunds. Audit each: which objection it closes, when the buyer receives it, whether a competitor could offer the same, and whether it would sell without the core, which would mean the core is the weak part.
 
-**Scarcity** comes last, after the outcome, the proof, the speed and the effort, and only from a real limit: capacity, a cohort date, a founding price that really rises, stock, a season, a bonus that is really withdrawn. Not needed for a subscription that can be cancelled any time, a small impulse purchase, a premium brand or an audience that already trusts the seller. If no real limit exists, use none; "last chance" is said once.
+**Scarcity** comes last, after the outcome, the proof, the speed and the effort, and only from a real limit: capacity, a cohort date, a founding price that really rises, stock, a season, a bonus that is really withdrawn. Not needed for a subscription that can be cancelled any time, a small impulse purchase, a premium brand or an audience that already trusts the seller. "Last chance" is said once.
 
 ## Price research
 
@@ -61,7 +66,7 @@ To decide what goes in which tier, have respondents pick the most and least impo
 
 ## Pricing page review
 
-Rate ten points as pass, partial or gap, then give the fixes ordered by effect against cost and the one to do first. No total score.
+Rate ten points as pass, partial or gap, then give the fixes ordered by effect against cost and the one to do first. No total score. A quick machine-reader test: paste the page's rendered text into an assistant and ask which plans and prices exist; a price that lives in an image or behind "contact us" is invisible to that reader.
 
 - **For the human buyer**: the value stated above the fold in the buyer's words; who each plan is for and how they differ; whether a choice can be made in half a minute (many tiers or unexplained terms are a gap); trust signals beside the button; a recommended plan and consistent price endings; real prices with no hidden overage, not "contact us" on every tier.
 - **For a machine reader**: real numbers in the page text, not in an image or loaded only by script; an FAQ covering what it can do, the limits, cancellation and trials; inclusions and limits in words, not only ticks; structured data and a page crawlers are allowed to read.

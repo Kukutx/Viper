@@ -1,8 +1,8 @@
 name: promo-video
 title: Promo Video
-description: Plan a promo, trailer or demo video for an app, game or product — capture, footage or AI shots, script, shot list and captions. Use for video planning, not still images or social posts.
+description: Plan a promo, trailer or demo video for an app, game or product with capture, footage or AI shots, script and shot list. Use for product video, not knowledge explainers or post copy.
 category: creative
 include_in_prompt: false
 triggers:
 - promo video
-- video planning
+- product video

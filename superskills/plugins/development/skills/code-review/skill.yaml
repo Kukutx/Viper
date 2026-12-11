@@ -1,7 +1,8 @@
 name: code-review
 title: Code Review
-description: Review code, a diff or a pull request for concrete correctness, security, data, performance and integration risks. Not for explaining an observed failure, which is bug diagnosis.
+description: Review code, a diff or a pull request for concrete correctness, security, data, performance and integration risks. Use for code or PR review, not for an observed failure or a security audit.
 category: development
 include_in_prompt: false
 triggers:
 - code review
+- code or PR review

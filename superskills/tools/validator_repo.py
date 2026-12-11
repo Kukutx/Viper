@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from .build_manifests import VERSION_RE, ManifestError, read_plugins, stale_manifests
+    from .build_manifests import VERSION_RE, ManifestError, read_plugins, stale_documents, stale_manifests
+    from .generate_openai_yaml import AGENTS_DIR, OPENAI_YAML, openai_yaml_path, render_openai_yaml
     from .generate_skill_yaml import skill_title
     from .layout import (
         ENTRYPOINT,
@@ -20,6 +21,7 @@ if __package__:
         PLUGIN_PREFIX,
         PLUGINS_DIR,
         ROUTER_ROUTE,
+        SKILL_LICENSE_FILE,
         SKILLS_DIR,
         authored_eval_dirs,
         maintenance_dir,
@@ -39,7 +41,8 @@ if __package__:
         strip_html_comments,
     )
 else:
-    from build_manifests import VERSION_RE, ManifestError, read_plugins, stale_manifests
+    from build_manifests import VERSION_RE, ManifestError, read_plugins, stale_documents, stale_manifests
+    from generate_openai_yaml import AGENTS_DIR, OPENAI_YAML, openai_yaml_path, render_openai_yaml
     from generate_skill_yaml import skill_title
     from layout import (
         ENTRYPOINT,
@@ -51,6 +54,7 @@ else:
         PLUGIN_PREFIX,
         PLUGINS_DIR,
         ROUTER_ROUTE,
+        SKILL_LICENSE_FILE,
         SKILLS_DIR,
         authored_eval_dirs,
         maintenance_dir,
@@ -72,8 +76,26 @@ else:
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_PLUGIN_ENTRIES = {PLUGIN_MANIFEST, SKILLS_DIR}
-ALLOWED_SKILL_ENTRIES = {ENTRYPOINT, "references", "skill.yaml"}
-ALLOWED_FRONTMATTER = {"name", "description"}
+GENERATED_DOCUMENTS = {"README.md": "plugin table", "docs/skills.md": "Skill index"}
+ALLOWED_SKILL_ENTRIES = {ENTRYPOINT, "references", "skill.yaml", AGENTS_DIR, SKILL_LICENSE_FILE}
+ALLOWED_FRONTMATTER = {"name", "description", "license"}
+# Each Skill also travels alone (claude.ai ZIP, `npx skills add`, a plugin cache holds one category),
+# away from the repository LICENSE, so every SKILL.md states its license. A Skill adapted from another
+# project ships that project's notice in LICENSE.txt next to SKILL.md: maintenance/ is never distributed.
+LICENSE_OWN = "MIT"
+LICENSE_WITH_NOTICES = "MIT. LICENSE.txt has the upstream notices"
+REPOSITORY_LICENSE = "LICENSE"
+UPSTREAM_LICENSE_RE = re.compile(r"(?im)^\s*(?:[-*]\s*)?upstream licen[cs]es?\b")
+LICENSE_SOURCE_RE = re.compile(r"(?m)^Source: (\S+)[ \t]*$")
+LICENSE_SECTION_RE = re.compile(r"(?m)^Source: \S+[ \t]*\nLicense: \S")
+GITHUB_REPO_RE = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# Runtime text that credits another project ("adapted from `x/y` (MIT)"). Provenance lives in
+# LICENSE.txt (distributed) and maintenance sources.md (not distributed); in runtime files it costs
+# context on every load, and a credit without LICENSE.txt means the upstream notice is not shipped.
+RUNTIME_ATTRIBUTION_RE = re.compile(
+    r"(?i)\b(?:adapted|distilled|derived|ported|copied|rewritten)\b[^\n]{0,80}?\bfrom\b[^\n]{0,160}?"
+    r"\((?:MIT|Apache|BSD|ISC|MPL|L?GPL|AGPL|CC[- ]BY)[^)]*\)"
+)
 ALLOWED_MAINTENANCE_FILES = {"behavioral-evals.md", "sources.md", "decisions.md"}
 MAINTENANCE_HEADINGS = ("## Source synthesis", "## Upstream inspiration")
 ENTRYPOINT_ADVISORY_BYTES = 6500
@@ -93,7 +115,8 @@ DESCRIPTION_EXCLUSION_RE = re.compile(r"not for| not ", re.IGNORECASE)
 # the GPT bundle; see AGENTS.md #8). Any such pointer in a Skill body is an error.
 GLOBAL_PHRASE_RE = re.compile(r"global\s+(autonomy|instructions|policy)", re.IGNORECASE)
 ENTRYPOINT_ADVISORY_LINES = 500
-XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
+# claude.ai rejects XML tags in a description and Claude Code shows any bare < or > as &lt; / &gt;.
+DESCRIPTION_BRACKET_RE = re.compile(r"[<>]")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # Hosts parse frontmatter as real YAML; these make an unquoted value invalid or change its meaning.
 YAML_UNSAFE_RE = re.compile(r": | #|^[\[\]{}>|*&!%@`'\"]")
@@ -110,6 +133,95 @@ class ValidationResult:
     @property
     def ok(self) -> bool:
         return not self.errors
+
+
+def _read_text(path: Path, root: Path, errors: list[str]) -> str | None:
+    """Read a UTF-8 text file; report undecodable bytes or a BOM instead of crashing or failing obscurely."""
+    relative = path.relative_to(root).as_posix()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        errors.append(f"{relative}: not valid UTF-8 ({error.reason} at byte {error.start}); save it as UTF-8")
+        return None
+    if text.startswith("\ufeff"):
+        # Hosts look for `---` as the very first characters; a BOM hides the frontmatter from them.
+        errors.append(f"{relative}: starts with a UTF-8 byte order mark; save it without BOM")
+        text = text[1:]
+    return text
+
+
+def _adapted_sections(sources_text: str) -> str:
+    """The part of sources.md that lists adapted upstreams.
+
+    A sources.md can also list repositories that were only read (the Skill Builder records every
+    library it surveyed), so when the file has an "Upstream ..." or "Adapted ..." section only that
+    section is compared with LICENSE.txt; otherwise the whole file is.
+    """
+    sections = re.split(r"(?m)^(?=## )", sources_text)
+    adapted = [section for section in sections if re.match(r"## (?:Upstream|Adapted)\b", section)]
+    return "\n".join(adapted) if adapted else sources_text
+
+
+def _validate_license(
+    skill_file: Path,
+    license_value: str | None,
+    root: Path,
+    errors: list[str],
+    warnings: list[str],
+) -> None:
+    """Frontmatter `license` matches the folder, and adapted Skills carry their upstream notices."""
+    folder = skill_file.parent
+    relative = skill_file.relative_to(root).as_posix()
+    notice = folder / SKILL_LICENSE_FILE
+    has_notice = notice.is_file()
+    expected = LICENSE_WITH_NOTICES if has_notice else LICENSE_OWN
+    if not license_value:
+        errors.append(f"{relative}: missing frontmatter license; use '{expected}'")
+    elif license_value != expected:
+        reason = f" because the folder has {SKILL_LICENSE_FILE}" if has_notice else ""
+        errors.append(f"{relative}: frontmatter license must be '{expected}'{reason}, found '{license_value}'")
+
+    runtime_files = [skill_file, *sorted((folder / "references").glob("*.md"))]
+    for runtime_file in runtime_files:
+        runtime_text = runtime_file.read_text(encoding="utf-8", errors="replace")
+        match = RUNTIME_ATTRIBUTION_RE.search(strip_html_comments(runtime_text))
+        if match:
+            errors.append(
+                f"{runtime_file.relative_to(root).as_posix()}: runtime text credits an upstream "
+                f"('{match.group(0)[:60]}'); move the credit to {SKILL_LICENSE_FILE} (shipped notice) and "
+                "maintenance sources.md (provenance)"
+            )
+    sources = maintenance_dir(root, route_of(folder)) / "sources.md"
+    sources_text = (_read_text(sources, root, errors) or "") if sources.is_file() else ""
+    declared = bool(UPSTREAM_LICENSE_RE.search(sources_text))
+    if declared and not has_notice:
+        errors.append(
+            f"{folder.relative_to(root).as_posix()}: {sources.relative_to(root).as_posix()} declares an "
+            f"upstream license, so the Skill folder needs {SKILL_LICENSE_FILE} with the upstream notices"
+        )
+    if not has_notice:
+        return
+
+    notice_label = notice.relative_to(root).as_posix()
+    text = _read_text(notice, root, errors)
+    if text is None:
+        return
+    own = root / REPOSITORY_LICENSE
+    if own.is_file() and own.read_text(encoding="utf-8").strip() not in text:
+        errors.append(f"{notice_label}: must include the repository {REPOSITORY_LICENSE} text verbatim")
+    listed = LICENSE_SOURCE_RE.findall(text)
+    if not listed:
+        errors.append(f"{notice_label}: needs at least one upstream section starting 'Source: <url>'")
+    elif len(LICENSE_SECTION_RE.findall(text)) != len(listed):
+        errors.append(f"{notice_label}: every 'Source: <url>' line must be followed by a 'License: <id>' line")
+    if declared:
+        named = {url.rstrip("/").removesuffix(".git") for url in listed}
+        missing = sorted({url.removesuffix(".git") for url in GITHUB_REPO_RE.findall(_adapted_sections(sources_text))} - named)
+        if missing:
+            warnings.append(
+                f"{notice_label}: {sources.relative_to(root).as_posix()} names {missing} without a "
+                "matching Source section; add its notice if the Skill adapts it"
+            )
 
 
 def _names(directory: Path) -> set[str]:
@@ -193,31 +305,21 @@ def _validate_skill_yaml(
         errors.append(f"{relative}: triggers must be a non-empty list of phrases")
 
 
-def _validate_openai_yaml(
-    skill_file: Path,
-    name: str | None,
-    description: str | None,
-    title: str,
-    root: Path,
-    errors: list[str],
-) -> None:
-    """openai.yaml is generated from SKILL.md; it must exist and agree with it."""
-    category = skill_file.parent.parent.parent.name
-    openai_yaml = root / "agents" / category / (name or skill_file.parent.name) / "openai.yaml"
+def _validate_openai_yaml(skill_file: Path, title: str, root: Path, errors: list[str]) -> None:
+    """agents/openai.yaml is generated from SKILL.md; it must exist, match the generator and stand alone."""
+    openai_yaml = openai_yaml_path(skill_file.parent)
     relative = openai_yaml.relative_to(root).as_posix()
+    agents = openai_yaml.parent
+    if agents.is_dir():
+        extra = sorted(_names(agents) - {OPENAI_YAML})
+        if extra:
+            errors.append(f"{agents.relative_to(root).as_posix()}: unexpected entries {extra}; only {OPENAI_YAML}")
     if not openai_yaml.is_file():
-        errors.append(
-            f"{relative}: missing openai.yaml; run python tools/generate_openai_yaml.py"
-        )
+        errors.append(f"{relative}: missing {OPENAI_YAML}; run python tools/generate_openai_yaml.py")
         return
-    data, parse_errors = _parse_skill_yaml(openai_yaml.read_text(encoding="utf-8"))
-    errors.extend(f"{relative}: {error}" for error in parse_errors)
-    if parse_errors:
-        return
-    if data.get("display_name") != title:
-        errors.append(f"{relative}: display_name '{data.get('display_name')}' != SKILL.md title '{title}'")
-    if data.get("short_description") != description:
-        errors.append(f"{relative}: short_description drifted from SKILL.md; regenerate it")
+    expected = render_openai_yaml(title, implicit=route_of(skill_file.parent) != ROUTER_ROUTE)
+    if openai_yaml.read_text(encoding="utf-8") != expected:
+        errors.append(f"{relative}: drifted from SKILL.md (display name or policy); run python tools/generate_openai_yaml.py")
 
 
 def _validate_plugin_tree(root: Path, errors: list[str]) -> list[Path]:
@@ -284,6 +386,12 @@ def _validate_plugin_manifests(root: Path, errors: list[str]) -> None:
     stale = stale_manifests(root)
     if stale:
         errors.append(f"marketplace manifests are out of date: {stale}; run python tools/build_manifests.py")
+    try:
+        for document in stale_documents(root):
+            label = GENERATED_DOCUMENTS.get(document, "generated block")
+            errors.append(f"{document} {label} is out of date; run python tools/sync_adapters.py")
+    except ManifestError as error:
+        errors.append(str(error))
 
 
 def _validate_references(
@@ -313,7 +421,9 @@ def _validate_references(
         files.append(path)
         if path.name in ALLOWED_MAINTENANCE_FILES:
             errors.append(f"{relative}: maintenance material is in references/")
-        text = path.read_text(encoding="utf-8")
+        text = _read_text(path, root, errors)
+        if text is None:
+            continue
         for heading in MAINTENANCE_HEADINGS:
             if heading in text:
                 errors.append(f"{relative}: maintenance source note '{heading}' is in runtime reference")
@@ -466,7 +576,10 @@ def _validate_eval_ids(root: Path, authored_ids: list[str], errors: list[str]) -
 def _validate_runtime_links(files: list[Path], root: Path, errors: list[str]) -> None:
     root_resolved = root.resolve()
     for markdown_file in files:
-        text = markdown_file.read_text(encoding="utf-8")
+        try:
+            text = markdown_file.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue  # already reported where the file was first read
         relative = markdown_file.relative_to(root).as_posix()
         include_bare_code = markdown_file.parent.name == "references"
         for raw in markdown_targets(text, include_bare_code=include_bare_code):
@@ -490,6 +603,11 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
         return ValidationResult([f"{PLUGINS_DIR}/ directory does not exist"], [], 0)
 
     skill_files = _validate_plugin_tree(root, errors)
+    if (root / AGENTS_DIR).exists():
+        errors.append(
+            f"{AGENTS_DIR}/: the former top-level openai.yaml tree is read by no host; "
+            "run python tools/generate_openai_yaml.py to move the files into each Skill folder"
+        )
     _validate_plugin_manifests(root, errors)
     skill_paths = {route_of(path.parent) for path in skill_files}
     skill_categories = {route.split("/", 1)[0] for route in skill_paths}
@@ -498,12 +616,16 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
 
     for skill_file in skill_files:
         relative = skill_file.relative_to(root).as_posix()
-        text = skill_file.read_text(encoding="utf-8")
+        text = _read_text(skill_file, root, errors)
+        if text is None:
+            continue
         metadata, metadata_errors = frontmatter(text)
         errors.extend(f"{relative}: {error}" for error in metadata_errors)
         unknown = sorted(set(metadata) - ALLOWED_FRONTMATTER)
         if unknown:
-            errors.append(f"{relative}: frontmatter only allows name and description, found {unknown}")
+            errors.append(
+                f"{relative}: frontmatter only allows {sorted(ALLOWED_FRONTMATTER)}, found {unknown}"
+            )
         name = metadata.get("name")
         if not name:
             errors.append(f"{relative}: missing frontmatter name")
@@ -533,8 +655,15 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
                 f"{relative}: frontmatter description must be a plain YAML scalar "
                 "(no ': ', ' #' or leading quote/bracket)"
             )
-        elif description and XML_TAG_RE.search(description):
-            errors.append(f"{relative}: frontmatter description must not contain XML tags")
+        elif description and DESCRIPTION_BRACKET_RE.search(description):
+            errors.append(
+                f"{relative}: frontmatter description must not contain < or > "
+                "(claude.ai rejects XML tags; Claude Code shows them as &lt; / &gt;); use [placeholder]"
+            )
+        license_value = metadata.get("license")
+        if license_value and YAML_UNSAFE_RE.search(license_value):
+            errors.append(f"{relative}: frontmatter license must be a plain YAML scalar")
+        _validate_license(skill_file, license_value, root, errors, warnings)
         if (
             description
             and len(description) <= DESCRIPTION_MAX_CHARS
@@ -546,6 +675,8 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
             )
         body_start = text.find("\n---\n", 4)
         body = strip_html_comments(text[body_start + 5:]) if body_start >= 0 else ""
+        if body_start >= 0 and not body.strip():
+            errors.append(f"{relative}: no instructions after the frontmatter; the body is what the host loads")
         match = GLOBAL_PHRASE_RE.search(body)
         if match:
             errors.append(
@@ -559,14 +690,7 @@ def validate_repository(root: Path | str = DEFAULT_ROOT) -> ValidationResult:
                 f"{skill_file.parent.relative_to(root).as_posix()}: unexpected entries {sorted(unexpected)}"
             )
         _validate_skill_yaml(skill_file, name, description, root, errors)
-        _validate_openai_yaml(
-            skill_file,
-            name,
-            description,
-            skill_title(text, name or skill_file.parent.name),
-            root,
-            errors,
-        )
+        _validate_openai_yaml(skill_file, skill_title(text, name or skill_file.parent.name), root, errors)
         if text.count("\n") > ENTRYPOINT_ADVISORY_LINES:
             warnings.append(
                 f"{relative}: entrypoint exceeds {ENTRYPOINT_ADVISORY_LINES} lines; "

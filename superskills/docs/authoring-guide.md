@@ -19,38 +19,36 @@ maintenance/<category>/<skill>/                 # 不随任何安装包分发
 
 不要默认创建 prompt template、examples、changelog、compatibility stub 或重复 README。
 
-入口文件名固定为大写 `SKILL.md`，`name` 必须等于目录名，并且在整个仓库唯一：宿主按裸名注册 Skill，分类只是安装单位，不是命名空间。frontmatter 只用 `name` 和 `description`。
+入口文件名固定为大写 `SKILL.md`，`name` 必须等于目录名，并且在整个仓库唯一：宿主按裸名注册 Skill，分类只是安装单位，不是命名空间。frontmatter 只用 `name`、`description` 和 `license` 三个字段（`license` 见下文 License）。
 
-Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)，同一份 Skill 可被 Claude Code、claude.ai、Codex 和其他兼容宿主直接加载。会让 Skill 无法加载的硬约束由 Validator 强制：`name` 是小写 kebab-case、不超过 64 字符、不含保留词 `anthropic` 或 `claude`；`description` 不含 XML 标签。入口超过 6,500 字节（或 500 行）时给出 advisory。
+Skill 目录遵循 [Agent Skills 规范](https://agentskills.io/specification)，同一份 Skill 可被 Claude Code、claude.ai、Codex 和其他兼容宿主直接加载。规范（2026-12-11 核对）的要点：
+
+- `name` 1–64 字符，只含小写字母、数字和连字符，不以连字符开头或结尾，不含连续连字符，等于目录名；
+- `description` 1–1,024 字符，写清做什么和何时用；
+- 可选字段只有 `license`、`compatibility`（≤500 字符）、`metadata`（字符串到字符串的映射）和实验性的 `allowed-tools`；
+- 正文建议少于 5,000 tokens、500 行；`references/` 等文件从 `SKILL.md` 用相对路径引用，只保持一层。
+
+宿主比规范更严的地方由本仓库收紧：claude.ai 上传要求 `description` 不超过 200 字符，并且只接受上面六个规范字段，其他键会让上传硬失败；Claude Code 静默忽略不认识的键。所以 frontmatter 不加 `when_to_use`、`argument-hint`、`disable-model-invocation` 这类单一宿主字段，宿主特有的配置放进生成的 sidecar（见下节）。`name` 不含保留词 `anthropic` 或 `claude`。这些硬约束由 Validator 强制，`tools/check_spec.py` 再用规范自带的参考校验器 `skills-ref` 交叉核对一遍。入口超过 6,500 字节（或 500 行）时给出 advisory。
 
 ## Host adapters（sidecar，不进 SKILL.md）
 
-`SKILL.md` frontmatter 只用 `name` 和 `description`，不加任何厂商字段。每个宿主的
-特殊配置由生成器从 `SKILL.md` 派生，`SKILL.md` 是唯一事实来源：
+宿主特有的配置由生成器从 `SKILL.md` 派生，放在 Skill 文件夹里，`SKILL.md` 是唯一事实来源，生成文件不手改：
 
-```bash
-python3 tools/generate_skill_yaml.py    # Muse：plugins/<category>/skills/<skill>/skill.yaml
-python3 tools/generate_openai_yaml.py   # OpenAI（ChatGPT Skills/插件 + Codex）：agents/<category>/<skill>/openai.yaml
+```text
+plugins/<category>/skills/<skill>/agents/openai.yaml   # Codex 和 ChatGPT（tools/generate_openai_yaml.py）
+plugins/<category>/skills/<skill>/skill.yaml           # Muse 导入（tools/generate_skill_yaml.py）
 ```
-
-`skill.yaml`（Muse 导入用）：`name`、`title`（SKILL.md 的 H1）、`description`（原文照抄）、
-`category`、`include_in_prompt: false`、`triggers:`（Skill 名 + description 的 "Use when /
-Use for" 从句拆出的短语）。Validator 检查它存在、可解析、且 `name` / `description` /
-`category` 与 `SKILL.md` 一致；改了 `SKILL.md` 就重新生成，不要手改两边。
 
 改了 `SKILL.md` 或 `plugin.json` 之后只跑一个命令：
 
 ```bash
-python3 tools/sync_adapters.py            # 重新生成 skill.yaml、openai.yaml 和两份 marketplace 清单
+python3 tools/sync_adapters.py            # 重新生成 skill.yaml、agents/openai.yaml、两份 marketplace 清单、README 插件表和 docs/skills.md
 python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 ```
 
-`openai.yaml` 同样由 Validator 检查：`display_name` / `short_description` 必须与
-`SKILL.md` 的 H1 / `description` 一致，缺失或漂移都是错误。
+`agents/openai.yaml` 按 OpenAI 的格式写（OpenAI「Agent Skills」文档和 Codex 自带 skill-creator 的 `openai_yaml.md`，2026-12-11 核对）：它必须在 Skill 文件夹里、和 `SKILL.md` 同级的 `agents/` 下，字段分在 `interface`、`policy`、`dependencies` 三组里。生成器只写 `interface.display_name`（`SKILL.md` 的 H1）和 `policy.allow_implicit_invocation`：普通 Skill 为 `true`；Router 为 `false`，因为它只服务没有注册表的宿主，在 Codex 和 ChatGPT 上只能用 `$skill-router` 显式调用。`interface.short_description` 是 25–64 字符的界面短句，不是路由用的 description，从 description 截断会得到残句，所以不写，宿主会回退到 description；没有 Skill 需要 MCP 服务，所以不写 `dependencies.tools`，也不编造。Validator 把文件和生成器的输出逐字比较。2026-12-11 之前生成器写的是仓库顶层的 `agents/<category>/<skill>/openai.yaml`，字段也没有分组，没有任何宿主读过它；整个生成器跑一遍会删除旧目录。
 
-`openai.yaml`（ChatGPT Skills/插件 + Codex 共用）：`display_name`、`short_description`（原文照抄）、
-`policy.allow_implicit_invocation: true`、`dependencies: []`（目前无 Skill 需要 MCP 依赖，
-不编造）。各宿主的安装、触发与限制见 [docs/multi-agent.md](multi-agent.md)。
+`skill.yaml`（Muse 导入用）：`name`、`title`（SKILL.md 的 H1）、`description`（原文照抄）、`category`、`include_in_prompt: false`、`triggers:`（Skill 名 + description 的 "Use when / Use for" 从句拆出的短语）。Validator 检查它存在、可解析、且 `name` / `description` / `category` 与 `SKILL.md` 一致。各宿主的安装、触发与限制见 [docs/multi-agent.md](multi-agent.md)。
 
 ## Description
 
@@ -60,9 +58,9 @@ python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 <能力，把用户会说的关键词放在最前面>. Use when <真正需要它的任务>, not for <最容易误触发的相邻任务>.
 ```
 
-格式由 validator 强制：不超过 200 字符（超过 190 字符给非阻塞 advisory）、纯文本、不出现 `: ` 和 ` #`、不含 XML 标签，且缺少 `not for` 类排除措辞时给出 advisory——跑 `python3 tools/validate_repo.py` 检查。关键词前置（Codex 超预算时先截短描述，被截掉的应是排除条件而不是能力本身）。写触发边界，不写正文里的工作方式，不堆同义词，也不写“任何相关任务都必须使用”；根据没触发的例子改 description 时，把它们归纳成意图类别，改写和验收的例子分开；每条排除都对照这个 Skill 本来该服务的任务检查一遍，相邻的两个 Skill 排除要两边对称地写；中文场景的 Skill 可以直接写用户会说的中文词。
+格式由 validator 强制：不超过 200 字符（超过 190 字符给非阻塞 advisory）、纯文本、不出现 `: ` 和 ` #`、不出现 `<` 和 `>`（claude.ai 拒绝 XML 标签，Claude Code 把尖括号显示成 `&lt;` / `&gt;`；占位符用方括号），且缺少 `not for` 类排除措辞时给出 advisory。关键词前置：宿主把所有 Skill 的描述放进一份有预算的清单，超了就先缩短或丢弃描述。Codex 默认用上下文的 2%（窗口未知时 8,000 字符）；Claude Code 用上下文的 1%，每条最多 1,536 字符，超预算时先丢最少被调用的 Skill 的描述（Claude Code Skills 文档，2026-12-11 核对）。被截掉的应是排除条件而不是能力本身。写触发边界，不写正文里的工作方式，不堆同义词，也不写“任何相关任务都必须使用”；根据没触发的例子改 description 时，把它们归纳成意图类别，改写和验收的例子分开；每条排除都对照这个 Skill 本来该服务的任务检查一遍，相邻的两个 Skill 排除要两边对称地写；中文场景的 Skill 可以直接写用户会说的中文词。
 
-改了 `description` 就回放受影响的 `route` 用例（见 Behavioral evals）；没有回放时，只能说结构通过，不能说触发行为已验证。
+改了 `description` 就用 `python3 tools/build_live_evals.py --affected-since <ref>` 构建并回放受影响的用例（见 Behavioral evals）；没有回放时，只能说结构通过，不能说触发行为已验证。
 
 ## Distribution
 
@@ -70,11 +68,20 @@ python3 tools/sync_adapters.py --check    # 只检查是否过期，不写文件
 
 有原生 Skill 注册表的宿主不会加载 Router，网页端上传的也只有 Skill 自己的目录。因此 Skill 正文必须自足：不能写“按全局规则处理”，也不能依赖同一分类里的另一个 Skill 一定已安装。
 
+### License
+
+每个 Skill 都会脱离仓库单独流转：插件缓存只有一个分类，claude.ai 上传的 ZIP 和 `npx skills add` 只有一个 Skill 文件夹，`maintenance/` 从不分发。所以许可信息必须在 Skill 文件夹里：
+
+- 每个 `SKILL.md` 写 `license: MIT`；
+- 改编自其他项目的 Skill（`sources.md` 里有 "Upstream license" 声明）另外附 `LICENSE.txt`，frontmatter 写 `license: MIT. LICENSE.txt has the upstream notices`。`LICENSE.txt` 先放本仓库 `LICENSE` 的全文，再为每个上游项目放一节：`Upstream:`、`Source: <url>`、`License: <SPDX>` 三行，后接上游许可证全文（Apache-2.0 的上游有 NOTICE 文件时一并附上）。
+
+Validator 检查这几条是否一致：声明了上游许可却没有 `LICENSE.txt`、`license` 值与文件夹不符、`LICENSE.txt` 缺本仓库声明或缺 `Source`/`License` 行都是错误；`sources.md` 里列出的 GitHub 仓库在 `LICENSE.txt` 里找不到对应一节时给出 advisory。只借鉴思路、没有改写上游文字的来源不写 "Upstream license"，也不需要 `LICENSE.txt`。
+
 ## Minimal `SKILL.md`
 
 通常只需要：
 
-1. YAML `name` + routing-quality `description`
+1. YAML `name`、routing-quality `description` 和 `license`（新 Skill 从 [templates/skill-template.md](../templates/skill-template.md) 开始）
 2. Scope / Use：它真正拥有哪类任务
 3. Durable decision rules / invariants
 4. Domain inputs / true blockers
@@ -133,11 +140,13 @@ step-by-step prose that a capable agent can infer
 
 ## Routing
 
-唯一完整 Skill catalog：
+唯一手写的 Skill catalog，也是唯一用于路由的：
 
 ```text
 plugins/meta/skills/skill-router/SKILL.md
 ```
+
+[docs/skills.md](skills.md) 列出全部 Skill 的标题和 `description`，但它由 `tools/build_manifests.py` 从 frontmatter 生成，只给人浏览，不是第二份 catalog，也不手改。
 
 Router 服务于没有原生注册表的宿主（ChatGPT Project）。有注册表的宿主靠每个 Skill 的 `description` 自行触发，所以路由边界必须同时体现在相关 Skill 的 `description` 里，而不只写在 Router。
 
@@ -257,7 +266,7 @@ python3 tools/export_behavioral_evals.py --output dist/behavioral-evals.jsonl
 
 这些文件仍是人工/Agent review fixtures，CI 只验证结构、路径和可导出性；它不等于真实模型已经通过语义评测。
 
-真实回放用 `python3 tools/build_live_evals.py` 生成 `dist/live-evals/`，再运行 `claude plugin eval dist/live-evals --ablation none --runs 1 --case "<glob>"`。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分三类：
+真实回放用 `python3 tools/build_live_evals.py` 生成 `dist/live-evals/`，再交给 `claude plugin eval`；平时只构建受影响的用例（见本节末尾的 `--affected-since`）。只有 Prompt 是单句引用（`“……”`）的行会成为可回放用例，按 Primary 分四类，并且都带 `table` tag（手写用例没有），`--tag table` 能把两类分开：
 
 ```text
 route      Router 表格里的行，或 Primary 是另一个 Skill
@@ -266,9 +275,6 @@ behavior   Primary 就是该表格所属的 Skill
            -> 提示里点名 Skill；评审模型按 Must avoid 判定回答
 reference  Primary 是 reference 文件名
            -> 提示里点名 Skill；预期 reference 被读取
-```
-
-```text
 negative   Primary 写 none
            -> 只给原话；Must avoid 点名的 Skill 都不应被调用
 ```
@@ -318,7 +324,23 @@ claude plugin eval dist/live-evals --judge-model sonnet --case "<case>"
 
 Primary 属于 `research` 分类的 `route` 用例会带 `web` tag 和联网工具，回放时加 `--allow-tools WebSearch WebFetch`；没有搜索能力的会话不会把“找东西”交给调研类 Skill，那种结果不能算作路由失败。
 
-每个用例是一次真实模型会话，消耗运行者自己的用量。改了 `description`、路由或 reference 边界后只回放受影响的用例，把模型、宿主和结果分开记录；一次已观测到的失败不因为重跑通过而抹掉。
+每个用例是一次真实模型会话，消耗运行者自己的用量。改了 `description`、路由或 reference 边界后只回放受影响的用例，不靠人去挑：
+
+```bash
+python3 tools/build_live_evals.py --affected-since origin/main...   # 分支的改动：REF... 取 REF 与 HEAD 的合并基点
+python3 tools/build_live_evals.py --affected-since HEAD             # 只看未提交的改动
+```
+
+它把该提交和工作区（含未提交、未跟踪的文件）逐项比较，只把受影响的用例写进 `dist/live-evals/`，打印 `description` 变了的 Skill、各 tag 的用例数，以及原样回放这批用例的 `claude plugin eval` 命令（表格用例一条 `--tag table` 的命令，每个手写用例一条 `--case` 命令）；没有受影响的用例时清空套件并说明无需回放。规则：
+
+| 原因 | 选中的用例 |
+| --- | --- |
+| `description` | frontmatter `description` 新增、修改或删除的 Skill，被表格行的 Primary、Secondary 或 `Must avoid` 点名的 `route`、`negative` 用例（包括预期 Skill 没变、只是 `Must avoid` 里的相邻 Skill 变了的），以及 graders 点名它的手写用例。`behavior` 和 `reference` 用例在提示里点名了 Skill，描述改变不了调用哪个 Skill，所以不因描述选中 |
+| `reference` | `reference` 用例点名的 reference 文件变了，或所属 `SKILL.md` 里提到这个文件的行变了 |
+| `catalog` | Router 的 `## Catalog` 变了：Router 表格里的全部 `route` 和 `negative` 用例 |
+| `edited` | 用例自己的表格行或手写用例目录是新增或改过的 |
+
+只改正文其他部分不会选中用例；这类改动若改变了边界，先按本节开头更新对应的用例，用例随之被选中；也可以用 `--only <ID>`（可重复）直接指定。把模型、宿主和结果分开记录；一次已观测到的失败不因为重跑通过而抹掉。
 
 优先测试：
 
@@ -358,7 +380,7 @@ existing project pattern
   - 往外送了什么：把整个目录打包上传而没有排除项，或者排除项只有 `.env` 一类、漏掉项目自己的密钥目录；上传到写死的第三方地址；输出里带密钥明文；把令牌放在命令行参数里；凭据发往的地址能被环境变量改写。
   - 它的报告能不能信：超时被报成成功；吞掉异常；缺凭据或被拒绝时照样以成功退出；没有任何检查内容却打印“通过”；把读取出错吞成空结果，“出错”和“确实没有”就分不开了；结果被数量上限截断却不提示；命令以非零退出，只因为输出还能解析就当成功。
 - **示例代码**：示例自身的不安全写法（跨域通配加凭据、明文令牌、不设防护属性的 Cookie）不随规则一起带进来。
-- **许可**：许可是否允许复制和改写。不允许的只学做法，不拷贝内容；允许的按许可要求保留声明。许可只写“使用须遵守与某公司的协议”的，按不允许处理。
+- **许可**：许可是否允许复制和改写。不允许的只学做法，不拷贝内容；允许的按许可要求保留声明，声明放进 Skill 文件夹的 `LICENSE.txt`（见 Distribution 的 License），只记在 `maintenance/` 里等于没有随分发带上。许可只写“使用须遵守与某公司的协议”的，按不允许处理。
 
 结论分三档：可用；可用但有敏感行为（必须是有文档、必要、有界、用户可控的）；不用。说不清用途的高风险行为，不因为来源名气或工具打分放行。豁免或信任的依据不能来自被审查对象的自述。
 
@@ -377,16 +399,15 @@ existing project pattern
 
 ## Validation
 
-仓库工具统一使用 Python 3.12 及以上（已在 3.12 测试，CI 运行 3.14）。修改后运行：
+仓库工具统一使用 Python 3.12 及以上（已在 3.12 测试，CI 运行 3.14）。修改后运行一个命令，CI 跑的也是它：
 
 ```bash
-python3 tools/sync_adapters.py --check
-python3 -m unittest discover -s tests -v
-python3 tools/validate_repo.py
-python3 tools/export_behavioral_evals.py --check
+python3 tools/check.py
 ```
 
-Validator 负责的完整规则以 `tools/validator_repo.py` 为准（入口/frontmatter、目录形状、marketplace 时效、Router Catalog、behavioral eval 格式、手写用例、adapter 一致性等），包括 `description` 超过 190 字符的非阻塞 advisory。结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
+它依次运行 `sync_adapters.py --check`、单元测试、`validate_repo.py`、`export_behavioral_evals.py --check`、Agent Skills 参考校验器（`tools/check_spec.py`）以及 claude.ai ZIP 和实时评测套件的试构建，遇到第一个失败就停。参考校验器版本和哈希固定在 `tools/requirements-spec.txt`，用 `python3 -m pip install --require-hashes -r tools/requirements-spec.txt` 安装；本地没装时跳过并提示，CI 用 `--require-spec` 强制。
+
+Validator 负责的完整规则以 `tools/validator_repo.py` 为准（入口/frontmatter、license 与 `LICENSE.txt`、目录形状、marketplace、README 插件表和 `docs/skills.md` 的时效、Router Catalog、behavioral eval 格式、手写用例、adapter 一致性、编码与 BOM 等），包括 `description` 超过 190 字符的非阻塞 advisory。结构规则能自动检查时优先写进 Validator，并同时增加 Validator 自身的回归测试。
 
 ## Runtime bundle
 

@@ -1,6 +1,14 @@
-# Short video in detail
+# Short video
 
-Read when writing a script beyond the basic structures in the entry, choosing a creator-led format, deciding on sound, or working out why videos underperform. Producing the footage belongs to `creative/promo-video`.
+Read for any short-video script. Producing the footage belongs to `creative/promo-video`.
+
+## Hook and basic structures
+
+- **The first three seconds carry three hooks at once**: something to see, a spoken line and a text overlay. The picture stops the scroll, the spoken line opens the question, and the text anchors the claim for someone watching without sound; they never say the same sentence.
+- **Problem then solution**, 15 to 30 seconds; **a list**, 30 to 60 seconds with one item every 5 to 8 seconds; **a tutorial** that shows the finished result first.
+- Vertical framing. As working defaults, 15 to 60 seconds depending on the platform; take current maximums from the platform.
+- On-screen captions: at most two lines of three to five words each.
+- Write the script as a timeline: seconds, what is seen, what is said, overlay text.
 
 ## More structures
 

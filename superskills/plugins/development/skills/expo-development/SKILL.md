@@ -1,16 +1,10 @@
 ---
 name: expo-development
 description: Build, run and ship an Expo and React Native app, from project structure to EAS builds, updates and store submission. Use when the project uses Expo or EAS, not plain React Native.
+license: MIT. LICENSE.txt has the upstream notices
 ---
 
 # Expo Development
-
-Build, run and ship an Expo / React Native app. The Skill covers the whole
-path from a new project to the stores: structure, navigation, native UI, data,
-native modules, and EAS build, update and submission.
-
-Adapted from `expo/skills` (MIT, Expo official; core 8 of 25 skills folded into
-one); see `maintenance` `sources.md` for attribution and what was left out.
 
 ## Use
 
@@ -27,30 +21,30 @@ Not this Skill:
 - a web landing page -> `design/landing-page-design`;
 - backend API design -> `development/technical-design`.
 
-## Workflow
+## Goal decides the pipeline
 
-1. **Confirm the goal first.** Many Expo goals look alike from the filesystem
-   but need different work: building the app, shipping to the stores, updating
-   over the air, or extending natively. Translate the casual phrasing into the
-   goal, and confirm it when ambiguous ("Sounds like you want to ship to the
-   stores — right?").
-2. **Build**: scaffold or extend the project, add screens and navigation, wire
-   data, and keep the design system as the single visual source of truth.
-3. **Run**: use Expo Go for fast iteration where it fits, a development build
-   (`expo-dev-client`) where native code is involved. Never restructure an
-   existing app to match the new-project layout.
-4. **Ship**: EAS Build for store binaries, EAS Submit for TestFlight / Google
-   Play, EAS Update for compatible over-the-air updates. Verify versions and
-   store metadata before submitting.
-5. **Operate**: watch OTA update health and launch performance after release.
+Casual phrasing hides four different jobs: building features, shipping a store
+binary, publishing an over-the-air update, or extending natively. Read the
+goal from the request and the project before acting. The split that matters
+most is "update the app": a JavaScript-only change can go out as an EAS Update,
+a native change (new native module, permission, SDK upgrade, config plugin)
+needs a new build and store submission. When the request does not say which,
+check the diff for native changes rather than guessing.
 
 ## Project structure
 
 A new Expo Router project keeps screens in the file-based router (`app/`),
 shared components in `components/`, and configuration in `app.json` /
-`app.config.js`. Do not restructure an existing app to match this layout; the
-layout is a starting point for new projects, not a migration target. Keep
-environment-specific values in config, never hard-coded in screens.
+`app.config.js`. This layout is for new projects; an existing app keeps its
+structure, because moving files breaks routes, deep links and imports without
+fixing anything. Environment-specific values live in config, not in screens.
+
+## Running the app
+
+Expo Go from the app stores runs only the latest SDK. A project on an older
+SDK, or one with custom native code, runs in a development build
+(`expo-dev-client`); a release candidate is always tested in a development or
+preview build, never only in Expo Go.
 
 ## Navigation
 
@@ -62,23 +56,22 @@ shortcut.
 
 ## Native UI
 
-Prefer real native components over re-implemented ones: `@expo/ui` gives
-SwiftUI on iOS and Jetpack Compose on Android (BottomSheet, Picker, Slider,
-Switch, Menu, Button, grouped form sections, List). On SDK 56+ the universal
-components run in Expo Go with no custom build. Check `@expo/ui` first whenever
-a UI component is needed, before reaching for a React Native built-in or a
-community library. One exception: `@expo/ui` `List` renders native grouped
-rows, not a virtualized list — use `FlatList` / `FlashList` for large datasets.
-Use semantic colors, SF Symbols on iOS, and the design-system tokens for color,
-spacing, typography, radius, shadow and motion; audit for drift (hard-coded
-colors, spacing, fonts) before shipping.
+Check `@expo/ui` before adding a community UI library: it renders SwiftUI on
+iOS and Jetpack Compose on Android, is stable since SDK 56 and is included in
+Expo Go; its web implementations are experimental. Its API still changes
+between SDKs, so read the component docs for the project's SDK. For long or
+unbounded data, use a component the docs describe as virtualized, or
+`FlatList` / `FlashList`. Use semantic colors, SF Symbols on iOS, and the
+design-system tokens for color, spacing, typography, radius, shadow and motion;
+audit for drift (hard-coded colors, spacing, fonts) before shipping.
 
 ## Data fetching
 
-Network requests with React Query or SWR: cache, retry, offline behavior and
-route loaders. A screen that fetches in render, refetches on every focus without
-a cache, or shows stale data after a mutation has a data bug, not a UI bug.
-Keep API base URLs and keys in config; never commit a secret.
+Network requests with React Query or SWR: cache, retry and offline behavior. A
+screen that fetches in render, refetches on every focus without a cache, or
+shows stale data after a mutation has a data bug, not a UI bug. API base URLs
+live in config; secrets stay out of the bundle and the repository, because
+anything shipped in the app binary can be extracted.
 
 ## Animation
 
@@ -96,27 +89,35 @@ decision, not a module.
 
 ## Ship with EAS
 
-- **EAS Build**: store binaries for iOS and Android; pick the right profile
+- **EAS Build**: store binaries for iOS and Android; pick the profile
   (development, preview, production) and verify the version before building.
 - **EAS Submit**: TestFlight and Google Play submission with store metadata;
   the listing copy and screenshots come from `writing/app-store-copy` and
   `design/app-store-assets`.
-- **EAS Update**: compatible over-the-air updates for JavaScript-only changes;
-  a native change needs a new build, not an update. Test an update on a real
-  device before publishing it, and watch adoption and crash rate afterwards.
+- **EAS Update**: over-the-air updates reach only builds whose
+  `runtimeVersion` matches, and updates cannot change native code. Set a
+  runtime version policy (`fingerprint` makes incompatible updates unlikely at
+  the cost of more builds; `appVersion` depends on bumping the app version) so
+  a JavaScript update never lands on a binary it does not fit. Test an update
+  on a real device or a preview channel before publishing, roll it out
+  gradually where the change is risky, and watch adoption and crash rate
+  afterwards.
 - **EAS Hosting**: deploy the web bundle and Expo Router API routes (`+api.ts`).
 
 ## Upgrade
 
-Upgrade the Expo SDK one major at a time, following the official upgrade guide
-for that version, and fix dependency conflicts before running the app. Skipping
-a major, or upgrading production without a development-build check, is the
-usual way an upgrade breaks.
+Upgrade the Expo SDK one version at a time, as Expo's upgrade guide
+recommends, so each breakage points to one changelog. For each step: install
+the target `expo` version, run `npx expo install --fix` and `npx expo-doctor`,
+read that SDK's changelog for breaking changes, regenerate `android/` and
+`ios/` when they are generated (Continuous Native Generation), and make a new
+development build before testing.
 
 ## Validation
 
 Before shipping: the app runs in a development build on a real device, navigation
 reaches every screen including deep links, data states (loading, empty, error,
-offline) are all reachable, OTA updates apply and roll back cleanly, and the
-store binary's version matches the submitted metadata. A build that only passed
-in Expo Go has not been validated for release.
+offline) are all reachable, OTA updates apply and roll back cleanly on a build
+with the matching runtime version, and the store binary's version matches the
+submitted metadata. A build that only passed in Expo Go has not been validated
+for release.

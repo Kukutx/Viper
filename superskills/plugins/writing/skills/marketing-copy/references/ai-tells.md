@@ -4,12 +4,11 @@ Read when copy has to be cleaned of machine-written patterns, or when a draft ke
 
 ## How to rewrite
 
-- Rewrite from the fact. A synonym swap produces the next tell.
+The entry owns the basics: rewrite from the fact, never a synonym or an invented number, and rewrite a whole paragraph that stacks two or more patterns. Beyond that:
+
 - Do not turn one fix into a template. If every contrast reveal becomes ", because …" and every list of negatives becomes "There's nothing to …", those are the new tics.
-- **Stacking test.** Two or more of the patterns below in one paragraph: rewrite the paragraph, do not patch them one by one.
 - Keep the brand's register. A formal sentence that makes a specific claim is fine; squeezing a corporate voice into clipped startup lines is its own tell.
-- Never invent a number to sound less generic. Replacing "industry-leading" with a made-up figure is worse; write `[NEED: proof]` and ask.
-- When the material on hand cannot support a headline that passes the swap test, write the best version and add `[NEED: differentiator vs. named competitors]`.
+- Where proof is missing, write `[NEED: proof]` and ask. When the material cannot support a headline that passes the swap test, write the best version and add `[NEED: differentiator vs. named competitors]`.
 
 ## The three structural tells
 
@@ -24,7 +23,6 @@ Read when copy has to be cleaned of machine-written patterns, or when a draft ke
 - **Change on sight**: delve, tapestry, testament to, realm, embark, beacon, multifaceted, paradigm, synergy, myriad, plethora, meticulous, intricate, utilize, leverage as a verb, supercharge, turbocharge, game-changer, "ever-evolving landscape", "plays a crucial role".
 - **Two in one paragraph means rewrite the paragraph**: seamless, robust, streamline, empower, elevate, unlock, harness, foster, optimize, cutting-edge, innovative, holistic, comprehensive, pivotal, powerful, world-class, ecosystem, journey; and the empty intensifiers truly, genuinely, incredibly, fundamentally, significantly, simply, actually, literally, quietly.
 - The replacement is the fact the word stood for: "robust" becomes "99.99% uptime over two years", when that is true and supplied.
-- **Dashes**: none in short copy (headline, subhead, hero, call to action, ad, social post, email subject); at most one or two a page in long copy.
 
 ## Openings, closings and stock lines
 

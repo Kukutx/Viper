@@ -1,6 +1,6 @@
 name: product-launch
 title: Product Launch
-description: Plan a product, app, game or store launch with readiness gates, phased rollout, Product Hunt and directory submissions and press pitches. Use for launches, not ongoing marketing.
+description: Plan a product, app, game or store launch with readiness gates, phased rollout, Product Hunt and directory submissions and press pitches. Use for launches, not release QA or campaigns.
 category: marketing
 include_in_prompt: false
 triggers:

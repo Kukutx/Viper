@@ -1,6 +1,7 @@
 ---
 name: social-publish
 description: Publish content to one, several or all social platforms on the user's explicit instruction, with preflight, verification and a ledger. Use when content is ready, not for writing it.
+license: MIT
 ---
 
 # Social Publish
@@ -27,21 +28,22 @@ Collect one brief for all destinations before starting. Fields, receipt shapes a
 - Record the publishing account per platform when the user has more than one there; otherwise use the default and say so in the receipt.
 - Record the language of the copy. Do not translate copy between platforms without the user confirming it.
 - Record alt text when the user supplies it, and pass it to platforms that accept it.
-- Check the copy for private information the user did not mean to publish (phone, email, home address). When found, stop and ask before publishing.
 - Record originality and promotion declarations exactly as given and pass them to each platform that asks.
 - Keep one generic title and description, adapting only format and length per platform. Change wording for format only, never the meaning without asking.
 - Keep the cover separate from the video when one is supplied; note the frame time when the cover comes from the video.
 - When a video needs another aspect ratio, transcode with the vertical or horizontal preset instead of re-editing by hand. When a file is too big, compress it and re-run preflight on the compressed file.
 
-## Preflight
+## Run order
 
-Run the preflight in [references/preflight.md](references/preflight.md) before any publish, including a dry run: file checks, copy and image limits, a ledger check for the same content and platform, and login health for this run's platforms only.
+1. Fill the brief.
+2. Run the preflight in [references/preflight.md](references/preflight.md) on every file, including for a dry run: file checks, content type per platform, copy and image limits, private information, the ledger check for the same content and platform, and login health for this run's platforms only. Fix every failure before going on.
+3. Publish one platform at a time (below), then archive and send the receipt.
 
-- When the same content already published there, stop and ask before publishing again.
-- When copy exceeds a limit, shorten it first and publish only after the user confirms the change.
-- Do not publish to a platform that failed the login check; record it as skipped with the reason.
-- Stop at a login wall, captcha, SMS code or human check and hand the user one concrete action. Never enter a password or verification code for the user.
-- Platform limits change. Treat every limit as changeable: check the platform's page at publish time and follow what it shows. Per-platform routes, entry points, content types and approximate limits are in [references/platforms.md](references/platforms.md).
+- When the same content already went to that platform, stop and ask before publishing again.
+- When copy exceeds a limit, shorten it and publish only after the user confirms the change.
+- A platform that failed the login check is skipped, with the reason.
+- At a login wall, captcha, SMS code or human check, stop and hand the user one concrete action; passwords and verification codes are always entered by the user.
+- Limits change: check the platform's page at publish time and follow what it shows. Routes, entry points, content types and approximate limits are in [references/platforms.md](references/platforms.md).
 
 ## Publish and verify
 
@@ -56,8 +58,8 @@ Run the preflight in [references/preflight.md](references/preflight.md) before a
 
 ## Report and maintain
 
-- Send one receipt after all platforms in the list are done, using only the four states published, submitted for review, failed, skipped. Name every failed or skipped platform with its reason and the exact user action it needs. Never list a platform that was not in the current list.
-- A single-platform run takes about 5 to 10 minutes including preflight; a 9-platform run about 45 to 90. Do not promise a faster time.
+- Send one receipt after all platforms in the list are done, using only the four states published, submitted for review, failed, skipped. Name every failed or skipped platform with its reason and the exact user action it needs, and list only platforms in the current list.
+- A single-platform run takes about 5 to 10 minutes including preflight; a 9-platform run about 45 to 90. Quote these, not a faster time.
 - Add a new platform only through [references/troubleshooting.md](references/troubleshooting.md): confirm login, record the entry point, note its content types and limits, test with one single-platform publish or draft before using it in a multi-platform run.
 - Keep account names and login states in the user's own notes, not in this Skill. When a platform changes its entry or limits, update the platform reference first and test with a single-platform publish.
 - No paid APIs and no third-party publishing service are used. Publish through connected accounts where one exists, through the user's logged-in browser otherwise; never use a browser that does not share the user's logins.

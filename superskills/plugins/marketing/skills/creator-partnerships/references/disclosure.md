@@ -12,3 +12,10 @@ Checked against the US Federal Trade Commission's own guidance (Disclosures 101 
 - **The brand's part**: the advertiser is ultimately responsible for what is done on its behalf. It tells creators what they may and may not claim and how to disclose, checks what they post, and acts when a post is wrong.
 - US law applies to a post made from abroad when it is reasonably foreseeable that it will affect US consumers, and other countries' laws may apply as well.
 
+**FTC rule on consumer reviews and testimonials** (16 CFR Part 465, in force since 21 October 2024; civil penalties for knowing violations), per the FTC's own questions and answers:
+
+- No writing, buying or selling fake reviews or testimonials, including by someone who does not exist or did not use the product.
+- No incentive for a review that requires, openly or by implication, a particular sentiment.
+- Reviews by employees, relatives or other insiders disclose the relationship clearly.
+- No company-controlled site presented as an independent review source.
+- No buying or distributing fake indicators of social media influence (followers, views or engagement from bots, fake or hijacked accounts) that the buyer knew or should have known were fake. A creator found with bought followers in vetting is dropped, not briefed.

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "mcp-server-python-template": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--frozen",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "mcp-server-python-template"
+      ]
+    }
+  }
+}

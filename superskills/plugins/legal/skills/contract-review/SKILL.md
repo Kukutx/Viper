@@ -1,6 +1,7 @@
 ---
 name: contract-review
 description: Review a contract or terms clause by clause, flag risky terms, propose redlines with fallbacks before signing. Use for vendor, client, SaaS or freelance contracts, not for an NDA alone.
+license: MIT
 ---
 
 # Contract Review
@@ -30,7 +31,7 @@ The traps that matter most:
 - **Liability**: a cap far below the contract value; carve-outs that apply to one side only; "breach of section X" exclusions that swallow the cap; indirect damages excluded for one party only.
 - **Indemnity**: covers "any breach" rather than third-party claims; one-way although both sides contribute IP; no right to control the defence; survives without end. Check whether it is inside or outside the cap.
 - **IP**: an assignment broad enough to take pre-existing work; "work for hire" reaching beyond the deliverables; a perpetual, irrevocable licence to feedback.
-- **Data**: personal data without a data processing agreement; no notice of subprocessors; breach notice slower than the law allows; no deletion at the end.
+- **Data**: personal data without a data processing agreement; no notice of subprocessors; breach notice slower than the law allows; no deletion at the end; a right for the supplier to use the customer's data or content to train or improve its models or products.
 - **Term**: auto-renewal with a short notice window; a long term without termination for convenience; termination without a cure period; payment terms that slip (late fees, price increases on renewal).
 
 - **Money**: convert a liability cap into an amount before judging it ("three months of fees" may be a few hundred), and treat payment terms much longer than 30 days as a negotiating point.
@@ -57,11 +58,11 @@ Negotiate in tiers: must-haves first, trade the nice-to-haves for the important 
 4. **Before signing**: final version has no open markups, all exhibits are attached, the legal names of the parties are correct, dates and signature blocks match the authorized signers. A wrong legal entity name is the most common mistake.
 5. **What needs a lawyer.**
 
-A long contract gets the key clauses first, then the full pass. Ask whether a translation is needed before reviewing a contract in another language.
+A long contract gets the key clauses first, then the full pass. A contract in another language is reviewed in the user's language while quoting the original wording, because the signed text, not a translation, is what binds.
 
 ## Constraints
 
 - Litigation in progress, a government inquiry, possible criminal exposure, securities matters and anything the board must approve go to a lawyer, not into a redline.
-- Do not state that a clause is enforceable or unenforceable; say what it would mean if enforced.
-- Do not invent terms the document does not contain; quote the wording being discussed.
-- Do not soften a red flag because the user wants to sign.
+- Enforceability is a lawyer's call: say what a clause would mean if enforced, not whether it is enforceable.
+- Every point quotes the wording it discusses; terms the document does not contain are not attributed to it.
+- A red flag stays red when the user is keen to sign; the decision to accept it is theirs, made knowingly.

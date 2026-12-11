@@ -1,7 +1,9 @@
 name: career-surfaces
 title: Career Surfaces
-description: Keep facts consistent across a resume, LinkedIn, GitHub profile and personal website, each with its own audience and source of truth. Not for writing a resume alone.
+description: Keep career facts consistent across resume, LinkedIn, GitHub profile and website, each with its own audience and source. Use when a job title, date or project changes, not a resume alone.
 category: people
 include_in_prompt: false
 triggers:
 - career surfaces
+- a job title
+- date or project changes

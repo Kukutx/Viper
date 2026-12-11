@@ -2,6 +2,7 @@
 
 plugins/<category>/plugin.json                 installable unit (one plugin per category)
 plugins/<category>/skills/<skill>/SKILL.md     runtime entrypoint, plus one-level references/
+plugins/<category>/skills/<skill>/LICENSE.txt  upstream notices; only for Skills adapted from other projects
 maintenance/<category>/<skill>/                evals, sources and decisions; never shipped
 maintenance/<category>/<skill>/evals/<case>/   authored `claude plugin eval` case: prompt.md + graders/
 """
@@ -14,6 +15,7 @@ PLUGINS_DIR = "plugins"
 SKILLS_DIR = "skills"
 MAINTENANCE_DIR = "maintenance"
 ENTRYPOINT = "SKILL.md"
+SKILL_LICENSE_FILE = "LICENSE.txt"
 PLUGIN_MANIFEST = "plugin.json"
 PLUGIN_PREFIX = "superskills-"
 ROUTER_ROUTE = "meta/skill-router"

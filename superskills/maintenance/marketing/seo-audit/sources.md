@@ -12,7 +12,7 @@ Maintenance-only. Do not load for normal tasks.
 | Source | Canonical URL | Used for | Last reviewed |
 | --- | --- | --- | --- |
 | web.dev, Web Vitals | https://web.dev/articles/vitals | Core Web Vitals thresholds and the 75th-percentile rule; INP replaced FID | 2026-10 |
-| Google Search Central, documentation updates | https://developers.google.com/search/updates | How-to rich results removed in 2023; FAQ rich results deprecated in May 2026 and their documentation removed in June 2026 | 2026-10 |
+| Google Search Central, documentation updates | https://developers.google.com/search/updates | How-to rich results removed in 2023; FAQ rich results no longer shown from 7 May 2026, documentation removed 15 June 2026; other retired types (2025–2026) | 2026-12 |
 | Google Search Central, structured data search gallery | https://developers.google.com/search/docs/appearance/structured-data/search-gallery | which structured data types have a search feature | 2026-10 |
 | Google Search Central, AI features and your website | https://developers.google.com/search/docs/appearance/ai-features | no special files or markup are required for AI features; the page must be indexed and snippet-eligible | 2026-10 |
 | Google Search Central, title links | https://developers.google.com/search/docs/appearance/title-link | no length limit on the title element; truncation depends on the device | 2026-10 |
@@ -22,3 +22,9 @@ Maintenance-only. Do not load for normal tasks.
 | Google Search Central, common crawlers | https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers | Google-Extended controls model training and does not affect Search | 2026-10 |
 | Google Search Central, spam policies | https://developers.google.com/search/docs/essentials/spam-policies | scaled content abuse, cloaking, hidden text, keyword stuffing, doorway pages | 2026-10 |
 | coreyhaines31/marketingskills programmatic-seo, link-building | https://github.com/coreyhaines31/marketingskills | references: programmatic SEO playbooks and quality checks, link-building tactics and paid-link compliance | 2026-11 |
+
+## Adapted material
+
+- [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills), MIT: the programmatic-SEO and link-building references adapt its skills; the paid-links rule is restated.
+
+Upstream licenses: MIT. The full notices ship in the Skill's `LICENSE.txt`, which is the only copy.

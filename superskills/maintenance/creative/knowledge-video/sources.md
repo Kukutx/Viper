@@ -2,6 +2,15 @@
 
 Maintenance-only.
 
+## Source register
+
+| Source | Canonical URL | Used for | Last reviewed |
+| --- | --- | --- | --- |
+| andyhuo520/vibe-knowledge | https://github.com/andyhuo520/vibe-knowledge | script templates, duration tiers, fact-list format and source tiers, sync rules, style catalog, publish pack, render-stage rules | 2026-10 |
+| CAC, 《人工智能生成合成内容标识办法》 and Q&A | https://www.cac.gov.cn/2025-03/14/c_1743654685896173.htm | effective 2025-09-01; Article 10 requires users publishing AI-generated content to declare it and add explicit labels, and bars removing labels | 2026-12 |
+
+Not verified on a primary source: the loudness target in `references/rendering.md` (about −14.5 LUFS, true peak ≤ −1 dBTP) and the narration rate of 5.5–6 characters per second; both come from the upstream and are kept as its working values.
+
 ## Upstream inspiration
 
 - [andyhuo520/vibe-knowledge](https://github.com/andyhuo520/vibe-knowledge) (Berryxia), snapshot received 2026-10-30, MIT.
@@ -9,28 +18,4 @@ Maintenance-only.
   - Changed for this repo: the three confirmation gates became "pick the recommended default and say which", except paid generation and voice consent; the forced default BGM rule, machine-specific paths and campaign-specific publish rules were dropped; a script-package level was added for hosts without the render pipeline.
   - Not included: the render engine, tools, fonts, icon sets, default BGM, default voice, style stills and sample media. Reasons: about 92 MB, unusable on claude.ai web, and the upstream NOTICE.md restricts redistribution of the BGM and demo media separately from the MIT code.
 
-Upstream license (applies to the adapted portions):
-
-```text
-MIT License
-
-Copyright (c) 2026 Berryxia (andyhuo520)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+Upstream license: MIT. The full notices ship in the Skill's `LICENSE.txt`, which is the only copy.

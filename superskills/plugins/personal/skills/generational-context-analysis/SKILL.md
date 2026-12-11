@@ -1,6 +1,7 @@
 ---
 name: generational-context-analysis
 description: Evidence-led analysis of how birth cohort, place and historical conditions shaped childhood, worldview, career, relationships and money. Use for generation or era questions, not astrology.
+license: MIT
 ---
 
 # Generational Context Analysis
@@ -9,22 +10,9 @@ description: Evidence-led analysis of how birth cohort, place and historical con
 
 Use when the user wants to understand how **historical period, geography, economy, technology, institutions and life stage** may have shaped people born around a given time.
 
-This is not astrology. A birth date is an exposure-timing anchor, not a personality cause. If the user explicitly wants 命理、占星、塔罗 or symbolic fortune-telling, use `personal/divination-reading`.
+This is not astrology: a birth date is an exposure-timing anchor, not a personality cause. An explicit request for 命理、占星、塔罗 or another symbolic reading belongs to `personal/divination-reading`; an individual's own current habits and feelings, without the historical question, belong to psychological reflection.
 
-## Default experience
-
-The user should be able to ask in normal language.
-
-```text
-user question
--> infer the relevant life-context mode
--> use birth date/year + place as anchors
--> search/verify factual context when needed
--> separate evidence from plausible cohort hypotheses
--> answer only the requested domains
-```
-
-Do not force a seven-section report when the user only asks about career, relationships or money.
+The user asks in normal language and does not need terms such as age–period–cohort. Infer the relevant mode below, anchor on birth year and place, check factual context when it matters, keep evidence apart from cohort hypotheses, and answer only the domains asked about: a career question gets a career answer, not a seven-section report.
 
 ## Minimal inputs
 
@@ -42,7 +30,7 @@ Useful only when they materially change the answer:
 - education or career-entry place/year;
 - family socioeconomic background.
 
-If place is missing and geography would strongly change the answer, ask one compact follow-up. Otherwise start broadly and state the limitation.
+If place is missing and geography would strongly change the answer, ask one compact follow-up; otherwise start broadly and state the limitation.
 
 ## Core reasoning
 
@@ -64,7 +52,7 @@ Use three confidence levels naturally:
 - **plausible cohort pattern** — reasonable but not an individual fact;
 - **personal unknown** — requires the user's real history.
 
-Never turn “people exposed to X may…” into “you are X”.
+“People exposed to X may…” never becomes “you are X”.
 
 ## Auto-selected modes
 
@@ -77,8 +65,6 @@ Never turn “people exposed to X may…” into “you are X”.
 | money | housing, inflation, recessions, interest rates, job security, pensions and investing access |
 | blind spots / struggles | adaptations that once helped but may now become costly |
 | life roadmap | current age + structural opportunities/constraints + high-value next decisions |
-
-These are modes, not separate prompt templates.
 
 ## Quality rules by mode
 
@@ -124,25 +110,12 @@ Keep it compact:
 
 For a broad “完整分析”, expand across the relevant modes. For a focused question, stay focused.
 
-## Natural request examples
-
-```text
-“我 1994 年出生，在中国长大，为什么我们这一代这么看重稳定？”
-“结合我成长和进入职场的时代，分析适合我的职业环境。”
-“我这个年代的人为什么对买房这么焦虑？区分数据和推测。”
-“根据我的年龄和现实环境做未来五年的路线图，不要命运预测。”
-```
-
-The user does not need to know terms such as age–period–cohort before asking.
-
 ## Constraints
 
-- no astrology/divination unless the user switches tasks;
-- no personality or attachment diagnosis from DOB;
-- no unsupported generation stereotypes;
-- no single-country pattern generalized globally;
-- no deterministic career, relationship or financial prediction;
-- do not confuse today's age difference with a true cohort difference when the comparison can be made more carefully.
+- Personality, attachment style and fitting partners are individual questions: a birth date and place cannot settle them.
+- A generation stereotype appears only with evidence behind it, and a pattern from one country stays with that country.
+- Career, relationship and money answers describe conditions and options, never a determined outcome.
+- A difference between today's age groups mixes age and cohort effects; call it a cohort difference only when people at the same age are compared across different years.
 
 ## Completion check
 

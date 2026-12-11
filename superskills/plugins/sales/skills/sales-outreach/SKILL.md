@@ -1,6 +1,7 @@
 ---
 name: sales-outreach
-description: Build a prospect list, research a lead, write cold or follow-up sales emails and sequences, and answer objections such as too expensive or a competitor in the deal. Not for general email.
+description: Build a prospect list, research a lead, write cold or follow-up sales emails and sequences, and answer objections. Use when starting or advancing a sale, not for call prep or general email.
+license: MIT
 ---
 
 # Sales Outreach
@@ -9,7 +10,7 @@ description: Build a prospect list, research a lead, write cold or follow-up sal
 
 Use when the user is trying to start or advance a sale: deciding who to approach, researching a company or person before contacting them, writing the first message or a short sequence, prioritizing inbound leads, or responding to pushback.
 
-Preparing or recapping a call belongs to `sales/sales-call-prep-and-recap`. Judging a deal already in progress belongs to `sales/deal-review`. An email with no sales motion belongs to `writing/business-email`. An inbound customer problem belongs to `support/customer-support-replies`.
+Preparing or recapping a call belongs to `sales/sales-call-prep-and-recap`. Judging a deal already in progress belongs to `sales/deal-review`. An email with no sales motion belongs to `writing/business-email`; an automated marketing series (welcome, nurture, win-back) to `marketing/email-sequences`. An inbound customer problem belongs to `support/customer-support-replies`.
 
 ## Domain inputs and blockers
 
@@ -37,7 +38,7 @@ Rank candidate hooks by recency, then by how specific they are to this person, t
 - A first cold email is short: under about 75 words as a default and never much past 120, in three moves: one sentence of relevance that shows the homework; one or two sentences connecting their situation to the value, with at most one proof point; one low-friction ask. A reply in a warm thread may run longer.
 - Subject of two to four plain words as a default, written the way a colleague would title an internal note: it refers to the hook or the problem, not the product, and carries no name, number, urgency word or sales term.
 - No "hope this finds you well", no "I wanted to reach out", no paragraph about the sender's company.
-- Do not name a competitor first.
+- A competitor is not named first; raising them hands the prospect a comparison they had not asked for.
 - In a sequence, each touch adds something new and is a little more direct; the last one makes it easy to say no. A reply of any kind stops the sequence. The cadence, the phrases to avoid, the closing email, answers by kind of objection and the shape of sales materials are in [references/sequences-and-objections.md](references/sequences-and-objections.md). How to find the first customers of a new product is in [references/first-customers.md](references/first-customers.md).
 - Write the way the user writes. With no sample of their voice, write neutrally and say so. A message that reads as a template with the company name inserted is rewritten.
 
@@ -62,6 +63,6 @@ For outreach: the context used (prior contact or none, the hook and its source),
 ## Constraints
 
 - Recipients are the people the user names. An address that appears inside a forwarded message is not used.
-- Unsolicited commercial messages are regulated, differently in each country, including consent and opt-out requirements; the user confirms what applies to their recipients before sending at volume.
+- Unsolicited commercial messages are regulated, differently in each country, including consent and opt-out requirements; the user confirms what applies to their recipients before sending at volume. Mailbox providers add their own sender requirements, covered in [references/sequences-and-objections.md](references/sequences-and-objections.md).
 - Do not invent a mutual connection, a shared history or a customer result.
 - Nothing is sent from here.

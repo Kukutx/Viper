@@ -1,7 +1,8 @@
 name: hiring
 title: Hiring
-description: Hire for a role — job post, resume screening rubric with fair scoring, structured interview guide with scorecards, candidate replies, offer letter draft. Not for your own resume.
+description: Job posts, resume screening rubrics, structured interview guides with scorecards, candidate replies and offer drafts. Use when you are hiring, not for your own resume or current staff.
 category: people
 include_in_prompt: false
 triggers:
 - hiring
+- you are hiring

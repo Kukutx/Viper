@@ -1,6 +1,7 @@
 ---
 name: payroll-run-check
-description: Prepare a payroll run from timesheets, turning hours into a per-person sheet and flagging missed punches, unusual overtime, rate changes and gaps before pay is released. Not for tax filing.
+description: Prepare a payroll run from timesheets into a per-person sheet, flagging missed punches, unusual overtime, rate changes and gaps before pay is released. Use before a run, not for tax filing.
+license: MIT
 ---
 
 # Payroll Run Check
@@ -20,15 +21,15 @@ Period start and end, pay date and frequency; who is on the run and whether hour
 Ask once, because each silently changes every result:
 
 - **Are meal breaks already deducted** in the sheet? Deducting twice, or not at all, is half an hour per person per day.
-- **Which overtime rule applies.** Overtime law varies by jurisdiction and worker classification. Use the rule the employer states; with none stated, default to weekly overtime with no rounding and say that this default was used.
+- **Which overtime rule applies.** Overtime law varies by jurisdiction and worker classification. Use the rule the employer states. With none stated for US non-exempt staff, apply the federal FLSA floor: hours over 40 in the employer's fixed seven-day workweek at 1.5 times the regular rate, never averaged across weeks, with no rounding; say that this default was used and that state law can add to it. Outside the US, ask, because there is no common default.
 - Twice a month (24 runs) or every two weeks (26)? The two are often confused.
 
 Rates come from payroll records. A rate written on a timesheet is a note, not the rate.
 
-## Rules that are never bent
+## Fixed rules
 
 1. **A shift with a missing punch has unknown hours.** It is not filled with the usual end time: a completed sheet looks normal, nobody rechecks it, and an over- or underpayment goes unnoticed. The person's line says that gross pay excludes that shift.
-2. **Anomalies are reported, never corrected**, however obvious the fix looks.
+2. **Anomalies are reported, not corrected**, however obvious the fix looks: only the employer knows what actually happened on the shift.
 3. **Employer taxes are not estimated.** They are shown only when the payroll system supplies them; otherwise they are "not available", totals are labelled gross, and the employer is reminded to add their usual employer share.
 4. With punch-level data, recompute hours from the punches even if the sheet has totals. With totals only, use them and say which checks could not run.
 
@@ -59,7 +60,7 @@ Default handling for overtime detail, each stated when used: a rate change withi
 
 ## Output
 
-Per person: regular, overtime, leave, gross, with flags beneath. Then a summary: period, pay date, headcount, hours by type, gross, employer taxes or "not available", total cash needed, the change from last period with its driver in one sentence when it exceeds 10% (or a plain statement that no driver was found), and the number of open flags. End with one approval question that states the number of people, hours, amount, date and open flags.
+Per person: regular, overtime, leave, gross, with flags beneath. For US employees, keep the overtime premium (the extra half of time-and-a-half on FLSA-required overtime) and cash tips separable: from tax year 2026, Form W-2 reports qualified overtime compensation and cash tips separately (box 12, codes TT and TP), and only the premium on overtime the FLSA itself requires counts as qualified. Then a summary: period, pay date, headcount, hours by type, gross, employer taxes or "not available", total cash needed, the change from last period with its driver in one sentence when it exceeds 10% (or a plain statement that no driver was found), and the number of open flags. End with one approval question that states the number of people, hours, amount, date and open flags.
 
 After the run is actually released, the ledger entry uses the actual figures: debit wage expense and employer tax expense; credit withheld-tax liabilities, employer-tax liabilities and cash for net pay. Cash is recorded on the pay date. If it does not balance, stop and report; nothing goes to a suspense account. Labour allocated to jobs uses raw wages unless the employer supplies a burden rate, and unallocated hours are shown separately.
 

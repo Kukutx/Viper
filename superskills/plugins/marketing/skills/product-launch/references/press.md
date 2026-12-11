@@ -9,6 +9,13 @@ Read when the launch includes pitching journalists, podcasts or reacting to a ne
 - **A data story**: turn proprietary data into a benchmark, find the one surprising number, add the method, and give it its own page so an article can be written around that number. A milestone alone is not a story; a milestone attached to a change, a lesson or a small-against-large frame is.
 - One core asset (a data report, a point of view, the founding story) is reused as posts, an article, a guest piece and a talk, so a journalist who looks finds a public trail.
 
+## Story, pitch test, press page, measurement
+
+- **The story is not the product.** It is a trend, a number, a conflict or a person. Three angles that work: the founding story, small against large, and a named enemy that is a broken system and not a competitor.
+- **Send a pitch only if every answer is yes**: the journalist's last five pieces cover this field; there is something new; the email alone is enough to write the article (data, a quote, a customer name, contact details); the subject line could be the headline; it is under 150 words; it contains none of "revolutionary", "game-changing", "disruptive"; the ask is clear.
+- **A press page** holds a one-paragraph description, founder photo and bio, a logo pack for light and dark backgrounds, screenshots, recent coverage, founding date and team size, and an email address, with replies promised within a day.
+- **Measure** pieces published, the quality of the sites, referral traffic and the rise in brand searches. Advertising-value equivalents are a vanity figure.
+
 ## The pitch
 
 - Subject of about 50 characters that states the specific thing and promises the story, not the product. Prefixes such as "Exclusive", "Data" or a reply to the journalist's own article are honest signals when true. "[Company] announces…", "Story idea for you" and anything with "innovative" or "revolutionary" are deleted unread.
@@ -31,3 +38,7 @@ Score what is left on timeliness, relevance and originality of the view (double 
 ## Not worth paying for
 
 Paid press-release distribution at an early stage, "as featured in" badge schemes and paid coverage, and networks selling guest-post links.
+
+## Deliverable
+
+The angle, the pitch under 150 words with its subject line, the quality-line check, and the press-page list.

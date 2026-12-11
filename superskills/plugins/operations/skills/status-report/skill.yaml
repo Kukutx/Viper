@@ -1,7 +1,8 @@
 name: status-report
 title: Status Report
-description: Write a weekly or monthly status report, stakeholder update or release announcement with honest status, risks and decisions needed, for executives, team or customers. Not for KPI analysis.
+description: Write a status report, stakeholder update or release announcement with honest green, yellow or red status, risks and asks. Use when progress must be reported, not for KPI analysis.
 category: operations
 include_in_prompt: false
 triggers:
 - status report
+- progress must be reported

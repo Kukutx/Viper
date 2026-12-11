@@ -1,8 +1,8 @@
 name: internal-controls-testing
 title: Internal Controls Testing
-description: Plan and document control testing for SOX 404 or an audit, with control matrices, sampling, workpapers and deficiency classification. Use for controls and audit prep, not bookkeeping.
+description: Plan and document control testing for SOX 404 or an audit, with control matrices, sampling, workpapers and deficiency classification. Use when preparing controls work, not for bookkeeping.
 category: finance
 include_in_prompt: false
 triggers:
 - internal controls testing
-- audit prep
+- preparing controls work

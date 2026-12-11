@@ -1,6 +1,6 @@
 # Planning from sales data
 
-For a shop asking what to promote this month:
+For a shop asking what to promote this month. Inputs: a sales export (product, date, revenue, quantity), stock levels and what the owner knows about seasonality.
 
 1. **Ask how "top performer" is measured before ranking**: revenue, margin, speed of sale or a mix. Revenue alone hides a high-margin, low-volume product; compute profit per unit from the user's own margins and compare the computed figures.
 2. Use the last 90 days. Sort products into top three to five, bottom three to five, rising over the last 30 days and falling.
@@ -8,4 +8,4 @@ For a shop asking what to promote this month:
 4. **Check stock before recommending a push.** A product down to its last handful of units stays off the push list.
 5. A product with flat one-off sales and a growing subscriber base is promoted as a subscription, not as a single purchase.
 
-The brief has six short parts: summary, push hard (two or three products with a content angle each), hold steady, reposition or pause (discount, bundle, stop), seasonal opportunities, recommended offers.
+The brief has six short parts, in 200 to 400 words with the metric used for ranking stated at the top: summary, push hard (two or three products with a content angle each), hold steady, reposition or pause (discount, bundle, stop), seasonal opportunities, recommended offers.

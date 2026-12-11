@@ -1,0 +1,24 @@
+{
+  "name": "viper-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Root tooling of the Viper monorepo: the project registry, repository checks, pull request routing and project templates.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "node viper.mjs check",
+    "typecheck": "tsc -p .",
+    "test": "node --test \"test/*.test.mjs\"",
+    "all": "npm run typecheck && npm test && node viper.mjs check"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

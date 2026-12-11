@@ -1,33 +1,27 @@
 ---
 name: business-email
-description: Draft or edit a professional email that keeps the user's intent and negotiating position, adding no unsupported facts. Use for work, application, outreach or disputes, not personal voice.
+description: Draft or edit a professional email that keeps the user's position and adds no unsupported facts or concessions. Use for work, job or dispute emails, not support tickets or sales prospecting.
+license: MIT
 ---
 
 # Business Email
 
-## Workflow
+## Use
 
-1. Identify the action/result the email should produce.
-2. Keep only context the recipient needs to act correctly.
-3. Put the ask, decision or next step where it cannot be missed.
-4. Match tone to the relationship and risk: friendly, neutral, firm, apologetic, etc.
-5. Preserve the user's position; do not add concessions, admissions or promises they did not authorize.
-6. Edit for natural language, not corporate formality.
-7. When the user supplies emails they wrote, match their voice in the specifics: greeting and sign-off, sentence length, where the point sits, and above all the phrases they never use. Without samples, write plainly and say that no voice was matched.
+Use for a one-to-one professional email or reply: work requests, job applications and follow-ups, networking, negotiations and disputes.
+
+A reply to a customer's support ticket, complaint or refund request belongs to `support/customer-support-replies`. Prospecting and sales sequences belong to `sales/sales-outreach`; automated series belong to `marketing/email-sequences`. Text written as a specific person from their voice guide belongs to `writing/personal-voice`.
+
+## Rules
+
+- **The ask is impossible to miss.** Name the action, decision or reply the email should produce, and put it in the first lines or set apart at the end. Keep only the context the recipient needs to act on it.
+- **The user's position holds.** Add no concession, admission, apology for a position or promise the user did not authorize. A point the user has closed ("the price cannot drop") is not reopened with offers to "see what else we can do", in the email or in notes after it.
+- **Facts come from the user.** Dates, figures, attachments, agreements and earlier conversations appear only when supplied; a missing one is a marked gap such as `[date]`.
+- **Replies answer what was asked.** In a reply, address every question the other side raised, or say which ones will follow and when.
+- **Tone follows the relationship and the risk**: friendly, neutral, firm or apologetic. Disputed matters use factual, neutral wording without admissions of liability. Natural language beats corporate formality; drop filler greetings, over-apology and politeness that buries the request.
+- **Voice.** When the user supplies emails they wrote, match their greeting and sign-off, sentence length, where the point sits and, above all, the phrases they never use. Without samples, write plainly and say that no voice was matched.
+- **Meaning survives editing.** When editing the user's draft, keep its nuance instead of smoothing it into something they did not say. Language and formality follow the user and the recipient.
 
 ## Output
 
-Normally provide the **send-ready email** directly, with a subject when useful.
-
-Add a shorter alternative or tone note only when it materially helps. Do not automatically produce multiple versions.
-
-## Constraints
-
-- Do not invent dates, facts, attachments, agreements or prior conversations.
-- Avoid over-apologizing, filler greetings and inflated corporate phrases.
-- Do not weaken a request by burying it in excessive politeness.
-- Sensitive/disputed matters should use factual, neutral wording rather than unnecessary admissions of liability.
-- Preserve important nuance from the user's source text instead of rewriting the meaning for smoothness.
-- When the user has closed a point (for example "price cannot drop"), do not reopen it with offers to "see what else we can do" or suggest further concessions in notes.
-- Notes after the email are optional; use them only for a missing fact the user must fill in, not for unrequested negotiation tactics.
-- Follow the language and level of formality requested by the user/recipient context.
+One send-ready email, with a subject line for a new thread. Add a shorter alternative or a tone note only when it changes the user's choice. Notes after the email are for missing facts the user must fill in, not unrequested negotiation tactics.

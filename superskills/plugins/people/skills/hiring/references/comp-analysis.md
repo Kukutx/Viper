@@ -1,6 +1,6 @@
 # Compensation Analysis
 
-Rules for benchmarking pay and modelling equity, adapted and rewritten from `anthropics/knowledge-work-plugins` human-resources comp-analysis (Apache-2.0).
+Rules for benchmarking pay and modelling equity.
 
 `people/hiring` writes the offer; this file decides what the offer should be worth.
 
@@ -55,7 +55,3 @@ When the data is thin for a role or a city, say so and widen the band rather tha
 - Do not invent a market rate. A figure without a source is labelled an estimate with its basis, or left blank.
 - Do not present a single percentile as "the market rate". The band is the answer.
 - Do not share one employee's compensation with another; band analysis is reported per person to the requester only.
-
-## Source
-
-Adapted and rewritten from `anthropics/knowledge-work-plugins` human-resources/skills/comp-analysis/SKILL.md, https://github.com/anthropics/knowledge-work-plugins (Apache-2.0).

@@ -1,2 +1,11 @@
 # Written next to xuanshu/ by xuanshu/scripts/build_release.py
 /xuanshu-v.*.zip
+
+# Dependencies and build output of the root tooling and of the project templates
+node_modules/
+/tools/templates/*/dist/
+
+# Files operating systems leave behind
+.DS_Store
+Thumbs.db
+desktop.ini

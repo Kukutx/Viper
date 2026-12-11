@@ -1,9 +1,9 @@
 # Multi-agent adapters
 
-一份 `SKILL.md`，多个宿主。`SKILL.md` frontmatter 只保留 `name` + `description`
-（Agent Skills 规范），不加任何厂商字段；每个宿主的特殊配置放在它自己的
-adapter sidecar 里，由生成器从 `SKILL.md` 派生。`SKILL.md` 是唯一事实来源，
-sidecar 永远不手改。
+一份 `SKILL.md`，多个宿主。`SKILL.md` frontmatter 只保留 `name`、`description`
+和 `license`（都是 Agent Skills 规范字段），不加任何厂商字段；每个宿主的特殊配置
+放在 Skill 文件夹里它自己的 adapter sidecar 中，由生成器从 `SKILL.md` 派生。
+`SKILL.md` 是唯一事实来源，sidecar 永远不手改。
 
 生态现状（2026-11-26 核查）：Agent Skills 已是开放标准——Anthropic 2025-12
 在 agentskills.io 发布规范，2026-10-22 把规范、域名与 GitHub 组织捐给 Linux
@@ -11,8 +11,8 @@ sidecar 永远不手改。
 接入，包括 ChatGPT、Codex、Cursor、GitHub Copilot、VS Code（该数字来自
 Anthropic，未独立验证）。Skills 与 MCP 是互补关系，不是替代关系：OpenAI
 官方文档的说法是 "A skill complements your MCP server"——MCP 给连接与工具，
-Skill 给使用方法；本仓库 124 个 Skill 目前没有任何一个需要 MCP 依赖，
-`openai.yaml` 的 `dependencies` 保持 `[]`。下面三条 adapter 下注（`skill.yaml`
+Skill 给使用方法；本仓库的 Skill 目前没有任何一个需要 MCP 依赖，
+`agents/openai.yaml` 不写 `dependencies`。下面三条 adapter 下注（`skill.yaml`
 sidecar、`agents/openai.yaml`、marketplace 清单）与这一现状一致，没有一条已死。
 
 ## Claude
@@ -20,12 +20,17 @@ sidecar、`agents/openai.yaml`、marketplace 清单）与这一现状一致，�
 参考实现。仓库已带 `.claude-plugin/marketplace.json`（19 个插件）和每分类
 `plugin.json`。注意插件内调用要加命名空间（`/superskills-development:code-review`），
 而文件夹安装用裸名（`/code-review`）；Router 的 `category/skill` 写法与两者都不同，
-三者不要混用。claude.ai 上只接受规范的 6 个 frontmatter 字段，多余字段会硬失败——
-仓库保持 SKILL.md 只有 `name` + `description`，正好避开这个坑。
+三者不要混用。claude.ai 上传、Skills API 只接受规范的 6 个 frontmatter 字段
+（`name`、`description`、`license`、`compatibility`、`metadata`、`allowed-tools`），
+多余字段会硬失败；Claude Code 自己则静默忽略不认识的字段（Claude Code Skills 文档，
+2026-12-11 核对）。仓库的 `name`、`description`、`license` 都在这 6 个之内。
+claude.ai 帮助中心“How to create custom Skills”（2026-12-11 核对）写的是 description
+最多 200 字符、ZIP 以 Skill 文件夹为根；它还提到一个可选的 `dependencies` 字段，
+与 Claude Code 文档列出的 6 个字段不一致，本仓库不用它，所以不受影响。
 
 ## Codex
 
-与 ChatGPT Skills/插件共用 `agents/openai.yaml`。OpenAI 官方 Skills 文档确认：Skill 就是一个含 `SKILL.md` 的文件夹，`agents/openai.yaml` 是可选的展示、策略与依赖 sidecar；Codex 从 `.agents/skills/`（项目/用户级）等位置扫描 Skill，`$<skill>` 显式调用或按 description 自动触发。描述目录预算约 2% 上下文或 8,000 字符（窗口未知时），超了先缩短描述、再省略 Skill 并给出警告；可用 `skills.max_context_tokens`（上限 10,000 tokens）调高（OpenAI 文档，经 2026-10-15 与 2026-11 二手来源核对）。实测数（2026-11-26，对 124 个 `SKILL.md` 的 frontmatter `description` 求和，脚本见 round 5 报告）：描述合计 **22,792 字符**（平均 184/个，159–190，无一超 200 字符上限），name+description 合计 **24,886 字符**，再加 Codex 相对路径（`.agents/skills/<name>/SKILL.md`）合计 **29,956 字符**——默认 8,000 字符预算的 **2.9–3.7 倍**，全装大概率会被缩短或省略一部分；按分类安装，不要一次装全部。按分类的实际数：每个分类单独都装得下（最大 finance 18 个，name+description 3,676 字符；marketing 17 个，3,397；development 16 个，3,261）；finance + marketing 两类合装 7,073 字符，仍在预算内，再加第三个大类就超。`codex plugin marketplace upgrade` 刷新 Git 快照；是否必须先升 `plugin.json` 的版本才能让更新生效，未验证。
+与 ChatGPT Skills/插件共用 `agents/openai.yaml`。OpenAI 官方 Skills 文档确认：Skill 就是一个含 `SKILL.md` 的文件夹，`agents/openai.yaml` 是可选的展示、策略与依赖 sidecar，位置在 Skill 文件夹里、和 `SKILL.md` 同级的 `agents/` 下，字段分组为 `interface`（`display_name`、25–64 字符的 `short_description`、图标、`brand_color`、`default_prompt`）、`policy.allow_implicit_invocation` 和 `dependencies.tools`（2026-12-11 核对 OpenAI 文档和 Codex 仓库里 skill-creator 的 `references/openai_yaml.md`）。本仓库 2026-12-11 之前把它生成在仓库顶层 `agents/<category>/<skill>/`，字段也没有分组，没有宿主读到过；现在生成到每个 Skill 的 `agents/openai.yaml`，只写 `display_name` 和调用策略，Router 设为 `allow_implicit_invocation: false`（只能 `$skill-router` 显式调用）。Codex 从 `.agents/skills/`（项目/用户级）等位置扫描 Skill，`$<skill>` 显式调用或按 description 自动触发。描述目录预算为上下文的 2%，窗口未知时 8,000 字符，超了先缩短描述、再省略 Skill 并给出警告；可用 `skills.max_context_tokens`（上限 10,000 tokens）调高（OpenAI 文档，2026-12-11 核对原文）。实测数（2026-11-26，对 124 个 `SKILL.md` 的 frontmatter `description` 求和，脚本见 round 5 报告）：描述合计 **22,792 字符**（平均 184/个，159–190，无一超 200 字符上限），name+description 合计 **24,886 字符**，再加 Codex 相对路径（`.agents/skills/<name>/SKILL.md`）合计 **29,956 字符**——默认 8,000 字符预算的 **2.9–3.7 倍**，全装大概率会被缩短或省略一部分；按分类安装，不要一次装全部。按分类的实际数：每个分类单独都装得下（最大 finance 18 个，name+description 3,676 字符；marketing 17 个，3,397；development 16 个，3,261）；finance + marketing 两类合装 7,073 字符，仍在预算内，再加第三个大类就超。`codex plugin marketplace upgrade` 刷新 Git 快照；是否必须先升 `plugin.json` 的版本才能让更新生效，未验证。
 
 ## ChatGPT
 
@@ -108,8 +113,11 @@ Build 处在 beta，需要 SuperGrok 级订阅（未验证）。先装 CLI 跑 `
   2.9–3.7 倍。按分类安装是主要缓解手段：每个分类单独都装得下（最大
   finance 3,676 字符），finance + marketing 两类合装 7,073 字符仍在预算内，
   再加第三个大类就超；不要为凑预算缩短 `SKILL.md` 的 description，除非实测
-  证明某宿主在丢弃 Skill。Claude Code 的列表预算是上下文 1%（每条描述上限
-  1,536 字符，二手来源），本仓库描述最长 190 字符，远低于该上限。
+  证明某宿主在丢弃 Skill。Claude Code 的列表预算是上下文的 1%（可用
+  `skillListingBudgetFraction` 或 `SLASH_COMMAND_TOOL_CHAR_BUDGET` 调整），每条
+  description 最多 1,536 字符，超预算时先丢最少被调用的 Skill 的描述，`/doctor`
+  会估算清单占用（Claude Code Skills 文档，2026-12-11 核对）；本仓库描述上限
+  200 字符，远低于单条上限。
 - **Router 是特殊的**：`skill-router` 的 Catalog 用 `category/skill` 命名；各宿主
   的调用拼写不同（Claude 命名空间、Codex `$name`、ChatGPT `@name`、Muse 裸名），
   适配器改了调用拼写就要同步更新 Router 的说明。
@@ -118,6 +126,6 @@ Build 处在 beta，需要 SuperGrok 级订阅（未验证）。先装 CLI 跑 `
 - **未验证清单（不要当事实讲）**：个人套餐能否装自建
   目录插件（定价页已列 Skills，Help Center 未跟上，见 ChatGPT 一节）；Codex
   预算的字符/Token 口径与 `skills.max_context_tokens` 拉满能否装下全量；
-  portable/compat `plugin.json` 接受度；Claude 1% 列表预算与 claude.ai 多余字段硬失败；Muse 的 `skill.yaml` schema
+  portable/compat `plugin.json` 接受度；Muse 的 `skill.yaml` schema
   与全量注册对路由质量的影响；Antigravity 各界面全局路径与 `references/` 加载；
   Grok 的 marketplace passthrough 与 SuperGrok 订阅要求；用户的 ChatGPT 套餐。

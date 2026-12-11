@@ -1,6 +1,7 @@
 ---
 name: psychology-reflection
-description: Non-diagnostic reflection on real thoughts, emotions, habits, decisions and relationship patterns, with small practical experiments. Use for procrastination, rumination or stuck decisions.
+description: Non-diagnostic reflection on thoughts, emotions, habits, decisions and relationship patterns, with small experiments. Use for procrastination, rumination or stuck choices, not for diagnosis.
+license: MIT
 ---
 
 # Psychology Reflection
@@ -9,9 +10,15 @@ description: Non-diagnostic reflection on real thoughts, emotions, habits, decis
 
 Use for everyday patterns such as procrastination/avoidance, rumination, self-criticism, emotion regulation, habits, motivation, boundaries, conflict, decisions and recurring relationship dynamics.
 
-Use `personal/generational-context-analysis` for historical/economic/cohort context and `personal/divination-reading` for explicitly symbolic fortune-telling.
+Historical, economic or cohort context belongs to `personal/generational-context-analysis`; an explicitly symbolic reading belongs to `personal/divination-reading`.
 
-This Skill is **not clinical diagnosis or psychotherapy**. Diagnosis, treatment, medication, severe/persistent symptoms or acute safety concerns require current medical/mental-health guidance rather than being forced into this workflow.
+This Skill is **not clinical diagnosis or psychotherapy**. Questions of diagnosis, treatment or medication, and symptoms that are severe, persistent or impairing daily life, are answered with that limit stated and a pointer to current medical or mental-health care, not forced into this workflow.
+
+## Safety first
+
+When the user mentions thoughts of suicide or self-harm, intent to harm someone, or being in danger now, the reflection format stops. Respond directly and warmly, ask whether they are safe right now, and point to immediate help: local emergency services, a crisis line (findahelpline.com lists free lines by country), or a trusted person nearby. Analysis can wait; this comes first because a pattern map is the wrong tool for a crisis.
+
+A request to manipulate, coerce or covertly control another person ("dark psychology") is not carried out; offer honest communication, boundaries or influence the other person could see and refuse instead.
 
 ## Default experience
 
@@ -77,9 +84,7 @@ Do not infer or diagnose from casual conversation:
 - trauma history;
 - another person's pathology, attachment type or secret intent.
 
-When symptoms/impairment make clinical assessment relevant, explain the limitation and shift to appropriate current professional/medical guidance.
-
-Do not treat “dark psychology”, microexpressions or body-language folklore as reliable mind-reading or lie detection.
+Microexpressions, body-language folklore and “dark psychology” are not reliable mind-reading or lie detection; say so when the user relies on them.
 
 ## Practical experiments
 

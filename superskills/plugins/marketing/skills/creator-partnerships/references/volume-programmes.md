@@ -10,4 +10,3 @@ When the asset is the number of pieces tested rather than one creator's audience
 - **The compliance line.** Every post by a paid creator is an ad and is disclosed as one, including from a new account made not to look like the brand. Paying people to comment as unconnected users is an undisclosed endorsement; replies come from programme accounts or from the brand openly. Creators have really used the product. A network of undisclosed accounts also risks the platform's rules on inauthentic behaviour.
 
 An **ambassador programme** is the long-term form: light requirements, benefits that rise with contribution, people recruited one by one from those who already recommend the product, a code and link each, and resources moved to the ones who perform.
-

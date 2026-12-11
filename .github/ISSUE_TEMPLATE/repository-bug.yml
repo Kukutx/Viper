@@ -1,0 +1,41 @@
+name: Repository tooling, CI or templates
+description: Report a problem with the root tooling (tools/), the shared workflows, Dependabot or a project template
+title: "[repository] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a problem inside one project, use that project's form instead. Do not paste tokens, secrets or private paths from logs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - "tools/viper.mjs (check, verify, doctor, status, new, ...)"
+        - Pull request checks (viper.yml, Validation Gate)
+        - Repository checks (repository.yml)
+        - Dependabot or automatic merging
+        - Project template
+        - Root documents
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you ran or what the workflow did, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or link to the workflow run
+      description: The command's output, or the URL of the failed run.
+      render: text
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Your operating system, and the output of `node tools/viper.mjs doctor`, which lists the versions of Node.js, Git and the project tools on your machine.
+      render: text

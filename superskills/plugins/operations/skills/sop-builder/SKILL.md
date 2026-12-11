@@ -1,38 +1,29 @@
 ---
 name: sop-builder
-description: Turn a genuinely repeated process into a short executable SOP with trigger, inputs, decision points, quality checks and definition of done. Not for one-time work or roadmaps.
+description: Turn a repeated process into a short executable SOP with trigger, inputs, decision points, checks and definition of done. Use when the work recurs, not for one-time tasks or roadmaps.
+license: MIT
 ---
 
 # SOP Builder
 
-## Workflow
+## Use
 
-1. Define the trigger and desired done state.
-2. Identify required inputs/tools and the owner of each decision.
-3. Write only repeatable actions in execution order.
-4. Expose decision points and failure handling instead of hiding them in prose.
-5. Put checks next to the step they validate when possible.
-6. Remove steps that are merely commentary or optional optimization.
+Use when the same process runs again and again and someone else, or the user next month, has to run it the same way. Work that happens once (a one-off migration, a single launch) gets a one-off checklist or plan, and the reply says so; planning a change to how people work belongs to `operations/change-management`, and a multi-workstream roadmap to `planning/project-planner`. Domain steps inside the SOP (a release, a support reply, a close) follow that domain's owner.
+
+## Rules
+
+- **Trigger and done state first**: what starts a run, and what is true when it is finished. Everything else serves the path between them.
+- **Only repeatable actions, in execution order**, each starting with a verb and ending in a concrete output. Commentary, background and optional optimizations come out; optional steps that stay are visibly marked optional.
+- **Exceptions are written down**: "usually X, sometimes Y" is where an SOP earns its keep. Each decision point names who decides and on what condition, as a step, not buried in prose.
+- **A step that can fail** states the expected result and what to do when it does not appear. A check sits next to the step it validates.
+- **A procedure that changes a live system** ends with how to undo it and who to contact.
+- **One level deep**: a minor choice is a line in the step, not a nested procedure.
+- Roles, timing and escalation are added only when the process needs them. Refining an SOP usually makes it shorter.
 
 ## Output
 
-Default:
-
 - **Trigger / goal**
-- **Required inputs**
-- **Steps**
-- **Decision / exception rules** where needed
-- **Quality checks**
-- **Definition of done**
-
-Add roles, timing or escalation only when the process actually needs them.
-
-## Constraints
-
-- Use action verbs and concrete outputs.
-- Write the exceptions down: "usually X, sometimes Y" is where an SOP earns its keep.
-- A step that can fail states the expected result and what to do when it does not appear. A procedure that changes a live system ends with how to undo it and who to contact.
-- Do not turn obvious one-time work into an SOP.
-- Do not create nested procedures for every minor choice.
-- Keep required vs optional work visibly separate.
-- A good SOP should be shorter after refinement, not longer merely because it is documented.
+- **Required inputs** and tools
+- **Steps**, with checks beside them
+- **Decision and exception rules** where needed
+- **Definition of done**, checkable by someone who did not write the SOP

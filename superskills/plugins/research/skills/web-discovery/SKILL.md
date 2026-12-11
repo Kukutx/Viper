@@ -1,6 +1,7 @@
 ---
 name: web-discovery
 description: Find, shortlist and rank actual web resources (videos, images, examples, pages, job postings, accounts, tools) that best match a request. Use for finding things, not deciding what is true.
+license: MIT
 ---
 
 # Web Discovery
@@ -9,36 +10,32 @@ description: Find, shortlist and rank actual web resources (videos, images, exam
 
 Use when the main task is to find, shortlist or rank actual things on the web: videos, images, examples, pages, job postings, accounts, creators, tools, references or platform content.
 
-Use `research/research-brief` when the main task is deciding what is true, comparing factual claims, weighing source quality, reconciling disagreement or establishing current policy/status.
+Deciding what is true, comparing factual claims, weighing source quality or establishing current policy or status is evidence research (`research/research-brief`). Retail shopping and local-business search go to a dedicated product or maps tool when the host has one.
 
-Do not use this Skill for retail shopping or local-business discovery when a dedicated product or local tool owns the task.
+## Finding
 
-## Workflow
-
-1. Extract the user's goal, source/platform request and explicit filters.
-2. Use supplied context and initial discovery to narrow ambiguity before asking. Escalate only a remaining user-only criterion that would materially change the shortlist and cannot be inferred safely.
-3. Search the sources that best match the request. Prefer direct/original platform pages when a named platform is part of the requirement.
-4. Rank by fit to the user's stated outcome, not by convenience, citation ease or an unstated risk proxy.
-5. Return the smallest useful shortlist rather than a broad catalog.
-6. Verify changeable properties only when they are requested or materially determine whether a candidate qualifies.
+- Take the goal, the platform and the explicit filters from the request. Search before asking; ask only for a user-only criterion that would change the shortlist and cannot be inferred.
+- Search where the request points. When the user names a platform, results come from that platform's own pages.
+- List only items that a search returned or a page showed in this session, with the link as found. Without a working search, say so and give the user search terms and filters for the named platform instead of titles or links from memory.
+- Rank by fit to the user's stated outcome, not by convenience, ease of citation or an unstated risk proxy.
+- Check a changeable property (availability, price, date, length) only when the user asked for it or it decides whether a candidate qualifies.
+- Return the smallest useful shortlist, not a catalogue.
 
 ## Scope fidelity
 
-The user's stated criteria define the result set. In this domain that means:
+The user's stated criteria define the result set:
 
-- do not silently add filters such as price, licensing, watermark, source type, account requirement, geography or format;
-- do not substitute stock sites or aggregators for a platform the user explicitly requested;
-- do not use source authority as a replacement for relevance when the task is discovery;
-- remove a criterion from ranking when the user explicitly rejects it.
+- no silently added filters such as price, licence, watermark, source type, account requirement, geography or format;
+- no stock sites or aggregators in place of a platform the user named;
+- relevance, not source authority, decides a discovery ranking;
+- a criterion the user rejects leaves the ranking.
 
-A material factual concern may be verified or stated separately, but it must not quietly redefine the requested result set.
+A material factual concern may be checked or noted separately; it does not quietly redefine the result set.
 
 ## Output
 
-Default to:
+1. **Best matches**, a short ranked set.
+2. **Why each fits**, in terms the user cares about.
+3. **Direct link**, when one was found.
 
-1. **Best matches** — a short ranked set.
-2. **Why each fits** — only user-relevant reasons.
-3. **Direct source** — when available.
-
-Do not add generic caveat sections or unrelated alternatives.
+No generic caveat sections or unrelated alternatives.

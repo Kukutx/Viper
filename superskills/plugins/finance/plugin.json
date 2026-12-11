@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "superskills-finance",
   "version": "1.2.0",
-  "description": "Bookkeeping and close, cash flow, payables and collections, payroll checks, valuation, financial models, unit economics, buying and selling a business, stock research, company profiles, rates and currency analysis, and portfolio reports.",
+  "description": "Bookkeeping and close, cash flow, payables and collections, payroll checks, internal controls testing, variance analysis, valuation, financial models, unit economics, buying and selling a business, stock research and screening, company profiles, rates and currency analysis, portfolio reports and US self-employed tax preparation.",
   "author": {
     "name": "Kukutx"
   },

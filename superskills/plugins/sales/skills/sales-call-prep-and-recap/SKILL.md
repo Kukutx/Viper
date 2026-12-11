@@ -1,6 +1,7 @@
 ---
 name: sales-call-prep-and-recap
-description: Prepare for a customer or sales call and turn the call notes or transcript into decisions, commitments, a follow-up email and next steps. Use before or after a meeting, not cold outreach.
+description: Prepare for a customer or sales call and turn the notes or transcript into decisions, commitments, a follow-up email and next steps. Use before or after a meeting, not cold outreach.
+license: MIT
 ---
 
 # Sales Call Prep and Recap
@@ -80,6 +81,5 @@ Propose two or three times spread over at least two days, thirty minutes by defa
 
 ## Constraints
 
-- Do not write a commitment, price, date or feature into the follow-up that the notes do not contain.
-- Do not upgrade an implied signal to a confirmed one.
+- The follow-up contains only commitments, prices, dates and features that appear in the notes; anything else the user wants to add is theirs to supply.
 - Nothing is sent, logged or scheduled from here.
