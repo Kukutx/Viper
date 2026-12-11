@@ -59,7 +59,7 @@ flowchart LR
 ```
 
 - **Project checks** run only for the projects whose paths the pull request touches. A change to `viper.yml` runs them all.
-- **Repository checks** run on every pull request: the registry and everything that must agree with it, [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh) on the workflows, a [gitleaks](https://github.com/gitleaks/gitleaks) scan of the whole history, GitHub's dependency review, and a real build of a project made from every template.
+- **Repository checks** run on every pull request: the registry and everything that must agree with it, [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh) on the workflows, a [gitleaks](https://github.com/gitleaks/gitleaks) scan of the whole history, GitHub's dependency review, and a real build of a project made from every template. The tooling and the templates are tested on Linux and on Windows.
 - **Dependabot** proposes updates weekly, seven days after a release. Updates that are not a new major version merge by themselves once the gate passes; DevMate's wait for a person.
 
 ## Repository layout

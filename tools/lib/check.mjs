@@ -568,22 +568,71 @@ function checkTextHygiene(root, rootFiles, report) {
 /** @param {string} root @param {string[]} rootFiles @param {Report} report */
 function checkMarkdownLinks(root, rootFiles, report) {
   const realRoot = path.resolve(root);
+  /** @type {Map<string, Set<string>>} */
+  const anchorsOf = new Map();
+  /** @param {string} file absolute path of a Markdown file */
+  const anchors = (file) => {
+    let found = anchorsOf.get(file);
+    if (!found) anchorsOf.set(file, (found = markdownAnchors(fs.readFileSync(file, 'utf8'))));
+    return found;
+  };
   for (const file of rootFiles.filter((name) => name.endsWith('.md'))) {
-    const text = fs
-      .readFileSync(path.join(root, file), 'utf8')
-      .replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
-      .replace(/`[^`\n]*`/g, '');
+    const text = withoutCode(fs.readFileSync(path.join(root, file), 'utf8'));
     for (const match of text.matchAll(/!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
       const target = match[1] ?? '';
-      if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#')) continue;
-      const clean = decodeURIComponent(target.replace(/[?#].*$/, ''));
-      if (!clean) continue;
-      const resolved = clean.startsWith('/')
-        ? path.join(realRoot, clean)
-        : path.resolve(realRoot, path.dirname(file), clean);
-      // Links such as ../../releases leave the repository on purpose: GitHub resolves them against its own pages.
-      if (!resolved.startsWith(realRoot + path.sep) && resolved !== realRoot) continue;
-      if (!fs.existsSync(resolved)) report(file, `links to ${target}, which does not exist`);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+      const [address = '', fragment] = target.split('#');
+      const clean = decodeURIComponent(address.replace(/\?.*$/, ''));
+      let resolved = path.join(realRoot, file);
+      if (clean) {
+        resolved = clean.startsWith('/') ? path.join(realRoot, clean) : path.resolve(realRoot, path.dirname(file), clean);
+        // Links such as ../../releases leave the repository on purpose: GitHub resolves them against its own pages.
+        if (!resolved.startsWith(realRoot + path.sep) && resolved !== realRoot) continue;
+        if (!fs.existsSync(resolved)) {
+          report(file, `links to ${target}, which does not exist`);
+          continue;
+        }
+      }
+      if (!fragment) continue;
+      // GitHub shows a folder's README.md, so a fragment on a folder link points into it.
+      if (fs.statSync(resolved).isDirectory()) resolved = path.join(resolved, 'README.md');
+      if (!resolved.endsWith('.md') || !fs.existsSync(resolved)) continue;
+      if (!anchors(resolved).has(decodeURIComponent(fragment).toLowerCase())) {
+        report(file, `links to ${target}, but ${path.relative(realRoot, resolved).split(path.sep).join('/')} has no heading or anchor #${fragment}`);
+      }
     }
   }
+}
+
+/** Markdown without fenced code blocks and inline code, whose brackets are not links. @param {string} text */
+function withoutCode(text) {
+  return text.replace(/^(```|~~~)[\s\S]*?^\1/gm, '').replace(/`[^`\n]*`/g, '');
+}
+
+/**
+ * The fragments GitHub gives a Markdown file: one per heading (its text in lower case, punctuation removed, spaces as
+ * hyphens, -1, -2 ... for repeats) and the id or name of every HTML element.
+ * @param {string} markdown
+ */
+export function markdownAnchors(markdown) {
+  /** @type {Set<string>} */
+  const found = new Set();
+  /** @type {Map<string, number>} */
+  const seen = new Map();
+  const text = markdown.replace(/^(```|~~~)[\s\S]*?^\1/gm, '');
+  for (const match of text.matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/gm)) {
+    // The slug is made from the heading's rendered text: link text without its address, no HTML tags, no emphasis.
+    let heading = (match[1] ?? '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+    for (let previous = ''; previous !== heading; ) {
+      previous = heading;
+      heading = heading.replace(/<[^<>]*>/g, '');
+    }
+    heading = heading.replace(/[`*~]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '');
+    const slug = heading.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+    const count = seen.get(slug) ?? 0;
+    seen.set(slug, count + 1);
+    found.add(count ? `${slug}-${count}` : slug);
+  }
+  for (const match of text.matchAll(/<[a-z][^>]*\s(?:id|name)=["']([^"']+)["']/gi)) found.add((match[1] ?? '').toLowerCase());
+  return found;
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { runChecks } from '../lib/check.mjs';
+import { markdownAnchors, runChecks } from '../lib/check.mjs';
 import { DEFAULT_ROOT } from '../lib/registry.mjs';
 import { copyRepository, edit } from './helpers.mjs';
 
@@ -86,6 +86,52 @@ test('templates are checked against their schema, their files and the templates 
     ]) {
       assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
     }
+  } finally {
+    copy.remove();
+  }
+});
+
+test('heading anchors follow GitHub: lower case, punctuation dropped, spaces as hyphens, repeats numbered', () => {
+  const anchors = markdownAnchors([
+    '# Bringing in an existing repository',
+    "## What's new? (2026)",
+    '## **DevMate**: `devmate update` and [links](x.md)',
+    '### 玄枢 XuanShu',
+    '## C++ & Rust',
+    '## snake_case and _emphasis_',
+    '## Notes',
+    '## Notes',
+    '```md',
+    '# Not a heading',
+    '```',
+    '<a id="Custom-Anchor"></a>',
+  ].join('\n'));
+  assert.deepEqual([...anchors], [
+    'bringing-in-an-existing-repository',
+    'whats-new-2026',
+    'devmate-devmate-update-and-links',
+    '玄枢-xuanshu',
+    'c--rust',
+    'snake_case-and-emphasis',
+    'notes',
+    'notes-1',
+    'custom-anchor',
+  ]);
+});
+
+test('a link to a heading that does not exist is reported', () => {
+  const copy = copyRepository();
+  try {
+    edit(copy.root, 'README.md', (text) => text.replace('CONTRIBUTING.md#bringing-in-an-existing-repository', 'CONTRIBUTING.md#bringing-in-a-repository'));
+    edit(copy.root, 'CONTRIBUTING.md', (text) => `${text}\nSee [the rules](#no-such-section) and [the start](#contributing-to-viper).\n`);
+    const found = messages(copy.root);
+    for (const expected of [
+      'README.md: links to CONTRIBUTING.md#bringing-in-a-repository, but CONTRIBUTING.md has no heading or anchor #bringing-in-a-repository',
+      'CONTRIBUTING.md: links to #no-such-section, but CONTRIBUTING.md has no heading or anchor #no-such-section',
+    ]) {
+      assert.ok(found.includes(expected), `expected "${expected}" in:\n${found}`);
+    }
+    assert.ok(!found.includes('#contributing-to-viper'), found);
   } finally {
     copy.remove();
   }

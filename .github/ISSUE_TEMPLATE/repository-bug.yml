@@ -11,7 +11,7 @@ body:
     attributes:
       label: Area
       options:
-        - "tools/viper.mjs (check, verify, new, ...)"
+        - "tools/viper.mjs (check, verify, doctor, status, new, ...)"
         - Pull request checks (viper.yml, Validation Gate)
         - Repository checks (repository.yml)
         - Dependabot or automatic merging
@@ -33,8 +33,9 @@ body:
       label: Output or link to the workflow run
       description: The command's output, or the URL of the failed run.
       render: text
-  - type: input
+  - type: textarea
     id: environment
     attributes:
-      label: Node.js version and operating system
-      placeholder: e.g. Node.js 24.4, Windows 11
+      label: Environment
+      description: Your operating system, and the output of `node tools/viper.mjs doctor`, which lists the versions of Node.js, Git and the project tools on your machine.
+      render: text
