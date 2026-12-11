@@ -2023,3 +2023,14 @@ svg { -webkit-user-select: none; user-select: none; }
 .goalMeasured .fieldHint { flex: 1 1 240px; }
 .goalUnsaved { align-self: center; margin-right: auto; color: var(--tp-amber-text); font-size: 12px; font-weight: 650; }
 .dayStale { flex-basis: 100%; color: var(--tp-amber-text); font-size: 12px; line-height: 1.35; }
+
+/* Backup: save this account's TradePilot data, or restore a file after its dry run. */
+.backupActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.backupPanel > .compactNotice { margin: 0 0 12px; }
+.backupPreview { display: grid; gap: 10px; margin-bottom: 0; }
+.backupPreview .panelNote { margin: 0; }
+.backupPreview .alertFormActions { margin-top: 2px; }
+.backupPreview .liveAck { margin: 0; }
+.backupFile { margin: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.backupRows li { background: var(--tp-bg); }
+.backupNotes { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--tp-muted); font-size: 13px; line-height: 1.45; }

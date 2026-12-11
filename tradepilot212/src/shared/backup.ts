@@ -76,6 +76,8 @@ export type BackupNoteCode =
   | "order_has_note"
   /** Days older than the record keeps (about six years). */
   | "old_days"
+  /** Days the account recorded later than the backup did, kept as they are. */
+  | "newer_days"
   /** A replace keeps the recorded days the backup does not have. */
   | "days_kept"
   /** Made from the simulated account. */

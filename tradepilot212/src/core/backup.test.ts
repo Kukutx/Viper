@@ -225,6 +225,7 @@ describe("restore", () => {
     const report = await new Backups({ config, store }).restore(document, { now });
     expect(report.kinds.find((row) => row.name === "valueHistory")).toMatchObject({ inBackup: 4, added: 1, overwritten: 1, skipped: 2 });
     expect(report.notes).toContainEqual({ code: "old_days", kind: "valueHistory", count: 1 });
+    expect(report.notes).toContainEqual({ code: "newer_days", kind: "valueHistory", count: 1 });
     expect(await store.get("value-history:demo:2026-12")).toEqual([point("2026-12-01", 110, "2026-12-01T22:00:00.000Z"), point("2026-12-02", 200, "2026-12-02T23:00:00.000Z")]);
     expect(await store.get("value-history:demo:2026-11")).toEqual([point("2026-11-28", 90)]);
     expect(await store.get("value-history:demo:2019-01")).toBeUndefined();

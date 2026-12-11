@@ -631,6 +631,7 @@ export class Backups {
     const touched = new Set<string>();
     const seen = new Set<string>();
     let old = 0;
+    let newer = 0;
     // Later readings first, so a day the backup lists twice keeps its later one.
     for (const point of [...incoming].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
       if (seen.has(point.date)) { counts.skipped += 1; continue; }
@@ -640,11 +641,12 @@ export class Backups {
       if (!current) counts.added += 1;
       else if (canonical(current) === canonical(point)) { counts.unchanged += 1; continue; }
       else if (Date.parse(point.at) > Date.parse(current.at)) counts.overwritten += 1;
-      else { counts.skipped += 1; continue; }
+      else { newer += 1; counts.skipped += 1; continue; }
       byDate.set(point.date, point);
       touched.add(point.date.slice(0, 7));
     }
     if (old) note("old_days", old);
+    if (newer) note("newer_days", newer);
     if (mode === "replace") {
       const kept = [...before].filter((date) => !seen.has(date)).length;
       if (kept) note("days_kept", kept);
@@ -695,6 +697,7 @@ export function backupReportText(report: BackupImportReport, otherEnvironment = 
       case "order_links_dropped": return `${count} journal note(s) no longer point to an order: the order ids were of the other account.`;
       case "order_has_note": return `${count} journal note(s) left out: the account already has another note on that order.`;
       case "old_days": return `${count} day(s) of account value left out: older than the record keeps (about six years).`;
+      case "newer_days": return `${count} day(s) of account value left out: this account recorded them later than the backup.`;
       case "days_kept": return `${count} recorded day(s) not in the backup are kept: a restore never removes a day of the account value.`;
       case "sample_data": return "The backup was made from the simulated account (sample data).";
       case "kinds_missing": return `${count} kind(s) are not in the backup and stay as they are.`;

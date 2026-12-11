@@ -163,6 +163,18 @@ export function formatProblem(problem: StructuredError, t: Translator, locale: S
     case "PIE_NOT_FOUND": return t("errorPieNotFound");
     case "ALERT_NOT_FOUND": return t("errorAlertNotFound");
     case "JOURNAL_ENTRY_NOT_FOUND": return t("errorJournalNotFound");
+    case "BACKUP_INVALID": {
+      const found = String(details.found ?? "");
+      switch (details.reason) {
+        case "not_json": return t("errorBackupNotJson");
+        case "not_backup": return t("errorBackupNotBackup");
+        case "too_large": return t("errorBackupTooLarge");
+        case "schema_version": return typeof details.found === "number" && typeof details.version === "number" && details.found > details.version
+          ? fill(t("errorBackupNewer"), { found, version: String(details.version) }) : fill(t("errorBackupVersion"), { found });
+        case "invalid": return typeof details.issue === "string" ? fill(t("errorBackupInvalid"), { issue: details.issue }) : problem.message;
+        default: return problem.message;
+      }
+    }
     case "LIVE_ACK_REQUIRED": return t("errorLiveAckRequired");
     case "INVALID_INPUT": return problem.message;
     default: return problem.message || t("errorInternal");
