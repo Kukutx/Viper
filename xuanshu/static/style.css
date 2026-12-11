@@ -2276,6 +2276,15 @@ html[lang="en"] .qr-root{grid-template-columns:repeat(auto-fill,minmax(180px,1fr
 .qr-cell.center{background:var(--panel3)}
 .qr-cell.is-filled{border-color:var(--gold);border-width:2px;padding:5px 9px 9px}
 .qr-field.is-odd select{border-style:dashed}
+/* A value 用玄枢当前盘预填 put in and nobody changed: a dotted frame and a quiet label; a changed one turns gold. */
+.qr-field.is-prefill select{border-style:dotted;border-color:var(--border-strong)}
+.qr-field.is-prefill .qr-label{color:var(--muted)}
+.qr-prefill{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);margin:var(--sp-2) 0 var(--sp-1)}
+.qr-prefill .field-help{flex:1 1 22em}
+.qr-prefill .inline-msg{flex-basis:100%;margin:0}
+.qr-kept{margin-left:4px;color:var(--muted)}
+.qr-json{padding:10px 14px;border:1px dashed var(--accent-line);border-radius:var(--radius-sm);background:var(--panel)}
+.qr-json summary{font-weight:600;color:var(--gold2)}
 .qr-extra-item{display:inline-flex;align-items:center;gap:2px;max-width:100%;margin:0 8px 0 0;overflow-wrap:anywhere}
 .qr-extra-remove{min-width:24px;min-height:24px;padding:0 4px;border:0;background:none;color:var(--muted);cursor:pointer}
 .qr-extra-remove:hover{color:var(--red)}

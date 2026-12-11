@@ -14550,5 +14550,41 @@
  "完整技术报告要用出生资料：勾选旁边的「本次允许使用出生资料」后再执行。": [
   "The full technical report uses the birth details: tick “Allow the birth details this time” beside the button, then run it.",
   "完全な技術レポートには出生情報を使います。隣の「今回は出生情報の使用を許可」にチェックしてから実行してください。"
+ ],
+ "已有参考盘数据？粘贴 JSON 一次填好": [
+  "Already have the reference chart as data? Paste JSON to fill everything at once",
+  "参照盤のデータがありますか？JSON を貼り付けて一度に入力"
+ ],
+ "包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在下面的表单里检查。": [
+  "Include reference_source, reference_school, root_fields and palaces, each palace with number=1…9 and the fields to compare; an optional moment fills the time in step 1. After filling, check the form below.",
+  "reference_source、reference_school、root_fields、palaces を含め、各宮には number=1…9 と照合する項目を書きます。任意の moment は手順 1 の時刻に入ります。入力後は下のフォームで確認できます。"
+ ],
+ "用玄枢当前盘预填": [
+  "Prefill from XuanShu's chart",
+  "玄枢の盤で事前入力"
+ ],
+ "按第 1 步的时刻用玄枢起局，把空着的格子都填上，再只改与参考盘不同的格子。没改的格子当作与参考盘相同参与比较；参考盘没有或看不清的项目请改回「—」。": [
+  "Casts XuanShu's chart for the moment in step 1 and fills every empty cell; then change only the cells where the reference differs. Cells left unchanged count as matching the reference; set anything the reference lacks or you cannot read back to “—”.",
+  "手順 1 の時刻で玄枢が盤を作り、空欄をすべて埋めます。参照盤と違うところだけを直してください。直さなかった欄は参照盤と同じとして比較されます。参照盤にない項目や読めない項目は「—」に戻してください。"
+ ],
+ "正在用玄枢起局…": [
+  "Casting XuanShu's chart…",
+  "玄枢で盤を作成中…"
+ ],
+ "预填失败：": [
+  "Prefill failed: ",
+  "事前入力に失敗しました："
+ ],
+ "已用玄枢的盘填入": [
+  "Filled from XuanShu's chart:",
+  "玄枢の盤から入力："
+ ],
+ "没有空着的格子需要预填": [
+  "No empty cells to prefill",
+  "事前入力が必要な空欄はありません"
+ ],
+ "其中沿用预填": [
+  "prefilled and unchanged:",
+  "うち事前入力のまま："
  ]
 }

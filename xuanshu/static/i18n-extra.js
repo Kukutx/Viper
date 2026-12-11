@@ -3198,6 +3198,10 @@ const UI_EXTRA = {
 "of which",
 "うち"
 ],
+"其中沿用预填": [
+"prefilled and unchanged:",
+"うち事前入力のまま："
+],
 "其他": [
 "Other",
 "その他"
@@ -3885,6 +3889,10 @@ const UI_EXTRA = {
 "包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在上面的表单里检查。": [
 "Include reference_source, reference_school, root_fields and palaces, each palace with number=1…9 and the fields to compare; an optional moment fills the moment in step 1. After filling, check the values in the form above.",
 "reference_source、reference_school、root_fields と palaces を含め、各宮に number=1…9 と比較する項目を書きます。任意の moment は手順 1 の時刻に入ります。入力後は上のフォームで確認できます。"
+],
+"包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在下面的表单里检查。": [
+"Include reference_source, reference_school, root_fields and palaces, each palace with number=1…9 and the fields to compare; an optional moment fills the time in step 1. After filling, check the form below.",
+"reference_source、reference_school、root_fields、palaces を含め、各宮には number=1…9 と照合する項目を書きます。任意の moment は手順 1 の時刻に入ります。入力後は下のフォームで確認できます。"
 ],
 "包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；填入后可在上面的表单里检查。": [
 "Include reference_source, reference_school, root_fields and palaces; each palace has number=1…9 and the fields to compare. After filling, check the form above.",
@@ -6918,6 +6926,10 @@ const UI_EXTRA = {
 "Cast with the hour chosen in the comparison and checked again.",
 "照合で選んだ時辰で命盤を出し、もう一度照合しました。"
 ],
+"已有参考盘数据？粘贴 JSON 一次填好": [
+"Already have the reference chart as data? Paste JSON to fill everything at once",
+"参照盤のデータがありますか？JSON を貼り付けて一度に入力"
+],
 "已根据问题执行 ": [
 "Ran, based on the question, ",
 "質問に基づき実行："
@@ -6933,6 +6945,10 @@ const UI_EXTRA = {
 "已生成 AES-256-GCM 加密备份；口令不会保存，也不会上传服务器。": [
 "AES-256-GCM encrypted backup created; the passphrase is neither saved nor uploaded to the server.",
 "AES-256-GCM 暗号化バックアップを作成しました。パスフレーズは保存もサーバーへのアップロードもされません。"
+],
+"已用玄枢的盘填入": [
+"Filled from XuanShu's chart:",
+"玄枢の盤から入力："
 ],
 "已知的年、月、日三柱没有所收二十一种神煞。": [
 "None of the twenty-one stars falls on the known year, month and day pillars.",
@@ -8021,6 +8037,10 @@ const UI_EXTRA = {
 "按真实的天文时刻计算，不按节气所在的整天；奇门按当时所在的节气定局。": [
 "Computed at the real astronomical instant, not by the whole day a term falls on; Qimen sets its bureau by the term in force at that moment.",
 "節気がある日単位ではなく、実際の天文時刻で計算します。奇門はその時点の節気で局を決めます。"
+],
+"按第 1 步的时刻用玄枢起局，把空着的格子都填上，再只改与参考盘不同的格子。没改的格子当作与参考盘相同参与比较；参考盘没有或看不清的项目请改回「—」。": [
+"Casts XuanShu's chart for the moment in step 1 and fills every empty cell; then change only the cells where the reference differs. Cells left unchanged count as matching the reference; set anything the reference lacks or you cannot read back to “—”.",
+"手順 1 の時刻で玄枢が盤を作り、空欄をすべて埋めます。参照盤と違うところだけを直してください。直さなかった欄は参照盤と同じとして比較されます。参照盤にない項目や読めない項目は「—」に戻してください。"
 ],
 "按规则链提取八字、紫微结构证据": [
 "Extract BaZi and Zi Wei structural evidence via rule chains",
@@ -10158,6 +10178,10 @@ const UI_EXTRA = {
 "Independently verifying the answer…",
 "回答を独立検証中…"
 ],
+"正在用玄枢起局…": [
+"Casting XuanShu's chart…",
+"玄枢で盤を作成中…"
+],
 "正在计算…": [
 "Calculating…",
 "計算中…"
@@ -10525,6 +10549,10 @@ const UI_EXTRA = {
 "没有满足全部条件的日子，可以放宽条件或延长扫描天数。": [
 "No days meet all conditions; relax the conditions or extend the scan period.",
 "すべての条件を満たす日はありません。条件を緩めるかスキャン日数を延ばしてください。"
+],
+"没有空着的格子需要预填": [
+"No empty cells to prefill",
+"事前入力が必要な空欄はありません"
 ],
 "没有符合条件的工具。": [
 "No tool matches.",
@@ -11285,6 +11313,10 @@ const UI_EXTRA = {
 "用户研究问题：": [
 "User research question: ",
 "ユーザーの調査質問："
+],
+"用玄枢当前盘预填": [
+"Prefill from XuanShu's chart",
+"玄枢の盤で事前入力"
 ],
 "用这个时间排盘": [
 "Cast a chart for this time",
@@ -14169,6 +14201,10 @@ const UI_EXTRA = {
 "顺逆规则参考立春年柱阴阳；自选 direction_override 优先。不同流派可按不同起运和顺逆规则排盘。": [
 "The forward/reverse rule refers to the Yin/Yang of the year pillar as bounded by Start of Spring (Lichun); a user-selected direction_override takes precedence. Different schools may chart with different starting-age and direction rules.",
 "順逆の規則は立春基準の年柱の陰陽を参照します。任意指定の direction_override が優先されます。流派によって起運や順逆の規則が異なる場合があります。"
+],
+"预填失败：": [
+"Prefill failed: ",
+"事前入力に失敗しました："
 ],
 "预览文字": [
 "Preview text",

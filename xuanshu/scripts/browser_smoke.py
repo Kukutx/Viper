@@ -2288,6 +2288,31 @@ def main() -> None:
             page.locator('#qimen-audit-undo').click()
             page.wait_for_function("document.querySelector('#qimen-ref-bureau').value === '9'", timeout=30000)
             assert page.locator('#qimen-audit-undo').count() == 0
+            # Pasting JSON comes first. 用玄枢当前盘预填 fills the empty cells from XuanShu's chart for the moment of step 1
+            # and keeps a value already chosen; it marks what it filled, and the count says how many compared fields
+            # were taken over unchanged. A cell changed after that stands out again and a second press leaves it.
+            assert page.evaluate("!!(document.getElementById('qimen-audit-json').compareDocumentPosition(document.getElementById('qimen-audit-board-form')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+            own = page.evaluate("postJSON('/api/qimen', {moment: qimenAuditMoment(qimenAuditDraft)})")
+            p7 = next(p for p in own['palaces'] if p['number'] == 7)
+            page.locator('#qimen-audit-prefill').click()
+            page.wait_for_function("document.querySelectorAll('.qr-field.is-prefill').length > 50", timeout=30000)
+            assert page.evaluate('document.activeElement.id') == 'qimen-audit-prefill' and '已用玄枢的盘填入' in page.locator('#qimen-audit-prefill-msg').inner_text()
+            assert page.locator('#qimen-ref-bureau').input_value() == '9' and page.locator('#qimen-ref-1-star').input_value() == '天芮禽'
+            assert page.locator('#qimen-ref-solar_term').input_value() == own['solar_term'] and page.locator('#qimen-ref-7-door').input_value() == p7['door']
+            door7 = page.locator('#qimen-ref-7-door').locator('xpath=..')
+            assert 'is-prefill' in door7.get_attribute('class') and 'is-set' not in door7.get_attribute('class')
+            assert '其中沿用预填' in page.locator('#qimen-audit-count').inner_text()
+            kept = page.evaluate('qimenAuditKept(qimenAuditDraft)')
+            other_door7 = next(x for x in ('休门', '生门') if x != p7['door'])
+            page.locator('#qimen-ref-7-door').select_option(other_door7)
+            assert page.evaluate('qimenAuditKept(qimenAuditDraft)') == kept - 1 and 'is-set' in door7.get_attribute('class')
+            assert 'is-filled' in page.locator('#qimen-ref-7-door').locator('xpath=ancestor::fieldset').get_attribute('class')
+            page.locator('#qimen-audit-prefill').click()
+            page.wait_for_function("(document.getElementById('qimen-audit-prefill-msg') || {}).textContent === '没有空着的格子需要预填'", timeout=30000)
+            assert page.locator('#qimen-ref-7-door').input_value() == other_door7
+            page.locator('#qimen-audit-clear').click()
+            page.locator('#qimen-audit-undo').wait_for(timeout=30000)
+            assert page.evaluate('qimenAuditDraft.prefill') is None and page.locator('.qr-field.is-prefill').count() == 0
             assert page.evaluate("UI_EXTRA['参考盘：'][0]") == 'Reference: ' and page.evaluate("UI_EXTRA['将比较 1 项'][0]") == 'Will compare 1 item'
             page.screenshot(path=str(screenshot_dir / '23-qimen-audit.png'), full_page=True)
             page.locator('[data-tab="ziwei"]').click()

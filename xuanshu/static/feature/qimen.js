@@ -232,6 +232,7 @@ const qaValueText = (key, value) => value === null || value === undefined ? '—
 let qimenAuditDraft = null, referenceAuditChart = null, referenceAuditSent = null;
 // One request at a time; a redraw while it runs keeps the button disabled, and a load or clear leaves a note for the next draw.
 let qimenAuditPending = false, qimenAuditError = '', qimenAuditLoaded = null, qimenAuditUndo = null, qimenAuditJson = '';
+let qimenAuditPrefilled = null;  // how many fields the last prefill filled, said once on the next draw
 function qimenAuditMoment(d) {
   if (d.mode === 'birth') return readInput();
   // A chosen moment depends only on itself: the birth form's gender or leap-month rule neither changes nor stales it.
@@ -252,7 +253,9 @@ function qimenAuditPayload(d) {
   return {moment: qimenAuditMoment(d), reference_source: d.source.trim(), reference_school: d.school.trim(), root_fields: root, palaces};
 }
 const qimenAuditCount = p => Object.keys(p.root_fields).length + p.palaces.reduce((n, x) => n + Object.keys(x).length - 1, 0);
-function qaSelect(parent, id, label, options, value, onChange, cls, groupId) {
+// ``prefill``: the value 用玄枢当前盘预填 put in, if it did; while the field still holds it, it is marked as taken over
+// rather than chosen.
+function qaSelect(parent, id, label, options, value, onChange, cls, groupId, prefill) {
   const box = append(parent, 'label', cls || 'qr-field');
   append(box, 'span', 'qr-label', label).id = id + '-label';
   const select = append(box, 'select'); select.id = id;
@@ -266,8 +269,12 @@ function qaSelect(parent, id, label, options, value, onChange, cls, groupId) {
     const odd = append(select, 'option', null, value + '（JSON）'); odd.value = value; odd.dataset.noI18n = '';
     select.value = value; box.classList.add('is-odd');
   }
-  select.addEventListener('change', () => {onChange(select.value); box.classList.toggle('is-set', select.value !== '');});
-  box.classList.toggle('is-set', select.value !== '');
+  const mark = () => {
+    const kept = prefill !== undefined && select.value !== '' && select.value === prefill;
+    box.classList.toggle('is-set', select.value !== '' && !kept); box.classList.toggle('is-prefill', kept);
+  };
+  select.addEventListener('change', () => {onChange(select.value); mark();});
+  mark();
   return select;
 }
 // Fields from JSON without a select of their own, each removable; they are still sent and compared.
@@ -283,68 +290,59 @@ function qaExtras(parent, fields, keys, cls) {
     remove.addEventListener('click', () => {delete fields[k]; setTimeout(() => {render(); const next = $('.qr-extra-remove') || $('#qimen-audit-run:not(:disabled)') || $('#qimen-audit-clear'); if (next) next.focus();});});
   });
 }
+// 用玄枢当前盘预填: XuanShu's own chart for the moment of step 1 fills the board, so only the cells where the reference
+// differs need changing. It fills the fields still empty and those still holding an earlier prefill; a value the user
+// chose stays. What it filled is remembered (d.prefill), so the form can tell those cells apart and the count can say
+// how many of the compared fields were taken over unchanged.
+const qaText = (key, value) => value === null || value === undefined ? '' : QA_BOOL.has(key) ? String(!!value) : String(value);
+async function qimenAuditPrefill(d) {
+  const moment = qimenAuditMoment(d), message = $('#qimen-audit-prefill-msg'), button = $('#qimen-audit-prefill');
+  if (d.mode === 'custom' && !d.custom) {message.className = 'inline-msg'; message.textContent = calT('还需填写日期与时间'); return;}
+  button.disabled = true; message.className = 'inline-msg progress'; message.textContent = calT('正在用玄枢起局…');
+  let chart;
+  try {chart = await postJSON('/api/qimen', {moment});}
+  catch (e) {
+    if (button.isConnected) {button.disabled = false; message.className = 'inline-msg'; message.textContent = calT('预填失败：') + e.message;}
+    return;
+  }
+  // A moment changed or a form replaced meanwhile: this chart no longer belongs to the form.
+  if (qimenAuditDraft !== d || JSON.stringify(qimenAuditMoment(d)) !== JSON.stringify(moment)) {if (button.isConnected) {button.disabled = false; message.textContent = '';} return;}
+  const before = d.prefill || {root: {}, palaces: {}}, prefill = {root: {}, palaces: {}};
+  let filled = 0;
+  const take = (fields, old, now, key, value) => {
+    if (value === '') return;
+    const current = fields[key] || '';
+    if (current === '' || current === old[key]) {if (current !== value) filled++; fields[key] = value; now[key] = value;}
+    else if (current === value) now[key] = value;
+  };
+  QA_ROOT.forEach(([key]) => take(d.root, before.root, prefill.root, key, qaText(key, chart[key])));
+  chart.palaces.forEach(p => {
+    const fields = d.palaces[p.number] || (d.palaces[p.number] = {}), now = prefill.palaces[p.number] = {};
+    qaCellKeys(p.number).forEach(([key]) => take(fields, before.palaces[p.number] || {}, now, key, qaText(key, p[key])));
+  });
+  d.prefill = prefill; qimenAuditUndo = null;
+  qimenAuditPrefilled = filled;
+  setTimeout(() => {render(); const again = $('#qimen-audit-prefill'), msg = $('#qimen-audit-prefill-msg'); if (again) again.focus(); if (msg) announce(msg.textContent);});
+}
+// How many of the fields to be compared still hold the value the prefill put in.
+function qimenAuditKept(d) {
+  if (!d.prefill) return 0;
+  const same = (fields, pre) => Object.entries(pre || {}).filter(([k, v]) => fields && fields[k] === v).length;
+  return same(d.root, d.prefill.root) + Object.entries(d.prefill.palaces).reduce((n, [num, pre]) => n + same(d.palaces[num], pre), 0);
+}
 function renderQimenAudit() {
   if (!qimenAuditDraft) {
     const inp = readInput();
     qimenAuditDraft = {mode: 'custom', custom: localMinute(), zone: deviceZone() || inp.timezone, lateZi: !!inp.late_zi_day_rollover,
-      source: '', school: '', root: {}, palaces: {}};
+      source: '', school: '', root: {}, palaces: {}, prefill: null};
   }
   const d = qimenAuditDraft;
   title(result, '奇门外部参考盘逐宫核验', '只比较用户提供的字段，不把缺失字段计入通过');
   const setup = append(result, 'div', 'qr-setup');
-  // 1. The moment: a chosen clock time in a zone (the usual case for a chart from elsewhere) or the birth moment.
-  const when = append(setup, 'section', 'qr-step'); append(when, 'h3', 'qr-step-head', '核对哪个时刻');
-  const row = append(when, 'div', 'inline-control');
-  const mode = append(append(row, 'label', null, '起局时刻'), 'select'); mode.id = 'qimen-audit-mode';
-  [['custom', '指定时间'], ['birth', '出生时间']].forEach(([value, text]) => {append(mode, 'option', null, text).value = value;});
-  mode.value = d.mode;
-  mode.addEventListener('change', () => {d.mode = mode.value; setTimeout(render);});
-  if (d.mode === 'custom') {
-    const at = createInput('日期与时间', 'datetime-local', d.custom, row); at.id = 'qimen-audit-when';
-    at.addEventListener('input', () => {d.custom = at.value; refreshCount();});
-    const zone = append(append(row, 'label', null, '时区'), 'select'); zone.id = 'qimen-audit-zone';
-    copyZones(zone, d.zone); zone.addEventListener('change', () => {d.zone = zone.value; refreshCount();});
-    const lateLine = append(row, 'label', 'check-line'); const late = append(lateLine, 'input'); late.type = 'checkbox'; late.id = 'qimen-audit-late-zi';
-    late.checked = d.lateZi; lateLine.append(' 23:00 换日'); late.addEventListener('change', () => {d.lateZi = late.checked; refreshCount();});
-    append(when, 'small', 'field-help', '按这个时区的钟表时间起局。参考盘若把 23:00 以后算作次日，勾选「23:00 换日」。');
-  } else {
-    append(when, 'small', 'field-help', '沿用出生资料里的时区、真太阳时和换日规则。');
-    if ($('#hour_unknown').checked) append(when, 'p', 'inline-msg', '出生时辰不详：12:00 只是占位，用它起出的奇门盘没有意义。');
-  }
-  // 2. Where the reference came from: the request needs a citation and the school it claims.
-  const from = append(setup, 'section', 'qr-step'); append(from, 'h3', 'qr-step-head', '参考盘的来源');
-  const fromRow = append(from, 'div', 'inline-control qr-source');
-  const source = createInput('参考来源', 'text', d.source, fromRow); source.id = 'qimen-audit-source'; source.maxLength = 512;
-  source.placeholder = '书名与页码、软件与版本或公开链接'; source.addEventListener('input', () => {d.source = source.value; refreshCount();});
-  const school = createInput('参考流派', 'text', d.school, fromRow); school.id = 'qimen-audit-school'; school.maxLength = 120;
-  school.placeholder = '参考盘自称的流派，如 时家拆补转盘、置闰法';
-  school.addEventListener('input', () => {d.school = school.value; refreshCount();});
-  // 3. The chart itself: root fields, then the palaces in board order (4 9 2 / 3 5 7 / 8 1 6).
-  const plate = append(setup, 'section', 'qr-step'); append(plate, 'h3', 'qr-step-head', '参考盘的盘面');
-  append(plate, 'small', 'field-help', '照参考盘逐项选择，看不清或参考盘没有的项目留「—」，不参与比较。');
-  const root = append(plate, 'div', 'qr-root'); root.id = 'qimen-audit-root-form';
-  QA_ROOT.forEach(([key, label, options]) => qaSelect(root, 'qimen-ref-' + key, label, options, d.root[key], v => {d.root[key] = v; refreshCount();}));
-  const extraRoot = Object.keys(d.root).filter(k => !QA_ROOT.some(([key]) => key === k) && d.root[k] !== '');
-  if (extraRoot.length) qaExtras(plate, d.root, extraRoot, 'field-help qr-extra-root');
-  const board = append(plate, 'div', 'qr-board'); board.id = 'qimen-audit-board-form';
-  [4, 9, 2, 3, 5, 7, 8, 1, 6].forEach(n => {
-    const cell = append(board, 'fieldset', 'qr-cell' + (n === 5 ? ' center' : ''));
-    const legend = qaPalaceName(append(cell, 'legend', 'qr-cell-head'), n, ...QA_BOARD[n]); legend.id = `qimen-ref-${n}-legend`;
-    const fields = d.palaces[n] || (d.palaces[n] = {});
-    const mark = () => cell.classList.toggle('is-filled', Object.values(fields).some(v => v !== ''));
-    const grid = append(cell, 'div', 'qr-fields');
-    const shown = qaCellKeys(n);
-    shown.forEach(([key, label, options]) =>
-      qaSelect(grid, `qimen-ref-${n}-${key}`, label, options, fields[key], v => {fields[key] = v; refreshCount(); mark();}, null, legend.id));
-    // The centre palace has no deity or door; such values from JSON are listed here with the other extras.
-    const extra = Object.keys(fields).filter(k => !shown.some(([key]) => key === k) && fields[k] !== '');
-    if (extra.length) qaExtras(cell, fields, extra, 'qr-extra');
-    mark();
-  });
-  // JSON for pasting a reference written elsewhere; it fills the form rather than bypassing it.
+  // First, for a reference already written down elsewhere: JSON pasted here fills the form below rather than bypassing it.
   const json = append(setup, 'details', 'qr-json'); json.id = 'qimen-audit-json';
-  append(json, 'summary', null, '用 JSON 填写');
-  append(json, 'p', 'field-help', '包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在上面的表单里检查。');
+  append(json, 'summary', null, '已有参考盘数据？粘贴 JSON 一次填好');
+  append(json, 'p', 'field-help', '包含 reference_source、reference_school、root_fields 和 palaces，每个宫写 number=1…9 和要对照的字段；可选的 moment 会填入第 1 步的时刻。填入后可在下面的表单里检查。');
   // The example is data to copy, so its values stay as written in every interface language.
   const fieldLabel = append(json, 'label', 'visually-hidden', '参考盘 JSON'); fieldLabel.htmlFor = 'qimen-audit-input';
   const field = append(json, 'textarea', 'json-code'); field.id = 'qimen-audit-input'; field.rows = 8; field.dataset.noI18n = '';
@@ -373,7 +371,7 @@ function renderQimenAudit() {
         if (typeof v !== 'string' && typeof v !== 'number') throw new Error(k + ' ' + calT('需为文字'));
         return String(v);
       };
-      const next = {...d, root: {}, palaces: {}}, warnings = [];
+      const next = {...d, root: {}, palaces: {}, prefill: null}, warnings = [];
       if (typeof ref.reference_source === 'string') next.source = ref.reference_source;
       if (typeof ref.reference_school === 'string') next.school = ref.reference_school;
       // A moment in the JSON is the moment to check: it fills step 1 instead of being dropped.
@@ -405,11 +403,72 @@ function renderQimenAudit() {
       setTimeout(() => {render(); const msg = $('#qimen-audit-load-msg'); if (msg) announce(msg.textContent);});
     } catch (e) {loadMsg.className = 'inline-msg'; loadMsg.textContent = calT('无法填入：') + e.message;}
   });
+  // 1. The moment: a chosen clock time in a zone (the usual case for a chart from elsewhere) or the birth moment.
+  const when = append(setup, 'section', 'qr-step'); append(when, 'h3', 'qr-step-head', '核对哪个时刻');
+  const row = append(when, 'div', 'inline-control');
+  const mode = append(append(row, 'label', null, '起局时刻'), 'select'); mode.id = 'qimen-audit-mode';
+  [['custom', '指定时间'], ['birth', '出生时间']].forEach(([value, text]) => {append(mode, 'option', null, text).value = value;});
+  mode.value = d.mode;
+  mode.addEventListener('change', () => {d.mode = mode.value; setTimeout(render);});
+  if (d.mode === 'custom') {
+    const at = createInput('日期与时间', 'datetime-local', d.custom, row); at.id = 'qimen-audit-when';
+    at.addEventListener('input', () => {d.custom = at.value; refreshCount();});
+    const zone = append(append(row, 'label', null, '时区'), 'select'); zone.id = 'qimen-audit-zone';
+    copyZones(zone, d.zone); zone.addEventListener('change', () => {d.zone = zone.value; refreshCount();});
+    const lateLine = append(row, 'label', 'check-line'); const late = append(lateLine, 'input'); late.type = 'checkbox'; late.id = 'qimen-audit-late-zi';
+    late.checked = d.lateZi; lateLine.append(' 23:00 换日'); late.addEventListener('change', () => {d.lateZi = late.checked; refreshCount();});
+    append(when, 'small', 'field-help', '按这个时区的钟表时间起局。参考盘若把 23:00 以后算作次日，勾选「23:00 换日」。');
+  } else {
+    append(when, 'small', 'field-help', '沿用出生资料里的时区、真太阳时和换日规则。');
+    if ($('#hour_unknown').checked) append(when, 'p', 'inline-msg', '出生时辰不详：12:00 只是占位，用它起出的奇门盘没有意义。');
+  }
+  // 2. Where the reference came from: the request needs a citation and the school it claims.
+  const from = append(setup, 'section', 'qr-step'); append(from, 'h3', 'qr-step-head', '参考盘的来源');
+  const fromRow = append(from, 'div', 'inline-control qr-source');
+  const source = createInput('参考来源', 'text', d.source, fromRow); source.id = 'qimen-audit-source'; source.maxLength = 512;
+  source.placeholder = '书名与页码、软件与版本或公开链接'; source.addEventListener('input', () => {d.source = source.value; refreshCount();});
+  const school = createInput('参考流派', 'text', d.school, fromRow); school.id = 'qimen-audit-school'; school.maxLength = 120;
+  school.placeholder = '参考盘自称的流派，如 时家拆补转盘、置闰法';
+  school.addEventListener('input', () => {d.school = school.value; refreshCount();});
+  // 3. The chart itself: root fields, then the palaces in board order (4 9 2 / 3 5 7 / 8 1 6).
+  const plate = append(setup, 'section', 'qr-step'); append(plate, 'h3', 'qr-step-head', '参考盘的盘面');
+  append(plate, 'small', 'field-help', '照参考盘逐项选择，看不清或参考盘没有的项目留「—」，不参与比较。');
+  const fill = append(plate, 'div', 'qr-prefill');
+  const prefill = append(fill, 'button', 'tiny-button', '用玄枢当前盘预填'); prefill.type = 'button'; prefill.id = 'qimen-audit-prefill';
+  prefill.addEventListener('click', () => qimenAuditPrefill(d));
+  append(fill, 'small', 'field-help', '按第 1 步的时刻用玄枢起局，把空着的格子都填上，再只改与参考盘不同的格子。没改的格子当作与参考盘相同参与比较；参考盘没有或看不清的项目请改回「—」。');
+  const fillMsg = append(fill, 'p', 'inline-msg'); fillMsg.id = 'qimen-audit-prefill-msg'; fillMsg.setAttribute('role', 'status');
+  if (qimenAuditPrefilled !== null) {
+    fillMsg.className = 'inline-msg ok';
+    fillMsg.textContent = qimenAuditPrefilled ? calT('已用玄枢的盘填入') + ' ' + qimenAuditPrefilled + calT(' 项') : calT('没有空着的格子需要预填');
+    qimenAuditPrefilled = null;
+  }
+  const pre = d.prefill || {root: {}, palaces: {}};
+  const root = append(plate, 'div', 'qr-root'); root.id = 'qimen-audit-root-form';
+  QA_ROOT.forEach(([key, label, options]) => qaSelect(root, 'qimen-ref-' + key, label, options, d.root[key], v => {d.root[key] = v; refreshCount();}, null, null, pre.root[key]));
+  const extraRoot = Object.keys(d.root).filter(k => !QA_ROOT.some(([key]) => key === k) && d.root[k] !== '');
+  if (extraRoot.length) qaExtras(plate, d.root, extraRoot, 'field-help qr-extra-root');
+  const board = append(plate, 'div', 'qr-board'); board.id = 'qimen-audit-board-form';
+  [4, 9, 2, 3, 5, 7, 8, 1, 6].forEach(n => {
+    const cell = append(board, 'fieldset', 'qr-cell' + (n === 5 ? ' center' : ''));
+    const legend = qaPalaceName(append(cell, 'legend', 'qr-cell-head'), n, ...QA_BOARD[n]); legend.id = `qimen-ref-${n}-legend`;
+    const fields = d.palaces[n] || (d.palaces[n] = {});
+    // A palace with a value of the user's own stands out; one holding only prefilled values does not.
+    const mark = () => cell.classList.toggle('is-filled', Object.entries(fields).some(([k, v]) => v !== '' && v !== (pre.palaces[n] || {})[k]));
+    const grid = append(cell, 'div', 'qr-fields');
+    const shown = qaCellKeys(n);
+    shown.forEach(([key, label, options]) =>
+      qaSelect(grid, `qimen-ref-${n}-${key}`, label, options, fields[key], v => {fields[key] = v; refreshCount(); mark();}, null, legend.id, (pre.palaces[n] || {})[key]));
+    // The centre palace has no deity or door; such values from JSON are listed here with the other extras.
+    const extra = Object.keys(fields).filter(k => !shown.some(([key]) => key === k) && fields[k] !== '');
+    if (extra.length) qaExtras(cell, fields, extra, 'qr-extra');
+    mark();
+  });
   const runRow = append(setup, 'div', 'qr-run');
   const run = append(runRow, 'button', 'scan-run', '核验参考盘'); run.id = 'qimen-audit-run'; run.type = 'button';
   const count = append(runRow, 'span', 'qr-count'); count.id = 'qimen-audit-count'; count.setAttribute('aria-live', 'polite');
   const clearAll = append(runRow, 'button', 'tiny-button', '清空盘面'); clearAll.id = 'qimen-audit-clear'; clearAll.type = 'button';
-  clearAll.addEventListener('click', () => {qimenAuditUndo = {root: d.root, palaces: d.palaces}; d.root = {}; d.palaces = {}; setTimeout(() => {render(); const u = $('#qimen-audit-undo'); if (u) u.focus();});});
+  clearAll.addEventListener('click', () => {qimenAuditUndo = {root: d.root, palaces: d.palaces, prefill: d.prefill}; d.root = {}; d.palaces = {}; d.prefill = null; setTimeout(() => {render(); const u = $('#qimen-audit-undo'); if (u) u.focus();});});
   // A clear can be taken back until the board is filled again.
   if (qimenAuditUndo) {
     const undo = append(runRow, 'button', 'tiny-button', '撤销清空'); undo.id = 'qimen-audit-undo'; undo.type = 'button';
@@ -426,6 +485,8 @@ function renderQimenAudit() {
     const missing = !n ? '先在盘面上选至少一项' : noTime ? '还需填写日期与时间' : d.source.trim().length < 4 ? '还需填写参考来源（至少 4 个字）' : d.school.trim().length < 2 ? '还需填写参考流派' : '';
     count.textContent = '';
     if (n === 1) texts(count, '将比较 1 项'); else if (n) texts(count, '将比较 ', n, ' 项');
+    const kept = n ? qimenAuditKept(d) : 0;
+    if (kept) texts(append(count, 'span', 'qr-kept'), ' · ', '其中沿用预填', ' ', kept, ' 项');
     if (n && missing) count.append(' ');
     if (missing) append(count, 'span', 'qr-missing', missing);
     if (n) qimenAuditUndo = null;
