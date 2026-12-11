@@ -1,0 +1,17 @@
+{
+  "name": "mcp-app-template",
+  "displayName": "MCP App Template",
+  "version": "0.1.0",
+  "description": "An MCP App built from the Viper template: a tool with an interactive view that hosts render inline, over stdio or local HTTP.",
+  "author": {
+    "name": "Kukutx",
+    "url": "https://github.com/Kukutx"
+  },
+  "homepage": "https://github.com/Kukutx/Viper/tree/main/mcp-app-template#readme",
+  "repository": "https://github.com/Kukutx/Viper/tree/main/mcp-app-template",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "mcp-apps"
+  ]
+}

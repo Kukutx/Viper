@@ -85,7 +85,7 @@ cd tools && npm ci && cd ..
 node tools/viper.mjs new weather-mcp --description "Weather forecasts for any city, over MCP."
 ```
 
-This creates `weather-mcp/` from the `mcp-server` template (a TypeScript MCP server on the official SDK, bundled into one file and packaged as a Claude Code plugin) and wires it into the registry, this README, `viper.yml`, Dependabot and the issue forms. `--template mcp-server-python` starts a Python server instead (official SDK, run with uv); `node tools/viper.mjs templates` lists them all, and [tools/templates/README.md](tools/templates/README.md) describes them. To bring in an existing repository with its history instead, follow [CONTRIBUTING.md](CONTRIBUTING.md#bringing-in-an-existing-repository).
+This creates `weather-mcp/` from the `mcp-server` template (a TypeScript MCP server on the official SDK, bundled into one file and packaged as a Claude Code plugin) and wires it into the registry, this README, `viper.yml`, Dependabot and the issue forms. `--template mcp-app` starts an MCP App, a tool with an interactive view that hosts such as Claude and ChatGPT render in the conversation, and `--template mcp-server-python` a Python server (official SDK, run with uv); run `node tools/viper.mjs new` alone in a terminal to be asked for each choice; `node tools/viper.mjs templates` lists them all, and [tools/templates/README.md](tools/templates/README.md) describes them. To bring in an existing repository with its history instead, follow [CONTRIBUTING.md](CONTRIBUTING.md#bringing-in-an-existing-repository).
 
 ## Contributing and security
 

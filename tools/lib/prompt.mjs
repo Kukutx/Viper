@@ -43,7 +43,7 @@ export async function askForNewProject(root, given, { input = process.stdin, out
       say('\nTemplates:');
       templates.forEach((name, index) => say(`  ${index + 1}. ${name.padEnd(20)} ${readTemplate(root, name).description}`));
       while (!templates.includes(template)) {
-        const answer = await ask('Template, by number or name', '1');
+        const answer = await ask('Template, by number or name', String(templates.indexOf('mcp-server') + 1 || 1));
         template = /^\d+$/.test(answer) ? (templates[Number(answer) - 1] ?? '') : answer;
         if (!templates.includes(template)) say(`  Choose 1 to ${templates.length}, or one of: ${templates.join(', ')}.`);
       }

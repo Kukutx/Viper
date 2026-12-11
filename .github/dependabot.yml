@@ -79,6 +79,7 @@ updates:
     directories:
       - /tools
       - /tools/templates/mcp-server
+      - /tools/templates/mcp-app
     target-branch: main
     schedule:
       interval: weekly
