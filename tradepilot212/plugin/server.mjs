@@ -3921,15 +3921,15 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo3, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id, k) => `
-          let ${id}_ab = false;
-          for (let i = 0; i < ${id}.issues.length; i++) {
-            const iss = ${id}.issues[i];
+    const prefixStr = (id2, k) => `
+          let ${id2}_ab = false;
+          for (let i = 0; i < ${id2}.issues.length; i++) {
+            const iss = ${id2}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
-            if (iss.continue !== true) ${id}_ab = true;
+            if (iss.continue !== true) ${id2}_ab = true;
           }
-          if (${id}_ab && ctx && ctx.abortEarly) {
+          if (${id2}_ab && ctx && ctx.abortEarly) {
             payload.value = newResult;
             return payload;
           }`;
@@ -3943,34 +3943,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key of normalized.allKeys) {
       if (key === "__proto__")
         continue;
-      const id = ids[key];
+      const id2 = ids[key];
       const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
       const isPresent = `${k} in input`;
       const schema = shape[key];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
-      doc.write(`const ${id} = ${parseStr(k)};`);
+      doc.write(`const ${id2} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id}_present` : `${id}.value !== undefined || ${id}_present`;
+        const assign = optin === "optional" ? `${id2}_present` : `${id2}.value !== undefined || ${id2}_present`;
         doc.write(`
-        const ${id}_present = ${isPresent};
-        if (!${id}.issues.length || ${id}_present) {
-          if (${id}.issues.length) {${prefixStr(id, k)}
+        const ${id2}_present = ${isPresent};
+        if (!${id2}.issues.length || ${id2}_present) {
+          if (${id2}.issues.length) {${prefixStr(id2, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id}.value;
+            newResult[${k}] = ${id2}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id}_present = ${isPresent};
-        if (${id}.issues.length) {${prefixStr(id, k)}
+        const ${id2}_present = ${isPresent};
+        if (${id2}.issues.length) {${prefixStr(id2, k)}
         }
-        if (!${id}_present && !${id}.issues.length) {
+        if (!${id2}_present && !${id2}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -3983,22 +3983,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           }
         }
 
-        if (${id}_present) {
-          newResult[${k}] = ${id}.value;
+        if (${id2}_present) {
+          newResult[${k}] = ${id2}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id}.issues.length) {${prefixStr(id, k)}
+        if (${id2}.issues.length) {${prefixStr(id2, k)}
         }
       `);
         if (optin === "defaulted") {
-          doc.write(`newResult[${k}] = ${id}.value;`);
+          doc.write(`newResult[${k}] = ${id2}.value;`);
         } else {
           doc.write(`
-        if (${id}.value !== undefined || ${isPresent}) {
-          newResult[${k}] = ${id}.value;
+        if (${id2}.value !== undefined || ${isPresent}) {
+          newResult[${k}] = ${id2}.value;
         }
       `);
         }
@@ -16026,26 +16026,26 @@ function extractDefs(ctx, schema) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id) {
-      const existing = idToSchema.get(id);
+    const id2 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id2) {
+      const existing = idToSchema.get(id2);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id2}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id, entry[0]);
+      idToSchema.set(id2, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id2) => id2);
+      const uriGenerator = ctx.external.uri ?? ((id3) => id3);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id;
-      return { defId: id, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id)}` };
+      const id2 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id2;
+      return { defId: id2, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id2)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -16093,8 +16093,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id) {
+    const id2 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id2) {
       extractToDef(entry);
       continue;
     }
@@ -16327,10 +16327,10 @@ function finalize(ctx, schema) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id = ctx.external.registry.get(schema)?.id;
-    if (!id)
+    const id2 = ctx.external.registry.get(schema)?.id;
+    if (!id2)
       throw new Error("Schema is missing an `id` property");
-    result2.$id = ctx.external.uri(id);
+    result2.$id = ctx.external.uri(id2);
   }
   assignProps(result2, root2.defId ? root2.schema : root2.def ?? root2.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
@@ -16936,7 +16936,7 @@ function stringifyKeyNames(bySchema, json3, visited) {
   const values = json3.enum ?? (json3.const !== void 0 ? [json3.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json3;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id, ...rest } = json3;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id2, ...rest } = json3;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -22083,8 +22083,8 @@ var REF_REWRITE_NAME_MAP_KEYS = /* @__PURE__ */ new Set([
   "dependentSchemas",
   "dependencies"
 ]);
-function establishesNewBase(id) {
-  return id !== void 0 && !(typeof id === "string" && id.startsWith("#"));
+function establishesNewBase(id2) {
+  return id2 !== void 0 && !(typeof id2 === "string" && id2.startsWith("#"));
 }
 function wrapOutputSchemaForLegacy(natural) {
   const $schema = typeof natural["$schema"] === "string" ? natural["$schema"] : void 0;
@@ -27544,9 +27544,9 @@ var require_resolve = /* @__PURE__ */ __commonJSMin(((exports2) => {
     }
     return count;
   }
-  function getFullPath(resolver, id = "", normalize) {
-    if (normalize !== false) id = normalizeId(id);
-    return _getFullPath(resolver, resolver.parse(id));
+  function getFullPath(resolver, id2 = "", normalize) {
+    if (normalize !== false) id2 = normalizeId(id2);
+    return _getFullPath(resolver, resolver.parse(id2));
   }
   exports2.getFullPath = getFullPath;
   function _getFullPath(resolver, p) {
@@ -27554,13 +27554,13 @@ var require_resolve = /* @__PURE__ */ __commonJSMin(((exports2) => {
   }
   exports2._getFullPath = _getFullPath;
   const TRAILING_SLASH_HASH = /#\/?$/;
-  function normalizeId(id) {
-    return id ? id.replace(TRAILING_SLASH_HASH, "") : "";
+  function normalizeId(id2) {
+    return id2 ? id2.replace(TRAILING_SLASH_HASH, "") : "";
   }
   exports2.normalizeId = normalizeId;
-  function resolveUrl(resolver, baseId, id) {
-    id = normalizeId(id);
-    return resolver.resolve(baseId, id);
+  function resolveUrl(resolver, baseId, id2) {
+    id2 = normalizeId(id2);
+    return resolver.resolve(baseId, id2);
   }
   exports2.resolveUrl = resolveUrl;
   const ANCHOR = /^[a-z_][-a-z0-9._]*$/i;
@@ -28205,8 +28205,8 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
     const refPath = (0, resolve_1._getFullPath)(this.opts.uriResolver, p);
     let baseId = (0, resolve_1.getFullPath)(this.opts.uriResolver, root2.baseId, void 0);
     if (Object.keys(root2.schema).length > 0 && refPath === baseId) return getJsonPointer.call(this, p, root2);
-    const id = (0, resolve_1.normalizeId)(refPath);
-    const schOrRef = this.refs[id] || this.schemas[id];
+    const id2 = (0, resolve_1.normalizeId)(refPath);
+    const schOrRef = this.refs[id2] || this.schemas[id2];
     if (typeof schOrRef == "string") {
       const sch = resolveSchema.call(this, root2, schOrRef);
       if (typeof (sch === null || sch === void 0 ? void 0 : sch.schema) !== "object") return;
@@ -28214,7 +28214,7 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
     }
     if (typeof (schOrRef === null || schOrRef === void 0 ? void 0 : schOrRef.schema) !== "object") return;
     if (!schOrRef.validate) compileSchema.call(this, schOrRef);
-    if (id === (0, resolve_1.normalizeId)(ref)) {
+    if (id2 === (0, resolve_1.normalizeId)(ref)) {
       const { schema } = schOrRef;
       const { schemaId } = this.opts;
       const schId = schema[schemaId];
@@ -29011,10 +29011,10 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
   }
   function hasMalformedPercentEncoding(component) {
     if (component === void 0) return false;
-    let percent = component.indexOf("%");
-    while (percent !== -1) {
-      if (percent + 2 >= component.length || !/^[\da-f]{2}$/iu.test(component.slice(percent + 1, percent + 3))) return true;
-      percent = component.indexOf("%", percent + 3);
+    let percent2 = component.indexOf("%");
+    while (percent2 !== -1) {
+      if (percent2 + 2 >= component.length || !/^[\da-f]{2}$/iu.test(component.slice(percent2 + 1, percent2 + 3))) return true;
+      percent2 = component.indexOf("%", percent2 + 3);
     }
     return false;
   }
@@ -29435,13 +29435,13 @@ var require_core$3 = /* @__PURE__ */ __commonJSMin(((exports2) => {
         for (const sch of schema) this.addSchema(sch, void 0, _meta, _validateSchema);
         return this;
       }
-      let id;
+      let id2;
       if (typeof schema === "object") {
         const { schemaId } = this.opts;
-        id = schema[schemaId];
-        if (id !== void 0 && typeof id != "string") throw new Error(`schema ${schemaId} must be string`);
+        id2 = schema[schemaId];
+        if (id2 !== void 0 && typeof id2 != "string") throw new Error(`schema ${schemaId} must be string`);
       }
-      key = (0, resolve_1.normalizeId)(key || id);
+      key = (0, resolve_1.normalizeId)(key || id2);
       this._checkUnique(key);
       this.schemas[key] = this._addSchema(schema, _meta, key, _validateSchema, true);
       return this;
@@ -29506,11 +29506,11 @@ var require_core$3 = /* @__PURE__ */ __commonJSMin(((exports2) => {
         case "object": {
           const cacheKey = schemaKeyRef;
           this._cache.delete(cacheKey);
-          let id = schemaKeyRef[this.opts.schemaId];
-          if (id) {
-            id = (0, resolve_1.normalizeId)(id);
-            delete this.schemas[id];
-            delete this.refs[id];
+          let id2 = schemaKeyRef[this.opts.schemaId];
+          if (id2) {
+            id2 = (0, resolve_1.normalizeId)(id2);
+            delete this.schemas[id2];
+            delete this.refs[id2];
           }
           return this;
         }
@@ -29602,14 +29602,14 @@ var require_core$3 = /* @__PURE__ */ __commonJSMin(((exports2) => {
       }
     }
     _addSchema(schema, meta3, baseId, validateSchema = this.opts.validateSchema, addSchema = this.opts.addUsedSchema) {
-      let id;
+      let id2;
       const { schemaId } = this.opts;
-      if (typeof schema == "object") id = schema[schemaId];
+      if (typeof schema == "object") id2 = schema[schemaId];
       else if (this.opts.jtd) throw new Error("schema must be object");
       else if (typeof schema != "boolean") throw new Error("schema must be object or boolean");
       let sch = this._cache.get(schema);
       if (sch !== void 0) return sch;
-      baseId = (0, resolve_1.normalizeId)(id || baseId);
+      baseId = (0, resolve_1.normalizeId)(id2 || baseId);
       const localRefs = resolve_1.getSchemaRefs.call(this, schema, baseId);
       sch = new compile_1.SchemaEnv({
         schema,
@@ -29626,8 +29626,8 @@ var require_core$3 = /* @__PURE__ */ __commonJSMin(((exports2) => {
       if (validateSchema) this.validateSchema(schema, true);
       return sch;
     }
-    _checkUnique(id) {
-      if (this.schemas[id] || this.refs[id]) throw new Error(`schema with key or id "${id}" already exists`);
+    _checkUnique(id2) {
+      if (this.schemas[id2] || this.refs[id2]) throw new Error(`schema with key or id "${id2}" already exists`);
     }
     _compileSchemaEnv(sch) {
       if (sch.meta) this._compileMetaSchema(sch);
@@ -29943,8 +29943,8 @@ var require_multipleOf = /* @__PURE__ */ __commonJSMin(((exports2) => {
       const { gen, data, schemaCode, it } = cxt;
       const prec = it.opts.multipleOfPrecision;
       const res = gen.let("res");
-      const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
-      cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+      const invalid2 = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
+      cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid2}))`);
     }
   };
   exports2.default = def;
@@ -32676,8 +32676,8 @@ var require_formats = /* @__PURE__ */ __commonJSMin(((exports2) => {
     if (!matches) return false;
     const year = +matches[1];
     const month = +matches[2];
-    const day2 = +matches[3];
-    return month >= 1 && month <= 12 && day2 >= 1 && day2 <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
+    const day3 = +matches[3];
+    return month >= 1 && month <= 12 && day3 >= 1 && day3 <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
   }
   function compareDate(d1, d2) {
     if (!(d1 && d2)) return void 0;
@@ -32687,7 +32687,7 @@ var require_formats = /* @__PURE__ */ __commonJSMin(((exports2) => {
   }
   const TIME = /^(\d\d):(\d\d):(\d\d(?:\.\d+)?)(z|([+-])(\d\d)(?::?(\d\d))?)?$/i;
   function getTime(strictTimeZone) {
-    return function time3(str) {
+    return function time4(str) {
       const matches = TIME.exec(str);
       if (!matches) return false;
       const hr = +matches[1];
@@ -32724,10 +32724,10 @@ var require_formats = /* @__PURE__ */ __commonJSMin(((exports2) => {
   }
   const DATE_TIME_SEPARATOR = /t|\s/i;
   function getDateTime(strictTimeZone) {
-    const time3 = getTime(strictTimeZone);
+    const time4 = getTime(strictTimeZone);
     return function date_time(str) {
       const dateTime = str.split(DATE_TIME_SEPARATOR);
-      return dateTime.length === 2 && date5(dateTime[0]) && time3(dateTime[1]);
+      return dateTime.length === 2 && date5(dateTime[0]) && time4(dateTime[1]);
     };
   }
   function compareDateTime(dt1, dt2) {
@@ -33261,10 +33261,10 @@ var LegacyInputRequiredShim = class {
     const { maxRounds, roundTimeoutMs } = this._host;
     const outerSignal = ctx.mcpReq.signal;
     let current = firstResult;
-    let round23 = 0;
+    let round24 = 0;
     while (true) {
-      round23 += 1;
-      if (round23 > maxRounds) return legacyShimFailure(method, inputRequiredRoundsExceededMessage(method, maxRounds));
+      round24 += 1;
+      if (round24 > maxRounds) return legacyShimFailure(method, inputRequiredRoundsExceededMessage(method, maxRounds));
       const inputRequests = current.inputRequests;
       const hasInputRequests = inputRequests != null && Object.keys(inputRequests).length > 0;
       const requestState = typeof current.requestState === "string" ? current.requestState : void 0;
@@ -33828,7 +33828,7 @@ var Server = class extends Protocol {
       if (hasPreviousToolUse) {
         const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
         const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id) => toolResultIds.has(id))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
+        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id2) => toolResultIds.has(id2))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
       }
     }
     const hasTools = Boolean(params.tools || params.toolChoice);
@@ -34799,9 +34799,9 @@ function payload(kinds, fields) {
 var drafted = "environment:s purpose:s title:s legs:a notes:a credentials:o writeEnabled:b";
 var dashboard = "appName:s environment:s credentials:o account:o positions:a orders:a activity:a preferences:o timestamp:s writeEnabled:b";
 var holding = "environment:s credentials:o ticker:s instrument:o accountCurrency:s accountRate:n position:o watching:o weight:n orders:a alerts:a journal:a market:o history:o prices:o day:o timestamp:s writeEnabled:b";
-var pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a writeEnabled:b";
+var pies = "environment:s credentials:o timestamp:s pies:a totals:o currency:s notes:a retired:o writeEnabled:b";
 var plan = "environment:s credentials:o candidates:a account:o timestamp:s writeEnabled:b";
-var automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o settings:o timestamp:s writeEnabled:b";
+var automation = "environment:s credentials:o plans:a alerts:a accountAlerts:a links:a instruments:a usageToday:o currency:s account:o policy:o connection:o settings:o timestamp:s writeEnabled:b";
 var execution = "environment:s ok:b status:s order:u message:s";
 var TOOL_OUTPUT = {
   analyze_portfolio_allocation: payload("allocation", "environment:s accountCurrency:s totalValue:n investedValue:n cash:n availableCash:n cashWeight:n holdings:a byCurrency:a byType:a concentration:o flags:a drift:o risk:o fxFeeRate:n timestamp:s credentials:o writeEnabled:b"),
@@ -34809,7 +34809,7 @@ var TOOL_OUTPUT = {
   app_execute_cancel: payload("order_execution", execution),
   app_execute_order: payload("order_execution", `${execution} verificationId:s`),
   app_execute_replace: payload("replace_execution", "environment:s orderId:s ok:b stage:s reason:s order:u newOrderId:s draft:o message:s verificationId:s"),
-  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s"),
+  app_execute_pie_change: payload("pie_change_result", "environment:s action:s ok:b status:s pieId:n pie:u message:s error:o"),
   app_get_automation: payload("automation", automation),
   app_get_dashboard: payload("portfolio", dashboard),
   app_get_holding: payload("holding", holding),
@@ -34823,6 +34823,7 @@ var TOOL_OUTPUT = {
   app_prepare_replace: payload("replace_preview", "token:s expiresAt:s snapshotAt:s environment:s orderId:s original:o draft:o instrument:o estimatedNotional:n estimatedNotionalCurrency:s estimatedAccountNotional:n accountCurrency:s availableCash:n availableToSell:n notices:a policy:a impact:o warnings:a"),
   app_prepare_pie_change: payload("pie_change_preview", "token:s expiresAt:s environment:s action:s pieId:n request:o current:o changes:a notices:a"),
   app_verify_unknown_execution: payload("execution_verification", "verificationId:s environment:s operation:s status:s message:s"),
+  check_connection: payload("connection", "credentials:o environment:s environments:a timestamp:s"),
   get_automation_overview: payload("automation", automation),
   get_cash_history: payload("cash_history", "environment:s period:o items:a count:n offset:n maxPages:n totals:o currency:s filter:o truncated:b timestamp:s"),
   get_holding_detail: payload("holding", holding),
@@ -34832,7 +34833,7 @@ var TOOL_OUTPUT = {
   get_order_status: payload("order_status", "environment:s orderId:s state:s order:o fills:a timestamp:s"),
   get_pie: payload("pies", pies),
   get_portfolio_dashboard: payload("portfolio", dashboard),
-  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
+  get_portfolio_performance: payload("performance", "environment:s accountCurrency:s period:o coverage:o contributions:o income:o costs:o realizedProfitLoss:n unrealizedProfitLoss:n currentValue:n simpleReturn:n annualizedReturn:n timeWeighted:o benchmark:o valueHistory:a valueEstimate:o trades:o byTicker:a notes:a timestamp:s credentials:o writeEnabled:b"),
   get_portfolio_today: payload("portfolio", `${dashboard} today:o`),
   get_quote: payload("quote", "environment:s instrument:o price:n asOf:s source:s"),
   get_recent_trading_activity: payload("activity", "environment:s activity:a timestamp:s"),
@@ -34844,6 +34845,7 @@ var TOOL_OUTPUT = {
   list_pies: payload("pies", pies),
   list_price_alerts: payload("price_alerts", "environment:s defaultEnvironment:s alerts:a accountAlerts:a webhook:b timestamp:s"),
   manage_account_alerts: payload("account_alert", "alert:o deleted:u"),
+  manage_backup: payload("backup_export|backup_preview|backup_import", "environment:s fileName:s counts:o leftOut:n backup:o from:o mode:s crossEnvironment:b applied:b kinds:a notes:a timestamp:s"),
   manage_history_export: payload("history_export", "environment:s reports:a requested:o report:o summary:o records:a recordCount:n"),
   manage_investment_plans: payload("investment_plan", "plan:o deleted:u"),
   manage_price_alerts: payload("price_alert", "alert:o deleted:u"),
@@ -34868,6 +34870,135 @@ var TOOL_OUTPUT = {
   test_notifications: payload("notification_test", "results:a locale:s quietHours:u timestamp:s")
 };
 
+// src/core/rate-limit.ts
+var windows = /* @__PURE__ */ new Map();
+var MAX_WINDOWS = 500;
+var MAX_RESET_MS = 5 * 6e4;
+var PROBE_MS = 2e3;
+function endpointOf(method, path4) {
+  const bare = path4.split("?")[0].replace(/\/(\d+|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)(?=\/|$)/g, "/{id}");
+  return `${method} ${bare}`;
+}
+function limitKey(account, method, path4) {
+  return `${account} ${endpointOf(method, path4)}`;
+}
+function recordLimit(key, headers, now = Date.now()) {
+  const remaining = Number(headers.get("x-ratelimit-remaining") ?? NaN);
+  const resetAt = Number(headers.get("x-ratelimit-reset") ?? NaN);
+  if (!Number.isFinite(remaining) || !Number.isFinite(resetAt) || remaining < 0 || resetAt <= 0) return;
+  const reset = Math.min(resetAt > 1e10 ? resetAt : resetAt * 1e3, now + MAX_RESET_MS);
+  if (reset <= now) {
+    windows.delete(key);
+    return;
+  }
+  const limit = Number(headers.get("x-ratelimit-limit") ?? NaN);
+  windows.delete(key);
+  windows.set(key, { remaining: Math.floor(remaining), reset, ...Number.isFinite(limit) && limit > 0 ? { limit: Math.floor(limit) } : {} });
+  if (windows.size > MAX_WINDOWS) windows.delete(windows.keys().next().value);
+}
+function waitFor(key, now = Date.now()) {
+  const window = windows.get(key);
+  if (!window) return 0;
+  if (window.reset <= now) {
+    if (window.remaining <= 0) windows.set(key, { remaining: 0, reset: now + PROBE_MS });
+    else windows.delete(key);
+    return 0;
+  }
+  if (window.remaining > 0) {
+    window.remaining -= 1;
+    return 0;
+  }
+  return window.reset - now;
+}
+function waitIfSent(key, now = Date.now()) {
+  const window = windows.get(key);
+  return window && window.reset > now && window.remaining <= 0 ? window.reset - now : 0;
+}
+function limitOf(key, now = Date.now()) {
+  const window = windows.get(key);
+  if (!window || window.reset <= now) return void 0;
+  return { remaining: Math.max(0, window.remaining), ...window.limit === void 0 ? {} : { limit: window.limit }, resetAt: window.reset };
+}
+
+// src/shared/broker-scopes.ts
+var BROKER_SCOPES = [
+  "account",
+  "portfolio",
+  "orders:read",
+  "orders:execute",
+  "history:orders",
+  "history:dividends",
+  "history:transactions",
+  "metadata",
+  "pies:read",
+  "pies:write"
+];
+var SCOPE_LABELS = {
+  account: "the account summary",
+  portfolio: "the holdings",
+  "orders:read": "open orders",
+  "orders:execute": "placing and cancelling orders",
+  "history:orders": "the order history",
+  "history:dividends": "the dividend history",
+  "history:transactions": "deposits, withdrawals and other cash transactions",
+  metadata: "instruments and exchange hours",
+  "pies:read": "reading pies",
+  "pies:write": "creating, changing and deleting pies"
+};
+function scopeLabel(scope) {
+  return SCOPE_LABELS[scope];
+}
+var HISTORY_SCOPES = ["history:orders", "history:dividends", "history:transactions"];
+var WRITE_SCOPES = ["orders:execute", "pies:write"];
+var FIRST_WRITE = { "orders:execute": "order", "pies:write": "pie_change" };
+function firstWriteOf(scope) {
+  return Object.hasOwn(FIRST_WRITE, scope) ? FIRST_WRITE[scope] : void 0;
+}
+var OPERATION_SCOPES = {
+  "GET /equity/account/summary": "account",
+  "GET /equity/positions": "portfolio",
+  "GET /equity/orders": "orders:read",
+  "GET /equity/orders/{id}": "orders:read",
+  "POST /equity/orders/market": "orders:execute",
+  "POST /equity/orders/limit": "orders:execute",
+  "POST /equity/orders/stop": "orders:execute",
+  "POST /equity/orders/stop_limit": "orders:execute",
+  "DELETE /equity/orders/{id}": "orders:execute",
+  "GET /equity/history/orders": "history:orders",
+  "GET /equity/history/dividends": "history:dividends",
+  "GET /equity/history/transactions": "history:transactions",
+  "GET /equity/history/exports": null,
+  "POST /equity/history/exports": null,
+  "GET /equity/metadata/exchanges": "metadata",
+  "GET /equity/metadata/instruments": "metadata",
+  "GET /equity/pies": "pies:read",
+  "GET /equity/pies/{id}": "pies:read",
+  "POST /equity/pies": "pies:write",
+  "POST /equity/pies/{id}": "pies:write",
+  "DELETE /equity/pies/{id}": "pies:write",
+  "POST /equity/pies/{id}/duplicate": "pies:write"
+};
+function scopeOfOperation(operation) {
+  return Object.hasOwn(OPERATION_SCOPES, operation) ? OPERATION_SCOPES[operation] : void 0;
+}
+function isBrokerScope(value) {
+  return BROKER_SCOPES.includes(value);
+}
+function scopeFromRefusal(body) {
+  const text = typeof body === "string" ? body : body == null ? "" : JSON.stringify(body);
+  const named = /Scope\(\s*([a-z]+(?::[a-z]+)?)\s*\)\s*missing/i.exec(text)?.[1]?.toLowerCase();
+  return named && isBrokerScope(named) ? named : void 0;
+}
+function parseScopeList(raw) {
+  const scopes2 = /* @__PURE__ */ new Set();
+  for (const item of raw.split(/[\s,]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean)) {
+    if (item === "history") for (const scope of HISTORY_SCOPES) scopes2.add(scope);
+    else if (isBrokerScope(item)) scopes2.add(item);
+    else throw new Error(`Unknown Trading 212 permission "${item}": use ${BROKER_SCOPES.join(", ")} or history`);
+  }
+  return BROKER_SCOPES.filter((scope) => scopes2.has(scope));
+}
+
 // src/core/sample-broker.ts
 var SAMPLE_BASE_URL = "https://sample.tradepilot.invalid/api/v0";
 var INSTRUMENTS = [
@@ -34878,6 +35009,8 @@ var INSTRUMENTS = [
   { ticker: "TSLA_US_EQ", name: "Tesla", shortName: "TSLA", currencyCode: "USD", isin: "US88160R1014", type: "STOCK", price: 244.1, extendedHours: true, workingScheduleId: 1 },
   { ticker: "VUSAl_EQ", name: "Vanguard S&P 500 UCITS ETF (Dist)", shortName: "VUSA", currencyCode: "GBX", isin: "IE00B3XXRP09", type: "ETF", price: 9175, workingScheduleId: 2 },
   { ticker: "EUNLd_EQ", name: "iShares Core MSCI World UCITS ETF (Acc)", shortName: "EUNL", currencyCode: "EUR", isin: "IE00B4L5Y983", type: "ETF", price: 98.42, workingScheduleId: 3 },
+  // Held since a spin-off from Coca-Cola in the sample's history (made up, as the sample's other events are).
+  { ticker: "CCEP_US_EQ", name: "Coca-Cola Europacific Partners", shortName: "CCEP", currencyCode: "USD", isin: "GB00BDCPN049", type: "STOCK", price: 80.1, workingScheduleId: 1 },
   // Not held and never traded: something to watch.
   { ticker: "AMZN_US_EQ", name: "Amazon", shortName: "AMZN", currencyCode: "USD", isin: "US0231351067", type: "STOCK", price: 186.4, extendedHours: true, workingScheduleId: 1 },
   { ticker: "ASMLa_EQ", name: "ASML Holding", shortName: "ASML", currencyCode: "EUR", isin: "NL0010273215", type: "STOCK", price: 642.3, workingScheduleId: 3 },
@@ -34889,6 +35022,18 @@ var INSTRUMENTS = [
 ];
 var EUR_PER_UNIT = { EUR: 1, USD: 0.92, GBX: 0.0118 };
 var EUR_PER_UNIT_BOUGHT = { USD: 0.95, GBX: 0.0114 };
+var RATE_DRIFT_MS = 400 * 864e5;
+function sampleRate(currency, ago) {
+  if (currency === "GBP") {
+    const pence2 = sampleRate("GBX", ago);
+    return pence2 === void 0 ? void 0 : pence2 * 100;
+  }
+  const now = EUR_PER_UNIT[currency];
+  if (now === void 0) return void 0;
+  const then = EUR_PER_UNIT_BOUGHT[currency];
+  if (then === void 0) return now;
+  return Math.round((now + (then - now) * Math.min(1, Math.max(0, ago / RATE_DRIFT_MS))) * 1e6) / 1e6;
+}
 function createSampleQuotes() {
   const byTicker = new Map(INSTRUMENTS.map((item) => [item.ticker.toUpperCase(), item]));
   return {
@@ -34906,6 +35051,22 @@ function createSampleQuotes() {
       const toEur = EUR_PER_UNIT[target];
       if (!fromEur || !toEur || source === target) return void 0;
       return { from: source, to: target, rate: fromEur / toEur, asOf: (/* @__PURE__ */ new Date()).toISOString(), source: "sample" };
+    },
+    // Each weekday's rate on the straight line the sample fills' rates follow, so the history and its rates agree.
+    async fxHistory(from, to, start) {
+      const source = from.toUpperCase();
+      const target = to.toUpperCase();
+      if (source === target || sampleRate(source, 0) === void 0 || sampleRate(target, 0) === void 0) return void 0;
+      const day3 = 864e5;
+      const now = Date.now();
+      const points3 = [];
+      for (let time4 = Math.floor(start.getTime() / day3) * day3; time4 <= now; time4 += day3) {
+        const weekday2 = new Date(time4).getUTCDay();
+        if (weekday2 === 0 || weekday2 === 6) continue;
+        const ago = Math.max(0, now - (time4 + day3 / 2));
+        points3.push({ date: new Date(time4).toISOString().slice(0, 10), close: Math.round(sampleRate(source, ago) / sampleRate(target, ago) * 1e6) / 1e6 });
+      }
+      return points3;
     }
   };
 }
@@ -34914,19 +35075,29 @@ var round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digi
 function weekdaySchedule(openHour, closeHour, now) {
   const events = [];
   for (let offset = -3; offset < 10; offset++) {
-    const day2 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset);
-    const weekday2 = new Date(day2).getUTCDay();
+    const day3 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset);
+    const weekday2 = new Date(day3).getUTCDay();
     if (weekday2 === 0 || weekday2 === 6) continue;
-    events.push({ date: new Date(day2 + openHour * 36e5).toISOString(), type: "OPEN" }, { date: new Date(day2 + closeHour * 36e5).toISOString(), type: "CLOSE" });
+    events.push({ date: new Date(day3 + openHour * 36e5).toISOString(), type: "OPEN" }, { date: new Date(day3 + closeHour * 36e5).toISOString(), type: "CLOSE" });
   }
   return events;
 }
-function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(input2, init)) {
+function scenarioRefusal(scenario, method, path4) {
+  if (!scenario) return void 0;
+  const operation = endpointOf(method, path4);
+  if (scenario.piesRetired && operation.split(" ")[1].startsWith("/equity/pies")) return new Response("Gone", { status: 410, headers: { "content-type": "text/plain" } });
+  const scope = scopeOfOperation(operation);
+  const text = (body) => new Response(body, { status: 403, headers: { "content-type": "text/plain" } });
+  if (scope && scenario.missingScopes.includes(scope)) return text(`Scope( ${scope} ) missing for API key`);
+  if (scope === null && scenario.missingScopes.some((missing) => HISTORY_SCOPES.includes(missing))) return text("Missing Permissions");
+  return void 0;
+}
+function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(input2, init), scenario) {
   const started = Date.now();
   const daysAgo = (days) => new Date(started - days * 864e5).toISOString();
   const byTicker = new Map(INSTRUMENTS.map((item) => [item.ticker, item]));
-  const instrumentOf = (ticker) => byTicker.get(ticker);
-  const eur = (ticker, amount2) => amount2 * (EUR_PER_UNIT[instrumentOf(ticker)?.currencyCode ?? "EUR"] ?? 1);
+  const instrumentOf = (ticker2) => byTicker.get(ticker2);
+  const eur = (ticker2, amount2) => amount2 * (EUR_PER_UNIT[instrumentOf(ticker2)?.currencyCode ?? "EUR"] ?? 1);
   let cash = 3962.1;
   const realized = 412.6;
   const holdings = [
@@ -34934,7 +35105,8 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     { ticker: "MSFT_US_EQ", quantity: 6, average: 352.1, inPies: 1.4, createdAt: daysAgo(380) },
     { ticker: "NVDA_US_EQ", quantity: 20, average: 96.3, inPies: 4, createdAt: daysAgo(300) },
     { ticker: "VUSAl_EQ", quantity: 40, average: 8420, inPies: 3, createdAt: daysAgo(350) },
-    { ticker: "KO_US_EQ", quantity: 25, average: 64.9, inPies: 7, createdAt: daysAgo(330) }
+    { ticker: "KO_US_EQ", quantity: 25, average: 64.9, inPies: 7, createdAt: daysAgo(330) },
+    { ticker: "CCEP_US_EQ", quantity: 5.4, average: 62.4, inPies: 0, createdAt: daysAgo(130) }
   ].map((holding3) => ({ ...holding3, rate: EUR_PER_UNIT_BOUGHT[instrumentOf(holding3.ticker)?.currencyCode ?? "EUR"] }));
   let nextId = 9e4;
   const pending = [
@@ -34942,36 +35114,47 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     // A stop-loss on a holding, so the widget can show how far the trigger is from the last price.
     { id: 81235, ticker: "NVDA_US_EQ", side: "SELL", quantity: -5, filledQuantity: 0, status: "NEW", type: "STOP", stopPrice: 118, timeInForce: "GOOD_TILL_CANCEL", strategy: "QUANTITY", createdAt: daysAgo(3) }
   ];
-  const reservedShares = (ticker) => pending.reduce((sum, order) => sum + (order.ticker === ticker && Number(order.quantity) < 0 ? -Number(order.quantity) : 0), 0);
+  const reservedShares = (ticker2) => pending.reduce((sum, order) => sum + (order.ticker === ticker2 && Number(order.quantity) < 0 ? -Number(order.quantity) : 0), 0);
   const sellable = (holding3) => round(holding3.quantity - holding3.inPies - reservedShares(holding3.ticker), 6);
   const reservation = (order) => Number(order.quantity) > 0 ? eur(String(order.ticker), Number(order.quantity) * Number(order.limitPrice ?? order.stopPrice ?? instrumentOf(String(order.ticker))?.price ?? 0)) : 0;
   const history = [];
-  const rateOn = (currency, at) => {
-    const now = EUR_PER_UNIT[currency] ?? 1;
-    const then = EUR_PER_UNIT_BOUGHT[currency];
-    if (then === void 0) return now;
-    return round(now + (then - now) * Math.min(1, Math.max(0, (started - Date.parse(at)) / (400 * 864e5))), 6);
-  };
-  const addHistory = (ticker, quantity, price, at, realisedProfitLoss = 0, id = nextId++, initiatedFrom = "API") => {
-    const currency = instrumentOf(ticker)?.currencyCode ?? "EUR";
+  const rateOn = (currency, at) => sampleRate(currency, started - Date.parse(at)) ?? 1;
+  const addHistory = (ticker2, quantity, price, at, realisedProfitLoss = 0, id2 = nextId++, initiatedFrom = "API") => {
+    const currency = instrumentOf(ticker2)?.currencyCode ?? "EUR";
     const rate = rateOn(currency, at);
     history.unshift({
-      order: { id, ticker, side: quantity < 0 ? "SELL" : "BUY", type: "MARKET", status: "FILLED", initiatedFrom, quantity, filledQuantity: quantity, currency: instrumentOf(ticker)?.currencyCode, createdAt: at, instrument: { ticker, name: instrumentOf(ticker)?.name } },
-      fill: { id, filledAt: at, price, quantity, type: "TRADE", walletImpact: { currency: "EUR", fxRate: rate, netValue: round(Math.abs(quantity) * price * rate), realisedProfitLoss, taxes: quantity > 0 && instrumentOf(ticker)?.currencyCode === "USD" ? [] : [{ name: "FINRA_FEE", quantity: 0.02, currency: "EUR" }] } }
+      order: { id: id2, ticker: ticker2, side: quantity < 0 ? "SELL" : "BUY", type: "MARKET", status: "FILLED", initiatedFrom, quantity, filledQuantity: quantity, currency: instrumentOf(ticker2)?.currencyCode, createdAt: at, instrument: { ticker: ticker2, name: instrumentOf(ticker2)?.name } },
+      fill: { id: id2, filledAt: at, price, quantity, type: "TRADE", walletImpact: { currency: "EUR", fxRate: rate, netValue: round(Math.abs(quantity) * price * rate), realisedProfitLoss, taxes: quantity > 0 && instrumentOf(ticker2)?.currencyCode === "USD" ? [] : [{ name: "FINRA_FEE", quantity: 0.02, currency: "EUR" }] } }
     });
   };
-  const traded = ["AAPL_US_EQ", "MSFT_US_EQ", "NVDA_US_EQ", "KO_US_EQ", "VUSAl_EQ"].map((ticker) => instrumentOf(ticker));
+  const traded = ["AAPL_US_EQ", "MSFT_US_EQ", "NVDA_US_EQ", "KO_US_EQ", "VUSAl_EQ"].map((ticker2) => instrumentOf(ticker2));
   for (let index = 13; index >= 0; index--) {
     const instrument = traded[index % traded.length];
     const sell = index % 4 === 3;
     const source = instrument.ticker === "VUSAl_EQ" ? "AUTOINVEST" : sell ? "WEB" : index % 3 === 0 ? "API" : "IOS";
     addHistory(instrument.ticker, sell ? -2 : 3, round(instrument.price * (0.95 - index * 0.013)), daysAgo(20 + index * 24), sell ? 30 + index * 2 : 0, nextId++, source);
   }
+  let actionId = 70001;
+  const addAction = (ticker2, quantity, type, at, extra = {}) => {
+    const currency = instrumentOf(ticker2)?.currencyCode ?? "EUR";
+    const id2 = actionId++;
+    history.push({
+      order: { id: id2, ticker: ticker2, side: quantity < 0 ? "SELL" : "BUY", type: "MARKET", status: "FILLED", initiatedFrom: "SYSTEM", quantity, filledQuantity: quantity, currency, createdAt: at, instrument: { ticker: ticker2, name: instrumentOf(ticker2)?.name } },
+      fill: { id: id2, filledAt: at, price: extra.price ?? 0, quantity, type, walletImpact: { currency: "EUR", fxRate: rateOn(currency, at), netValue: extra.netValue ?? 0, realisedProfitLoss: 0, taxes: [] } }
+    });
+  };
+  addAction("AAPL_US_EQ", 3, "FOP", daysAgo(250));
+  addAction("NVDA_US_EQ", 0.4, "STOCK_DIVIDENDS", daysAgo(210));
+  addAction("KO_US_EQ", 0.2, "SCRIP_STOCK_DIVIDENDS", daysAgo(150), { price: 60.65, netValue: round(0.2 * 60.65 * rateOn("USD", daysAgo(150))) });
+  addAction("KO_US_EQ", -27, "SPIN_OFF", daysAgo(130));
+  addAction("KO_US_EQ", 27, "SPIN_OFF", daysAgo(130));
+  addAction("CCEP_US_EQ", 5.4, "SPIN_OFF", daysAgo(130));
+  history.sort((a, b) => String(b.fill.filledAt).localeCompare(String(a.fill.filledAt)));
   const dividends = [];
-  for (const [ticker, perShare, quantity, firstDay] of [["AAPL_US_EQ", 0.25, 12, 30], ["KO_US_EQ", 0.485, 25, 45], ["MSFT_US_EQ", 0.83, 6, 60], ["VUSAl_EQ", 27, 40, 80]]) {
+  for (const [ticker2, perShare, quantity, firstDay] of [["AAPL_US_EQ", 0.25, 12, 30], ["KO_US_EQ", 0.485, 25, 45], ["MSFT_US_EQ", 0.83, 6, 60], ["VUSAl_EQ", 27, 40, 80]]) {
     for (let quarter = 0; quarter < 4; quarter++) {
       const paidOn = daysAgo(firstDay + quarter * 91);
-      dividends.push({ reference: `${ticker}-${quarter}`, ticker, type: "ORDINARY", amount: round(eur(ticker, perShare * quantity) * (instrumentOf(ticker)?.isin?.startsWith("IE") ? 1 : 0.85)), currency: "EUR", tickerCurrency: instrumentOf(ticker)?.currencyCode, grossAmountPerShare: perShare, quantity, paidOn });
+      dividends.push({ reference: `${ticker2}-${quarter}`, ticker: ticker2, type: "ORDINARY", amount: round(eur(ticker2, perShare * quantity) * (instrumentOf(ticker2)?.isin?.startsWith("IE") ? 1 : 0.85)), currency: "EUR", tickerCurrency: instrumentOf(ticker2)?.currencyCode, grossAmountPerShare: perShare, quantity, paidOn });
     }
   }
   dividends.sort((a, b) => String(b.paidOn).localeCompare(String(a.paidOn)));
@@ -35006,41 +35189,41 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       walletImpact: { currency: "EUR", totalCost, currentValue, unrealizedProfitLoss: round(currentValue - totalCost), fxImpact }
     };
   };
-  const pieSummary = (id) => {
-    const pie = pies3.get(id);
-    const invested = id === 4101 ? 1950 : id === 4102 ? 800 : 0;
-    const value = id === 4101 ? 2210.4 : id === 4102 ? 764.2 : 0;
+  const pieSummary = (id2) => {
+    const pie = pies3.get(id2);
+    const invested = id2 === 4101 ? 1950 : id2 === 4102 ? 800 : 0;
+    const value = id2 === 4101 ? 2210.4 : id2 === 4102 ? 764.2 : 0;
     return {
-      id,
+      id: id2,
       cash: pie.cash,
-      dividendDetails: { gained: id === 4101 ? 18.4 : 6.1, inCash: pie.dividendCashAction === "REINVEST" ? 0 : 6.1, reinvested: pie.dividendCashAction === "REINVEST" ? 18.4 : 0 },
+      dividendDetails: { gained: id2 === 4101 ? 18.4 : 6.1, inCash: pie.dividendCashAction === "REINVEST" ? 0 : 6.1, reinvested: pie.dividendCashAction === "REINVEST" ? 18.4 : 0 },
       progress: pie.goal ? round(value / pie.goal, 4) : null,
-      status: id === 4102 ? "BEHIND" : "ON_TRACK",
+      status: id2 === 4102 ? "BEHIND" : "ON_TRACK",
       result: { priceAvgInvestedValue: invested, priceAvgValue: value, priceAvgResult: round(value - invested), priceAvgResultCoef: invested ? round((value - invested) / invested, 4) : 0 }
     };
   };
-  const drift = (id, ticker, target) => (id === 4101 ? { NVDA_US_EQ: 0.08, MSFT_US_EQ: -0.04, AAPL_US_EQ: -0.04 }[ticker] ?? 0 : id === 4102 ? { KO_US_EQ: -0.05, VUSAl_EQ: 0.05 }[ticker] ?? 0 : 0) + target;
-  const pieDetail = (id) => {
-    const pie = pies3.get(id);
+  const drift = (id2, ticker2, target) => (id2 === 4101 ? { NVDA_US_EQ: 0.08, MSFT_US_EQ: -0.04, AAPL_US_EQ: -0.04 }[ticker2] ?? 0 : id2 === 4102 ? { KO_US_EQ: -0.05, VUSAl_EQ: 0.05 }[ticker2] ?? 0 : 0) + target;
+  const pieDetail = (id2) => {
+    const pie = pies3.get(id2);
     return {
-      settings: { id, name: pie.name, icon: pie.icon, ...pie.goal ? { goal: pie.goal } : {}, instrumentShares: pie.shares, dividendCashAction: pie.dividendCashAction, creationDate: pie.createdAt, publicUrl: null },
-      instruments: Object.entries(pie.shares).map(([ticker, share4]) => ({
-        ticker,
+      settings: { id: id2, name: pie.name, icon: pie.icon, ...pie.goal ? { goal: pie.goal } : {}, instrumentShares: pie.shares, dividendCashAction: pie.dividendCashAction, creationDate: pie.createdAt, publicUrl: null },
+      instruments: Object.entries(pie.shares).map(([ticker2, share4]) => ({
+        ticker: ticker2,
         expectedShare: share4,
-        currentShare: round(drift(id, ticker, share4), 4),
-        ownedQuantity: holdings.find((item) => item.ticker === ticker)?.inPies ?? 0,
+        currentShare: round(drift(id2, ticker2, share4), 4),
+        ownedQuantity: holdings.find((item) => item.ticker === ticker2)?.inPies ?? 0,
         issues: []
       }))
     };
   };
-  const fill = (ticker, quantity, orderId) => {
-    const instrument = instrumentOf(ticker);
-    const value = eur(ticker, Math.abs(quantity) * instrument.price);
-    let holding3 = holdings.find((item) => item.ticker === ticker);
+  const fill = (ticker2, quantity, orderId) => {
+    const instrument = instrumentOf(ticker2);
+    const value = eur(ticker2, Math.abs(quantity) * instrument.price);
+    let holding3 = holdings.find((item) => item.ticker === ticker2);
     if (quantity > 0) {
       if (value > cash) return { error: json2({ code: "InsufficientFreeForStocksException", clarification: "Not enough free cash" }, 400) };
       cash -= value;
-      if (!holding3) holdings.push(holding3 = { ticker, quantity: 0, average: instrument.price, inPies: 0, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
+      if (!holding3) holdings.push(holding3 = { ticker: ticker2, quantity: 0, average: instrument.price, inPies: 0, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       const now = EUR_PER_UNIT[instrument.currencyCode] ?? 1;
       const held = holding3.average * holding3.quantity, bought = instrument.price * quantity;
       holding3.rate = ((holding3.rate ?? now) * held + now * bought) / (held + bought);
@@ -35052,7 +35235,7 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       holding3.quantity = round(holding3.quantity + quantity, 6);
       if (holding3.quantity <= 0) holdings.splice(holdings.indexOf(holding3), 1);
     }
-    addHistory(ticker, quantity, instrument.price, (/* @__PURE__ */ new Date()).toISOString(), 0, orderId);
+    addHistory(ticker2, quantity, instrument.price, (/* @__PURE__ */ new Date()).toISOString(), 0, orderId);
     return {};
   };
   const handle = async (method, path4, query, body) => {
@@ -35082,11 +35265,11 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
       const kind = path4.split("/").pop();
       const items = kind === "orders" ? history : kind === "dividends" ? dividends : kind === "transactions" ? transactions : void 0;
       if (!items) return json2({ code: "NotFound" }, 404);
-      const ticker = query.get("ticker");
-      const matching = ticker ? items.filter((item) => (item.ticker ?? item.order?.ticker) === ticker) : items;
+      const ticker2 = query.get("ticker");
+      const matching = ticker2 ? items.filter((item) => (item.ticker ?? item.order?.ticker) === ticker2) : items;
       const size = Math.min(10, Math.max(1, Number(query.get("limit")) || 20));
       const start = Math.max(0, Number(query.get("cursor")) || 0);
-      const next = new URLSearchParams({ limit: String(size), cursor: String(start + size), ...ticker ? { ticker } : {}, ...kind === "transactions" ? { time: String(matching[start + size - 1]?.dateTime ?? "") } : {} });
+      const next = new URLSearchParams({ limit: String(size), cursor: String(start + size), ...ticker2 ? { ticker: ticker2 } : {}, ...kind === "transactions" ? { time: String(matching[start + size - 1]?.dateTime ?? "") } : {} });
       return json2({ items: matching.slice(start, start + size), nextPagePath: start + size < matching.length ? `/api/v0/equity/history/${kind}?${next}` : null });
     }
     if (method === "GET" && path4 === "/equity/history/exports") return json2(exports2);
@@ -35097,17 +35280,17 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     }
     if (method === "POST" && path4.startsWith("/equity/orders/")) {
       const type = path4.split("/").pop().toUpperCase();
-      const ticker = String(body.ticker ?? "");
+      const ticker2 = String(body.ticker ?? "");
       const quantity = Number(body.quantity);
-      if (!instrumentOf(ticker)) return json2({ code: "InstrumentNotFound" }, 404);
+      if (!instrumentOf(ticker2)) return json2({ code: "InstrumentNotFound" }, 404);
       if (!Number.isFinite(quantity) || quantity === 0) return json2({ code: "InvalidQuantity" }, 400);
-      const order = { id: nextId++, ticker, side: quantity < 0 ? "SELL" : "BUY", quantity, filledQuantity: 0, type, status: "NEW", strategy: "QUANTITY", createdAt: (/* @__PURE__ */ new Date()).toISOString(), ...body.limitPrice ? { limitPrice: body.limitPrice } : {}, ...body.stopPrice ? { stopPrice: body.stopPrice } : {}, ...body.timeValidity ? { timeInForce: body.timeValidity } : {} };
+      const order = { id: nextId++, ticker: ticker2, side: quantity < 0 ? "SELL" : "BUY", quantity, filledQuantity: 0, type, status: "NEW", strategy: "QUANTITY", createdAt: (/* @__PURE__ */ new Date()).toISOString(), ...body.limitPrice ? { limitPrice: body.limitPrice } : {}, ...body.stopPrice ? { stopPrice: body.stopPrice } : {}, ...body.timeValidity ? { timeInForce: body.timeValidity } : {} };
       if (type === "MARKET") {
-        const result2 = fill(ticker, quantity, Number(order.id));
+        const result2 = fill(ticker2, quantity, Number(order.id));
         if (result2.error) return result2.error;
-        return json2({ ...order, status: "FILLED", filledQuantity: quantity, filledValue: round(quantity * instrumentOf(ticker).price) });
+        return json2({ ...order, status: "FILLED", filledQuantity: quantity, filledValue: round(quantity * instrumentOf(ticker2).price) });
       }
-      const holding3 = holdings.find((item) => item.ticker === ticker);
+      const holding3 = holdings.find((item) => item.ticker === ticker2);
       if (quantity < 0 && (!holding3 || sellable(holding3) < -quantity - 1e-9)) return json2({ code: "SellingEquityNotOwned", clarification: "Not enough shares to sell" }, 400);
       const held = reservation(order);
       if (held > cash) return json2({ code: "InsufficientFreeForStocksException", clarification: "Not enough free cash" }, 400);
@@ -35127,17 +35310,17 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     if (method === "GET" && path4 === "/equity/pies") return json2([...pies3.keys()].map(pieSummary));
     const pieMatch = /^\/equity\/pies\/(\d+)(\/duplicate)?$/.exec(path4);
     if (method === "POST" && path4 === "/equity/pies") {
-      const id = nextPieId++;
-      pies3.set(id, { name: String(body.name ?? "New pie"), icon: String(body.icon ?? "Home"), ...typeof body.goal === "number" ? { goal: body.goal } : {}, dividendCashAction: String(body.dividendCashAction ?? "REINVEST"), shares: body.instrumentShares ?? {}, cash: 0, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
-      return json2(pieDetail(id));
+      const id2 = nextPieId++;
+      pies3.set(id2, { name: String(body.name ?? "New pie"), icon: String(body.icon ?? "Home"), ...typeof body.goal === "number" ? { goal: body.goal } : {}, dividendCashAction: String(body.dividendCashAction ?? "REINVEST"), shares: body.instrumentShares ?? {}, cash: 0, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
+      return json2(pieDetail(id2));
     }
     if (pieMatch) {
-      const id = Number(pieMatch[1]);
-      const pie = pies3.get(id);
+      const id2 = Number(pieMatch[1]);
+      const pie = pies3.get(id2);
       if (!pie) return json2({ code: "PieNotFound" }, 404);
-      if (method === "GET" && !pieMatch[2]) return json2(pieDetail(id));
+      if (method === "GET" && !pieMatch[2]) return json2(pieDetail(id2));
       if (method === "DELETE" && !pieMatch[2]) {
-        pies3.delete(id);
+        pies3.delete(id2);
         return new Response(null, { status: 200 });
       }
       if (method === "POST" && pieMatch[2]) {
@@ -35146,32 +35329,34 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
         return json2(pieDetail(copy));
       }
       if (method === "POST") {
-        pies3.set(id, { ...pie, name: String(body.name ?? pie.name), ...body.icon ? { icon: String(body.icon) } : {}, ...typeof body.goal === "number" ? { goal: body.goal } : {}, dividendCashAction: String(body.dividendCashAction ?? pie.dividendCashAction), shares: body.instrumentShares ?? pie.shares });
-        return json2(pieDetail(id));
+        pies3.set(id2, { ...pie, name: String(body.name ?? pie.name), ...body.icon ? { icon: String(body.icon) } : {}, ...typeof body.goal === "number" ? { goal: body.goal } : {}, dividendCashAction: String(body.dividendCashAction ?? pie.dividendCashAction), shares: body.instrumentShares ?? pie.shares });
+        return json2(pieDetail(id2));
       }
     }
     return json2({ code: "NotFound", path: path4 }, 404);
   };
   const report = (from, to) => {
     const header = "Action,Time,ISIN,Ticker,Name,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),Withholding tax,Currency (Withholding tax),Currency conversion fee,Currency (Currency conversion fee)";
-    const time3 = (iso) => iso.replace("T", " ").slice(0, 19);
+    const time4 = (iso2) => iso2.replace("T", " ").slice(0, 19);
     const quote = (text) => /[",]/.test(String(text)) ? `"${String(text).replace(/"/g, '""')}"` : String(text ?? "");
     const rows2 = [];
     for (const item of history) {
-      const order = item.order, fill2 = item.fill, impact = fill2.walletImpact;
-      const ticker = String(order.ticker), currency = instrumentOf(ticker)?.currencyCode ?? "EUR", quantity = Number(fill2.quantity);
+      const order = item.order, fill2 = item.fill;
+      if (!fill2 || fill2.type !== void 0 && fill2.type !== "TRADE") continue;
+      const impact = fill2.walletImpact;
+      const ticker2 = String(order.ticker), currency = instrumentOf(ticker2)?.currencyCode ?? "EUR", quantity = Number(fill2.quantity);
       const fee = currency === "EUR" ? "" : round(Number(impact.netValue) * 15e-4);
-      rows2.push([String(fill2.filledAt), [quantity < 0 ? "Market sell" : "Market buy", time3(String(fill2.filledAt)), instrumentOf(ticker)?.isin ?? "", ticker.split("_")[0], quote(instrumentOf(ticker)?.name), `EOF${fill2.id}`, Math.abs(quantity), fill2.price, currency, impact.fxRate, quantity < 0 ? impact.realisedProfitLoss : "", quantity < 0 ? "EUR" : "", impact.netValue, "EUR", "", "", fee, fee === "" ? "" : "EUR"].join(",")]);
+      rows2.push([String(fill2.filledAt), [quantity < 0 ? "Market sell" : "Market buy", time4(String(fill2.filledAt)), instrumentOf(ticker2)?.isin ?? "", ticker2.split("_")[0], quote(instrumentOf(ticker2)?.name), `EOF${fill2.id}`, Math.abs(quantity), fill2.price, currency, impact.fxRate, quantity < 0 ? impact.realisedProfitLoss : "", quantity < 0 ? "EUR" : "", impact.netValue, "EUR", "", "", fee, fee === "" ? "" : "EUR"].join(",")]);
     }
     for (const item of dividends) {
-      const ticker = String(item.ticker), gross = Number(item.grossAmountPerShare) * Number(item.quantity), isin = instrumentOf(ticker)?.isin ?? "";
+      const ticker2 = String(item.ticker), gross = Number(item.grossAmountPerShare) * Number(item.quantity), isin = instrumentOf(ticker2)?.isin ?? "";
       const withheld = isin.startsWith("IE") ? 0 : round(gross * 0.15);
       const net = gross - withheld, rate = round(Number(item.amount) / (net / (item.tickerCurrency === "GBX" ? 100 : 1)), 4);
-      rows2.push([String(item.paidOn), ["Dividend (Ordinary)", time3(String(item.paidOn)), isin, ticker.split("_")[0], quote(instrumentOf(ticker)?.name), "", item.quantity, round(net / Number(item.quantity)), item.tickerCurrency, rate, "", "", item.amount, "EUR", withheld || "", withheld ? item.tickerCurrency : "", "", ""].join(",")]);
+      rows2.push([String(item.paidOn), ["Dividend (Ordinary)", time4(String(item.paidOn)), isin, ticker2.split("_")[0], quote(instrumentOf(ticker2)?.name), "", item.quantity, round(net / Number(item.quantity)), item.tickerCurrency, rate, "", "", item.amount, "EUR", withheld || "", withheld ? item.tickerCurrency : "", "", ""].join(",")]);
     }
     for (const item of transactions) {
       const action = item.type === "DEPOSIT" ? "Deposit" : item.type === "WITHDRAW" ? "Withdrawal" : item.type === "INTEREST_ON_FREE_CASH" ? "Interest on cash" : String(item.type);
-      rows2.push([String(item.dateTime), [action, time3(String(item.dateTime)), "", "", "", String(item.reference), "", "", "", "", "", "", item.amount, "EUR", "", "", "", ""].join(",")]);
+      rows2.push([String(item.dateTime), [action, time4(String(item.dateTime)), "", "", "", String(item.reference), "", "", "", "", "", "", item.amount, "EUR", "", "", "", ""].join(",")]);
     }
     const inside = rows2.filter(([at]) => at >= from && at <= to).sort(([a], [b]) => a.localeCompare(b));
     return [header, ...inside.map(([, row]) => row)].join("\n") + "\n";
@@ -35186,7 +35371,8 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
     if (url2.host !== base.host) return passthrough(input2, init);
     const method = (init?.method ?? "GET").toUpperCase();
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    return handle(method, url2.pathname.replace(/^\/api\/v0/, ""), url2.searchParams, body);
+    const path4 = url2.pathname.replace(/^\/api\/v0/, "");
+    return scenarioRefusal(scenario, method, path4) ?? handle(method, path4, url2.searchParams, body);
   };
 }
 
@@ -35194,17 +35380,17 @@ function createSampleBroker(passthrough = (input2, init) => globalThis.fetch(inp
 var QUOTE_PROVIDERS = ["stooq", "finnhub", "twelvedata", "alphavantage", "none"];
 var CACHE_MS = 6e4;
 var HISTORY_CACHE_MS = 30 * 6e4;
-function usSymbol(ticker) {
-  const match = /^([A-Z0-9.]+)_US_EQ$/.exec(ticker);
+function usSymbol(ticker2) {
+  const match = /^([A-Z0-9.]+)_US_EQ$/.exec(ticker2);
   return match?.[1];
 }
 function parseSymbolMap(raw) {
   const map2 = /* @__PURE__ */ new Map();
   for (const entry of raw.split(/[\s,]+/).filter(Boolean)) {
-    const [ticker, symbol2] = entry.split("=");
-    if (!ticker || !symbol2) throw new Error(`QUOTE_SYMBOLS entry "${entry}" must look like TICKER=SYMBOL`);
+    const [ticker2, symbol2] = entry.split("=");
+    if (!ticker2 || !symbol2) throw new Error(`QUOTE_SYMBOLS entry "${entry}" must look like TICKER=SYMBOL`);
     if (symbol2.includes("*") && !symbolScale(symbol2.trim())) throw new Error(`QUOTE_SYMBOLS entry "${entry}": the factor after * must be a positive number`);
-    map2.set(ticker.trim().toUpperCase(), symbol2.trim());
+    map2.set(ticker2.trim().toUpperCase(), symbol2.trim());
   }
   return map2;
 }
@@ -35230,10 +35416,10 @@ function providerFetcher(name, key, fetcher) {
         const response = await fetcher(`https://stooq.com/q/l/?s=${encodeURIComponent(symbol2.toLowerCase())}&f=sd2t2c&h&e=csv`, { signal: AbortSignal.timeout(8e3) });
         if (!response.ok) throw new Error(`Stooq returned ${response.status}`);
         const [, row] = (await response.text()).trim().split(/\r?\n/);
-        const [, date5, time3, close] = (row ?? "").split(",");
+        const [, date5, time4, close] = (row ?? "").split(",");
         const price = positive(close);
         if (!price) return void 0;
-        const asOf = date5 && /^\d{4}-\d{2}-\d{2}$/.test(date5) ? `${date5}T${time3 && /^\d{2}:\d{2}:\d{2}$/.test(time3) ? time3 : "00:00:00"}Z` : void 0;
+        const asOf = date5 && /^\d{4}-\d{2}-\d{2}$/.test(date5) ? `${date5}T${time4 && /^\d{2}:\d{2}:\d{2}$/.test(time4) ? time4 : "00:00:00"}Z` : void 0;
         return { price, ...asOf ? { asOf } : {} };
       };
     case "finnhub":
@@ -35253,8 +35439,8 @@ function providerFetcher(name, key, fetcher) {
         const body = await getJson(fetcher, `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(symbol2)}&apikey=${encodeURIComponent(key)}`);
         const quote = body["Global Quote"] ?? {};
         const price = positive(quote["05. price"]);
-        const day2 = quote["07. latest trading day"];
-        return price ? { price, ...day2 ? { asOf: `${day2}T00:00:00Z` } : {} } : void 0;
+        const day3 = quote["07. latest trading day"];
+        return price ? { price, ...day3 ? { asOf: `${day3}T00:00:00Z` } : {} } : void 0;
       };
   }
 }
@@ -35397,6 +35583,37 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
         return history;
       }
     } : {},
+    // Stooq and Twelve Data give daily rates under the same symbols as their quotes; Alpha Vantage's free plan keeps its
+    // 25 requests a day for prices, and Finnhub's has none.
+    ...fetchHistory && (name === "stooq" || name === "twelvedata") ? {
+      async fxHistory(from, to, start) {
+        const source = from.toUpperCase();
+        const target = to.toUpperCase();
+        if (!/^[A-Z]{3}$/.test(source) || !/^[A-Z]{3}$/.test(target) || source === target) return void 0;
+        const symbol2 = fxSymbol(name, source, target);
+        const day3 = isoDay(start);
+        const key = `fx:${symbol2}:${day3}`;
+        const cached2 = historyCache.get(key);
+        if (cached2 && cached2.expiresAt > Date.now()) {
+          if (cached2.failure) throw new Error(cached2.failure);
+          return cached2.history?.points;
+        }
+        let history;
+        let failure2;
+        try {
+          const byDay = new Map((await fetchHistory(symbol2, start)).filter((point) => point.date >= day3).map((point) => [point.date, point.close]));
+          const points3 = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date5, close]) => ({ date: date5, close }));
+          if (points3.length >= 2) history = { source: name, symbol: symbol2, points: points3 };
+        } catch (error62) {
+          failure2 = error62 instanceof Error ? error62.message : String(error62);
+          console.error(JSON.stringify({ message: "TradePilot FX history failed", provider: name, symbol: symbol2, error: failure2 }));
+        }
+        for (const [entry, value] of historyCache) if (value.expiresAt <= Date.now()) historyCache.delete(entry);
+        historyCache.set(key, { expiresAt: Date.now() + (history ? HISTORY_CACHE_MS : CACHE_MS), history, ...failure2 ? { failure: failure2 } : {} });
+        if (failure2) throw new Error(failure2);
+        return history?.points;
+      }
+    } : {},
     async quote(instrument, options) {
       const symbol2 = symbolFor(instrument);
       if (!symbol2) return void 0;
@@ -35428,60 +35645,49 @@ function createQuoteProvider(config3, fetcher = (input2, init) => globalThis.fet
   };
 }
 
-// src/core/rate-limit.ts
-var windows = /* @__PURE__ */ new Map();
-var MAX_WINDOWS = 500;
-var MAX_RESET_MS = 5 * 6e4;
-var PROBE_MS = 2e3;
-function endpointOf(method, path4) {
-  const bare = path4.split("?")[0].replace(/\/(\d+|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)(?=\/|$)/g, "/{id}");
-  return `${method} ${bare}`;
+// src/core/broker-access.ts
+var accounts = /* @__PURE__ */ new Map();
+var MAX_ACCOUNTS = 50;
+function refusedScope(operation, body) {
+  return scopeFromRefusal(body) ?? scopeOfOperation(operation);
 }
-function limitKey(account, method, path4) {
-  return `${account} ${endpointOf(method, path4)}`;
-}
-function recordLimit(key, headers, now = Date.now()) {
-  const remaining = Number(headers.get("x-ratelimit-remaining") ?? NaN);
-  const resetAt = Number(headers.get("x-ratelimit-reset") ?? NaN);
-  if (!Number.isFinite(remaining) || !Number.isFinite(resetAt) || remaining < 0 || resetAt <= 0) return;
-  const reset = Math.min(resetAt > 1e10 ? resetAt : resetAt * 1e3, now + MAX_RESET_MS);
-  if (reset <= now) {
-    windows.delete(key);
-    return;
+function noteAccess(account, operation, status, body, now = Date.now()) {
+  const notes = [];
+  if (status === 401) notes.push(["key", false]);
+  else if (status === 403) {
+    const scope = refusedScope(operation, body);
+    notes.push(["key", true]);
+    if (scope !== void 0) notes.push([scope ?? "reports", false]);
+  } else if (status >= 200 && status < 300) {
+    const scope = scopeOfOperation(operation);
+    notes.push(["key", true]);
+    if (scope !== void 0) notes.push([scope ?? "reports", true]);
   }
-  windows.delete(key);
-  windows.set(key, { remaining: Math.floor(remaining), reset });
-  if (windows.size > MAX_WINDOWS) windows.delete(windows.keys().next().value);
-}
-function waitFor(key, now = Date.now()) {
-  const window = windows.get(key);
-  if (!window) return 0;
-  if (window.reset <= now) {
-    if (window.remaining <= 0) windows.set(key, { remaining: 0, reset: now + PROBE_MS });
-    else windows.delete(key);
-    return 0;
+  if (!notes.length) return;
+  let known = accounts.get(account);
+  if (!known) {
+    known = /* @__PURE__ */ new Map();
+    accounts.set(account, known);
+    if (accounts.size > MAX_ACCOUNTS) accounts.delete(accounts.keys().next().value);
   }
-  if (window.remaining > 0) {
-    window.remaining -= 1;
-    return 0;
-  }
-  return window.reset - now;
+  for (const [subject, ok] of notes) known.set(subject, { ok, at: now });
 }
-function waitIfSent(key, now = Date.now()) {
-  const window = windows.get(key);
-  return window && window.reset > now && window.remaining <= 0 ? window.reset - now : 0;
+function accessOf(account, subject) {
+  return accounts.get(account)?.get(subject);
 }
 
 // src/core/trading212-client.ts
 var Trading212ApiError = class extends Error {
-  constructor(message, status, responseBody) {
+  constructor(message, status, responseBody, request) {
     super(message);
     this.status = status;
     this.responseBody = responseBody;
+    this.request = request;
     this.name = "Trading212ApiError";
   }
   status;
   responseBody;
+  request;
 };
 var ExecutionStatusUnknownError = class extends Error {
   constructor(message, causeValue) {
@@ -35552,12 +35758,12 @@ function readsOnTheirWayShared() {
   return joinPending;
 }
 var Trading212Client = class {
-  constructor(environment, config3, fetcher) {
-    this.environment = environment;
-    this.target = config3.trading212[environment];
+  constructor(environment2, config3, fetcher) {
+    this.environment = environment2;
+    this.target = config3.trading212[environment2];
     this.fetcher = fetcher ?? globalFetch;
-    if (!this.target.apiKey || !this.target.apiSecret) throw new Error(`Trading 212 ${environment.toUpperCase()} API credentials are not configured`);
-    this.account = `${environment} ${this.target.baseUrl} ${this.target.apiKey}`;
+    if (!this.target.apiKey || !this.target.apiSecret) throw new Error(`Trading 212 ${environment2.toUpperCase()} API credentials are not configured`);
+    this.account = `${environment2} ${this.target.baseUrl} ${this.target.apiKey}`;
   }
   environment;
   target;
@@ -35572,10 +35778,25 @@ var Trading212Client = class {
     const most = Date.now() + (method === "GET" ? READ_PACE_MAX_MS : WRITE_RETRY_MAX_MS);
     for (let wait = waitFor(key); wait > 0; wait = waitFor(key)) {
       if (Date.now() + wait > most) {
-        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path4)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null);
+        throw new Trading212ApiError(`Trading 212's limit for ${endpointOf(method, path4)} is used up until ${new Date(Date.now() + wait).toISOString()}; the request was not sent. Try again after that.`, 429, null, this.requestOf(method, path4));
       }
       await sleep2(wait + 100);
     }
+  }
+  requestOf(method, path4) {
+    return { environment: this.environment, operation: endpointOf(method, path4) };
+  }
+  /** What Trading 212's answers to this account have said of `subject` (broker-access.ts), if any did. */
+  access(subject) {
+    return accessOf(this.account, subject);
+  }
+  /** Where this account's limit for a request stands (rate-limit.ts), when a response said. */
+  limitFor(method, path4) {
+    return limitOf(limitKey(this.account, method, path4));
+  }
+  /** How long a request would wait for its limit if it were sent now, without counting it. */
+  waitBeforeSending(method, path4) {
+    return waitIfSent(limitKey(this.account, method, path4));
   }
   shared() {
     let shared = reads.get(this.fetcher);
@@ -35648,7 +35869,7 @@ var Trading212Client = class {
       recordLimit(key, response.headers);
       if (response.type === "opaqueredirect" || response.status >= 300 && response.status < 400) {
         if (method !== "GET") throw new ExecutionStatusUnknownError(`Trading 212's address answered a write with a redirect (${response.status}), which is not followed. The order/cancel status is unknown; verify the order list, and check T212_${this.environment.toUpperCase()}_BASE_URL.`, null);
-        throw new Trading212ApiError(`Trading 212 ${method} ${path4} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null);
+        throw new Trading212ApiError(`Trading 212 ${method} ${path4} was redirected (${response.status}), which is not followed; check the API address (T212_${this.environment.toUpperCase()}_BASE_URL).`, response.status, null, this.requestOf(method, path4));
       }
       let parsed;
       try {
@@ -35660,8 +35881,9 @@ var Trading212Client = class {
           await sleep2(retryDelayMs(response, attempt));
           continue;
         }
-        throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status}) and the response could not be read`, response.status, null);
+        throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status}) and the response could not be read`, response.status, null, this.requestOf(method, path4));
       }
+      noteAccess(this.account, endpointOf(method, path4), response.status, parsed);
       if (response.ok) return parsed;
       if (method !== "GET" && (response.status === 408 || response.status >= 500))
         throw new ExecutionStatusUnknownError(`Trading 212 returned ${response.status} after a write. Execution status is unknown; refresh orders before trying again.`, parsed);
@@ -35677,7 +35899,7 @@ var Trading212Client = class {
         }
       }
       const detail = parsed == null || parsed === "" ? "" : typeof parsed === "string" ? parsed : JSON.stringify(parsed);
-      throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed);
+      throw new Trading212ApiError(`Trading 212 ${method} ${path4} failed (${response.status})${detail ? `: ${detail}` : ""}`, response.status, parsed, this.requestOf(method, path4));
     }
     throw new Error("Unreachable Trading 212 request state");
   }
@@ -35692,8 +35914,8 @@ var Trading212Client = class {
   async getOrders(options = {}) {
     return [...unwrapArray(await this.request("GET", "/equity/orders", void 0, options.fresh))];
   }
-  getOrder(id, options = {}) {
-    return this.request("GET", `/equity/orders/${encodeURIComponent(id)}`, void 0, options.fresh);
+  getOrder(id2, options = {}) {
+    return this.request("GET", `/equity/orders/${encodeURIComponent(id2)}`, void 0, options.fresh);
   }
   async getInstruments() {
     return unwrapArray(await this.request("GET", "/equity/metadata/instruments"));
@@ -35706,17 +35928,18 @@ var Trading212Client = class {
     if (draft.type === "stop") return this.request("POST", "/equity/orders/stop", { ticker: draft.ticker, quantity, stopPrice: draft.stopPrice, timeValidity });
     return this.request("POST", "/equity/orders/stop_limit", { ticker: draft.ticker, quantity, limitPrice: draft.limitPrice, stopPrice: draft.stopPrice, timeValidity });
   }
-  cancelOrder(id) {
-    return this.request("DELETE", `/equity/orders/${encodeURIComponent(id)}`);
+  cancelOrder(id2) {
+    return this.request("DELETE", `/equity/orders/${encodeURIComponent(id2)}`);
   }
   async getExchanges() {
     return unwrapArray(await this.request("GET", "/equity/metadata/exchanges"));
   }
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
-  async getHistoryPage(kind, pagePath, ticker) {
-    const filter = ticker && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker)}` : "";
-    const path4 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=50${filter}`;
+  /** `limit`: records on the first page, 50 at most (the connection check reads one). */
+  async getHistoryPage(kind, pagePath, ticker2, limit = 50) {
+    const filter = ticker2 && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker2)}` : "";
+    const path4 = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}${filter}`;
     const page = await this.request("GET", path4);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }
@@ -35730,20 +35953,20 @@ var Trading212Client = class {
   async getPies() {
     return unwrapArray(await this.request("GET", "/equity/pies"));
   }
-  getPie(id) {
-    return this.request("GET", `/equity/pies/${id}`);
+  getPie(id2) {
+    return this.request("GET", `/equity/pies/${id2}`);
   }
   createPie(body) {
     return this.request("POST", "/equity/pies", body);
   }
-  updatePie(id, body) {
-    return this.request("POST", `/equity/pies/${id}`, body);
+  updatePie(id2, body) {
+    return this.request("POST", `/equity/pies/${id2}`, body);
   }
-  deletePie(id) {
-    return this.request("DELETE", `/equity/pies/${id}`);
+  deletePie(id2) {
+    return this.request("DELETE", `/equity/pies/${id2}`);
   }
-  duplicatePie(id, body) {
-    return this.request("POST", `/equity/pies/${id}/duplicate`, body);
+  duplicatePie(id2, body) {
+    return this.request("POST", `/equity/pies/${id2}/duplicate`, body);
   }
 };
 
@@ -35793,10 +36016,31 @@ function asStructuredError(error62) {
   const message = error62 instanceof Error ? error62.message : String(error62);
   if (error62 instanceof ExecutionStatusUnknownError) return { code: "EXECUTION_STATUS_UNKNOWN", message };
   if (error62 instanceof Trading212ApiError) {
-    const code = error62.status === 429 ? "BROKER_RATE_LIMITED" : error62.status === 401 || error62.status === 403 ? "BROKER_REQUEST_FAILED" : inferredBrokerCode(message);
+    if (error62.status === 401 || error62.status === 403) return refusal(error62);
+    const code = error62.status === 429 ? "BROKER_RATE_LIMITED" : inferredBrokerCode(message);
     return { code, message, details: { status: error62.status } };
   }
   return { code: inferredCode(message), message };
+}
+function refusal(error62) {
+  const environment2 = error62.request?.environment;
+  const account = environment2 ? `${environment2.toUpperCase()} ` : "";
+  const keys = environment2 ? ` and set T212_${environment2.toUpperCase()}_API_KEY and T212_${environment2.toUpperCase()}_API_SECRET to it` : "";
+  const where = { status: error62.status, ...environment2 ? { environment: environment2 } : {}, ...error62.request ? { endpoint: error62.request.operation } : {} };
+  if (error62.status === 401) {
+    return {
+      code: "BROKER_UNAUTHORIZED",
+      message: `Trading 212 refused the ${account}API key (401 Bad API key): the key or its secret is wrong, was revoked, or belongs to the other account (Demo and Live have their own keys). Create a new key in Trading 212's API settings${keys}.`,
+      details: where
+    };
+  }
+  const scope = error62.request ? refusedScope(error62.request.operation, error62.responseBody) : void 0;
+  const what = error62.request ? `${error62.request.operation} ` : "the request ";
+  return {
+    code: "BROKER_FORBIDDEN",
+    message: scope ? `The ${account}API key does not have the "${scope}" permission (${scopeLabel(scope)}), so Trading 212 refused ${what}(403). Turn on "${scope}" for the key in Trading 212's API key settings, or create a key with it${keys}.` : scope === null ? `Trading 212 refused ${what}(403 Missing Permissions) and names no permission. Reports hold orders, dividends and transactions: check that the ${account}API key has the history permissions (${HISTORY_SCOPES.join(", ")}) in Trading 212's API key settings.` : `Trading 212 refused ${what}(403): the ${account}API key lacks a permission it needs. Check the key's permissions in Trading 212's API key settings.`,
+    details: { ...where, scope: scope ?? null }
+  };
 }
 function fail(code, message, details) {
   throw new TradePilotError(code, message, details);
@@ -35818,7 +36062,7 @@ function recordKey(kind, item) {
   }
   return `j:${JSON.stringify(item)}`;
 }
-var ledgerPrefix = (environment, account, kind) => `ledger:${environment}:${account}:${kind}:`;
+var ledgerPrefix = (environment2, account, kind) => `ledger:${environment2}:${account}:${kind}:`;
 async function accountName(apiKey) {
   const digest2 = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`tradepilot-ledger:${apiKey}`));
   return [...new Uint8Array(digest2).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -35941,7 +36185,7 @@ function split(items) {
   if (chunk.length) chunks.push(chunk);
   return chunks;
 }
-function union2(kind, items, time3) {
+function union2(kind, items, time4) {
   const seen = /* @__PURE__ */ new Set();
   const once = items.filter((item) => {
     const key = recordKey(kind, item);
@@ -35950,7 +36194,7 @@ function union2(kind, items, time3) {
     return true;
   });
   const at = (item) => {
-    const value = time3(item);
+    const value = time4(item);
     return Number.isFinite(value) ? value : -Infinity;
   };
   return once.map((item, index) => ({ item, index })).sort((a, b) => at(b.item) - at(a.item) || a.index - b.index).map(({ item }) => item);
@@ -36040,9 +36284,9 @@ function bandEstimate(over, within3, band, totalValue, accountCurrency, fxFeeRat
 var DAY_MS = 864e5;
 function parseYearStart(value) {
   const match = /^(\d{2})-(\d{2})$/.exec(value?.trim() ?? "01-01");
-  const month = Number(match?.[1]), day2 = Number(match?.[2]);
-  const valid = match && month >= 1 && month <= 12 && day2 >= 1 && day2 <= new Date(Date.UTC(2001, month, 0)).getUTCDate();
-  return valid ? { month, day: day2, text: `${match[1]}-${match[2]}` } : { month: 1, day: 1, text: "01-01" };
+  const month = Number(match?.[1]), day3 = Number(match?.[2]);
+  const valid = match && month >= 1 && month <= 12 && day3 >= 1 && day3 <= new Date(Date.UTC(2001, month, 0)).getUTCDate();
+  return valid ? { month, day: day3, text: `${match[1]}-${match[2]}` } : { month: 1, day: 1, text: "01-01" };
 }
 function validTimeZone(timeZone2) {
   try {
@@ -36068,16 +36312,16 @@ function zoneOffset(instant, timeZone2) {
 function localDay(instant, timeZone2) {
   return new Date(instant + zoneOffset(instant, timeZone2)).toISOString().slice(0, 10);
 }
-function localMidnight(year, month, day2, timeZone2) {
-  const guess = Date.UTC(year, month - 1, day2);
+function localMidnight(year, month, day3, timeZone2) {
+  const guess = Date.UTC(year, month - 1, day3);
   const first = guess - zoneOffset(guess, timeZone2);
   const midnight2 = guess - zoneOffset(first, timeZone2);
   const target = new Date(guess).toISOString().slice(0, 10);
   if (localDay(midnight2, timeZone2) >= target) return midnight2;
   return midnight2 + zoneOffset(midnight2 + 6 * 36e5, timeZone2) - zoneOffset(midnight2, timeZone2);
 }
-function localHourStart(day2, hour, timeZone2) {
-  const [year, month, date5] = day2.split("-").map(Number);
+function localHourStart(day3, hour, timeZone2) {
+  const [year, month, date5] = day3.split("-").map(Number);
   const guess = Date.UTC(year, month - 1, date5, hour);
   const before = zoneOffset(guess - DAY_MS, timeZone2);
   const after = zoneOffset(guess + DAY_MS, timeZone2);
@@ -36307,12 +36551,12 @@ function inQuietHours(quiet, instant, timeZone2) {
   return quiet.start < quiet.end ? hour >= quiet.start && hour < quiet.end : hour >= quiet.start || hour < quiet.end;
 }
 function quietHoursEnd(quiet, instant, timeZone2) {
-  let day2 = localDay(instant, timeZone2);
+  let day3 = localDay(instant, timeZone2);
   for (let tries = 0; tries < 3; tries++) {
-    const end = localHourStart(day2, quiet.end, timeZone2);
+    const end = localHourStart(day3, quiet.end, timeZone2);
     if (end > instant) return end;
-    const [year, month, date5] = day2.split("-").map(Number);
-    day2 = new Date(Date.UTC(year, month - 1, date5 + 1)).toISOString().slice(0, 10);
+    const [year, month, date5] = day3.split("-").map(Number);
+    day3 = new Date(Date.UTC(year, month - 1, date5 + 1)).toISOString().slice(0, 10);
   }
   return instant + 36e5;
 }
@@ -36534,6 +36778,11 @@ function list(env2, name) {
 function flag(env2, name) {
   return /^(1|true|yes|on)$/i.test(env2[name] ?? "");
 }
+function sampleScenario(env2) {
+  const missingScopes = parseScopeList(env2.TRADEPILOT_SAMPLE_MISSING_SCOPES ?? "");
+  const piesRetired = flag(env2, "TRADEPILOT_SAMPLE_PIES_RETIRED");
+  return missingScopes.length || piesRetired ? { missingScopes, piesRetired } : void 0;
+}
 function weight(env2, name, fallback) {
   const value = nonNegative(env2, name, fallback);
   if (value > 1) throw new Error(`${name} must be a fraction between 0 and 1`);
@@ -36642,6 +36891,7 @@ function createConfig(env2, requestOrigin) {
     ...timeZone(env2) ? { timeZone: timeZone(env2) } : {},
     taxYearStart: taxYearStart(env2),
     sampleData,
+    ...sampleData && sampleScenario(env2) ? { sampleScenario: sampleScenario(env2) } : {},
     oauthRedirectHosts: list(env2, "OAUTH_REDIRECT_HOSTS").map((item) => item.toLowerCase()),
     fxFeeRate: fxFeeRate(env2),
     historyMaxRecords: historyMaxRecords(env2),
@@ -36662,9 +36912,9 @@ function credentialStatus(config3) {
     ...config3.sampleData ? { sample: true } : {}
   };
 }
-function requireCredentials(config3, environment) {
+function requireCredentials(config3, environment2) {
   const status = credentialStatus(config3);
-  if (!status[environment]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment.toUpperCase()} credentials are not configured`, { environment, demo: status.demo, live: status.live });
+  if (!status[environment2]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment2.toUpperCase()} credentials are not configured`, { environment: environment2, demo: status.demo, live: status.live });
 }
 
 // src/core/skill-prompts.ts
@@ -36708,7 +36958,7 @@ var SKILL_PROMPTS = [
 
 // src/core/resource-changes.ts
 var ENVIRONMENTS = ["demo", "live"];
-var resourceUri = (environment, name) => `tradepilot://${environment}/${name}`;
+var resourceUri = (environment2, name) => `tradepilot://${environment2}/${name}`;
 var ResourceChanges = class {
   listeners = /* @__PURE__ */ new Set();
   /** Call `listener` with each changed resource's address; the returned function stops it. */
@@ -36718,8 +36968,8 @@ var ResourceChanges = class {
       this.listeners.delete(listener);
     };
   }
-  emit(environment, name) {
-    const uri = resourceUri(environment, name);
+  emit(environment2, name) {
+    const uri = resourceUri(environment2, name);
     for (const listener of this.listeners) {
       try {
         listener(uri);
@@ -36732,26 +36982,26 @@ var environmentOf = (text) => text === "demo" || text === "live" ? text : void 0
 function resourcesOfKey(key, value) {
   const [prefix, second] = key.split(":");
   if (prefix === "goal" || prefix === "goal-milestone") {
-    const environment = environmentOf(second);
-    return environment ? [[environment, "goal"]] : [];
+    const environment2 = environmentOf(second);
+    return environment2 ? [[environment2, "goal"]] : [];
   }
   if (prefix === "targets") {
-    const environment = environmentOf(second);
-    return environment ? [[environment, "targets"]] : [];
+    const environment2 = environmentOf(second);
+    return environment2 ? [[environment2, "targets"]] : [];
   }
   if (prefix === "watch") {
-    const environment = environmentOf(second);
-    return environment ? [[environment, "watchlist"]] : [];
+    const environment2 = environmentOf(second);
+    return environment2 ? [[environment2, "watchlist"]] : [];
   }
   if (prefix === "journal") {
-    const environment = environmentOf(value?.environment);
-    return environment ? [[environment, "journal"]] : ENVIRONMENTS.map((item) => [item, "journal"]);
+    const environment2 = environmentOf(value?.environment);
+    return environment2 ? [[environment2, "journal"]] : ENVIRONMENTS.map((item) => [item, "journal"]);
   }
   return [];
 }
 function watchingStore(store, changes) {
   const said = (key, value) => {
-    for (const [environment, name] of resourcesOfKey(key, value)) changes.emit(environment, name);
+    for (const [environment2, name] of resourcesOfKey(key, value)) changes.emit(environment2, name);
   };
   return new Proxy(store, {
     get(target, property, receiver) {
@@ -36762,6 +37012,10 @@ function watchingStore(store, changes) {
       if (property === "delete") return async (key) => {
         await target.delete(key);
         said(key);
+      };
+      if (property === "batch" && target.batch) return async (writes) => {
+        await target.batch(writes);
+        for (const write of writes) said(write.key, "delete" in write ? void 0 : write.value);
       };
       if (property === "consume") return async (key) => {
         const value = await target.consume(key);
@@ -36815,17 +37069,17 @@ function registerPromptsAndResources(server2, { trading, journal, targets, watch
     if (named === "demo" || named === "live") return named;
     throw new Error(`Unknown account "${value}": use demo or live`);
   };
-  const environments = (value) => ENVIRONMENTS2.filter((environment) => environment.startsWith(value.trim().toLowerCase()));
-  const instruments = async (value, environment) => {
-    if (!credentialStatus(config3)[environment]) return [];
-    const [dashboard2, watched] = await Promise.all([trading.getDashboard(environment, 6e4).catch(() => void 0), watchlist2.list(environment).catch(() => [])]);
+  const environments = (value) => ENVIRONMENTS2.filter((environment2) => environment2.startsWith(value.trim().toLowerCase()));
+  const instruments = async (value, environment2) => {
+    if (!credentialStatus(config3)[environment2]) return [];
+    const [dashboard2, watched] = await Promise.all([trading.getDashboard(environment2, 6e4).catch(() => void 0), watchlist2.list(environment2).catch(() => [])]);
     const tickers = [
       ...(dashboard2?.positions ?? []).map((position) => position.instrument?.ticker),
       ...(dashboard2?.orders ?? []).map((order) => order.ticker),
       ...watched.map((item) => item.ticker)
-    ].filter((ticker) => typeof ticker === "string" && ticker !== "");
+    ].filter((ticker2) => typeof ticker2 === "string" && ticker2 !== "");
     const typed = value.toLowerCase();
-    return [...new Set(tickers)].filter((ticker) => ticker.toLowerCase().startsWith(typed)).slice(0, MAX_COMPLETIONS);
+    return [...new Set(tickers)].filter((ticker2) => ticker2.toLowerCase().startsWith(typed)).slice(0, MAX_COMPLETIONS);
   };
   for (const skill of SKILL_PROMPTS) {
     const about = ABOUT_INSTRUMENT.has(skill.name);
@@ -36842,9 +37096,9 @@ function registerPromptsAndResources(server2, { trading, journal, targets, watch
       request: external_exports.string().optional().describe("What the user asked, in their words.")
     });
     server2.registerPrompt(skill.name, { title: TITLES[skill.name] ?? skill.name, description: skill.description, argsSchema }, (args) => {
-      const { environment, instrument, request } = args;
+      const { environment: environment2, instrument, request } = args;
       const lines = [
-        `Follow the TradePilot steps below on the ${environmentOf2(environment).toUpperCase()} Trading 212 account.`,
+        `Follow the TradePilot steps below on the ${environmentOf2(environment2).toUpperCase()} Trading 212 account.`,
         instrument ? `The instrument: ${instrument}.` : "",
         request ? `The user asked: ${request}` : ""
       ].filter(Boolean);
@@ -36855,22 +37109,22 @@ ${skill.body}` } }] };
   }
   const uris = /* @__PURE__ */ new Set();
   const perAccount = (name, title, description, read) => {
-    for (const environment of ENVIRONMENTS2.filter((item) => credentialStatus(config3)[item])) {
-      const uri = resourceUri(environment, name);
+    for (const environment2 of ENVIRONMENTS2.filter((item) => credentialStatus(config3)[item])) {
+      const uri = resourceUri(environment2, name);
       uris.add(uri);
-      server2.registerResource(`${environment}-${name}`, uri, { title: `${title} (${environment.toUpperCase()})`, description, mimeType: "application/json" }, async () => ({
-        contents: [{ uri, mimeType: "application/json", text: JSON.stringify(await read(environment), null, 2) }]
+      server2.registerResource(`${environment2}-${name}`, uri, { title: `${title} (${environment2.toUpperCase()})`, description, mimeType: "application/json" }, async () => ({
+        contents: [{ uri, mimeType: "application/json", text: JSON.stringify(await read(environment2), null, 2) }]
       }));
     }
   };
-  perAccount("holdings", "Holdings", "The account summary, holdings and open orders as Trading 212 gives them, read at most a minute ago.", async (environment) => {
-    const { kind: _kind, appName: _appName, activity: _activity, credentials: _credentials, ...snapshot } = await trading.getDashboard(environment, 6e4);
+  perAccount("holdings", "Holdings", "The account summary, holdings and open orders as Trading 212 gives them, read at most a minute ago.", async (environment2) => {
+    const { kind: _kind, appName: _appName, activity: _activity, credentials: _credentials, ...snapshot } = await trading.getDashboard(environment2, 6e4);
     return snapshot;
   });
-  perAccount("journal", "Trade journal", "Every trade journal note on the account: the reason for a trade, any look back and its tags.", async (environment) => ({ environment, entries: await journal.list(environment) }));
-  perAccount("targets", "Target allocation", "The saved target weights, cash share and drift threshold; null when none are saved.", async (environment) => ({ environment, targets: await targets.get(environment) ?? null }));
-  perAccount("goal", "Investment goal", "The saved investment goal: the target, the date, what is added each month, the return and volatility assumed and the milestone reached; null when none is set.", async (environment) => ({ environment, goal: await goals.get(environment) ?? null }));
-  perAccount("watchlist", "Watchlist", "The watched instruments, each with the user's note and the price when it was added.", async (environment) => ({ environment, items: await watchlist2.list(environment) }));
+  perAccount("journal", "Trade journal", "Every trade journal note on the account: the reason for a trade, any look back and its tags.", async (environment2) => ({ environment: environment2, entries: await journal.list(environment2) }));
+  perAccount("targets", "Target allocation", "The saved target weights, cash share and drift threshold; null when none are saved.", async (environment2) => ({ environment: environment2, targets: await targets.get(environment2) ?? null }));
+  perAccount("goal", "Investment goal", "The saved investment goal: the target, the date, what is added each month, the return and volatility assumed and the milestone reached; null when none is set.", async (environment2) => ({ environment: environment2, goal: await goals.get(environment2) ?? null }));
+  perAccount("watchlist", "Watchlist", "The watched instruments, each with the user's note and the price when it was added.", async (environment2) => ({ environment: environment2, items: await watchlist2.list(environment2) }));
   if (changes && uris.size) subscribeToChanges(server2, changes, uris);
 }
 
@@ -36894,8 +37148,8 @@ function sellsOnFall(order) {
   return !(typeof order.limitPrice === "number" && typeof order.stopPrice === "number" && order.limitPrice > order.stopPrice);
 }
 function stopProtection(position, orders) {
-  const ticker = position.instrument.ticker;
-  const stops = orders.filter((order) => order.ticker === ticker && isSellStop(order) && sellsOnFall(order));
+  const ticker2 = position.instrument.ticker;
+  const stops = orders.filter((order) => order.ticker === ticker2 && isSellStop(order) && sellsOnFall(order));
   if (!stops.length || !(position.quantity > 0)) return void 0;
   const remaining = (order) => Math.max(0, Math.abs(order.quantity ?? 0) - Math.abs(order.filledQuantity ?? 0));
   const covered = Math.min(position.quantity, Number(stops.reduce((sum, order) => sum + remaining(order), 0).toFixed(8)));
@@ -36917,7 +37171,7 @@ function stopProtection(position, orders) {
   const unsized = stops.filter((order) => String(order.strategy ?? "").toUpperCase() === "VALUE" || typeof order.quantity !== "number" || order.quantity === 0).length;
   const last = position.currentPrice;
   return {
-    ticker,
+    ticker: ticker2,
     stopPrice,
     ...last > 0 ? { gap: (stopPrice - last) / last } : {},
     covered,
@@ -37106,7 +37360,7 @@ var money = (value) => Math.round(value * 100) / 100;
 var share2 = (value) => Math.round(value * 1e4) / 1e4;
 var feePercent = (rate) => `${Number((rate * 100).toFixed(3))}%`;
 var points = (value) => `${Number((value * 100).toFixed(2))}`;
-function planRebalance(environment, account, positions, targets, options = {}, instrumentCurrency = () => void 0) {
+function planRebalance(environment2, account, positions, targets, options = {}, instrumentCurrency = () => void 0) {
   const accountCurrency = (account.currency ?? "").toUpperCase();
   const totalValue = account.totalValue ?? 0;
   const cashBefore = account.cash?.availableToTrade ?? 0;
@@ -37268,7 +37522,7 @@ function planRebalance(environment, account, positions, targets, options = {}, i
   note("price_source", "Prices are the broker's last position prices, quotes from the quote source, or the reference prices you supplied; Market orders can fill elsewhere.");
   return {
     kind: "rebalance_plan",
-    environment,
+    environment: environment2,
     accountCurrency,
     totalValue: money(totalValue),
     cashBefore: money(cashBefore),
@@ -37287,25 +37541,25 @@ function planRebalance(environment, account, positions, targets, options = {}, i
 var EMPTY_USAGE = { orders: 0, notional: 0 };
 function ageSeconds(value, now) {
   if (!value) return void 0;
-  const time3 = Date.parse(value);
-  return Number.isFinite(time3) ? Math.max(0, Math.floor((now.getTime() - time3) / 1e3)) : void 0;
+  const time4 = Date.parse(value);
+  return Number.isFinite(time4) ? Math.max(0, Math.floor((now.getTime() - time4) / 1e3)) : void 0;
 }
 var round2 = (value, digits = 4) => Math.round(value * 10 ** digits) / 10 ** digits;
 function evaluatePolicy(policy2, input2) {
   const { draft, instrument, position, account } = input2;
   const now = input2.now ?? /* @__PURE__ */ new Date();
-  const ticker = instrument.ticker.toUpperCase();
+  const ticker2 = instrument.ticker.toUpperCase();
   const sameCurrency = !!account.currency && account.currency.toUpperCase() === instrument.currencyCode.toUpperCase();
   const checks = [];
   const wallet = position?.walletImpact?.currentValue;
   const heldQuantity = Math.max(0, position?.quantity ?? 0);
   const heldValue = !heldQuantity ? 0 : typeof wallet === "number" ? wallet : sameCurrency ? heldQuantity * (position?.currentPrice ?? 0) : void 0;
   if (policy2.allowedTickers.length) {
-    const allowed = policy2.allowedTickers.includes(ticker);
-    checks.push({ rule: "allowed_tickers", status: allowed ? "pass" : "block", message: allowed ? `${ticker} is on the allowed list.` : `${ticker} is not on the allowed ticker list.`, details: { ticker } });
+    const allowed = policy2.allowedTickers.includes(ticker2);
+    checks.push({ rule: "allowed_tickers", status: allowed ? "pass" : "block", message: allowed ? `${ticker2} is on the allowed list.` : `${ticker2} is not on the allowed ticker list.`, details: { ticker: ticker2 } });
   }
-  if (policy2.blockedTickers.includes(ticker)) {
-    checks.push({ rule: "blocked_tickers", status: "block", message: `${ticker} is on the blocked ticker list.`, details: { ticker } });
+  if (policy2.blockedTickers.includes(ticker2)) {
+    checks.push({ rule: "blocked_tickers", status: "block", message: `${ticker2} is on the blocked ticker list.`, details: { ticker: ticker2 } });
   }
   if (policy2.allowedTypes.length && draft.side === "buy") {
     const type = (instrument.type ?? "").toUpperCase();
@@ -37322,8 +37576,8 @@ function evaluatePolicy(policy2, input2) {
       checks.push({
         rule: "max_position_weight",
         status: over ? "block" : "pass",
-        message: over ? `${ticker} would reach ${(resulting * 100).toFixed(1)}% of the account, above the ${(policy2.maxPositionWeight * 100).toFixed(1)}% limit.` : `${ticker} would be ${(resulting * 100).toFixed(1)}% of the account.`,
-        details: { ticker, resultingWeight: round2(resulting), limit: policy2.maxPositionWeight }
+        message: over ? `${ticker2} would reach ${(resulting * 100).toFixed(1)}% of the account, above the ${(policy2.maxPositionWeight * 100).toFixed(1)}% limit.` : `${ticker2} would be ${(resulting * 100).toFixed(1)}% of the account.`,
+        details: { ticker: ticker2, resultingWeight: round2(resulting), limit: policy2.maxPositionWeight }
       });
     }
   }
@@ -37362,8 +37616,8 @@ function evaluatePolicy(policy2, input2) {
 function blockingChecks(checks) {
   return checks.filter((check2) => check2.status === "block");
 }
-function usageKey(environment, now = /* @__PURE__ */ new Date(), timeZone2 = "UTC") {
-  return `usage:${environment}:${localDay(now.getTime(), timeZone2)}`;
+function usageKey(environment2, now = /* @__PURE__ */ new Date(), timeZone2 = "UTC") {
+  return `usage:${environment2}:${localDay(now.getTime(), timeZone2)}`;
 }
 function addUsage(usage, accountNotional) {
   return { orders: usage.orders + 1, notional: usage.notional + (accountNotional && accountNotional > 0 ? accountNotional : 0) };
@@ -37423,9 +37677,9 @@ var validityOf = (order) => {
   const value = String(order.timeInForce ?? order.timeValidity ?? "").toUpperCase();
   return value === "DAY" || value === "GOOD_TILL_CANCEL" ? value : void 0;
 };
-function replacementDraft(environment, original, changes) {
-  const ticker = String(original.ticker ?? original.instrument?.ticker ?? "").trim();
-  if (!ticker) fail("INVALID_INPUT", "The order's instrument is not known, so it can't be changed here. Change it in Trading 212.", { reason: "unknown" });
+function replacementDraft(environment2, original, changes) {
+  const ticker2 = String(original.ticker ?? original.instrument?.ticker ?? "").trim();
+  if (!ticker2) fail("INVALID_INPUT", "The order's instrument is not known, so it can't be changed here. Change it in Trading 212.", { reason: "unknown" });
   const type = orderTypeOf(original);
   if (!type) fail("INVALID_INPUT", `Order type ${String(original.type ?? "")} can't be changed here. Change it in Trading 212.`, { reason: "unknown" });
   if (type === "market") fail("INVALID_INPUT", "A Market order fills at once, so it can't be changed.", { reason: "market" });
@@ -37440,8 +37694,8 @@ function replacementDraft(environment, original, changes) {
   for (const [name, value] of [["quantity", changes.quantity], ["limitPrice", changes.limitPrice], ["stopPrice", changes.stopPrice]])
     if (value !== void 0 && !(Number.isFinite(value) && value > 0)) fail("INVALID_INPUT", `${name} must be a positive number`, { field: name });
   const draft = {
-    environment,
-    ticker,
+    environment: environment2,
+    ticker: ticker2,
     side: orderSideOf(original),
     type,
     quantity: changes.quantity ?? sizeOf(original),
@@ -37489,8 +37743,8 @@ var CANCELLED = /^CANCELL?ED$/;
 var ENDED = /^(CANCELL?ED|CANCELLING|FILLED|REJECTED|EXPIRED)$/;
 var sleep3 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function orderIdOf(order) {
-  const id = order && typeof order === "object" ? order.id : void 0;
-  return typeof id === "number" || typeof id === "string" && id ? String(id) : void 0;
+  const id2 = order && typeof order === "object" ? order.id : void 0;
+  return typeof id2 === "number" || typeof id2 === "string" && id2 ? String(id2) : void 0;
 }
 function dateAgeSeconds(value, now = Date.now()) {
   if (!value) return void 0;
@@ -37512,15 +37766,15 @@ function basketNotes(plan2) {
   return [...plan2.notes.slice(0, 18), `Skipped ${plan2.skipped.length} instrument(s) with no usable price or FX rate: ${plan2.skipped.map((item) => item.ticker).join(", ")}.`].map(clip);
 }
 function searchRank(item, q) {
-  const ticker = item.ticker.toUpperCase();
+  const ticker2 = item.ticker.toUpperCase();
   const symbol2 = (item.shortName ?? "").toUpperCase();
   const name = (item.name ?? "").toUpperCase();
   const isin = (item.isin ?? "").toUpperCase();
-  if (ticker === q || symbol2 === q || isin === q) return 0;
-  if (symbol2.startsWith(q) || ticker.startsWith(q)) return 1;
+  if (ticker2 === q || symbol2 === q || isin === q) return 0;
+  if (symbol2.startsWith(q) || ticker2.startsWith(q)) return 1;
   if (name.startsWith(q)) return 2;
   if (name.split(/[^A-Z0-9]+/).some((word) => word.startsWith(q))) return 3;
-  return `${ticker} ${symbol2} ${name} ${isin}`.includes(q) ? 4 : void 0;
+  return `${ticker2} ${symbol2} ${name} ${isin}`.includes(q) ? 4 : void 0;
 }
 function resolveInstrumentFromList(instruments, query) {
   const norm = (value) => value.trim().toUpperCase();
@@ -37534,8 +37788,8 @@ function resolveInstrumentFromList(instruments, query) {
     if (listings.length > 1) throw new Error(`ISIN ${q} is listed ${listings.length} times. Use an exact Trading 212 ticker: ${listings.slice(0, 8).map((item) => `${item.ticker} (${item.currencyCode})`).join(", ")}`);
   }
   const symbols = instruments.filter((item) => {
-    const ticker = norm(item.ticker);
-    return norm(item.shortName ?? "") === q || ticker.startsWith(`${q}_`) || ticker.startsWith(`${q}-`);
+    const ticker2 = norm(item.ticker);
+    return norm(item.shortName ?? "") === q || ticker2.startsWith(`${q}_`) || ticker2.startsWith(`${q}-`);
   });
   if (symbols.length === 1) return symbols[0];
   if (symbols.length > 1) {
@@ -37695,17 +37949,17 @@ var TradingService = class {
   }
   deps;
   cache;
-  client(environment) {
-    return new Trading212Client(environment, this.deps.config, this.deps.fetcher);
+  client(environment2) {
+    return new Trading212Client(environment2, this.deps.config, this.deps.fetcher);
   }
   currencies = /* @__PURE__ */ new Map();
   /** The account currency, for labelling amounts. It never changes, so it is fetched once; undefined when unavailable. */
-  async accountCurrency(environment) {
-    const known = this.currencies.get(environment);
+  async accountCurrency(environment2) {
+    const known = this.currencies.get(environment2);
     if (known) return known;
-    if (!credentialStatus(this.deps.config)[environment]) return void 0;
+    if (!credentialStatus(this.deps.config)[environment2]) return void 0;
     try {
-      return (await this.accountSummary(environment, Number.POSITIVE_INFINITY)).currency;
+      return (await this.accountSummary(environment2, Number.POSITIVE_INFINITY)).currency;
     } catch {
       return void 0;
     }
@@ -37717,53 +37971,53 @@ var TradingService = class {
    * The account summary alone: one request, for the scheduler's daily value record. With `maxAgeMs`, one read in that
    * time (alone or with the dashboard), or one under way, is used as it is: Trading 212 allows few summary reads.
    */
-  async accountSummary(environment, maxAgeMs = 0) {
+  async accountSummary(environment2, maxAgeMs = 0) {
     if (maxAgeMs > 0) {
-      const board = this.dashboards.get(environment);
-      const reads2 = [this.summaries.get(environment), board?.payload.account ? { at: board.at, account: board.payload.account } : void 0].filter((read2) => read2 !== void 0 && Date.now() - read2.at <= maxAgeMs).sort((a, b) => b.at - a.at);
+      const board = this.dashboards.get(environment2);
+      const reads2 = [this.summaries.get(environment2), board?.payload.account ? { at: board.at, account: board.payload.account } : void 0].filter((read2) => read2 !== void 0 && Date.now() - read2.at <= maxAgeMs).sort((a, b) => b.at - a.at);
       if (reads2[0]) return reads2[0].account;
-      const pending = readsOnTheirWayShared() ? this.summaryReading.get(environment) : void 0;
+      const pending = readsOnTheirWayShared() ? this.summaryReading.get(environment2) : void 0;
       if (pending) return pending;
     }
     const generation = this.writes;
-    const read = this.client(environment).getAccountSummary();
-    this.summaryReading.set(environment, read);
+    const read = this.client(environment2).getAccountSummary();
+    this.summaryReading.set(environment2, read);
     try {
       const account = await read;
-      if (this.writes === generation) this.summaries.set(environment, { at: Date.now(), account });
-      if (account.currency) this.currencies.set(environment, account.currency);
+      if (this.writes === generation) this.summaries.set(environment2, { at: Date.now(), account });
+      if (account.currency) this.currencies.set(environment2, account.currency);
       return account;
     } finally {
-      if (this.summaryReading.get(environment) === read) this.summaryReading.delete(environment);
+      if (this.summaryReading.get(environment2) === read) this.summaryReading.delete(environment2);
     }
   }
   /** The instrument list when it was read in the last ten minutes, without asking Trading 212. */
-  cachedInstruments(environment) {
-    const cached2 = this.cache.get(environment);
+  cachedInstruments(environment2) {
+    const cached2 = this.cache.get(environment2);
     return cached2 && cached2.expiresAt > Date.now() ? cached2.instruments : void 0;
   }
   /** Instrument-list reads under way: Trading 212 allows few, so callers at the same moment share one. */
   instrumentReads = /* @__PURE__ */ new Map();
-  async instruments(environment) {
-    const cached2 = this.cache.get(environment);
+  async instruments(environment2) {
+    const cached2 = this.cache.get(environment2);
     if (cached2 && cached2.expiresAt > Date.now()) return cached2.instruments;
-    const pending = readsOnTheirWayShared() ? this.instrumentReads.get(environment) : void 0;
+    const pending = readsOnTheirWayShared() ? this.instrumentReads.get(environment2) : void 0;
     if (pending) return pending;
-    const read = this.client(environment).getInstruments().then((instruments) => {
-      this.cache.set(environment, { instruments, expiresAt: Date.now() + 6e5 });
+    const read = this.client(environment2).getInstruments().then((instruments) => {
+      this.cache.set(environment2, { instruments, expiresAt: Date.now() + 6e5 });
       return instruments;
     }).finally(() => {
-      if (this.instrumentReads.get(environment) === read) this.instrumentReads.delete(environment);
+      if (this.instrumentReads.get(environment2) === read) this.instrumentReads.delete(environment2);
     });
-    this.instrumentReads.set(environment, read);
+    this.instrumentReads.set(environment2, read);
     return read;
   }
   /**
    * Pending orders carry only a ticker. Name them from the holdings or from instrument metadata already
    * cached, without fetching the (rate-limited) instrument list just for the dashboard.
    */
-  namedOrders(environment, orders, positions) {
-    const cached2 = this.cache.get(environment);
+  namedOrders(environment2, orders, positions) {
+    const cached2 = this.cache.get(environment2);
     const known = cached2 && cached2.expiresAt > Date.now() ? cached2.instruments : [];
     return orders.map((order) => {
       if (order.instrument || typeof order.ticker !== "string") return order;
@@ -37774,12 +38028,12 @@ var TradingService = class {
     });
   }
   /** One open order with its instrument name, or undefined when it is no longer pending. */
-  async openOrder(environment, orderId) {
-    const client = this.client(environment);
+  async openOrder(environment2, orderId) {
+    const client = this.client(environment2);
     const order = (await client.getOrders()).find((item) => String(item.id) === orderId.trim());
     if (!order) return void 0;
-    const instrument = (await this.instruments(environment).catch(() => [])).find((item) => item.ticker === order.ticker);
-    return this.namedOrders(environment, [order], instrument ? [{ instrument }] : [])[0];
+    const instrument = (await this.instruments(environment2).catch(() => [])).find((item) => item.ticker === order.ticker);
+    return this.namedOrders(environment2, [order], instrument ? [{ instrument }] : [])[0];
   }
   /** External quote for an instrument that is not held, when a provider is configured and can map it. */
   externalQuote(instrument, options) {
@@ -37806,9 +38060,9 @@ var TradingService = class {
     return { rates, quoted: quoted2 };
   }
   /** Best available price: the broker's position price when held, else the external quote. */
-  async lookupPrice(environment, query) {
-    const instrument = resolveInstrumentFromList(await this.instruments(environment), query);
-    const position = this.positionFor(await this.positions(environment), instrument.ticker);
+  async lookupPrice(environment2, query) {
+    const instrument = resolveInstrumentFromList(await this.instruments(environment2), query);
+    const position = this.positionFor(await this.positions(environment2), instrument.ticker);
     if (position?.currentPrice) return { instrument, price: position.currentPrice, asOf: (/* @__PURE__ */ new Date()).toISOString(), source: "broker" };
     const quote = await this.externalQuote(instrument);
     if (quote) return { instrument, price: quote.price, asOf: quote.asOf, source: quote.source, symbol: quote.symbol };
@@ -37819,18 +38073,18 @@ var TradingService = class {
     };
   }
   /** Current positions only, for the scheduler's price checks. */
-  positions(environment) {
-    return this.client(environment).getPositions();
+  positions(environment2) {
+    return this.client(environment2).getPositions();
   }
-  positionFor(positions, ticker) {
-    return positions.find((position) => position.instrument?.ticker.toUpperCase() === ticker.toUpperCase());
+  positionFor(positions, ticker2) {
+    return positions.find((position) => position.instrument?.ticker.toUpperCase() === ticker2.toUpperCase());
   }
-  async recordActivity(type, environment, details = {}, options = {}) {
+  async recordActivity(type, environment2, details = {}, options = {}) {
     const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-    const event = { id: crypto.randomUUID(), timestamp, environment, type, ...details };
+    const event = { id: crypto.randomUUID(), timestamp, environment: environment2, type, ...details };
     try {
       await this.deps.store.put(`activity:${timestamp}:${event.id}`, event, Date.now() + ACTIVITY_TTL_MS);
-      const existing = (await this.deps.store.list("activity:")).filter((item) => item.value.environment === environment);
+      const existing = (await this.deps.store.list("activity:")).filter((item) => item.value.environment === environment2);
       if (existing.length > 120) {
         const stale = existing.sort((a, b) => a.value.timestamp.localeCompare(b.value.timestamp)).slice(0, existing.length - 100);
         await Promise.all(stale.map((item) => this.deps.store.delete(item.key)));
@@ -37839,17 +38093,17 @@ var TradingService = class {
       console.error(JSON.stringify({ message: "TradePilot activity persistence failed", error: error62 instanceof Error ? error62.message : String(error62) }));
     }
     try {
-      await this.deps.audit?.(type, { environment, ...details });
+      await this.deps.audit?.(type, { environment: environment2, ...details });
     } catch (error62) {
       console.error(JSON.stringify({ message: "TradePilot audit hook failed", error: error62 instanceof Error ? error62.message : String(error62) }));
     }
     if (options.notify !== false) await this.deps.notify?.(event);
     return event;
   }
-  async getActivity(environment, limit = 12) {
+  async getActivity(environment2, limit = 12) {
     try {
       const entries = await this.deps.store.list("activity:");
-      return entries.map((item) => item.value).filter((event) => !environment || event.environment === environment).sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, Math.max(1, Math.min(limit, 50)));
+      return entries.map((item) => item.value).filter((event) => !environment2 || event.environment === environment2).sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, Math.max(1, Math.min(limit, 50)));
     } catch (error62) {
       console.error(JSON.stringify({ message: "TradePilot activity read failed", error: error62 instanceof Error ? error62.message : String(error62) }));
       return [];
@@ -37859,9 +38113,9 @@ var TradingService = class {
    * Instruments matching a query, best first: an exact ticker, symbol or ISIN, then symbols and names that start
    * with it, then names with a word that does, then any other match; a US listing first among equals.
    */
-  async searchInstruments(environment, query, limit = 20) {
-    if (!credentialStatus(this.deps.config)[environment]) return [];
-    const instruments = await this.instruments(environment);
+  async searchInstruments(environment2, query, limit = 20) {
+    if (!credentialStatus(this.deps.config)[environment2]) return [];
+    const instruments = await this.instruments(environment2);
     const q = query.trim().toUpperCase();
     if (!q) return instruments.slice(0, limit);
     return instruments.map((item, index) => ({ item, index, rank: searchRank(item, q) })).filter((entry) => entry.rank !== void 0).sort((a, b) => a.rank - b.rank || Number(!/_US_EQ$/i.test(a.item.ticker)) - Number(!/_US_EQ$/i.test(b.item.ticker)) || a.index - b.index).slice(0, limit).map((entry) => entry.item);
@@ -37873,57 +38127,57 @@ var TradingService = class {
   /** Counts what was sent to Trading 212: a read that started before a write is not kept. */
   writes = 0;
   /** The account, holdings, open orders and activity; one read in the last `maxAgeMs`, or under way, is used as it is. */
-  async getDashboard(environment, maxAgeMs = 0) {
-    const recent = this.dashboards.get(environment);
+  async getDashboard(environment2, maxAgeMs = 0) {
+    const recent = this.dashboards.get(environment2);
     if (maxAgeMs > 0 && recent && Date.now() - recent.at <= maxAgeMs) return recent.payload;
-    const pending = readsOnTheirWayShared() ? this.reading.get(environment) : void 0;
+    const pending = readsOnTheirWayShared() ? this.reading.get(environment2) : void 0;
     if (maxAgeMs > 0 && pending) return pending;
     const generation = this.writes;
-    const read = this.readDashboard(environment);
-    this.reading.set(environment, read);
+    const read = this.readDashboard(environment2);
+    this.reading.set(environment2, read);
     try {
       const payload2 = await read;
-      if (this.writes === generation) this.dashboards.set(environment, { at: Date.now(), payload: payload2 });
-      if (payload2.account?.currency) this.currencies.set(environment, payload2.account.currency);
+      if (this.writes === generation) this.dashboards.set(environment2, { at: Date.now(), payload: payload2 });
+      if (payload2.account?.currency) this.currencies.set(environment2, payload2.account.currency);
       return payload2;
     } finally {
-      if (this.reading.get(environment) === read) this.reading.delete(environment);
+      if (this.reading.get(environment2) === read) this.reading.delete(environment2);
     }
   }
-  async readDashboard(environment) {
+  async readDashboard(environment2) {
     const credentials = credentialStatus(this.deps.config);
-    if (!credentials[environment]) {
+    if (!credentials[environment2]) {
       return {
         kind: "portfolio",
         appName: "TradePilot 212",
-        environment,
+        environment: environment2,
         credentials,
         account: null,
         positions: [],
         orders: [],
-        activity: await this.getActivity(environment),
+        activity: await this.getActivity(environment2),
         timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-        warning: `${environment.toUpperCase()} credentials are not configured`
+        warning: `${environment2.toUpperCase()} credentials are not configured`
       };
     }
-    const client = this.client(environment);
-    const [account, positions, orders, activity] = await Promise.all([client.getAccountSummary(), client.getPositions(), client.getOrders(), this.getActivity(environment)]);
-    return { kind: "portfolio", appName: "TradePilot 212", environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+    const client = this.client(environment2);
+    const [account, positions, orders, activity] = await Promise.all([client.getAccountSummary(), client.getPositions(), client.getOrders(), this.getActivity(environment2)]);
+    return { kind: "portfolio", appName: "TradePilot 212", environment: environment2, credentials, account, positions, orders: this.namedOrders(environment2, orders, positions), activity, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
   }
-  async getTradePlan(environment, candidates2) {
+  async getTradePlan(environment2, candidates2) {
     const credentials = credentialStatus(this.deps.config);
-    if (!credentials[environment]) {
+    if (!credentials[environment2]) {
       return {
         kind: "trade_plan",
-        environment,
+        environment: environment2,
         credentials,
         account: null,
         timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-        candidates: candidates2.map((candidate) => ({ ...candidate, resolutionError: `${environment.toUpperCase()} credentials are not configured` }))
+        candidates: candidates2.map((candidate) => ({ ...candidate, resolutionError: `${environment2.toUpperCase()} credentials are not configured` }))
       };
     }
-    const client = this.client(environment);
-    const [instruments, positions, account] = await Promise.all([this.instruments(environment), client.getPositions(), client.getAccountSummary()]);
+    const client = this.client(environment2);
+    const [instruments, positions, account] = await Promise.all([this.instruments(environment2), client.getPositions(), client.getAccountSummary()]);
     const enriched = candidates2.map((candidate) => {
       try {
         const resolvedInstrument = resolveInstrumentFromList(instruments, candidate.ticker ?? candidate.symbol ?? candidate.name ?? "");
@@ -37933,7 +38187,7 @@ var TradingService = class {
         return { ...candidate, resolutionError: error62 instanceof Error ? error62.message : String(error62) };
       }
     });
-    return { kind: "trade_plan", environment, credentials, candidates: enriched, account, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+    return { kind: "trade_plan", environment: environment2, credentials, candidates: enriched, account, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
   }
   async resolveOrderIntent(intent) {
     const credentials = credentialStatus(this.deps.config);
@@ -38231,25 +38485,25 @@ var TradingService = class {
     return { instrument, position, account, ...marketPrice ? { marketPrice } : {}, ...checked };
   }
   /** `fresh` (a basket at its send) reads the holdings and cash from Trading 212 now. */
-  async snapshot(environment, fresh = false) {
-    const client = this.client(environment);
-    const [instruments, positions, account] = await Promise.all([this.instruments(environment), client.getPositions({ fresh }), client.getAccountSummary({ fresh })]);
-    if (account.currency) this.currencies.set(environment, account.currency);
+  async snapshot(environment2, fresh = false) {
+    const client = this.client(environment2);
+    const [instruments, positions, account] = await Promise.all([this.instruments(environment2), client.getPositions({ fresh }), client.getAccountSummary({ fresh })]);
+    if (account.currency) this.currencies.set(environment2, account.currency);
     return { instruments, positions, account };
   }
-  async market(environment, instrument) {
+  async market(environment2, instrument) {
     try {
-      return await this.deps.marketStatus?.(environment, instrument);
+      return await this.deps.marketStatus?.(environment2, instrument);
     } catch {
       return void 0;
     }
   }
-  async usageToday(environment) {
-    return await this.deps.store.get(usageKey(environment, /* @__PURE__ */ new Date(), this.deps.config.timeZone)) ?? EMPTY_USAGE;
+  async usageToday(environment2) {
+    return await this.deps.store.get(usageKey(environment2, /* @__PURE__ */ new Date(), this.deps.config.timeZone)) ?? EMPTY_USAGE;
   }
-  async recordUsage(environment, accountNotional) {
+  async recordUsage(environment2, accountNotional) {
     try {
-      const key = usageKey(environment, /* @__PURE__ */ new Date(), this.deps.config.timeZone);
+      const key = usageKey(environment2, /* @__PURE__ */ new Date(), this.deps.config.timeZone);
       const next = addUsage(await this.deps.store.get(key) ?? EMPTY_USAGE, accountNotional);
       await this.deps.store.put(key, next, Date.now() + USAGE_TTL_MS);
     } catch (error62) {
@@ -38311,9 +38565,9 @@ var TradingService = class {
       ...market ? { market } : {}
     });
   }
-  assertPolicy(checks, ticker) {
+  assertPolicy(checks, ticker2) {
     const blocked = blockingChecks(checks);
-    if (blocked.length) fail("POLICY_BLOCKED", `${ticker}: ${blocked.map((check2) => check2.message).join(" ")}`, { rule: blocked[0].rule });
+    if (blocked.length) fail("POLICY_BLOCKED", `${ticker2}: ${blocked.map((check2) => check2.message).join(" ")}`, { rule: blocked[0].rule });
   }
   async issue(value) {
     const token = randomToken();
@@ -38387,8 +38641,8 @@ var TradingService = class {
     const key = `confirm:${confirmationId}`;
     const peeked = await this.deps.store.get(key);
     if (!peeked || peeked.kind !== kind) fail("CONFIRMATION_EXPIRED", "Confirmation token is invalid or expired");
-    const environment = peeked.kind === "order" ? peeked.draft.environment : peeked.environment;
-    if (environment === "live" && !liveAcknowledged)
+    const environment2 = peeked.kind === "order" ? peeked.draft.environment : peeked.environment;
+    if (environment2 === "live" && !liveAcknowledged)
       fail("LIVE_ACK_REQUIRED", kind === "cancel" ? "Live cancellations need the second confirmation: a cancelled stop-loss no longer protects the position" : kind === "replace" ? "Live order changes need the second confirmation that real money will be used" : "Live orders need the second confirmation that real money will be used");
     const pending = await this.deps.store.consume(key);
     if (!pending || pending.kind !== kind) fail("CONFIRMATION_EXPIRED", "Confirmation token is invalid or expired");
@@ -38416,11 +38670,11 @@ var TradingService = class {
    * Run one send at a time per environment. The daily limits are checked and counted inside, so two
    * confirmations sent together cannot both slip under them. A crashed holder's lock expires.
    */
-  async exclusive(environment, run) {
-    const key = `send-lock:${environment}`;
+  async exclusive(environment2, run) {
+    const key = `send-lock:${environment2}`;
     const deadline = Date.now() + SEND_LOCK_WAIT_MS;
     while ((await this.deps.store.increment(key, SEND_LOCK_TTL_MS)).count > 1) {
-      if (Date.now() > deadline) fail("EXECUTION_BUSY", `Another ${environment.toUpperCase()} order is still being sent. Try again in a moment; this confirmation is still valid.`);
+      if (Date.now() > deadline) fail("EXECUTION_BUSY", `Another ${environment2.toUpperCase()} order is still being sent. Try again in a moment; this confirmation is still valid.`);
       await sleep3(200);
     }
     try {
@@ -38450,8 +38704,8 @@ var TradingService = class {
    * What the open buys other than `except` hold back, in the account currency, or undefined when one of them can't be
    * valued in it (its instrument or rate unknown).
    */
-  async othersHeldBack(environment, except, accountCode, rates) {
-    const [orders, instruments] = await Promise.all([this.client(environment).getOrders({ fresh: true }), this.instruments(environment)]);
+  async othersHeldBack(environment2, except, accountCode, rates) {
+    const [orders, instruments] = await Promise.all([this.client(environment2).getOrders({ fresh: true }), this.instruments(environment2)]);
     let total = 0;
     for (const order of orders) {
       if (String(order.id) === String(except.id)) continue;
@@ -38465,9 +38719,9 @@ var TradingService = class {
     return total;
   }
   /** Compute (but never send) the trades that move the account toward target weights. */
-  async planRebalance(environment, targets, options = {}) {
-    requireCredentials(this.deps.config, environment);
-    const snapshot = await this.snapshot(environment);
+  async planRebalance(environment2, targets, options = {}) {
+    requireCredentials(this.deps.config, environment2);
+    const snapshot = await this.snapshot(environment2);
     const resolved = [];
     for (const target of targets) {
       const instrument = resolveInstrumentFromList(snapshot.instruments, target.ticker);
@@ -38479,7 +38733,7 @@ var TradingService = class {
     const missing = resolved.map((target) => currency.get(target.ticker.toUpperCase()) ?? "").filter((code) => code && !options.fxRates?.[code.toUpperCase()]);
     const { quoted: quoted2 } = await this.ratesFor(snapshot.positions, snapshot.account.currency ?? "", missing);
     const quotedFxRates = Object.fromEntries(quoted2);
-    return planRebalance(environment, snapshot.account, snapshot.positions, resolved, { fxFeeRate: this.deps.config.fxFeeRate, ...options, ...quoted2.size ? { quotedFxRates } : {} }, (ticker) => currency.get(ticker.toUpperCase()));
+    return planRebalance(environment2, snapshot.account, snapshot.positions, resolved, { fxFeeRate: this.deps.config.fxFeeRate, ...options, ...quoted2.size ? { quotedFxRates } : {} }, (ticker2) => currency.get(ticker2.toUpperCase()));
   }
   /** Attach each leg's instrument so a review can show names; legs that do not resolve stay as they are. */
   async withInstruments(basket) {
@@ -38520,10 +38774,10 @@ var TradingService = class {
    * Draft broker-native protective orders for a holding: a Stop sell below the price and/or a
    * Limit sell above it, both Good-Till-Cancel. Trading 212 triggers them; nothing runs here.
    */
-  async protectiveBasket(environment, instrumentQuery, input2) {
+  async protectiveBasket(environment2, instrumentQuery, input2) {
     if (input2.stopLossPrice === void 0 && input2.takeProfitPrice === void 0) fail("INVALID_INPUT", "Give a stopLossPrice, a takeProfitPrice, or both");
-    requireCredentials(this.deps.config, environment);
-    const snapshot = await this.snapshot(environment);
+    requireCredentials(this.deps.config, environment2);
+    const snapshot = await this.snapshot(environment2);
     const instrument = resolveInstrumentFromList(snapshot.instruments, instrumentQuery);
     const position = this.positionFor(snapshot.positions, instrument.ticker);
     if (!position || position.quantityAvailableForTrading <= 0) fail("NO_AVAILABLE_POSITION", `There is no tradable ${instrument.ticker} position to protect`);
@@ -38533,11 +38787,11 @@ var TradingService = class {
     if (input2.stopLossPrice !== void 0 && price && input2.stopLossPrice >= price) fail("INVALID_INPUT", `The stop-loss price must be below the current price ${price}`, { field: "stopLossPrice" });
     if (input2.takeProfitPrice !== void 0 && price && input2.takeProfitPrice <= price) fail("INVALID_INPUT", `The take-profit price must be above the current price ${price}`, { field: "takeProfitPrice" });
     const legs = [];
-    if (input2.stopLossPrice !== void 0) legs.push({ draft: { environment, ticker: instrument.ticker, side: "sell", type: "stop", quantity, stopPrice: input2.stopLossPrice, timeValidity: "GOOD_TILL_CANCEL" }, reason: `Stop-loss at ${input2.stopLossPrice} ${instrument.currencyCode}` });
-    if (input2.takeProfitPrice !== void 0) legs.push({ draft: { environment, ticker: instrument.ticker, side: "sell", type: "limit", quantity, limitPrice: input2.takeProfitPrice, timeValidity: "GOOD_TILL_CANCEL" }, reason: `Take-profit at ${input2.takeProfitPrice} ${instrument.currencyCode}` });
+    if (input2.stopLossPrice !== void 0) legs.push({ draft: { environment: environment2, ticker: instrument.ticker, side: "sell", type: "stop", quantity, stopPrice: input2.stopLossPrice, timeValidity: "GOOD_TILL_CANCEL" }, reason: `Stop-loss at ${input2.stopLossPrice} ${instrument.currencyCode}` });
+    if (input2.takeProfitPrice !== void 0) legs.push({ draft: { environment: environment2, ticker: instrument.ticker, side: "sell", type: "limit", quantity, limitPrice: input2.takeProfitPrice, timeValidity: "GOOD_TILL_CANCEL" }, reason: `Take-profit at ${input2.takeProfitPrice} ${instrument.currencyCode}` });
     return {
       kind: "basket_draft",
-      environment,
+      environment: environment2,
       purpose: "protective",
       title: `Protect ${instrument.shortName || instrument.ticker}`,
       legs,
@@ -38553,10 +38807,10 @@ var TradingService = class {
    * largest uncovered value first, as a basket the user confirms once. Each stop matches the holding's
    * existing stop, or starts `dropPercent` below the last price. Trading 212 triggers them; nothing runs here.
    */
-  async stopsBasket(environment, input2 = {}) {
-    requireCredentials(this.deps.config, environment);
+  async stopsBasket(environment2, input2 = {}) {
+    requireCredentials(this.deps.config, environment2);
     const drop = (input2.dropPercent ?? SUGGESTED_STOP_DROP * 100) / 100;
-    const [snapshot, orders] = await Promise.all([this.snapshot(environment), this.client(environment).getOrders()]);
+    const [snapshot, orders] = await Promise.all([this.snapshot(environment2), this.client(environment2).getOrders()]);
     const only = input2.tickers?.length ? new Set(input2.tickers.map((query) => resolveInstrumentFromList(snapshot.instruments, query).ticker)) : void 0;
     const accountCurrency = snapshot.account.currency ?? "";
     const rates = knownFxRates(snapshot.positions, accountCurrency);
@@ -38565,7 +38819,7 @@ var TradingService = class {
       if (typeof wallet === "number" && Number.isFinite(wallet)) return wallet * (quantity / position.quantity);
       return toAccountCurrency(quantity * position.currentPrice, position.instrument.currencyCode, accountCurrency, rates) ?? -1;
     };
-    const missing = [...only ?? []].filter((ticker) => !snapshot.positions.some((position) => position.instrument.ticker === ticker && position.quantity > 0));
+    const missing = [...only ?? []].filter((ticker2) => !snapshot.positions.some((position) => position.instrument.ticker === ticker2 && position.quantity > 0));
     if (missing.length) fail("NO_AVAILABLE_POSITION", `There is no ${missing.join(", ")} position to protect`);
     const candidates2 = snapshot.positions.flatMap((position) => {
       if (only && !only.has(position.instrument.ticker)) return [];
@@ -38576,22 +38830,22 @@ var TradingService = class {
     if (!candidates2.length) {
       fail("NO_AVAILABLE_POSITION", `${only ? "None of those holdings has" : "No holding has"} shares free to sell that a pending stop-loss does not already cover`);
     }
-    const percent = Number((drop * 100).toFixed(2));
+    const percent2 = Number((drop * 100).toFixed(2));
     const legs = candidates2.slice(0, MAX_BASKET_LEGS).map(({ position, stop, matched }) => ({
-      draft: { environment, ticker: position.instrument.ticker, side: "sell", type: "stop", quantity: stop.quantity, stopPrice: stop.stopPrice, timeValidity: "GOOD_TILL_CANCEL" },
+      draft: { environment: environment2, ticker: position.instrument.ticker, side: "sell", type: "stop", quantity: stop.quantity, stopPrice: stop.stopPrice, timeValidity: "GOOD_TILL_CANCEL" },
       // The widget translates these two reasons (src/ui/lib/messages.ts legReason).
-      reason: matched ? "Matches the existing stop" : `${percent}% below the last price`
+      reason: matched ? "Matches the existing stop" : `${percent2}% below the last price`
     }));
     const left = candidates2.length - legs.length;
     return {
       kind: "basket_draft",
-      environment,
+      environment: environment2,
       purpose: "protective",
       title: STOPS_BASKET_TITLE,
       legs,
       notes: [
         "Each order stays at Trading 212 until it triggers or you cancel it.",
-        `A holding that already has a stop gets one at the same price for its uncovered shares; the others start ${percent}% below the last price.`,
+        `A holding that already has a stop gets one at the same price for its uncovered shares; the others start ${percent2}% below the last price.`,
         "A Stop order becomes a Market order when triggered, so a gap can fill it below the stop price.",
         ...left > 0 ? [`${left} more holding(s) without a full stop were left out; a basket holds at most ${MAX_BASKET_LEGS} orders.`] : []
       ]
@@ -38645,12 +38899,12 @@ var TradingService = class {
     });
     return (await this.ratesFor(snapshot.positions, snapshot.account.currency ?? "", currencies)).rates;
   }
-  async marketsFor(environment, snapshot, drafts) {
+  async marketsFor(environment2, snapshot, drafts) {
     const markets = /* @__PURE__ */ new Map();
     for (const draft of drafts) {
       try {
         const instrument = resolveInstrumentFromList(snapshot.instruments, draft.ticker);
-        if (!markets.has(instrument.ticker)) markets.set(instrument.ticker, await this.market(environment, instrument));
+        if (!markets.has(instrument.ticker)) markets.set(instrument.ticker, await this.market(environment2, instrument));
       } catch {
       }
     }
@@ -38813,37 +39067,37 @@ var TradingService = class {
    * Trading 212 has no one-cancels-other order. When both a stop-loss and a take-profit were
    * accepted, remember the pair so the scheduler can cancel the survivor once the other fills.
    */
-  async linkProtectiveOrders(environment, legs) {
+  async linkProtectiveOrders(environment2, legs) {
     if (!this.deps.config.protectiveLinking) return;
     const orders = legs.flatMap((leg) => {
-      const id = orderIdOf(leg.result?.order);
-      if (!leg.result?.ok || !id) return [];
-      return [{ orderId: id, role: leg.draft.type === "stop" || leg.draft.type === "stop_limit" ? "stop_loss" : "take_profit" }];
+      const id2 = orderIdOf(leg.result?.order);
+      if (!leg.result?.ok || !id2) return [];
+      return [{ orderId: id2, role: leg.draft.type === "stop" || leg.draft.type === "stop_limit" ? "stop_loss" : "take_profit" }];
     });
     if (orders.length !== 2 || orders[0].role === orders[1].role) return;
-    const link = { id: randomToken(12), environment, ticker: legs[0].draft.ticker, orders: [orders[0], orders[1]], createdAt: (/* @__PURE__ */ new Date()).toISOString() };
+    const link2 = { id: randomToken(12), environment: environment2, ticker: legs[0].draft.ticker, orders: [orders[0], orders[1]], createdAt: (/* @__PURE__ */ new Date()).toISOString() };
     try {
-      await this.deps.store.put(`link:${link.id}`, link, Date.now() + LINK_TTL_MS);
-      await this.recordActivity("protective_linked", environment, { ticker: link.ticker, orderId: `${orders[0].orderId},${orders[1].orderId}` });
+      await this.deps.store.put(`link:${link2.id}`, link2, Date.now() + LINK_TTL_MS);
+      await this.recordActivity("protective_linked", environment2, { ticker: link2.ticker, orderId: `${orders[0].orderId},${orders[1].orderId}` });
     } catch (error62) {
       console.error(JSON.stringify({ message: "TradePilot protective link persistence failed", error: error62 instanceof Error ? error62.message : String(error62) }));
     }
   }
   /** The orders currently pending at the broker. */
-  pendingOrders(environment) {
-    return this.client(environment).getOrders();
+  pendingOrders(environment2) {
+    return this.client(environment2).getOrders();
   }
   /** Ids of the orders currently pending at the broker. */
-  async pendingOrderIds(environment) {
-    const orders = await this.client(environment).getOrders({ fresh: true });
-    return new Set(orders.map((order) => order.id).filter((id) => id !== void 0 && id !== null).map(String));
+  async pendingOrderIds(environment2) {
+    const orders = await this.client(environment2).getOrders({ fresh: true });
+    return new Set(orders.map((order) => order.id).filter((id2) => id2 !== void 0 && id2 !== null).map(String));
   }
   /**
    * Final state of recent orders, keyed by order id, from the newest history pages. Paging stops once
    * every wanted id is found or the page reaches orders older than `since` (history allows few reads).
    */
-  async recentOrderOutcomes(environment, options = {}) {
-    const client = this.client(environment);
+  async recentOrderOutcomes(environment2, options = {}) {
+    const client = this.client(environment2);
     const outcomes = /* @__PURE__ */ new Map();
     const fills = /* @__PURE__ */ new Map();
     const wanted = new Set([...options.wanted ?? []].map(String));
@@ -38857,12 +39111,12 @@ var TradingService = class {
       for (const item of result2.items) {
         const created = Date.parse(item.fill?.filledAt ?? item.order?.createdAt ?? "");
         if (Number.isFinite(created)) oldest = Math.min(oldest, created);
-        const id = item.order?.id;
-        if (id === void 0 || id === null) continue;
+        const id2 = item.order?.id;
+        if (id2 === void 0 || id2 === null) continue;
         const filled = Math.max(Math.abs(item.order?.filledQuantity ?? 0), Math.abs(item.fill?.quantity ?? 0));
-        const previous = outcomes.get(String(id));
+        const previous = outcomes.get(String(id2));
         const fill = item.fill;
-        const totals = fills.get(String(id)) ?? { quantity: 0, cost: 0, priced: 0, value: 0, valued: 0, count: 0 };
+        const totals = fills.get(String(id2)) ?? { quantity: 0, cost: 0, priced: 0, value: 0, valued: 0, count: 0 };
         if (fill && Math.abs(fill.quantity ?? 0) > 0) {
           const quantity = Math.abs(fill.quantity);
           totals.count++;
@@ -38877,15 +39131,15 @@ var TradingService = class {
           }
           totals.currency ??= fill.walletImpact?.currency;
           if (fill.filledAt && (!totals.at || fill.filledAt > totals.at)) totals.at = fill.filledAt;
-          fills.set(String(id), totals);
+          fills.set(String(id2), totals);
         }
-        const ticker = item.order?.ticker ?? item.order?.instrument?.ticker ?? previous?.ticker;
-        outcomes.set(String(id), {
+        const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker ?? previous?.ticker;
+        outcomes.set(String(id2), {
           status: (item.order?.status ?? previous?.status ?? "").toUpperCase(),
           // Several fill rows add up when the order row does not give the filled total.
           filledQuantity: Math.max(filled, previous?.filledQuantity ?? 0, totals.quantity),
           quantity: Math.abs(item.order?.quantity ?? previous?.quantity ?? 0),
-          ...ticker ? { ticker } : {},
+          ...ticker2 ? { ticker: ticker2 } : {},
           // The average is only given when every filled share has a price.
           ...totals.priced > 0 && totals.priced >= totals.quantity * (1 - 1e-9) ? { averagePrice: Math.round(totals.cost / totals.priced * 1e6) / 1e6 } : {},
           ...totals.count > 0 && totals.valued === totals.count ? { filledValue: Math.round(totals.value * 100) / 100, ...totals.currency ? { filledValueCurrency: totals.currency } : {} } : {},
@@ -38893,7 +39147,7 @@ var TradingService = class {
         });
       }
       if (!result2.nextPagePath) break;
-      if (wanted.size && [...wanted].every((id) => outcomes.has(id))) break;
+      if (wanted.size && [...wanted].every((id2) => outcomes.has(id2))) break;
       if (Number.isFinite(since) && oldest < since) break;
       path4 = result2.nextPagePath;
     }
@@ -38903,13 +39157,13 @@ var TradingService = class {
    * Where one order stands: still open, or how it ended (filled, partly filled, cancelled, rejected),
    * with its fills. Reads the open orders, then the newest history pages until the id is found.
    */
-  async orderStatus(environment, orderId, maxPages = 4) {
-    const id = String(orderId).trim();
-    if (!/^\d{1,20}$/.test(id)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
-    const client = this.client(environment);
+  async orderStatus(environment2, orderId, maxPages = 4) {
+    const id2 = String(orderId).trim();
+    if (!/^\d{1,20}$/.test(id2)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
+    const client = this.client(environment2);
     const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-    const open2 = (await client.getOrders()).find((order2) => String(order2.id) === id);
-    if (open2) return { kind: "order_status", environment, orderId: id, state: Math.abs(Number(open2.filledQuantity ?? 0)) > 0 ? "partly_filled" : "open", order: open2, fills: [], timestamp };
+    const open2 = (await client.getOrders()).find((order2) => String(order2.id) === id2);
+    if (open2) return { kind: "order_status", environment: environment2, orderId: id2, state: Math.abs(Number(open2.filledQuantity ?? 0)) > 0 ? "partly_filled" : "open", order: open2, fills: [], timestamp };
     const fills = [];
     let order;
     let path4;
@@ -38918,39 +39172,39 @@ var TradingService = class {
       const result2 = await client.getHistoryPage("orders", path4);
       readWatch()?.page?.();
       for (const item of result2.items) {
-        if (String(item.order?.id) !== id) continue;
+        if (String(item.order?.id) !== id2) continue;
         order ??= item.order;
         if (item.fill) fills.push({ ...item.fill.filledAt ? { filledAt: item.fill.filledAt } : {}, ...item.fill.quantity === void 0 ? {} : { quantity: Math.abs(item.fill.quantity) }, ...item.fill.price === void 0 ? {} : { price: item.fill.price }, ...item.fill.walletImpact?.netValue === void 0 ? {} : { netValue: item.fill.walletImpact.netValue }, ...item.fill.walletImpact?.currency ? { currency: item.fill.walletImpact.currency } : {} });
       }
       if (order || !result2.nextPagePath) break;
       path4 = result2.nextPagePath;
     }
-    if (!order) return { kind: "order_status", environment, orderId: id, state: "not_found", fills, timestamp };
+    if (!order) return { kind: "order_status", environment: environment2, orderId: id2, state: "not_found", fills, timestamp };
     const status = String(order.status ?? "").toUpperCase();
     const filled = Math.max(Math.abs(Number(order.filledQuantity ?? 0)), fills.reduce((sum, fill) => sum + (fill.quantity ?? 0), 0));
     const quantity = Math.abs(Number(order.quantity ?? 0));
     const state = filled > 0 && quantity > 0 && filled < quantity * (1 - 1e-6) ? "partly_filled" : filled > 0 || /FILLED/.test(status) && !/UNFILLED|PARTIAL|REJECT/.test(status) ? "filled" : /REJECT/.test(status) ? "rejected" : /CANCEL|EXPIRE/.test(status) ? "cancelled" : "closed";
-    return { kind: "order_status", environment, orderId: id, state, order, fills, timestamp };
+    return { kind: "order_status", environment: environment2, orderId: id2, state, order, fills, timestamp };
   }
   /** Cancel the surviving order of a protective pair. One request per call; the caller decides on retries. */
-  async cancelLinkedOrder(environment, orderId, reason, options = {}) {
+  async cancelLinkedOrder(environment2, orderId, reason, options = {}) {
     try {
-      await this.client(environment).cancelOrder(orderId).finally(() => this.wrote(environment));
-      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, 200) });
+      await this.client(environment2).cancelOrder(orderId).finally(() => this.wrote(environment2));
+      await this.recordActivity("protective_sibling_cancelled", environment2, { orderId, outcome: reason.slice(0, 200) });
       return "cancelled";
     } catch (error62) {
       if (error62 instanceof Trading212ApiError && error62.status === 404) return "gone";
       const unknown2 = error62 instanceof ExecutionStatusUnknownError;
-      if (!options.quiet) await this.recordActivity(unknown2 ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, 200) });
+      if (!options.quiet) await this.recordActivity(unknown2 ? "cancel_status_unknown" : "cancel_rejected", environment2, { orderId, outcome: reason.slice(0, 200) });
       return unknown2 ? "unknown" : "rejected";
     }
   }
-  async prepareCancel(environment, orderId) {
-    const id = orderId.trim();
-    if (!id) fail("INVALID_INPUT", "orderId is required", { field: "orderId" });
-    const order = await this.client(environment).getOrder(id);
-    const preview = { kind: "cancel_preview", ...await this.issue({ kind: "cancel", environment, orderId: id }), environment, orderId: id, ...order && typeof order === "object" ? { order } : {} };
-    await this.recordActivity("cancel_prepared", environment, { orderId: id });
+  async prepareCancel(environment2, orderId) {
+    const id2 = orderId.trim();
+    if (!id2) fail("INVALID_INPUT", "orderId is required", { field: "orderId" });
+    const order = await this.client(environment2).getOrder(id2);
+    const preview = { kind: "cancel_preview", ...await this.issue({ kind: "cancel", environment: environment2, orderId: id2 }), environment: environment2, orderId: id2, ...order && typeof order === "object" ? { order } : {} };
+    await this.recordActivity("cancel_prepared", environment2, { orderId: id2 });
     return preview;
   }
   async executeCancel(confirmationId, options = {}) {
@@ -38973,17 +39227,17 @@ var TradingService = class {
    * Review a change to an open order: the order that replaces it, checked as a new order is, with what the open one
    * holds back counted as free. Nothing is sent; the confirmation shows the order as it is and as it will be.
    */
-  async prepareReplace(environment, orderId, changes) {
-    requireCredentials(this.deps.config, environment);
-    const id = orderId.trim();
-    if (!/^\d{1,20}$/.test(id)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
-    const original = await this.openOrder(environment, id);
-    if (!original) fail("INVALID_INPUT", `Order ${id} is not open any more, so there is nothing to change; get_order_status says how it ended.`, { reason: "gone" });
-    const draft = replacementDraft(environment, original, changes);
+  async prepareReplace(environment2, orderId, changes) {
+    requireCredentials(this.deps.config, environment2);
+    const id2 = orderId.trim();
+    if (!/^\d{1,20}$/.test(id2)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
+    const original = await this.openOrder(environment2, id2);
+    if (!original) fail("INVALID_INPUT", `Order ${id2} is not open any more, so there is nothing to change; get_order_status says how it ended.`, { reason: "gone" });
+    const draft = replacementDraft(environment2, original, changes);
     const reviewed = await this.review(draft, { replacing: original });
-    const confirmation = await this.issue({ kind: "replace", environment, orderId: id, original, draft, ...riskShown(reviewed.notices) });
-    await this.recordActivity("replace_prepared", environment, { orderId: id, ticker: draft.ticker, side: draft.side, orderType: draft.type, quantity: draft.quantity });
-    return { kind: "replace_preview", ...confirmation, ...reviewed.preview, environment, orderId: id, original };
+    const confirmation = await this.issue({ kind: "replace", environment: environment2, orderId: id2, original, draft, ...riskShown(reviewed.notices) });
+    await this.recordActivity("replace_prepared", environment2, { orderId: id2, ticker: draft.ticker, side: draft.side, orderType: draft.type, quantity: draft.quantity });
+    return { kind: "replace_preview", ...confirmation, ...reviewed.preview, environment: environment2, orderId: id2, original };
   }
   /**
    * Send a confirmed change: check the open order is as it was shown and the new one still passes, cancel the open
@@ -38996,11 +39250,11 @@ var TradingService = class {
   }
   async sendReplace(confirmationId, options) {
     const pending = await this.takePending(confirmationId, "replace", !!options.liveAcknowledged);
-    const { environment, orderId, draft } = pending;
-    const client = this.client(environment);
-    const base = { kind: "replace_execution", environment, orderId, draft };
+    const { environment: environment2, orderId, draft } = pending;
+    const client = this.client(environment2);
+    const base = { kind: "replace_execution", environment: environment2, orderId, draft };
     const stop = async (stage, reason, message, extra = {}) => {
-      if (stage !== "unchanged") await this.recordActivity("replace_stopped", environment, { orderId, ticker: draft.ticker, side: draft.side, orderType: draft.type, quantity: draft.quantity, outcome: reason });
+      if (stage !== "unchanged") await this.recordActivity("replace_stopped", environment2, { orderId, ticker: draft.ticker, side: draft.side, orderType: draft.type, quantity: draft.quantity, outcome: reason });
       return { ...base, ok: false, stage, reason, message, ...extra };
     };
     let now;
@@ -39020,40 +39274,40 @@ var TradingService = class {
     let current;
     try {
       current = await this.current(draft, { fresh: true, replacing: now });
-      const market = await this.market(environment, current.instrument);
-      this.assertPolicy(this.policyFor(draft, current.instrument, current.position, current.account, current.accountNotional, market, await this.usageToday(environment)), draft.ticker);
+      const market = await this.market(environment2, current.instrument);
+      this.assertPolicy(this.policyFor(draft, current.instrument, current.position, current.account, current.accountNotional, market, await this.usageToday(environment2)), draft.ticker);
       assertRiskAsShown(riskNotices(draft, current), pending.risk);
     } catch (error62) {
       return stop("unchanged", "check_failed", `The new order no longer passes its checks, so order ${orderId} was left as it is: ${error62 instanceof Error ? error62.message : String(error62)}`, { error: asStructuredError(error62) });
     }
-    await this.deps.beforeReplace?.(environment, orderId).catch((error62) => console.error(JSON.stringify({ message: "TradePilot replace hook failed", error: error62 instanceof Error ? error62.message : String(error62) })));
-    const release = (newOrderId) => this.deps.afterReplace?.(environment, orderId, newOrderId).catch((error62) => console.error(JSON.stringify({ message: "TradePilot replace hook failed", error: error62 instanceof Error ? error62.message : String(error62) })));
+    await this.deps.beforeReplace?.(environment2, orderId).catch((error62) => console.error(JSON.stringify({ message: "TradePilot replace hook failed", error: error62 instanceof Error ? error62.message : String(error62) })));
+    const release = (newOrderId) => this.deps.afterReplace?.(environment2, orderId, newOrderId).catch((error62) => console.error(JSON.stringify({ message: "TradePilot replace hook failed", error: error62 instanceof Error ? error62.message : String(error62) })));
     try {
-      await client.cancelOrder(orderId).finally(() => this.wrote(environment));
+      await client.cancelOrder(orderId).finally(() => this.wrote(environment2));
     } catch (error62) {
       await release();
       if (error62 instanceof Trading212ApiError && error62.status === 404)
         return stop("unchanged", "gone", `Order ${orderId} left the order book before it could be cancelled (it may have filled), so nothing was placed.`);
       if (error62 instanceof ExecutionStatusUnknownError) {
-        const verificationId = await this.createVerificationRecord({ kind: "cancel", environment, orderId, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
+        const verificationId = await this.createVerificationRecord({ kind: "cancel", environment: environment2, orderId, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
         return stop("unknown", "cancel_unknown", `Whether order ${orderId} was cancelled is unclear, so the new order was not placed. Check the order in Trading 212 before doing anything else.`, { ...verificationId ? { verificationId } : {}, error: asStructuredError(error62) });
       }
-      await this.recordActivity("cancel_rejected", environment, { orderId });
+      await this.recordActivity("cancel_rejected", environment2, { orderId });
       return stop("unchanged", "cancel_rejected", `Trading 212 refused to cancel order ${orderId}, so nothing was placed. It may be filling or already filled: check it before doing anything else: ${error62 instanceof Error ? error62.message : String(error62)}`, { error: asStructuredError(error62) });
     }
-    await this.recordActivity("cancel_submitted", environment, { orderId });
-    const ended = await this.awaitCancelled(environment, orderId);
+    await this.recordActivity("cancel_submitted", environment2, { orderId });
+    const ended = await this.awaitCancelled(environment2, orderId);
     if (ended === "filled") {
       await release();
-      const verificationId = await this.createVerificationRecord({ kind: "cancel", environment, orderId, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
+      const verificationId = await this.createVerificationRecord({ kind: "cancel", environment: environment2, orderId, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       return stop("unknown", "partly_filled", `Order ${orderId} filled in part while it was being cancelled, so the new order was not placed. The rest of it may still be open: check the order and what you hold before placing anything.`, verificationId ? { verificationId } : {});
     }
     if (ended === "open") {
       await release();
-      const verificationId = await this.createVerificationRecord({ kind: "cancel", environment, orderId, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
+      const verificationId = await this.createVerificationRecord({ kind: "cancel", environment: environment2, orderId, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       return stop("unknown", "cancel_unknown", `Trading 212 still lists order ${orderId} after the cancel was sent, so the new order was not placed. Check the order in Trading 212 before doing anything else.`, verificationId ? { verificationId } : {});
     }
-    const outcome = await this.cancelledOutcome(environment, orderId);
+    const outcome = await this.cancelledOutcome(environment2, orderId);
     if (outcome === "filled") {
       await release();
       return stop("cancelled_not_placed", "filled", `Order ${orderId} filled before it was cancelled, so the new order was not placed. Check what you hold before placing anything.`);
@@ -39066,7 +39320,7 @@ var TradingService = class {
     if (sent.ok) {
       const newOrderId = orderIdOf(sent.order);
       await release(newOrderId);
-      await this.recordActivity("order_replaced", environment, { orderId, ticker: draft.ticker, side: draft.side, orderType: draft.type, quantity: draft.quantity, ...newOrderId ? { outcome: newOrderId } : {} });
+      await this.recordActivity("order_replaced", environment2, { orderId, ticker: draft.ticker, side: draft.side, orderType: draft.type, quantity: draft.quantity, ...newOrderId ? { outcome: newOrderId } : {} });
       return { ...base, ok: true, stage: "replaced", ...sent.order === void 0 ? {} : { order: sent.order }, ...newOrderId ? { newOrderId } : {}, message: `Order ${orderId} was cancelled and the new order placed${newOrderId ? ` as ${newOrderId}` : ""}.` };
     }
     await release();
@@ -39078,8 +39332,8 @@ var TradingService = class {
    * After a cancel: read the order about once a second until Trading 212 no longer lists it or shows it cancelled
    * ("gone"), a fill shows on it ("filled"), or about eight seconds pass ("open").
    */
-  async awaitCancelled(environment, orderId) {
-    const client = this.client(environment);
+  async awaitCancelled(environment2, orderId) {
+    const client = this.client(environment2);
     for (let attempt = 0; attempt < REPLACE_POLLS; attempt++) {
       try {
         const order = await client.getOrder(orderId, { fresh: true });
@@ -39093,11 +39347,11 @@ var TradingService = class {
     return "open";
   }
   /** How a cancelled order ended in the history: "cancelled" with nothing filled, "filled" in whole or part, or not there yet. */
-  async cancelledOutcome(environment, orderId) {
+  async cancelledOutcome(environment2, orderId) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) await sleep3(REPLACE_HISTORY_RETRY_MS);
       try {
-        const outcome = (await this.recentOrderOutcomes(environment, { wanted: [orderId], maxPages: 2 })).get(orderId);
+        const outcome = (await this.recentOrderOutcomes(environment2, { wanted: [orderId], maxPages: 2 })).get(orderId);
         if (outcome && outcome.filledQuantity > 0) return "filled";
         if (outcome && CANCELLED.test(outcome.status)) return "cancelled";
       } catch {
@@ -39109,20 +39363,20 @@ var TradingService = class {
    * Drop the last dashboard read, and keep none that was under way: the account was read again and may have changed
    * outside TradePilot, so a read that follows takes it fresh (resource-changes.ts says the holdings changed).
    */
-  forgetDashboard(environment) {
+  forgetDashboard(environment2) {
     this.writes += 1;
-    this.dashboards.delete(environment);
-    this.reading.delete(environment);
+    this.dashboards.delete(environment2);
+    this.reading.delete(environment2);
   }
   /** Something was sent to Trading 212: history read before it is out of date. */
-  wrote(environment) {
+  wrote(environment2) {
     this.writes += 1;
-    this.dashboards.delete(environment);
-    this.summaries.delete(environment);
-    this.summaryReading.delete(environment);
-    this.reading.delete(environment);
+    this.dashboards.delete(environment2);
+    this.summaries.delete(environment2);
+    this.summaryReading.delete(environment2);
+    this.reading.delete(environment2);
     try {
-      this.deps.afterWrite?.(environment);
+      this.deps.afterWrite?.(environment2);
     } catch (error62) {
       console.error(JSON.stringify({ message: "TradePilot after-write hook failed", error: error62 instanceof Error ? error62.message : String(error62) }));
     }
@@ -39185,6 +39439,7 @@ var TradingService = class {
 };
 
 // src/shared/history.ts
+var ESTIMATE_CHECK_LIMIT = 0.02;
 var TRADE_SOURCES = ["app", "web", "api", "autoinvest", "system", "other"];
 function tradeSource(initiatedFrom) {
   const value = initiatedFrom?.trim().toUpperCase();
@@ -39282,18 +39537,18 @@ var WEEKDAYS_A_YEAR = 261;
 var DAY_MS2 = 864e5;
 var round6 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
 var dayNumber = (date5) => Date.parse(`${date5}T00:00:00Z`) / DAY_MS2;
-var weekdayOf = (day2) => ((day2 + 3) % 7 + 7) % 7;
+var weekdayOf = (day3) => ((day3 + 3) % 7 + 7) % 7;
 var weekdayOn = (date5) => {
-  const day2 = dayNumber(date5);
-  const back = Math.max(0, weekdayOf(day2) - 4);
-  return back && Number.isFinite(day2) ? new Date((day2 - back) * DAY_MS2).toISOString().slice(0, 10) : date5;
+  const day3 = dayNumber(date5);
+  const back = Math.max(0, weekdayOf(day3) - 4);
+  return back && Number.isFinite(day3) ? new Date((day3 - back) * DAY_MS2).toISOString().slice(0, 10) : date5;
 };
 function weekdaysBetween(from, to) {
   const start = dayNumber(from), end = dayNumber(to);
   if (!(end > start)) return 0;
   const weeks = Math.floor((end - start) / 7);
   let count = weeks * 5;
-  for (let day2 = start + weeks * 7 + 1; day2 <= end; day2++) if (weekdayOf(day2) < 5) count++;
+  for (let day3 = start + weeks * 7 + 1; day3 <= end; day3++) if (weekdayOf(day3) < 5) count++;
   return count;
 }
 function stretchesOf(series) {
@@ -39378,21 +39633,21 @@ function benchmarkRiskOf(series, benchmark2, through) {
     return other && other.from === stretch.from ? [{ ours: stretch, theirs: other }] : [];
   });
   if (pairs.length < MIN_STRETCHES) return void 0;
-  const ours = perDay(pairs.map((pair) => pair.ours));
-  const bench = perDay(pairs.map((pair) => pair.theirs));
+  const ours = perDay(pairs.map((pair2) => pair2.ours));
+  const bench = perDay(pairs.map((pair2) => pair2.theirs));
   if (!(bench.variance > 0)) return void 0;
   const volatility = Math.sqrt(bench.variance * WEEKDAYS_A_YEAR);
   const plain = { volatility: round6(volatility) };
   if (pairs.length < MIN_BETA_STRETCHES || volatility < MIN_RATIO_VOLATILITY || !(ours.variance > 0)) return plain;
-  const move = (pair) => pair.theirs.log - bench.mean * pair.theirs.days;
-  const rows2 = pairs.flatMap((pair, index) => {
+  const move = (pair2) => pair2.theirs.log - bench.mean * pair2.theirs.days;
+  const rows2 = pairs.flatMap((pair2, index) => {
     const before = pairs[index - 1], after = pairs[index + 1];
-    return before && after && before.ours.date === pair.ours.from && after.ours.from === pair.ours.date ? [{ target: pair.ours.log - ours.mean * pair.ours.days, inputs: [move(before), move(pair), move(after)], weight: 1 / pair.ours.days }] : [];
+    return before && after && before.ours.date === pair2.ours.from && after.ours.from === pair2.ours.date ? [{ target: pair2.ours.log - ours.mean * pair2.ours.days, inputs: [move(before), move(pair2), move(after)], weight: 1 / pair2.ours.days }] : [];
   });
   const fit = rows2.length >= MIN_BETA_STRETCHES - 2 ? leastSquares(rows2) : void 0;
   if (!fit) return plain;
   const beta = fit.reduce((sum, value) => sum + value, 0);
-  const spread = Math.sqrt(longRun(pairs.map((pair) => pair.theirs), bench.mean, bench.variance) / longRun(pairs.map((pair) => pair.ours), ours.mean, ours.variance));
+  const spread = Math.sqrt(longRun(pairs.map((pair2) => pair2.theirs), bench.mean, bench.variance) / longRun(pairs.map((pair2) => pair2.ours), ours.mean, ours.variance));
   if (!Number.isFinite(beta) || !Number.isFinite(spread)) return plain;
   return { ...plain, beta: round6(beta, 2), correlation: round6(Math.max(-1, Math.min(1, beta * spread)), 2) };
 }
@@ -39425,12 +39680,200 @@ function resultSplitOf(positions) {
 }
 var fxShown = (fx) => fx !== void 0 && Math.abs(fx) >= 5e-3;
 
-// src/shared/splits.ts
-var SPLIT_FILL = "STOCK_SPLIT";
+// src/shared/corporate-actions.ts
+var FILL_KINDS = {
+  TRADE: { rule: "trade", trade: true, quantity: "signed", costIn: "paid", out: "sale" },
+  STOCK_SPLIT: { rule: "split", trade: false, quantity: "restate", costIn: "same", out: "same" },
+  STOCK_DISTRIBUTION: { rule: "free", trade: false, quantity: "signed", costIn: "none", out: "none" },
+  CUSTOM_STOCK_DISTRIBUTION: { rule: "free", trade: false, quantity: "signed", costIn: "none", out: "none" },
+  STOCK_DIVIDENDS: { rule: "free", trade: false, quantity: "signed", costIn: "none", out: "none" },
+  SCRIP_STOCK_DIVIDENDS: { rule: "scrip", trade: false, quantity: "signed", costIn: "dividend", out: "none" },
+  SPIN_OFF: { rule: "spinOff", trade: false, quantity: "signed", costIn: "parent", out: "none" },
+  STOCK_ACQUISITION: { rule: "exchange", trade: false, quantity: "signed", costIn: "carried", out: "carried" },
+  CASH_AND_STOCK_ACQUISITION: { rule: "undecided", trade: false, quantity: "signed", costIn: "paid", out: "sale" },
+  FOP: { rule: "transfer", trade: false, quantity: "signed", costIn: "unknown", out: "atCost" },
+  FOP_CORRECTION: { rule: "transfer", trade: false, quantity: "signed", costIn: "unknown", out: "atCost" },
+  EQUITY_RIGHTS: { rule: "undecided", trade: false, quantity: "signed", costIn: "paid", out: "sale" }
+};
+var UNKNOWN_KIND = { rule: "undecided", trade: false, quantity: "signed", costIn: "paid", out: "sale" };
+function fillKind(type) {
+  const key = (type ?? "").trim().toUpperCase();
+  if (!key) return FILL_KINDS.TRADE;
+  return FILL_KINDS[key] ?? UNKNOWN_KIND;
+}
+var fillRule = (type) => fillKind(type).rule;
+var isTradeType = (type) => fillKind(type).trade;
+function signedQuantity(quantity, side) {
+  const shares2 = Math.abs(quantity ?? 0);
+  return String(side ?? "").toUpperCase() === "SELL" || (quantity ?? 0) < 0 ? -shares2 : shares2;
+}
+function scripValue(fill) {
+  if (fill.netValue !== void 0 && Number.isFinite(fill.netValue) && Math.abs(fill.netValue) > EPSILON) return Math.abs(fill.netValue);
+  const quantity = Math.abs(fill.quantity ?? 0);
+  if (!(quantity > 0) || !fill.price || !(fill.price > 0)) return void 0;
+  const priced = fill.priceCurrency?.toUpperCase();
+  const account = fill.accountCurrency?.toUpperCase();
+  if (!priced || !account) return void 0;
+  if (priced === account) return quantity * fill.price;
+  if (priced === "GBX" && account === "GBP") return quantity * fill.price / 100;
+  return void 0;
+}
+function historyActionFill(item, key = (ticker2) => ticker2) {
+  const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
+  if (!ticker2 || !item.fill) return void 0;
+  const quantity = signedQuantity(item.fill.quantity ?? item.order?.filledQuantity, item.order?.side);
+  const value = fillRule(item.fill.type) === "scrip" ? scripValue({
+    quantity,
+    ...item.fill.price === void 0 ? {} : { price: item.fill.price },
+    ...item.fill.walletImpact?.netValue === void 0 ? {} : { netValue: item.fill.walletImpact.netValue },
+    ...item.order?.currency ?? item.order?.instrument?.currency ? { priceCurrency: item.order?.currency ?? item.order?.instrument?.currency } : {},
+    ...item.fill.walletImpact?.currency ? { accountCurrency: item.fill.walletImpact.currency } : {}
+  }) : void 0;
+  return { key: key(ticker2), ticker: ticker2, time: Date.parse(item.fill.filledAt ?? ""), quantity, type: item.fill.type, ...value === void 0 ? {} : { value } };
+}
 var EVENT_MS = 864e5;
 var EPSILON = 1e-9;
-var isSplitType = (type) => (type ?? "").toUpperCase() === SPLIT_FILL;
-var isTradeFill = (item) => !item.fill?.type || item.fill.type.toUpperCase() === "TRADE";
+function comparable(point) {
+  const currency = point.currency?.toUpperCase();
+  return currency === "GBX" ? { value: point.close / 100, currency: "GBP" } : { value: point.close, ...currency ? { currency } : {} };
+}
+function readCorporateActions(fills, read, options = {}) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const fill of fills) {
+    const row = read(fill);
+    if (!row || !Number.isFinite(row.time) || !Number.isFinite(row.quantity)) continue;
+    const rule = fillRule(row.type);
+    if (rule === "trade" || rule === "split") continue;
+    const kind = `${row.key}\0${(row.type ?? "").trim().toUpperCase()}`;
+    const list2 = groups.get(kind) ?? [];
+    list2.push({ fill, row });
+    groups.set(kind, list2);
+  }
+  const events = [];
+  const eventOf = /* @__PURE__ */ new Map();
+  for (const list2 of groups.values()) {
+    list2.sort((a, b) => a.row.time - b.row.time);
+    for (let index = 0; index < list2.length; ) {
+      const first = list2[index].row;
+      const members2 = [];
+      for (; index < list2.length && list2[index].row.time - first.time <= EVENT_MS; index++) members2.push(list2[index]);
+      let quantity = 0, opened = 0, closed = 0, value = 0;
+      for (const { row } of members2) {
+        quantity += row.quantity;
+        if (row.quantity > 0) opened += row.quantity;
+        else closed -= row.quantity;
+        value = value === void 0 || row.value === void 0 || !Number.isFinite(row.value) ? void 0 : value + row.value;
+      }
+      const type = (first.type ?? "").trim().toUpperCase();
+      const at = new Date(first.time).toISOString();
+      const event = { id: `${first.key}|${type}|${at}`, key: first.key, ticker: first.ticker, at, type, rule: fillRule(type), quantity, opened, closed };
+      classify(event, value);
+      events.push(event);
+      for (const { fill } of members2) eventOf.set(fill, event);
+    }
+  }
+  events.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  pair(events, "spinOff", (event) => event.role === "parent", (event) => event.role === "child", (parents, children) => {
+    if (parents.length === 1 && children.length) {
+      const parent = parents[0];
+      link(parent, children);
+      for (const child of children) link(child, [parent]);
+      splitCost(parent, children, options);
+    } else {
+      for (const child of children) child.problem ??= "parent";
+      for (const parent of parents) parent.problem ??= "counterpart";
+    }
+  });
+  pair(events, "exchange", (event) => event.role === "from", (event) => event.role === "to", (froms, tos) => {
+    if (froms.length === 1 && tos.length === 1) {
+      link(froms[0], tos);
+      link(tos[0], froms);
+    } else {
+      for (const event of [...froms, ...tos]) event.problem ??= "counterpart";
+    }
+  });
+  return { events, eventOf };
+}
+function classify(event, value) {
+  const adds = event.quantity > EPSILON;
+  const takes = event.quantity < -EPSILON;
+  const unexpected = () => {
+    event.rule = "undecided";
+    event.problem = "sign";
+  };
+  switch (event.rule) {
+    case "free":
+      if (takes) unexpected();
+      break;
+    case "scrip":
+      if (takes) unexpected();
+      else if (adds) {
+        if (value !== void 0 && value > 0) event.value = Math.round(value * 100) / 100;
+        else event.problem = "cost";
+      }
+      break;
+    case "transfer":
+      if (adds) {
+        event.role = "in";
+        event.problem = "cost";
+      } else if (takes) event.role = "out";
+      break;
+    case "spinOff":
+      if (takes) unexpected();
+      else event.role = adds ? "child" : "parent";
+      break;
+    case "exchange":
+      if (adds) event.role = "to";
+      else if (takes) event.role = "from";
+      break;
+    default:
+      event.problem = "type";
+  }
+}
+function pair(events, rule, left, right, settle2) {
+  const sided = events.filter((event) => event.rule === rule && (left(event) || right(event)));
+  for (let index = 0; index < sided.length; ) {
+    const start = Date.parse(sided[index].at);
+    const cluster = [];
+    for (; index < sided.length && Date.parse(sided[index].at) - start <= EVENT_MS; index++) cluster.push(sided[index]);
+    settle2(cluster.filter(left), cluster.filter(right));
+  }
+}
+function link(event, others) {
+  event.counterparts = others.map((other) => ({ id: other.id, key: other.key, ticker: other.ticker }));
+}
+function splitCost(parent, children, options) {
+  const mark = () => {
+    for (const event of [parent, ...children]) event.problem ??= "closes";
+  };
+  if (!options.closeOn) return mark();
+  const shares2 = parent.opened > EPSILON ? parent.opened : options.held?.(parent.key, Date.parse(parent.at));
+  const parentClose = options.closeOn(parent.ticker, parent.at.slice(0, 10));
+  if (!shares2 || !(shares2 > EPSILON) || !parentClose || !(parentClose.close > 0)) return mark();
+  const base = comparable(parentClose);
+  const values = [];
+  for (const child of children) {
+    const close = options.closeOn(child.ticker, child.at.slice(0, 10));
+    if (!close || !(close.close > 0)) return mark();
+    const own2 = comparable(close);
+    if (own2.currency && base.currency && own2.currency !== base.currency) return mark();
+    values.push(child.quantity * own2.value);
+  }
+  const total = shares2 * base.value + values.reduce((sum, value) => sum + value, 0);
+  children.forEach((child, index) => {
+    child.costShare = Math.round(values[index] / total * 1e6) / 1e6;
+  });
+  parent.costShare = Math.round(children.reduce((sum, child) => sum + (child.costShare ?? 0), 0) * 1e6) / 1e6;
+}
+function spinOffCloseDays(events) {
+  return events.filter((event) => event.rule === "spinOff" && event.counterparts?.length && (event.role === "parent" || event.role === "child")).map((event) => ({ ticker: event.ticker, day: event.at.slice(0, 10) }));
+}
+
+// src/shared/splits.ts
+var EVENT_MS2 = 864e5;
+var EPSILON2 = 1e-9;
+var isSplitType = (type) => !!type && fillRule(type) === "split";
+var isTradeFill = (item) => isTradeType(item.fill?.type);
 function readSplits(fills, read, options = {}) {
   const byKey = /* @__PURE__ */ new Map();
   for (const fill of fills) {
@@ -39452,7 +39895,7 @@ function readSplits(fills, read, options = {}) {
       if (!row.split) continue;
       const splits = [index];
       let end = index;
-      for (let at = index + 1; at < list2.length && list2[at].row.time - row.time <= EVENT_MS; at++) if (list2[at].row.split) {
+      for (let at = index + 1; at < list2.length && list2[at].row.time - row.time <= EVENT_MS2; at++) if (list2[at].row.split) {
         splits.push(at);
         end = at;
       }
@@ -39464,7 +39907,7 @@ function readSplits(fills, read, options = {}) {
       }
       for (let at = index; at <= end; at++) if (!list2[at].row.split) trades += list2[at].row.quantity;
       const mixed = end - index + 1 > splits.length;
-      groups.push({ start: index, end, splits, trades, opened, closed, ...opened > EPSILON && closed > EPSILON ? { ratio: opened / closed } : mixed ? { ratio: NaN } : {} });
+      groups.push({ start: index, end, splits, trades, opened, closed, ...opened > EPSILON2 && closed > EPSILON2 ? { ratio: opened / closed } : mixed ? { ratio: NaN } : {} });
       index = end;
     }
     const now = options.held?.(key);
@@ -39477,7 +39920,7 @@ function readSplits(fills, read, options = {}) {
         next = split2.start - 1;
         shares2 -= split2.trades;
         const before = shares2 - split2.opened + split2.closed;
-        split2.ratio ??= before > EPSILON && shares2 > EPSILON ? shares2 / before : void 0;
+        split2.ratio ??= before > EPSILON2 && shares2 > EPSILON2 ? shares2 / before : void 0;
         shares2 = split2.ratio && Number.isFinite(split2.ratio) ? shares2 / split2.ratio : before;
       }
     } else if (options.fromStart) {
@@ -39487,13 +39930,13 @@ function readSplits(fills, read, options = {}) {
         for (; next < split2.start; next++) shares2 += list2[next].row.quantity;
         next = split2.end + 1;
         const after = shares2 + split2.opened - split2.closed;
-        split2.ratio ??= shares2 > EPSILON && after > EPSILON ? after / shares2 : void 0;
+        split2.ratio ??= shares2 > EPSILON2 && after > EPSILON2 ? after / shares2 : void 0;
         shares2 = (split2.ratio && Number.isFinite(split2.ratio) ? shares2 * split2.ratio : after) + split2.trades;
       }
     }
     const found = [];
     for (const split2 of groups) {
-      if (split2.ratio === void 0 || !Number.isFinite(split2.ratio) || !(split2.ratio > 0) || Math.abs(split2.ratio - 1) <= EPSILON) {
+      if (split2.ratio === void 0 || !Number.isFinite(split2.ratio) || !(split2.ratio > 0) || Math.abs(split2.ratio - 1) <= EPSILON2) {
         unresolved.add(key);
         continue;
       }
@@ -39512,34 +39955,33 @@ function splitTerms(ratio2) {
   }
   return void 0;
 }
-function splitFactor(splits, time3) {
+function splitFactor(splits, time4) {
   let factor = 1;
-  for (const split2 of splits ?? []) if (Date.parse(split2.at) > time3) factor *= split2.ratio;
+  for (const split2 of splits ?? []) if (Date.parse(split2.at) > time4) factor *= split2.ratio;
   return factor;
 }
 var tickerOf = (item) => item.order?.ticker ?? item.order?.instrument?.ticker;
 function signedFillQuantity(item) {
-  const quantity = Math.abs(item.fill?.quantity ?? item.order?.filledQuantity ?? 0);
-  return (item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0 ? -quantity : quantity;
+  return signedQuantity(item.fill?.quantity ?? item.order?.filledQuantity, item.order?.side);
 }
-function restateSplits(items, keyOf = (ticker) => ticker, options = {}) {
+function restateSplits(items, keyOf = (ticker2) => ticker2, options = {}) {
   const read = readSplits(items, (item) => {
-    const ticker = tickerOf(item);
-    return ticker && item.fill ? { key: keyOf(ticker), time: Date.parse(item.fill.filledAt ?? ""), quantity: signedFillQuantity(item), split: isSplitType(item.fill.type) } : void 0;
+    const ticker2 = tickerOf(item);
+    return ticker2 && item.fill ? { key: keyOf(ticker2), time: Date.parse(item.fill.filledAt ?? ""), quantity: signedFillQuantity(item), split: isSplitType(item.fill.type) } : void 0;
   }, options);
   const tickers = /* @__PURE__ */ new Map();
   for (const item of read.used) {
-    const ticker = tickerOf(item);
-    tickers.set(keyOf(ticker), ticker);
+    const ticker2 = tickerOf(item);
+    tickers.set(keyOf(ticker2), ticker2);
   }
   const splits = [...read.events].flatMap(([key, events]) => events.map((event) => ({ ...event, ticker: tickers.get(key) ?? key }))).sort((a, b) => a.at.localeCompare(b.at));
   if (!read.events.size) return { items: [...items], splits, unresolved: read.unresolved };
   const restated = [];
   for (const item of items) {
     if (read.used.has(item)) continue;
-    const ticker = tickerOf(item);
-    const factor = ticker && item.fill ? splitFactor(read.events.get(keyOf(ticker)), Date.parse(item.fill.filledAt ?? "")) : 1;
-    if (Math.abs(factor - 1) <= EPSILON || !item.fill) {
+    const ticker2 = tickerOf(item);
+    const factor = ticker2 && item.fill ? splitFactor(read.events.get(keyOf(ticker2)), Date.parse(item.fill.filledAt ?? "")) : 1;
+    if (Math.abs(factor - 1) <= EPSILON2 || !item.fill) {
       restated.push(item);
       continue;
     }
@@ -39559,10 +40001,10 @@ function closesAdjusted(closes2, split2) {
   const size = Math.abs(Math.log(split2.ratio));
   if (size < SMALL_SPLIT) return true;
   const priced = closes2.filter((point) => point.close > 0);
-  const day2 = split2.at.slice(0, 10);
-  const next = new Date(Date.parse(`${day2}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  const day3 = split2.at.slice(0, 10);
+  const next = new Date(Date.parse(`${day3}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
   let nearest = Infinity;
-  for (const first of [day2, next]) {
+  for (const first of [day3, next]) {
     const before = priced.filter((point) => point.date < first).at(-1);
     const after = priced.find((point) => point.date >= first);
     if (!before || !after) continue;
@@ -39621,7 +40063,7 @@ function paydays(entries, days) {
     if (perShare > 0) result2.push({ at: group[0].at, perShare });
     else if (result2.length) result2[result2.length - 1].perShare += perShare;
   }
-  return result2.filter((day2) => day2.perShare > 0);
+  return result2.filter((day3) => day3.perShare > 0);
 }
 var spacings = (payments) => payments.slice(1).map((item, index) => (item.at - payments[index].at) / DAY).sort((a, b) => a - b);
 function dividendSchedule(paid) {
@@ -39695,49 +40137,59 @@ function expectedPayments(schedule, quantity, from, until = Number.POSITIVE_INFI
 
 // src/core/uk-matching.ts
 var UK_ZONE = "Europe/London";
-var EPSILON2 = 1e-9;
+var EPSILON3 = 1e-9;
 var DAY_MS3 = 864e5;
 var round8 = (value) => Math.round(value * 100) / 100;
 var shares = (value) => Math.round(value * 1e8) / 1e8;
-function dayAfter(day2, days) {
-  return new Date(Date.parse(`${day2}T00:00:00Z`) + days * DAY_MS3).toISOString().slice(0, 10);
+function dayAfter(day3, days) {
+  return new Date(Date.parse(`${day3}T00:00:00Z`) + days * DAY_MS3).toISOString().slice(0, 10);
 }
 function keysBy(orders, holdings) {
   const isins = /* @__PURE__ */ new Map();
   for (const item of orders) {
-    const ticker = item.order?.ticker ?? item.order?.instrument?.ticker;
-    if (ticker && item.order?.instrument?.isin) isins.set(ticker, item.order.instrument.isin);
+    const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
+    if (ticker2 && item.order?.instrument?.isin) isins.set(ticker2, item.order.instrument.isin);
   }
   for (const holding3 of holdings) if (holding3.isin) isins.set(holding3.ticker, holding3.isin);
-  return (ticker) => {
-    const isin = isins.get(ticker);
-    return isin ? `isin:${isin}` : `ticker:${ticker}`;
+  return (ticker2) => {
+    const isin = isins.get(ticker2);
+    return isin ? `isin:${isin}` : `ticker:${ticker2}`;
   };
 }
-function byInstrument(orders, keyOf) {
+var newDay = (day3) => ({ day: day3, bought: 0, cost: 0, sold: 0, soldTotal: 0, proceeds: 0, matched: { sameDay: 0, thirtyDay: 0, pool: 0, cost: 0 }, unvalued: false, buyUnvalued: false, saleTimes: [], realised: 0, poolIn: [], poolOut: [], costOut: [] });
+function dayOf(instrument, time4) {
+  const day3 = localDay(time4, UK_ZONE);
+  let entry = instrument.days.get(day3);
+  if (!entry) instrument.days.set(day3, entry = newDay(day3));
+  return entry;
+}
+var counted = (event) => !!event && event.rule !== "undecided";
+function byInstrument(orders, keyOf, actions) {
   const instruments = /* @__PURE__ */ new Map();
+  const instrumentOf = (key, ticker2) => {
+    let instrument = instruments.get(key);
+    if (!instrument) instruments.set(key, instrument = { ticker: ticker2, days: /* @__PURE__ */ new Map(), net: 0, notTrades: 0, actions: [] });
+    return instrument;
+  };
   let unnamed = 0;
   for (const item of orders) {
     const fill = item.fill;
-    const time3 = Date.parse(fill?.filledAt ?? "");
-    if (!fill || !Number.isFinite(time3)) continue;
-    const signed3 = fill.quantity ?? item.order?.filledQuantity ?? 0;
+    const time4 = Date.parse(fill?.filledAt ?? "");
+    if (!fill || !Number.isFinite(time4)) continue;
+    const signed3 = signedFillQuantity(item);
     const quantity = Math.abs(signed3);
     if (!(quantity > 0)) continue;
-    const sell = (item.order?.side ?? "").toUpperCase() === "SELL" || signed3 < 0;
-    const ticker = item.order?.ticker ?? item.order?.instrument?.ticker;
-    if (!ticker) {
+    const sell = signed3 < 0;
+    const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
+    if (!ticker2) {
       unnamed++;
       continue;
     }
-    const key = keyOf(ticker);
-    const instrument = instruments.get(key) ?? { ticker, days: /* @__PURE__ */ new Map(), net: 0, notTrades: 0 };
-    instruments.set(key, instrument);
-    instrument.net += sell ? -quantity : quantity;
-    if (fill.type && fill.type.toUpperCase() !== "TRADE") instrument.notTrades++;
-    const day2 = localDay(time3, UK_ZONE);
-    const entry = instrument.days.get(day2) ?? { day: day2, bought: 0, cost: 0, sold: 0, soldTotal: 0, proceeds: 0, matched: { sameDay: 0, thirtyDay: 0, pool: 0, cost: 0 }, unvalued: false, buyUnvalued: false, saleTimes: [], realised: 0 };
-    instrument.days.set(day2, entry);
+    const instrument = instrumentOf(keyOf(ticker2), ticker2);
+    instrument.net += signed3;
+    if (counted(actions.eventOf.get(item))) continue;
+    if (!fillKind(fill.type).trade) instrument.notTrades++;
+    const entry = dayOf(instrument, time4);
     const value = fill.walletImpact?.netValue;
     const valued = value !== void 0 && Number.isFinite(value);
     if (sell) {
@@ -39745,7 +40197,7 @@ function byInstrument(orders, keyOf) {
       entry.sold += quantity;
       entry.soldTotal += quantity;
       entry.proceeds += Math.abs(value ?? 0);
-      entry.saleTimes.push(time3);
+      entry.saleTimes.push(time4);
       entry.realised += fill.walletImpact?.realisedProfitLoss ?? 0;
     } else {
       if (!valued) entry.buyUnvalued = true;
@@ -39753,61 +40205,174 @@ function byInstrument(orders, keyOf) {
       entry.cost += Math.abs(value ?? 0);
     }
   }
+  const byId2 = new Map(actions.events.map((event) => [event.id, event]));
+  for (const event of actions.events) {
+    const instrument = instrumentOf(event.key, event.ticker);
+    instrument.actions.push(event);
+    if (!counted(event)) continue;
+    const day3 = dayOf(instrument, Date.parse(event.at));
+    const known = event.problem === void 0;
+    const adds = event.quantity > EPSILON3;
+    switch (event.rule) {
+      case "free":
+        if (adds) day3.poolIn.push({ id: event.id, quantity: event.quantity, cost: 0, free: true });
+        break;
+      case "scrip":
+        if (!adds) break;
+        day3.bought += event.quantity;
+        day3.cost += event.value ?? 0;
+        if (event.value === void 0) day3.buyUnvalued = true;
+        break;
+      case "transfer":
+        if (event.role === "in") day3.poolIn.push({ id: event.id, quantity: event.quantity });
+        else if (event.role === "out") day3.poolOut.push({ id: event.id, quantity: -event.quantity });
+        break;
+      case "spinOff":
+        if (event.role === "child") day3.poolIn.push({ id: event.id, quantity: event.quantity, ...known ? { carried: event.id } : {} });
+        else if (event.role === "parent" && known && event.counterparts?.length) {
+          day3.costOut.push({ id: event.id, moves: event.counterparts.map((child) => ({ id: child.id, share: byId2.get(child.id)?.costShare ?? 0 })) });
+        }
+        break;
+      case "exchange":
+        if (event.role === "to") day3.poolIn.push({ id: event.id, quantity: event.quantity, ...known ? { carried: event.id } : {} });
+        else if (event.role === "from") day3.poolOut.push({ id: event.id, quantity: -event.quantity, ...known && event.counterparts?.[0] ? { carryTo: event.counterparts[0].id } : {} });
+        break;
+    }
+  }
   return { instruments, unnamed };
 }
-function take(day2, quantity, sale) {
-  if (day2.buyUnvalued) sale.unvalued = true;
-  const cost = day2.bought > EPSILON2 ? day2.cost * (quantity / day2.bought) : 0;
-  day2.bought -= quantity;
-  day2.cost -= cost;
-  if (day2.bought < EPSILON2) {
-    day2.bought = 0;
-    day2.cost = 0;
+function inCostOrder(instruments) {
+  const after = /* @__PURE__ */ new Map();
+  const waiting = new Map([...instruments.keys()].map((key) => [key, 0]));
+  for (const [key, instrument] of instruments) {
+    for (const event of instrument.actions) {
+      if (event.role !== "child" && event.role !== "to" || event.problem) continue;
+      for (const source of event.counterparts ?? []) {
+        if (source.key === key || !instruments.has(source.key)) continue;
+        const list2 = after.get(source.key) ?? /* @__PURE__ */ new Set();
+        if (!list2.has(key)) {
+          list2.add(key);
+          waiting.set(key, (waiting.get(key) ?? 0) + 1);
+        }
+        after.set(source.key, list2);
+      }
+    }
+  }
+  const order = [];
+  const ready = [...waiting].filter(([, count]) => count === 0).map(([key]) => key);
+  while (ready.length) {
+    const key = ready.shift();
+    order.push(key);
+    for (const next of after.get(key) ?? []) {
+      const left = (waiting.get(next) ?? 1) - 1;
+      waiting.set(next, left);
+      if (left === 0) ready.push(next);
+    }
+  }
+  for (const key of instruments.keys()) if (!order.includes(key)) order.push(key);
+  return order;
+}
+function take(day3, quantity, sale) {
+  if (day3.buyUnvalued) sale.unvalued = true;
+  const cost = day3.bought > EPSILON3 ? day3.cost * (quantity / day3.bought) : 0;
+  day3.bought -= quantity;
+  day3.cost -= cost;
+  if (day3.bought < EPSILON3) {
+    day3.bought = 0;
+    day3.cost = 0;
   }
   return cost;
 }
-function matchDays(days) {
-  for (const day2 of days) {
-    const quantity = Math.min(day2.sold, day2.bought);
-    if (quantity <= EPSILON2) continue;
-    day2.matched.cost += take(day2, quantity, day2);
-    day2.matched.sameDay += quantity;
-    day2.sold -= quantity;
+function matchDays(days, ledger) {
+  for (const day3 of days) {
+    const quantity = Math.min(day3.sold, day3.bought);
+    if (quantity <= EPSILON3) continue;
+    day3.matched.cost += take(day3, quantity, day3);
+    day3.matched.sameDay += quantity;
+    day3.sold -= quantity;
   }
   for (let index = 0; index < days.length; index++) {
-    const day2 = days[index];
-    if (day2.sold <= EPSILON2) continue;
-    const last = dayAfter(day2.day, 30);
-    for (let next = index + 1; next < days.length && day2.sold > EPSILON2; next++) {
+    const day3 = days[index];
+    if (day3.sold <= EPSILON3) continue;
+    const last = dayAfter(day3.day, 30);
+    for (let next = index + 1; next < days.length && day3.sold > EPSILON3; next++) {
       const later = days[next];
       if (later.day > last) break;
-      const quantity = Math.min(day2.sold, later.bought);
-      if (quantity <= EPSILON2) continue;
-      day2.matched.cost += take(later, quantity, day2);
-      day2.matched.thirtyDay += quantity;
-      day2.sold -= quantity;
+      const quantity = Math.min(day3.sold, later.bought);
+      if (quantity <= EPSILON3) continue;
+      day3.matched.cost += take(later, quantity, day3);
+      day3.matched.thirtyDay += quantity;
+      day3.sold -= quantity;
     }
   }
   let pool = 0, poolCost = 0, poolUnvalued = false;
-  for (const day2 of days) {
-    if (day2.bought > EPSILON2 && day2.buyUnvalued) poolUnvalued = true;
-    pool += day2.bought;
-    poolCost += day2.cost;
-    const quantity = Math.min(day2.sold, pool);
-    if (quantity <= EPSILON2) continue;
-    const cost = poolCost * (quantity / pool);
-    if (poolUnvalued) day2.unvalued = true;
-    day2.matched.cost += cost;
-    day2.matched.pool += quantity;
-    day2.sold -= quantity;
-    pool -= quantity;
-    poolCost -= cost;
-    if (pool < EPSILON2) {
+  const emptied = () => {
+    if (pool < EPSILON3) {
       pool = 0;
       poolCost = 0;
       poolUnvalued = false;
     }
+  };
+  for (const day3 of days) {
+    if (day3.bought > EPSILON3 && day3.buyUnvalued) poolUnvalued = true;
+    pool += day3.bought;
+    poolCost += day3.cost;
+    for (const entry of day3.poolIn) {
+      if (entry.free && pool <= EPSILON3) ledger.problems.set(entry.id, "notHeld");
+      const carried = entry.carried ? ledger.carried.get(entry.carried) : void 0;
+      if (entry.carried && !carried) ledger.problems.set(entry.id, "counterpart");
+      const cost = entry.cost ?? carried?.cost;
+      if (cost === void 0 || carried?.unvalued) poolUnvalued = true;
+      if (cost !== void 0) ledger.costs.set(entry.id, cost);
+      pool += entry.quantity;
+      poolCost += cost ?? 0;
+    }
+    const quantity = Math.min(day3.sold, pool);
+    if (quantity > EPSILON3) {
+      const cost = poolCost * (quantity / pool);
+      if (poolUnvalued) day3.unvalued = true;
+      day3.matched.cost += cost;
+      day3.matched.pool += quantity;
+      day3.sold -= quantity;
+      pool -= quantity;
+      poolCost -= cost;
+      emptied();
+    }
+    for (const entry of day3.poolOut) {
+      const moved = Math.min(entry.quantity, pool);
+      if (entry.quantity - moved > Math.max(1e-6, entry.quantity * 1e-6)) ledger.problems.set(entry.id, "notHeld");
+      const cost = pool > EPSILON3 ? poolCost * (moved / pool) : 0;
+      if (entry.carryTo) ledger.carried.set(entry.carryTo, { cost, unvalued: poolUnvalued || moved < entry.quantity - 1e-6 });
+      ledger.costs.set(entry.id, -cost);
+      pool -= moved;
+      poolCost -= cost;
+      emptied();
+    }
+    for (const entry of day3.costOut) {
+      let moved = 0;
+      for (const target of entry.moves) {
+        const cost = poolCost * target.share;
+        ledger.carried.set(target.id, { cost, unvalued: poolUnvalued });
+        moved += cost;
+      }
+      poolCost -= moved;
+      ledger.costs.set(entry.id, -moved);
+    }
   }
+}
+function actionRow(event, ledger, problem) {
+  const cost = event.rule === "scrip" ? event.value : ledger.costs.get(event.id);
+  return {
+    on: localDay(Date.parse(event.at), UK_ZONE),
+    type: event.type,
+    rule: event.rule,
+    ...event.role ? { role: event.role } : {},
+    quantity: shares(event.quantity),
+    ...cost === void 0 ? {} : { cost: round8(cost) },
+    ...event.costShare === void 0 ? {} : { costShare: event.costShare },
+    ...event.counterparts?.length ? { counterparts: [...new Set(event.counterparts.map((other) => other.ticker))] } : {},
+    ...problem ? { problem } : {}
+  };
 }
 function ukShareMatching(input2) {
   const now = input2.now ?? /* @__PURE__ */ new Date();
@@ -39820,34 +40385,52 @@ function ukShareMatching(input2) {
     const key = keyOf(split3.ticker);
     splitsOf.set(key, [...splitsOf.get(key) ?? [], { on: localDay(Date.parse(split3.at), UK_ZONE), ratio: split3.ratio }]);
   }
-  const { instruments, unnamed } = byInstrument(restated.items, keyOf);
+  const timeline = /* @__PURE__ */ new Map();
+  for (const item of restated.items) {
+    const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
+    const time4 = Date.parse(item.fill?.filledAt ?? "");
+    if (!ticker2 || !item.fill || !Number.isFinite(time4)) continue;
+    const list2 = timeline.get(keyOf(ticker2)) ?? [];
+    list2.push({ time: time4, quantity: signedFillQuantity(item) });
+    timeline.set(keyOf(ticker2), list2);
+  }
+  const heldBefore = (key, time4) => (timeline.get(key) ?? []).reduce((sum, fill) => sum + (fill.time < time4 ? fill.quantity : 0), 0);
+  const actions = readCorporateActions(restated.items, (item) => historyActionFill(item, keyOf), { ...input2.closeOn ? { closeOn: input2.closeOn } : {}, held: heldBefore });
+  const { instruments, unnamed } = byInstrument(restated.items, keyOf, actions);
+  const ledger = { carried: /* @__PURE__ */ new Map(), costs: /* @__PURE__ */ new Map(), problems: /* @__PURE__ */ new Map() };
+  const matched = /* @__PURE__ */ new Map();
+  for (const key of inCostOrder(instruments)) {
+    const days = [...instruments.get(key).days.values()].sort((a, b) => a.day.localeCompare(b.day));
+    matchDays(days, ledger);
+    matched.set(key, days);
+  }
+  const yearEnd = localDay(input2.to.getTime(), UK_ZONE);
   const rows2 = [];
-  let gains = 0, losses = 0, unmatched = 0, unvalued = 0, unreconciled = 0, notTrades = 0, split2 = 0;
+  let gains = 0, losses = 0, unmatched = 0, unvalued = 0, unreconciled = 0, notTrades = 0, split2 = 0, actioned = 0;
   for (const [key, instrument] of instruments) {
-    const days = [...instrument.days.values()].sort((a, b) => a.day.localeCompare(b.day));
-    matchDays(days);
-    const sales = days.filter((day2) => day2.saleTimes.some((time3) => time3 >= input2.from.getTime() && time3 <= input2.to.getTime()));
+    const days = matched.get(key);
+    const sales = days.filter((day3) => day3.saleTimes.some((time4) => time4 >= input2.from.getTime() && time4 <= input2.to.getTime()));
     if (!sales.length) continue;
     const row = { ticker: instrument.ticker, disposals: 0, quantity: 0, proceeds: 0, cost: 0, gain: 0, sameDay: 0, thirtyDay: 0, pool: 0, unmatched: 0, realizedProfitLoss: 0 };
     let rowUnvalued = false;
-    for (const day2 of sales) {
-      row.disposals += day2.saleTimes.length;
-      row.quantity += day2.soldTotal;
-      row.sameDay += day2.matched.sameDay;
-      row.thirtyDay += day2.matched.thirtyDay;
-      row.pool += day2.matched.pool;
-      row.unmatched += day2.sold;
-      row.realizedProfitLoss += day2.realised;
-      if (day2.unvalued) {
+    for (const day3 of sales) {
+      row.disposals += day3.saleTimes.length;
+      row.quantity += day3.soldTotal;
+      row.sameDay += day3.matched.sameDay;
+      row.thirtyDay += day3.matched.thirtyDay;
+      row.pool += day3.matched.pool;
+      row.unmatched += day3.sold;
+      row.realizedProfitLoss += day3.realised;
+      if (day3.unvalued) {
         rowUnvalued = true;
-        unvalued += day2.saleTimes.length;
+        unvalued += day3.saleTimes.length;
         continue;
       }
-      const matched = day2.soldTotal - day2.sold;
-      const proceeds = day2.soldTotal > EPSILON2 ? day2.proceeds * (matched / day2.soldTotal) : 0;
-      const gain = proceeds - day2.matched.cost;
+      const matchedShares = day3.soldTotal - day3.sold;
+      const proceeds = day3.soldTotal > EPSILON3 ? day3.proceeds * (matchedShares / day3.soldTotal) : 0;
+      const gain = proceeds - day3.matched.cost;
       row.proceeds += proceeds;
-      row.cost += day2.matched.cost;
+      row.cost += day3.matched.cost;
       row.gain += gain;
       if (gain > 0) gains += gain;
       else losses += gain;
@@ -39859,6 +40442,11 @@ function ukShareMatching(input2) {
     if (instrument.notTrades) notTrades++;
     const splits = splitsOf.get(key);
     if (splits) split2++;
+    const lastSale = sales.at(-1).day;
+    const listed = instrument.actions.filter((event) => localDay(Date.parse(event.at), UK_ZONE) <= yearEnd).map((event) => actionRow(event, ledger, event.problem ?? ledger.problems.get(event.id)));
+    if (listed.length) actioned++;
+    const actionGap = listed.some((event) => event.problem && event.on <= lastSale);
+    const incomplete = rowUnvalued || row.unmatched > EPSILON3 || !!off || instrument.notTrades > 0 || actionGap;
     rows2.push({
       ...row,
       quantity: shares(row.quantity),
@@ -39873,29 +40461,36 @@ function ukShareMatching(input2) {
       ...rowUnvalued ? { unvalued: true } : {},
       ...off ? { reconciliation: { held: shares(holding3), fills: shares(instrument.net) } } : {},
       ...instrument.notTrades ? { notTrades: instrument.notTrades } : {},
-      ...splits ? { splits } : {}
+      ...splits ? { splits } : {},
+      ...listed.length ? { corporateActions: listed } : {},
+      ...incomplete ? { incomplete: true } : {}
     });
   }
   rows2.sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain));
   const provisional = now.getTime() <= input2.to.getTime() + 30 * DAY_MS3;
+  const incompleteRows = rows2.filter((row) => row.incomplete);
+  const incompleteBecause = [...input2.complete ? [] : ["history"], ...unnamed ? ["unnamed"] : []];
   const notes = [
     "An estimate by HMRC's matching rules: each sale is matched with shares of the same instrument bought the same UK day, then in the 30 days after it, then with the section 104 pool at its average cost. Days and the year (6 April to 5 April) are UK time. Gains and losses are kept apart per disposal, one instrument's sales on one day; `disposals` counts the fills.",
     "Costs and proceeds are Trading 212's net amount of each fill on the account (walletImpact.netValue), taken to include its fees and FX charges as the account's performance figures take them; check them against the Trading 212 statement. A UK return needs pounds sterling at the rate of each trade.",
     "Gains in a Stocks and Shares ISA are free of tax. The pool is one per person across every account and broker, so shares of the same company held elsewhere change the cost; one company listed under two tickers is grouped by its ISIN where Trading 212 gives one."
   ];
   if (input2.currency && input2.currency !== "GBP") notes.push(`The account is in ${input2.currency}, not GBP, so these amounts are not yet the sterling figures a UK return needs.`);
-  if (unmatched > EPSILON2) notes.push("Some shares sold could not be matched with any purchase read (bought before the history read, or transferred in); their gain is left out.");
-  if (unvalued) notes.push(`${unvalued} sale(s) or the purchases matched with them had no account-currency value from Trading 212; their gain is left out.`);
-  if (unreconciled) notes.push(`For ${unreconciled} instrument(s) the fills read do not add up to the shares held now (see reconciliation): shares came or went another way (a transfer in or out, a split, a corporate action), so their matching is not reliable.`);
+  if (unmatched > EPSILON3) notes.push("Some shares sold could not be matched with any purchase read (bought before the history read, or transferred in); their gain is left out.");
+  if (unvalued) notes.push(`${unvalued} sale(s) or the purchases matched with them had no account-currency value from Trading 212, or a cost that is not known (a transfer in); their gain is left out.`);
+  if (unreconciled) notes.push(`For ${unreconciled} instrument(s) the fills read do not add up to the shares held now (see reconciliation): shares came or went another way (a transfer not listed, shares bought before the history read), so their matching is not reliable.`);
   if (split2) notes.push(`${split2} instrument(s) had a split or consolidation (see splits): as HMRC treats it, it is the same holding in other units, so the shares bought and sold before it are counted in today's units, at the same cost, and the quantities here are today's.`);
-  if (notTrades) notes.push(`${notTrades} instrument(s) have fills that were not trades (see notTrades), such as a split or a corporate action: they were matched as purchases and sales, which may not be how HMRC treats them.`);
+  if (actioned) notes.push(`${actioned} instrument(s) had other corporate actions (see corporateActions), each counted by a fixed rule, an estimate: free shares (a bonus issue, a stock dividend, a distribution) join the pool at no cost; shares taken in place of a cash dividend (scrip) are bought for the dividend given up; a spin-off's new shares take part of the parent's pool cost, by the market values of both on the first day; shares received for others in a share exchange take over their cost; a transfer in or out is neither a purchase nor a sale, and a transfer in has no known cost. Check them against the company's and HMRC's figures.`);
+  if (notTrades) notes.push(`${notTrades} instrument(s) have fills TradePilot has no rule for (see notTrades), such as rights or a takeover paid partly in cash: they were matched as purchases and sales, which may not be how HMRC treats them.`);
+  if (incompleteRows.length) notes.push(`${incompleteRows.length} instrument(s) are marked incomplete (${incompleteRows.map((row) => row.ticker).join(", ")}): their gain covers only what could be matched and valued. ${rows2.length - incompleteRows.length ? `The other ${rows2.length - incompleteRows.length} are complete.` : ""}`.trim());
   if (unnamed) notes.push(`${unnamed} fill(s) named no instrument and are left out.`);
   if (provisional) notes.push("Sales in the year's last 30 days are matched with buys up to 30 days after them, and those days are not all past: the figures can still change.");
   if (!input2.complete) notes.push("History was not read back to the first purchase (it was truncated at the page limit), so the pool may be missing older purchases. Rerun with a larger maxPages.");
   return {
     rule: "uk",
     currency: input2.currency,
-    complete: input2.complete && unmatched <= EPSILON2 && unvalued === 0 && unreconciled === 0 && notTrades === 0 && unnamed === 0,
+    complete: !incompleteBecause.length && !incompleteRows.length,
+    ...incompleteBecause.length ? { incompleteBecause } : {},
     ...provisional ? { provisional: true } : {},
     gains: round8(gains),
     losses: round8(losses),
@@ -39931,18 +40526,18 @@ function positionPnl(position) {
   const wallet = position.walletImpact;
   return typeof wallet?.unrealizedProfitLoss === "number" ? wallet.unrealizedProfitLoss : void 0;
 }
-function analyzeAllocation(environment, account, positions, instruments = [], limits = DEFAULT_ALLOCATION_LIMITS, now = /* @__PURE__ */ new Date()) {
+function analyzeAllocation(environment2, account, positions, instruments = [], limits = DEFAULT_ALLOCATION_LIMITS, now = /* @__PURE__ */ new Date()) {
   const byTicker = new Map(instruments.map((item) => [item.ticker.toUpperCase(), item]));
   const cash = Math.max(0, account.cash?.availableToTrade ?? 0) + Math.max(0, account.cash?.reservedForOrders ?? 0) + Math.max(0, account.cash?.inPies ?? 0);
   const holdings = positions.map((position) => {
-    const ticker = position.instrument?.ticker ?? "";
-    const meta3 = byTicker.get(ticker.toUpperCase());
+    const ticker2 = position.instrument?.ticker ?? "";
+    const meta3 = byTicker.get(ticker2.toUpperCase());
     const pnl = positionPnl(position);
     const split2 = resultSplit(position);
     const type = meta3?.type ?? position.instrument?.type;
     return {
-      ticker,
-      name: position.instrument?.name ?? meta3?.name ?? ticker,
+      ticker: ticker2,
+      name: position.instrument?.name ?? meta3?.name ?? ticker2,
       currency: (position.instrument?.currencyCode ?? position.instrument?.currency ?? meta3?.currencyCode ?? "?").toUpperCase(),
       ...type ? { type } : {},
       value: positionValue(position),
@@ -39982,7 +40577,7 @@ function analyzeAllocation(environment, account, positions, instruments = [], li
     flags.push({ code: "CURRENCY_CONCENTRATED", message: `${pct2(ratio(topCurrency.value, investedValue))} of invested value is quoted in ${topCurrency.k}.` });
   return {
     kind: "allocation",
-    environment,
+    environment: environment2,
     accountCurrency: account.currency ?? "",
     totalValue: round9(totalValue),
     investedValue: round9(investedValue),
@@ -39999,8 +40594,8 @@ function analyzeAllocation(environment, account, positions, instruments = [], li
 }
 var inWindow = (value, window) => {
   if (!value) return false;
-  const time3 = Date.parse(value);
-  return Number.isFinite(time3) && time3 <= window.to.getTime() && (!window.from || time3 >= window.from.getTime());
+  const time4 = Date.parse(value);
+  return Number.isFinite(time4) && time4 <= window.to.getTime() && (!window.from || time4 >= window.from.getTime());
 };
 var DEPOSIT = /* @__PURE__ */ new Set(["DEPOSIT"]);
 var WITHDRAW = /* @__PURE__ */ new Set(["WITHDRAW", "WITHDRAWAL"]);
@@ -40063,7 +40658,7 @@ function timeWeightedReturn(points3, flows, now = /* @__PURE__ */ new Date()) {
   const drawdown = drawdownOf(series);
   const today = now.toISOString().slice(0, 10);
   const risk = riskOf(series, today);
-  return {
+  const measured = {
     return: round9(growth - 1, 6),
     from: readings[0].point.date,
     to: readings[readings.length - 1].point.date,
@@ -40073,6 +40668,31 @@ function timeWeightedReturn(points3, flows, now = /* @__PURE__ */ new Date()) {
     months: calendarReturns(series, "month", today),
     years: calendarReturns(series, "year", today),
     ...risk ? { risk } : {}
+  };
+  return withEstimates(measured, new Set(readings.filter((reading) => reading.point.estimated).map((reading) => reading.point.date)));
+}
+function withEstimates(returns, estimated) {
+  const { series } = returns;
+  const flagged = series.filter((point) => estimated.has(point.date));
+  if (!flagged.length) return returns;
+  const touches = (from, to) => {
+    if (!from || !to) return false;
+    for (let index = 1; index < series.length; index++) {
+      const start = series[index - 1], end = series[index];
+      if (start.date >= from && end.date <= to && (estimated.has(start.date) || estimated.has(end.date))) return true;
+    }
+    return false;
+  };
+  const mark = (item) => touches(item.from, item.to) ? { ...item, estimated: true } : item;
+  const { drawdown, risk } = returns;
+  const fallEstimated = drawdown && (touches(drawdown.peak, drawdown.trough) || touches(drawdown.currentPeak, returns.to));
+  return {
+    ...returns,
+    ...drawdown ? { drawdown: fallEstimated ? { ...drawdown, estimated: true } : drawdown } : {},
+    ...returns.months ? { months: returns.months.map(mark) } : {},
+    ...returns.years ? { years: returns.years.map(mark) } : {},
+    ...risk ? { risk: mark(risk) } : {},
+    estimated: { from: flagged[0].date, to: flagged[flagged.length - 1].date, days: flagged.length }
   };
 }
 function summarizePerformance(input2) {
@@ -40092,18 +40712,18 @@ function summarizePerformance(input2) {
   }
   const taxes = [];
   const perTicker = /* @__PURE__ */ new Map();
-  const tickerRow = (ticker) => {
-    let row = perTicker.get(ticker);
-    if (!row) perTicker.set(ticker, row = { realizedProfitLoss: 0, dividends: 0, costs: 0 });
+  const tickerRow = (ticker2) => {
+    let row = perTicker.get(ticker2);
+    if (!row) perTicker.set(ticker2, row = { realizedProfitLoss: 0, dividends: 0, costs: 0 });
     return row;
   };
   let realized = 0, buys = 0, sells = 0, turnover = 0;
   for (const item of fills) {
-    const ticker = fillTicker(item);
+    const ticker2 = fillTicker(item);
     const wallet = item.fill?.walletImpact;
     const pnl = wallet?.realisedProfitLoss ?? 0;
     realized += pnl;
-    tickerRow(ticker).realizedProfitLoss += pnl;
+    tickerRow(ticker2).realizedProfitLoss += pnl;
     const side = (item.order?.side ?? "").toUpperCase();
     const quantity = item.fill?.quantity ?? item.order?.filledQuantity ?? 0;
     if (isTradeFill(item)) {
@@ -40113,8 +40733,8 @@ function summarizePerformance(input2) {
     }
     for (const tax of wallet?.taxes ?? []) {
       const amount2 = Math.abs(tax.quantity ?? 0);
-      taxes.push({ key: tax.name ?? "OTHER", amount: amount2, ticker });
-      tickerRow(ticker).costs += amount2;
+      taxes.push({ key: tax.name ?? "OTHER", amount: amount2, ticker: ticker2 });
+      tickerRow(ticker2).costs += amount2;
     }
   }
   let dividendTotal = 0;
@@ -40186,7 +40806,7 @@ function summarizePerformance(input2) {
     ...measurable && net > 0 ? { simpleReturn: (currentValue - net) / net } : {},
     ...annualized ? { annualizedReturn: Math.round(annualized.rate * 1e4) / 1e4, annualizedSince: annualized.since } : {},
     trades: { buys, sells, turnover: round9(turnover) },
-    byTicker: [...perTicker].map(([ticker, row]) => ({ ticker, realizedProfitLoss: round9(row.realizedProfitLoss), dividends: round9(row.dividends), costs: round9(row.costs) })).sort((a, b) => Math.abs(b.realizedProfitLoss) + b.dividends - (Math.abs(a.realizedProfitLoss) + a.dividends)),
+    byTicker: [...perTicker].map(([ticker2, row]) => ({ ticker: ticker2, realizedProfitLoss: round9(row.realizedProfitLoss), dividends: round9(row.dividends), costs: round9(row.costs) })).sort((a, b) => Math.abs(b.realizedProfitLoss) + b.dividends - (Math.abs(a.realizedProfitLoss) + a.dividends)),
     ...input2.values && input2.values.length >= 2 ? { valueHistory: input2.values } : {},
     ...timeWeighted ? { timeWeighted } : {},
     notes,
@@ -40197,9 +40817,9 @@ function paidPerShare(dividends, from, to) {
   const read = { from: new Date(from), to };
   const payments = /* @__PURE__ */ new Map();
   for (const item of dividends) {
-    const ticker = item.ticker ?? item.instrument?.ticker ?? "";
-    if (!ticker || !item.quantity || item.quantity <= 0 || !item.amount || !inWindow(item.paidOn, read)) continue;
-    payments.set(ticker, [...payments.get(ticker) ?? [], { at: Date.parse(item.paidOn), perShare: item.amount / item.quantity, amount: item.amount, quantity: item.quantity }]);
+    const ticker2 = item.ticker ?? item.instrument?.ticker ?? "";
+    if (!ticker2 || !item.quantity || item.quantity <= 0 || !item.amount || !inWindow(item.paidOn, read)) continue;
+    payments.set(ticker2, [...payments.get(ticker2) ?? [], { at: Date.parse(item.paidOn), perShare: item.amount / item.quantity, amount: item.amount, quantity: item.quantity }]);
   }
   return payments;
 }
@@ -40207,12 +40827,12 @@ function expectedDividends(dividends, positions, from, until, to) {
   const payments = paidPerShare(dividends, Math.min(scheduleStart(from), scheduleStart(to.getTime())), to);
   const expected = [];
   for (const position of positions) {
-    const ticker = position.instrument?.ticker;
-    const schedule = ticker ? dividendSchedule(payments.get(ticker) ?? []) : void 0;
-    if (!ticker || !schedule || !(position.quantity > 0)) continue;
-    expected.push(...expectedPayments(schedule, position.quantity, from, until).map((payment) => ({ ticker, ...payment })));
+    const ticker2 = position.instrument?.ticker;
+    const schedule = ticker2 ? dividendSchedule(payments.get(ticker2) ?? []) : void 0;
+    if (!ticker2 || !schedule || !(position.quantity > 0)) continue;
+    expected.push(...expectedPayments(schedule, position.quantity, from, until).map((payment) => ({ ticker: ticker2, ...payment })));
   }
-  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker, at, amount: amount2 }) => ({ ticker, on: new Date(at).toISOString().slice(0, 10), amount: amount2 }));
+  return expected.sort((a, b) => a.at - b.at || b.amount - a.amount).map(({ ticker: ticker2, at, amount: amount2 }) => ({ ticker: ticker2, on: new Date(at).toISOString().slice(0, 10), amount: amount2 }));
 }
 function forwardDividends(dividends, positions, to, now = to) {
   const payments = paidPerShare(dividends, scheduleStart(to.getTime()), to);
@@ -40223,12 +40843,12 @@ function forwardDividends(dividends, positions, to, now = to) {
   const upcoming = [];
   let value = 0;
   for (const position of positions) {
-    const ticker = position.instrument?.ticker;
+    const ticker2 = position.instrument?.ticker;
     value += positionValue(position);
-    const schedule = ticker ? dividendSchedule(payments.get(ticker) ?? []) : void 0;
-    if (!ticker || !schedule || !(position.quantity > 0)) continue;
-    byTicker.push({ key: ticker, amount: round9(schedule.annualPerShare * position.quantity) });
-    if (current) upcoming.push(...expectedPayments(schedule, position.quantity, start, end).map((payment) => ({ ticker, ...payment })));
+    const schedule = ticker2 ? dividendSchedule(payments.get(ticker2) ?? []) : void 0;
+    if (!ticker2 || !schedule || !(position.quantity > 0)) continue;
+    byTicker.push({ key: ticker2, amount: round9(schedule.annualPerShare * position.quantity) });
+    if (current) upcoming.push(...expectedPayments(schedule, position.quantity, start, end).map((payment) => ({ ticker: ticker2, ...payment })));
   }
   byTicker.sort((a, b) => b.amount - a.amount);
   upcoming.sort((a, b) => a.at - b.at || b.amount - a.amount);
@@ -40245,7 +40865,7 @@ function forwardDividends(dividends, positions, to, now = to) {
   return {
     ...forward,
     calendar,
-    upcoming: upcoming.map(({ ticker, at, amount: amount2 }) => ({ ticker, on: new Date(at).toISOString().slice(0, 10), amount: amount2 }))
+    upcoming: upcoming.map(({ ticker: ticker2, at, amount: amount2 }) => ({ ticker: ticker2, on: new Date(at).toISOString().slice(0, 10), amount: amount2 }))
   };
 }
 var ENDS_NOW_MS = 5 * 6e4;
@@ -40255,26 +40875,26 @@ function incomeYields(positions, dividends, window, forward) {
   const paid = /* @__PURE__ */ new Map();
   const perShare = /* @__PURE__ */ new Map();
   for (const item of dividends) {
-    const ticker = item.ticker ?? item.instrument?.ticker ?? "";
-    if (!ticker || !item.amount || !inWindow(item.paidOn, window)) continue;
-    paid.set(ticker, (paid.get(ticker) ?? 0) + item.amount);
-    if (item.quantity && item.quantity > 0) perShare.set(ticker, (perShare.get(ticker) ?? 0) + item.amount / item.quantity);
+    const ticker2 = item.ticker ?? item.instrument?.ticker ?? "";
+    if (!ticker2 || !item.amount || !inWindow(item.paidOn, window)) continue;
+    paid.set(ticker2, (paid.get(ticker2) ?? 0) + item.amount);
+    if (item.quantity && item.quantity > 0) perShare.set(ticker2, (perShare.get(ticker2) ?? 0) + item.amount / item.quantity);
   }
   const expected = new Map(forward.byTicker.map((item) => [item.key, item.amount]));
   const rows2 = [];
   let costs = 0, values = 0, trailing = 0, received = 0;
   for (const position of positions) {
-    const ticker = position.instrument?.ticker;
-    if (!ticker || !(position.quantity > 0)) continue;
+    const ticker2 = position.instrument?.ticker;
+    if (!ticker2 || !(position.quantity > 0)) continue;
     const wallet = position.walletImpact;
     const cost = finite2(wallet?.totalCost), value = finite2(wallet?.currentValue);
-    const row = { paid: round9(paid.get(ticker) ?? 0), trailing: round9((perShare.get(ticker) ?? 0) * position.quantity), forward: round9(expected.get(ticker) ?? 0) };
+    const row = { paid: round9(paid.get(ticker2) ?? 0), trailing: round9((perShare.get(ticker2) ?? 0) * position.quantity), forward: round9(expected.get(ticker2) ?? 0) };
     costs = costs === null || cost === null || cost < 0 ? null : costs + cost;
     values = values === null || value === null ? null : values + value;
     trailing += row.trailing;
     received += row.paid;
     if (row.trailing > 0 || row.forward > 0 || row.paid > 0) {
-      rows2.push({ ticker, ...row, cost: cost === null ? null : round9(cost), value: value === null ? null : round9(value), onCost: shareOf(row.trailing, cost), onValue: shareOf(row.trailing, value), forwardOnCost: shareOf(row.forward, cost) });
+      rows2.push({ ticker: ticker2, ...row, cost: cost === null ? null : round9(cost), value: value === null ? null : round9(value), onCost: shareOf(row.trailing, cost), onValue: shareOf(row.trailing, value), forwardOnCost: shareOf(row.forward, cost) });
     }
   }
   rows2.sort((a, b) => (b.onCost ?? -1) - (a.onCost ?? -1) || b.trailing - a.trailing);
@@ -40298,12 +40918,12 @@ function idleCash(account, interest, lending, window, days = []) {
   if (available === null) return {};
   const inPies = finite2(account.cash?.inPies) ?? 0, reserved = finite2(account.cash?.reservedForOrders) ?? 0;
   const total = available + inPies + reserved;
-  const recorded = days.filter((day2) => typeof day2.cash === "number" && Number.isFinite(day2.cash) && inWindow(day2.at, window));
-  const since = recorded.reduce((first, day2) => !first || day2.date < first ? day2.date : first, void 0);
+  const recorded = days.filter((day3) => typeof day3.cash === "number" && Number.isFinite(day3.cash) && inWindow(day3.at, window));
+  const since = recorded.reduce((first, day3) => !first || day3.date < first ? day3.date : first, void 0);
   const span = since ? (window.to.getTime() - Date.parse(`${since}T00:00:00Z`)) / 864e5 : 0;
   let rate = null;
   if (since && span >= RATE_MIN_DAYS && recorded.length >= span * RATE_COVERAGE) {
-    const averageCash = recorded.reduce((sum, day2) => sum + day2.cash, 0) / recorded.length;
+    const averageCash = recorded.reduce((sum, day3) => sum + day3.cash, 0) / recorded.length;
     const earned = interest.filter((item) => inWindow(item.at, { from: /* @__PURE__ */ new Date(`${since}T00:00:00Z`), to: window.to })).reduce((sum, item) => sum + item.amount, 0);
     const yearly = averageCash > 0 ? Math.round(earned / averageCash / (span / 365.25) * 1e4) / 1e4 : null;
     if (yearly !== null) rate = { yearly, averageCash: round9(averageCash), since, days: recorded.length };
@@ -40397,7 +41017,7 @@ function taxYearWindow(year, start, timeZone2 = "UTC") {
 }
 function ukMatchingFor(history, year, yearStart, timeZone2, currency, now) {
   const window = taxYearWindow(year, yearStart, UK_ZONE2);
-  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...history.holdings ? { holdings: history.holdings } : {}, now });
+  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...history.holdings ? { holdings: history.holdings } : {}, ...history.closeOn ? { closeOn: history.closeOn } : {}, now });
   if (timeZone2 !== UK_ZONE2) matching.notes.push(`The figures above count days in ${timeZone2}; the UK matching counts them in UK time (Europe/London), so a sale just after midnight can fall in a different year in each.`);
   return matching;
 }
@@ -40426,12 +41046,20 @@ function summarizeTaxYear(input2) {
     proceeds += value;
     if (pnl > 0) gains += pnl;
     else losses += pnl;
-    const ticker = fillTicker(item);
-    const row = perTicker.get(ticker) ?? { disposals: 0, proceeds: 0, realizedProfitLoss: 0 };
+    const ticker2 = fillTicker(item);
+    const row = perTicker.get(ticker2) ?? { disposals: 0, proceeds: 0, realizedProfitLoss: 0 };
     row.disposals++;
     row.proceeds += value;
     row.realizedProfitLoss += pnl;
-    perTicker.set(ticker, row);
+    perTicker.set(ticker2, row);
+  }
+  let scrip = 0, scripUnknown = 0;
+  for (const item of fills) {
+    if (fillRule(item.fill?.type) !== "scrip") continue;
+    const read = historyActionFill(item);
+    if (!read || !(read.quantity > 0)) continue;
+    if (read.value === void 0) scripUnknown++;
+    else scrip += read.value;
   }
   let dividends = 0, interest = 0;
   for (const item of input2.dividends) if (inWindow(item.paidOn, window)) dividends += item.amount ?? 0;
@@ -40447,6 +41075,8 @@ function summarizeTaxYear(input2) {
     "Gains and losses are Trading 212's realised P/L per sale, worked out against your average purchase price at the exchange rate of the sale. Countries match purchases to sales in their own way (for example the UK's same-day and 30-day rules), so use these figures to prepare and check a return, not as the tax due.",
     "Dividends are the amounts paid into the account, after any tax withheld at source. The Trading 212 annual statement and CSV export (manage_history_export) give the detail a return may need."
   ];
+  if (scrip > 0) notes.push(`Shares taken in place of cash dividends (scrip dividends) are worth ${round9(scrip)}, the cash dividends given up (income.scripDividends); they are not in the dividends paid in cash. Many tax systems, the UK's among them, count them as dividend income.`);
+  if (scripUnknown) notes.push(`${scripUnknown} scrip dividend(s) came without a cash amount TradePilot can read; they are left out of income.scripDividends.`);
   if (!ended) notes.push("This tax year is still running; the figures cover it up to now.");
   if (timeZone2 === "UTC") notes.push("Days are counted in UTC. Pass timeZone (for example Europe/London) so trades just after local midnight fall in the right year.");
   if (unvalued) notes.push(`${unvalued} sale(s) had no account-currency value from Trading 212; proceeds leave them out, but their realised P/L is counted.`);
@@ -40464,8 +41094,8 @@ function summarizeTaxYear(input2) {
     period: { from: window.from.toISOString(), to: window.to.toISOString() },
     ended,
     disposals: { count, proceeds: round9(proceeds), gains: round9(gains), losses: round9(losses), net: round9(gains + losses) },
-    byTicker: [...perTicker].map(([ticker, row]) => ({ ticker, disposals: row.disposals, proceeds: round9(row.proceeds), realizedProfitLoss: round9(row.realizedProfitLoss) })).sort((a, b) => Math.abs(b.realizedProfitLoss) - Math.abs(a.realizedProfitLoss)),
-    income: { dividends: round9(dividends), interest: round9(interest) },
+    byTicker: [...perTicker].map(([ticker2, row]) => ({ ticker: ticker2, disposals: row.disposals, proceeds: round9(row.proceeds), realizedProfitLoss: round9(row.realizedProfitLoss) })).sort((a, b) => Math.abs(b.realizedProfitLoss) - Math.abs(a.realizedProfitLoss)),
+    income: { dividends: round9(dividends), interest: round9(interest), ...scrip > 0 ? { scripDividends: round9(scrip) } : {} },
     costs: { total: round9(costs.reduce((sum, item) => sum + item.amount, 0)), byType: sumBy(costs, (item) => item.key, (item) => item.amount) },
     ...input2.ukHistory ? { ukMatching: ukMatchingFor(input2.ukHistory, input2.year, input2.yearStart, timeZone2, input2.accountCurrency, now) } : {},
     truncated: input2.truncated,
@@ -40525,7 +41155,7 @@ function summarizeExport(text) {
   const total = money4("Total");
   const result2 = money4("Result");
   const action = at("Action");
-  const time3 = at("Time");
+  const time4 = at("Time");
   const withheldColumn = money4("Withholding tax");
   const priceColumn = money4("Price / share");
   const shares2 = at("No. of shares");
@@ -40562,7 +41192,7 @@ function summarizeExport(text) {
     if (/buy|sell/i.test(name)) readQuote(row);
     add(summary.result, result2, row);
     charges.forEach((column, index) => add(chargeTotals[index].totals, column, row));
-    const when = time3 >= 0 ? row[time3]?.trim() : void 0;
+    const when = time4 >= 0 ? row[time4]?.trim() : void 0;
     if (when) {
       if (!summary.first || when < summary.first) summary.first = when;
       if (!summary.last || when > summary.last) summary.last = when;
@@ -40594,13 +41224,13 @@ function summarizeExport(text) {
       unreadable += 1;
       return;
     }
-    const ticker = cell(row, tickerColumn);
+    const ticker2 = cell(row, tickerColumn);
     const totalValue = total ? Number(cell(row, total.index)) : NaN, totalCode = total ? currencyOf(total, row) : "";
     const rate = Number(cell(row, exchangeRate));
     paidRows.push({
       country: /^[A-Z]{2}/i.test(cell(row, isin)) ? cell(row, isin).slice(0, 2).toUpperCase() : "?",
       currency: pounds(priceCode),
-      ...ticker ? { ticker } : {},
+      ...ticker2 ? { ticker: ticker2 } : {},
       paid: quantity * perShare / (pence(priceCode) ? 100 : 1),
       withheld: withheld / (pence(withheldCode) ? 100 : 1),
       // The net in the paying currency, both ways the exchange rate could be quoted (paying currency = Total ÷ rate, or ×);
@@ -40686,34 +41316,34 @@ function itemTicker(kind, item) {
   }
   return void 0;
 }
-function inWindow2(kind, items, start, ticker) {
+function inWindow2(kind, items, start, ticker2) {
   return items.filter((item) => {
-    const time3 = itemTime(kind, item);
-    if (start !== void 0 && Number.isFinite(time3) && time3 < start.getTime()) return false;
-    return !ticker || kind === "transactions" || itemTicker(kind, item) === ticker;
+    const time4 = itemTime(kind, item);
+    if (start !== void 0 && Number.isFinite(time4) && time4 < start.getTime()) return false;
+    return !ticker2 || kind === "transactions" || itemTicker(kind, item) === ticker2;
   });
 }
 function itemTime(kind, item) {
   const value = kind === "orders" ? item.fill?.filledAt ?? item.order?.createdAt : kind === "dividends" ? item.paidOn : item.dateTime;
-  const time3 = value ? Date.parse(value) : NaN;
-  return Number.isFinite(time3) ? time3 : NaN;
+  const time4 = value ? Date.parse(value) : NaN;
+  return Number.isFinite(time4) ? time4 : NaN;
 }
 var periodOfWindow = (window) => ({ ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() });
-var orderIdOf2 = (id) => id === void 0 || id === null || id === "" ? {} : { orderId: String(id) };
+var orderIdOf2 = (id2) => id2 === void 0 || id2 === null || id2 === "" ? {} : { orderId: String(id2) };
 var DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 var DAY_MS4 = 864e5;
-function parseDate(value, endOfDay) {
+function parseDate(value, endOfDay2) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return NaN;
   const [year, month, date5] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const calendar = new Date(Date.UTC(year, month - 1, date5));
   if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== date5) return NaN;
-  return DATE_ONLY.test(value) ? calendar.getTime() + (endOfDay ? DAY_MS4 - 1 : 0) : Date.parse(value);
+  return DATE_ONLY.test(value) ? calendar.getTime() + (endOfDay2 ? DAY_MS4 - 1 : 0) : Date.parse(value);
 }
 var ENDS_NOW_MS2 = 5 * 6e4;
 var LOCAL_TODAY_MS = 12 * 36e5;
 function parseWindow(input2, now = /* @__PURE__ */ new Date()) {
-  const day2 = DAY_MS4;
+  const day3 = DAY_MS4;
   const to = input2.to ? new Date(parseDate(input2.to, true)) : now;
   if (Number.isNaN(to.getTime())) fail("INVALID_INPUT", "to must be a real date (YYYY-MM-DD) or an ISO date-time", { field: "to" });
   const endsNow = !input2.to || to.getTime() >= now.getTime() - (DATE_ONLY.test(input2.to) ? LOCAL_TODAY_MS : ENDS_NOW_MS2);
@@ -40724,13 +41354,13 @@ function parseWindow(input2, now = /* @__PURE__ */ new Date()) {
   }
   switch (input2.period ?? "all") {
     case "1w":
-      return { from: new Date(to.getTime() - 7 * day2), to, endsNow };
+      return { from: new Date(to.getTime() - 7 * day3), to, endsNow };
     case "1m":
-      return { from: new Date(to.getTime() - 30 * day2), to, endsNow };
+      return { from: new Date(to.getTime() - 30 * day3), to, endsNow };
     case "3m":
-      return { from: new Date(to.getTime() - 91 * day2), to, endsNow };
+      return { from: new Date(to.getTime() - 91 * day3), to, endsNow };
     case "1y":
-      return { from: new Date(to.getTime() - 365 * day2), to, endsNow };
+      return { from: new Date(to.getTime() - 365 * day3), to, endsNow };
     case "ytd":
       return { from: new Date(Date.UTC(to.getUTCFullYear(), 0, 1)), to, endsNow };
     default:
@@ -40746,35 +41376,35 @@ var InsightsService = class {
   /** Bumped by each order or cancellation sent, so a read that was under way then is not kept. */
   historyGeneration = /* @__PURE__ */ new Map();
   exchangeCache = /* @__PURE__ */ new Map();
-  client(environment) {
-    requireCredentials(this.deps.config, environment);
-    return new Trading212Client(environment, this.deps.config, this.deps.fetcher);
+  client(environment2) {
+    requireCredentials(this.deps.config, environment2);
+    return new Trading212Client(environment2, this.deps.config, this.deps.fetcher);
   }
   /** Read the account's history afresh next time: an order or a cancellation was just sent. */
-  forgetHistory(environment) {
-    this.historyGeneration.set(environment, (this.historyGeneration.get(environment) ?? 0) + 1);
-    for (const key of this.historyCache.keys()) if (key.startsWith(`${environment}:`)) this.historyCache.delete(key);
+  forgetHistory(environment2) {
+    this.historyGeneration.set(environment2, (this.historyGeneration.get(environment2) ?? 0) + 1);
+    for (const key of this.historyCache.keys()) if (key.startsWith(`${environment2}:`)) this.historyCache.delete(key);
   }
   /** Walk newest-first history pages until the window start or the page budget is reached. */
-  async collect(environment, kind, window, maxPages = DEFAULT_HISTORY_PAGES, ticker) {
+  async collect(environment2, kind, window, maxPages = DEFAULT_HISTORY_PAGES, ticker2) {
     const pages = Math.max(1, Math.min(MAX_HISTORY_PAGES, Math.floor(maxPages)));
     const start = window.from ? new Date(Math.floor(window.from.getTime() / 864e5) * 864e5) : void 0;
-    const key = `${environment}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker ?? ""}`;
+    const key = `${environment2}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker2 ?? ""}`;
     const cached2 = this.historyCache.get(key);
     if (cached2 && cached2.expiresAt > Date.now()) return cached2.value;
     if (readCancelled()) return { items: [], truncated: true };
-    const generation = this.historyGeneration.get(environment) ?? 0;
-    const client = this.client(environment);
+    const generation = this.historyGeneration.get(environment2) ?? 0;
+    const client = this.client(environment2);
     const ledgers = this.deps.ledgers;
-    const prefix = ledgers && ledgerPrefix(environment, await accountName(this.deps.config.trading212[environment].apiKey), kind);
+    const prefix = ledgers && ledgerPrefix(environment2, await accountName(this.deps.config.trading212[environment2].apiKey), kind);
     const long = start === void 0 || start.getTime() < Date.now() - LEDGER_SPAN_MS;
-    if (ledgers && prefix && long && (!ticker || await covers(ledgers, prefix, start).catch(() => false))) {
-      const value2 = await ledgers.exclusive(prefix, () => this.fromLedger(ledgers, prefix, client, kind, start, pages, ticker)).catch((error62) => {
+    if (ledgers && prefix && long && (!ticker2 || await covers(ledgers, prefix, start).catch(() => false))) {
+      const value2 = await ledgers.exclusive(prefix, () => this.fromLedger(ledgers, prefix, client, kind, start, pages, ticker2)).catch((error62) => {
         if (error62 instanceof Trading212ApiError) throw error62;
         return void 0;
       });
       if (value2) {
-        if (!value2.limited && !value2.collected.truncated && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value: value2.collected });
+        if (!value2.limited && !value2.collected.truncated && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value: value2.collected });
         return value2.collected;
       }
     }
@@ -40788,7 +41418,7 @@ var InsightsService = class {
         limited = true;
         break;
       }
-      const result2 = await client.getHistoryPage(kind, next, ticker).catch((error62) => {
+      const result2 = await client.getHistoryPage(kind, next, ticker2).catch((error62) => {
         if (page > 0 && error62 instanceof Trading212ApiError && error62.status === 429) return void 0;
         throw error62;
       });
@@ -40809,7 +41439,7 @@ var InsightsService = class {
       if (page === pages - 1) truncated = true;
     }
     const value = { items, truncated };
-    if (!limited && (this.historyGeneration.get(environment) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value });
+    if (!limited && (this.historyGeneration.get(environment2) ?? 0) === generation) this.historyCache.set(key, { expiresAt: Date.now() + HISTORY_CACHE_MS2, value });
     return value;
   }
   /**
@@ -40819,7 +41449,7 @@ var InsightsService = class {
    * reaches the window's start, the account's first record or the page budget. What is read is added to the ledger,
    * and the records in the window are returned (one instrument's, with `ticker`).
    */
-  async fromLedger(ledgers, prefix, client, kind, start, pages, ticker) {
+  async fromLedger(ledgers, prefix, client, kind, start, pages, ticker2) {
     const times = { time: (item) => itemTime(kind, item), place: (item) => positionTime(kind, item) };
     const readAt = (/* @__PURE__ */ new Date()).toISOString();
     const open2 = kind === "orders" ? await client.getOrders().catch(() => void 0) : [];
@@ -40898,13 +41528,13 @@ var InsightsService = class {
     const pending = [];
     let unresolved = false;
     const openIds = new Set(open2.map((order) => String(order.id)));
-    const recordsOf = (id) => {
+    const recordsOf = (id2) => {
       let count = 0;
-      for (const key of known) if (key.startsWith(`o:${id}:`)) count += 1;
+      for (const key of known) if (key.startsWith(`o:${id2}:`)) count += 1;
       return count;
     };
     for (const order of kept?.meta.pending ?? []) {
-      const listed = (id) => recordsOf(id) > (order.seen ?? 0);
+      const listed = (id2) => recordsOf(id2) > (order.seen ?? 0);
       if (openIds.has(order.id) || listed(order.id)) continue;
       let next;
       let searched = false;
@@ -40920,7 +41550,7 @@ var InsightsService = class {
         }
         next = page.nextPagePath;
       }
-      const counts = !ticker || order.ticker === ticker;
+      const counts = !ticker2 || order.ticker === ticker2;
       if (listed(order.id)) continue;
       if (!searched) {
         unresolved ||= counts;
@@ -40946,31 +41576,32 @@ var InsightsService = class {
     const bottom = newest?.bottom ?? refusedAt;
     const floor = bottom !== void 0 ? Date.parse(bottom) : void 0;
     const items = whole || floor === void 0 ? saved.items : saved.items.filter((item) => !(times.place(item) < floor) || !(times.time(item) < floor));
-    return { collected: { items: inWindow2(kind, items, start, ticker), truncated: unresolved || !whole }, limited };
+    return { collected: { items: inWindow2(kind, items, start, ticker2), truncated: unresolved || !whole }, limited };
   }
   /** `onRead` is handed the positions and instruments read, for a caller that needs them too (risk by holding). */
-  async allocation(environment, limits, onRead) {
-    const client = this.client(environment);
-    const [account, positions, instruments] = await Promise.all([client.getAccountSummary(), client.getPositions(), this.deps.instruments(environment).catch(() => [])]);
+  async allocation(environment2, limits, onRead) {
+    const client = this.client(environment2);
+    const [account, positions, instruments] = await Promise.all([client.getAccountSummary(), client.getPositions(), this.deps.instruments(environment2).catch(() => [])]);
     onRead?.({ positions, instruments });
-    return analyzeAllocation(environment, account, positions, instruments, { ...DEFAULT_ALLOCATION_LIMITS, ...Object.fromEntries(Object.entries(limits ?? {}).filter(([, value]) => value !== void 0)) });
+    return analyzeAllocation(environment2, account, positions, instruments, { ...DEFAULT_ALLOCATION_LIMITS, ...Object.fromEntries(Object.entries(limits ?? {}).filter(([, value]) => value !== void 0)) });
   }
   /**
-   * `readValues` gives the account values TradePilot recorded in the window for one Trading 212 account, for
-   * the value chart and the time-weighted return.
+   * `readValues` gives the account values TradePilot recorded in the window for one Trading 212 account (and any
+   * estimated before recording began), for the value chart and the time-weighted return; it is handed the summary
+   * just read, so it need not read it again. `onHistory` is handed the orders and dividends read, for a caller that
+   * needs them too (gains by instrument).
    */
-  /** `onHistory` is handed the orders and dividends read, for a caller that needs them too (gains by instrument). */
-  async performance(environment, window, maxPages, readValues, onHistory) {
-    const client = this.client(environment);
+  async performance(environment2, window, maxPages, readValues, onHistory) {
+    const client = this.client(environment2);
     const account = await client.getAccountSummary();
-    const values = readValues ? await readValues(typeof account.id === "number" ? account.id : void 0).catch(() => []) : [];
+    const values = readValues ? await readValues(typeof account.id === "number" ? account.id : void 0, account).catch(() => []) : [];
     const valuedAt = /* @__PURE__ */ new Date();
-    const orders = await this.collect(environment, "orders", window, maxPages);
-    const dividends = await this.collect(environment, "dividends", window, maxPages);
-    const transactions = await this.collect(environment, "transactions", window, maxPages);
+    const orders = await this.collect(environment2, "orders", window, maxPages);
+    const dividends = await this.collect(environment2, "dividends", window, maxPages);
+    const transactions = await this.collect(environment2, "transactions", window, maxPages);
     onHistory?.({ orders, dividends });
     return summarizePerformance({
-      environment,
+      environment: environment2,
       account,
       window,
       now: valuedAt,
@@ -40983,16 +41614,16 @@ var InsightsService = class {
     });
   }
   /** `readValues` reads the days the account's value was recorded since a date (value-history.ts), for the rate its free cash earned. */
-  async income(environment, window, maxPages, readValues) {
-    const client = this.client(environment);
+  async income(environment2, window, maxPages, readValues) {
+    const client = this.client(environment2);
     const [account, positions] = await Promise.all([client.getAccountSummary(), client.getPositions()]);
     const yearAgo = new Date(Math.min(window.to.getTime() - 365 * 864e5, scheduleStart(window.to.getTime())));
     const fetchWindow = { to: window.to, ...window.from && window.from < yearAgo ? { from: window.from } : window.from ? { from: yearAgo } : {} };
-    const dividends = await this.collect(environment, "dividends", fetchWindow, maxPages);
-    const transactions = await this.collect(environment, "transactions", fetchWindow, maxPages);
+    const dividends = await this.collect(environment2, "dividends", fetchWindow, maxPages);
+    const transactions = await this.collect(environment2, "transactions", fetchWindow, maxPages);
     const cashDays = readValues && window.endsNow !== false ? await readValues(typeof account.id === "number" ? account.id : void 0, new Date(window.to.getTime() - 365 * 864e5).toISOString().slice(0, 10)).catch(() => []) : [];
     return summarizeIncome({
-      environment,
+      environment: environment2,
       accountCurrency: account.currency ?? "",
       window,
       dividends: dividends.items,
@@ -41008,7 +41639,7 @@ var InsightsService = class {
    * One tax year's sales, dividends, interest and costs. `year` is the calendar year the tax year starts in
    * (the latest one that has started by default); `yearStart` is its first day as MM-DD (UK: 04-06).
    */
-  async taxYear(environment, options = {}, now = /* @__PURE__ */ new Date()) {
+  async taxYear(environment2, options = {}, now = /* @__PURE__ */ new Date()) {
     const start = parseYearStart(options.yearStart);
     if (options.yearStart?.trim() && start.text !== options.yearStart.trim()) fail("INVALID_INPUT", "yearStart must be a real month and day as MM-DD, such as 04-06", { field: "yearStart" });
     const timeZone2 = options.timeZone?.trim() || "UTC";
@@ -41016,17 +41647,19 @@ var InsightsService = class {
     const year = options.year ?? currentTaxYear(start, now, timeZone2);
     const window = taxYearWindow(year, start, timeZone2);
     if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${window.from.toISOString().slice(0, 10)} has not started yet`, { field: "year", year });
-    const client = this.client(environment);
+    const client = this.client(environment2);
     const account = await client.getAccountSummary();
     const fetchWindow = { from: window.from, to: window.to.getTime() > now.getTime() ? now : window.to };
     const uk = start.text === "04-06";
-    const orders = await this.collect(environment, "orders", uk ? { to: now } : fetchWindow, options.maxPages);
+    const orders = await this.collect(environment2, "orders", uk ? { to: now } : fetchWindow, options.maxPages);
     const ordersTruncated = orders.truncated && !(uk && orders.items.some((item) => itemTime("orders", item) < window.from.getTime()));
-    const dividends = await this.collect(environment, "dividends", fetchWindow, options.maxPages);
-    const transactions = await this.collect(environment, "transactions", fetchWindow, options.maxPages);
+    const dividends = await this.collect(environment2, "dividends", fetchWindow, options.maxPages);
+    const transactions = await this.collect(environment2, "transactions", fetchWindow, options.maxPages);
     const holdings = uk && !orders.truncated ? (await client.getPositions()).flatMap((position) => position.instrument?.ticker ? [{ ticker: position.instrument.ticker, ...position.instrument.isin ? { isin: position.instrument.isin } : {}, quantity: position.quantity }] : []) : void 0;
+    const wanted = uk && options.closes ? spinOffCloseDays(readCorporateActions(orders.items, (item) => historyActionFill(item)).events) : [];
+    const closeOn = wanted.length ? await options.closes(wanted).catch(() => void 0) : void 0;
     return summarizeTaxYear({
-      environment,
+      environment: environment2,
       accountCurrency: account.currency ?? "",
       year,
       yearStart: start,
@@ -41035,7 +41668,7 @@ var InsightsService = class {
       orders: orders.items,
       dividends: dividends.items,
       transactions: transactions.items,
-      ...uk ? { ukHistory: { orders: orders.items, complete: !orders.truncated, ...holdings ? { holdings } : {} } } : {},
+      ...uk ? { ukHistory: { orders: orders.items, complete: !orders.truncated, ...holdings ? { holdings } : {}, ...closeOn ? { closeOn } : {} } } : {},
       truncated: ordersTruncated || dividends.truncated || transactions.truncated
     });
   }
@@ -41043,11 +41676,11 @@ var InsightsService = class {
    * Dividends and cash movements (deposits, withdrawals, interest, fees) one by one, newest first,
    * with totals per type. `types` takes DIVIDEND and Trading 212's transaction types; a ticker limits it to dividends.
    */
-  async cashHistory(environment, window, options = {}) {
+  async cashHistory(environment2, window, options = {}) {
     let exact2;
     if (options.ticker?.trim()) {
       try {
-        exact2 = resolveInstrumentFromList(await this.deps.instruments(environment), options.ticker).ticker;
+        exact2 = resolveInstrumentFromList(await this.deps.instruments(environment2), options.ticker).ticker;
       } catch {
         exact2 = void 0;
       }
@@ -41056,11 +41689,11 @@ var InsightsService = class {
     const wantDividends = !types.size || types.has("DIVIDEND");
     const wantCash = !options.ticker?.trim() && (!types.size || [...types].some((type) => type !== "DIVIDEND"));
     const [dividends, transactions] = await Promise.all([
-      wantDividends ? this.collect(environment, "dividends", window, options.maxPages, exact2) : void 0,
-      wantCash ? this.collect(environment, "transactions", window, options.maxPages) : void 0
+      wantDividends ? this.collect(environment2, "dividends", window, options.maxPages, exact2) : void 0,
+      wantCash ? this.collect(environment2, "transactions", window, options.maxPages) : void 0
     ]);
     const wanted = options.ticker?.trim().toUpperCase();
-    const inWindow3 = (time3) => Number.isFinite(time3) && time3 <= window.to.getTime() && (!window.from || time3 >= window.from.getTime());
+    const inWindow3 = (time4) => Number.isFinite(time4) && time4 <= window.to.getTime() && (!window.from || time4 >= window.from.getTime());
     const items = [
       ...(dividends?.items ?? []).filter((item) => !wanted || (exact2 ? (item.ticker ?? item.instrument?.ticker) === exact2 : (item.ticker ?? "").toUpperCase().startsWith(wanted))).filter((item) => inWindow3(itemTime("dividends", item))).map((item) => ({
         date: item.paidOn ?? "",
@@ -41088,7 +41721,7 @@ var InsightsService = class {
     for (const item of items) totals[item.type] = Math.round(((totals[item.type] ?? 0) + item.amount) * 100) / 100;
     return {
       kind: "cash_history",
-      environment,
+      environment: environment2,
       period: periodOfWindow(window),
       // A page of the window's entries, newest first: `offset` passes over those already listed.
       items: items.slice(offset, offset + Math.max(1, Math.min(500, options.limit ?? 100))),
@@ -41102,21 +41735,21 @@ var InsightsService = class {
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     };
   }
-  async tradeHistory(environment, window, ticker, limit = 50, maxPages, includeUnfilled = false, from = 0, source) {
+  async tradeHistory(environment2, window, ticker2, limit = 50, maxPages, includeUnfilled = false, from = 0, source) {
     let exact2;
-    if (ticker?.trim()) {
+    if (ticker2?.trim()) {
       try {
-        exact2 = resolveInstrumentFromList(await this.deps.instruments(environment), ticker).ticker;
+        exact2 = resolveInstrumentFromList(await this.deps.instruments(environment2), ticker2).ticker;
       } catch {
         exact2 = void 0;
       }
     }
-    const collected = await this.collect(environment, "orders", window, maxPages, exact2);
-    const wanted = ticker?.trim().toUpperCase();
+    const collected = await this.collect(environment2, "orders", window, maxPages, exact2);
+    const wanted = ticker2?.trim().toUpperCase();
     const matches = (value) => exact2 ? value === exact2.toUpperCase() : value === wanted || value.startsWith(`${wanted}_`);
-    const inWindow3 = collected.items.filter((item) => !wanted || matches((item.order?.ticker ?? item.order?.instrument?.ticker ?? "").toUpperCase())).filter((item) => !source || (!item.fill?.type || item.fill.type.toUpperCase() === "TRADE") && tradeSource(item.order?.initiatedFrom) === source).filter((item) => {
-      const time3 = itemTime("orders", item);
-      return Number.isFinite(time3) && time3 <= window.to.getTime() && (!window.from || time3 >= window.from.getTime());
+    const inWindow3 = collected.items.filter((item) => !wanted || matches((item.order?.ticker ?? item.order?.instrument?.ticker ?? "").toUpperCase())).filter((item) => !source || isTradeType(item.fill?.type) && tradeSource(item.order?.initiatedFrom) === source).filter((item) => {
+      const time4 = itemTime("orders", item);
+      return Number.isFinite(time4) && time4 <= window.to.getTime() && (!window.from || time4 >= window.from.getTime());
     });
     const max = Math.max(1, Math.min(200, limit));
     const offset = Math.max(0, Math.floor(from));
@@ -41136,8 +41769,8 @@ var InsightsService = class {
       initiatedFrom: item.order?.initiatedFrom
     })) : void 0;
     const fillTime = (item) => {
-      const time3 = Date.parse(item.fill?.filledAt ?? "");
-      return Number.isFinite(time3) ? time3 : -Infinity;
+      const time4 = Date.parse(item.fill?.filledAt ?? "");
+      return Number.isFinite(time4) ? time4 : -Infinity;
     };
     const filled = inWindow3.filter((item) => item.fill).sort((a, b) => fillTime(b) - fillTime(a) || recordKey("orders", b).localeCompare(recordKey("orders", a)));
     const fills = filled.slice(offset, offset + max).map((item) => ({
@@ -41164,7 +41797,7 @@ var InsightsService = class {
     for (const item of filled) {
       const impact = item.fill?.walletImpact;
       const value = Math.abs(impact?.netValue ?? 0);
-      const trade = !item.fill?.type || item.fill.type.toUpperCase() === "TRADE";
+      const trade = isTradeType(item.fill?.type);
       const sell = String(item.order?.side ?? "").toUpperCase() === "SELL" || (item.fill?.quantity ?? 0) < 0;
       if (trade && sell) {
         totals.sells += 1;
@@ -41180,10 +41813,10 @@ var InsightsService = class {
       totals.currency ??= impact?.currency;
     }
     for (const key of ["bought", "sold", "realised", "costs"]) totals[key] = Math.round(totals[key] * 100) / 100;
-    const filter = ticker?.trim() || source ? { filter: { ...ticker?.trim() ? { ticker: exact2 ?? ticker.trim() } : {}, ...source ? { source } : {} } } : {};
+    const filter = ticker2?.trim() || source ? { filter: { ...ticker2?.trim() ? { ticker: exact2 ?? ticker2.trim() } : {}, ...source ? { source } : {} } } : {};
     return {
       kind: "trade_history",
-      environment,
+      environment: environment2,
       period: periodOfWindow(window),
       fills,
       count: filled.length,
@@ -41199,38 +41832,38 @@ var InsightsService = class {
   }
   /** Exchange-list reads under way, shared by callers at the same moment (Trading 212 allows one in 30 seconds). */
   exchangeReads = /* @__PURE__ */ new Map();
-  async exchanges(environment) {
-    const cached2 = this.exchangeCache.get(environment);
+  async exchanges(environment2) {
+    const cached2 = this.exchangeCache.get(environment2);
     if (cached2 && cached2.expiresAt > Date.now()) return cached2.exchanges;
-    const pending = readsOnTheirWayShared() ? this.exchangeReads.get(environment) : void 0;
+    const pending = readsOnTheirWayShared() ? this.exchangeReads.get(environment2) : void 0;
     if (pending) return pending;
-    const read = this.client(environment).getExchanges().then((exchanges) => {
-      this.exchangeCache.set(environment, { exchanges, expiresAt: Date.now() + EXCHANGE_CACHE_MS });
+    const read = this.client(environment2).getExchanges().then((exchanges) => {
+      this.exchangeCache.set(environment2, { exchanges, expiresAt: Date.now() + EXCHANGE_CACHE_MS });
       return exchanges;
     }).finally(() => {
-      if (this.exchangeReads.get(environment) === read) this.exchangeReads.delete(environment);
+      if (this.exchangeReads.get(environment2) === read) this.exchangeReads.delete(environment2);
     });
-    this.exchangeReads.set(environment, read);
+    this.exchangeReads.set(environment2, read);
     return read;
   }
   /** Trading 212's exchanges with their working schedules, cached for ten minutes. */
-  schedules(environment) {
-    return this.exchanges(environment);
+  schedules(environment2) {
+    return this.exchanges(environment2);
   }
-  async marketHours(environment, query, now = /* @__PURE__ */ new Date()) {
-    const instrument = resolveInstrumentFromList(await this.deps.instruments(environment), query);
-    return marketStatus(instrument, await this.exchanges(environment), now);
+  async marketHours(environment2, query, now = /* @__PURE__ */ new Date()) {
+    const instrument = resolveInstrumentFromList(await this.deps.instruments(environment2), query);
+    return marketStatus(instrument, await this.exchanges(environment2), now);
   }
   /** Best-effort market status for order review; never blocks an order when schedule data is unavailable. */
-  async tryMarketStatus(environment, instrument, now = /* @__PURE__ */ new Date()) {
+  async tryMarketStatus(environment2, instrument, now = /* @__PURE__ */ new Date()) {
     try {
-      return marketStatus(instrument, await this.exchanges(environment), now);
+      return marketStatus(instrument, await this.exchanges(environment2), now);
     } catch {
       return void 0;
     }
   }
-  listExports(environment) {
-    return this.client(environment).listExports();
+  listExports(environment2) {
+    return this.client(environment2).listExports();
   }
   /**
    * Asks Trading 212 for a CSV report of the window, unless one that holds it is queued, being built or finished:
@@ -41238,10 +41871,10 @@ var InsightsService = class {
    * and transactions. That one is given instead, as `reused`, rather than a second report of the same records. When
    * the reports cannot be listed nothing is requested: the failure is given, so asking again does not build two.
    */
-  async requestExport(environment, window) {
+  async requestExport(environment2, window) {
     const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * 864e5)).toISOString();
     const timeTo = window.to.toISOString();
-    const client = this.client(environment);
+    const client = this.client(environment2);
     const reports2 = await client.listExports();
     const whole = (report) => ["includeDividends", "includeInterest", "includeOrders", "includeTransactions"].every((flag2) => report.dataIncluded?.[flag2] === true);
     const same = reports2.find((report) => !/fail|cancel/i.test(report.status ?? "") && whole(report) && report.timeFrom && report.timeTo && Date.parse(report.timeFrom) <= Date.parse(timeFrom) && Date.parse(report.timeTo) >= Date.parse(timeTo) - REUSE_SLACK_MS);
@@ -41257,14 +41890,14 @@ var InsightsService = class {
    * charges, interest and dividends it holds, with its newest MAX_EXPORT_RECORDS rows. A report not finished yet
    * gives its status. What is read is kept for the process's life, by report: a finished report does not change.
    */
-  async readExport(environment, reportId) {
-    const kept = reportId !== void 0 ? this.exportReads.get(`${environment}:${reportId}`) : void 0;
+  async readExport(environment2, reportId) {
+    const kept = reportId !== void 0 ? this.exportReads.get(`${environment2}:${reportId}`) : void 0;
     if (kept) return kept;
-    const reports2 = await this.client(environment).listExports();
+    const reports2 = await this.client(environment2).listExports();
     const report = reportId !== void 0 ? reports2.find((item) => item.reportId === reportId) : [...reports2].sort((a, b) => b.reportId - a.reportId)[0];
     if (!report) fail("INVALID_INPUT", reportId !== void 0 ? `Trading 212 has no report ${reportId}.` : "Trading 212 has no report yet: request one, then read it once it is finished.");
     if (!/finish|complete|ready/i.test(report.status ?? "") || !report.downloadLink) return { report };
-    const key = `${environment}:${report.reportId}`;
+    const key = `${environment2}:${report.reportId}`;
     let read = this.exportReads.get(key);
     if (!read) {
       read = this.download(report.downloadLink).then((text) => {
@@ -41287,19 +41920,19 @@ var InsightsService = class {
    * The report's file, from Trading 212's storage: over https only (a redirect too), without the API key,
    * MAX_EXPORT_BYTES at most (counted as it arrives), within EXPORT_TIMEOUT_MS.
    */
-  async download(link) {
+  async download(link2) {
     try {
-      return await this.fetchExport(link);
+      return await this.fetchExport(link2);
     } catch (error62) {
       if (error62 instanceof Error && /timeout|abort/i.test(error62.name)) fail("BROKER_REQUEST_FAILED", "The report took longer than a minute to download; try again, or request a shorter period.");
       if (error62 instanceof TypeError) fail("BROKER_REQUEST_FAILED", `The report could not be downloaded (${error62.message}); list the reports again for a fresh link.`);
       throw error62;
     }
   }
-  async fetchExport(link) {
+  async fetchExport(link2) {
     const fetcher = this.deps.fetcher ?? ((input2, init) => globalThis.fetch(input2, init));
     const signal = AbortSignal.timeout(EXPORT_TIMEOUT_MS);
-    let url2 = new URL(link);
+    let url2 = new URL(link2);
     let response;
     for (let hop = 0; hop < 4; hop += 1) {
       if (url2.protocol !== "https:") fail("BROKER_REQUEST_FAILED", "The report's download link is not https, so it is not read.");
@@ -41344,13 +41977,13 @@ var MAX_EXPORT_BYTES = 25e6;
 var DEFAULT_DRIFT_THRESHOLD = 0.05;
 var HOUR_MS = 36e5;
 var DAY_MS5 = 864e5;
-var targetKey = (environment) => `targets:${environment}`;
+var targetKey = (environment2) => `targets:${environment2}`;
 var share3 = (value) => Math.round(value * 1e4) / 1e4;
 var exact = (value) => Math.round(value * 1e6) / 1e6;
 function allocationDrift(saved, analysis, options = {}) {
   const current = new Map(analysis.holdings.map((holding3) => [holding3.ticker, holding3.weight]));
   const currencies = new Map(analysis.holdings.map((holding3) => [holding3.ticker, holding3.currency]));
-  const currencyOf = (ticker) => knownCurrency(currencies.get(ticker)) ?? knownCurrency(options.currencyOf?.(ticker));
+  const currencyOf = (ticker2) => knownCurrency(currencies.get(ticker2)) ?? knownCurrency(options.currencyOf?.(ticker2));
   const rows2 = saved.targets.map((target) => {
     const weight2 = current.get(target.ticker) ?? 0;
     const currency = currencyOf(target.ticker);
@@ -41407,36 +42040,36 @@ var TargetAllocations = class {
     this.deps = deps;
   }
   deps;
-  get(environment) {
-    return this.deps.store.get(targetKey(environment));
+  get(environment2) {
+    return this.deps.store.get(targetKey(environment2));
   }
-  async set(environment, input2, now = /* @__PURE__ */ new Date()) {
-    requireCredentials(this.deps.config, environment);
+  async set(environment2, input2, now = /* @__PURE__ */ new Date()) {
+    requireCredentials(this.deps.config, environment2);
     if (!input2.targets.length || input2.targets.length > MAX_BASKET_LEGS) fail("INVALID_INPUT", `Give between 1 and ${MAX_BASKET_LEGS} targets`, { field: "targets" });
-    const instruments = await this.deps.trading.instruments(environment);
+    const instruments = await this.deps.trading.instruments(environment2);
     const targets = [];
     for (const target of input2.targets) {
       if (!(target.weight > 0 && target.weight <= 1)) fail("INVALID_INPUT", "Each target weight must be above 0 and at most 1", { field: "weight", instrument: target.instrument });
-      const ticker = resolveInstrumentFromList(instruments, target.instrument).ticker;
-      if (targets.some((item) => item.ticker === ticker)) fail("INVALID_INPUT", `${ticker} is named more than once`, { field: "targets", ticker });
+      const ticker2 = resolveInstrumentFromList(instruments, target.instrument).ticker;
+      if (targets.some((item) => item.ticker === ticker2)) fail("INVALID_INPUT", `${ticker2} is named more than once`, { field: "targets", ticker: ticker2 });
       const weight2 = share3(target.weight);
       if (!(weight2 > 0)) fail("INVALID_INPUT", "Each target weight must be at least 0.0001 (0.01%)", { field: "weight", instrument: target.instrument });
-      targets.push({ ticker, weight: weight2 });
+      targets.push({ ticker: ticker2, weight: weight2 });
     }
     const invested = share3(targets.reduce((sum, target) => sum + target.weight, 0));
     const cashWeight = share3(input2.cashWeight ?? Math.max(0, 1 - invested));
     if (invested + cashWeight > 1 + 1e-9) fail("INVALID_INPUT", `Targets (${(invested * 100).toFixed(2)}%) and cash (${(cashWeight * 100).toFixed(2)}%) add up to more than 100%`, { field: "targets" });
     const driftThreshold = input2.driftThreshold ?? DEFAULT_DRIFT_THRESHOLD;
     if (!(driftThreshold > 0 && driftThreshold < 1)) fail("INVALID_INPUT", "driftThreshold must be above 0 and below 1", { field: "driftThreshold" });
-    const before = await this.get(environment);
+    const before = await this.get(environment2);
     const same = before && before.cashWeight === cashWeight && before.driftThreshold === driftThreshold && !!before.sellUntargeted === !!input2.sellUntargeted && before.targets.length === targets.length && before.targets.every((target, index) => target.ticker === targets[index].ticker && target.weight === targets[index].weight);
-    const saved = { environment, targets, cashWeight, driftThreshold, ...input2.sellUntargeted ? { sellUntargeted: true } : {}, updatedAt: now.toISOString(), ...same && before.lastNotifiedAt ? { lastNotifiedAt: before.lastNotifiedAt } : {} };
-    await this.deps.store.put(targetKey(environment), saved);
+    const saved = { environment: environment2, targets, cashWeight, driftThreshold, ...input2.sellUntargeted ? { sellUntargeted: true } : {}, updatedAt: now.toISOString(), ...same && before.lastNotifiedAt ? { lastNotifiedAt: before.lastNotifiedAt } : {} };
+    await this.deps.store.put(targetKey(environment2), saved);
     return saved;
   }
-  async clear(environment) {
-    const existed = !!await this.get(environment);
-    await this.deps.store.delete(targetKey(environment));
+  async clear(environment2) {
+    const existed = !!await this.get(environment2);
+    await this.deps.store.delete(targetKey(environment2));
     return existed;
   }
   /** The analysis with its drift and, when over the threshold, a flag. */
@@ -41446,7 +42079,7 @@ var TargetAllocations = class {
     const held = new Set(analysis.holdings.map((holding3) => holding3.ticker));
     const instruments = saved.targets.some((target) => !held.has(target.ticker)) ? await this.deps.trading.instruments(analysis.environment).catch(() => void 0) : void 0;
     const currencies = new Map((instruments ?? []).map((item) => [item.ticker, item.currencyCode]));
-    const drift = allocationDrift(saved, analysis, { currencyOf: (ticker) => currencies.get(ticker), fxFeeRate: this.deps.config.fxFeeRate });
+    const drift = allocationDrift(saved, analysis, { currencyOf: (ticker2) => currencies.get(ticker2), fxFeeRate: this.deps.config.fxFeeRate });
     return {
       ...analysis,
       drift,
@@ -41460,21 +42093,21 @@ var TargetAllocations = class {
   async check(now = /* @__PURE__ */ new Date()) {
     const credentials = credentialStatus(this.deps.config);
     const reports2 = [];
-    for (const environment of ["demo", "live"]) {
-      if (!credentials[environment]) continue;
-      const saved = await this.get(environment);
+    for (const environment2 of ["demo", "live"]) {
+      if (!credentials[environment2]) continue;
+      const saved = await this.get(environment2);
       if (!saved) continue;
-      const slot = await this.deps.store.increment(`drift-check:${environment}`, HOUR_MS, now.getTime());
+      const slot = await this.deps.store.increment(`drift-check:${environment2}`, HOUR_MS, now.getTime());
       if (slot.count > 1) continue;
-      const drift = allocationDrift(saved, await this.deps.allocation(environment));
+      const drift = allocationDrift(saved, await this.deps.allocation(environment2));
       const due = drift.over && (!saved.lastNotifiedAt || now.getTime() - Date.parse(saved.lastNotifiedAt) >= DAY_MS5);
       if (due) {
-        const current = await this.get(environment);
+        const current = await this.get(environment2);
         if (!current || current.updatedAt !== saved.updatedAt) continue;
-        await this.deps.store.put(targetKey(environment), { ...current, lastNotifiedAt: now.toISOString() });
-        await this.deps.trading.recordActivity("allocation_drift", environment, { outcome: driftSummary(drift).slice(0, 200) });
+        await this.deps.store.put(targetKey(environment2), { ...current, lastNotifiedAt: now.toISOString() });
+        await this.deps.trading.recordActivity("allocation_drift", environment2, { outcome: driftSummary(drift).slice(0, 200) });
       }
-      reports2.push({ environment, maxDrift: drift.maxDrift, notified: due });
+      reports2.push({ environment: environment2, maxDrift: drift.maxDrift, notified: due });
     }
     return reports2;
   }
@@ -41486,7 +42119,7 @@ var MAX_PLAN_LEGS = 10;
 var DEFAULT_HOUR_UTC = 15;
 var RUN_LOCK_MS = 10 * 6e4;
 var DAY_MS6 = 864e5;
-var planKey = (id) => `plan:${id}`;
+var planKey = (id2) => `plan:${id2}`;
 var floorTo2 = (value, digits) => Math.floor(value * 10 ** digits + 1e-9) / 10 ** digits;
 var MIN_TARGET_LEG = 1;
 function validateTargetAmount(amount2) {
@@ -41498,39 +42131,39 @@ function planLimitPrice(price, offsetPercent) {
   const digits = price >= 1 ? 2 : 4;
   return Math.round(price * (1 + offsetPercent / 100) * 10 ** digits) / 10 ** digits;
 }
-var shiftDay = (day2, days) => new Date(Date.parse(`${day2}T00:00:00Z`) + days * DAY_MS6).toISOString().slice(0, 10);
-var weekdayOf2 = (day2) => (/* @__PURE__ */ new Date(`${day2}T00:00:00Z`)).getUTCDay() || 7;
+var shiftDay = (day3, days) => new Date(Date.parse(`${day3}T00:00:00Z`) + days * DAY_MS6).toISOString().slice(0, 10);
+var weekdayOf2 = (day3) => (/* @__PURE__ */ new Date(`${day3}T00:00:00Z`)).getUTCDay() || 7;
 var daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS6);
-function runsOn(plan2, day2) {
+function runsOn(plan2, day3) {
   switch (plan2.frequency) {
     case "daily":
-      return weekdayOf2(day2) <= 5;
+      return weekdayOf2(day3) <= 5;
     case "weekly":
-      return weekdayOf2(day2) === (plan2.weekday ?? 1);
+      return weekdayOf2(day3) === (plan2.weekday ?? 1);
     case "biweekly":
-      return weekdayOf2(day2) === (plan2.weekday ?? 1) && (!plan2.anchorDay || (daysBetween(plan2.anchorDay, day2) % 14 + 14) % 14 === 0);
+      return weekdayOf2(day3) === (plan2.weekday ?? 1) && (!plan2.anchorDay || (daysBetween(plan2.anchorDay, day3) % 14 + 14) % 14 === 0);
     case "monthly": {
-      const [year, month] = day2.split("-").map(Number);
+      const [year, month] = day3.split("-").map(Number);
       const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      return Number(day2.slice(8)) === Math.min(plan2.dayOfMonth ?? 1, last);
+      return Number(day3.slice(8)) === Math.min(plan2.dayOfMonth ?? 1, last);
     }
   }
 }
 function nextRunAt(plan2, after) {
   const zone = plan2.timeZone || "UTC";
-  let day2 = localDay(after.getTime(), zone);
-  for (let step = 0; step < 400; step++, day2 = shiftDay(day2, 1)) {
-    if (!runsOn(plan2, day2)) continue;
-    const at = localHourStart(day2, plan2.hour, zone);
+  let day3 = localDay(after.getTime(), zone);
+  for (let step = 0; step < 400; step++, day3 = shiftDay(day3, 1)) {
+    if (!runsOn(plan2, day3)) continue;
+    const at = localHourStart(day3, plan2.hour, zone);
     if (at > after.getTime()) return new Date(at);
   }
   throw new Error("No run within 400 days");
 }
 function previousRunAt(plan2, next) {
   const zone = plan2.timeZone || "UTC";
-  let day2 = shiftDay(localDay(next.getTime(), zone), -1);
-  for (let step = 0; step < 400 && !runsOn(plan2, day2); step++) day2 = shiftDay(day2, -1);
-  return new Date(localHourStart(day2, plan2.hour, zone));
+  let day3 = shiftDay(localDay(next.getTime(), zone), -1);
+  for (let step = 0; step < 400 && !runsOn(plan2, day3); step++) day3 = shiftDay(day3, -1);
+  return new Date(localHourStart(day3, plan2.hour, zone));
 }
 function scheduleFrom(plan2, now) {
   const next = nextRunAt(plan2, now);
@@ -41578,39 +42211,39 @@ function scheduleOf(input2) {
     timeZone: input2.timeZone
   };
 }
-function assertAutoExecuteAllowed(environment, autoExecute) {
-  if (autoExecute && environment !== "demo") fail("INVALID_INPUT", "Unattended execution is only available for Demo plans. Live plans always wait for your confirmation.", { field: "autoExecute" });
+function assertAutoExecuteAllowed(environment2, autoExecute) {
+  if (autoExecute && environment2 !== "demo") fail("INVALID_INPUT", "Unattended execution is only available for Demo plans. Live plans always wait for your confirmation.", { field: "autoExecute" });
 }
 var AutomationService = class {
   constructor(deps) {
     this.deps = deps;
   }
   deps;
-  async listPlans(environment) {
+  async listPlans(environment2) {
     const entries = await this.deps.store.list("plan:");
-    return entries.map((entry) => storedPlan(entry.value)).filter((plan2) => !environment || plan2.environment === environment).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+    return entries.map((entry) => storedPlan(entry.value)).filter((plan2) => !environment2 || plan2.environment === environment2).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
   }
-  async getPlan(id) {
-    const plan2 = await this.read(id);
-    if (!plan2) fail("PLAN_NOT_FOUND", "Plan not found", { planId: id });
+  async getPlan(id2) {
+    const plan2 = await this.read(id2);
+    if (!plan2) fail("PLAN_NOT_FOUND", "Plan not found", { planId: id2 });
     return plan2;
   }
   /** A stored plan in today's shape, or nothing. */
-  async read(id) {
-    const plan2 = await this.deps.store.get(planKey(id));
+  async read(id2) {
+    const plan2 = await this.deps.store.get(planKey(id2));
     return plan2 ? storedPlan(plan2) : void 0;
   }
-  async resolveLegs(environment, legs) {
+  async resolveLegs(environment2, legs) {
     if (!legs.length || legs.length > MAX_PLAN_LEGS) fail("INVALID_INPUT", `A plan needs 1 to ${MAX_PLAN_LEGS} legs`);
-    const instruments = await this.deps.trading.instruments(environment);
+    const instruments = await this.deps.trading.instruments(environment2);
     return legs.map((leg) => {
       if (!Number.isFinite(leg.amount) || leg.amount <= 0) fail("INVALID_INPUT", "Each plan leg needs a positive amount", { field: "amount" });
-      const ticker = resolveInstrumentFromList(instruments, leg.ticker).ticker;
-      if (leg.orderType !== "limit") return { ticker, amount: leg.amount };
+      const ticker2 = resolveInstrumentFromList(instruments, leg.ticker).ticker;
+      if (leg.orderType !== "limit") return { ticker: ticker2, amount: leg.amount };
       const offset = leg.limitOffsetPercent ?? DEFAULT_LIMIT_OFFSET_PERCENT;
       if (!Number.isFinite(offset) || offset < 0 || offset > MAX_LIMIT_OFFSET_PERCENT)
         fail("INVALID_INPUT", `limitOffsetPercent must be between 0 and ${MAX_LIMIT_OFFSET_PERCENT}`, { field: "limitOffsetPercent" });
-      return { ticker, amount: leg.amount, orderType: "limit", limitOffsetPercent: offset };
+      return { ticker: ticker2, amount: leg.amount, orderType: "limit", limitOffsetPercent: offset };
     });
   }
   async createPlan(input2, now = /* @__PURE__ */ new Date()) {
@@ -41640,8 +42273,8 @@ var AutomationService = class {
     await this.deps.store.put(planKey(plan2.id), plan2);
     return plan2;
   }
-  async updatePlan(id, patch, now = /* @__PURE__ */ new Date()) {
-    const plan2 = await this.getPlan(id);
+  async updatePlan(id2, patch, now = /* @__PURE__ */ new Date()) {
+    const plan2 = await this.getPlan(id2);
     assertAutoExecuteAllowed(plan2.environment, patch.autoExecute);
     let base = plan2;
     if ([patch.frequency, patch.dayOfMonth, patch.weekday, patch.hour, patch.timeZone].some((value) => value !== void 0)) {
@@ -41673,7 +42306,7 @@ var AutomationService = class {
     if (patch.targetAmount !== void 0) validateTargetAmount(patch.targetAmount);
     const legs = patch.legs === void 0 ? void 0 : await this.resolveLegs(plan2.environment, patch.legs);
     const resumed = patch.paused === false && plan2.paused && Date.parse(base.nextRunAt) <= now.getTime();
-    const latest = await this.read(id) ?? plan2;
+    const latest = await this.read(id2) ?? plan2;
     const changed = base !== plan2;
     if (changed) {
       delete latest.dayOfMonth;
@@ -41694,28 +42327,28 @@ var AutomationService = class {
     };
     if (legs !== void 0) delete updated.targetAmount;
     if (resumed) updated.nextRunAt = scheduleFrom(updated, now).toISOString();
-    await this.deps.store.put(planKey(id), updated);
+    await this.deps.store.put(planKey(id2), updated);
     return updated;
   }
   /**
    * Leave out the plan's next run: it becomes due on the run after. A plan that is due now (its run waiting for you)
    * moves on from now, so the run waiting is the one left out.
    */
-  async skipNextRun(id, now = /* @__PURE__ */ new Date()) {
-    const plan2 = await this.getPlan(id);
+  async skipNextRun(id2, now = /* @__PURE__ */ new Date()) {
+    const plan2 = await this.getPlan(id2);
     const since = plan2.inFlightSince ? Date.parse(plan2.inFlightSince) : NaN;
     if (plan2.inFlightDueAt === plan2.nextRunAt && Number.isFinite(since) && now.getTime() - since < RUN_LOCK_MS)
       fail("EXECUTION_BUSY", "This plan's run is being sent right now. Try again in a few minutes, once its result is in.");
     const from = new Date(Math.max(now.getTime(), Date.parse(plan2.nextRunAt) || 0));
     const run = { dueAt: plan2.nextRunAt, at: now.toISOString(), outcome: "left_out", by: "you", message: `Skipped the run due ${plan2.nextRunAt}.` };
     const updated = { ...withRun(settled2(plan2), run), nextRunAt: nextRunAt(plan2, from).toISOString(), lastOutcome: run.message };
-    await this.deps.store.put(planKey(id), updated);
-    await this.deps.trading.recordActivity("plan_skipped", plan2.environment, { planId: id, outcome: `skipped the run due ${plan2.nextRunAt}` });
+    await this.deps.store.put(planKey(id2), updated);
+    await this.deps.trading.recordActivity("plan_skipped", plan2.environment, { planId: id2, outcome: `skipped the run due ${plan2.nextRunAt}` });
     return updated;
   }
-  async deletePlan(id) {
-    await this.getPlan(id);
-    await this.deps.store.delete(planKey(id));
+  async deletePlan(id2) {
+    await this.getPlan(id2);
+    await this.deps.store.delete(planKey(id2));
   }
   /**
    * Turn a plan into buy orders sized from the broker's last position price: Market orders, or Day
@@ -41729,9 +42362,9 @@ var AutomationService = class {
     const drafts = [];
     const skipped = [];
     const instruments = await this.deps.trading.instruments(plan2.environment);
-    const find = (ticker) => {
-      const position = dashboard2.positions.find((item) => item.instrument.ticker.toUpperCase() === ticker.toUpperCase());
-      return { position, instrument: position?.instrument ?? instruments.find((item) => item.ticker.toUpperCase() === ticker.toUpperCase()) };
+    const find = (ticker2) => {
+      const position = dashboard2.positions.find((item) => item.instrument.ticker.toUpperCase() === ticker2.toUpperCase());
+      return { position, instrument: position?.instrument ?? instruments.find((item) => item.ticker.toUpperCase() === ticker2.toUpperCase()) };
     };
     let legs = plan2.legs;
     let targetsSavedAt;
@@ -41798,8 +42431,8 @@ var AutomationService = class {
       ...targetsSavedAt ? { targetsSavedAt } : {}
     };
   }
-  async reviewPlan(id) {
-    const plan2 = await this.getPlan(id);
+  async reviewPlan(id2) {
+    const plan2 = await this.getPlan(id2);
     const basket = await this.buildBasket(plan2);
     return {
       kind: "basket_draft",
@@ -41915,25 +42548,29 @@ var MAX_PIE_INSTRUMENTS = 50;
 var DEFAULT_PIE_DETAILS = 10;
 var LIST_CACHE_MS = 3e4;
 var DETAIL_CACHE_MS = 6e4;
+var PIES_RETIRED_RECHECK_MS = 24 * 36e5;
+var RETIRED_STATUSES = /* @__PURE__ */ new Set([404, 405, 410]);
+var IN_PIES_SUMMARY_MS = 6e4;
+var retiredKey = (environment2) => `pies-retired:${environment2}`;
 var SHARE_DIGITS = 4;
 var round11 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 var num = (value) => typeof value === "number" && Number.isFinite(value) ? value : 0;
 function normaliseShares(shares2) {
   const entries = Object.entries(shares2);
   if (!entries.length || entries.length > MAX_PIE_INSTRUMENTS) fail("INVALID_INPUT", `A pie needs 1 to ${MAX_PIE_INSTRUMENTS} instruments`, { field: "instrumentShares" });
-  for (const [ticker, share4] of entries)
-    if (!Number.isFinite(share4) || share4 <= 0) fail("INVALID_INPUT", `The share for ${ticker} must be a positive number`, { field: "instrumentShares" });
+  for (const [ticker2, share4] of entries)
+    if (!Number.isFinite(share4) || share4 <= 0) fail("INVALID_INPUT", `The share for ${ticker2} must be a positive number`, { field: "instrumentShares" });
   const total = entries.reduce((sum, [, share4]) => sum + share4, 0);
-  const scaled = entries.map(([ticker, share4]) => [ticker, round11(share4 / total, SHARE_DIGITS)]);
+  const scaled = entries.map(([ticker2, share4]) => [ticker2, round11(share4 / total, SHARE_DIGITS)]);
   const remainder = round11(1 - scaled.reduce((sum, [, share4]) => sum + share4, 0), SHARE_DIGITS);
   const largest = scaled.reduce((best, entry, index) => entry[1] > scaled[best][1] ? index : best, 0);
   const result2 = Object.fromEntries(scaled);
   result2[scaled[largest][0]] = round11(scaled[largest][1] + remainder, SHARE_DIGITS);
-  for (const [ticker, share4] of Object.entries(result2))
-    if (share4 <= 0) fail("INVALID_INPUT", `${ticker} rounds to a 0% share; give it at least 0.01%`, { field: "instrumentShares" });
+  for (const [ticker2, share4] of Object.entries(result2))
+    if (share4 <= 0) fail("INVALID_INPUT", `${ticker2} rounds to a 0% share; give it at least 0.01%`, { field: "instrumentShares" });
   return result2;
 }
-function pieOverview(summary, detail, id) {
+function pieOverview(summary, detail, id2) {
   const result2 = summary?.result ?? {};
   const invested = num(result2.priceAvgInvestedValue);
   const value = num(result2.priceAvgValue);
@@ -41953,8 +42590,8 @@ function pieOverview(summary, detail, id) {
   });
   const settings = detail?.settings;
   return {
-    id,
-    name: settings?.name || `Pie ${id}`,
+    id: id2,
+    name: settings?.name || `Pie ${id2}`,
     status: summary?.status ?? null,
     cash: num(summary?.cash),
     invested,
@@ -41973,47 +42610,123 @@ var PiesService = class {
     this.deps = deps;
   }
   deps;
-  client(environment) {
-    return new Trading212Client(environment, this.deps.config, this.deps.fetcher);
+  client(environment2) {
+    return new Trading212Client(environment2, this.deps.config, this.deps.fetcher);
   }
-  assertCredentials(environment) {
-    requireCredentials(this.deps.config, environment);
+  assertCredentials(environment2) {
+    requireCredentials(this.deps.config, environment2);
   }
-  async summaries(environment, fresh = false) {
-    const key = `pies-cache:${environment}`;
-    if (!fresh) {
-      const cached2 = await this.deps.store.get(key);
-      if (cached2) return cached2;
-    }
-    const pies3 = await this.client(environment).getPies();
-    await this.deps.store.put(key, pies3, Date.now() + LIST_CACHE_MS);
-    return pies3;
+  /** When Trading 212 was found to have retired the pies API, in the last day; undefined while it serves it. */
+  async retired(environment2) {
+    return await this.deps.store.get(retiredKey(environment2)) ?? void 0;
   }
-  async detail(environment, id, fresh = false) {
-    const key = `pie-cache:${environment}:${id}`;
+  /** Reads the pie list (or takes the one of the last 30 seconds), for the connection check: throws what a read would. */
+  async reachable(environment2) {
+    await this.summaries(environment2);
+  }
+  /** Stops with PIES_RETIRED when Trading 212 was found to have retired the pies API in the last day. */
+  async assertServed(environment2) {
+    const retired = await this.retired(environment2);
+    if (retired) retiredError(retired);
+  }
+  /** Keep that Trading 212 retired the pies API, for a day, and drop what was kept of its pies. */
+  async retire(environment2, status) {
+    const retirement = { at: (/* @__PURE__ */ new Date()).toISOString(), status };
+    await this.deps.store.put(retiredKey(environment2), retirement, Date.now() + PIES_RETIRED_RECHECK_MS);
+    await this.deps.store.delete(`pies-cache:${environment2}`);
+    return retiredError(retirement);
+  }
+  async summaries(environment2, fresh = false) {
+    await this.assertServed(environment2);
+    const key = `pies-cache:${environment2}`;
     if (!fresh) {
       const cached2 = await this.deps.store.get(key);
       if (cached2) return cached2;
     }
     try {
-      const pie = await this.client(environment).getPie(id);
-      await this.deps.store.put(key, pie, Date.now() + DETAIL_CACHE_MS);
-      return pie;
+      const pies3 = await this.client(environment2).getPies();
+      await this.deps.store.put(key, pies3, Date.now() + LIST_CACHE_MS);
+      return pies3;
     } catch (error62) {
-      if (error62 instanceof Trading212ApiError && error62.status === 404) fail("PIE_NOT_FOUND", `Pie ${id} was not found`, { pieId: id });
+      if (error62 instanceof Trading212ApiError && RETIRED_STATUSES.has(error62.status)) return this.retire(environment2, error62.status);
       throw error62;
     }
   }
-  async forget(environment, id) {
-    await this.deps.store.delete(`pies-cache:${environment}`);
-    if (id !== void 0) await this.deps.store.delete(`pie-cache:${environment}:${id}`);
+  /**
+   * One pie's detail. A 404 for a pie the list just named is the endpoint gone, not the pie; for any other it is the
+   * pie that is not found.
+   */
+  async detail(environment2, id2, fresh = false, listed = false) {
+    await this.assertServed(environment2);
+    const key = `pie-cache:${environment2}:${id2}`;
+    if (!fresh) {
+      const cached2 = await this.deps.store.get(key);
+      if (cached2) return cached2;
+    }
+    try {
+      const pie = await this.client(environment2).getPie(id2);
+      await this.deps.store.put(key, pie, Date.now() + DETAIL_CACHE_MS);
+      return pie;
+    } catch (error62) {
+      if (error62 instanceof Trading212ApiError && (error62.status === 405 || error62.status === 410 || error62.status === 404 && listed)) return this.retire(environment2, error62.status);
+      if (error62 instanceof Trading212ApiError && error62.status === 404) fail("PIE_NOT_FOUND", `Pie ${id2} was not found`, { pieId: id2 });
+      throw error62;
+    }
+  }
+  /**
+   * The Pies page once Trading 212 has retired the pies API: the cash in pies from the account summary (one read in the
+   * last minute, else a new one) and each holding's shares in pies from the holdings. Either read failing leaves its
+   * part out.
+   */
+  async retiredPayload(base, retirement) {
+    const environment2 = base.environment;
+    const [summary, positions] = await Promise.all([
+      this.deps.trading.accountSummary(environment2, IN_PIES_SUMMARY_MS).catch(() => void 0),
+      this.deps.trading.positions(environment2).catch(() => void 0)
+    ]);
+    const cashInPies = typeof summary?.cash?.inPies === "number" ? summary.cash.inPies : void 0;
+    const holdings = (positions ?? []).filter((position) => num(position.quantityInPies) > 0).map((position) => {
+      const whole = num(position.quantity);
+      const value = position.walletImpact?.currentValue;
+      return {
+        ticker: position.instrument.ticker,
+        ...position.instrument.name ? { name: position.instrument.name } : {},
+        quantity: whole,
+        quantityInPies: num(position.quantityInPies),
+        // The holding's value in the account currency, in proportion to the shares in pies.
+        ...typeof value === "number" && whole > 0 ? { value: round11(value * num(position.quantityInPies) / whole) } : {}
+      };
+    }).sort((a, b) => (b.value ?? 0) - (a.value ?? 0) || a.ticker.localeCompare(b.ticker));
+    const currency = summary?.currency ?? await this.deps.trading.accountCurrency(environment2);
+    return {
+      ...base,
+      pies: [],
+      totals: { value: 0, invested: 0, result: 0, cash: round11(cashInPies ?? 0) },
+      ...currency ? { currency } : {},
+      retired: { ...retirement, ...cashInPies === void 0 ? {} : { cashInPies: round11(cashInPies) }, holdings },
+      notes: []
+    };
+  }
+  async forget(environment2, id2) {
+    await this.deps.store.delete(`pies-cache:${environment2}`);
+    if (id2 !== void 0) await this.deps.store.delete(`pie-cache:${environment2}:${id2}`);
   }
   /** All pies with totals. Details (names, slices) are read for up to `details` pies, newest first. */
-  async listPies(environment, options = {}) {
+  async listPies(environment2, options = {}) {
     const credentials = credentialStatus(this.deps.config);
-    const base = { kind: "pies", environment, credentials, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
-    if (!credentials[environment]) return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [`${environment.toUpperCase()} credentials are not configured.`] };
-    const summaries = await this.summaries(environment, options.fresh);
+    const base = { kind: "pies", environment: environment2, credentials, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+    if (!credentials[environment2]) return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [`${environment2.toUpperCase()} credentials are not configured.`] };
+    try {
+      return await this.readPies(base, options);
+    } catch (error62) {
+      const retirement = isRetired(error62) ? await this.retired(environment2) : void 0;
+      if (retirement) return this.retiredPayload(base, retirement);
+      throw error62;
+    }
+  }
+  async readPies(base, options) {
+    const environment2 = base.environment;
+    const summaries = await this.summaries(environment2, options.fresh);
     const limit = Math.max(0, Math.min(options.details ?? DEFAULT_PIE_DETAILS, summaries.length));
     const ordered = [...summaries].sort((a, b) => b.id - a.id);
     const pies3 = [];
@@ -42022,8 +42735,9 @@ var PiesService = class {
       let detail;
       if (index < limit) {
         try {
-          detail = await this.detail(environment, summary.id, options.fresh);
+          detail = await this.detail(environment2, summary.id, options.fresh, true);
         } catch (error62) {
+          if (isRetired(error62)) throw error62;
           notes.push(`Pie ${summary.id}: details unavailable (${asStructuredError(error62).message}).`);
         }
       }
@@ -42031,7 +42745,7 @@ var PiesService = class {
     }
     if (limit < summaries.length) notes.push(`Slices were read for ${limit} of ${summaries.length} pies; Trading 212 allows one pie detail read every 5 seconds.`);
     const totals = pies3.reduce((sum, pie) => ({ value: sum.value + pie.value, invested: sum.invested + pie.invested, result: sum.result + pie.result, cash: sum.cash + pie.cash }), { value: 0, invested: 0, result: 0, cash: 0 });
-    const currency = await this.deps.trading.accountCurrency(environment);
+    const currency = await this.deps.trading.accountCurrency(environment2);
     return {
       ...base,
       pies: currency ? pies3.map((pie) => ({ ...pie, currency })) : pies3,
@@ -42041,11 +42755,12 @@ var PiesService = class {
     };
   }
   /** One pie; its amounts carry the account currency, so a single-pie view never shows bare numbers. */
-  async getPie(environment, id) {
-    this.assertCredentials(environment);
-    const [summaries, detail] = [await this.summaries(environment), await this.detail(environment, id)];
-    const pie = pieOverview(summaries.find((item) => item.id === id), detail, id);
-    const currency = await this.deps.trading.accountCurrency(environment);
+  async getPie(environment2, id2) {
+    this.assertCredentials(environment2);
+    const summaries = await this.summaries(environment2);
+    const detail = await this.detail(environment2, id2, false, summaries.some((item) => item.id === id2));
+    const pie = pieOverview(summaries.find((item) => item.id === id2), detail, id2);
+    const currency = await this.deps.trading.accountCurrency(environment2);
     return currency ? { ...pie, currency } : pie;
   }
   /** Resolve tickers, normalise shares and fill unchanged settings so the broker gets a full body. */
@@ -42054,8 +42769,8 @@ var PiesService = class {
     const sharesInput = draft.instrumentShares ?? Object.fromEntries((current?.instruments ?? []).map((item) => [item.ticker, item.targetShare]));
     const resolved = {};
     for (const [query, share4] of Object.entries(sharesInput)) {
-      const ticker = resolveInstrumentFromList(instruments, query).ticker;
-      resolved[ticker] = (resolved[ticker] ?? 0) + share4;
+      const ticker2 = resolveInstrumentFromList(instruments, query).ticker;
+      resolved[ticker2] = (resolved[ticker2] ?? 0) + share4;
     }
     const name = (draft.name ?? current?.settings?.name ?? "").trim();
     if (!name || name.length > 100) fail("INVALID_INPUT", "A pie needs a name of 1 to 100 characters", { field: "name" });
@@ -42075,6 +42790,7 @@ var PiesService = class {
   }
   async preparePieChange(draft) {
     this.assertCredentials(draft.environment);
+    await this.assertServed(draft.environment);
     if (draft.action !== "create" && (draft.pieId === void 0 || !Number.isInteger(draft.pieId) || draft.pieId <= 0))
       fail("INVALID_INPUT", `pieId is required to ${draft.action} a pie`, { field: "pieId" });
     const current = draft.action === "create" ? void 0 : await this.getPie(draft.environment, draft.pieId);
@@ -42088,7 +42804,7 @@ var PiesService = class {
       request = await this.buildRequest(draft, current);
       const before = new Map((current?.instruments ?? []).map((item) => [item.ticker, item.targetShare]));
       const tickers = /* @__PURE__ */ new Set([...before.keys(), ...Object.keys(request.instrumentShares)]);
-      changes = [...tickers].map((ticker) => ({ ticker, from: before.get(ticker) ?? 0, to: request.instrumentShares[ticker] ?? 0 })).filter((change) => Math.abs(change.from - change.to) >= 1e-6).sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from));
+      changes = [...tickers].map((ticker2) => ({ ticker: ticker2, from: before.get(ticker2) ?? 0, to: request.instrumentShares[ticker2] ?? 0 })).filter((change) => Math.abs(change.from - change.to) >= 1e-6).sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from));
       const removed = changes.filter((change) => change.to === 0 && (current?.instruments?.find((item) => item.ticker === change.ticker)?.ownedQuantity ?? 0) > 0);
       if (removed.length) notices.push(`Removing ${removed.map((item) => item.ticker).join(", ")} takes those holdings out of the pie. Check in Trading 212 whether they are kept as shares or sold.`);
       if (draft.action === "update" && changes.length) notices.push("New target shares apply to future investments. Trading 212 does not rebalance existing holdings unless you ask it to in the app.");
@@ -42137,6 +42853,7 @@ var PiesService = class {
     const key = `pie-confirm:${token}`;
     const peeked = await this.deps.store.get(key);
     if (!peeked) fail("CONFIRMATION_EXPIRED", "Confirmation token is invalid or expired");
+    await this.assertServed(peeked.environment);
     if (peeked.environment === "live" && !options.liveAcknowledged) fail("LIVE_ACK_REQUIRED", "Live pie changes need the second confirmation that a real-money account will change");
     const pending = await this.deps.store.consume(key);
     if (!pending) fail("CONFIRMATION_EXPIRED", "Confirmation token is invalid or expired");
@@ -42156,18 +42873,25 @@ var PiesService = class {
       await this.forget(pending.environment, pending.pieId);
       const unknown2 = error62 instanceof ExecutionStatusUnknownError;
       await this.deps.trading.recordActivity(unknown2 ? "pie_status_unknown" : "pie_rejected", pending.environment, { outcome: pending.action, ...pending.pieId ? { pieId: pending.pieId } : {} });
-      const message = unknown2 ? "Trading 212 did not clearly confirm the pie change. Refresh your pies before trying again." : error62 instanceof Trading212ApiError && error62.status === 403 ? "Trading 212 refused the pie change (403). The API key needs the pies write permission." : asStructuredError(error62).message;
-      return { ...base, ok: false, status: unknown2 ? "unknown" : "rejected", ...pending.pieId ? { pieId: pending.pieId } : {}, message };
+      const gone = !unknown2 && error62 instanceof Trading212ApiError && (error62.status === 405 || error62.status === 410 || error62.status === 404 && pending.action === "create");
+      const refusal2 = gone ? asStructuredError(await this.retire(pending.environment, error62.status).catch((retired) => retired)) : unknown2 ? void 0 : asStructuredError(error62);
+      const message = unknown2 ? "Trading 212 did not clearly confirm the pie change. Refresh your pies before trying again." : refusal2.message;
+      return { ...base, ok: false, status: unknown2 ? "unknown" : "rejected", ...pending.pieId ? { pieId: pending.pieId } : {}, message, ...refusal2 ? { error: refusal2 } : {} };
     }
   }
 };
+function retiredError(retirement) {
+  return fail("PIES_RETIRED", `Trading 212 has retired the pies API: it answered ${retirement.status} to a pies request at ${retirement.at}. TradePilot no longer reads or changes pies and asks again a day later; manage pies in the Trading 212 app. Your holdings and the cash in pies still show in the account.`, { status: retirement.status, since: retirement.at });
+}
+var isRetired = (error62) => error62 instanceof TradePilotError && error62.code === "PIES_RETIRED";
 
 // src/core/account-alerts.ts
 var MAX_ACCOUNT_ALERTS = 50;
 var DAY_MOVE_EVERY_MS = 10 * 6e4;
 var SUMMARY_REUSE_MS = 3e4;
 var WRITE_EVERY_MS = 10 * 6e4;
-var alertKey = (id) => `account-alert:${id}`;
+var accountAlertKey = (id2) => `account-alert:${id2}`;
+var alertKey = accountAlertKey;
 var round12 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 var money2 = (value, currency) => `${round12(value).toFixed(2)}${currency ? ` ${currency}` : ""}`;
 function evaluateAccountAlert(alert, account) {
@@ -42186,11 +42910,11 @@ function evaluateAccountAlert(alert, account) {
 function accountDayMove(today) {
   const moved = today.moves.filter((move) => move.profitLoss !== void 0 && Number.isFinite(move.profitLoss));
   const known = moved.filter((move) => !move.guessed);
-  const day2 = known.map((move) => move.day).sort().at(-1);
-  if (!day2) {
+  const day3 = known.map((move) => move.day).sort().at(-1);
+  if (!day3) {
     return { problem: moved.length ? "Trading 212's exchange schedules could not be read, so the trading day of the holdings' moves is not known." : "No holding has a move for the day yet." };
   }
-  const onDay = known.filter((move) => move.day === day2);
+  const onDay = known.filter((move) => move.day === day3);
   const profitLoss = onDay.reduce((sum, move) => sum + move.profitLoss, 0);
   const whole = onDay.length === today.moves.length;
   if (!whole && (today.invested === void 0 || onDay.some((move) => move.value === void 0))) {
@@ -42199,8 +42923,8 @@ function accountDayMove(today) {
   const moving = onDay.reduce((sum, move) => sum + (move.base ?? 0), 0);
   const base = whole ? moving : moving + Math.max(0, today.invested - onDay.reduce((sum, move) => sum + move.value, 0));
   if (!(base > 0)) return { problem: "The holdings have no value to measure the day's move against." };
-  const closed = today.ended?.[day2];
-  return { day: day2, change: profitLoss / base, profitLoss: round12(profitLoss), counted: onDay.length, of: today.moves.length, ...closed !== void 0 ? { closed } : {} };
+  const closed = today.ended?.[day3];
+  return { day: day3, change: profitLoss / base, profitLoss: round12(profitLoss), counted: onDay.length, of: today.moves.length, ...closed !== void 0 ? { closed } : {} };
 }
 function untriggered(alert) {
   const { triggeredAt, triggeredValue: _v, ...rest } = alert;
@@ -42212,8 +42936,8 @@ var AccountAlerts = class {
     this.deps = deps;
   }
   deps;
-  async list(environment) {
-    return (await this.deps.store.list("account-alert:")).map((entry) => entry.value).filter((alert) => !environment || alert.environment === environment).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  async list(environment2) {
+    return (await this.deps.store.list("account-alert:")).map((entry) => entry.value).filter((alert) => !environment2 || alert.environment === environment2).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
   async create(input2, now = /* @__PURE__ */ new Date()) {
     requireCredentials(this.deps.config, input2.environment);
@@ -42234,19 +42958,19 @@ var AccountAlerts = class {
     await this.deps.store.put(alertKey(alert.id), alert);
     return alert;
   }
-  async get(id) {
-    const alert = await this.deps.store.get(alertKey(id));
-    if (!alert) fail("ALERT_NOT_FOUND", "Account alert not found", { alertId: id });
+  async get(id2) {
+    const alert = await this.deps.store.get(alertKey(id2));
+    if (!alert) fail("ALERT_NOT_FOUND", "Account alert not found", { alertId: id2 });
     return alert;
   }
-  async delete(id) {
-    await this.get(id);
-    await this.deps.store.delete(alertKey(id));
+  async delete(id2) {
+    await this.get(id2);
+    await this.deps.store.delete(alertKey(id2));
   }
   /** Arm a triggered alert again; a day's move counts from the next trading day. */
-  async rearm(id) {
-    const alert = untriggered(await this.get(id));
-    await this.deps.store.put(alertKey(id), alert);
+  async rearm(id2) {
+    const alert = untriggered(await this.get(id2));
+    await this.deps.store.put(alertKey(id2), alert);
     return alert;
   }
   /** Notes that a day's-move alert was read, when nothing else changed it meanwhile. */
@@ -42267,7 +42991,7 @@ var AccountAlerts = class {
     const moveDue = new Set(listed.filter((alert) => alert.condition === "day_move" && !read(alert)).map((alert) => alert.environment));
     const credentials = credentialStatus(this.deps.config);
     const reports2 = [];
-    const accounts = /* @__PURE__ */ new Map();
+    const accounts2 = /* @__PURE__ */ new Map();
     const days = /* @__PURE__ */ new Map();
     const caught = (error62) => new Error(asStructuredError(error62).message);
     const waiting = (alert, message) => reports2.push({ alertId: alert.id, environment: alert.environment, action: "waiting", message });
@@ -42297,8 +43021,8 @@ var AccountAlerts = class {
         const reading = { value: move.change, day: move.day, ...currency ? { currency } : {} };
         outcome = done ? { ...reading, fired: false, message: `${said} It fired for ${alert.triggeredDay} already; it counts from the next trading day.` } : before ? { ...reading, fired: false, message: `${said} That session was over before the alert was set; it counts from the next.` } : { ...reading, fired: Math.abs(move.change) * 100 >= alert.percent - 1e-9, message: said };
       } else {
-        if (!accounts.has(alert.environment)) accounts.set(alert.environment, this.deps.trading.accountSummary(alert.environment, SUMMARY_REUSE_MS).catch(caught));
-        const account = await accounts.get(alert.environment);
+        if (!accounts2.has(alert.environment)) accounts2.set(alert.environment, this.deps.trading.accountSummary(alert.environment, SUMMARY_REUSE_MS).catch(caught));
+        const account = await accounts2.get(alert.environment);
         if (account instanceof Error) {
           waiting(alert, account.message);
           continue;
@@ -42334,15 +43058,234 @@ var AccountAlerts = class {
   }
 };
 
+// src/shared/backup.ts
+var BACKUP_FORMAT = "tradepilot212-backup";
+var BACKUP_SCHEMA_VERSION = 1;
+var BACKUP_KINDS = ["journal", "targets", "goal", "watchlist", "plans", "priceAlerts", "accountAlerts", "listingAlert", "valueHistory"];
+
+// src/shared/listings.ts
+var MAX_LISTING_DAYS = 365;
+var MAX_LISTINGS = 100;
+var LISTING_WATCH_DAYS = 14;
+var MAX_WATCH_FILTERS = 10;
+
 // src/shared/meta.ts
 var APP_META = {
   name: "TradePilot 212",
   brokerName: "Trading 212 Invest",
-  version: "2.101.0",
+  version: "2.102.0",
   websiteUrl: "https://github.com/Kukutx/Viper/tree/main/tradepilot212"
 };
 var APP_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e9f6e"/><stop offset=".62" stop-color="#1d6fd8"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M14 44l11-12 8 7 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="21" r="4" fill="#fff"/></svg>';
 var APP_ICON_DATA_URI = `data:image/svg+xml;base64,${btoa(APP_ICON_SVG)}`;
+
+// src/shared/watchlist.ts
+var MAX_WATCHLIST = 50;
+var MAX_WATCH_NOTE = 200;
+var WATCH_PERIODS = ["1d", "1m", "3m", "1y"];
+
+// src/core/alerts.ts
+var MAX_ALERTS = 50;
+var alertKey2 = (id2) => `alert:${id2}`;
+function evaluateAlert(alert, position, dayClose) {
+  const price = position.currentPrice;
+  switch (alert.condition) {
+    case "day_move": {
+      if (!dayClose) return { fired: false, message: `${alert.ticker} has no previous close.` };
+      const change = (price / dayClose.close - 1) * 100;
+      return {
+        // A hair under the percent from rounding still counts.
+        fired: Math.abs(change) >= alert.percent - 1e-9,
+        message: `${alert.ticker} is at ${price}, ${change >= 0 ? "+" : ""}${change.toFixed(2)}% since the close on ${dayClose.date} (${dayClose.close}; alert at ${alert.percent}% either way).`
+      };
+    }
+    case "above":
+      return { fired: price >= alert.price, message: `${alert.ticker} is at ${price}, at or above ${alert.price}.` };
+    case "below":
+      return { fired: price <= alert.price, message: `${alert.ticker} is at ${price}, at or below ${alert.price}.` };
+    case "trailing_drop": {
+      const high = Math.max(alert.highWatermark ?? price, price);
+      const trigger = high * (1 - alert.percent / 100);
+      return { fired: price <= trigger, highWatermark: high, message: `${alert.ticker} is at ${price}, ${((high - price) / high * 100).toFixed(2)}% below its high of ${high} (alert at ${alert.percent}%).` };
+    }
+    case "gain_percent":
+    case "loss_percent": {
+      const cost = position.averagePricePaid;
+      if (!cost) return { fired: false, message: `${alert.ticker} has no average cost.` };
+      const change = (price - cost) / cost * 100;
+      const fired = alert.condition === "gain_percent" ? change >= alert.percent : change <= -alert.percent;
+      return { fired, message: `${alert.ticker} is at ${price}, ${change >= 0 ? "+" : ""}${change.toFixed(2)}% against the average cost ${cost}.` };
+    }
+  }
+}
+function pickTickFields(alert) {
+  const { lastPrice, lastCheckedAt, highWatermark, triggeredAt, triggeredPrice, triggeredDay, lastDayChange, lastCloseDate, lastTriggeredAt } = alert;
+  return Object.fromEntries(Object.entries({ lastPrice, lastCheckedAt, highWatermark, triggeredAt, triggeredPrice, triggeredDay, lastDayChange, lastCloseDate, lastTriggeredAt }).filter(([, value]) => value !== void 0));
+}
+function untriggered2(alert) {
+  const { triggeredAt, triggeredPrice: _p, highWatermark: _h, ...rest } = alert;
+  const last = triggeredAt ?? alert.lastTriggeredAt;
+  return { ...rest, ...last ? { lastTriggeredAt: last } : {} };
+}
+var firedFor = (alert, day3) => day3 !== void 0 && alert.triggeredDay !== void 0 && day3 <= alert.triggeredDay;
+var PriceAlerts = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  async list(environment2) {
+    return (await this.deps.store.list("alert:")).map((entry) => entry.value).filter((alert) => !environment2 || alert.environment === environment2).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async create(input2, now = /* @__PURE__ */ new Date()) {
+    requireCredentials(this.deps.config, input2.environment);
+    if ((await this.list()).length >= MAX_ALERTS) fail("INVALID_INPUT", `At most ${MAX_ALERTS} alerts can be stored`);
+    const byPrice = input2.condition === "above" || input2.condition === "below";
+    if (byPrice && !(input2.price > 0)) fail("INVALID_INPUT", `A ${input2.condition} alert needs a positive price`, { field: "price" });
+    const maxPercent = input2.condition === "gain_percent" ? 1e4 : 100;
+    if (!byPrice && !(input2.percent > 0 && input2.percent < maxPercent))
+      fail("INVALID_INPUT", `A ${input2.condition} alert needs a percent above 0 and below ${maxPercent}`, { field: "percent" });
+    const instrument = resolveInstrumentFromList(await this.deps.trading.instruments(input2.environment), input2.instrument);
+    const alert = {
+      id: `alt_${randomToken(12)}`,
+      environment: input2.environment,
+      ticker: instrument.ticker,
+      condition: input2.condition,
+      ...byPrice ? { price: input2.price } : { percent: input2.percent },
+      ...input2.note ? { note: input2.note.trim().slice(0, 200) } : {},
+      createdAt: now.toISOString()
+    };
+    await this.deps.store.put(alertKey2(alert.id), alert);
+    return alert;
+  }
+  async get(id2) {
+    const alert = await this.deps.store.get(alertKey2(id2));
+    if (!alert) fail("ALERT_NOT_FOUND", "Alert not found", { alertId: id2 });
+    return alert;
+  }
+  async delete(id2) {
+    await this.get(id2);
+    await this.deps.store.delete(alertKey2(id2));
+  }
+  /** Arm a triggered alert again; a trailing alert restarts from the next price it sees, a day's move from the next trading day. */
+  async rearm(id2) {
+    const alert = untriggered2(await this.get(id2));
+    await this.deps.store.put(alertKey2(id2), alert);
+    return alert;
+  }
+  /**
+   * Whether a day's-move alert has already fired for the trading day of its price, held or quoted, from the instrument
+   * list (cached) and the schedules (cached) alone: then the tick reads neither positions nor prices for it.
+   */
+  async firedToday(alert, now) {
+    if (alert.condition !== "day_move" || !alert.triggeredDay || !this.deps.tradingDay) return false;
+    try {
+      const listed = (await this.deps.trading.instruments(alert.environment)).find((item) => item.ticker.toUpperCase() === alert.ticker.toUpperCase());
+      if (!listed) return false;
+      const days = await Promise.all([false, true].map((quoted2) => this.deps.tradingDay(alert.environment, listed, quoted2, now)));
+      return days.every((day3) => firedFor(alert, day3));
+    } catch {
+      return false;
+    }
+  }
+  /**
+   * One scheduler tick: one positions read per environment, then every armed alert is evaluated, and each day's-move
+   * alert is armed again and evaluated once the trading day is a later one than it last fired for.
+   */
+  async check(now = /* @__PURE__ */ new Date()) {
+    const due = (await this.list()).filter((alert) => !alert.triggeredAt || alert.condition === "day_move");
+    if (!due.length) return [];
+    const credentials = credentialStatus(this.deps.config);
+    const reports2 = [];
+    const positions = /* @__PURE__ */ new Map();
+    const waitDay = (alert) => {
+      if (!alert.triggeredAt) reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: `${alert.ticker} fired for ${alert.triggeredDay} already; it counts from the next trading day.` });
+    };
+    for (const alert of due) {
+      if (!credentials[alert.environment]) continue;
+      if (await this.firedToday(alert, now)) {
+        waitDay(alert);
+        continue;
+      }
+      if (!positions.has(alert.environment)) {
+        try {
+          positions.set(alert.environment, await this.deps.trading.positions(alert.environment));
+        } catch (error62) {
+          positions.set(alert.environment, new Error(asStructuredError(error62).message));
+        }
+      }
+      const held = positions.get(alert.environment);
+      if (held instanceof Error) {
+        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: held.message });
+        continue;
+      }
+      const holding3 = held.find((item) => item.instrument?.ticker.toUpperCase() === alert.ticker.toUpperCase());
+      let position = holding3;
+      let instrument;
+      const quoted2 = !position?.currentPrice;
+      try {
+        if (alert.condition !== "gain_percent" && alert.condition !== "loss_percent" && (quoted2 || alert.condition === "day_move")) {
+          const listed = (await this.deps.trading.instruments(alert.environment)).find((item) => item.ticker.toUpperCase() === alert.ticker.toUpperCase());
+          instrument = listed ? { ...holding3?.instrument ?? {}, ...listed } : holding3?.instrument;
+        }
+        if (quoted2) {
+          const quote = instrument ? await this.deps.trading.externalQuote(instrument) : void 0;
+          if (!quote) {
+            reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "no_price", message: `${alert.ticker} is not held and no external quote is available.` });
+            continue;
+          }
+          position = { currentPrice: quote.price, averagePricePaid: 0 };
+        }
+      } catch (error62) {
+        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: asStructuredError(error62).message });
+        continue;
+      }
+      const price = position.currentPrice;
+      let dayClose;
+      if (alert.condition === "day_move") {
+        const read = !instrument ? { missing: "data", problem: `Trading 212 does not list ${alert.ticker} at the moment.` } : this.deps.dayClose ? await this.deps.dayClose(alert.environment, instrument, price, quoted2, now).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message })) : { missing: "provider", problem: "No quote provider is configured." };
+        if ("missing" in read) {
+          reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: read.problem });
+          continue;
+        }
+        if (firedFor(alert, read.day)) {
+          waitDay(alert);
+          continue;
+        }
+        dayClose = read;
+      }
+      const rearmed = alert.triggeredAt !== void 0;
+      const base = rearmed ? untriggered2(alert) : alert;
+      const before = dayClose?.ended !== void 0 && Date.parse(alert.createdAt) >= dayClose.ended;
+      const outcome = before ? { fired: false, message: `${alert.ticker}'s ${dayClose.day} session closed before the alert was set; it counts from the next one.` } : evaluateAlert(base, position, dayClose);
+      const updated = {
+        ...base,
+        lastPrice: price,
+        lastCheckedAt: now.toISOString(),
+        ...outcome.highWatermark === void 0 ? {} : { highWatermark: outcome.highWatermark },
+        ...dayClose ? { lastDayChange: Math.round(dayClose.change * 1e6) / 1e6, lastCloseDate: dayClose.date } : {},
+        ...outcome.fired ? { triggeredAt: now.toISOString(), triggeredPrice: price, ...dayClose ? { triggeredDay: dayClose.day } : {} } : {}
+      };
+      if (rearmed || outcome.fired || updated.highWatermark !== alert.highWatermark || alert.lastPrice !== price || alert.lastCloseDate !== updated.lastCloseDate) {
+        const current = await this.deps.store.get(alertKey2(alert.id));
+        if (!current || current.createdAt !== alert.createdAt) continue;
+        if (current.triggeredAt && !(rearmed && current.triggeredAt === alert.triggeredAt)) continue;
+        await this.deps.store.put(alertKey2(alert.id), { ...rearmed ? untriggered2(current) : current, ...pickTickFields(updated) });
+      }
+      if (outcome.fired) {
+        await this.deps.trading.recordActivity("price_alert_triggered", alert.environment, {
+          ticker: alert.ticker,
+          alertId: alert.id,
+          price,
+          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, 200)
+        });
+        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "triggered", message: outcome.message });
+      } else {
+        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: outcome.message });
+      }
+    }
+    return reports2;
+  }
+};
 
 // src/shared/goal.ts
 var DEFAULT_GOAL_RETURN = 0.06;
@@ -42439,6 +43382,1830 @@ function projectGoal(inputs, value, now = /* @__PURE__ */ new Date()) {
   };
 }
 
+// src/core/goals.ts
+var goalKey = (environment2) => `goal:${environment2}`;
+var milestoneKey = (environment2) => `goal-milestone:${environment2}`;
+var belongs = (record2, goal) => !!record2 && record2.createdAt === goal.createdAt && record2.target === goal.target;
+var MILESTONE_WORDS = {
+  en: (goal, mark, value, target, by) => mark >= 100 ? `${goal} reached: ${value} against a target of ${target} by ${by}.` : `${goal} is ${mark}% of the way: ${value} of ${target} by ${by}.`,
+  "zh-CN": (goal, mark, value, target, by) => mark >= 100 ? `${goal}\u5DF2\u8FBE\u6210\uFF1A\u5E02\u503C ${value}\uFF0C\u76EE\u6807 ${target}\uFF0C\u622A\u6B62 ${by}\u3002` : `${goal}\u5DF2\u5B8C\u6210 ${mark}%\uFF1A${value} / ${target}\uFF0C\u622A\u6B62 ${by}\u3002`
+};
+function milestoneText(goal, mark, value, currency, locale = "en") {
+  const money4 = (amount2) => {
+    const text = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(amount2);
+    return currency ? `${text} ${currency}` : text;
+  };
+  const name = goal.name ? locale === "zh-CN" ? `\u76EE\u6807\u300C${goal.name}\u300D` : `The goal "${goal.name}"` : locale === "zh-CN" ? "\u6295\u8D44\u76EE\u6807" : "The investment goal";
+  return MILESTONE_WORDS[locale](name, mark, money4(value), money4(goal.target), goal.by);
+}
+var Goals = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** The goal with the milestone its target has reached, when the scheduler has measured it. */
+  async get(environment2) {
+    const [goal, record2] = await Promise.all([this.deps.store.get(goalKey(environment2)), this.deps.store.get(milestoneKey(environment2))]);
+    if (!goal) return void 0;
+    const { milestone: _stored, ...rest } = goal;
+    return belongs(record2, goal) ? { ...rest, milestone: record2.mark } : rest;
+  }
+  async set(input2, now = /* @__PURE__ */ new Date()) {
+    requireCredentials(this.deps.config, input2.environment);
+    if (!(input2.target > 0) || !Number.isFinite(input2.target)) fail("INVALID_INPUT", "The target is an amount above 0, in the account currency", { field: "target" });
+    const by = /* @__PURE__ */ new Date(`${input2.by}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input2.by) || !Number.isFinite(by.getTime()) || by.toISOString().slice(0, 10) !== input2.by) fail("INVALID_INPUT", "The date is YYYY-MM-DD", { field: "by" });
+    if (by.getTime() <= now.getTime()) fail("INVALID_INPUT", "The date is in the future", { field: "by" });
+    if (by.getUTCFullYear() - now.getUTCFullYear() > MAX_GOAL_YEARS) fail("INVALID_INPUT", `The date is at most ${MAX_GOAL_YEARS} years away`, { field: "by" });
+    const current = await this.get(input2.environment);
+    const monthly = input2.monthly ?? current?.monthly ?? 0;
+    const expectedReturn = input2.expectedReturn ?? current?.expectedReturn ?? DEFAULT_GOAL_RETURN;
+    const volatility = input2.volatility ?? current?.volatility ?? DEFAULT_GOAL_VOLATILITY;
+    const inflation = input2.inflation ?? (current ? current.inflation ?? 0 : DEFAULT_GOAL_INFLATION);
+    if (!(monthly >= 0) || !Number.isFinite(monthly)) fail("INVALID_INPUT", "The monthly amount is 0 or more", { field: "monthly" });
+    if (!(expectedReturn >= -0.5 && expectedReturn <= 0.3)) fail("INVALID_INPUT", "The yearly return is between -50% and 30%, as a fraction", { field: "expectedReturn" });
+    if (!(volatility >= 0 && volatility <= 1)) fail("INVALID_INPUT", "The yearly volatility is between 0 and 100%, as a fraction", { field: "volatility" });
+    if (!(inflation >= 0 && inflation <= 0.2)) fail("INVALID_INPUT", "The yearly inflation is between 0 and 20%, as a fraction", { field: "inflation" });
+    const name = input2.name === void 0 ? current?.name : input2.name.trim().slice(0, 80) || void 0;
+    const currency = input2.currency ?? current?.currency;
+    const sameTarget = !!current && current.target === input2.target;
+    const start = sameTarget && current.start ? current.start : input2.value !== void 0 && Number.isFinite(input2.value) ? { value: input2.value, at: now.toISOString() } : void 0;
+    const goal = {
+      environment: input2.environment,
+      target: input2.target,
+      by: input2.by,
+      monthly,
+      expectedReturn,
+      volatility,
+      inflation,
+      ...currency ? { currency } : {},
+      ...name ? { name } : {},
+      ...start ? { start } : {},
+      createdAt: current?.createdAt ?? now.toISOString(),
+      updatedAt: now.toISOString()
+    };
+    await this.deps.store.put(goalKey(input2.environment), goal);
+    return current?.milestone !== void 0 && current.target === goal.target ? { ...goal, milestone: current.milestone } : goal;
+  }
+  async remove(environment2) {
+    const had = !!await this.get(environment2);
+    await this.deps.store.delete(goalKey(environment2));
+    await this.deps.store.delete(milestoneKey(environment2));
+    return had;
+  }
+  /**
+   * Measure each account's goal against the value the scheduler just recorded for it. The first measure only notes the
+   * milestone reached; after that, each higher one writes a goal_milestone event. A fall below a milestone is not
+   * announced, and the milestone is kept, so a value that hovers around it is announced once.
+   */
+  async check(points3) {
+    const reports2 = [];
+    for (const { environment: environment2, point } of points3) {
+      const goal = await this.get(environment2);
+      if (!goal) continue;
+      const mark = goalMilestone(point.totalValue, goal.target);
+      const known = goal.milestone;
+      if (known !== void 0 && mark <= known) {
+        reports2.push({ environment: environment2, action: "none", milestone: known, message: "No new milestone." });
+        continue;
+      }
+      await this.deps.store.put(milestoneKey(environment2), { createdAt: goal.createdAt, target: goal.target, mark });
+      if (known === void 0 || !this.deps.trading) {
+        reports2.push({ environment: environment2, action: "seeded", milestone: mark, message: `Seeded at ${mark}%.` });
+        continue;
+      }
+      const message = milestoneText(goal, mark, point.totalValue, goal.currency, this.deps.config.notifyLocale);
+      await this.deps.trading.recordActivity("goal_milestone", environment2, { outcome: message });
+      reports2.push({ environment: environment2, action: "reached", milestone: mark, message });
+    }
+    return reports2;
+  }
+};
+
+// src/core/journal.ts
+var MAX_JOURNAL_ENTRIES = 2e3;
+var entryKey = (id2) => `journal:${id2}`;
+var claimKey = (environment2, orderId) => `journal-order:${environment2}:${orderId}`;
+var CLAIM_MS = 6e4;
+function orderIdOf3(value) {
+  const id2 = value?.trim();
+  if (!id2) return void 0;
+  if (!/^\d{1,20}$/.test(id2)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
+  return id2;
+}
+function acceptedOrderId(order) {
+  const id2 = order && typeof order === "object" ? order.id : void 0;
+  return typeof id2 === "number" && Number.isFinite(id2) || typeof id2 === "string" && /^\d{1,20}$/.test(id2) ? String(id2) : void 0;
+}
+var newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+var TradeJournal = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** Newest first. `ticker` is an exact Trading 212 ticker; `orderIds` keeps only notes on those orders. */
+  async list(environment2, filter = {}) {
+    const ticker2 = filter.ticker?.trim().toUpperCase();
+    const orders = filter.orderIds ? new Set(filter.orderIds) : void 0;
+    return (await this.deps.store.list("journal:")).map((entry) => entry.value).filter((entry) => (!environment2 || entry.environment === environment2) && (!ticker2 || entry.ticker.toUpperCase() === ticker2) && (!orders || entry.orderId !== void 0 && orders.has(entry.orderId))).sort(newestFirst);
+  }
+  /**
+   * Take an order for one note: fails, naming the note, when the order has one, and when another save for it is
+   * under way. The notes are read after the claim is taken, so a save that finished before is always seen.
+   */
+  async claim(environment2, orderId) {
+    const { count } = await this.deps.store.increment(claimKey(environment2, orderId), CLAIM_MS);
+    const existing = (await this.list(environment2, { orderIds: [orderId] }))[0];
+    if (existing) fail("INVALID_INPUT", `Order ${orderId} already has journal note ${existing.id}; update that note instead`, { field: "orderId", entryId: existing.id });
+    if (count > 1) fail("INVALID_INPUT", `Another note on order ${orderId} is being saved; list the notes, and try again in a minute if it is not there`, { field: "orderId" });
+  }
+  /** Store a new note; a claim taken for it is released when the write fails. */
+  async save(entry) {
+    try {
+      await this.deps.store.put(entryKey(entry.id), entry);
+    } catch (error62) {
+      if (entry.orderId) await this.deps.store.delete(claimKey(entry.environment, entry.orderId)).catch(() => void 0);
+      throw error62;
+    }
+  }
+  async add(input2, now = /* @__PURE__ */ new Date()) {
+    requireCredentials(this.deps.config, input2.environment);
+    const thesis = journalText(input2.thesis);
+    const review = journalText(input2.review);
+    if (!thesis && !review) fail("INVALID_INPUT", "A journal note needs a thesis or a review", { field: "thesis" });
+    const orderId = orderIdOf3(input2.orderId);
+    const instrument = resolveInstrumentFromList(await this.deps.trading.instruments(input2.environment), input2.instrument);
+    const all = await this.list();
+    if (all.length >= MAX_JOURNAL_ENTRIES) fail("INVALID_INPUT", `At most ${MAX_JOURNAL_ENTRIES} journal notes can be stored; delete old ones first`);
+    if (orderId) await this.claim(input2.environment, orderId);
+    const tags = journalTags(input2.tags);
+    const entry = {
+      id: `jrn_${randomToken(12)}`,
+      environment: input2.environment,
+      ticker: instrument.ticker,
+      ...orderId ? { orderId } : {},
+      ...thesis ? { thesis } : {},
+      ...review ? { review } : {},
+      ...tags ? { tags } : {},
+      createdAt: now.toISOString()
+    };
+    await this.save(entry);
+    return entry;
+  }
+  async get(id2) {
+    const entry = await this.deps.store.get(entryKey(id2));
+    if (!entry) fail("JOURNAL_ENTRY_NOT_FOUND", "Journal note not found", { entryId: id2 });
+    return entry;
+  }
+  async update(id2, change, now = /* @__PURE__ */ new Date()) {
+    const current = await this.get(id2);
+    const thesis = change.thesis === void 0 ? current.thesis : journalText(change.thesis);
+    const review = change.review === void 0 ? current.review : journalText(change.review);
+    const tags = change.tags === void 0 ? current.tags : journalTags(change.tags);
+    if (!thesis && !review) fail("INVALID_INPUT", "A journal note needs a thesis or a review; delete it instead", { field: "thesis" });
+    const { thesis: _t, review: _r, tags: _g, ...rest } = current;
+    const entry = { ...rest, ...thesis ? { thesis } : {}, ...review ? { review } : {}, ...tags ? { tags } : {}, updatedAt: now.toISOString() };
+    await this.deps.store.put(entryKey(id2), entry);
+    return entry;
+  }
+  /** Delete a note; its order is free for a new one at once. */
+  async delete(id2) {
+    const entry = await this.get(id2);
+    await this.deps.store.delete(entryKey(id2));
+    if (entry.orderId) await this.deps.store.delete(claimKey(entry.environment, entry.orderId)).catch(() => void 0);
+  }
+  /**
+   * Save the thesis an order was sent with, once Trading 212 accepted it (with its order id) or its result was
+   * unclear. Returns the note's id, or nothing when the order had no thesis or the journal is full.
+   */
+  async recordOrder(draft, outcome, now = /* @__PURE__ */ new Date()) {
+    const thesis = journalText(draft.thesis);
+    if (!thesis) return void 0;
+    const all = await this.list();
+    if (all.length >= MAX_JOURNAL_ENTRIES) return void 0;
+    const orderId = outcome.unconfirmed ? void 0 : acceptedOrderId(outcome.order);
+    if (orderId) await this.claim(draft.environment, orderId);
+    const entry = {
+      id: `jrn_${randomToken(12)}`,
+      environment: draft.environment,
+      ticker: draft.ticker,
+      ...orderId ? { orderId } : {},
+      order: { side: draft.side, type: draft.type, quantity: draft.quantity, ...outcome.unconfirmed ? { unconfirmed: true } : {} },
+      thesis,
+      createdAt: now.toISOString()
+    };
+    await this.save(entry);
+    return entry.id;
+  }
+  /**
+   * The check of an order whose result was unclear found it: tie its note to the order (when the check names one
+   * and that order has no note yet) and drop the unconfirmed mark. A note already settled is left as it is.
+   */
+  async confirmOrder(entryId, orderId) {
+    const current = await this.deps.store.get(entryKey(entryId));
+    if (!current?.order?.unconfirmed) return;
+    let linked;
+    if (orderId && /^\d{1,20}$/.test(orderId)) {
+      try {
+        await this.claim(current.environment, orderId);
+        linked = orderId;
+      } catch {
+        linked = void 0;
+      }
+    }
+    const { unconfirmed: _u, ...order } = current.order;
+    await this.save({ ...current, ...linked ? { orderId: linked } : {}, order });
+  }
+};
+
+// src/core/listing-watch.ts
+var LISTING_CHECK_EVERY_MS = 60 * 6e4;
+var DAY_MS7 = 864e5;
+var listingWatchKey = (environment2) => `listing-watch:${environment2}`;
+var watchKey = listingWatchKey;
+var seenKey = (environment2) => `listing-seen:${environment2}`;
+var codes = (values, field) => {
+  const unique = [...new Set((values ?? []).map((value) => value.trim().toUpperCase()).filter(Boolean))];
+  if (unique.length > MAX_WATCH_FILTERS) fail("INVALID_INPUT", `A listing alert narrows to at most ${MAX_WATCH_FILTERS} ${field}`, { field });
+  return unique.sort();
+};
+function recentlyDated(instruments, now, days = LISTING_WATCH_DAYS) {
+  const start = now.getTime() - days * DAY_MS7;
+  return instruments.filter((item) => {
+    const at = item.addedOn ? Date.parse(item.addedOn) : Number.NaN;
+    return Number.isFinite(at) && at >= start && at <= now.getTime() + DAY_MS7;
+  });
+}
+function watchMatches(watch, item) {
+  return (!watch.types.length || watch.types.includes(item.type?.toUpperCase() || "OTHER")) && (!watch.currencies.length || watch.currencies.includes(item.currencyCode?.toUpperCase() ?? ""));
+}
+function listingOutcome(found) {
+  const names = found.map((item) => `${item.name || item.shortName || item.ticker} (${item.shortName || item.ticker})`);
+  let line = "";
+  for (const [index, name] of names.entries()) {
+    const more = names.length - index - 1;
+    const next = line ? `${line}; ${name}` : name;
+    if (next.length + (more ? ` +${more} more`.length : 0) > 200) return `${line}${line ? " " : ""}+${names.length - index} more`;
+    line = next;
+  }
+  return line;
+}
+var ListingWatches = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  async get(environment2) {
+    return this.deps.store.get(watchKey(environment2));
+  }
+  async list() {
+    return (await this.deps.store.list("listing-watch:")).map((entry) => entry.value);
+  }
+  /** Start or change the alert. What is listed now counts as seen, so the first notice is for what comes next. */
+  async set(input2, now = /* @__PURE__ */ new Date()) {
+    requireCredentials(this.deps.config, input2.environment);
+    const types = codes(input2.types, "types");
+    const currencies = codes(input2.currencies, "currencies");
+    if (currencies.some((code) => !/^[A-Z]{3}$/.test(code))) fail("INVALID_INPUT", "Currencies are three-letter codes, such as USD", { field: "currencies" });
+    const current = await this.get(input2.environment);
+    if (!current) {
+      const seen = recentlyDated(await this.deps.trading.instruments(input2.environment), now).map((item) => item.ticker);
+      await this.deps.store.put(seenKey(input2.environment), seen);
+    }
+    const watch = {
+      ...current ?? {},
+      environment: input2.environment,
+      types,
+      currencies,
+      createdAt: current?.createdAt ?? now.toISOString(),
+      ...current ? {} : { lastCheckedAt: now.toISOString() }
+    };
+    await this.deps.store.put(watchKey(input2.environment), watch);
+    return watch;
+  }
+  async remove(environment2) {
+    const had = !!await this.get(environment2);
+    await this.deps.store.delete(watchKey(environment2));
+    await this.deps.store.delete(seenKey(environment2));
+    return had;
+  }
+  /** One scheduler pass: each watch whose hour is up reads the list once and notifies about what it had not seen. */
+  async check(now = /* @__PURE__ */ new Date()) {
+    const reports2 = [];
+    for (const watch of await this.list()) {
+      const { environment: environment2 } = watch;
+      if (!credentialStatus(this.deps.config)[environment2]) continue;
+      if (watch.lastCheckedAt && now.getTime() - Date.parse(watch.lastCheckedAt) < LISTING_CHECK_EVERY_MS) continue;
+      let instruments;
+      try {
+        instruments = await this.deps.trading.instruments(environment2);
+      } catch (error62) {
+        reports2.push({ environment: environment2, action: "skipped", tickers: [], message: error62 instanceof Error ? error62.message : String(error62) });
+        continue;
+      }
+      const recent = recentlyDated(instruments, now);
+      const stored = await this.deps.store.get(seenKey(environment2));
+      const seen = new Set(stored ?? recent.map((item) => item.ticker));
+      const current = await this.get(environment2);
+      if (!current || current.createdAt !== watch.createdAt) continue;
+      const found = recent.filter((item) => !seen.has(item.ticker) && watchMatches(current, item)).sort((a, b) => Date.parse(b.addedOn) - Date.parse(a.addedOn) || a.ticker.localeCompare(b.ticker));
+      await this.deps.store.put(seenKey(environment2), recent.map((item) => item.ticker));
+      await this.deps.store.put(watchKey(environment2), {
+        ...current,
+        lastCheckedAt: now.toISOString(),
+        ...found.length ? { lastFoundAt: now.toISOString(), lastFound: found.length } : {}
+      });
+      if (!found.length) {
+        reports2.push({ environment: environment2, action: "none", tickers: [], message: "Nothing new." });
+        continue;
+      }
+      const outcome = listingOutcome(found);
+      await this.deps.trading.recordActivity("new_listings", environment2, {
+        ...found.length === 1 ? { ticker: found[0].ticker } : {},
+        outcome
+      });
+      reports2.push({ environment: environment2, action: "found", tickers: found.map((item) => item.ticker), message: outcome });
+    }
+    return reports2;
+  }
+};
+
+// src/core/state-store.ts
+async function writeAll(store, writes) {
+  if (!writes.length) return;
+  if (store.batch) return store.batch(writes);
+  for (const write of writes) {
+    if ("delete" in write) await store.delete(write.key);
+    else await store.put(write.key, write.value, write.expiresAt);
+  }
+}
+var MemoryStateStore = class {
+  values = /* @__PURE__ */ new Map();
+  queue = Promise.resolve();
+  async changed() {
+  }
+  expired(item, now = Date.now()) {
+    return item?.expiresAt !== void 0 && item.expiresAt <= now;
+  }
+  serialize(operation) {
+    const result2 = this.queue.then(operation, operation);
+    this.queue = result2.then(() => void 0, () => void 0);
+    return result2;
+  }
+  async put(key, value, expiresAt) {
+    await this.serialize(async () => {
+      this.values.set(key, { value, ...expiresAt === void 0 ? {} : { expiresAt } });
+      await this.changed();
+    });
+  }
+  async get(key) {
+    return this.serialize(async () => {
+      const item = this.values.get(key);
+      if (this.expired(item)) {
+        this.values.delete(key);
+        await this.changed();
+        return void 0;
+      }
+      return item?.value;
+    });
+  }
+  async consume(key) {
+    return this.serialize(async () => {
+      const item = this.values.get(key);
+      if (!item || this.expired(item)) {
+        if (item) {
+          this.values.delete(key);
+          await this.changed();
+        }
+        return void 0;
+      }
+      this.values.delete(key);
+      await this.changed();
+      return item.value;
+    });
+  }
+  async delete(key) {
+    await this.serialize(async () => {
+      this.values.delete(key);
+      await this.changed();
+    });
+  }
+  async batch(writes) {
+    await this.serialize(async () => {
+      for (const write of writes) {
+        if ("delete" in write) this.values.delete(write.key);
+        else this.values.set(write.key, { value: write.value, ...write.expiresAt === void 0 ? {} : { expiresAt: write.expiresAt } });
+      }
+      await this.changed();
+    });
+  }
+  async list(prefix) {
+    return this.serialize(async () => {
+      let dirty = false;
+      const result2 = [];
+      for (const [key, item] of this.values) {
+        if (this.expired(item)) {
+          this.values.delete(key);
+          dirty = true;
+        } else if (key.startsWith(prefix)) result2.push({ key, value: item.value });
+      }
+      if (dirty) await this.changed();
+      return result2;
+    });
+  }
+  async increment(key, windowMs, now = Date.now()) {
+    return this.serialize(async () => {
+      const item = this.values.get(key);
+      const current = !item || this.expired(item, now) ? 0 : Number(item.value);
+      const expiresAt = !item || this.expired(item, now) ? now + windowMs : item.expiresAt;
+      const count = current + 1;
+      this.values.set(key, { value: count, expiresAt });
+      await this.changed();
+      return { count, retryAfterSeconds: Math.max(1, Math.ceil((expiresAt - now) / 1e3)) };
+    });
+  }
+};
+
+// src/core/value-history.ts
+var HOUR_MS2 = 36e5;
+var WEEK_MS = 7 * 864e5;
+var VALUE_KEEP_MS = 6 * 366 * 864e5;
+var KEEP_MS2 = VALUE_KEEP_MS;
+var valueMonthKey = (series, date5) => `value-history:${series}:${date5.slice(0, 7)}`;
+var monthKey = valueMonthKey;
+var valueSeries = (sampleData, environment2) => sampleData && environment2 === "demo" ? "sample" : environment2;
+var round13 = (value) => Math.round(value * 100) / 100;
+var DATE_ONLY2 = /^\d{4}-\d{2}-\d{2}$/;
+var ESTIMATE_KEEP_MS = 30 * 864e5;
+function within2(point, bound, side) {
+  if (!bound) return true;
+  const time4 = Date.parse(bound);
+  if (DATE_ONLY2.test(bound) || Number.isNaN(time4)) return side === "from" ? point.date >= bound.slice(0, 10) : point.date <= bound.slice(0, 10);
+  const read = Date.parse(point.at);
+  return side === "from" ? read >= time4 : read <= time4;
+}
+var ValueHistory = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** The simulated account keeps its own days, so switching to a real Demo account starts a clean record. */
+  series(environment2) {
+    return valueSeries(this.deps.config.sampleData, environment2);
+  }
+  /** Where the estimated days of an environment are kept: a series of their own, beside the recorded one. */
+  estimatedSeries(environment2) {
+    return `estimated:${this.series(environment2)}`;
+  }
+  /** One scheduler tick: about once an hour per environment, record today's value. */
+  async snapshot(now = /* @__PURE__ */ new Date()) {
+    const credentials = credentialStatus(this.deps.config);
+    const recorded = [];
+    const started = Date.now();
+    for (const environment2 of ["demo", "live"]) {
+      if (!credentials[environment2]) continue;
+      const slot = await this.deps.store.increment(`value-snapshot:${environment2}`, HOUR_MS2, now.getTime());
+      if (slot.count > 1) continue;
+      const account = await this.deps.trading.accountSummary(environment2);
+      if (typeof account.totalValue !== "number" || !Number.isFinite(account.totalValue)) continue;
+      const read = new Date(now.getTime() + Date.now() - started);
+      const point = {
+        date: read.toISOString().slice(0, 10),
+        totalValue: round13(account.totalValue),
+        ...typeof account.cash?.availableToTrade === "number" ? { cash: round13(account.cash.availableToTrade) } : {},
+        ...typeof account.investments?.currentValue === "number" ? { invested: round13(account.investments.currentValue) } : {},
+        at: read.toISOString(),
+        ...typeof account.id === "number" ? { account: account.id } : {}
+      };
+      await this.record(environment2, point);
+      const { account: _account, ...shown } = point;
+      recorded.push({ environment: environment2, point: shown });
+    }
+    return recorded;
+  }
+  /** Store a point, replacing any earlier one for the same day. */
+  async record(environment2, point) {
+    const key = monthKey(this.series(environment2), point.date);
+    const month = (await this.deps.store.get(key) ?? []).filter((item) => item.date !== point.date);
+    const points3 = [...month, point].sort((a, b) => a.date.localeCompare(b.date));
+    await this.deps.store.put(key, points3, Date.parse(point.at) + KEEP_MS2);
+  }
+  /**
+   * Keeps `points` as the estimated days of `account`, in place of any kept before: they are made whole each time.
+   * Each is marked estimated and dated at the end of its day.
+   */
+  async replaceEstimates(environment2, account, points3, now = Date.now()) {
+    const series = this.estimatedSeries(environment2);
+    const months = /* @__PURE__ */ new Map();
+    for (const point of points3) {
+      const key = monthKey(series, point.date);
+      months.set(key, [...months.get(key) ?? [], { ...point, estimated: true, ...account === void 0 ? {} : { account } }]);
+    }
+    for (const entry of await this.deps.store.list(`value-history:${series}:`)) if (!months.has(entry.key)) await this.deps.store.delete(entry.key);
+    for (const [key, month] of months) await this.deps.store.put(key, month.sort((a, b) => a.date.localeCompare(b.date)), now + ESTIMATE_KEEP_MS);
+  }
+  /**
+   * Recorded days from `from` to `to` (inclusive), oldest first. A date bound compares whole days; a
+   * date-time bound compares when each value was read. Only one Trading 212 account's days are
+   * returned: `account` when given, otherwise the account of the newest point. With `withStart`, a date-time `from`
+   * also brings the last reading before it, from the week before: the value the window starts from, so the window's
+   * first day has its move. A day's reading is its last, late in the UTC day, so in a zone at or west of UTC the
+   * evening before a window's first local midnight would otherwise be left out. With `estimated`, the account's
+   * estimated days before its first recorded day come first, marked as estimates: a recorded day always wins.
+   */
+  async points(environment2, range = {}) {
+    const read = async (series) => (await this.deps.store.list(`value-history:${series}:`)).flatMap((entry) => entry.value).sort((a, b) => a.date.localeCompare(b.date));
+    const recorded = await read(this.series(environment2));
+    const estimates = range.estimated ? await read(this.estimatedSeries(environment2)) : [];
+    const current = range.account ?? recorded[recorded.length - 1]?.account ?? estimates[estimates.length - 1]?.account;
+    const first = recorded.find((point) => point.account === current)?.date;
+    const stored = [...estimates.filter((point) => point.account === current && (first === void 0 || point.date < first)), ...recorded];
+    const mine = stored.filter((point) => point.account === current && within2(point, range.to, "to"));
+    const inside = mine.filter((point) => within2(point, range.from, "from"));
+    const start = range.withStart && range.from && !DATE_ONLY2.test(range.from) ? Date.parse(range.from) : NaN;
+    const before = Number.isFinite(start) ? mine.filter((point) => Date.parse(point.at) < start && Date.parse(point.at) >= start - WEEK_MS).at(-1) : void 0;
+    return (before ? [before, ...inside] : inside).map(({ account: _account, ...point }) => point);
+  }
+};
+
+// src/shared/prices.ts
+var PRICE_RANGES = [
+  ["1m", 31],
+  ["3m", 92],
+  ["6m", 183],
+  ["1y", 366]
+];
+var DAY_MS8 = 864e5;
+var RANGE_SLACK_DAYS = 6;
+function rangeCovered(points3, days) {
+  const first = points3[0];
+  const last = points3[points3.length - 1];
+  return !!first && !!last && Date.parse(`${first.date}T00:00:00Z`) <= Date.parse(`${last.date}T00:00:00Z`) - (days - RANGE_SLACK_DAYS) * DAY_MS8;
+}
+function pricesIn(points3, days) {
+  const last = points3[points3.length - 1];
+  if (!last) return [];
+  const start = Date.parse(`${last.date}T00:00:00Z`) - days * DAY_MS8;
+  return points3.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= start);
+}
+function priceMove(points3) {
+  const first = points3[0];
+  const last = points3[points3.length - 1];
+  if (!first || !last || points3.length < 2) return void 0;
+  let high = first;
+  let low = first;
+  for (const point of points3) {
+    if (point.close > high.close) high = point;
+    if (point.close < low.close) low = point;
+  }
+  return { first, last, change: last.close / first.close - 1, high, low };
+}
+
+// src/core/price-history.ts
+var DAY_MS9 = 864e5;
+var UNIT_RATIO = 10;
+var UNIT_RATIO_FILL = 50;
+var HISTORY_WAIT_MS = 3e3;
+async function settleWithin(promise2, ms) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(void 0), ms);
+  });
+  try {
+    return await Promise.race([promise2, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function eachLimited(items, limit, deadline, work, late) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await (Date.now() > deadline ? late(items[index]) : work(items[index]));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+function unitFactor(last, reference, mapped = 1) {
+  return Number((mapped * 10 ** Math.round(Math.log10(reference / last))).toPrecision(6));
+}
+var middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+function unitReference(last, levels, fills) {
+  const priced = levels.filter((price) => price > 0);
+  const newest = fills.reduce((best, item) => !best || item.at > best.at ? item : best, void 0);
+  return last ? { price: last, ratio: UNIT_RATIO, what: "last price" } : priced.length ? { price: middle(priced), ratio: UNIT_RATIO, what: "order and alert prices" } : newest ? { price: newest.price, ratio: UNIT_RATIO_FILL, what: "newest fill" } : void 0;
+}
+var offUnit = (price, reference) => price / reference.price >= reference.ratio || reference.price / price >= reference.ratio;
+function quoteUnitProblem(quote, ticker2, reference) {
+  if (!reference || !offUnit(quote.price, reference)) return void 0;
+  const factor = unitFactor(quote.price, reference.price);
+  return `${quote.source}'s price for ${quote.symbol} (${quote.price}) is far from Trading 212's ${reference.what} (${reference.price}), so it looks like another unit; multiply the factor in its QUOTE_SYMBOLS mapping by ${factor} (${ticker2}=${quote.symbol}*${factor} when it has none).`;
+}
+function createPriceHistory(deps) {
+  const now = deps.now ?? (() => /* @__PURE__ */ new Date());
+  return async (request) => {
+    const { instrument } = request;
+    if (deps.sampleData) {
+      const last2 = request.last ?? await request.quote;
+      if (!last2) return { missing: "sample", problem: "The sample account has prices only for its own instruments." };
+      const anchors = await (request.fills ?? deps.sampleAnchors?.(instrument, request.from).catch(() => []));
+      return { prices: samplePriceHistory(instrument.ticker, { from: request.from, to: now(), last: last2, anchors: anchors ?? [] }) };
+    }
+    const quotes = deps.quotes;
+    if (!quotes) return { missing: "provider", problem: "No quote provider is configured (QUOTE_PROVIDER, QUOTE_API_KEY), so there is no price chart." };
+    if (!quotes.history) return { missing: "plan", problem: `The ${quotes.name} free plan has no daily prices; QUOTE_PROVIDER=stooq, twelvedata or alphavantage draws the chart.` };
+    if (request.minDays && quotes.historyDays !== void 0 && quotes.historyDays < request.minDays) {
+      return { missing: "plan", problem: `The ${quotes.name} free plan's daily prices reach about ${quotes.historyDays} days back, and this needs ${request.minDays}; QUOTE_PROVIDER=stooq or twelvedata reaches a year.` };
+    }
+    const symbol2 = quotes.symbolFor(instrument);
+    if (!symbol2) return { missing: "symbol", problem: `${instrument.ticker} has no ${quotes.name} symbol; add it to QUOTE_SYMBOLS for a price chart.` };
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve("late"), deps.waitMs ?? HISTORY_WAIT_MS);
+    });
+    let prices;
+    try {
+      prices = await Promise.race([quotes.history(instrument, request.from), late]);
+    } catch (error62) {
+      return { missing: "data", problem: `${quotes.name} gave no daily prices for ${symbol2}: ${error62 instanceof Error ? error62.message : String(error62)}` };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (prices === "late") return { missing: "data", late: true, problem: `${quotes.name} took more than ${(deps.waitMs ?? HISTORY_WAIT_MS) / 1e3} seconds for ${symbol2}'s daily prices; they show the next time the page opens.` };
+    if (!prices) return { missing: "data", problem: `${quotes.name} returned no daily prices for ${symbol2}.` };
+    const check2 = unitReference(request.last, await request.levels ?? [], await request.fills ?? []);
+    const last = prices.points[prices.points.length - 1].close;
+    if (check2 && offUnit(last, check2)) {
+      const factor = unitFactor(last, check2.price, prices.factor);
+      const mapping = `${instrument.ticker}=${symbol2}${factor === 1 ? "" : `*${factor}`}`;
+      return { missing: "unit", problem: `${quotes.name}'s closes for ${symbol2} (last ${last}) are far from Trading 212's ${check2.what} (${check2.price}), so they look like another unit; map it in QUOTE_SYMBOLS as ${mapping}.` };
+    }
+    return { prices };
+  };
+}
+var SAMPLE_DAILY_MOVE = 0.015;
+var MARKET_SEED = 6221071;
+function seedOf(text) {
+  let hash2 = 2166136261;
+  for (let index = 0; index < text.length; index++) hash2 = Math.imul(hash2 ^ text.charCodeAt(index), 16777619);
+  return hash2 >>> 0;
+}
+function seeded(seed) {
+  let state = seed;
+  return () => {
+    state = state + 1831565813 | 0;
+    let mixed = Math.imul(state ^ state >>> 15, 1 | state);
+    mixed = mixed + Math.imul(mixed ^ mixed >>> 7, 61 | mixed) ^ mixed;
+    return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
+  };
+}
+var dayOf2 = (time4) => Math.floor(time4 / DAY_MS9);
+var weekday = (day3) => {
+  const weekdayIndex = new Date(day3 * DAY_MS9).getUTCDay();
+  return weekdayIndex !== 0 && weekdayIndex !== 6;
+};
+function samplePriceHistory(ticker2, input2) {
+  const days = [];
+  for (let day3 = dayOf2(input2.from.getTime()); day3 <= dayOf2(input2.to.getTime()); day3++) if (weekday(day3)) days.push(day3);
+  const seed = seedOf(ticker2);
+  const draw = (from, day3) => {
+    const random = seeded(from ^ Math.imul(day3, 2654435761));
+    return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  };
+  const loading = 0.35 + 0.5 * seeded(seed)();
+  const normal = (day3) => loading * draw(MARKET_SEED, day3) + Math.sqrt(1 - loading ** 2) * draw(seed, day3);
+  const walk = [0];
+  for (let index = 1; index < days.length; index++) walk.push(walk[index - 1] + SAMPLE_DAILY_MOVE * normal(days[index]));
+  const fixed = /* @__PURE__ */ new Map();
+  const indexOf = (time4) => {
+    const day3 = dayOf2(time4);
+    let found = -1;
+    for (let index = 0; index < days.length && days[index] <= day3; index++) found = index;
+    return found;
+  };
+  for (const anchor2 of [...input2.anchors].sort((a, b) => a.at.localeCompare(b.at))) {
+    const index = indexOf(Date.parse(anchor2.at));
+    if (index >= 0 && anchor2.price > 0) fixed.set(index, Math.log(anchor2.price));
+  }
+  if (days.length) fixed.set(days.length - 1, Math.log(input2.last));
+  const anchors = [...fixed].sort(([a], [b]) => a - b);
+  const log2 = new Array(days.length);
+  const [firstIndex, firstLog] = anchors[0] ?? [0, Math.log(input2.last)];
+  for (let index = 0; index <= firstIndex; index++) log2[index] = firstLog + walk[index] - walk[firstIndex];
+  for (let pair2 = 1; pair2 < anchors.length; pair2++) {
+    const [start, startLog] = anchors[pair2 - 1];
+    const [end, endLog] = anchors[pair2];
+    for (let index = start; index <= end; index++) {
+      const share4 = (index - start) / (end - start);
+      log2[index] = startLog + share4 * (endLog - startLog) + (walk[index] - walk[start]) - share4 * (walk[end] - walk[start]);
+    }
+  }
+  const digits = input2.last >= 1e3 ? 1 : input2.last >= 10 ? 2 : 4;
+  const points3 = days.map((day3, index) => ({
+    date: new Date(day3 * DAY_MS9).toISOString().slice(0, 10),
+    close: Math.round(Math.exp(log2[index]) * 10 ** digits) / 10 ** digits
+  }));
+  return { source: "sample", points: points3 };
+}
+
+// src/core/today.ts
+var DAY_MS10 = 864e5;
+var CONCURRENCY = 4;
+var READ_BUDGET_MS = 5e3;
+var FILLS_WAIT_MS = 3e3;
+var LIST_WAIT_MS = 3e3;
+var LAG_WINDOW_MS = 6 * 36e5;
+var DAY_ORDER_PAGES = 2;
+var DASHBOARD_REUSE_MS = 15e3;
+var round14 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits;
+var isoDay3 = (time4) => new Date(time4).toISOString().slice(0, 10);
+function sessionOf(events, now, extendedHours = false) {
+  const sorted = (events ?? []).map((event) => ({ type: event.type, time: Date.parse(event.date) })).filter((event) => Number.isFinite(event.time)).sort((a, b) => a.time - b.time);
+  const at = now.getTime();
+  const opens = sorted.filter((event) => event.type === "OPEN");
+  const lastEvent = sorted.filter((event) => event.time <= at).pop();
+  const lastOpen = opens.filter((event) => event.time <= at).pop();
+  const nextOpen = opens.find((event) => event.time > at);
+  const early = extendedHours && lastEvent && (lastEvent.type === "PRE_MARKET_OPEN" || lastEvent.type === "OVERNIGHT_OPEN");
+  const open2 = early && nextOpen ? nextOpen.time : lastOpen?.time;
+  if (open2 === void 0) return void 0;
+  const day3 = isoDay3(open2);
+  const previous = opens.filter((event) => isoDay3(event.time) < day3).pop();
+  const closed = sorted.filter((event) => event.type === "CLOSE" && event.time < open2).pop();
+  const following = opens.find((event) => event.time > open2)?.time ?? Infinity;
+  const ending = sorted.filter((event) => event.time > open2 && event.time < following && (event.type === "CLOSE" || extendedHours && event.type === "AFTER_HOURS_CLOSE")).pop();
+  return {
+    day: day3,
+    ...previous ? { previous: isoDay3(previous.time) } : {},
+    ...closed ? { previousClose: closed.time } : {},
+    ...ending && ending.time <= at ? { ended: ending.time } : {}
+  };
+}
+function fallbackDay(now) {
+  const weekday2 = now.getUTCDay();
+  const back = weekday2 === 6 ? 1 : weekday2 === 0 ? 2 : 0;
+  return isoDay3(now.getTime() - back * DAY_MS10);
+}
+function inCloseUnit(price, close) {
+  const ratio2 = price / close;
+  return ratio2 > 30 ? price / 100 : ratio2 < 1 / 30 ? price * 100 : price;
+}
+function dayFigures(input2) {
+  const { quantity, price, previous } = input2;
+  let bought = 0, sold = 0, traded = 0, spent = 0;
+  for (const fill of input2.fills) {
+    if (fill.side === "buy") {
+      bought += fill.quantity;
+      traded -= fill.quantity * (fill.price - previous);
+      spent += fill.quantity * fill.price;
+    } else {
+      sold += fill.quantity;
+      traded += fill.quantity * (fill.price - previous);
+    }
+  }
+  const held = Math.max(0, quantity - bought + sold);
+  const profitLoss = price !== void 0 ? quantity * (price - previous) + traded : quantity === 0 ? traded : void 0;
+  return {
+    ...price !== void 0 ? { change: round14(price / previous - 1) } : {},
+    ...profitLoss !== void 0 ? { profitLoss } : {},
+    base: held * previous + spent,
+    bought,
+    sold
+  };
+}
+function sessionFinder(exchanges, now) {
+  const byId2 = new Map(exchanges.flatMap((exchange) => (exchange.workingSchedules ?? []).map((schedule) => [schedule.id, schedule.timeEvents])));
+  return (instrument) => {
+    const events = instrument?.workingScheduleId === void 0 ? void 0 : byId2.get(instrument.workingScheduleId);
+    return sessionOf(events, now, instrument?.extendedHours === true) ?? { day: fallbackDay(now), guessed: true };
+  };
+}
+var fillsFrom = (session) => session.previousClose ?? Date.parse(`${session.day}T00:00:00Z`);
+var sideOf = (fill) => String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "sell" : "buy";
+function dayIdentity(input2) {
+  const { ticker: ticker2, instrument, position, session } = input2;
+  const currency = (instrument?.currencyCode ?? position?.instrument?.currency)?.toUpperCase();
+  const price = position?.currentPrice && position.currentPrice > 0 ? position.currentPrice : input2.price && input2.price > 0 ? input2.price : void 0;
+  return {
+    ticker: ticker2,
+    ...instrument?.name ? { name: instrument.name } : {},
+    ...instrument?.shortName ? { shortName: instrument.shortName } : {},
+    ...currency ? { currencyCode: currency } : {},
+    quantity: position?.quantity ?? 0,
+    ...price ? { price } : {},
+    day: session.day,
+    ...session.guessed ? { guessed: true } : {}
+  };
+}
+async function dayMove(deps, context, input2) {
+  const { environment: environment2, now, from, accountCurrency, rates } = context;
+  const { ticker: ticker2, instrument, session, fills: own2 } = input2;
+  const identity = dayIdentity(input2);
+  const { day: day3, previous: lastSession, previousClose: lastClosed } = session;
+  const price = identity.price;
+  const currency = identity.currencyCode;
+  if (!instrument || !deps.priceHistory) return { ...identity, missing: deps.priceHistory ? "data" : "provider", problem: deps.priceHistory ? `Trading 212 does not list ${ticker2} at the moment.` : "No quote provider is configured." };
+  const lastFill = [...own2].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).pop();
+  const key = `${environment2}:${ticker2}:${day3}`;
+  let previousClose = deps.closes?.get(key);
+  if (!previousClose) {
+    const reference = price ?? lastFill?.price;
+    const read = await deps.priceHistory({ instrument, from, ...reference ? { last: reference } : {} }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
+    if (!("prices" in read)) return { ...identity, missing: read.missing, problem: read.problem };
+    const before = read.prices.points.filter((point) => point.date < day3);
+    const close = before[before.length - 1];
+    const symbol2 = read.prices.symbol ?? ticker2;
+    if (!close || !(close.close > 0)) return { ...identity, missing: "data", problem: `${read.prices.source} has no close for ${symbol2} before ${day3}.` };
+    previousClose = { ...close, source: read.prices.source };
+    if (lastSession && close.date < lastSession && lastClosed !== void 0 && now.getTime() - lastClosed < LAG_WINDOW_MS) {
+      return { ...identity, previousClose, missing: "lag", problem: `${read.prices.source}'s closes for ${symbol2} end on ${close.date}, before the last session (${lastSession}); the day's move shows once they have it.` };
+    }
+    if (deps.closes && lastSession && (close.date === lastSession || lastClosed !== void 0 && now.getTime() - lastClosed >= LAG_WINDOW_MS)) {
+      if (deps.closes.size > 1e3) deps.closes.clear();
+      deps.closes.set(key, previousClose);
+    }
+  }
+  const previous = previousClose.close;
+  const figures2 = dayFigures({
+    quantity: identity.quantity,
+    ...price ? { price } : {},
+    previous,
+    fills: own2.map((fill) => ({ ...fill, price: inCloseUnit(fill.price, previous) }))
+  });
+  const owned = identity.quantity > 0 || own2.length > 0;
+  const inAccount = (amount2) => accountCurrency && currency ? toAccountCurrency(amount2, currency, accountCurrency, rates) : void 0;
+  const profitLoss = !owned || figures2.profitLoss === void 0 ? void 0 : inAccount(figures2.profitLoss);
+  const base = owned ? inAccount(figures2.base) : void 0;
+  const value = !owned ? void 0 : identity.quantity === 0 ? 0 : price ? inAccount(identity.quantity * price) : void 0;
+  return {
+    ...identity,
+    previousClose,
+    ...figures2.change !== void 0 ? { change: figures2.change } : {},
+    ...profitLoss !== void 0 ? { profitLoss: round14(profitLoss, 2) } : {},
+    ...base !== void 0 ? { base: round14(base, 2) } : {},
+    ...value !== void 0 ? { value: round14(value, 2) } : {},
+    ...figures2.bought ? { bought: figures2.bought } : {},
+    ...figures2.sold ? { sold: figures2.sold } : {},
+    ...owned && figures2.profitLoss !== void 0 && profitLoss === void 0 ? { missing: "fx", problem: `No exchange rate from ${currency ?? "the instrument's currency"} to ${accountCurrency ?? "the account currency"}: no holding in it is left to imply one.` } : {}
+  };
+}
+async function daySessionOf(deps, environment2, instrument, quoted2, now = /* @__PURE__ */ new Date()) {
+  const exchanges = (deps.schedules ? await settleWithin(deps.schedules(environment2).catch(() => []), LIST_WAIT_MS) : void 0) ?? [];
+  const id2 = instrument.workingScheduleId;
+  if (id2 !== void 0 && !exchanges.some((exchange) => (exchange.workingSchedules ?? []).some((schedule) => schedule.id === id2))) return void 0;
+  return sessionFinder(exchanges, now)(quoted2 ? { ...instrument, extendedHours: false } : instrument);
+}
+async function dayCloseOf(deps, environment2, instrument, price, quoted2, now = /* @__PURE__ */ new Date()) {
+  const session = await daySessionOf(deps, environment2, instrument, quoted2, now);
+  if (!session) return { missing: "data", problem: `Trading 212's exchange schedules could not be read, so the trading day of ${instrument.ticker}'s price is not known.` };
+  const from = new Date(Math.floor(now.getTime() / DAY_MS10) * DAY_MS10 - 365 * DAY_MS10);
+  const closes2 = quoted2 ? deps.quotedCloses : deps.closes;
+  const move = await dayMove({ ...deps.priceHistory ? { priceHistory: deps.priceHistory } : {}, ...closes2 ? { closes: closes2 } : {} }, { environment: environment2, now, from, rates: {} }, { ticker: instrument.ticker, instrument, price, session, fills: [] });
+  if (!move.previousClose || move.change === void 0) return { missing: move.missing ?? "data", problem: move.problem ?? `No previous close for ${instrument.ticker}.` };
+  return { day: session.day, close: move.previousClose.close, date: move.previousClose.date, change: move.change, ...session.ended === void 0 ? {} : { ended: session.ended } };
+}
+function fillsOfDay(items, ticker2, session) {
+  const start = fillsFrom(session);
+  return dayFillsOf(items).filter((fill) => fill.ticker === ticker2 && Date.parse(fill.at) >= start);
+}
+var dayFillsOf = (items) => items.flatMap((item) => item.ticker && item.filledAt && isTradeType(item.fillType) && Number.isFinite(Date.parse(item.filledAt)) && item.price && item.price > 0 && item.quantity ? [{ ticker: item.ticker, side: sideOf(item), quantity: Math.abs(item.quantity), price: item.price, at: item.filledAt }] : []);
+async function portfolioToday(deps, environment2, now = /* @__PURE__ */ new Date()) {
+  const dashboard2 = await deps.trading.getDashboard(environment2, DASHBOARD_REUSE_MS);
+  if (!dashboard2.credentials[environment2]) throw new Error(dashboard2.warning ?? `${environment2.toUpperCase()} credentials are not configured`);
+  const accountCurrency = dashboard2.account?.currency;
+  const [instruments, exchanges] = await Promise.all([
+    settleWithin(deps.trading.instruments(environment2).catch(() => []), LIST_WAIT_MS),
+    deps.schedules ? settleWithin(deps.schedules(environment2).catch(() => []), LIST_WAIT_MS) : void 0
+  ]);
+  const listed = new Map((instruments ?? []).map((instrument) => [instrument.ticker, instrument]));
+  const finder = sessionFinder(exchanges ?? [], now);
+  const session = (ticker2) => finder(listed.get(ticker2));
+  const positions = dashboard2.positions.filter((position) => position.instrument?.ticker);
+  const earliest = positions.reduce((first, position) => Math.min(first, fillsFrom(session(position.instrument.ticker))), fillsFrom({ day: fallbackDay(now) }));
+  let fillsProblem;
+  let fills = [];
+  if (deps.fills) {
+    const read = await settleWithin(deps.fills(environment2, new Date(earliest)).catch((error62) => ({ problem: asStructuredError(error62).message })), FILLS_WAIT_MS);
+    if (!read) fillsProblem = `Trading 212's order history took more than ${FILLS_WAIT_MS / 1e3} seconds.`;
+    else if ("problem" in read) fillsProblem = read.problem;
+    else {
+      if (read.truncated) fillsProblem = `The day has more orders than one read covers (${DAY_ORDER_PAGES * 50}); the oldest of them are left out.`;
+      fills = dayFillsOf(read.fills);
+    }
+  }
+  const dayFills = (ticker2) => {
+    const start = fillsFrom(session(ticker2));
+    return fills.filter((fill) => fill.ticker === ticker2 && Date.parse(fill.at) >= start);
+  };
+  const rates = accountCurrency ? knownFxRates(positions, accountCurrency) : {};
+  const from = new Date(Math.floor(now.getTime() / DAY_MS10) * DAY_MS10 - 365 * DAY_MS10);
+  const held = new Set(positions.map((position) => position.instrument.ticker));
+  const soldOut = [...new Set(fills.filter((fill) => !held.has(fill.ticker)).map((fill) => fill.ticker))].filter((ticker2) => dayFills(ticker2).some((fill) => fill.side === "sell"));
+  const items = [...positions.map((position) => ({ ticker: position.instrument.ticker, position })), ...soldOut.map((ticker2) => ({ ticker: ticker2 }))];
+  const context = { environment: environment2, now, from, ...accountCurrency ? { accountCurrency } : {}, rates };
+  const move = ({ ticker: ticker2, position }, ask2) => {
+    const input2 = {
+      ticker: ticker2,
+      ...listed.get(ticker2) ?? position?.instrument ? { instrument: listed.get(ticker2) ?? position.instrument } : {},
+      ...position ? { position } : {},
+      session: session(ticker2),
+      fills: dayFills(ticker2)
+    };
+    return ask2 ? dayMove(deps, context, input2) : Promise.resolve({ ...dayIdentity(input2), missing: "later", problem: "Asked on the next read: this one ran out of time." });
+  };
+  const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS);
+  const moves = await eachLimited(items, CONCURRENCY, deadline, (item) => move(item, true), (item) => move(item, false));
+  const counted2 = moves.filter((item) => item.profitLoss !== void 0);
+  const profitLoss = counted2.reduce((sum, item) => sum + item.profitLoss, 0);
+  const base = counted2.reduce((sum, item) => sum + (item.base ?? 0), 0);
+  const closings = /* @__PURE__ */ new Map();
+  for (const { ticker: ticker2 } of items) {
+    const { day: day3, ended: ended2 } = session(ticker2);
+    const before = closings.get(day3);
+    closings.set(day3, before === null || ended2 === void 0 ? null : Math.max(before ?? 0, ended2));
+  }
+  const ended = Object.fromEntries([...closings].filter((entry) => entry[1] !== null));
+  const known = items.map(({ ticker: ticker2 }) => session(ticker2)).filter((item) => !item.guessed);
+  const invested = dashboard2.account?.investments?.currentValue;
+  return {
+    kind: "portfolio_today",
+    environment: environment2,
+    ...accountCurrency ? { accountCurrency } : {},
+    moves: moves.sort((a, b) => Math.abs(b.profitLoss ?? 0) - Math.abs(a.profitLoss ?? 0)),
+    ...counted2.length ? { total: { profitLoss: round14(profitLoss, 2), ...base > 0 ? { change: round14(profitLoss / base) } : {}, counted: counted2.length, of: moves.length } } : {},
+    ...fillsProblem ? { fillsProblem } : {},
+    ...invested !== void 0 && Number.isFinite(invested) ? { invested } : {},
+    ...Object.keys(ended).length ? { ended } : {},
+    ...known.length ? { open: known.some((item) => item.ended === void 0) } : {},
+    timestamp: now.toISOString()
+  };
+}
+
+// src/core/watchlist.ts
+var DAY_MS11 = 864e5;
+var CONCURRENCY2 = 4;
+var READ_BUDGET_MS2 = 5e3;
+var QUOTE_WAIT_MS = 3e3;
+var SPARK_DAYS = 92;
+var PERIOD_DAYS = Object.fromEntries(PRICE_RANGES);
+var watchKey2 = (environment2, ticker2) => `watch:${environment2}:${ticker2}`;
+var round15 = (value) => Math.round(value * 1e6) / 1e6;
+var Watchlist = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** Changes run one at a time, so two adds at once cannot both pass the cap. */
+  queue = Promise.resolve();
+  serial(work) {
+    const run = this.queue.then(work, work);
+    this.queue = run.catch(() => void 0);
+    return run;
+  }
+  /** The entry for an instrument: by its exact ticker first, so one Trading 212 no longer lists still matches. */
+  async find(environment2, instrument) {
+    const wanted = instrument.trim().toUpperCase();
+    const item = (await this.list(environment2)).find((entry) => entry.ticker.toUpperCase() === wanted);
+    if (item) return { ticker: item.ticker, item };
+    const { ticker: ticker2 } = resolveInstrumentFromList(await this.deps.trading.instruments(environment2), instrument);
+    return { ticker: ticker2, item: await this.get(environment2, ticker2) };
+  }
+  /** In the order they were added. */
+  async list(environment2) {
+    return (await this.deps.store.list(`watch:${environment2}:`)).map((entry) => entry.value).sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.ticker.localeCompare(b.ticker));
+  }
+  get(environment2, ticker2) {
+    return this.deps.store.get(watchKey2(environment2, ticker2));
+  }
+  /**
+   * Add an instrument with the price it is at now, or, when it is on the list already, change its note (an empty
+   * note clears it). Resolves names and symbols like an order does.
+   */
+  async add(environment2, instrument, note, now = /* @__PURE__ */ new Date()) {
+    requireCredentials(this.deps.config, environment2);
+    return this.serial(async () => {
+      const found = await this.find(environment2, instrument);
+      if (found.item) return { item: note === void 0 ? found.item : await this.writeNote(found.item, note), added: false };
+      const instruments = await this.deps.trading.instruments(environment2);
+      const resolved = instruments.find((entry) => entry.ticker === found.ticker) ?? resolveInstrumentFromList(instruments, found.ticker);
+      if ((await this.list(environment2)).length >= MAX_WATCHLIST) fail("INVALID_INPUT", `A watchlist keeps at most ${MAX_WATCHLIST} instruments; remove one first`, { field: "instrument" });
+      const positions = await this.deps.trading.positions(environment2).catch(() => []);
+      const held = positions.find((position) => position.instrument?.ticker === resolved.ticker)?.currentPrice;
+      const price = held && held > 0 ? held : (await settleWithin(this.deps.trading.externalQuote(resolved).catch(() => void 0), QUOTE_WAIT_MS))?.price;
+      const text = note?.trim().slice(0, MAX_WATCH_NOTE);
+      const item = {
+        environment: environment2,
+        ticker: resolved.ticker,
+        ...text ? { note: text } : {},
+        addedAt: now.toISOString(),
+        ...price && price > 0 ? { addedPrice: price } : {}
+      };
+      await this.deps.store.put(watchKey2(environment2, item.ticker), item);
+      return { item, added: true };
+    });
+  }
+  /** Change the note of an instrument on the list (an empty note clears it); one not on the list is not added. */
+  note(environment2, instrument, note) {
+    return this.serial(async () => {
+      const found = await this.find(environment2, instrument);
+      if (!found.item) fail("INVALID_INPUT", `${instrument} is not on the watchlist`, { field: "instrument" });
+      return this.writeNote(found.item, note);
+    });
+  }
+  async writeNote(existing, note) {
+    const text = note.trim().slice(0, MAX_WATCH_NOTE);
+    const { note: _old, ...rest } = existing;
+    const item = { ...rest, ...text ? { note: text } : {} };
+    await this.deps.store.put(watchKey2(existing.environment, existing.ticker), item);
+    return item;
+  }
+  /** Take an instrument off the list: by its exact ticker first, so one Trading 212 no longer lists can still go. */
+  remove(environment2, instrument) {
+    return this.serial(async () => {
+      const { item } = await this.find(environment2, instrument);
+      if (!item) fail("INVALID_INPUT", `${instrument} is not on the watchlist`, { field: "instrument" });
+      await this.deps.store.delete(watchKey2(environment2, item.ticker));
+      return item;
+    });
+  }
+};
+function watchLevels(ticker2, orders, alerts) {
+  const levels = [];
+  for (const order of orders) {
+    if (order.ticker !== ticker2) continue;
+    const stop = typeof order.stopPrice === "number" && order.stopPrice > 0 ? order.stopPrice : void 0;
+    const price = stop ?? (typeof order.limitPrice === "number" && order.limitPrice > 0 ? order.limitPrice : void 0);
+    if (price === void 0) continue;
+    const sell = String(order.side ?? "").toUpperCase() === "SELL" || typeof order.quantity === "number" && order.quantity < 0;
+    levels.push({ kind: stop ? "stop" : "limit", side: sell ? "sell" : "buy", price });
+  }
+  for (const alert of alerts) {
+    if (alert.ticker !== ticker2 || alert.triggeredAt || alert.condition !== "above" && alert.condition !== "below" || !(alert.price > 0)) continue;
+    levels.push({ kind: "alert", condition: alert.condition, price: alert.price });
+  }
+  return levels;
+}
+function watchFigures({ price, day: day3, points: points3 }) {
+  const changes = {};
+  const before = points3.filter((point) => point.date < day3);
+  const previous = before[before.length - 1];
+  if (previous) changes["1d"] = round15(price / previous.close - 1);
+  for (const key of ["1m", "3m", "1y"]) {
+    const days = PERIOD_DAYS[key];
+    const start = pricesIn(points3, days)[0];
+    if (start && rangeCovered(points3, days)) changes[key] = round15(price / start.close - 1);
+  }
+  if (!before.length) return { changes };
+  const recent = pricesIn(before, SPARK_DAYS);
+  const closes2 = [...before.map((point) => point.close), price];
+  return {
+    changes,
+    high: Math.max(...closes2),
+    low: Math.min(...closes2),
+    // Closes short of a year (a recent listing, or a provider's 100 days) give the range from their first day.
+    ...rangeCovered(points3, PERIOD_DAYS["1y"]) ? {} : { rangeFrom: before[0].date },
+    spark: { from: recent[0].date, closes: [...recent.map((point) => point.close), price] }
+  };
+}
+async function watchlistView(deps, environment2, now = /* @__PURE__ */ new Date()) {
+  const dashboard2 = await deps.trading.getDashboard(environment2);
+  if (!dashboard2.credentials[environment2]) throw new Error(dashboard2.warning ?? `${environment2.toUpperCase()} credentials are not configured`);
+  const [items, instruments, alerts, exchanges] = await Promise.all([
+    deps.watchlist.list(environment2),
+    deps.trading.instruments(environment2).catch(() => []),
+    deps.alerts.list(environment2).catch(() => []),
+    deps.schedules?.(environment2).catch(() => []) ?? []
+  ]);
+  const session = sessionFinder(exchanges, now);
+  const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
+  const from = new Date(Math.floor(now.getTime() / DAY_MS11) * DAY_MS11 - 365 * DAY_MS11);
+  const row = async (item, ask2) => {
+    const instrument = listed.get(item.ticker);
+    const position = dashboard2.positions.find((entry) => entry.instrument?.ticker === item.ticker);
+    const brokerPrice = position?.currentPrice && position.currentPrice > 0 ? position.currentPrice : void 0;
+    const levels = watchLevels(item.ticker, dashboard2.orders, alerts);
+    let price = brokerPrice;
+    let priceSource = brokerPrice ? "broker" : void 0;
+    let priceAt = brokerPrice ? dashboard2.timestamp : void 0;
+    let points3;
+    let missing;
+    let problem;
+    if (!instrument) {
+      missing = "data";
+      problem = `Trading 212 does not list ${item.ticker} at the moment.`;
+    } else if (!ask2) {
+      missing = "later";
+      problem = "Asked on the next read: this one ran out of time.";
+    } else {
+      const quote = brokerPrice ? Promise.resolve(void 0) : settleWithin(deps.trading.externalQuote(instrument).catch(() => void 0), QUOTE_WAIT_MS);
+      const read = deps.priceHistory?.({
+        instrument,
+        from,
+        ...brokerPrice ? { last: brokerPrice } : { quote: quote.then((quoted3) => quoted3?.price) },
+        levels: Promise.resolve(levels.map((level) => level.price))
+      }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
+      const [quoted2, history] = await Promise.all([quote, read]);
+      if (history && "prices" in history) points3 = history.prices.points;
+      else if (history) {
+        missing = history.missing;
+        problem = history.problem;
+      }
+      const unitProblem = quoted2 && !brokerPrice ? quoteUnitProblem(quoted2, item.ticker, unitReference(void 0, levels.map((level) => level.price), [])) : void 0;
+      if (unitProblem && !points3 && missing !== "unit") {
+        missing = "unit";
+        problem = unitProblem;
+      }
+      if (!price && quoted2 && quoted2.price > 0 && missing !== "unit" && !unitProblem) {
+        price = quoted2.price;
+        priceSource = quoted2.source;
+        priceAt = quoted2.asOf;
+      }
+      const last = points3?.[points3.length - 1];
+      if (!price && last) {
+        price = last.close;
+        priceSource = "close";
+        priceAt = last.date;
+      }
+    }
+    const day3 = priceSource === "broker" || !priceAt ? session(instrument).day : priceAt.slice(0, 10);
+    const figures2 = price && points3?.length ? watchFigures({ price, day: day3, points: points3 }) : { changes: {} };
+    const ratio2 = price && item.addedPrice ? price / item.addedPrice : void 0;
+    return {
+      ticker: item.ticker,
+      ...instrument?.name ? { name: instrument.name } : position?.instrument?.name ? { name: position.instrument.name } : {},
+      ...instrument?.shortName ? { shortName: instrument.shortName } : {},
+      ...instrument?.currencyCode ? { currencyCode: instrument.currencyCode } : {},
+      ...instrument?.type ? { type: instrument.type } : {},
+      ...item.note ? { note: item.note } : {},
+      addedAt: item.addedAt,
+      ...item.addedPrice ? { addedPrice: item.addedPrice } : {},
+      ...position ? { held: { quantity: position.quantity, averagePrice: position.averagePricePaid } } : {},
+      ...price ? { price, priceSource, priceAt } : {},
+      ...ratio2 !== void 0 && ratio2 < 10 && ratio2 > 0.1 ? { sinceAdded: round15(ratio2 - 1) } : {},
+      ...figures2,
+      levels: levels.map((level) => price ? { ...level, distance: round15(level.price / price - 1) } : level).sort((a, b) => Math.abs(a.distance ?? Infinity) - Math.abs(b.distance ?? Infinity)),
+      ...missing ? { pricesMissing: missing, pricesProblem: problem } : {}
+    };
+  };
+  const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS2);
+  const rows2 = await eachLimited(items, CONCURRENCY2, deadline, (item) => row(item, true), (item) => row(item, false));
+  return {
+    kind: "watchlist",
+    environment: environment2,
+    credentials: dashboard2.credentials,
+    ...dashboard2.account?.currency ? { accountCurrency: dashboard2.account.currency } : {},
+    items: rows2,
+    timestamp: now.toISOString()
+  };
+}
+
+// src/core/backup.ts
+var MAX_BACKUP_CHARS = 16e6;
+var MAX_VALUE_DAYS = 5e3;
+var environment = external_exports.enum(["demo", "live"]);
+var time3 = external_exports.string().max(40).refine((value) => Number.isFinite(Date.parse(value)), "Expected an ISO date-time");
+var day = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+var id = external_exports.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Expected an id of letters, digits, _ or -");
+var ticker = external_exports.string().regex(/^[^\s:]{1,40}$/, "Expected a Trading 212 ticker");
+var positive3 = external_exports.number().positive();
+var journalEntry = external_exports.object({
+  id,
+  environment,
+  ticker,
+  orderId: external_exports.string().regex(/^\d{1,20}$/).optional(),
+  order: external_exports.object({ side: external_exports.enum(["buy", "sell"]), type: external_exports.enum(["market", "limit", "stop", "stop_limit"]), quantity: external_exports.number(), unconfirmed: external_exports.literal(true).optional() }).optional(),
+  thesis: external_exports.string().max(MAX_JOURNAL_TEXT).optional(),
+  review: external_exports.string().max(MAX_JOURNAL_TEXT).optional(),
+  tags: external_exports.array(external_exports.string().max(MAX_JOURNAL_TAG)).max(MAX_JOURNAL_TAGS).optional(),
+  createdAt: time3,
+  updatedAt: time3.optional()
+}).refine((entry) => Boolean(entry.thesis || entry.review), "A journal note needs a thesis or a review");
+var targetAllocation = external_exports.object({
+  environment,
+  targets: external_exports.array(external_exports.object({ ticker, weight: external_exports.number().gt(0).max(1) })).min(1).max(MAX_BASKET_LEGS),
+  cashWeight: external_exports.number().min(0).max(1),
+  driftThreshold: external_exports.number().gt(0).lt(1),
+  sellUntargeted: external_exports.boolean().optional(),
+  updatedAt: time3,
+  lastNotifiedAt: time3.optional()
+}).refine((saved) => new Set(saved.targets.map((target) => target.ticker)).size === saved.targets.length, "A ticker is named more than once").refine((saved) => saved.targets.reduce((sum, target) => sum + target.weight, 0) + saved.cashWeight <= 1 + 1e-6, "Targets and cash add up to more than 100%");
+var investmentGoal = external_exports.object({
+  environment,
+  target: positive3,
+  by: day,
+  monthly: external_exports.number().min(0),
+  expectedReturn: external_exports.number().min(-0.5).max(0.3),
+  volatility: external_exports.number().min(0).max(1),
+  inflation: external_exports.number().min(0).max(0.2).optional(),
+  start: external_exports.object({ value: external_exports.number(), at: time3 }).optional(),
+  currency: external_exports.string().min(3).max(8).optional(),
+  name: external_exports.string().max(80).optional(),
+  createdAt: time3,
+  updatedAt: time3
+});
+var watchItem = external_exports.object({
+  environment,
+  ticker,
+  note: external_exports.string().max(MAX_WATCH_NOTE).optional(),
+  addedAt: time3,
+  addedPrice: positive3.optional()
+});
+var planLeg = external_exports.object({
+  ticker,
+  amount: positive3,
+  orderType: external_exports.enum(["market", "limit"]).optional(),
+  limitOffsetPercent: external_exports.number().min(0).max(MAX_LIMIT_OFFSET_PERCENT).optional()
+});
+var planRun = external_exports.object({
+  dueAt: time3,
+  at: time3,
+  outcome: external_exports.enum(["submitted", "partial", "stopped", "rejected", "nothing", "left_out"]),
+  submitted: external_exports.number().int().min(0).optional(),
+  legs: external_exports.number().int().min(0).optional(),
+  by: external_exports.enum(["you", "scheduler"]).optional(),
+  message: external_exports.string().max(1e3)
+});
+var dcaPlan = external_exports.object({
+  id,
+  environment,
+  label: external_exports.string().max(80),
+  legs: external_exports.array(planLeg).max(MAX_PLAN_LEGS),
+  targetAmount: positive3.optional(),
+  frequency: external_exports.enum(["daily", "weekly", "biweekly", "monthly"]),
+  dayOfMonth: external_exports.number().int().min(1).max(31).optional(),
+  weekday: external_exports.number().int().min(1).max(7).optional(),
+  hour: external_exports.number().int().min(0).max(23),
+  timeZone: external_exports.string().max(64).refine(validTimeZone, "Unknown time zone"),
+  anchorDay: day.optional(),
+  autoExecute: external_exports.boolean(),
+  paused: external_exports.boolean(),
+  nextRunAt: time3,
+  lastRunAt: time3.optional(),
+  lastOutcome: external_exports.string().max(4e3).optional(),
+  runs: external_exports.array(planRun).max(MAX_PLAN_RUNS).optional(),
+  inFlightDueAt: time3.optional(),
+  inFlightSince: time3.optional(),
+  createdAt: time3
+}).refine((plan2) => plan2.legs.length > 0 !== (plan2.targetAmount !== void 0), "A plan has either legs or a targetAmount").refine((plan2) => plan2.frequency !== "monthly" || plan2.dayOfMonth !== void 0, "A monthly plan needs dayOfMonth").refine((plan2) => plan2.frequency !== "weekly" && plan2.frequency !== "biweekly" || plan2.weekday !== void 0, "A weekly plan needs weekday");
+var priceAlert = external_exports.object({
+  id,
+  environment,
+  ticker,
+  condition: external_exports.enum(["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"]),
+  price: positive3.optional(),
+  percent: positive3.optional(),
+  highWatermark: external_exports.number().optional(),
+  note: external_exports.string().max(200).optional(),
+  createdAt: time3,
+  lastPrice: external_exports.number().optional(),
+  lastCheckedAt: time3.optional(),
+  triggeredAt: time3.optional(),
+  triggeredPrice: external_exports.number().optional(),
+  lastTriggeredAt: time3.optional(),
+  triggeredDay: day.optional(),
+  lastDayChange: external_exports.number().optional(),
+  lastCloseDate: day.optional()
+}).refine((alert) => alert.condition === "above" || alert.condition === "below" ? alert.price !== void 0 : alert.percent !== void 0, "A price alert needs its price or percent");
+var accountAlert = external_exports.object({
+  id,
+  environment,
+  condition: external_exports.enum(["value_above", "value_below", "cash_above", "cash_below", "day_move"]),
+  amount: positive3.optional(),
+  percent: positive3.optional(),
+  currency: external_exports.string().min(3).max(8).optional(),
+  note: external_exports.string().max(200).optional(),
+  createdAt: time3,
+  lastValue: external_exports.number().optional(),
+  lastCheckedAt: time3.optional(),
+  triggeredAt: time3.optional(),
+  triggeredValue: external_exports.number().optional(),
+  lastTriggeredAt: time3.optional(),
+  triggeredDay: day.optional(),
+  lastDay: day.optional()
+}).refine((alert) => alert.condition === "day_move" ? alert.percent !== void 0 : alert.amount !== void 0, "An account alert needs its amount or percent");
+var listingWatch = external_exports.object({
+  environment,
+  types: external_exports.array(external_exports.string().min(1).max(20)).max(MAX_WATCH_FILTERS),
+  currencies: external_exports.array(external_exports.string().regex(/^[A-Z]{3}$/)).max(MAX_WATCH_FILTERS),
+  createdAt: time3,
+  lastCheckedAt: time3.optional(),
+  lastFoundAt: time3.optional(),
+  lastFound: external_exports.number().int().min(0).optional()
+});
+var valuePoint = external_exports.object({
+  date: day,
+  totalValue: external_exports.number(),
+  cash: external_exports.number().optional(),
+  invested: external_exports.number().optional(),
+  at: time3,
+  /** The Trading 212 account the value was read from, so a restored record keeps one account's days together. */
+  account: external_exports.number().int().optional()
+});
+var itemKind = (kind) => kind;
+var byCreated = (a, b) => a.createdAt.localeCompare(b.createdAt);
+var byId = () => ({ of: (item) => item.id, with: (item, next) => ({ ...item, id: next }) });
+var JOURNAL = itemKind({
+  kind: "journal",
+  item: journalEntry,
+  max: MAX_JOURNAL_ENTRIES,
+  key: (entry) => entryKey(entry.id),
+  limit: { count: MAX_JOURNAL_ENTRIES, per: "server" },
+  id: byId(),
+  order: (a, b) => byCreated(a, b) || a.id.localeCompare(b.id),
+  restore: (entry, key, context) => {
+    let next = entry;
+    if (context.cross && (entry.orderId !== void 0 || entry.order !== void 0)) {
+      const { orderId: _orderId, order: _order, ...rest } = entry;
+      next = rest;
+      context.note("order_links_dropped");
+    }
+    if (next.orderId === void 0) return next;
+    if (!context.scratch.has("")) {
+      context.scratch.set("", "");
+      if (context.mode === "merge") for (const mine of context.mine) {
+        const orderId = mine.value.orderId;
+        if (orderId) context.scratch.set(orderId, mine.key);
+      }
+    }
+    const holder = context.scratch.get(next.orderId);
+    if (holder !== void 0 && holder !== key) return "order_has_note";
+    context.scratch.set(next.orderId, key);
+    return next;
+  }
+});
+var TARGETS = itemKind({ kind: "targets", item: targetAllocation, max: 1, key: (saved) => targetKey(saved.environment), order: () => 0 });
+var GOAL = itemKind({ kind: "goal", item: investmentGoal, max: 1, key: (goal) => goalKey(goal.environment), order: () => 0 });
+var WATCHLIST = itemKind({
+  kind: "watchlist",
+  item: watchItem,
+  max: MAX_WATCHLIST,
+  key: (item) => watchKey2(item.environment, item.ticker),
+  limit: { count: MAX_WATCHLIST, per: "account" },
+  order: (a, b) => a.addedAt.localeCompare(b.addedAt) || a.ticker.localeCompare(b.ticker)
+});
+var PLANS = itemKind({
+  kind: "plans",
+  item: dcaPlan,
+  max: MAX_PLANS,
+  key: (plan2) => planKey(plan2.id),
+  limit: { count: MAX_PLANS, per: "server" },
+  id: byId(),
+  stored: (plan2) => storedPlan(plan2),
+  order: (a, b) => byCreated(a, b) || a.id.localeCompare(b.id),
+  restore: (plan2, _key, context) => {
+    const { inFlightDueAt: _due, inFlightSince: _since, ...rest } = plan2;
+    let next = rest;
+    if (next.autoExecute) {
+      next = { ...next, autoExecute: false };
+      context.note("auto_execute_off");
+    }
+    if (!(Date.parse(next.nextRunAt) > context.now.getTime())) {
+      next = { ...next, nextRunAt: scheduleFrom(next, context.now).toISOString() };
+      context.note("plans_rescheduled");
+    }
+    assertAutoExecuteAllowed(next.environment, next.autoExecute);
+    return next;
+  }
+});
+var PRICE_ALERTS = itemKind({
+  kind: "priceAlerts",
+  item: priceAlert,
+  max: MAX_ALERTS,
+  key: (alert) => alertKey2(alert.id),
+  limit: { count: MAX_ALERTS, per: "server" },
+  id: byId(),
+  order: (a, b) => byCreated(a, b) || a.id.localeCompare(b.id)
+});
+var ACCOUNT_ALERTS = itemKind({
+  kind: "accountAlerts",
+  item: accountAlert,
+  max: MAX_ACCOUNT_ALERTS,
+  key: (alert) => accountAlertKey(alert.id),
+  limit: { count: MAX_ACCOUNT_ALERTS, per: "server" },
+  id: byId(),
+  order: (a, b) => byCreated(a, b) || a.id.localeCompare(b.id)
+});
+var LISTING_ALERT = itemKind({ kind: "listingAlert", item: listingWatch, max: 1, key: (watch) => listingWatchKey(watch.environment), order: () => 0 });
+var include = (prefix, kind, why) => ({ prefix, backup: "include", kind: kind === "valueHistory" ? kind : kind.kind, why });
+var exclude = (prefix, why) => ({ prefix, backup: "exclude", why });
+var KEY_FAMILIES = [
+  include("journal:", JOURNAL, "Trade journal notes: written by the user, nowhere else."),
+  include("targets:", TARGETS, "Saved target weights."),
+  include("goal:", GOAL, "The investment goal."),
+  include("watch:", WATCHLIST, "The watchlist; Trading 212's Public API has none."),
+  include("plan:", PLANS, "Investment plans; restored without unattended execution."),
+  include("alert:", PRICE_ALERTS, "Price alerts."),
+  include("account-alert:", ACCOUNT_ALERTS, "Account alerts."),
+  include("listing-watch:", LISTING_ALERT, "The listing alert."),
+  include("value-history:", "valueHistory", "The daily account value: Trading 212 gives only today's, so a lost day cannot be read again."),
+  exclude("client:", "OAuth client registrations: sign-in credentials of this server."),
+  exclude("code:", "OAuth authorization codes: secrets."),
+  exclude("refresh:", "OAuth refresh token ids: secrets."),
+  exclude("refresh-revoked:", "OAuth refresh token revocations."),
+  exclude("refresh-used:", "OAuth refresh token reuse marks."),
+  exclude("rate:", "Sign-in rate-limit counters."),
+  exclude("confirm:", "One-time order confirmation tokens."),
+  exclude("pie-confirm:", "One-time pie change confirmation tokens."),
+  exclude("send-lock:", "Locks held while an order is sent."),
+  exclude("verify:", "Read-back records for writes whose result was unclear; they belong to the server that sent them."),
+  exclude("link:", "Linked protective orders: order ids at Trading 212; restored, one could cancel an order."),
+  exclude("activity:", "The activity log: events of this server, kept 90 days."),
+  exclude("usage:", "Today's order count and value for the policy."),
+  exclude("plan-due:", "Marks that a plan's due date was announced."),
+  exclude("plan-lock:", "Locks held while a plan runs."),
+  exclude("plan-unclear:", "Marks that a plan's run was cut off."),
+  exclude("plan-skip:", "Marks that a plan's skipped run was logged."),
+  exclude("journal-order:", "Locks held while a note on an order is saved."),
+  exclude("goal-milestone:", "The goal's milestone reached: measured again at the next check, without a notice."),
+  exclude("listing-seen:", "Instruments the listing alert has seen: Trading 212's list; a restored alert takes what is listed at its first check as seen."),
+  exclude("drift-check:", "Hourly slot of the target drift check."),
+  exclude("value-snapshot:", "Hourly slot of the account value record."),
+  exclude("order-watch:", "Open orders at the last order check."),
+  exclude("order-watch-slot:", "Slot of the order check."),
+  exclude("order-fills:", "Fill times for the daily digest."),
+  exclude("digest:", "Marks that a daily digest was sent."),
+  exclude("digest-try:", "Daily digest attempts."),
+  exclude("digest-value:", "The account value at the last digest."),
+  exclude("digest-dividends:", "Dividends the digest has reported."),
+  exclude("report:", "Marks that a weekly or monthly report was sent."),
+  exclude("report-try:", "Report attempts."),
+  exclude("notify-outbox:", "Notifications waiting to be sent."),
+  exclude("pies-cache:", "Cached pie list."),
+  exclude("pie-cache:", "Cached pie details."),
+  exclude("pies-retired:", "That Trading 212 retired the pies API: asked again a day later."),
+  exclude("ledger:", "Copy of Trading 212's history, read again from Trading 212."),
+  exclude("value-estimate:", "The last estimate of the days before recording began: made again from the history."),
+  exclude("value-estimate-slot:", "Daily slot of the value estimate.")
+];
+var ITEM_KINDS = [JOURNAL, TARGETS, GOAL, WATCHLIST, PLANS, PRICE_ALERTS, ACCOUNT_ALERTS, LISTING_ALERT];
+var itemKindOf = (kind) => ITEM_KINDS.find((item) => item.kind === kind);
+var prefixOf = (kind) => KEY_FAMILIES.find((family) => family.kind === kind).prefix;
+var documentSchema = external_exports.object({
+  format: external_exports.literal(BACKUP_FORMAT),
+  schemaVersion: external_exports.literal(BACKUP_SCHEMA_VERSION),
+  exportedAt: time3,
+  app: external_exports.object({ name: external_exports.string().max(80), version: external_exports.string().max(40) }),
+  environment,
+  sampleData: external_exports.boolean().optional(),
+  data: external_exports.object(Object.fromEntries(BACKUP_KINDS.map((kind) => {
+    const item = itemKindOf(kind);
+    return [kind, (item ? external_exports.array(item.item).max(item.max) : external_exports.array(valuePoint).max(MAX_VALUE_DAYS)).optional()];
+  })))
+}).superRefine((document, context) => {
+  for (const kind of BACKUP_KINDS) {
+    if (kind === "valueHistory") continue;
+    document.data[kind]?.forEach((item, index) => {
+      if (item.environment !== document.environment) context.addIssue({ code: "custom", path: ["data", kind, index, "environment"], message: `Not the backup's account (${document.environment})` });
+    });
+  }
+});
+function withoutNulls(value) {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item)]));
+}
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.entries(value).filter(([, item]) => item !== void 0).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}`;
+  return JSON.stringify(value) ?? "null";
+}
+var invalid = (reason, message, details = {}) => fail("BACKUP_INVALID", message, { reason, ...details });
+function parseBackup(content) {
+  let raw = content;
+  if (typeof content === "string") {
+    if (content.length > MAX_BACKUP_CHARS) invalid("too_large", `The backup is larger than ${MAX_BACKUP_CHARS / 1e6} MB.`);
+    try {
+      raw = JSON.parse(content.replace(/^﻿/, ""));
+    } catch {
+      invalid("not_json", "This is not a TradePilot backup: it is not JSON.");
+    }
+  }
+  const head = raw && typeof raw === "object" ? raw : {};
+  if (head.format !== BACKUP_FORMAT) invalid("not_backup", `This is not a TradePilot backup: format is not "${BACKUP_FORMAT}".`);
+  if (head.schemaVersion !== BACKUP_SCHEMA_VERSION) {
+    const found = typeof head.schemaVersion === "number" ? head.schemaVersion : String(head.schemaVersion);
+    invalid("schema_version", typeof found === "number" && found > BACKUP_SCHEMA_VERSION ? `This backup is schema version ${found}, from a newer TradePilot; this one reads version ${BACKUP_SCHEMA_VERSION}. Update TradePilot, then restore it.` : `This backup's schema version (${found}) is not one TradePilot reads; it reads version ${BACKUP_SCHEMA_VERSION}.`, { found, version: BACKUP_SCHEMA_VERSION });
+  }
+  const parsed = documentSchema.safeParse(withoutNulls(raw));
+  if (!parsed.success) {
+    const issues = parsed.error.issues.slice(0, 3).map((issue2) => `${issue2.path.join(".") || "document"}: ${issue2.message}`);
+    invalid("invalid", `The backup does not pass its checks: ${issues.join("; ")}${parsed.error.issues.length > 3 ? ` (and ${parsed.error.issues.length - 3} more)` : ""}.`, { issue: issues[0] });
+  }
+  return parsed.data;
+}
+var emptyCounts = (inBackup) => ({ inBackup, added: 0, overwritten: 0, unchanged: 0, skipped: 0, removed: 0 });
+var Backups = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** One account's data as a backup document. Entries that would not pass a restore's checks are left out and counted. */
+  async export(environment2, now = /* @__PURE__ */ new Date()) {
+    const data = {};
+    const counts = Object.fromEntries(BACKUP_KINDS.map((kind) => [kind, 0]));
+    let leftOut = 0;
+    for (const kind of BACKUP_KINDS) {
+      const items = kind === "valueHistory" ? await this.exportValues(environment2) : await this.exportItems(itemKindOf(kind), environment2);
+      leftOut += items.leftOut;
+      data[kind] = items.items;
+      counts[kind] = items.items.length;
+    }
+    const backup = {
+      format: BACKUP_FORMAT,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: now.toISOString(),
+      app: { name: APP_META.name, version: APP_META.version },
+      environment: environment2,
+      ...this.deps.config.sampleData && environment2 === "demo" ? { sampleData: true } : {},
+      data
+    };
+    return {
+      kind: "backup_export",
+      environment: environment2,
+      fileName: `tradepilot212-backup-${environment2}-${now.toISOString().slice(0, 10)}.json`,
+      counts,
+      ...leftOut ? { leftOut } : {},
+      backup,
+      timestamp: now.toISOString()
+    };
+  }
+  async exportItems(kind, environment2) {
+    const items = [];
+    let leftOut = 0;
+    for (const entry of await this.deps.store.list(prefixOf(kind.kind))) {
+      const raw = withoutNulls(entry.value);
+      if (!raw || typeof raw !== "object" || raw.environment !== environment2) continue;
+      let parsed;
+      try {
+        parsed = kind.item.safeParse(kind.stored ? kind.stored(raw) : raw);
+      } catch {
+        leftOut += 1;
+        continue;
+      }
+      if (parsed.success) items.push(parsed.data);
+      else leftOut += 1;
+    }
+    items.sort(kind.order);
+    return { items: items.slice(0, kind.max), leftOut: leftOut + Math.max(0, items.length - kind.max) };
+  }
+  async exportValues(environment2) {
+    const series = valueSeries(this.deps.config.sampleData, environment2);
+    const points3 = [];
+    let leftOut = 0;
+    for (const entry of await this.deps.store.list(`value-history:${series}:`)) {
+      for (const point of Array.isArray(entry.value) ? entry.value : []) {
+        const parsed = valuePoint.safeParse(withoutNulls(point));
+        if (parsed.success) points3.push(parsed.data);
+        else leftOut += 1;
+      }
+    }
+    points3.sort((a, b) => a.date.localeCompare(b.date));
+    return { items: points3.slice(-MAX_VALUE_DAYS), leftOut: leftOut + Math.max(0, points3.length - MAX_VALUE_DAYS) };
+  }
+  /** The dry run: what a restore would do, with nothing written. */
+  async preview(content, options = {}) {
+    return (await this.plan(parseBackup(content), options)).report;
+  }
+  /** Restore a backup: the same plan as the dry run, then written in one batch. */
+  async restore(content, options = {}) {
+    const backup = parseBackup(content);
+    const target = options.environment ?? backup.environment;
+    if (target !== backup.environment && !options.allowOtherEnvironment)
+      fail("INVALID_INPUT", `This backup is of the ${backup.environment.toUpperCase()} account. Restoring it into ${target.toUpperCase()} needs allowOtherEnvironment: true.`, { field: "allowOtherEnvironment", from: backup.environment, to: target });
+    const { report, writes } = await this.plan(backup, options);
+    await writeAll(this.deps.store, writes);
+    return { ...report, kind: "backup_import", applied: true };
+  }
+  async plan(backup, options) {
+    const now = options.now ?? /* @__PURE__ */ new Date();
+    const target = options.environment ?? backup.environment;
+    const mode = options.mode ?? "merge";
+    const cross = target !== backup.environment;
+    const notes = /* @__PURE__ */ new Map();
+    const note = (code, kind, count = 1) => {
+      const key = `${code}:${kind ?? ""}`;
+      const current = notes.get(key);
+      notes.set(key, { code, ...kind ? { kind } : {}, count: (current?.count ?? 0) + count });
+    };
+    if (cross) note("other_environment");
+    if (backup.sampleData) note("sample_data");
+    const kinds = [];
+    const writes = [];
+    for (const kind of BACKUP_KINDS) {
+      const incoming = backup.data[kind];
+      if (incoming === void 0) {
+        note("kinds_missing");
+        kinds.push({ name: kind, ...emptyCounts(0) });
+        continue;
+      }
+      if (kind === "plans" && options.allowPlans === false) {
+        if (incoming.length) note("plans_need_order_tools", kind);
+        kinds.push({ name: kind, ...emptyCounts(incoming.length), skipped: incoming.length });
+        continue;
+      }
+      const counts = kind === "valueHistory" ? await this.planValues(incoming, target, mode, now, writes, (code, count) => note(code, kind, count)) : await this.planItems(itemKindOf(kind), incoming, { target, cross, mode, now }, writes, (code) => note(code, kind));
+      kinds.push({ name: kind, ...counts });
+    }
+    return {
+      report: {
+        kind: "backup_preview",
+        environment: target,
+        from: { environment: backup.environment, exportedAt: backup.exportedAt, appVersion: backup.app.version, ...backup.sampleData ? { sampleData: true } : {} },
+        mode,
+        crossEnvironment: cross,
+        applied: false,
+        kinds,
+        notes: [...notes.values()],
+        timestamp: now.toISOString()
+      },
+      writes
+    };
+  }
+  async planItems(kind, incoming, run, writes, note) {
+    const counts = emptyCounts(incoming.length);
+    const existing = await this.deps.store.list(prefixOf(kind.kind));
+    const byKey = new Map(existing.map((entry) => [entry.key, entry.value]));
+    const mine = existing.filter((entry) => entry.value?.environment === run.target);
+    const context = { ...run, mine, note, scratch: /* @__PURE__ */ new Map() };
+    const others = existing.length - mine.length;
+    const limit = !kind.limit ? Infinity : kind.limit.per === "account" ? kind.limit.count : kind.limit.count - others;
+    const mineKeys = new Set(mine.map((entry) => entry.key));
+    let size = run.mode === "merge" ? mine.length : 0;
+    const kept = /* @__PURE__ */ new Set();
+    const handled = /* @__PURE__ */ new Set();
+    const heldElsewhere = (key) => {
+      const holder = byKey.get(key);
+      return holder !== void 0 && holder.environment !== run.target;
+    };
+    for (const original of incoming) {
+      let item = { ...original, environment: run.target };
+      let key = kind.key(item);
+      if (kind.id && heldElsewhere(key)) {
+        const derived2 = kind.id.with(item, `${kind.id.of(item).slice(0, 56)}-${run.target}`);
+        item = heldElsewhere(kind.key(derived2)) ? kind.id.with(item, `${kind.id.of(item).split("_")[0]}_${randomToken(12)}`) : derived2;
+        key = kind.key(item);
+        note("new_ids");
+      }
+      if (handled.has(key)) {
+        counts.skipped += 1;
+        continue;
+      }
+      handled.add(key);
+      const restored = kind.restore ? kind.restore(item, key, context) : item;
+      if (typeof restored === "string") {
+        note(restored);
+        counts.skipped += 1;
+        continue;
+      }
+      const counted2 = run.mode === "replace" || !mineKeys.has(key);
+      if (counted2 && size >= limit) {
+        note("over_limit");
+        counts.skipped += 1;
+        continue;
+      }
+      if (counted2) size += 1;
+      kept.add(key);
+      const current = byKey.get(key);
+      if (current === void 0) counts.added += 1;
+      else if (canonical(restored) === canonical(withoutNulls(kind.stored ? kind.stored(current) : current))) {
+        counts.unchanged += 1;
+        continue;
+      } else counts.overwritten += 1;
+      writes.push({ key, value: restored });
+    }
+    if (run.mode === "replace") {
+      for (const entry of mine) {
+        if (kept.has(entry.key)) continue;
+        counts.removed += 1;
+        writes.push({ key: entry.key, delete: true });
+      }
+    }
+    return counts;
+  }
+  /**
+   * The account value merges by day: a day only one side has is kept, and a day both have keeps the later reading. A
+   * restore never removes a recorded day, a replace included: a day lost cannot be read again.
+   */
+  async planValues(incoming, target, mode, now, writes, note) {
+    const counts = emptyCounts(incoming.length);
+    const series = valueSeries(this.deps.config.sampleData, target);
+    const byDate = /* @__PURE__ */ new Map();
+    for (const entry of await this.deps.store.list(`value-history:${series}:`)) {
+      for (const point of Array.isArray(entry.value) ? entry.value : []) {
+        const parsed = valuePoint.safeParse(withoutNulls(point));
+        if (parsed.success) byDate.set(parsed.data.date, parsed.data);
+      }
+    }
+    const before = new Set(byDate.keys());
+    const touched = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
+    let old = 0;
+    let newer = 0;
+    for (const point of [...incoming].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+      if (seen.has(point.date)) {
+        counts.skipped += 1;
+        continue;
+      }
+      seen.add(point.date);
+      if (Date.parse(point.at) + VALUE_KEEP_MS <= now.getTime()) {
+        old += 1;
+        counts.skipped += 1;
+        continue;
+      }
+      const current = byDate.get(point.date);
+      if (!current) counts.added += 1;
+      else if (canonical(current) === canonical(point)) {
+        counts.unchanged += 1;
+        continue;
+      } else if (Date.parse(point.at) > Date.parse(current.at)) counts.overwritten += 1;
+      else {
+        newer += 1;
+        counts.skipped += 1;
+        continue;
+      }
+      byDate.set(point.date, point);
+      touched.add(point.date.slice(0, 7));
+    }
+    if (old) note("old_days", old);
+    if (newer) note("newer_days", newer);
+    if (mode === "replace") {
+      const kept = [...before].filter((date5) => !seen.has(date5)).length;
+      if (kept) note("days_kept", kept);
+    }
+    for (const month of [...touched].sort()) {
+      const points3 = [...byDate.values()].filter((point) => point.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
+      const latest = Math.max(...points3.map((point) => Date.parse(point.at)));
+      writes.push({ key: valueMonthKey(series, `${month}-01`), value: points3, expiresAt: latest + VALUE_KEEP_MS });
+    }
+    return counts;
+  }
+};
+var BACKUP_KIND_WORDS = {
+  journal: "journal notes",
+  targets: "target weights",
+  goal: "goal",
+  watchlist: "watchlist instruments",
+  plans: "investment plans",
+  priceAlerts: "price alerts",
+  accountAlerts: "account alerts",
+  listingAlert: "listing alert",
+  valueHistory: "days of account value"
+};
+function backupExportText(exported) {
+  const listed = BACKUP_KINDS.filter((kind) => exported.counts[kind]).map((kind) => `${BACKUP_KIND_WORDS[kind]} ${exported.counts[kind]}`);
+  const leftOut = exported.leftOut ? ` Stored entries that would not pass a restore's checks were left out: ${exported.leftOut}.` : "";
+  return `Backed up TradePilot's own data for the ${exported.environment.toUpperCase()} account: ${listed.length ? listed.join(", ") : "nothing saved yet"}.${leftOut} API keys, sign-ins and tokens are not in it.`;
+}
+function backupReportText(report, otherEnvironment = "Restoring it into the other account needs allowOtherEnvironment: true.") {
+  const labels = BACKUP_KIND_WORDS;
+  const parts = (row) => [
+    row.added ? `${row.added} added` : "",
+    row.overwritten ? `${row.overwritten} replaced` : "",
+    row.unchanged ? `${row.unchanged} unchanged` : "",
+    row.skipped ? `${row.skipped} left out` : "",
+    row.removed ? `${row.removed} removed` : ""
+  ].filter(Boolean).join(", ");
+  const rows2 = report.kinds.filter((row) => row.inBackup || row.removed).map((row) => `- ${labels[row.name]}: ${row.inBackup} in the backup${parts(row) ? `; ${parts(row)}` : ""}`);
+  const noteText = (item) => {
+    const count = item.count ?? 0;
+    const kind = item.kind ? labels[item.kind] : "";
+    switch (item.code) {
+      case "other_environment":
+        return `The backup is of the ${report.from.environment.toUpperCase()} account and goes into ${report.environment.toUpperCase()}.`;
+      case "auto_execute_off":
+        return `${count} plan(s) ran unattended; restored, they wait for your confirmation. Turn unattended runs on again on a Demo plan if you want them.`;
+      case "plans_rescheduled":
+        return `${count} plan(s) were due in the past; they are due at their next date from now.`;
+      case "plans_need_order_tools":
+        return "Plans are left as they are: this server has no order tools (trade:write, TRADEPILOT_ALLOW_WRITES).";
+      case "over_limit":
+        return `${count} ${kind} left out: the store keeps no more.`;
+      case "new_ids":
+        return `${count} ${kind} get a new id: their id is in use in the other account.`;
+      case "order_links_dropped":
+        return `${count} journal note(s) no longer point to an order: the order ids were of the other account.`;
+      case "order_has_note":
+        return `${count} journal note(s) left out: the account already has another note on that order.`;
+      case "old_days":
+        return `${count} day(s) of account value left out: older than the record keeps (about six years).`;
+      case "newer_days":
+        return `${count} day(s) of account value left out: this account recorded them later than the backup.`;
+      case "days_kept":
+        return `${count} recorded day(s) not in the backup are kept: a restore never removes a day of the account value.`;
+      case "sample_data":
+        return "The backup was made from the simulated account (sample data).";
+      case "kinds_missing":
+        return `${count} kind(s) are not in the backup and stay as they are.`;
+    }
+  };
+  const lead = report.applied ? `Restored the ${report.from.environment.toUpperCase()} backup of ${report.from.exportedAt.slice(0, 10)} into ${report.environment.toUpperCase()} (${report.mode}).` : `Dry run, nothing written: restoring the ${report.from.environment.toUpperCase()} backup of ${report.from.exportedAt.slice(0, 10)} into ${report.environment.toUpperCase()} (${report.mode}) would do this.`;
+  const ask2 = !report.applied && report.crossEnvironment && otherEnvironment ? [otherEnvironment] : [];
+  return [lead, ...rows2, ...report.notes.map(noteText), ...ask2].join("\n");
+}
+
 // src/shared/holding-risk.ts
 var MIN_WEEKS = 26;
 var MATRIX_SIZE = 10;
@@ -42452,19 +45219,19 @@ var PARITY_ROUNDS = 1e3;
 var PARITY_SETTLED = 1e-12;
 var PARITY_SPREAD = 1e-6;
 var MAX_PARITY_TARGETS = 20;
-var DAY_MS7 = 864e5;
-var round13 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
-var dayNumber2 = (date5) => Date.parse(`${date5}T00:00:00Z`) / DAY_MS7;
-var weekdayOf3 = (day2) => ((day2 + 3) % 7 + 7) % 7;
-var weekOf = (day2) => day2 - weekdayOf3(day2);
+var DAY_MS12 = 864e5;
+var round16 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
+var dayNumber2 = (date5) => Date.parse(`${date5}T00:00:00Z`) / DAY_MS12;
+var weekdayOf3 = (day3) => ((day3 + 3) % 7 + 7) % 7;
+var weekOf = (day3) => day3 - weekdayOf3(day3);
 function weeklyCloses(points3, today) {
   const now = dayNumber2(today);
   const open2 = weekdayOf3(now) < 5 ? weekOf(now) : void 0;
   const weeks = /* @__PURE__ */ new Map();
   for (const point of points3) {
-    const day2 = dayNumber2(point.date);
-    if (!Number.isFinite(day2) || !(point.close > 0) || day2 > now) continue;
-    const week = weekOf(day2);
+    const day3 = dayNumber2(point.date);
+    if (!Number.isFinite(day3) || !(point.close > 0) || day3 > now) continue;
+    const week = weekOf(day3);
     if (week === open2) continue;
     const seen = weeks.get(week);
     if (!seen || seen.date <= point.date) weeks.set(week, { date: point.date, close: point.close });
@@ -42508,10 +45275,10 @@ function holdingRiskOf(inputs, today, totalValue, onCovariance, alongside = [], 
   const besides = [...new Map(alongside.filter((input2) => !held.has(input2.ticker)).map((input2) => [input2.ticker, weeklyCloses(input2.points, today)]))];
   const unmeasured = [];
   const beside = [];
-  for (const [ticker, weeks] of besides) {
-    if (jumps(weeks)) unmeasured.push({ ticker, reason: "jumps" });
-    else if (!common.every((week) => weeks.has(week))) unmeasured.push({ ticker, reason: "short" });
-    else beside.push({ ticker, returns: weeklyReturns(weeks) });
+  for (const [ticker2, weeks] of besides) {
+    if (jumps(weeks)) unmeasured.push({ ticker: ticker2, reason: "jumps" });
+    else if (!common.every((week) => weeks.has(week))) unmeasured.push({ ticker: ticker2, reason: "short" });
+    else beside.push({ ticker: ticker2, returns: weeklyReturns(weeks) });
   }
   const n = common.length - 1;
   const series = [...returns, ...beside.map((input2) => input2.returns)];
@@ -42528,14 +45295,14 @@ function holdingRiskOf(inputs, today, totalValue, onCovariance, alongside = [], 
   const parity = parityOf(solvedOn(covariance, returns, means, own2), weights, own2);
   const rows2 = measured.map((input2, i) => ({
     ticker: input2.ticker,
-    weight: round13(weights[i]),
-    volatility: round13(own2[i]),
-    risk: round13(weights[i] * withPortfolio[i] / variance),
-    correlation: own2[i] > 0 ? round13(Math.max(-1, Math.min(1, withPortfolio[i] / (own2[i] * volatility)))) : 0,
-    ...parity ? { parity: round13(parity[i]) } : {}
+    weight: round16(weights[i]),
+    volatility: round16(own2[i]),
+    risk: round16(weights[i] * withPortfolio[i] / variance),
+    correlation: own2[i] > 0 ? round16(Math.max(-1, Math.min(1, withPortfolio[i] / (own2[i] * volatility)))) : 0,
+    ...parity ? { parity: round16(parity[i]) } : {}
   })).sort((a, b) => b.risk - a.risk || b.weight - a.weight);
   const largest = measured.map((input2, i) => ({ ticker: input2.ticker, i, value: input2.value })).sort((a, b) => b.value - a.value).slice(0, MATRIX_SIZE);
-  const correlation = (i, j2) => i === j2 ? 1 : own2[i] > 0 && own2[j2] > 0 ? round13(Math.max(-1, Math.min(1, covariance[i][j2] / (own2[i] * own2[j2]))), 4) : 0;
+  const correlation = (i, j2) => i === j2 ? 1 : own2[i] > 0 && own2[j2] > 0 ? round16(Math.max(-1, Math.min(1, covariance[i][j2] / (own2[i] * own2[j2]))), 4) : 0;
   const dateOf = (week) => measured.map((input2) => input2.weeks.get(week).date).sort().at(-1);
   onCovariance?.({ tickers: [...measured.map((input2) => input2.ticker), ...beside.map((input2) => input2.ticker)], matrix: all, ...unmeasured.length ? { unmeasured } : {} });
   const sensitivity = market && marketOf(measured, weights, common, market, today);
@@ -42543,15 +45310,15 @@ function holdingRiskOf(inputs, today, totalValue, onCovariance, alongside = [], 
     from: dateOf(common[0]),
     to: dateOf(common[n]),
     weeks: n,
-    volatility: round13(volatility),
-    diversification: round13(measured.reduce((sum, _, i) => sum + weights[i] * own2[i], 0) / volatility, 4),
-    covered: round13(value / total, 4),
+    volatility: round16(volatility),
+    diversification: round16(measured.reduce((sum, _, i) => sum + weights[i] * own2[i], 0) / volatility, 4),
+    covered: round16(value / total, 4),
     rows: rows2,
     correlations: { tickers: largest.map((entry) => entry.ticker), matrix: largest.map((a) => largest.map((b) => correlation(a.i, b.i))) },
     ...short.length ? { short } : {},
     ...jumped.length ? { jumps: jumped.map((input2) => input2.ticker) } : {},
     mix: mixOf(measured, weights, common, dateOf, value),
-    ...parity ? { parityVolatility: round13(Math.sqrt(Math.max(0, quadratic(covariance, parity)))) } : {},
+    ...parity ? { parityVolatility: round16(Math.sqrt(Math.max(0, quadratic(covariance, parity)))) } : {},
     ...sensitivity ? { market: sensitivity } : {}
   };
 }
@@ -42579,7 +45346,7 @@ function marketOf(measured, weights, common, market, today) {
     const own2 = Math.sqrt(covarianceOf(series, series));
     return own2 > 0 ? Math.max(-1, Math.min(1, covarianceOf(series, benchmark2) / (own2 * sd))) : 0;
   };
-  const rows2 = measured.map((input2, i) => ({ ticker: input2.ticker, weight: round13(weights[i]), beta: round13(covarianceOf(holdings[i], benchmark2) / variance, 4), correlation: round13(correlationWith(holdings[i]), 4) })).sort((a, b) => b.beta - a.beta || b.weight - a.weight);
+  const rows2 = measured.map((input2, i) => ({ ticker: input2.ticker, weight: round16(weights[i]), beta: round16(covarianceOf(holdings[i], benchmark2) / variance, 4), correlation: round16(correlationWith(holdings[i]), 4) })).sort((a, b) => b.beta - a.beta || b.weight - a.weight);
   let worst;
   for (const [week, close] of closes2) {
     const before = closes2.get(week - 7);
@@ -42594,11 +45361,11 @@ function marketOf(measured, weights, common, market, today) {
     from: closes2.get(weeks[0]).date,
     to: closes2.get(weeks.at(-1)).date,
     weeks: n,
-    volatility: round13(sd * Math.sqrt(WEEKS_A_YEAR)),
-    beta: round13(weights.reduce((sum, weight2, i) => sum + weight2 * covarianceOf(holdings[i], benchmark2) / variance, 0), 4),
-    correlation: round13(correlationWith(mix), 4),
+    volatility: round16(sd * Math.sqrt(WEEKS_A_YEAR)),
+    beta: round16(weights.reduce((sum, weight2, i) => sum + weight2 * covarianceOf(holdings[i], benchmark2) / variance, 0), 4),
+    correlation: round16(correlationWith(mix), 4),
     rows: rows2,
-    ...worst ? { worstWeek: { date: closes2.get(worst.week).date, market: round13(worst.move), ...worstMix === void 0 ? {} : { mix: round13(worstMix) } } } : {}
+    ...worst ? { worstWeek: { date: closes2.get(worst.week).date, market: round16(worst.move), ...worstMix === void 0 ? {} : { mix: round16(worstMix) } } } : {}
   };
 }
 function shrunkCovariance(returns, means) {
@@ -42652,7 +45419,7 @@ function parityOf(covariance, weights, own2) {
   const n = moving.length;
   const target = 1 / n;
   const x = moving.map((i) => 1 / own2[i]);
-  for (let round23 = 0; round23 < PARITY_ROUNDS; round23 += 1) {
+  for (let round24 = 0; round24 < PARITY_ROUNDS; round24 += 1) {
     let moved = 0;
     for (let i = 0; i < n; i += 1) {
       const a = sigma[i][i];
@@ -42679,7 +45446,7 @@ function parityOf(covariance, weights, own2) {
 }
 var OVER_ACCOUNT = 5e-4;
 function riskAtWeights(covariance, weights) {
-  const x = covariance.tickers.map((ticker) => Math.max(0, weights.get(ticker) ?? 0));
+  const x = covariance.tickers.map((ticker2) => Math.max(0, weights.get(ticker2) ?? 0));
   const weight2 = x.reduce((sum, value) => sum + value, 0);
   if (!(weight2 > 0) || !Number.isFinite(weight2)) return void 0;
   const w = x.map((value) => value / weight2);
@@ -42690,19 +45457,19 @@ function riskAtWeights(covariance, weights) {
     volatility,
     scaled: volatility * weight2,
     weight: weight2,
-    shares: new Map(covariance.tickers.map((ticker, i) => [ticker, variance > 0 ? w[i] * withMix[i] / variance : 0]))
+    shares: new Map(covariance.tickers.map((ticker2, i) => [ticker2, variance > 0 ? w[i] * withMix[i] / variance : 0]))
   };
 }
 function targetRiskOf(covariance, holdings, targets, sellUntargeted, cashWeight = 0) {
   const today = new Map(holdings.filter((holding3) => holding3.weight > 0).map((holding3) => [holding3.ticker, holding3.weight]));
   const after = /* @__PURE__ */ new Map();
-  for (const [ticker, weight2] of today) after.set(ticker, targets.get(ticker) ?? (sellUntargeted ? 0 : weight2));
-  for (const [ticker, weight2] of targets) if (!after.has(ticker)) after.set(ticker, weight2);
+  for (const [ticker2, weight2] of today) after.set(ticker2, targets.get(ticker2) ?? (sellUntargeted ? 0 : weight2));
+  for (const [ticker2, weight2] of targets) if (!after.has(ticker2)) after.set(ticker2, weight2);
   const now = riskAtWeights(covariance, today);
   const atTargets = riskAtWeights(covariance, after);
   if (!now || !atTargets) return void 0;
   const measured = new Set(covariance.tickers);
-  const unmeasured = (weights) => [...weights].filter(([ticker, weight2]) => weight2 > 0 && !measured.has(ticker)).map(([ticker]) => ticker);
+  const unmeasured = (weights) => [...weights].filter(([ticker2, weight2]) => weight2 > 0 && !measured.has(ticker2)).map(([ticker2]) => ticker2);
   const leftOut = [.../* @__PURE__ */ new Set([...unmeasured(today), ...unmeasured(after)])];
   const whole = !leftOut.length && atTargets.weight + Math.max(0, cashWeight) <= 1 + OVER_ACCOUNT;
   return { now, atTargets, ...whole ? { account: { now: now.scaled, atTargets: atTargets.scaled } } : {}, leftOut };
@@ -42713,9 +45480,9 @@ function withTargetVolatility(analysis, covariance) {
   const risk = targetRiskOf(covariance, analysis.holdings, new Map(drift.rows.map((row) => [row.ticker, row.target])), !!drift.sellUntargeted, drift.cash.target);
   if (!risk) return analysis;
   const volatility = {
-    now: round13(risk.now.volatility),
-    atTargets: round13(risk.atTargets.volatility),
-    ...risk.account ? { account: { now: round13(risk.account.now), atTargets: round13(risk.account.atTargets) } } : {},
+    now: round16(risk.now.volatility),
+    atTargets: round16(risk.atTargets.volatility),
+    ...risk.account ? { account: { now: round16(risk.account.now), atTargets: round16(risk.account.atTargets) } } : {},
     ...risk.leftOut.length ? { leftOut: risk.leftOut } : {}
   };
   return { ...analysis, drift: { ...drift, volatility } };
@@ -42739,7 +45506,7 @@ function equalRiskTargets(analysis) {
   const cashWeight = Math.max(0, floor(Math.min((analysis.availableCash ?? 0) / whole, 1 - taken)));
   if (taken + cashWeight > 1 + 1e-9) return void 0;
   const sold = moved.reduce((sum, row) => sum + Math.max(0, value(row) - after(row)), 0) / measured;
-  return { targets, cashWeight, sold: round13(sold), ...moved.length < rows2.length ? { partial: true } : {} };
+  return { targets, cashWeight, sold: round16(sold), ...moved.length < rows2.length ? { partial: true } : {} };
 }
 function mixOf(measured, weights, common, dateOf, value) {
   const steps = common.slice(1).map((week, index) => {
@@ -42751,18 +45518,18 @@ function mixOf(measured, weights, common, dateOf, value) {
   let level = 1;
   const series = [{ date: dateOf(common[0]), return: 0 }, ...steps.map((point2) => {
     level *= 1 + point2.return;
-    return { date: point2.date, return: round13(level - 1) };
+    return { date: point2.date, return: round16(level - 1) };
   })];
   const sorted = [...weekly].sort((a, b) => a.return - b.return || a.date.localeCompare(b.date));
   const tail = sorted.slice(0, Math.ceil(weekly.length / BAD_WEEK_ONE_IN));
   const drawdown = drawdownOf(series);
-  const point = (at) => ({ date: at.date, return: round13(at.return) });
+  const point = (at) => ({ date: at.date, return: round16(at.return) });
   return {
-    value: round13(value, 2),
+    value: round16(value, 2),
     series,
-    return: round13(level - 1),
-    badWeek: round13(tail.at(-1).return),
-    badWeeks: round13(tail.reduce((sum, at) => sum + at.return, 0) / tail.length),
+    return: round16(level - 1),
+    badWeek: round16(tail.at(-1).return),
+    badWeeks: round16(tail.reduce((sum, at) => sum + at.return, 0) / tail.length),
     worst: point(sorted[0]),
     best: point(weekly.reduce((top, at) => at.return > top.return ? at : top)),
     up: weekly.filter((at) => at.return > 0).length,
@@ -42773,9 +45540,9 @@ function mixOf(measured, weights, common, dateOf, value) {
 var MARKET_FALLS = [-0.05, -0.1, -0.2];
 function marketScenarios(beta, value, accountValue) {
   return MARKET_FALLS.map((market) => {
-    const move = round13(beta * market);
-    const amount2 = round13(move * value, 2);
-    return { market, move, amount: amount2, ...accountValue && accountValue > 0 ? { account: round13(amount2 / accountValue) } : {} };
+    const move = round16(beta * market);
+    const amount2 = round16(move * value, 2);
+    return { market, move, amount: amount2, ...accountValue && accountValue > 0 ? { account: round16(amount2 / accountValue) } : {} };
   });
 }
 
@@ -42783,22 +45550,24 @@ function marketScenarios(beta, value, accountValue) {
 var NO_SHARES = 1e-6;
 var SPLIT_JUMP = { up: 1.8, down: 0.55 };
 var FILL_OFF = { up: 1.4, down: 0.7 };
-var round14 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
+var round17 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
 function positionHistory(input2) {
   const closes2 = input2.closes.filter((point) => point.close > 0);
   if (closes2.length < 2 || !(input2.rate > 0)) return void 0;
-  const dayOf3 = (at) => at.slice(0, 10);
-  const fills = input2.fills.filter((fill) => Number.isFinite(fill.quantity) && fill.quantity !== 0 && fill.price > 0 && dayOf3(fill.at) >= closes2[0].date);
+  const dayOf5 = (at) => at.slice(0, 10);
+  const fills = input2.fills.filter((fill) => Number.isFinite(fill.quantity) && fill.quantity !== 0 && (fill.kind === "free" || fill.kind === "close" || fill.price > 0) && dayOf5(fill.at) >= closes2[0].date);
   for (let index = 1; index < closes2.length; index++) {
     const ratio2 = closes2[index].close / closes2[index - 1].close;
     if (ratio2 >= SPLIT_JUMP.up || ratio2 <= SPLIT_JUMP.down) return "split";
   }
+  const closeOf = (date5) => closes2.filter((point) => point.date <= date5).at(-1);
   for (const fill of fills) {
-    const close = closes2.filter((point) => point.date <= dayOf3(fill.at)).at(-1);
-    const ratio2 = fill.price / close.close;
+    if (fill.kind) continue;
+    const ratio2 = fill.price / closeOf(dayOf5(fill.at)).close;
     if (ratio2 >= FILL_OFF.up || ratio2 <= FILL_OFF.down) return "split";
   }
-  const after = (date5) => fills.filter((fill) => dayOf3(fill.at) > date5).reduce((sum, fill) => sum + fill.quantity, 0);
+  const putIn = (fill) => fill.quantity * (fill.kind === "free" ? 0 : fill.kind === "close" ? closeOf(dayOf5(fill.at)).close : fill.price);
+  const after = (date5) => fills.filter((fill) => dayOf5(fill.at) > date5).reduce((sum, fill) => sum + fill.quantity, 0);
   let startShares = input2.quantity - after(closes2[0].date);
   if (Math.abs(startShares) < NO_SHARES) startShares = 0;
   const startValue = startShares * closes2[0].close / input2.rate;
@@ -42807,39 +45576,22 @@ function positionHistory(input2) {
     let shares2 = input2.quantity - after(point.date);
     if (Math.abs(shares2) < NO_SHARES) shares2 = 0;
     if (shares2 < 0) return "quantity";
-    const traded = fills.filter((fill) => dayOf3(fill.at) > closes2[0].date && dayOf3(fill.at) <= point.date).reduce((sum, fill) => sum + fill.quantity * fill.price, 0);
-    days.push({ date: point.date, shares: round14(shares2, 8), value: round14(shares2 * point.close / input2.rate), base: round14(startValue + traded / input2.rate) });
+    const traded = fills.filter((fill) => dayOf5(fill.at) > closes2[0].date && dayOf5(fill.at) <= point.date).reduce((sum, fill) => sum + putIn(fill), 0);
+    days.push({ date: point.date, shares: round17(shares2, 8), value: round17(shares2 * point.close / input2.rate), base: round17(startValue + traded / input2.rate) });
   }
-  if (!days.some((day2) => day2.shares > 0)) return void 0;
+  if (!days.some((day3) => day3.shares > 0)) return void 0;
   const last = days[days.length - 1];
-  return { days, startShares: round14(startShares, 8), gain: round14(last.value - last.base) };
+  const counted2 = [...new Set(fills.filter((fill) => fill.kind && dayOf5(fill.at) > closes2[0].date).map((fill) => fill.kind))];
+  return { days, startShares: round17(startShares, 8), gain: round17(last.value - last.base), ...counted2.length ? { counted: counted2 } : {} };
 }
 var MAX_READ_FILLS = 200;
 function holdingPositionHistory(data) {
   const history = data.history;
   if (!data.prices || data.prices.points.length < 2 || !history) return void 0;
-  if (history.fillsNotTrades) return "split";
-  const traded = history.fills.filter((fill) => !isSplitType(fill.fillType));
+  const actions = history.corporateActions ?? [];
+  if (history.fillsNotTrades || actions.some((action) => action.rule === "undecided")) return "action";
+  const traded = history.fills.filter((fill) => isTradeType(fill.fillType));
   if (history.fillsUnpriced || traded.some((fill) => fill.quantity && (!fill.filledAt || !fill.price))) return "fills";
-  const today = (at, quantity, price) => {
-    const factor = splitFactor(history.splits, Date.parse(at));
-    return { at, quantity: quantity * factor, price: price / factor };
-  };
-  const fills = [
-    ...traded.flatMap((fill) => {
-      if (!fill.filledAt || !fill.price || !fill.quantity) return [];
-      const sell = String(fill.side ?? "").toUpperCase() === "SELL" || fill.quantity < 0;
-      return [today(fill.filledAt, sell ? -Math.abs(fill.quantity) : Math.abs(fill.quantity), fill.price)];
-    }),
-    ...(history.olderFills ?? []).map((fill) => today(fill.filledAt, fill.side === "SELL" ? -fill.quantity : fill.quantity, fill.price))
-  ];
-  let closes2 = adjustCloses(data.prices.points, history.splits);
-  const shortened = history.fillsTruncated || history.fills.length + (history.olderFills?.length ?? 0) >= MAX_READ_FILLS;
-  if (shortened) {
-    if (!fills.length) return "fills";
-    const oldest = fills.reduce((day2, fill) => fill.at.slice(0, 10) < day2 ? fill.at.slice(0, 10) : day2, fills[0].at.slice(0, 10));
-    closes2 = closes2.filter((point) => point.date >= oldest);
-  }
   const position = data.position;
   const value = position?.walletImpact?.currentValue;
   let rate;
@@ -42855,48 +45607,38 @@ function holdingPositionHistory(data) {
     if (local > 0 && account > 0) [rate, fillRates] = [local / account, true];
   }
   if (!rate) return void 0;
+  const today = (at, quantity, price, kind) => {
+    const factor = splitFactor(history.splits, Date.parse(at));
+    return { at, quantity: quantity * factor, price: price / factor, ...kind ? { kind } : {} };
+  };
+  const fills = [
+    ...traded.flatMap((fill) => {
+      if (!fill.filledAt || !fill.price || !fill.quantity) return [];
+      const sell = String(fill.side ?? "").toUpperCase() === "SELL" || fill.quantity < 0;
+      return [today(fill.filledAt, sell ? -Math.abs(fill.quantity) : Math.abs(fill.quantity), fill.price)];
+    }),
+    ...(history.olderFills ?? []).map((fill) => today(fill.filledAt, fill.side === "SELL" ? -fill.quantity : fill.quantity, fill.price)),
+    ...actions.flatMap((action) => {
+      if (!action.quantity) return [];
+      if (action.rule === "free") return [today(action.at, action.quantity, 0, "free")];
+      if (action.rule === "scrip" && action.value !== void 0 && action.quantity > 0) return [today(action.at, action.quantity, action.value * rate / action.quantity, "cost")];
+      return [today(action.at, action.quantity, 0, "close")];
+    })
+  ];
+  let closes2 = adjustCloses(data.prices.points, history.splits);
+  const shortened = history.fillsTruncated || history.fills.length + (history.olderFills?.length ?? 0) >= MAX_READ_FILLS;
+  if (shortened) {
+    if (!fills.length) return "fills";
+    const oldest = fills.reduce((day3, fill) => fill.at.slice(0, 10) < day3 ? fill.at.slice(0, 10) : day3, fills[0].at.slice(0, 10));
+    closes2 = closes2.filter((point) => point.date >= oldest);
+  }
   const drawn = positionHistory({ closes: closes2, fills, quantity: position?.quantity ?? 0, rate });
   if (!drawn || typeof drawn !== "object") return drawn;
-  return { ...drawn, ...shortened ? { shortened: true } : {}, ...fillRates ? { fillRates: true } : {} };
+  const parent = closes2.length > 0 && actions.some((action) => action.rule === "spinOff" && action.role === "parent" && action.at.slice(0, 10) > closes2[0].date);
+  const counted2 = [...drawn.counted ?? [], ...parent ? ["parent"] : []];
+  const { counted: _counted, ...rest } = drawn;
+  return { ...rest, ...shortened ? { shortened: true } : {}, ...fillRates ? { fillRates: true } : {}, ...counted2.length ? { counted: counted2 } : {} };
 }
-
-// src/shared/prices.ts
-var PRICE_RANGES = [
-  ["1m", 31],
-  ["3m", 92],
-  ["6m", 183],
-  ["1y", 366]
-];
-var DAY_MS8 = 864e5;
-var RANGE_SLACK_DAYS = 6;
-function rangeCovered(points3, days) {
-  const first = points3[0];
-  const last = points3[points3.length - 1];
-  return !!first && !!last && Date.parse(`${first.date}T00:00:00Z`) <= Date.parse(`${last.date}T00:00:00Z`) - (days - RANGE_SLACK_DAYS) * DAY_MS8;
-}
-function pricesIn(points3, days) {
-  const last = points3[points3.length - 1];
-  if (!last) return [];
-  const start = Date.parse(`${last.date}T00:00:00Z`) - days * DAY_MS8;
-  return points3.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= start);
-}
-function priceMove(points3) {
-  const first = points3[0];
-  const last = points3[points3.length - 1];
-  if (!first || !last || points3.length < 2) return void 0;
-  let high = first;
-  let low = first;
-  for (const point of points3) {
-    if (point.close > high.close) high = point;
-    if (point.close < low.close) low = point;
-  }
-  return { first, last, change: last.close / first.close - 1, high, low };
-}
-
-// src/shared/watchlist.ts
-var MAX_WATCHLIST = 50;
-var MAX_WATCH_NOTE = 200;
-var WATCH_PERIODS = ["1d", "1m", "3m", "1y"];
 
 // src/core/text-summary.ts
 var MAX_ROWS = 30;
@@ -42907,8 +45649,8 @@ function num2(value, digits = 2) {
 var signed = (value, digits = 2) => value === void 0 ? "?" : `${value > 0 ? "+" : ""}${num2(value, digits)}`;
 var money3 = (value, currency) => `${num2(value)}${currency ? ` ${currency}` : ""}`;
 var pct = (value, digits = 1) => value === void 0 || value === null ? "?" : `${num2(value * 100, digits)}%`;
-var env = (environment) => environment.toUpperCase();
-var day = (value) => value ? value.slice(0, 10) : "?";
+var env = (environment2) => environment2.toUpperCase();
+var day2 = (value) => value ? value.slice(0, 10) : "?";
 var minute = (value) => value ? `${value.slice(0, 16).replace("T", " ")} UTC` : "?";
 function rows(items, line, max = MAX_ROWS) {
   const shown = items.slice(0, max).map((item) => `- ${line(item)}`);
@@ -42917,8 +45659,8 @@ function rows(items, line, max = MAX_ROWS) {
 function section(title, lines) {
   return lines.length ? [`${title}:`, ...lines] : [];
 }
-function credentialsLine(environment, credentials) {
-  return credentials && !credentials[environment] ? [`${env(environment)} credentials are not configured, so there is no ${env(environment)} data.`] : [];
+function credentialsLine(environment2, credentials) {
+  return credentials && !credentials[environment2] ? [`${env(environment2)} credentials are not configured, so there is no ${env(environment2)} data.`] : [];
 }
 function draftLine(draft, instrument) {
   const price = draft.type === "limit" ? ` @ ${num2(draft.limitPrice, 6)}` : draft.type === "stop" ? ` @ ${num2(draft.stopPrice, 6)}` : "";
@@ -42933,7 +45675,7 @@ function quoted(text, max = 160) {
 }
 function journalLine(entry, withTicker = true) {
   const order = entry.order ? ` ${entry.order.side.toUpperCase()} ${num2(entry.order.quantity, 8)} ${entry.order.type.replace("_", "-")}${entry.order.unconfirmed ? " (result unclear when sent)" : ""}` : "";
-  return `${entry.id} ${day(entry.createdAt)}${withTicker ? ` ${entry.ticker}` : ""}${entry.orderId ? ` order ${entry.orderId}` : ""}${order}${entry.thesis ? `; why: ${quoted(entry.thesis)}` : ""}${entry.review ? `; review: ${quoted(entry.review)}` : ""}${entry.tags?.length ? `; tags ${entry.tags.join(", ")}` : ""}`;
+  return `${entry.id} ${day2(entry.createdAt)}${withTicker ? ` ${entry.ticker}` : ""}${entry.orderId ? ` order ${entry.orderId}` : ""}${order}${entry.thesis ? `; why: ${quoted(entry.thesis)}` : ""}${entry.review ? `; review: ${quoted(entry.review)}` : ""}${entry.tags?.length ? `; tags ${entry.tags.join(", ")}` : ""}`;
 }
 var signedPct = (value) => {
   const shown = Math.round(value * 1e3) / 10 || 0;
@@ -42945,7 +45687,7 @@ function tagStatsLine(row, currency, name = row.tag === void 0 ? "(no tag)" : `#
 }
 function journalTradeLine(trade) {
   const now = trade.move === void 0 ? "no price now" : `now ${num2(trade.priceNow)} (${signedPct(trade.move)}, ${signedPct(trade.edge)} in the trade's favour)`;
-  return `${day(trade.filledAt)} ${trade.ticker} ${trade.side.toUpperCase()} ${num2(trade.quantity, 8)} @ ${num2(trade.price, 4)}${trade.priceCurrency ? ` ${trade.priceCurrency}` : ""}, ${now}${trade.realisedProfitLoss === void 0 ? "" : `, realised ${num2(trade.realisedProfitLoss)}`}${trade.due ? ", due for a look back" : ""}; note ${trade.entry.id}${trade.entry.thesis ? `, why: ${quoted(trade.entry.thesis)}` : ""}${trade.entry.review ? `, review: ${quoted(trade.entry.review)}` : ""}${trade.entry.tags?.length ? `, tags ${trade.entry.tags.join(", ")}` : ""}`;
+  return `${day2(trade.filledAt)} ${trade.ticker} ${trade.side.toUpperCase()} ${num2(trade.quantity, 8)} @ ${num2(trade.price, 4)}${trade.priceCurrency ? ` ${trade.priceCurrency}` : ""}, ${now}${trade.realisedProfitLoss === void 0 ? "" : `, realised ${num2(trade.realisedProfitLoss)}`}${trade.due ? ", due for a look back" : ""}; note ${trade.entry.id}${trade.entry.thesis ? `, why: ${quoted(trade.entry.thesis)}` : ""}${trade.entry.review ? `, review: ${quoted(trade.entry.review)}` : ""}${trade.entry.tags?.length ? `, tags ${trade.entry.tags.join(", ")}` : ""}`;
 }
 function watchLevelText(level) {
   const what = level.kind === "alert" ? `alert ${level.condition}` : `${level.side} ${level.kind}`;
@@ -42962,7 +45704,7 @@ function watchLine(row) {
     range,
     row.levels.length ? row.levels.map(watchLevelText).join(", ") : "",
     row.held ? `held ${num2(row.held.quantity, 8)} at ${num2(row.held.averagePrice, 6)}` : "",
-    row.sinceAdded === void 0 ? "" : `${signedPct(row.sinceAdded)} since added ${day(row.addedAt)}`,
+    row.sinceAdded === void 0 ? "" : `${signedPct(row.sinceAdded)} since added ${day2(row.addedAt)}`,
     row.note ? `note: ${quoted(row.note)}` : "",
     row.pricesMissing ? `no daily closes: ${row.pricesProblem}` : ""
   ].filter(Boolean).join("; ") + ".";
@@ -42977,7 +45719,7 @@ function watchlist(data) {
 function journalReview(data) {
   const currency = data.accountCurrency ?? "";
   return [
-    `${env(data.environment)} journal review ${data.period.from ? `${day(data.period.from)} to ${day(data.period.to)}` : `all time to ${day(data.period.to)}`}${data.tag ? `, tag #${data.tag}` : ""}: ${data.withNote} of ${data.fills} fill(s) have a note, ${data.reviewed} with a look back.`,
+    `${env(data.environment)} journal review ${data.period.from ? `${day2(data.period.from)} to ${day2(data.period.to)}` : `all time to ${day2(data.period.to)}`}${data.tag ? `, tag #${data.tag}` : ""}: ${data.withNote} of ${data.fills} fill(s) have a note, ${data.reviewed} with a look back.`,
     `Edge = the price move since the fill in the trade's favour (a buy gains when the price rose, a sell when it fell); FX and costs are left out and each trade counts once.`,
     ...data.overall.trades ? [`${tagStatsLine(data.overall, currency, "All")}.`] : [],
     ...data.due ? [`${data.due} trade(s) are ${REVIEW_AFTER_DAYS}+ days old with a reason and no look back yet.`] : [],
@@ -43025,10 +45767,10 @@ function positionLine(position) {
   const pies3 = position.quantityInPies ? `, ${num2(position.quantityInPies, 8)} in pies` : "";
   return `${position.instrument.ticker}${name}: ${num2(position.quantity, 8)} @ ${num2(position.currentPrice, 6)} ${position.instrument.currencyCode ?? ""} (avg ${num2(position.averagePricePaid, 6)})${value === void 0 ? "" : `, value ${num2(value)}${walletCurrency}`}${pnl === void 0 ? "" : `, P/L ${signed(pnl)}`}${fxShown(fx) ? ` (exchange rate ${signed(fx)})` : ""}${available}${pies3}`;
 }
-function accountLine(environment, account) {
+function accountLine(environment2, account) {
   const currency = account.currency ?? "";
   const cash = account.cash ?? {};
-  return `${env(environment)} account (${currency || "currency unknown"}): total ${num2(account.totalValue)}, available cash ${num2(cash.availableToTrade)}${cash.inPies ? `, in pies ${num2(cash.inPies)}` : ""}${cash.reservedForOrders ? `, reserved for orders ${num2(cash.reservedForOrders)}` : ""}${account.investments?.currentValue === void 0 ? "" : `, invested ${num2(account.investments.currentValue)}`}${account.investments?.unrealizedProfitLoss === void 0 ? "" : `, unrealized P/L ${signed(account.investments.unrealizedProfitLoss)}`}${account.investments?.realizedProfitLoss === void 0 ? "" : `, realized P/L ${signed(account.investments.realizedProfitLoss)}`}.`;
+  return `${env(environment2)} account (${currency || "currency unknown"}): total ${num2(account.totalValue)}, available cash ${num2(cash.availableToTrade)}${cash.inPies ? `, in pies ${num2(cash.inPies)}` : ""}${cash.reservedForOrders ? `, reserved for orders ${num2(cash.reservedForOrders)}` : ""}${account.investments?.currentValue === void 0 ? "" : `, invested ${num2(account.investments.currentValue)}`}${account.investments?.unrealizedProfitLoss === void 0 ? "" : `, unrealized P/L ${signed(account.investments.unrealizedProfitLoss)}`}${account.investments?.realizedProfitLoss === void 0 ? "" : `, realized P/L ${signed(account.investments.realizedProfitLoss)}`}.`;
 }
 function resultSplitLines(data) {
   const split2 = resultSplitOf(data.positions);
@@ -43150,13 +45892,13 @@ function holdingRiskLines(data) {
   const { risk } = data;
   if (!risk) return [...data.riskProblem ? [`No risk by holding: ${data.riskProblem}`] : [], ...missing];
   const pairs = risk.correlations.tickers.flatMap((a, i) => risk.correlations.tickers.slice(i + 1).map((b, k) => ({ a, b, value: risk.correlations.matrix[i][i + 1 + k] }))).sort((x, y) => y.value - x.value);
-  const pair = (item) => `${item.a}\u2013${item.b} ${num2(item.value, 2)}`;
+  const pair2 = (item) => `${item.a}\u2013${item.b} ${num2(item.value, 2)}`;
   return [
     ...section(
       `Risk by holding (weekly closes ${risk.from} to ${risk.to}, ${risk.weeks} weeks, each in its own currency; ${pct(risk.covered, 0)} of the holdings' value): together ${pct(risk.volatility)} a year, diversification ratio ${num2(risk.diversification, 2)} (their own volatilities, weighted, over that)`,
       rows(risk.rows, (row) => `${row.ticker}: ${pct(row.risk, 0)} of the risk, ${pct(row.weight, 0)} of the value; volatility ${pct(row.volatility, 0)} a year, correlation with them together ${num2(row.correlation, 2)}`)
     ),
-    ...pairs.length >= 6 ? [`Most alike: ${pairs.slice(0, 3).map(pair).join(", ")}; least alike: ${pairs.slice(-3).reverse().map(pair).join(", ")}.`] : pairs.length > 1 ? [`Correlations, most alike first: ${pairs.map(pair).join(", ")}.`] : [],
+    ...pairs.length >= 6 ? [`Most alike: ${pairs.slice(0, 3).map(pair2).join(", ")}; least alike: ${pairs.slice(-3).reverse().map(pair2).join(", ")}.`] : pairs.length > 1 ? [`Correlations, most alike first: ${pairs.map(pair2).join(", ")}.`] : [],
     ...risk.short?.length ? [`Too few weekly closes, or weeks that do not line up with the rest's, to measure: ${risk.short.join(", ")}.`] : [],
     ...risk.jumps?.length ? [`Left out, closes that jump more than fivefold in a week (a change of unit or a split): ${risk.jumps.join(", ")}.`] : [],
     ...risk.mix ? [mixLine(risk.mix, data.accountCurrency)] : [],
@@ -43224,7 +45966,7 @@ function targetVolatilityLine(volatility) {
   const { account, leftOut } = volatility;
   return `- At the targets, the holdings and targets measured would move ${pct(volatility.atTargets)} a year together (${pct(volatility.now)} now)` + (account ? `; the account, cash counted as not moving, ${pct(account.atTargets)} (${pct(account.now)} now)` : "") + (leftOut?.length ? `; not measured, so left out: ${leftOut.join(", ")}` : "") + ". From the weeks of risk by holding; past volatility, not a forecast.";
 }
-function targetAllocation(data) {
+function targetAllocation2(data) {
   if (!data.targets) return [data.cleared === void 0 ? `No ${env(data.environment)} targets are saved.` : data.cleared ? `${env(data.environment)} targets cleared.` : `No ${env(data.environment)} targets were saved.`];
   return [
     `${env(data.environment)} targets saved ${minute(data.targets.updatedAt)}: ${data.targets.targets.map((target) => `${target.ticker} ${pct(target.weight)}`).join(", ")}; cash ${pct(data.targets.cashWeight)}; holdings without a target are ${data.targets.sellUntargeted ? "sold" : "kept"} by a rebalance.`,
@@ -43234,14 +45976,15 @@ function targetAllocation(data) {
 function performance(data) {
   const c = data.accountCurrency;
   return [
-    `Period ${data.period.from ? day(data.period.from) : "all history"} to ${day(data.period.to)}, amounts in ${c}.`,
+    `Period ${data.period.from ? day2(data.period.from) : "all history"} to ${day2(data.period.to)}, amounts in ${c}.`,
     `Realized P/L ${signed(data.realizedProfitLoss)}; dividends ${num2(data.income.dividends)}; interest ${num2(data.income.interest)}; costs ${num2(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num2(item.amount)}`).join(", ")})` : ""}.`,
     `Deposits ${num2(data.contributions.deposits)}, withdrawals ${num2(data.contributions.withdrawals)}, net ${num2(data.contributions.net)}.`,
     ...data.currentValue === void 0 ? [] : [`Current value ${num2(data.currentValue)}${data.unrealizedProfitLoss === void 0 ? "" : `, unrealized P/L ${signed(data.unrealizedProfitLoss)}`}${data.simpleReturn === void 0 ? "" : `, simple return on net deposits ${signed(data.simpleReturn * 100, 1)}%`}.`],
-    ...data.annualizedReturn === void 0 ? [] : [`Annualized return (money-weighted, since ${day(data.annualizedSince)}) ${signed(data.annualizedReturn * 100, 1)}% a year.`],
+    ...data.annualizedReturn === void 0 ? [] : [`Annualized return (money-weighted, since ${day2(data.annualizedSince)}) ${signed(data.annualizedReturn * 100, 1)}% a year.`],
     `Trades: ${data.trades.buys} buys, ${data.trades.sells} sells, turnover ${num2(data.trades.turnover)}.`,
     ...valueHistoryLines(data.valueHistory),
-    ...data.timeWeighted ? [`Time-weighted return from ${data.timeWeighted.from} to ${data.timeWeighted.to}: ${signed(data.timeWeighted.return * 100, 1)}%${data.timeWeighted.netFlows ? `, with ${num2(Math.abs(data.timeWeighted.netFlows))} of net ${data.timeWeighted.netFlows < 0 ? "withdrawals" : "deposits"} in between taken out` : ""}. It measures how the money invested did, whatever was paid in or taken out.`] : [],
+    ...estimateLines(data.valueEstimate),
+    ...data.timeWeighted ? [`Time-weighted return from ${data.timeWeighted.from} to ${data.timeWeighted.to}: ${signed(data.timeWeighted.return * 100, 1)}%${data.timeWeighted.netFlows ? `, with ${num2(Math.abs(data.timeWeighted.netFlows))} of net ${data.timeWeighted.netFlows < 0 ? "withdrawals" : "deposits"} in between taken out` : ""}. It measures how the money invested did, whatever was paid in or taken out.${data.timeWeighted.estimated ? ` It includes estimated values from ${data.timeWeighted.estimated.from} to ${data.timeWeighted.estimated.to}.` : ""}`] : [],
     ...drawdownLines(data.timeWeighted?.drawdown),
     ...calendarLines(data.timeWeighted),
     ...benchmarkLines(data),
@@ -43268,7 +46011,7 @@ function attributionLines(data) {
 function calendarLines(returns) {
   if (!returns?.months?.length) return [];
   const days = (entry) => entry.extended ? ` (from ${entry.from}, the last recorded day before it, to ${entry.to})` : entry.partial ? ` (${entry.from} to ${entry.to} only)` : "";
-  const item = (entry) => `${entry.period} ${signed(entry.return * 100, 1)}%${days(entry)}`;
+  const item = (entry) => `${entry.period} ${signed(entry.return * 100, 1)}%${days(entry)}${entry.estimated ? " (includes estimates)" : ""}`;
   return [
     `Time-weighted return by month: ${returns.months.slice(-24).map(item).join(", ")}.`,
     ...returns.years?.length ? [`By year: ${returns.years.map(item).join(", ")}.`] : []
@@ -43280,10 +46023,10 @@ function riskLines(data) {
   const bench = data.benchmark?.risk;
   const name = data.benchmark ? data.benchmark.shortName ?? data.benchmark.ticker : "";
   const moved = risk.up + risk.down;
-  const day2 = (move) => `${signed(move.return * 100, 2)}% on ${move.date}`;
-  const days = [risk.best && `best day ${day2(risk.best)}`, risk.worst && `worst ${day2(risk.worst)}`].filter(Boolean).join(", ");
+  const day3 = (move) => `${signed(move.return * 100, 2)}% on ${move.date}`;
+  const days = [risk.best && `best day ${day3(risk.best)}`, risk.worst && `worst ${day3(risk.worst)}`].filter(Boolean).join(", ");
   return [[
-    `Risk from ${risk.from} to ${risk.to}, ${risk.days} weekdays (${risk.stretches} stretches between readings; today is left out until it is over): volatility ${num2(risk.volatility * 100, 1)}% a year${bench ? ` (${name} ${num2(bench.volatility * 100, 1)}%)` : ""}.`,
+    `Risk from ${risk.from} to ${risk.to}, ${risk.days} weekdays (${risk.stretches} stretches between readings; today is left out until it is over${risk.estimated ? "; includes estimated values" : ""}): volatility ${num2(risk.volatility * 100, 1)}% a year${bench ? ` (${name} ${num2(bench.volatility * 100, 1)}%)` : ""}.`,
     ...risk.ratio !== void 0 && risk.annualized !== void 0 ? [`Return ${signed(risk.annualized * 100, 1)}% a year at this rate, ${num2(risk.ratio, 2)} times the volatility.`] : [],
     ...bench?.beta !== void 0 ? [`Beta ${num2(bench.beta, 2)}${bench.correlation !== void 0 ? ` and correlation ${num2(bench.correlation, 2)}` : ""} to ${name}, counting its day before and after too.`] : bench ? [`Beta and correlation to ${name} need 60 stretches and a benchmark that moves.`] : [],
     ...days ? [`${days[0].toUpperCase()}${days.slice(1)}.`] : [],
@@ -43294,7 +46037,21 @@ function drawdownLines(drawdown) {
   if (!drawdown) return [];
   if (!drawdown.peak || !drawdown.trough) return ["Over these days it never fell below an earlier high."];
   const now = drawdown.current < 0 ? ` Now ${num2(-drawdown.current * 100, 1)}% below the high of ${drawdown.currentPeak}.` : " Now at its high.";
-  return [`Largest fall from a high (time-weighted): ${signed(drawdown.max * 100, 1)}%, from the high on ${drawdown.peak} to the low on ${drawdown.trough}, ${drawdown.recovered ? `made up on ${drawdown.recovered}` : "not made up yet"}.${now}`];
+  return [`Largest fall from a high (time-weighted): ${signed(drawdown.max * 100, 1)}%, from the high on ${drawdown.peak} to the low on ${drawdown.trough}, ${drawdown.recovered ? `made up on ${drawdown.recovered}` : "not made up yet"}.${now}${drawdown.estimated ? " It includes estimated values." : ""}`];
+}
+function estimateLines(estimate) {
+  if (!estimate) return [];
+  const check2 = estimate.check ? ` Checked against ${estimate.check.days} day(s) with a known value (the recorded days, and today's value from Trading 212): ${num2(estimate.check.medianError * 100, 2)}% apart in the middle, within the ${num2(estimate.check.limit * 100, 0)}% allowed.` : "";
+  switch (estimate.status) {
+    case "used":
+      return [`The values from ${estimate.from} to ${estimate.to} (${estimate.days} day(s)) are estimates, not records: TradePilot was not recording yet, so each day's holdings and cash were rebuilt from the trades and cash movements since, at that day's closes and exchange rates. A recorded day always wins over an estimate.${check2}${estimate.problem ? ` ${estimate.problem}` : ""}`];
+    case "rejected":
+      return [`Estimated values before recording began are not used: ${estimate.problem ?? "they were too far from the recorded days."}`];
+    case "off":
+      return ["Estimated values before recording began were turned off for this read; only recorded days are shown."];
+    default:
+      return estimate.problem ? [`No estimated values before recording began: ${estimate.problem}`] : [];
+  }
 }
 function benchmarkLines(data) {
   const { benchmark: benchmark2, timeWeighted } = data;
@@ -43302,8 +46059,8 @@ function benchmarkLines(data) {
   if (!benchmark2) return data.benchmarkProblem ? [`No benchmark comparison: ${data.benchmarkProblem}`] : [];
   const name = `${benchmark2.shortName ?? benchmark2.ticker}${benchmark2.name ? ` (${benchmark2.name})` : ""}`;
   const gap = (timeWeighted.return - benchmark2.return) * 100;
-  const major2 = (currency2) => currency2?.toUpperCase() === "GBX" ? "GBP" : currency2?.toUpperCase();
-  const currency = benchmark2.currencyCode && major2(benchmark2.currencyCode) !== major2(data.accountCurrency) ? ` It is in ${benchmark2.currencyCode}, so currency moves against ${data.accountCurrency} are not in it.` : "";
+  const major3 = (currency2) => currency2?.toUpperCase() === "GBX" ? "GBP" : currency2?.toUpperCase();
+  const currency = benchmark2.currencyCode && major3(benchmark2.currencyCode) !== major3(data.accountCurrency) ? ` It is in ${benchmark2.currencyCode}, so currency moves against ${data.accountCurrency} are not in it.` : "";
   const standing = Math.abs(gap) < 0.05 ? "level with it" : `${num2(Math.abs(gap), 1)} percentage points ${gap > 0 ? "ahead of" : "behind"} it`;
   const fall = !benchmark2.drawdown || !timeWeighted.drawdown ? "" : benchmark2.drawdown.peak ? ` Its largest fall from a high over these days: ${signed(benchmark2.drawdown.max * 100, 1)}%.` : " It never fell below an earlier high over these days.";
   return [`Benchmark ${name} over the same days: ${signed(benchmark2.return * 100, 1)}% (${benchmark2.source === "sample" ? "simulated" : benchmark2.source} closes), so the time-weighted return is ${standing}.${fall}${currency}`];
@@ -43315,8 +46072,9 @@ function valueHistoryLines(points3) {
   const change = last.totalValue - first.totalValue;
   const low = points3.reduce((min, point) => point.totalValue < min.totalValue ? point : min);
   const high = points3.reduce((max, point) => point.totalValue > max.totalValue ? point : max);
+  const estimated = points3.filter((point) => point.estimated).length;
   return [
-    `Account value recorded on ${points3.length} day(s): ${num2(first.totalValue)} on ${first.date} to ${num2(last.totalValue)} on ${last.date} (${signed(change)}${first.totalValue ? `, ${signed(change / first.totalValue * 100, 1)}%` : ""}; includes deposits and withdrawals). Low ${num2(low.totalValue)} on ${low.date}, high ${num2(high.totalValue)} on ${high.date}.`
+    `Account value ${estimated ? `on ${points3.length} day(s), ${estimated} of them estimated and ${points3.length - estimated} recorded` : `recorded on ${points3.length} day(s)`}: ${num2(first.totalValue)} on ${first.date} to ${num2(last.totalValue)} on ${last.date} (${signed(change)}${first.totalValue ? `, ${signed(change / first.totalValue * 100, 1)}%` : ""}; includes deposits and withdrawals). Low ${num2(low.totalValue)} on ${low.date}, high ${num2(high.totalValue)} on ${high.date}.`
   ];
 }
 function holdingStopLine(position, orders, currency) {
@@ -43341,16 +46099,29 @@ function positionHistoryLine(data) {
   if (history === "quantity") return ["No position history: going back through the year's fills leaves fewer than no shares on some day (a split, or shares moved out without a fill)."];
   if (history === "split") return ["No position history: the closes or the fill prices jump as across a split, so the shares before it cannot be matched to the closes."];
   if (history === "fills") return ["No position history: some fills were read without a price or date."];
+  if (history === "action") return ["No position history: a fill was a corporate action no rule counts (such as rights, or a takeover paid partly in cash), so the shares before it are not known."];
   if (!history) return [];
   const first = history.days[0], last = history.days[history.days.length - 1];
   const c = data.accountCurrency ? ` ${data.accountCurrency}` : "";
   const rate = !foreign(data) ? "" : history.fillRates ? ", at its fills' exchange rates (today's is not known: nothing in its currency is held)" : ", at today's exchange rate";
   const since = history.shortened ? ` Older fills were not read, so it starts on ${first.date}.` : "";
-  return [`Position from ${first.date} to ${last.date} at the closes${rate}: value ${num2(last.value)}${c} against ${num2(last.base)}${c} net put in (${num2(history.startShares, 8)} shares at the first close, plus buys less sells at their prices), so the price ${history.gain >= 0 ? "added" : "took"} ${num2(Math.abs(history.gain))}${c}.${since}`];
+  const counted2 = history.counted?.length ? ` Corporate actions in it: ${history.counted.map((kind) => POSITION_RULE_TEXT[kind]).join("; ")}.` : "";
+  return [`Position from ${first.date} to ${last.date} at the closes${rate}: value ${num2(last.value)}${c} against ${num2(last.base)}${c} net put in (${num2(history.startShares, 8)} shares at the first close, plus buys less sells at their prices), so the price ${history.gain >= 0 ? "added" : "took"} ${num2(Math.abs(history.gain))}${c}.${since}${counted2}`];
+}
+var POSITION_RULE_TEXT = {
+  free: "free shares add to the shares at no cost",
+  close: "shares moved in or out count at that day's close, as if put in or taken out",
+  cost: "scrip dividend shares count at the dividend given up",
+  parent: "a spin-off's new line took part of the value, which shows here as a fall"
+};
+function corporateActionText(action, currency) {
+  const shares2 = action.quantity === 0 ? "shares unchanged" : `${action.quantity < 0 ? "-" : "+"}${num2(Math.abs(action.quantity), 8)}`;
+  const rule = action.rule === "free" ? "free shares at no cost" : action.rule === "scrip" ? action.value === void 0 ? "bought with a dividend, its amount not known" : `bought with a ${money3(action.value, currency)} dividend` : action.rule === "transfer" ? action.role === "out" ? "moved out, not a sale" : "moved in, not a purchase; its cost is not known" : action.rule === "spinOff" ? action.role === "parent" ? "its new line takes part of the cost by first-day values" : "a new line taking part of its parent's cost by first-day values" : action.rule === "exchange" ? action.role === "from" ? "given for another instrument's shares, the cost carried to them, not a sale" : "received for another instrument's shares, at their cost" : "no rule fits: counted as a trade";
+  return `${action.at.slice(0, 10)} ${action.type} ${shares2} (${rule})`;
 }
 function foreign(data) {
-  const major2 = (currency) => currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase();
-  return !!data.instrument.currencyCode && !!data.accountCurrency && major2(data.instrument.currencyCode) !== major2(data.accountCurrency);
+  const major3 = (currency) => currency?.toUpperCase() === "GBX" ? "GBP" : currency?.toUpperCase();
+  return !!data.instrument.currencyCode && !!data.accountCurrency && major3(data.instrument.currencyCode) !== major3(data.accountCurrency);
 }
 function holding2(data) {
   const c = data.accountCurrency;
@@ -43372,6 +46143,7 @@ function holding2(data) {
     ...history ? [
       ...section(`Fills since ${history.from.slice(0, 10)} (${history.olderFills?.length ? `newest ${history.fills.length} of ${history.fills.length + history.olderFills.length}` : history.fills.length}${history.fillsTruncated ? ", more not read" : ""})`, rows(history.fills, (fill) => `${fill.filledAt?.slice(0, 10) ?? "?"} ${fill.fillType ? `${fill.fillType} ${(fill.quantity ?? 0) < 0 || String(fill.side).toUpperCase() === "SELL" ? "-" : "+"}` : `${fill.side ?? "?"} `}${num2(Math.abs(fill.quantity ?? 0), 8)} @ ${num2(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === void 0 ? "" : `, ${money3(fill.netValue, fill.accountCurrency)}`}${fill.realisedProfitLoss ? `, realized ${signed(fill.realisedProfitLoss)}` : ""}`)),
       ...history.splits?.length ? [`Splits: ${history.splits.map((split2) => `${split2.at.slice(0, 10)} ${splitLabel(split2.ratio)}`).join("; ")}. Fills before one are listed as traded; the position's history counts them in today's units.`] : [],
+      ...history.corporateActions?.length ? [`Corporate actions, each counted by a fixed rule (an estimate): ${history.corporateActions.map((action) => corporateActionText(action, c)).join("; ")}.`] : [],
       `Dividends since ${(history.dividendsFrom ?? history.from).slice(0, 10)}: ${money3(history.dividendTotal, c)} from ${history.dividendCount} payment(s)${history.dividends[0] ? `, last ${money3(history.dividends[0].amount, history.dividends[0].currency)} on ${history.dividends[0].date.slice(0, 10)}` : ""}${history.dividendsTruncated ? "; older payments were not read, so the total covers only the newer part of the window" : ""}.`,
       ...history.nextDividends ? [`Expected next dividends${history.dividendFrequency ? ` (${FREQUENCY_TEXT[history.dividendFrequency]})` : ""}, at today's quantity, dates approximate: ${history.nextDividends.slice(0, 4).map((payment) => `${payment.on < data.timestamp.slice(0, 10) ? `due ${payment.on}, not paid yet` : `about ${payment.on}`} ${money3(payment.amount, c)}`).join("; ")}.`] : []
     ] : [`History not read: ${data.historyProblem ?? "unknown error"}.`]
@@ -43386,7 +46158,7 @@ function taxYear(data) {
   return [
     `Tax year ${data.firstDay} to ${data.lastDay} (${data.timeZone})${data.ended ? "" : " (still running)"}, amounts in ${c}.`,
     `Sales: ${data.disposals.count}, proceeds ${num2(data.disposals.proceeds)}; gains ${num2(data.disposals.gains)}, losses ${num2(data.disposals.losses)}, net ${signed(data.disposals.net)}.`,
-    `Dividends ${num2(data.income.dividends)}; interest ${num2(data.income.interest)}; costs ${num2(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num2(item.amount)}`).join(", ")})` : ""}.`,
+    `Dividends ${num2(data.income.dividends)}${data.income.scripDividends ? ` (and ${num2(data.income.scripDividends)} taken as shares)` : ""}; interest ${num2(data.income.interest)}; costs ${num2(data.costs.total)}${data.costs.byType.length ? ` (${data.costs.byType.map((item) => `${item.key} ${num2(item.amount)}`).join(", ")})` : ""}.`,
     ...section("Sales by instrument", rows(data.byTicker, (item) => `${item.ticker}: ${item.disposals} sale(s), proceeds ${num2(item.proceeds)}, realized ${signed(item.realizedProfitLoss)}`)),
     ...data.notes
   ];
@@ -43395,7 +46167,7 @@ var FREQUENCY_TEXT = { 52: "weekly", 26: "every two weeks", 12: "monthly", 4: "q
 function income(data) {
   const c = data.accountCurrency;
   return [
-    `Period ${data.period.from ? day(data.period.from) : "all history"} to ${day(data.period.to)}: ${money3(data.total, c)} (dividends ${num2(data.dividends)}, interest ${num2(data.interest)}); trailing 12 months ${num2(data.trailing12Months)}.`,
+    `Period ${data.period.from ? day2(data.period.from) : "all history"} to ${day2(data.period.to)}: ${money3(data.total, c)} (dividends ${num2(data.dividends)}, interest ${num2(data.interest)}); trailing 12 months ${num2(data.trailing12Months)}.`,
     ...data.forwardAnnual ? [`Expected next 12 months from current holdings: ${num2(data.forwardAnnual.total)}${data.forwardAnnual.yieldOnValue === null ? "" : ` (${pct(data.forwardAnnual.yieldOnValue, 2)} of their value)`}; net of withholding tax, from the last year's payments.`] : [],
     ...data.forwardAnnual?.calendar ? section("Dividend calendar, this month and the next 11 (each holding's usual spacing from its last payment, at today's quantity)", rows(
       data.forwardAnnual.calendar.filter((month) => month.paid || month.expected),
@@ -43435,8 +46207,8 @@ function tradeHistory(data) {
     ...totals.bySource && Object.keys(totals.bySource).length ? [`Placed from: ${Object.entries(totals.bySource).map(([source, count]) => `${SOURCE_TEXT[source] ?? source} ${count}`).join(", ")}.`] : [],
     ...fees.size ? [`Fees by kind${partial2 ? ` over the ${fills.length} listed` : ""}: ${[...fees].map(([name, amount2]) => `${name} ${num2(amount2)}`).join(", ")}.`] : [],
     ...!partial2 ? [] : offset && !fills.length ? [`No fills past the first ${offset} of ${all}.`] : offset ? [`Fills ${offset + 1}\u2013${offset + fills.length} of ${all}, newest first, are listed below${offset + fills.length < all ? `; offset ${offset + fills.length} lists the next` : ""}.`] : [`The newest ${fills.length} of ${all} fills are listed below; offset ${fills.length}, with this window's period.from and period.to as from and to, lists the next, or a shorter window fewer.`],
-    ...rows(fills, (fill) => `${day(fill.filledAt)} ${String(fill.side ?? "").toUpperCase()} ${num2(Math.abs(fill.quantity ?? 0), 8)} ${fill.ticker ?? "?"}${fill.name ? ` (${fill.name})` : ""} @ ${num2(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === void 0 ? "" : ` = ${num2(Math.abs(fill.netValue))}${fill.accountCurrency ? ` ${fill.accountCurrency}` : ""}`}${fill.realisedProfitLoss ? `, P/L ${signed(fill.realisedProfitLoss)}` : ""}${fill.costs ? `, fees ${num2(fill.costs)}` : ""}${tradeSource(fill.initiatedFrom) ? `, via ${SOURCE_TEXT[tradeSource(fill.initiatedFrom)]}` : ""}${fill.orderId ? ` (order ${fill.orderId})` : ""}`, 50),
-    ...data.unfilled ? section("Closed without a fill", rows(data.unfilled, (order) => `${day(order.createdAt)} ${String(order.side ?? "").toUpperCase()} ${order.value !== void 0 && !order.quantity ? `value ${num2(Math.abs(order.value))}` : num2(Math.abs(order.quantity ?? 0), 8)} ${order.ticker ?? "?"} ${String(order.type ?? "").toLowerCase()}${order.limitPrice === void 0 ? "" : ` limit ${num2(order.limitPrice, 6)}`}${order.stopPrice === void 0 ? "" : ` stop ${num2(order.stopPrice, 6)}`}${order.priceCurrency && (order.limitPrice !== void 0 || order.stopPrice !== void 0) ? ` ${order.priceCurrency}` : ""} (${order.status ?? "?"})`, 50)) : [],
+    ...rows(fills, (fill) => `${day2(fill.filledAt)} ${String(fill.side ?? "").toUpperCase()} ${num2(Math.abs(fill.quantity ?? 0), 8)} ${fill.ticker ?? "?"}${fill.name ? ` (${fill.name})` : ""} @ ${num2(fill.price, 6)}${fill.priceCurrency ? ` ${fill.priceCurrency}` : ""}${fill.netValue === void 0 ? "" : ` = ${num2(Math.abs(fill.netValue))}${fill.accountCurrency ? ` ${fill.accountCurrency}` : ""}`}${fill.realisedProfitLoss ? `, P/L ${signed(fill.realisedProfitLoss)}` : ""}${fill.costs ? `, fees ${num2(fill.costs)}` : ""}${tradeSource(fill.initiatedFrom) ? `, via ${SOURCE_TEXT[tradeSource(fill.initiatedFrom)]}` : ""}${fill.orderId ? ` (order ${fill.orderId})` : ""}`, 50),
+    ...data.unfilled ? section("Closed without a fill", rows(data.unfilled, (order) => `${day2(order.createdAt)} ${String(order.side ?? "").toUpperCase()} ${order.value !== void 0 && !order.quantity ? `value ${num2(Math.abs(order.value))}` : num2(Math.abs(order.quantity ?? 0), 8)} ${order.ticker ?? "?"} ${String(order.type ?? "").toLowerCase()}${order.limitPrice === void 0 ? "" : ` limit ${num2(order.limitPrice, 6)}`}${order.stopPrice === void 0 ? "" : ` stop ${num2(order.stopPrice, 6)}`}${order.priceCurrency && (order.limitPrice !== void 0 || order.stopPrice !== void 0) ? ` ${order.priceCurrency}` : ""} (${order.status ?? "?"})`, 50)) : [],
     ...section("Journal notes on these orders", rows(data.journal ?? [], (entry) => journalLine(entry))),
     ...data.truncated ? ["History was truncated at the page limit; older fills are not counted yet. A higher maxPages reads further back, and for periods over 60 days TradePilot keeps what it has read, so asking again goes on from there."] : []
   ];
@@ -43458,7 +46230,7 @@ function cashHistory(data) {
   const next = offset + data.items.length;
   return [
     Object.keys(data.totals).length ? `Totals${data.currency ? ` (${data.currency})` : ""}: ${Object.entries(data.totals).map(([type, total]) => `${type.toLowerCase()} ${signed(total)}`).join(", ")}.` : "No entries in this window.",
-    ...rows(data.items, (item) => `${day(item.date)} ${item.type}${item.ticker ? ` ${item.ticker}` : ""}${item.name ? ` (${item.name})` : ""} ${signed(item.amount)} ${item.currency}`.trimEnd() + `${item.quantity === void 0 ? "" : `, ${num2(item.quantity, 8)} shares`}${item.grossPerShare === void 0 ? "" : ` \xD7 ${num2(item.grossPerShare, 6)} ${item.perShareCurrency ?? ""} gross`.trimEnd()}`, 60),
+    ...rows(data.items, (item) => `${day2(item.date)} ${item.type}${item.ticker ? ` ${item.ticker}` : ""}${item.name ? ` (${item.name})` : ""} ${signed(item.amount)} ${item.currency}`.trimEnd() + `${item.quantity === void 0 ? "" : `, ${num2(item.quantity, 8)} shares`}${item.grossPerShare === void 0 ? "" : ` \xD7 ${num2(item.grossPerShare, 6)} ${item.perShareCurrency ?? ""} gross`.trimEnd()}`, 60),
     ...offset && !data.items.length ? [`No entries past the first ${offset} of ${data.count}.`] : offset ? [`Entries ${offset + 1}\u2013${next} of ${data.count}, newest first.`] : [],
     ...data.count > next ? [`${data.count - next} more not shown; offset ${next}, with this window's period.from and period.to as from and to, lists the next.`] : [],
     ...data.truncated ? ["History was truncated at the page limit; older entries are not counted yet. A higher maxPages reads further back, and for periods over 60 days TradePilot keeps what it has read, so asking again goes on from there."] : []
@@ -43483,8 +46255,8 @@ function basketDraft(data) {
     ...section("Notes", rows(notes, (line) => line))
   ];
 }
-function tokenLine(token, expiresAt, environment) {
-  return `Confirmation token ${token}, valid until ${minute(expiresAt)}. Send it only after the user explicitly says to${environment === "live" ? "; Live also needs liveAcknowledged=true once the user confirms real money is used" : ""}.`;
+function tokenLine(token, expiresAt, environment2) {
+  return `Confirmation token ${token}, valid until ${minute(expiresAt)}. Send it only after the user explicitly says to${environment2 === "live" ? "; Live also needs liveAcknowledged=true once the user confirms real money is used" : ""}.`;
 }
 function orderPreview(data) {
   return [
@@ -43582,8 +46354,8 @@ var RUN_TEXT = {
 function alertLine(alert, instrument) {
   const unit = instrument?.currencyCode ? ` ${instrument.currencyCode}` : "";
   const condition = alert.condition === "above" || alert.condition === "below" ? `${alert.condition} ${num2(alert.price, 6)}${unit}` : alert.condition === "day_move" ? `day's move of ${num2(alert.percent)}% either way` : `${alert.condition.replace("_", " ")} ${num2(alert.percent)}%`;
-  const day2 = alert.condition === "day_move" ? `${alert.lastDayChange === void 0 ? "" : `, ${signedPct(alert.lastDayChange)} since the close on ${alert.lastCloseDate ?? "?"}`}${alert.triggeredAt ? `; fired for ${alert.triggeredDay ?? "the day"}, armed again on the next trading day` : ""}` : "";
-  return `${alert.ticker}${instrument?.name ? ` (${instrument.name})` : ""} ${condition} (${alert.id}, ${env(alert.environment)})${alert.lastPrice === void 0 ? "" : `, last ${num2(alert.lastPrice, 6)}${unit}`}${alert.triggeredAt ? `, triggered ${minute(alert.triggeredAt)} at ${num2(alert.triggeredPrice, 6)}${unit}` : ", armed"}${day2}${alert.note ? ` \u2014 ${alert.note}` : ""}`;
+  const day3 = alert.condition === "day_move" ? `${alert.lastDayChange === void 0 ? "" : `, ${signedPct(alert.lastDayChange)} since the close on ${alert.lastCloseDate ?? "?"}`}${alert.triggeredAt ? `; fired for ${alert.triggeredDay ?? "the day"}, armed again on the next trading day` : ""}` : "";
+  return `${alert.ticker}${instrument?.name ? ` (${instrument.name})` : ""} ${condition} (${alert.id}, ${env(alert.environment)})${alert.lastPrice === void 0 ? "" : `, last ${num2(alert.lastPrice, 6)}${unit}`}${alert.triggeredAt ? `, triggered ${minute(alert.triggeredAt)} at ${num2(alert.triggeredPrice, 6)}${unit}` : ", armed"}${day3}${alert.note ? ` \u2014 ${alert.note}` : ""}`;
 }
 function accountAlertLine(alert) {
   const unit = alert.currency ? ` ${alert.currency}` : "";
@@ -43593,8 +46365,8 @@ function accountAlertLine(alert) {
   const fired = !alert.triggeredAt ? ", armed" : alert.condition === "day_move" ? `, fired for ${alert.triggeredDay ?? "the day"} at ${signedPct(alert.triggeredValue ?? 0)}, armed again on the next trading day` : `, triggered ${minute(alert.triggeredAt)} at ${num2(alert.triggeredValue)}${unit}`;
   return `${condition} (${alert.id}, ${env(alert.environment)})${last}${fired}${alert.note ? ` \u2014 ${alert.note}` : ""}`;
 }
-function linkLine(link) {
-  return `${link.ticker}: ${link.orders.map((order) => `${order.role.replace("_", "-")} ${order.orderId}`).join(" + ")}`;
+function linkLine(link2) {
+  return `${link2.ticker}: ${link2.orders.map((order) => `${order.role.replace("_", "-")} ${order.orderId}`).join(" + ")}`;
 }
 function automation2(data) {
   const instruments = new Map((data.instruments ?? []).map((instrument) => [instrument.ticker, instrument]));
@@ -43616,6 +46388,16 @@ function sliceLines(pie) {
   return rows(pie.instruments ?? [], (slice) => `${slice.ticker}: target ${pct(slice.targetShare)}, current ${pct(slice.currentShare)} (${signed(slice.driftShare * 100, 1)} pts), ${num2(slice.ownedQuantity, 8)} shares${slice.value === void 0 ? "" : `, value ${num2(slice.value)}`}${slice.issues.length ? `, issues: ${slice.issues.map((issue2) => issue2.name).join(", ")}` : ""}`);
 }
 function pies2(data) {
+  const retired = data.retired;
+  if (retired) {
+    return [
+      ...credentialsLine(data.environment, data.credentials),
+      `Trading 212 has retired the pies API (it answered ${retired.status} at ${retired.at}); TradePilot asks again a day later. Pie changes are refused (PIES_RETIRED) and nothing is sent.`,
+      ...retired.cashInPies === void 0 ? [] : [`Cash in pies: ${money3(retired.cashInPies, data.currency)}.`],
+      ...section("Shares in pies", rows(retired.holdings, (item) => `${item.ticker}${item.name ? ` (${item.name})` : ""}: ${num2(item.quantityInPies)} of ${num2(item.quantity)}${item.value === void 0 ? "" : `, about ${money3(item.value, data.currency)}`}`)),
+      ...data.notes
+    ];
+  }
   return [
     ...credentialsLine(data.environment, data.credentials),
     `Totals: value ${money3(data.totals.value, data.currency)}, invested ${num2(data.totals.invested)}, return ${signed(data.totals.result)}, cash ${num2(data.totals.cash)}.`,
@@ -43632,7 +46414,7 @@ function pieChange(data) {
     return [
       ...credentialsLine(draft.environment, data.credentials),
       `${draft.action} pie${draft.pieId ? ` #${draft.pieId}` : ""}${draft.name ? ` "${draft.name}"` : ""}${draft.goal ? `, goal ${num2(draft.goal)}` : ""}${draft.dividendCashAction ? `, dividends ${draft.dividendCashAction}` : ""}.`,
-      ...shares2.length && total > 0 ? [`Target slices: ${shares2.map(([ticker, share4]) => `${ticker} ${pct(share4 / total)}`).join(", ")}.`] : [],
+      ...shares2.length && total > 0 ? [`Target slices: ${shares2.map(([ticker2, share4]) => `${ticker2} ${pct(share4 / total)}`).join(", ")}.`] : [],
       ...data.current ? [`Now: ${pieLine(data.current)}`] : []
     ];
   }
@@ -43660,7 +46442,7 @@ function exports(data) {
   ];
   return rows(data.reports ?? [], (report) => {
     const record2 = report;
-    return `#${record2.reportId ?? "?"} ${record2.status ?? ""} ${day(record2.timeFrom)} to ${day(record2.timeTo)}${record2.downloadLink ? `: ${record2.downloadLink}` : ""}`;
+    return `#${record2.reportId ?? "?"} ${record2.status ?? ""} ${day2(record2.timeFrom)} to ${day2(record2.timeTo)}${record2.downloadLink ? `: ${record2.downloadLink}` : ""}`;
   });
 }
 function exportSummary(summary) {
@@ -43713,6 +46495,33 @@ function goalLines(goal, value, currency, now) {
     ] : [`The date has passed.`]
   ];
 }
+function accessLine(row) {
+  const name = row.access === "reports" ? "reports (CSV exports; Trading 212 names no permission for them)" : `${row.access} (${scopeLabel(row.access)})`;
+  const when = row.checkedAt ? `, ${row.earlier ? "seen" : "read"} ${minute(row.checkedAt)}` : "";
+  const budget = row.budget ? `; ${row.budget.remaining}${row.budget.limit === void 0 ? "" : ` of ${row.budget.limit}`} request(s) left until ${minute(row.budget.resetAt)}` : "";
+  const state = {
+    ok: `works${when}`,
+    missing: `MISSING: Trading 212 refused ${row.endpoint ?? "it"} (403)${when}`,
+    untested: `not tested: known at the first ${firstWriteOf(row.access) === "pie_change" ? "pie change" : "order"}, as TradePilot sends no write to find out`,
+    unknown: "not checked yet",
+    skipped: "not read now: its limit is used up",
+    failed: `could not be checked (${row.error?.message ?? "no answer"})`,
+    retired: `Trading 212 has retired this endpoint${when}`
+  }[row.status];
+  return `${name}: ${state}${budget}`;
+}
+function connectionLines(item) {
+  const account = `${env(item.environment)}${item.sample ? " (sample account, not Trading 212)" : ""}`;
+  const head = {
+    ok: `${account}: Trading 212 accepts the API key and every read permission works.`,
+    missing: `${account}: the API key lacks ${item.missing.length ? item.missing.map((scope) => `"${scope}" (${scopeLabel(scope)})`).join(", ") : "the reports' permission"}. Turn ${item.missing.length === 1 ? "it" : "them"} on for the key in Trading 212's API key settings, or create a key with ${item.missing.length === 1 ? "it" : "them"}; what needs ${item.missing.length === 1 ? "it" : "them"} fails until then and everything else works.`,
+    unauthorized: `${account}: ${item.error?.message ?? "Trading 212 refused the API key (401)."}`,
+    unavailable: `${account}: the account could not be read (${item.error?.message ?? "no answer"}).`,
+    unchecked: `${account}: not every permission is checked yet; call check_connection.`,
+    not_configured: `${account}: no API key is set (T212_${env(item.environment)}_API_KEY and T212_${env(item.environment)}_API_SECRET).`
+  }[item.status];
+  return [head, ...rows(item.access, accessLine)];
+}
 function describePayload(data) {
   if (!data || typeof data !== "object") return "";
   const payload2 = data;
@@ -43740,7 +46549,7 @@ function describePayload(data) {
       lines = holding2(payload2);
       break;
     case "target_allocation":
-      lines = targetAllocation(payload2);
+      lines = targetAllocation2(payload2);
       break;
     case "trade_history":
       lines = tradeHistory(payload2);
@@ -43820,6 +46629,9 @@ function describePayload(data) {
     case "automation":
       lines = automation2(payload2);
       break;
+    case "connection":
+      lines = payload2.environments.flatMap(connectionLines);
+      break;
     case "pies":
       lines = pies2(payload2);
       break;
@@ -43874,397 +46686,14 @@ function describePayload(data) {
   return lines.filter(Boolean).join("\n");
 }
 
-// src/core/price-history.ts
-var DAY_MS9 = 864e5;
-var UNIT_RATIO = 10;
-var UNIT_RATIO_FILL = 50;
-var HISTORY_WAIT_MS = 3e3;
-async function settleWithin(promise2, ms) {
-  let timer;
-  const late = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(void 0), ms);
-  });
-  try {
-    return await Promise.race([promise2, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-async function eachLimited(items, limit, deadline, work, late) {
-  const results = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await (Date.now() > deadline ? late(items[index]) : work(items[index]));
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-function unitFactor(last, reference, mapped = 1) {
-  return Number((mapped * 10 ** Math.round(Math.log10(reference / last))).toPrecision(6));
-}
-var middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-function unitReference(last, levels, fills) {
-  const priced = levels.filter((price) => price > 0);
-  const newest = fills.reduce((best, item) => !best || item.at > best.at ? item : best, void 0);
-  return last ? { price: last, ratio: UNIT_RATIO, what: "last price" } : priced.length ? { price: middle(priced), ratio: UNIT_RATIO, what: "order and alert prices" } : newest ? { price: newest.price, ratio: UNIT_RATIO_FILL, what: "newest fill" } : void 0;
-}
-var offUnit = (price, reference) => price / reference.price >= reference.ratio || reference.price / price >= reference.ratio;
-function quoteUnitProblem(quote, ticker, reference) {
-  if (!reference || !offUnit(quote.price, reference)) return void 0;
-  const factor = unitFactor(quote.price, reference.price);
-  return `${quote.source}'s price for ${quote.symbol} (${quote.price}) is far from Trading 212's ${reference.what} (${reference.price}), so it looks like another unit; multiply the factor in its QUOTE_SYMBOLS mapping by ${factor} (${ticker}=${quote.symbol}*${factor} when it has none).`;
-}
-function createPriceHistory(deps) {
-  const now = deps.now ?? (() => /* @__PURE__ */ new Date());
-  return async (request) => {
-    const { instrument } = request;
-    if (deps.sampleData) {
-      const last2 = request.last ?? await request.quote;
-      if (!last2) return { missing: "sample", problem: "The sample account has prices only for its own instruments." };
-      const anchors = await (request.fills ?? deps.sampleAnchors?.(instrument, request.from).catch(() => []));
-      return { prices: samplePriceHistory(instrument.ticker, { from: request.from, to: now(), last: last2, anchors: anchors ?? [] }) };
-    }
-    const quotes = deps.quotes;
-    if (!quotes) return { missing: "provider", problem: "No quote provider is configured (QUOTE_PROVIDER, QUOTE_API_KEY), so there is no price chart." };
-    if (!quotes.history) return { missing: "plan", problem: `The ${quotes.name} free plan has no daily prices; QUOTE_PROVIDER=stooq, twelvedata or alphavantage draws the chart.` };
-    if (request.minDays && quotes.historyDays !== void 0 && quotes.historyDays < request.minDays) {
-      return { missing: "plan", problem: `The ${quotes.name} free plan's daily prices reach about ${quotes.historyDays} days back, and this needs ${request.minDays}; QUOTE_PROVIDER=stooq or twelvedata reaches a year.` };
-    }
-    const symbol2 = quotes.symbolFor(instrument);
-    if (!symbol2) return { missing: "symbol", problem: `${instrument.ticker} has no ${quotes.name} symbol; add it to QUOTE_SYMBOLS for a price chart.` };
-    let timer;
-    const late = new Promise((resolve) => {
-      timer = setTimeout(() => resolve("late"), deps.waitMs ?? HISTORY_WAIT_MS);
-    });
-    let prices;
-    try {
-      prices = await Promise.race([quotes.history(instrument, request.from), late]);
-    } catch (error62) {
-      return { missing: "data", problem: `${quotes.name} gave no daily prices for ${symbol2}: ${error62 instanceof Error ? error62.message : String(error62)}` };
-    } finally {
-      clearTimeout(timer);
-    }
-    if (prices === "late") return { missing: "data", late: true, problem: `${quotes.name} took more than ${(deps.waitMs ?? HISTORY_WAIT_MS) / 1e3} seconds for ${symbol2}'s daily prices; they show the next time the page opens.` };
-    if (!prices) return { missing: "data", problem: `${quotes.name} returned no daily prices for ${symbol2}.` };
-    const check2 = unitReference(request.last, await request.levels ?? [], await request.fills ?? []);
-    const last = prices.points[prices.points.length - 1].close;
-    if (check2 && offUnit(last, check2)) {
-      const factor = unitFactor(last, check2.price, prices.factor);
-      const mapping = `${instrument.ticker}=${symbol2}${factor === 1 ? "" : `*${factor}`}`;
-      return { missing: "unit", problem: `${quotes.name}'s closes for ${symbol2} (last ${last}) are far from Trading 212's ${check2.what} (${check2.price}), so they look like another unit; map it in QUOTE_SYMBOLS as ${mapping}.` };
-    }
-    return { prices };
-  };
-}
-var SAMPLE_DAILY_MOVE = 0.015;
-var MARKET_SEED = 6221071;
-function seedOf(text) {
-  let hash2 = 2166136261;
-  for (let index = 0; index < text.length; index++) hash2 = Math.imul(hash2 ^ text.charCodeAt(index), 16777619);
-  return hash2 >>> 0;
-}
-function seeded(seed) {
-  let state = seed;
-  return () => {
-    state = state + 1831565813 | 0;
-    let mixed = Math.imul(state ^ state >>> 15, 1 | state);
-    mixed = mixed + Math.imul(mixed ^ mixed >>> 7, 61 | mixed) ^ mixed;
-    return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
-  };
-}
-var dayOf = (time3) => Math.floor(time3 / DAY_MS9);
-var weekday = (day2) => {
-  const weekdayIndex = new Date(day2 * DAY_MS9).getUTCDay();
-  return weekdayIndex !== 0 && weekdayIndex !== 6;
-};
-function samplePriceHistory(ticker, input2) {
-  const days = [];
-  for (let day2 = dayOf(input2.from.getTime()); day2 <= dayOf(input2.to.getTime()); day2++) if (weekday(day2)) days.push(day2);
-  const seed = seedOf(ticker);
-  const draw = (from, day2) => {
-    const random = seeded(from ^ Math.imul(day2, 2654435761));
-    return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
-  };
-  const loading = 0.35 + 0.5 * seeded(seed)();
-  const normal = (day2) => loading * draw(MARKET_SEED, day2) + Math.sqrt(1 - loading ** 2) * draw(seed, day2);
-  const walk = [0];
-  for (let index = 1; index < days.length; index++) walk.push(walk[index - 1] + SAMPLE_DAILY_MOVE * normal(days[index]));
-  const fixed = /* @__PURE__ */ new Map();
-  const indexOf = (time3) => {
-    const day2 = dayOf(time3);
-    let found = -1;
-    for (let index = 0; index < days.length && days[index] <= day2; index++) found = index;
-    return found;
-  };
-  for (const anchor2 of [...input2.anchors].sort((a, b) => a.at.localeCompare(b.at))) {
-    const index = indexOf(Date.parse(anchor2.at));
-    if (index >= 0 && anchor2.price > 0) fixed.set(index, Math.log(anchor2.price));
-  }
-  if (days.length) fixed.set(days.length - 1, Math.log(input2.last));
-  const anchors = [...fixed].sort(([a], [b]) => a - b);
-  const log2 = new Array(days.length);
-  const [firstIndex, firstLog] = anchors[0] ?? [0, Math.log(input2.last)];
-  for (let index = 0; index <= firstIndex; index++) log2[index] = firstLog + walk[index] - walk[firstIndex];
-  for (let pair = 1; pair < anchors.length; pair++) {
-    const [start, startLog] = anchors[pair - 1];
-    const [end, endLog] = anchors[pair];
-    for (let index = start; index <= end; index++) {
-      const share4 = (index - start) / (end - start);
-      log2[index] = startLog + share4 * (endLog - startLog) + (walk[index] - walk[start]) - share4 * (walk[end] - walk[start]);
-    }
-  }
-  const digits = input2.last >= 1e3 ? 1 : input2.last >= 10 ? 2 : 4;
-  const points3 = days.map((day2, index) => ({
-    date: new Date(day2 * DAY_MS9).toISOString().slice(0, 10),
-    close: Math.round(Math.exp(log2[index]) * 10 ** digits) / 10 ** digits
-  }));
-  return { source: "sample", points: points3 };
-}
-
-// src/core/today.ts
-var DAY_MS10 = 864e5;
-var CONCURRENCY = 4;
-var READ_BUDGET_MS = 5e3;
-var FILLS_WAIT_MS = 3e3;
-var LIST_WAIT_MS = 3e3;
-var LAG_WINDOW_MS = 6 * 36e5;
-var DAY_ORDER_PAGES = 2;
-var DASHBOARD_REUSE_MS = 15e3;
-var round15 = (value, digits = 6) => Math.round(value * 10 ** digits) / 10 ** digits;
-var isoDay3 = (time3) => new Date(time3).toISOString().slice(0, 10);
-function sessionOf(events, now, extendedHours = false) {
-  const sorted = (events ?? []).map((event) => ({ type: event.type, time: Date.parse(event.date) })).filter((event) => Number.isFinite(event.time)).sort((a, b) => a.time - b.time);
-  const at = now.getTime();
-  const opens = sorted.filter((event) => event.type === "OPEN");
-  const lastEvent = sorted.filter((event) => event.time <= at).pop();
-  const lastOpen = opens.filter((event) => event.time <= at).pop();
-  const nextOpen = opens.find((event) => event.time > at);
-  const early = extendedHours && lastEvent && (lastEvent.type === "PRE_MARKET_OPEN" || lastEvent.type === "OVERNIGHT_OPEN");
-  const open2 = early && nextOpen ? nextOpen.time : lastOpen?.time;
-  if (open2 === void 0) return void 0;
-  const day2 = isoDay3(open2);
-  const previous = opens.filter((event) => isoDay3(event.time) < day2).pop();
-  const closed = sorted.filter((event) => event.type === "CLOSE" && event.time < open2).pop();
-  const following = opens.find((event) => event.time > open2)?.time ?? Infinity;
-  const ending = sorted.filter((event) => event.time > open2 && event.time < following && (event.type === "CLOSE" || extendedHours && event.type === "AFTER_HOURS_CLOSE")).pop();
-  return {
-    day: day2,
-    ...previous ? { previous: isoDay3(previous.time) } : {},
-    ...closed ? { previousClose: closed.time } : {},
-    ...ending && ending.time <= at ? { ended: ending.time } : {}
-  };
-}
-function fallbackDay(now) {
-  const weekday2 = now.getUTCDay();
-  const back = weekday2 === 6 ? 1 : weekday2 === 0 ? 2 : 0;
-  return isoDay3(now.getTime() - back * DAY_MS10);
-}
-function inCloseUnit(price, close) {
-  const ratio2 = price / close;
-  return ratio2 > 30 ? price / 100 : ratio2 < 1 / 30 ? price * 100 : price;
-}
-function dayFigures(input2) {
-  const { quantity, price, previous } = input2;
-  let bought = 0, sold = 0, traded = 0, spent = 0;
-  for (const fill of input2.fills) {
-    if (fill.side === "buy") {
-      bought += fill.quantity;
-      traded -= fill.quantity * (fill.price - previous);
-      spent += fill.quantity * fill.price;
-    } else {
-      sold += fill.quantity;
-      traded += fill.quantity * (fill.price - previous);
-    }
-  }
-  const held = Math.max(0, quantity - bought + sold);
-  const profitLoss = price !== void 0 ? quantity * (price - previous) + traded : quantity === 0 ? traded : void 0;
-  return {
-    ...price !== void 0 ? { change: round15(price / previous - 1) } : {},
-    ...profitLoss !== void 0 ? { profitLoss } : {},
-    base: held * previous + spent,
-    bought,
-    sold
-  };
-}
-function sessionFinder(exchanges, now) {
-  const byId = new Map(exchanges.flatMap((exchange) => (exchange.workingSchedules ?? []).map((schedule) => [schedule.id, schedule.timeEvents])));
-  return (instrument) => {
-    const events = instrument?.workingScheduleId === void 0 ? void 0 : byId.get(instrument.workingScheduleId);
-    return sessionOf(events, now, instrument?.extendedHours === true) ?? { day: fallbackDay(now), guessed: true };
-  };
-}
-var fillsFrom = (session) => session.previousClose ?? Date.parse(`${session.day}T00:00:00Z`);
-var sideOf = (fill) => String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "sell" : "buy";
-function dayIdentity(input2) {
-  const { ticker, instrument, position, session } = input2;
-  const currency = (instrument?.currencyCode ?? position?.instrument?.currency)?.toUpperCase();
-  const price = position?.currentPrice && position.currentPrice > 0 ? position.currentPrice : input2.price && input2.price > 0 ? input2.price : void 0;
-  return {
-    ticker,
-    ...instrument?.name ? { name: instrument.name } : {},
-    ...instrument?.shortName ? { shortName: instrument.shortName } : {},
-    ...currency ? { currencyCode: currency } : {},
-    quantity: position?.quantity ?? 0,
-    ...price ? { price } : {},
-    day: session.day,
-    ...session.guessed ? { guessed: true } : {}
-  };
-}
-async function dayMove(deps, context, input2) {
-  const { environment, now, from, accountCurrency, rates } = context;
-  const { ticker, instrument, session, fills: own2 } = input2;
-  const identity = dayIdentity(input2);
-  const { day: day2, previous: lastSession, previousClose: lastClosed } = session;
-  const price = identity.price;
-  const currency = identity.currencyCode;
-  if (!instrument || !deps.priceHistory) return { ...identity, missing: deps.priceHistory ? "data" : "provider", problem: deps.priceHistory ? `Trading 212 does not list ${ticker} at the moment.` : "No quote provider is configured." };
-  const lastFill = [...own2].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).pop();
-  const key = `${environment}:${ticker}:${day2}`;
-  let previousClose = deps.closes?.get(key);
-  if (!previousClose) {
-    const reference = price ?? lastFill?.price;
-    const read = await deps.priceHistory({ instrument, from, ...reference ? { last: reference } : {} }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
-    if (!("prices" in read)) return { ...identity, missing: read.missing, problem: read.problem };
-    const before = read.prices.points.filter((point) => point.date < day2);
-    const close = before[before.length - 1];
-    const symbol2 = read.prices.symbol ?? ticker;
-    if (!close || !(close.close > 0)) return { ...identity, missing: "data", problem: `${read.prices.source} has no close for ${symbol2} before ${day2}.` };
-    previousClose = { ...close, source: read.prices.source };
-    if (lastSession && close.date < lastSession && lastClosed !== void 0 && now.getTime() - lastClosed < LAG_WINDOW_MS) {
-      return { ...identity, previousClose, missing: "lag", problem: `${read.prices.source}'s closes for ${symbol2} end on ${close.date}, before the last session (${lastSession}); the day's move shows once they have it.` };
-    }
-    if (deps.closes && lastSession && (close.date === lastSession || lastClosed !== void 0 && now.getTime() - lastClosed >= LAG_WINDOW_MS)) {
-      if (deps.closes.size > 1e3) deps.closes.clear();
-      deps.closes.set(key, previousClose);
-    }
-  }
-  const previous = previousClose.close;
-  const figures2 = dayFigures({
-    quantity: identity.quantity,
-    ...price ? { price } : {},
-    previous,
-    fills: own2.map((fill) => ({ ...fill, price: inCloseUnit(fill.price, previous) }))
-  });
-  const owned = identity.quantity > 0 || own2.length > 0;
-  const inAccount = (amount2) => accountCurrency && currency ? toAccountCurrency(amount2, currency, accountCurrency, rates) : void 0;
-  const profitLoss = !owned || figures2.profitLoss === void 0 ? void 0 : inAccount(figures2.profitLoss);
-  const base = owned ? inAccount(figures2.base) : void 0;
-  const value = !owned ? void 0 : identity.quantity === 0 ? 0 : price ? inAccount(identity.quantity * price) : void 0;
-  return {
-    ...identity,
-    previousClose,
-    ...figures2.change !== void 0 ? { change: figures2.change } : {},
-    ...profitLoss !== void 0 ? { profitLoss: round15(profitLoss, 2) } : {},
-    ...base !== void 0 ? { base: round15(base, 2) } : {},
-    ...value !== void 0 ? { value: round15(value, 2) } : {},
-    ...figures2.bought ? { bought: figures2.bought } : {},
-    ...figures2.sold ? { sold: figures2.sold } : {},
-    ...owned && figures2.profitLoss !== void 0 && profitLoss === void 0 ? { missing: "fx", problem: `No exchange rate from ${currency ?? "the instrument's currency"} to ${accountCurrency ?? "the account currency"}: no holding in it is left to imply one.` } : {}
-  };
-}
-async function daySessionOf(deps, environment, instrument, quoted2, now = /* @__PURE__ */ new Date()) {
-  const exchanges = (deps.schedules ? await settleWithin(deps.schedules(environment).catch(() => []), LIST_WAIT_MS) : void 0) ?? [];
-  const id = instrument.workingScheduleId;
-  if (id !== void 0 && !exchanges.some((exchange) => (exchange.workingSchedules ?? []).some((schedule) => schedule.id === id))) return void 0;
-  return sessionFinder(exchanges, now)(quoted2 ? { ...instrument, extendedHours: false } : instrument);
-}
-async function dayCloseOf(deps, environment, instrument, price, quoted2, now = /* @__PURE__ */ new Date()) {
-  const session = await daySessionOf(deps, environment, instrument, quoted2, now);
-  if (!session) return { missing: "data", problem: `Trading 212's exchange schedules could not be read, so the trading day of ${instrument.ticker}'s price is not known.` };
-  const from = new Date(Math.floor(now.getTime() / DAY_MS10) * DAY_MS10 - 365 * DAY_MS10);
-  const closes2 = quoted2 ? deps.quotedCloses : deps.closes;
-  const move = await dayMove({ ...deps.priceHistory ? { priceHistory: deps.priceHistory } : {}, ...closes2 ? { closes: closes2 } : {} }, { environment, now, from, rates: {} }, { ticker: instrument.ticker, instrument, price, session, fills: [] });
-  if (!move.previousClose || move.change === void 0) return { missing: move.missing ?? "data", problem: move.problem ?? `No previous close for ${instrument.ticker}.` };
-  return { day: session.day, close: move.previousClose.close, date: move.previousClose.date, change: move.change, ...session.ended === void 0 ? {} : { ended: session.ended } };
-}
-function fillsOfDay(items, ticker, session) {
-  const start = fillsFrom(session);
-  return dayFillsOf(items).filter((fill) => fill.ticker === ticker && Date.parse(fill.at) >= start);
-}
-var dayFillsOf = (items) => items.flatMap((item) => item.ticker && item.filledAt && (!item.fillType || item.fillType.toUpperCase() === "TRADE") && Number.isFinite(Date.parse(item.filledAt)) && item.price && item.price > 0 && item.quantity ? [{ ticker: item.ticker, side: sideOf(item), quantity: Math.abs(item.quantity), price: item.price, at: item.filledAt }] : []);
-async function portfolioToday(deps, environment, now = /* @__PURE__ */ new Date()) {
-  const dashboard2 = await deps.trading.getDashboard(environment, DASHBOARD_REUSE_MS);
-  if (!dashboard2.credentials[environment]) throw new Error(dashboard2.warning ?? `${environment.toUpperCase()} credentials are not configured`);
-  const accountCurrency = dashboard2.account?.currency;
-  const [instruments, exchanges] = await Promise.all([
-    settleWithin(deps.trading.instruments(environment).catch(() => []), LIST_WAIT_MS),
-    deps.schedules ? settleWithin(deps.schedules(environment).catch(() => []), LIST_WAIT_MS) : void 0
-  ]);
-  const listed = new Map((instruments ?? []).map((instrument) => [instrument.ticker, instrument]));
-  const finder = sessionFinder(exchanges ?? [], now);
-  const session = (ticker) => finder(listed.get(ticker));
-  const positions = dashboard2.positions.filter((position) => position.instrument?.ticker);
-  const earliest = positions.reduce((first, position) => Math.min(first, fillsFrom(session(position.instrument.ticker))), fillsFrom({ day: fallbackDay(now) }));
-  let fillsProblem;
-  let fills = [];
-  if (deps.fills) {
-    const read = await settleWithin(deps.fills(environment, new Date(earliest)).catch((error62) => ({ problem: asStructuredError(error62).message })), FILLS_WAIT_MS);
-    if (!read) fillsProblem = `Trading 212's order history took more than ${FILLS_WAIT_MS / 1e3} seconds.`;
-    else if ("problem" in read) fillsProblem = read.problem;
-    else {
-      if (read.truncated) fillsProblem = `The day has more orders than one read covers (${DAY_ORDER_PAGES * 50}); the oldest of them are left out.`;
-      fills = dayFillsOf(read.fills);
-    }
-  }
-  const dayFills = (ticker) => {
-    const start = fillsFrom(session(ticker));
-    return fills.filter((fill) => fill.ticker === ticker && Date.parse(fill.at) >= start);
-  };
-  const rates = accountCurrency ? knownFxRates(positions, accountCurrency) : {};
-  const from = new Date(Math.floor(now.getTime() / DAY_MS10) * DAY_MS10 - 365 * DAY_MS10);
-  const held = new Set(positions.map((position) => position.instrument.ticker));
-  const soldOut = [...new Set(fills.filter((fill) => !held.has(fill.ticker)).map((fill) => fill.ticker))].filter((ticker) => dayFills(ticker).some((fill) => fill.side === "sell"));
-  const items = [...positions.map((position) => ({ ticker: position.instrument.ticker, position })), ...soldOut.map((ticker) => ({ ticker }))];
-  const context = { environment, now, from, ...accountCurrency ? { accountCurrency } : {}, rates };
-  const move = ({ ticker, position }, ask2) => {
-    const input2 = {
-      ticker,
-      ...listed.get(ticker) ?? position?.instrument ? { instrument: listed.get(ticker) ?? position.instrument } : {},
-      ...position ? { position } : {},
-      session: session(ticker),
-      fills: dayFills(ticker)
-    };
-    return ask2 ? dayMove(deps, context, input2) : Promise.resolve({ ...dayIdentity(input2), missing: "later", problem: "Asked on the next read: this one ran out of time." });
-  };
-  const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS);
-  const moves = await eachLimited(items, CONCURRENCY, deadline, (item) => move(item, true), (item) => move(item, false));
-  const counted = moves.filter((item) => item.profitLoss !== void 0);
-  const profitLoss = counted.reduce((sum, item) => sum + item.profitLoss, 0);
-  const base = counted.reduce((sum, item) => sum + (item.base ?? 0), 0);
-  const closings = /* @__PURE__ */ new Map();
-  for (const { ticker } of items) {
-    const { day: day2, ended: ended2 } = session(ticker);
-    const before = closings.get(day2);
-    closings.set(day2, before === null || ended2 === void 0 ? null : Math.max(before ?? 0, ended2));
-  }
-  const ended = Object.fromEntries([...closings].filter((entry) => entry[1] !== null));
-  const known = items.map(({ ticker }) => session(ticker)).filter((item) => !item.guessed);
-  const invested = dashboard2.account?.investments?.currentValue;
-  return {
-    kind: "portfolio_today",
-    environment,
-    ...accountCurrency ? { accountCurrency } : {},
-    moves: moves.sort((a, b) => Math.abs(b.profitLoss ?? 0) - Math.abs(a.profitLoss ?? 0)),
-    ...counted.length ? { total: { profitLoss: round15(profitLoss, 2), ...base > 0 ? { change: round15(profitLoss / base) } : {}, counted: counted.length, of: moves.length } } : {},
-    ...fillsProblem ? { fillsProblem } : {},
-    ...invested !== void 0 && Number.isFinite(invested) ? { invested } : {},
-    ...Object.keys(ended).length ? { ended } : {},
-    ...known.length ? { open: known.some((item) => item.ended === void 0) } : {},
-    timestamp: now.toISOString()
-  };
-}
-
 // src/core/holding.ts
-var DAY_MS11 = 864e5;
+var DAY_MS13 = 864e5;
 var MAX_FILLS = 20;
 var MAX_CHART_FILLS = 200;
 var MAX_DIVIDENDS = 12;
 var MAX_NOTES = 20;
 var HISTORY_PAGES = 2;
-var QUOTE_WAIT_MS = 3e3;
+var QUOTE_WAIT_MS2 = 3e3;
 function marketStatusOf(instrument, exchanges, now) {
   try {
     return marketStatus(instrument, exchanges, now);
@@ -44272,97 +46701,108 @@ function marketStatusOf(instrument, exchanges, now) {
     return void 0;
   }
 }
-async function holdingDetail(deps, environment, query, now = /* @__PURE__ */ new Date()) {
-  const dashboard2 = await deps.trading.getDashboard(environment);
-  if (!dashboard2.credentials[environment]) throw new Error(dashboard2.warning ?? `${environment.toUpperCase()} credentials are not configured`);
+async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ new Date()) {
+  const dashboard2 = await deps.trading.getDashboard(environment2);
+  if (!dashboard2.credentials[environment2]) throw new Error(dashboard2.warning ?? `${environment2.toUpperCase()} credentials are not configured`);
   const wanted = query.trim().toUpperCase();
   const held = dashboard2.positions.find((position2) => position2.instrument.ticker.toUpperCase() === wanted);
-  const listed = held ? void 0 : resolveInstrumentFromList(await deps.trading.instruments(environment), query);
-  const ticker = held?.instrument.ticker ?? listed.ticker;
-  const position = held ?? dashboard2.positions.find((item) => item.instrument.ticker === ticker);
+  const listed = held ? void 0 : resolveInstrumentFromList(await deps.trading.instruments(environment2), query);
+  const ticker2 = held?.instrument.ticker ?? listed.ticker;
+  const position = held ?? dashboard2.positions.find((item) => item.instrument.ticker === ticker2);
   const total = dashboard2.account?.totalValue;
   const value = position?.walletImpact?.currentValue;
-  const window = { from: new Date(Math.floor(now.getTime() / DAY_MS11) * DAY_MS11 - 365 * DAY_MS11), to: now };
+  const window = { from: new Date(Math.floor(now.getTime() / DAY_MS13) * DAY_MS13 - 365 * DAY_MS13), to: now };
   const dividendWindow = { from: new Date(Math.min(window.from.getTime(), scheduleStart(now.getTime()))), to: now };
   const historyRead = Promise.all([
-    deps.insights.tradeHistory(environment, window, ticker, MAX_CHART_FILLS, HISTORY_PAGES),
-    deps.insights.cashHistory(environment, dividendWindow, { ticker, types: ["DIVIDEND"], limit: MAX_DIVIDENDS, maxPages: HISTORY_PAGES })
+    deps.insights.tradeHistory(environment2, window, ticker2, MAX_CHART_FILLS, HISTORY_PAGES),
+    deps.insights.cashHistory(environment2, dividendWindow, { ticker: ticker2, types: ["DIVIDEND"], limit: MAX_DIVIDENDS, maxPages: HISTORY_PAGES })
   ]).catch((error62) => asStructuredError(error62));
-  const fills = historyRead.then((read2) => Array.isArray(read2) ? read2[0].fills.flatMap((fill) => fill.filledAt && fill.price && (!fill.fillType || fill.fillType.toUpperCase() === "TRADE") ? [{ at: fill.filledAt, price: fill.price }] : []) : []);
-  const subjectRead = listed ? Promise.resolve(listed) : deps.trading.instruments(environment).catch(() => []).then((list2) => ({ ...position.instrument, ...list2.find((item) => item.ticker === ticker) }));
+  const fills = historyRead.then((read2) => Array.isArray(read2) ? read2[0].fills.flatMap((fill) => fill.filledAt && fill.price && isTradeType(fill.fillType) ? [{ at: fill.filledAt, price: fill.price }] : []) : []);
+  const subjectRead = listed ? Promise.resolve(listed) : deps.trading.instruments(environment2).catch(() => []).then((list2) => ({ ...position.instrument, ...list2.find((item) => item.ticker === ticker2) }));
   const subject = listed ?? position.instrument;
-  const quoteRead = position?.currentPrice ? Promise.resolve(void 0) : settleWithin(deps.trading.externalQuote(subject).catch(() => void 0), QUOTE_WAIT_MS);
-  const alertsRead = deps.alerts.list(environment);
+  const quoteRead = position?.currentPrice ? Promise.resolve(void 0) : settleWithin(deps.trading.externalQuote(subject).catch(() => void 0), QUOTE_WAIT_MS2);
+  const alertsRead = deps.alerts.list(environment2);
   const levels = alertsRead.catch(() => []).then((list2) => [
-    ...dashboard2.orders.filter((order) => order.ticker === ticker).flatMap((order) => [order.stopPrice, order.limitPrice]),
-    ...list2.filter((alert) => alert.ticker === ticker && !alert.triggeredAt && (alert.condition === "above" || alert.condition === "below")).map((alert) => alert.price)
+    ...dashboard2.orders.filter((order) => order.ticker === ticker2).flatMap((order) => [order.stopPrice, order.limitPrice]),
+    ...list2.filter((alert) => alert.ticker === ticker2 && !alert.triggeredAt && (alert.condition === "above" || alert.condition === "below")).map((alert) => alert.price)
   ].filter((price) => typeof price === "number" && price > 0));
   const [targets, alerts, notes, history, read, quoted2, watched, full, exchanges] = await Promise.all([
-    deps.targets.get(environment),
+    deps.targets.get(environment2),
     alertsRead,
     // All of the account's notes: one on a listed fill may name another instrument. A store that cannot be
     // read leaves the page without notes rather than without everything else.
-    deps.journal.list(environment).catch(() => []),
+    deps.journal.list(environment2).catch(() => []),
     historyRead,
     deps.priceHistory?.({ instrument: subject, from: window.from, ...position?.currentPrice ? { last: position.currentPrice } : { quote: quoteRead.then((read2) => read2?.price) }, levels, fills }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message })),
     quoteRead,
-    deps.watchlist?.get(environment, ticker).catch(() => void 0),
+    deps.watchlist?.get(environment2, ticker2).catch(() => void 0),
     subjectRead,
     // One read of the exchanges (Trading 212 allows one in 30 seconds) for the market session and the trading day.
-    deps.insights.schedules(environment).catch(() => void 0)
+    deps.insights.schedules(environment2).catch(() => void 0)
   ]);
   const market = exchanges ? marketStatusOf(full, exchanges, now) : void 0;
   const instrument = {
-    ticker,
+    ticker: ticker2,
     ...full.name ? { name: full.name } : {},
     ...full.shortName ? { shortName: full.shortName } : {},
     ...full.currencyCode ? { currencyCode: full.currencyCode } : {},
     ...full.type ? { type: full.type } : {},
     ...full.isin ? { isin: full.isin } : {}
   };
-  const unitProblem = quoted2 ? quoteUnitProblem(quoted2, ticker, unitReference(void 0, await levels, await fills)) : void 0;
+  const unitProblem = quoted2 ? quoteUnitProblem(quoted2, ticker2, unitReference(void 0, await levels, await fills)) : void 0;
   const quote = quoted2 && !unitProblem && !(read && "missing" in read && read.missing === "unit") ? quoted2 : void 0;
   const prices = unitProblem && !(read && "prices" in read) && !(read && read.missing === "unit") ? { missing: "unit", problem: unitProblem } : read;
-  const target = targets?.targets.find((item) => item.ticker === ticker)?.weight;
+  const target = targets?.targets.find((item) => item.ticker === ticker2)?.weight;
   const listedFills = Array.isArray(history) ? history[0].fills.slice(0, MAX_FILLS) : [];
   const splitRead = Array.isArray(history) ? readSplits(history[0].fills, (fill) => {
     const quantity = Math.abs(fill.quantity ?? 0);
-    return { key: ticker, time: Date.parse(fill.filledAt ?? ""), quantity: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? -quantity : quantity, split: isSplitType(fill.fillType) };
+    return { key: ticker2, time: Date.parse(fill.filledAt ?? ""), quantity: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? -quantity : quantity, split: isSplitType(fill.fillType) };
   }, { held: () => position?.quantity ?? 0 }) : void 0;
-  const splits = splitRead?.events.get(ticker);
+  const splits = splitRead?.events.get(ticker2);
   const splitFills = splitRead?.used ?? /* @__PURE__ */ new Set();
   const splitFill = (fill) => splitFills.has(fill);
+  const actionRead = Array.isArray(history) ? readCorporateActions(history[0].fills, (fill) => {
+    const quantity = signedQuantity(fill.quantity, fill.side);
+    const value2 = scripValue({ quantity, ...fill.price === void 0 ? {} : { price: fill.price }, ...fill.netValue === void 0 ? {} : { netValue: fill.netValue }, ...fill.priceCurrency ? { priceCurrency: fill.priceCurrency } : {}, ...fill.accountCurrency ? { accountCurrency: fill.accountCurrency } : {} });
+    return { key: ticker2, ticker: ticker2, time: Date.parse(fill.filledAt ?? ""), quantity, type: fill.fillType, ...value2 === void 0 ? {} : { value: value2 } };
+  }) : void 0;
+  const actionOf = (fill) => actionRead?.eventOf.get(fill);
+  const uncounted = (fill) => !isTradeType(fill.fillType) && !splitFill(fill) && (actionOf(fill)?.rule ?? "undecided") === "undecided";
+  const actions = (actionRead?.events ?? []).map((event) => {
+    const problem = event.problem === "type" || event.problem === "sign" || event.problem === "cost" ? event.problem : void 0;
+    return { at: event.at, type: event.type, rule: event.rule, ...event.role ? { role: event.role } : {}, quantity: Math.round(event.quantity * 1e8) / 1e8, ...event.value === void 0 ? {} : { value: event.value }, ...problem ? { problem } : {} };
+  });
   const filled = new Set(listedFills.flatMap((fill) => fill.orderId ? [fill.orderId] : []));
   const onFill = (note) => note.orderId !== void 0 && filled.has(note.orderId);
-  const relevant = notes.filter((note) => note.ticker === ticker || onFill(note));
+  const relevant = notes.filter((note) => note.ticker === ticker2 || onFill(note));
   const journal = relevant.filter((note, index) => index < MAX_NOTES || onFill(note));
   const session = sessionFinder(exchanges ?? [], now)(position ? full : { ...full, extendedHours: false });
   const accountCurrency = dashboard2.account?.currency;
   const rates = accountCurrency ? knownFxRates(dashboard2.positions, accountCurrency) : {};
   const accountRate = full.currencyCode ? rates[full.currencyCode.toUpperCase()] : void 0;
   const schedule = position && position.quantity > 0 && Array.isArray(history) ? dividendSchedule(history[1].items.flatMap((item) => item.quantity && item.quantity > 0 && item.amount ? [{ at: Date.parse(item.date), perShare: item.amount / item.quantity, amount: item.amount, quantity: item.quantity }] : [])) : void 0;
-  const nextDividends = schedule && position ? expectedPayments(schedule, position.quantity, monthStart(now.getTime()), addMonths(now.getTime(), 12) + DAY_MS11) : [];
+  const nextDividends = schedule && position ? expectedPayments(schedule, position.quantity, monthStart(now.getTime()), addMonths(now.getTime(), 12) + DAY_MS13) : [];
   const moved = prices && "prices" in prices ? await dayMove({ priceHistory: async () => prices, ...deps.closes ? { closes: deps.closes } : {} }, {
-    environment,
+    environment: environment2,
     now,
     from: window.from,
     ...accountCurrency ? { accountCurrency } : {},
     rates
   }, {
-    ticker,
+    ticker: ticker2,
     instrument: full,
     ...position ? { position } : {},
     ...quote ? { price: quote.price } : {},
     session,
-    fills: Array.isArray(history) ? fillsOfDay(history[0].fills, ticker, session) : []
+    fills: Array.isArray(history) ? fillsOfDay(history[0].fills, ticker2, session) : []
   }) : void 0;
   const shown = moved && (moved.change !== void 0 || moved.profitLoss !== void 0 || moved.missing) ? moved : void 0;
-  const day2 = shown && shown.profitLoss !== void 0 && !Array.isArray(history) ? { ...shown, problem: [shown.problem, "The order history could not be read, so shares traded on the day count from the previous close."].filter(Boolean).join(" ") } : shown;
+  const day3 = shown && shown.profitLoss !== void 0 && !Array.isArray(history) ? { ...shown, problem: [shown.problem, "The order history could not be read, so shares traded on the day count from the previous close."].filter(Boolean).join(" ") } : shown;
   return {
     kind: "holding",
-    environment,
+    environment: environment2,
     credentials: dashboard2.credentials,
-    ticker,
+    ticker: ticker2,
     instrument,
     ...dashboard2.account?.currency ? { accountCurrency: dashboard2.account.currency } : {},
     ...accountRate ? { accountRate } : {},
@@ -44371,8 +46811,8 @@ async function holdingDetail(deps, environment, query, now = /* @__PURE__ */ new
     ...watched ? { watching: { addedAt: watched.addedAt, ...watched.note ? { note: watched.note } : {} } } : {},
     ...typeof value === "number" && typeof total === "number" && total > 0 ? { weight: value / total } : {},
     ...target === void 0 ? {} : { targetWeight: target },
-    orders: dashboard2.orders.filter((order) => order.ticker === ticker),
-    alerts: alerts.filter((alert) => alert.ticker === ticker),
+    orders: dashboard2.orders.filter((order) => order.ticker === ticker2),
+    alerts: alerts.filter((alert) => alert.ticker === ticker2),
     journal,
     ...relevant.length > journal.length ? { journalTotal: relevant.length } : {},
     ...market ? { market } : {},
@@ -44391,10 +46831,11 @@ async function holdingDetail(deps, environment, query, now = /* @__PURE__ */ new
           ...fill.netValue === void 0 ? {} : { netValue: fill.netValue },
           ...fill.accountCurrency ? { accountCurrency: fill.accountCurrency } : {},
           ...fill.realisedProfitLoss === void 0 ? {} : { realisedProfitLoss: fill.realisedProfitLoss },
-          ...fill.fillType && fill.fillType.toUpperCase() !== "TRADE" ? { fillType: fill.fillType } : {}
+          ...fill.fillType && !isTradeType(fill.fillType) ? { fillType: fill.fillType } : {},
+          ...actionOf(fill) ? { rule: actionOf(fill).rule, ...actionOf(fill).role ? { role: actionOf(fill).role } : {} } : {}
         })),
         ...history[0].fills.length > MAX_FILLS ? {
-          olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => fill.filledAt && fill.price && (!fill.fillType || fill.fillType.toUpperCase() === "TRADE") ? [{ filledAt: fill.filledAt, side: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }] : [])
+          olderFills: history[0].fills.slice(MAX_FILLS).flatMap((fill) => fill.filledAt && fill.price && isTradeType(fill.fillType) ? [{ filledAt: fill.filledAt, side: String(fill.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0 ? "SELL" : "BUY", quantity: Math.abs(fill.quantity ?? 0), price: fill.price }] : [])
         } : {},
         dividends: history[1].items.map((item) => ({
           date: item.date,
@@ -44406,24 +46847,25 @@ async function holdingDetail(deps, environment, query, now = /* @__PURE__ */ new
         dividendTotal: history[1].totals.DIVIDEND ?? 0,
         dividendCount: history[1].count,
         fillsTruncated: history[0].truncated,
-        ...history[0].fills.some((fill) => fill.quantity && (!fill.filledAt || !fill.price) && (!fill.fillType || fill.fillType.toUpperCase() === "TRADE")) ? { fillsUnpriced: true } : {},
-        ...history[0].fills.some((fill) => fill.fillType && fill.fillType.toUpperCase() !== "TRADE" && !splitFill(fill)) ? { fillsNotTrades: true } : {},
+        ...history[0].fills.some((fill) => fill.quantity && (!fill.filledAt || !fill.price) && isTradeType(fill.fillType)) ? { fillsUnpriced: true } : {},
+        ...history[0].fills.some(uncounted) ? { fillsNotTrades: true } : {},
         ...splits ? { splits } : {},
+        ...actions.length ? { corporateActions: actions } : {},
         dividendsTruncated: history[1].truncated,
         ...nextDividends.length ? { nextDividends: nextDividends.map((payment) => ({ on: new Date(payment.at).toISOString().slice(0, 10), amount: payment.amount })) } : {},
         ...nextDividends.length && schedule?.frequency ? { dividendFrequency: schedule.frequency } : {}
       }
     } : { historyProblem: history.message },
     ...prices && "prices" in prices ? { prices: prices.prices } : prices ? { pricesMissing: prices.missing, pricesProblem: prices.problem } : {},
-    ...day2 ? { day: day2 } : {},
+    ...day3 ? { day: day3 } : {},
     timestamp: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 
 // src/core/journal-review.ts
-var DAY_MS12 = 864e5;
+var DAY_MS14 = 864e5;
 var MAX_REVIEW_TRADES = 50;
-var round16 = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
+var round18 = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
 function orderSide(item) {
   const side = (item.order?.side ?? "").toUpperCase();
   return side === "SELL" || (item.fill?.quantity ?? 0) < 0 ? "sell" : "buy";
@@ -44436,8 +46878,8 @@ function stats(trades, tag) {
     trades: trades.length,
     priced: priced.length,
     inFavour: edges.filter((edge) => edge > EDGE_FLAT).length,
-    ...edges.length ? { averageEdge: round16(edges.reduce((sum, edge) => sum + edge, 0) / edges.length, 6) } : {},
-    realisedProfitLoss: round16(trades.reduce((sum, trade) => sum + (trade.realisedProfitLoss ?? 0), 0), 2)
+    ...edges.length ? { averageEdge: round18(edges.reduce((sum, edge) => sum + edge, 0) / edges.length, 6) } : {},
+    realisedProfitLoss: round18(trades.reduce((sum, trade) => sum + (trade.realisedProfitLoss ?? 0), 0), 2)
   };
 }
 var tagKey = (tag) => journalTagFilter(tag)?.toLowerCase();
@@ -44480,18 +46922,18 @@ function summarizeJournalReview(input2) {
     const fill = item.fill;
     const price = fill.price;
     const side = orderSide(item);
-    const ticker = tickerOf2(item, entry);
-    const quotedPrice = input2.prices.get(ticker);
+    const ticker2 = tickerOf2(item, entry);
+    const quotedPrice = input2.prices.get(ticker2);
     const ratio2 = quotedPrice !== void 0 && quotedPrice > 0 ? quotedPrice / price : void 0;
-    const priceNow = ratio2 !== void 0 && !(input2.quoted?.has(ticker) && (ratio2 >= 10 || ratio2 <= 0.1)) ? quotedPrice : void 0;
+    const priceNow = ratio2 !== void 0 && !(input2.quoted?.has(ticker2) && (ratio2 >= 10 || ratio2 <= 0.1)) ? quotedPrice : void 0;
     const move = priceNow !== void 0 ? priceNow / price - 1 : void 0;
-    const days = Math.max(0, Math.floor((now.getTime() - Date.parse(fill.filledAt)) / DAY_MS12));
-    const name = input2.names?.get(ticker) ?? item.order?.instrument?.name;
+    const days = Math.max(0, Math.floor((now.getTime() - Date.parse(fill.filledAt)) / DAY_MS14));
+    const name = input2.names?.get(ticker2) ?? item.order?.instrument?.name;
     const realised = side === "sell" ? fill.walletImpact?.realisedProfitLoss : void 0;
     const currency = item.order?.currency ?? item.order?.instrument?.currency;
     trades.push({
       entry,
-      ticker,
+      ticker: ticker2,
       ...name ? { name } : {},
       side,
       quantity: Math.abs(fill.quantity ?? item.order?.filledQuantity ?? 0),
@@ -44499,7 +46941,7 @@ function summarizeJournalReview(input2) {
       ...currency ? { priceCurrency: currency } : {},
       filledAt: fill.filledAt,
       days,
-      ...move === void 0 ? {} : { priceNow, move: round16(move, 6), edge: round16(side === "buy" ? move : -move, 6) },
+      ...move === void 0 ? {} : { priceNow, move: round18(move, 6), edge: round18(side === "buy" ? move : -move, 6) },
       ...realised === void 0 ? {} : { realisedProfitLoss: realised },
       ...entry.thesis && !entry.review && days >= REVIEW_AFTER_DAYS ? { due: true } : {}
     });
@@ -44538,18 +46980,18 @@ function summarizeJournalReview(input2) {
     tradesTotal: trades.length,
     unmatched,
     withoutOrder,
-    unpriced: unpriced.filter((ticker) => !input2.notQuoted?.includes(ticker)),
-    notQuoted: (input2.notQuoted ?? []).filter((ticker) => unpriced.includes(ticker)),
+    unpriced: unpriced.filter((ticker2) => !input2.notQuoted?.includes(ticker2)),
+    notQuoted: (input2.notQuoted ?? []).filter((ticker2) => unpriced.includes(ticker2)),
     truncated: input2.truncated,
     timestamp: now.toISOString()
   };
 }
-async function journalReview2(deps, environment, window, options = {}, now = /* @__PURE__ */ new Date()) {
+async function journalReview2(deps, environment2, window, options = {}, now = /* @__PURE__ */ new Date()) {
   const [notes, history, positions, instruments] = await Promise.all([
-    deps.journal.list(environment),
-    deps.insights.collect(environment, "orders", window, options.maxPages ?? DEFAULT_HISTORY_PAGES),
-    deps.trading.positions(environment),
-    deps.trading.instruments(environment).catch(() => [])
+    deps.journal.list(environment2),
+    deps.insights.collect(environment2, "orders", window, options.maxPages ?? DEFAULT_HISTORY_PAGES),
+    deps.trading.positions(environment2),
+    deps.trading.instruments(environment2).catch(() => [])
   ]);
   const prices = /* @__PURE__ */ new Map();
   for (const position of positions) {
@@ -44557,18 +46999,18 @@ async function journalReview2(deps, environment, window, options = {}, now = /* 
   }
   const names = new Map(instruments.map((instrument) => [instrument.ticker, instrument.name ?? instrument.shortName ?? instrument.ticker]));
   const { matched } = matchNotes({ notes, orders: history.items, window, ...options.tag ? { tag: options.tag } : {} });
-  const wanted = [...new Set(matched.map(({ entry, item }) => tickerOf2(item, entry)))].filter((ticker) => !prices.has(ticker));
+  const wanted = [...new Set(matched.map(({ entry, item }) => tickerOf2(item, entry)))].filter((ticker2) => !prices.has(ticker2));
   const quoted2 = /* @__PURE__ */ new Set();
-  for (const ticker of wanted.slice(0, MAX_REVIEW_QUOTES)) {
-    const instrument = instruments.find((item) => item.ticker === ticker);
+  for (const ticker2 of wanted.slice(0, MAX_REVIEW_QUOTES)) {
+    const instrument = instruments.find((item) => item.ticker === ticker2);
     const quote = instrument ? await deps.trading.externalQuote(instrument).catch(() => void 0) : void 0;
     if (quote?.price && quote.price > 0) {
-      prices.set(ticker, quote.price);
-      quoted2.add(ticker);
+      prices.set(ticker2, quote.price);
+      quoted2.add(ticker2);
     }
   }
   return summarizeJournalReview({
-    environment,
+    environment: environment2,
     notes,
     orders: history.items,
     window,
@@ -44582,255 +47024,66 @@ async function journalReview2(deps, environment, window, options = {}, now = /* 
   });
 }
 
-// src/core/watchlist.ts
-var DAY_MS13 = 864e5;
-var CONCURRENCY2 = 4;
-var READ_BUDGET_MS2 = 5e3;
-var QUOTE_WAIT_MS2 = 3e3;
-var SPARK_DAYS = 92;
-var PERIOD_DAYS = Object.fromEntries(PRICE_RANGES);
-var watchKey = (environment, ticker) => `watch:${environment}:${ticker}`;
-var round17 = (value) => Math.round(value * 1e6) / 1e6;
-var Watchlist = class {
-  constructor(deps) {
-    this.deps = deps;
-  }
-  deps;
-  /** Changes run one at a time, so two adds at once cannot both pass the cap. */
-  queue = Promise.resolve();
-  serial(work) {
-    const run = this.queue.then(work, work);
-    this.queue = run.catch(() => void 0);
-    return run;
-  }
-  /** The entry for an instrument: by its exact ticker first, so one Trading 212 no longer lists still matches. */
-  async find(environment, instrument) {
-    const wanted = instrument.trim().toUpperCase();
-    const item = (await this.list(environment)).find((entry) => entry.ticker.toUpperCase() === wanted);
-    if (item) return { ticker: item.ticker, item };
-    const { ticker } = resolveInstrumentFromList(await this.deps.trading.instruments(environment), instrument);
-    return { ticker, item: await this.get(environment, ticker) };
-  }
-  /** In the order they were added. */
-  async list(environment) {
-    return (await this.deps.store.list(`watch:${environment}:`)).map((entry) => entry.value).sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.ticker.localeCompare(b.ticker));
-  }
-  get(environment, ticker) {
-    return this.deps.store.get(watchKey(environment, ticker));
-  }
-  /**
-   * Add an instrument with the price it is at now, or, when it is on the list already, change its note (an empty
-   * note clears it). Resolves names and symbols like an order does.
-   */
-  async add(environment, instrument, note, now = /* @__PURE__ */ new Date()) {
-    requireCredentials(this.deps.config, environment);
-    return this.serial(async () => {
-      const found = await this.find(environment, instrument);
-      if (found.item) return { item: note === void 0 ? found.item : await this.writeNote(found.item, note), added: false };
-      const instruments = await this.deps.trading.instruments(environment);
-      const resolved = instruments.find((entry) => entry.ticker === found.ticker) ?? resolveInstrumentFromList(instruments, found.ticker);
-      if ((await this.list(environment)).length >= MAX_WATCHLIST) fail("INVALID_INPUT", `A watchlist keeps at most ${MAX_WATCHLIST} instruments; remove one first`, { field: "instrument" });
-      const positions = await this.deps.trading.positions(environment).catch(() => []);
-      const held = positions.find((position) => position.instrument?.ticker === resolved.ticker)?.currentPrice;
-      const price = held && held > 0 ? held : (await settleWithin(this.deps.trading.externalQuote(resolved).catch(() => void 0), QUOTE_WAIT_MS2))?.price;
-      const text = note?.trim().slice(0, MAX_WATCH_NOTE);
-      const item = {
-        environment,
-        ticker: resolved.ticker,
-        ...text ? { note: text } : {},
-        addedAt: now.toISOString(),
-        ...price && price > 0 ? { addedPrice: price } : {}
-      };
-      await this.deps.store.put(watchKey(environment, item.ticker), item);
-      return { item, added: true };
-    });
-  }
-  /** Change the note of an instrument on the list (an empty note clears it); one not on the list is not added. */
-  note(environment, instrument, note) {
-    return this.serial(async () => {
-      const found = await this.find(environment, instrument);
-      if (!found.item) fail("INVALID_INPUT", `${instrument} is not on the watchlist`, { field: "instrument" });
-      return this.writeNote(found.item, note);
-    });
-  }
-  async writeNote(existing, note) {
-    const text = note.trim().slice(0, MAX_WATCH_NOTE);
-    const { note: _old, ...rest } = existing;
-    const item = { ...rest, ...text ? { note: text } : {} };
-    await this.deps.store.put(watchKey(existing.environment, existing.ticker), item);
-    return item;
-  }
-  /** Take an instrument off the list: by its exact ticker first, so one Trading 212 no longer lists can still go. */
-  remove(environment, instrument) {
-    return this.serial(async () => {
-      const { item } = await this.find(environment, instrument);
-      if (!item) fail("INVALID_INPUT", `${instrument} is not on the watchlist`, { field: "instrument" });
-      await this.deps.store.delete(watchKey(environment, item.ticker));
-      return item;
-    });
-  }
-};
-function watchLevels(ticker, orders, alerts) {
-  const levels = [];
-  for (const order of orders) {
-    if (order.ticker !== ticker) continue;
-    const stop = typeof order.stopPrice === "number" && order.stopPrice > 0 ? order.stopPrice : void 0;
-    const price = stop ?? (typeof order.limitPrice === "number" && order.limitPrice > 0 ? order.limitPrice : void 0);
-    if (price === void 0) continue;
-    const sell = String(order.side ?? "").toUpperCase() === "SELL" || typeof order.quantity === "number" && order.quantity < 0;
-    levels.push({ kind: stop ? "stop" : "limit", side: sell ? "sell" : "buy", price });
-  }
-  for (const alert of alerts) {
-    if (alert.ticker !== ticker || alert.triggeredAt || alert.condition !== "above" && alert.condition !== "below" || !(alert.price > 0)) continue;
-    levels.push({ kind: "alert", condition: alert.condition, price: alert.price });
-  }
-  return levels;
-}
-function watchFigures({ price, day: day2, points: points3 }) {
-  const changes = {};
-  const before = points3.filter((point) => point.date < day2);
-  const previous = before[before.length - 1];
-  if (previous) changes["1d"] = round17(price / previous.close - 1);
-  for (const key of ["1m", "3m", "1y"]) {
-    const days = PERIOD_DAYS[key];
-    const start = pricesIn(points3, days)[0];
-    if (start && rangeCovered(points3, days)) changes[key] = round17(price / start.close - 1);
-  }
-  if (!before.length) return { changes };
-  const recent = pricesIn(before, SPARK_DAYS);
-  const closes2 = [...before.map((point) => point.close), price];
-  return {
-    changes,
-    high: Math.max(...closes2),
-    low: Math.min(...closes2),
-    // Closes short of a year (a recent listing, or a provider's 100 days) give the range from their first day.
-    ...rangeCovered(points3, PERIOD_DAYS["1y"]) ? {} : { rangeFrom: before[0].date },
-    spark: { from: recent[0].date, closes: [...recent.map((point) => point.close), price] }
-  };
-}
-async function watchlistView(deps, environment, now = /* @__PURE__ */ new Date()) {
-  const dashboard2 = await deps.trading.getDashboard(environment);
-  if (!dashboard2.credentials[environment]) throw new Error(dashboard2.warning ?? `${environment.toUpperCase()} credentials are not configured`);
-  const [items, instruments, alerts, exchanges] = await Promise.all([
-    deps.watchlist.list(environment),
-    deps.trading.instruments(environment).catch(() => []),
-    deps.alerts.list(environment).catch(() => []),
-    deps.schedules?.(environment).catch(() => []) ?? []
-  ]);
-  const session = sessionFinder(exchanges, now);
-  const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
-  const from = new Date(Math.floor(now.getTime() / DAY_MS13) * DAY_MS13 - 365 * DAY_MS13);
-  const row = async (item, ask2) => {
-    const instrument = listed.get(item.ticker);
-    const position = dashboard2.positions.find((entry) => entry.instrument?.ticker === item.ticker);
-    const brokerPrice = position?.currentPrice && position.currentPrice > 0 ? position.currentPrice : void 0;
-    const levels = watchLevels(item.ticker, dashboard2.orders, alerts);
-    let price = brokerPrice;
-    let priceSource = brokerPrice ? "broker" : void 0;
-    let priceAt = brokerPrice ? dashboard2.timestamp : void 0;
-    let points3;
-    let missing;
-    let problem;
-    if (!instrument) {
-      missing = "data";
-      problem = `Trading 212 does not list ${item.ticker} at the moment.`;
-    } else if (!ask2) {
-      missing = "later";
-      problem = "Asked on the next read: this one ran out of time.";
-    } else {
-      const quote = brokerPrice ? Promise.resolve(void 0) : settleWithin(deps.trading.externalQuote(instrument).catch(() => void 0), QUOTE_WAIT_MS2);
-      const read = deps.priceHistory?.({
-        instrument,
-        from,
-        ...brokerPrice ? { last: brokerPrice } : { quote: quote.then((quoted3) => quoted3?.price) },
-        levels: Promise.resolve(levels.map((level) => level.price))
-      }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
-      const [quoted2, history] = await Promise.all([quote, read]);
-      if (history && "prices" in history) points3 = history.prices.points;
-      else if (history) {
-        missing = history.missing;
-        problem = history.problem;
-      }
-      const unitProblem = quoted2 && !brokerPrice ? quoteUnitProblem(quoted2, item.ticker, unitReference(void 0, levels.map((level) => level.price), [])) : void 0;
-      if (unitProblem && !points3 && missing !== "unit") {
-        missing = "unit";
-        problem = unitProblem;
-      }
-      if (!price && quoted2 && quoted2.price > 0 && missing !== "unit" && !unitProblem) {
-        price = quoted2.price;
-        priceSource = quoted2.source;
-        priceAt = quoted2.asOf;
-      }
-      const last = points3?.[points3.length - 1];
-      if (!price && last) {
-        price = last.close;
-        priceSource = "close";
-        priceAt = last.date;
-      }
-    }
-    const day2 = priceSource === "broker" || !priceAt ? session(instrument).day : priceAt.slice(0, 10);
-    const figures2 = price && points3?.length ? watchFigures({ price, day: day2, points: points3 }) : { changes: {} };
-    const ratio2 = price && item.addedPrice ? price / item.addedPrice : void 0;
-    return {
-      ticker: item.ticker,
-      ...instrument?.name ? { name: instrument.name } : position?.instrument?.name ? { name: position.instrument.name } : {},
-      ...instrument?.shortName ? { shortName: instrument.shortName } : {},
-      ...instrument?.currencyCode ? { currencyCode: instrument.currencyCode } : {},
-      ...instrument?.type ? { type: instrument.type } : {},
-      ...item.note ? { note: item.note } : {},
-      addedAt: item.addedAt,
-      ...item.addedPrice ? { addedPrice: item.addedPrice } : {},
-      ...position ? { held: { quantity: position.quantity, averagePrice: position.averagePricePaid } } : {},
-      ...price ? { price, priceSource, priceAt } : {},
-      ...ratio2 !== void 0 && ratio2 < 10 && ratio2 > 0.1 ? { sinceAdded: round17(ratio2 - 1) } : {},
-      ...figures2,
-      levels: levels.map((level) => price ? { ...level, distance: round17(level.price / price - 1) } : level).sort((a, b) => Math.abs(a.distance ?? Infinity) - Math.abs(b.distance ?? Infinity)),
-      ...missing ? { pricesMissing: missing, pricesProblem: problem } : {}
-    };
-  };
-  const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS2);
-  const rows2 = await eachLimited(items, CONCURRENCY2, deadline, (item) => row(item, true), (item) => row(item, false));
-  return {
-    kind: "watchlist",
-    environment,
-    credentials: dashboard2.credentials,
-    ...dashboard2.account?.currency ? { accountCurrency: dashboard2.account.currency } : {},
-    items: rows2,
-    timestamp: now.toISOString()
-  };
-}
-
 // src/core/attribution.ts
-var DAY_MS14 = 864e5;
+var DAY_MS15 = 864e5;
 var CONCURRENCY3 = 4;
 var READ_BUDGET_MS3 = 5e3;
 var LIST_WAIT_MS2 = 3e3;
 var STALE_CLOSE_DAYS = 10;
 var NO_SHARES2 = 1e-6;
-var round18 = (value) => Math.round(value * 100) / 100;
-var dayOf2 = (time3) => new Date(time3).toISOString().slice(0, 10);
-var emptyFlows = () => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0 });
+var round19 = (value) => Math.round(value * 100) / 100;
+var dayOf3 = (time4) => new Date(time4).toISOString().slice(0, 10);
+var emptyFlows = () => ({ boughtQuantity: 0, soldQuantity: 0, bought: 0, sold: 0, dividends: 0, boughtLocal: 0, soldLocal: 0, rated: { local: 0, account: 0 }, anchors: [], realized: 0, notTrades: 0, unread: [], otherQuantity: 0, moves: [] });
 function holdingFlows(orders, dividends, from, to) {
   const flows = /* @__PURE__ */ new Map();
-  const of = (ticker) => {
-    let entry = flows.get(ticker);
-    if (!entry) flows.set(ticker, entry = emptyFlows());
+  const of = (ticker2) => {
+    let entry = flows.get(ticker2);
+    if (!entry) flows.set(ticker2, entry = emptyFlows());
     return entry;
   };
   const within3 = (value) => {
     const at = Date.parse(value ?? "");
     return Number.isFinite(at) && (from === void 0 || at >= from) && at <= to;
   };
-  for (const item of orders) {
+  const inPeriod = orders.filter((item) => item.fill && (item.order?.ticker ?? item.order?.instrument?.ticker) && within3(item.fill.filledAt ?? item.order?.createdAt));
+  const actions = readCorporateActions(inPeriod, (item) => historyActionFill(item));
+  const unread = (entry, type) => {
+    entry.notTrades += 1;
+    if (!entry.unread.includes(type)) entry.unread.push(type);
+  };
+  for (const event of actions.events) {
+    const entry = of(event.ticker);
+    const other = event.counterparts ?? [];
+    const paired = event.problem !== "parent" && event.problem !== "counterpart" && event.problem !== "type" && event.problem !== "sign";
+    if (!paired || event.rule === "undecided") {
+      unread(entry, event.type);
+      continue;
+    }
+    if (event.rule === "free" || event.rule === "scrip") {
+      entry.otherQuantity += event.quantity;
+      continue;
+    }
+    if (event.rule === "transfer" || event.rule === "spinOff" && event.role === "child" || event.rule === "exchange" && event.role === "to") {
+      entry.otherQuantity += event.quantity;
+      if (Math.abs(event.quantity) > 0) entry.moves.push({ at: event.at, direction: event.quantity > 0 ? 1 : -1, ticker: event.ticker, quantity: Math.abs(event.quantity), type: event.type });
+      continue;
+    }
+    entry.otherQuantity += event.quantity;
+    for (const side of other) {
+      const taken = actions.events.find((candidate) => candidate.id === side.id);
+      if (taken && taken.quantity > 0) entry.moves.push({ at: taken.at, direction: -1, ticker: taken.ticker, quantity: taken.quantity, type: event.type });
+    }
+  }
+  for (const item of inPeriod) {
     const fill = item.fill;
-    const ticker = item.order?.ticker ?? item.order?.instrument?.ticker;
-    if (!fill || !ticker || !within3(fill.filledAt ?? item.order?.createdAt)) continue;
+    const ticker2 = item.order?.ticker ?? item.order?.instrument?.ticker;
     const quantity = Math.abs(fill.quantity ?? item.order?.filledQuantity ?? 0);
     if (!(quantity > 0)) continue;
     const sell = (item.order?.side ?? "").toUpperCase() === "SELL" || (fill.quantity ?? 0) < 0;
-    const entry = of(ticker);
+    const entry = of(ticker2);
+    if (actions.eventOf.has(item)) continue;
     if (!isTradeFill(item)) {
-      entry.notTrades += 1;
+      unread(entry, fillRule(fill.type) === "split" ? "STOCK_SPLIT" : String(fill.type ?? ""));
       continue;
     }
     const net = fill.walletImpact?.netValue;
@@ -44852,124 +47105,158 @@ function holdingFlows(orders, dividends, from, to) {
     entry.realized += fill.walletImpact?.realisedProfitLoss ?? 0;
   }
   for (const item of dividends) {
-    const ticker = item.ticker ?? item.instrument?.ticker;
-    if (!ticker || !item.amount || !within3(item.paidOn)) continue;
-    of(ticker).dividends += item.amount;
+    const ticker2 = item.ticker ?? item.instrument?.ticker;
+    if (!ticker2 || !item.amount || !within3(item.paidOn)) continue;
+    of(ticker2).dividends += item.amount;
   }
   return flows;
 }
-function closeBefore(points3, day2) {
+function closeBefore(points3, day3) {
   let found;
-  for (const point of points3) if (point.date < day2 && point.close > 0) found = point;
+  for (const point of points3) if (point.date < day3 && point.close > 0) found = point;
   if (!found) return void 0;
-  return Date.parse(`${day2}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= STALE_CLOSE_DAYS * DAY_MS14 ? found : void 0;
+  return Date.parse(`${day3}T00:00:00Z`) - Date.parse(`${found.date}T00:00:00Z`) <= STALE_CLOSE_DAYS * DAY_MS15 ? found : void 0;
 }
+function closeFrom(points3, day3) {
+  const found = points3.find((point) => point.date >= day3 && point.close > 0);
+  if (!found) return void 0;
+  return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day3}T00:00:00Z`) <= 7 * DAY_MS15 ? found : void 0;
+}
+var KIND_TEXT = {
+  STOCK_SPLIT: "a split",
+  FOP: "a transfer",
+  FOP_CORRECTION: "a transfer",
+  SPIN_OFF: "a spin-off",
+  STOCK_ACQUISITION: "a share exchange",
+  EQUITY_RIGHTS: "a rights issue",
+  CASH_AND_STOCK_ACQUISITION: "a takeover partly in cash"
+};
+var kindText = (types) => [...new Set(types.map((type) => KIND_TEXT[type.toUpperCase()] ?? `a corporate action (${type || "no type"})`))].join(" and ");
 function allTimeGains(input2) {
   const held = new Map(input2.positions.filter((position) => position.instrument?.ticker && position.quantity > 0).map((position) => [position.instrument.ticker, position]));
   const holdings = [];
   const missing = [];
-  for (const ticker of /* @__PURE__ */ new Set([...held.keys(), ...input2.flows.keys()])) {
-    const position = held.get(ticker);
-    const flows = input2.flows.get(ticker) ?? emptyFlows();
+  for (const ticker2 of /* @__PURE__ */ new Set([...held.keys(), ...input2.flows.keys()])) {
+    const position = held.get(ticker2);
+    const flows = input2.flows.get(ticker2) ?? emptyFlows();
     const wallet = position?.walletImpact;
     if (position && (typeof wallet?.unrealizedProfitLoss !== "number" || typeof wallet.currentValue !== "number")) {
-      missing.push({ ticker, reason: "data", problem: `Trading 212 gave no value or unrealised P/L for ${ticker}.` });
+      missing.push({ ticker: ticker2, reason: "data", problem: `Trading 212 gave no value or unrealised P/L for ${ticker2}.` });
       continue;
     }
     const unrealized = position ? wallet.unrealizedProfitLoss : 0;
     const gain = flows.realized + unrealized + flows.dividends;
     holdings.push({
-      ticker,
+      ticker: ticker2,
       startQuantity: 0,
       quantity: position?.quantity ?? 0,
       startValue: 0,
-      value: round18(position ? wallet.currentValue : 0),
-      bought: round18(flows.bought),
-      sold: round18(flows.sold),
-      dividends: round18(flows.dividends),
-      gain: round18(gain)
+      value: round19(position ? wallet.currentValue : 0),
+      bought: round19(flows.bought),
+      sold: round19(flows.sold),
+      dividends: round19(flows.dividends),
+      gain: round19(gain)
     });
   }
   holdings.sort((a, b) => b.gain - a.gain);
-  return { basis: "cost", to: new Date(input2.to).toISOString(), holdings, total: round18(holdings.reduce((sum, holding3) => sum + holding3.gain, 0)), missing };
+  return { basis: "cost", to: new Date(input2.to).toISOString(), holdings, total: round19(holdings.reduce((sum, holding3) => sum + holding3.gain, 0)), missing };
 }
 function attributeGains(input2) {
   const held = new Map(input2.positions.filter((position) => position.instrument?.ticker && position.quantity > 0).map((position) => [position.instrument.ticker, position]));
   const tickers = [.../* @__PURE__ */ new Set([...held.keys(), ...input2.flows.keys()])];
   const holdings = [];
   const missing = [];
-  for (const ticker of tickers) {
-    const position = held.get(ticker);
-    const flows = input2.flows.get(ticker) ?? emptyFlows();
+  for (const ticker2 of tickers) {
+    const position = held.get(ticker2);
+    const flows = input2.flows.get(ticker2) ?? emptyFlows();
     const quantity = position?.quantity ?? 0;
-    let startQuantity = quantity - flows.boughtQuantity + flows.soldQuantity;
+    let startQuantity = quantity - flows.boughtQuantity + flows.soldQuantity - flows.otherQuantity;
     if (Math.abs(startQuantity) < NO_SHARES2) startQuantity = 0;
     if (flows.notTrades) {
-      missing.push({ ticker, reason: "quantity", problem: `${ticker} had a split or another corporate action since the start (${flows.notTrades} fill(s) that were not trades), so its shares then and now are not in the same units.` });
+      missing.push({ ticker: ticker2, reason: "quantity", problem: `${ticker2} had a split or another corporate action since the start (${kindText(flows.unread)}, ${flows.notTrades} fill(s) that were not trades), so its shares then and now cannot be set against each other.` });
       continue;
     }
     if (startQuantity < 0) {
-      missing.push({ ticker, reason: "quantity", problem: `${ticker}'s shares do not add up: ${quantity} now, ${flows.boughtQuantity} bought and ${flows.soldQuantity} sold since the start. A split, or shares moved in or out, changes the count without a fill.` });
+      missing.push({ ticker: ticker2, reason: "quantity", problem: `${ticker2}'s shares do not add up: ${quantity} now, ${flows.boughtQuantity} bought and ${flows.soldQuantity} sold since the start. A split, or shares moved in or out, changes the count without a fill.` });
       continue;
     }
-    const currency = input2.currencies.get(ticker) ?? (position?.instrument?.currencyCode ?? "");
+    const currency = input2.currencies.get(ticker2) ?? (position?.instrument?.currencyCode ?? "");
     const rate = input2.rates[currency.toUpperCase()] ?? (flows.rated.account > 0 ? flows.rated.local / flows.rated.account : void 0);
     const needsRate = startQuantity > 0 || flows.boughtLocal > 0 || flows.soldLocal > 0 || position && typeof position.walletImpact?.currentValue !== "number";
     if (needsRate && !(rate && rate > 0)) {
-      missing.push({ ticker, reason: "rate", problem: `No exchange rate from ${currency || "its currency"} to the account currency is known for ${ticker}.` });
+      missing.push({ ticker: ticker2, reason: "rate", problem: `No exchange rate from ${currency || "its currency"} to the account currency is known for ${ticker2}.` });
       continue;
     }
     let startValue = 0;
     let startClose;
     if (startQuantity > 0) {
-      const close = input2.closes.get(ticker);
+      const close = input2.closes.get(ticker2);
       if (!close || "missing" in close) {
-        missing.push({ ticker, reason: close?.missing ?? "data", problem: close?.problem ?? `No close for ${ticker} before the start.` });
+        missing.push({ ticker: ticker2, reason: close?.missing ?? "data", problem: close?.problem ?? `No close for ${ticker2} before the start.` });
         continue;
       }
       startClose = close;
       startValue = startQuantity * close.close / rate;
     }
+    let movedIn = 0, movedOut = 0;
+    let unvalued;
+    for (const move of flows.moves) {
+      const day3 = move.at.slice(0, 10);
+      const series = input2.series?.get(move.ticker);
+      const close = Array.isArray(series) ? closeFrom(series, day3) : void 0;
+      const moveCurrency = input2.currencies.get(move.ticker) ?? held.get(move.ticker)?.instrument?.currencyCode ?? "";
+      const moveRate = input2.rates[moveCurrency.toUpperCase()] ?? (move.ticker === ticker2 ? rate : void 0);
+      if (!close || !(moveRate && moveRate > 0)) {
+        unvalued = { ticker: move.ticker, day: day3, type: move.type, ...series && !Array.isArray(series) ? { problem: series.problem } : {} };
+        break;
+      }
+      if (move.direction > 0) movedIn += move.quantity * close.close / moveRate;
+      else movedOut += move.quantity * close.close / moveRate;
+    }
+    if (unvalued) {
+      missing.push({ ticker: ticker2, reason: "data", problem: `${ticker2} had ${kindText([unvalued.type])} on ${unvalued.day}, and no close of ${unvalued.ticker} on or just after that day is known to value its shares at${unvalued.problem ? ` (${unvalued.problem})` : ""}.` });
+      continue;
+    }
     const wallet = position?.walletImpact;
     const value = !position ? 0 : typeof wallet?.currentValue === "number" ? wallet.currentValue : position.quantity * position.currentPrice / rate;
-    const bought = flows.bought + (flows.boughtLocal ? flows.boughtLocal / rate : 0);
-    const sold = flows.sold + (flows.soldLocal ? flows.soldLocal / rate : 0);
+    const bought = flows.bought + (flows.boughtLocal ? flows.boughtLocal / rate : 0) + movedIn;
+    const sold = flows.sold + (flows.soldLocal ? flows.soldLocal / rate : 0) + movedOut;
     const gain = value - startValue - bought + sold + flows.dividends;
     const atWork = startValue + bought;
     holdings.push({
-      ticker,
+      ticker: ticker2,
       startQuantity,
       quantity,
       ...startClose ? { startClose: { date: startClose.date, price: startClose.close } } : {},
-      startValue: round18(startValue),
-      value: round18(value),
-      bought: round18(bought),
-      sold: round18(sold),
-      dividends: round18(flows.dividends),
-      gain: round18(gain),
+      startValue: round19(startValue),
+      value: round19(value),
+      bought: round19(bought),
+      sold: round19(sold),
+      dividends: round19(flows.dividends),
+      gain: round19(gain),
       ...atWork > 0 ? { return: Math.round(gain / atWork * 1e4) / 1e4 } : {}
     });
   }
   holdings.sort((a, b) => b.gain - a.gain);
   return {
-    from: dayOf2(input2.from),
+    from: dayOf3(input2.from),
     basis: "start",
     to: new Date(input2.to).toISOString(),
     holdings,
-    total: round18(holdings.reduce((sum, holding3) => sum + holding3.gain, 0)),
+    total: round19(holdings.reduce((sum, holding3) => sum + holding3.gain, 0)),
     missing
   };
 }
-async function readAttribution(deps, environment, window, maxPages, now = /* @__PURE__ */ new Date()) {
-  const from = window.from ? Math.floor(window.from.getTime() / DAY_MS14) * DAY_MS14 : void 0;
+async function readAttribution(deps, environment2, window, maxPages, now = /* @__PURE__ */ new Date()) {
+  const from = window.from ? Math.floor(window.from.getTime() / DAY_MS15) * DAY_MS15 : void 0;
   const to = Math.min(window.to.getTime(), now.getTime());
   if (window.to.getTime() < now.getTime() - 5 * 6e4) {
     return { attributionMissing: "period", attributionProblem: "Only today's holdings are known, so gains by instrument need a period that ends now." };
   }
   const [dashboard2, orders, dividends] = await Promise.all([
-    deps.trading.getDashboard(environment, 15e3),
-    deps.history?.orders ?? deps.insights.collect(environment, "orders", window, maxPages),
-    deps.history?.dividends ?? deps.insights.collect(environment, "dividends", window, maxPages)
+    deps.trading.getDashboard(environment2, 15e3),
+    deps.history?.orders ?? deps.insights.collect(environment2, "orders", window, maxPages),
+    deps.history?.dividends ?? deps.insights.collect(environment2, "dividends", window, maxPages)
   ]);
   if (orders.truncated || dividends.truncated) {
     return {
@@ -44983,31 +47270,34 @@ async function readAttribution(deps, environment, window, maxPages, now = /* @__
   const flows = holdingFlows(orders.items, dividends.items, from, to);
   if (from === void 0) return { attribution: allTimeGains({ to, positions, flows }) };
   const held = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position]] : []));
-  const starting = [.../* @__PURE__ */ new Set([...held.keys(), ...flows.keys()])].filter((ticker) => {
-    const entry = flows.get(ticker);
-    return (held.get(ticker)?.quantity ?? 0) - (entry?.boughtQuantity ?? 0) + (entry?.soldQuantity ?? 0) > NO_SHARES2;
+  const starting = [.../* @__PURE__ */ new Set([...held.keys(), ...flows.keys()])].filter((ticker2) => {
+    const entry = flows.get(ticker2);
+    return (held.get(ticker2)?.quantity ?? 0) - (entry?.boughtQuantity ?? 0) + (entry?.soldQuantity ?? 0) - (entry?.otherQuantity ?? 0) > NO_SHARES2;
   });
-  const sold = [...flows.keys()].filter((ticker) => !held.has(ticker));
-  const instruments = starting.some((ticker) => !held.has(ticker)) || sold.length ? await settleWithin(deps.trading.instruments(environment).catch(() => []), LIST_WAIT_MS2) ?? [] : [];
+  const moved = [...new Set([...flows.values()].flatMap((entry) => entry.moves.map((move) => move.ticker)))];
+  const reading = [.../* @__PURE__ */ new Set([...starting, ...moved])];
+  const sold = [...flows.keys()].filter((ticker2) => !held.has(ticker2));
+  const instruments = reading.some((ticker2) => !held.has(ticker2)) || sold.length ? await settleWithin(deps.trading.instruments(environment2).catch(() => []), LIST_WAIT_MS2) ?? [] : [];
   const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
   const currencies = /* @__PURE__ */ new Map();
-  for (const ticker of [...held.keys(), ...flows.keys()]) {
-    const instrument = held.get(ticker)?.instrument;
-    const order = orders.items.find((item) => (item.order?.ticker ?? item.order?.instrument?.ticker) === ticker)?.order;
-    const currency = listed.get(ticker)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
-    if (currency) currencies.set(ticker, currency);
+  for (const ticker2 of [...held.keys(), ...flows.keys()]) {
+    const instrument = held.get(ticker2)?.instrument;
+    const order = orders.items.find((item) => (item.order?.ticker ?? item.order?.instrument?.ticker) === ticker2)?.order;
+    const currency = listed.get(ticker2)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
+    if (currency) currencies.set(ticker2, currency);
   }
   const closes2 = /* @__PURE__ */ new Map();
-  if (starting.length) {
-    const day2 = dayOf2(from);
-    const readFrom = new Date(Math.min(Math.floor(now.getTime() / DAY_MS14) * DAY_MS14 - 365 * DAY_MS14, from - (STALE_CLOSE_DAYS + 1) * DAY_MS14));
+  const series = /* @__PURE__ */ new Map();
+  if (reading.length) {
+    const day3 = dayOf3(from);
+    const readFrom = new Date(Math.min(Math.floor(now.getTime() / DAY_MS15) * DAY_MS15 - 365 * DAY_MS15, from - (STALE_CLOSE_DAYS + 1) * DAY_MS15));
     const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS3);
-    const read = async (ticker) => {
-      const position = held.get(ticker);
-      const instrument = listed.get(ticker) ?? position?.instrument;
-      if (!instrument) return { missing: "data", problem: `Trading 212 does not list ${ticker} at the moment.` };
+    const read = async (ticker2) => {
+      const position = held.get(ticker2);
+      const instrument = listed.get(ticker2) ?? position?.instrument;
+      if (!instrument) return { missing: "data", problem: `Trading 212 does not list ${ticker2} at the moment.` };
       if (!deps.priceHistory) return { missing: "provider", problem: "No quote provider is configured, so there are no closes to value the start at." };
-      const anchors = flows.get(ticker)?.anchors ?? [];
+      const anchors = flows.get(ticker2)?.anchors ?? [];
       const result2 = await deps.priceHistory({
         instrument,
         from: readFrom,
@@ -45016,25 +47306,81 @@ async function readAttribution(deps, environment, window, maxPages, now = /* @__
         // its own fills, as the holding page draws it.
         ...deps.config.sampleData ? position ? {} : { quote: deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => void 0) } : { fills: Promise.resolve(anchors) }
       }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
-      if (!("prices" in result2)) return result2;
-      const close = closeBefore(result2.prices.points, day2);
-      return close ?? { missing: "data", problem: `${result2.prices.source} has no close for ${result2.prices.symbol ?? ticker} in the ${STALE_CLOSE_DAYS} days before ${day2}.` };
+      if (!("prices" in result2)) return { missing: result2.missing, problem: result2.problem };
+      if (starting.includes(ticker2) && !closeBefore(result2.prices.points, day3)) {
+        return { missing: "data", problem: `${result2.prices.source} has no close for ${result2.prices.symbol ?? ticker2} in the ${STALE_CLOSE_DAYS} days before ${day3}.` };
+      }
+      return result2.prices.points;
     };
-    const later = async (ticker) => ({ missing: "later", problem: `${ticker}'s closes are asked for on the next read: this one ran out of time.` });
-    const results = await eachLimited(starting, CONCURRENCY3, deadline, read, later);
-    starting.forEach((ticker, index) => closes2.set(ticker, results[index]));
+    const later = async (ticker2) => ({ missing: "later", problem: `${ticker2}'s closes are asked for on the next read: this one ran out of time.` });
+    const results = await eachLimited(reading, CONCURRENCY3, deadline, read, later);
+    reading.forEach((ticker2, index) => {
+      const found = results[index];
+      series.set(ticker2, found);
+      if (starting.includes(ticker2)) closes2.set(ticker2, Array.isArray(found) ? closeBefore(found, day3) : found);
+    });
   }
   return {
-    attribution: attributeGains({ from, to, positions, flows, closes: closes2, currencies, rates: knownFxRates(positions, accountCurrency) })
+    attribution: attributeGains({ from, to, positions, flows, closes: closes2, currencies, rates: knownFxRates(positions, accountCurrency), ...moved.length ? { series } : {} })
+  };
+}
+
+// src/core/action-closes.ts
+var DAY_MS16 = 864e5;
+var CONCURRENCY4 = 4;
+var READ_BUDGET_MS4 = 5e3;
+var LIST_WAIT_MS3 = 3e3;
+var FIRST_DAY_SPAN = 7;
+function firstCloseFrom(points3, day3) {
+  const found = points3.find((point) => point.date >= day3 && point.close > 0);
+  if (!found) return void 0;
+  return Date.parse(`${found.date}T00:00:00Z`) - Date.parse(`${day3}T00:00:00Z`) <= FIRST_DAY_SPAN * DAY_MS16 ? found : void 0;
+}
+async function readActionCloses(deps, environment2, wanted) {
+  const earliest = /* @__PURE__ */ new Map();
+  for (const { ticker: ticker2, day: day3 } of wanted) if (!earliest.has(ticker2) || day3 < earliest.get(ticker2)) earliest.set(ticker2, day3);
+  const read = /* @__PURE__ */ new Map();
+  if (earliest.size && deps.priceHistory) {
+    const [dashboard2, instruments] = await Promise.all([
+      deps.trading.getDashboard(environment2, 15e3).catch(() => void 0),
+      settleWithin(deps.trading.instruments(environment2).catch(() => []), LIST_WAIT_MS3)
+    ]);
+    const listed = new Map((instruments ?? []).map((instrument) => [instrument.ticker, instrument]));
+    const held = new Map((dashboard2?.positions ?? []).map((position) => [position.instrument.ticker, position]));
+    const tickers = [...earliest.keys()];
+    const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS4);
+    const results = await eachLimited(tickers, CONCURRENCY4, deadline, async (ticker2) => {
+      const position = held.get(ticker2);
+      const instrument = listed.get(ticker2) ?? position?.instrument;
+      if (!instrument) return void 0;
+      const from = new Date(Date.parse(`${earliest.get(ticker2)}T00:00:00Z`) - 10 * DAY_MS16);
+      const result2 = await deps.priceHistory({
+        instrument,
+        from,
+        ...position?.currentPrice ? { last: position.currentPrice } : {},
+        // The sample account's closes of an instrument it does not hold end at its sample quote.
+        ...deps.config.sampleData && !position?.currentPrice ? { quote: deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => void 0) } : {}
+      }).catch(() => ({ missing: "data", problem: "" }));
+      return "prices" in result2 ? { points: result2.prices.points, ...instrument.currencyCode ? { currency: instrument.currencyCode } : {} } : void 0;
+    }, async () => void 0);
+    tickers.forEach((ticker2, index) => {
+      const found = results[index];
+      if (found) read.set(ticker2, found);
+    });
+  }
+  return (ticker2, day3) => {
+    const found = read.get(ticker2);
+    const point = found ? firstCloseFrom(found.points, day3) : void 0;
+    return point ? { close: point.close, ...found.currency ? { currency: found.currency } : {} } : void 0;
   };
 }
 
 // src/core/benchmark.ts
-var DAY_MS15 = 864e5;
+var DAY_MS17 = 864e5;
 var START_SLACK_DAYS = 7;
-var LIST_WAIT_MS3 = 3e3;
+var LIST_WAIT_MS4 = 3e3;
 var MAX_OPTIONS = 8;
-var round19 = (value) => Math.round(value * 1e6) / 1e6;
+var round20 = (value) => Math.round(value * 1e6) / 1e6;
 var US_FUNDS = {
   SPY: "SPDR S&P 500 ETF",
   VOO: "Vanguard S&P 500 ETF",
@@ -45051,8 +47397,8 @@ function benchmarkReturns(series, points3, through) {
     return index >= 0 ? points3[index] : void 0;
   };
   const base = closeOn(first.date);
-  if (!base || !(base.close > 0) || Date.parse(`${first.date}T00:00:00Z`) - Date.parse(`${base.date}T00:00:00Z`) > START_SLACK_DAYS * DAY_MS15) return void 0;
-  const out = series.map((point) => ({ date: point.date, return: round19(closeOn(point.date).close / base.close - 1) }));
+  if (!base || !(base.close > 0) || Date.parse(`${first.date}T00:00:00Z`) - Date.parse(`${base.date}T00:00:00Z`) > START_SLACK_DAYS * DAY_MS17) return void 0;
+  const out = series.map((point) => ({ date: point.date, return: round20(closeOn(point.date).close / base.close - 1) }));
   const drawdown = drawdownOf(out);
   const risk = through ? benchmarkRiskOf(series, out, through) : void 0;
   return { return: out[out.length - 1].return, series: out, ...drawdown ? { drawdown } : {}, ...risk ? { risk } : {} };
@@ -45075,18 +47421,18 @@ var option = (instrument) => ({
   ...instrument.name && instrument.name !== instrument.shortName ? { name: instrument.name } : {},
   ...instrument.shortName ? { shortName: instrument.shortName } : {}
 });
-async function compareWithBenchmark(deps, environment, summary, choice, now = /* @__PURE__ */ new Date()) {
+async function compareWithBenchmark(deps, environment2, summary, choice, now = /* @__PURE__ */ new Date()) {
   if (!summary.timeWeighted || !deps.priceHistory) return {};
   const wanted = choice?.trim() || deps.config.benchmark;
   const none = !wanted || /^none$/i.test(wanted);
   const [instruments, positions, watched] = await Promise.all([
-    none ? Promise.resolve(deps.trading.cachedInstruments(environment)) : settleWithin(deps.trading.instruments(environment).catch(() => void 0), LIST_WAIT_MS3),
-    none ? Promise.resolve([]) : settleWithin(deps.trading.positions(environment).catch(() => []), LIST_WAIT_MS3),
-    deps.watchlist?.list(environment).catch(() => []) ?? []
+    none ? Promise.resolve(deps.trading.cachedInstruments(environment2)) : settleWithin(deps.trading.instruments(environment2).catch(() => void 0), LIST_WAIT_MS4),
+    none ? Promise.resolve([]) : settleWithin(deps.trading.positions(environment2).catch(() => []), LIST_WAIT_MS4),
+    deps.watchlist?.list(environment2).catch(() => []) ?? []
   ]);
   const listed = new Map((instruments ?? []).map((instrument2) => [instrument2.ticker, instrument2]));
-  const funds = [...(positions ?? []).map((position) => position.instrument?.ticker), ...watched.map((item) => item.ticker)].flatMap((ticker) => {
-    const instrument2 = ticker ? listed.get(ticker) : void 0;
+  const funds = [...(positions ?? []).map((position) => position.instrument?.ticker), ...watched.map((item) => item.ticker)].flatMap((ticker2) => {
+    const instrument2 = ticker2 ? listed.get(ticker2) : void 0;
     return instrument2?.type === "ETF" ? [instrument2] : [];
   });
   const lookup = (query) => {
@@ -45101,8 +47447,8 @@ async function compareWithBenchmark(deps, environment, summary, choice, now = /*
   const offered = benchmarkOptions.length ? { benchmarkOptions } : {};
   if (none) return { ...offered, benchmarkChoice: "none" };
   if (!instrument) return { ...offered, benchmarkChoice: wanted, benchmarkMissing: "instrument", benchmarkProblem: found && "problem" in found ? found.problem : `No benchmark ${wanted}.` };
-  const yearAgo = Math.floor(now.getTime() / DAY_MS15) * DAY_MS15 - 365 * DAY_MS15;
-  const from = new Date(Math.min(yearAgo, Date.parse(`${summary.timeWeighted.from}T00:00:00Z`) - START_SLACK_DAYS * DAY_MS15));
+  const yearAgo = Math.floor(now.getTime() / DAY_MS17) * DAY_MS17 - 365 * DAY_MS17;
+  const from = new Date(Math.min(yearAgo, Date.parse(`${summary.timeWeighted.from}T00:00:00Z`) - START_SLACK_DAYS * DAY_MS17));
   const read = await deps.priceHistory({
     instrument,
     from,
@@ -45131,9 +47477,9 @@ async function compareWithBenchmark(deps, environment, summary, choice, now = /*
 }
 
 // src/core/holding-risk.ts
-var DAY_MS16 = 864e5;
-var CONCURRENCY4 = 4;
-var READ_BUDGET_MS4 = 5e3;
+var DAY_MS18 = 864e5;
+var CONCURRENCY5 = 4;
+var READ_BUDGET_MS5 = 5e3;
 var MIN_DAYS = (MIN_WEEKS + 2) * 7;
 var PROVIDER_MISSES = /* @__PURE__ */ new Set(["provider", "plan"]);
 async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__PURE__ */ new Date()) {
@@ -45146,33 +47492,33 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
   const market = found && "instrument" in found ? found.instrument : void 0;
   if (market && !listed.has(market.ticker)) listed.set(market.ticker, market);
   const positions = new Map(read.positions.flatMap((position) => position.instrument?.ticker ? [[position.instrument.ticker, position]] : []));
-  const from = new Date(Math.floor(now.getTime() / DAY_MS16) * DAY_MS16 - 365 * DAY_MS16);
-  const requestFor = (ticker) => {
-    const position = positions.get(ticker);
-    const instrument = listed.get(ticker) ?? position?.instrument;
+  const from = new Date(Math.floor(now.getTime() / DAY_MS18) * DAY_MS18 - 365 * DAY_MS18);
+  const requestFor = (ticker2) => {
+    const position = positions.get(ticker2);
+    const instrument = listed.get(ticker2) ?? position?.instrument;
     return instrument && { instrument, from, minDays: MIN_DAYS, ...position?.currentPrice ? { last: position.currentPrice } : deps.quoteOf ? { quote: deps.quoteOf(instrument) } : {} };
   };
   const ask2 = (request) => priceHistory(request).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
-  const later = async (ticker) => ({ reason: "later", problem: `${ticker}'s closes were not read in time; they are read now for the next read.` });
-  const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS4);
+  const later = async (ticker2) => ({ reason: "later", problem: `${ticker2}'s closes were not read in time; they are read now for the next read.` });
+  const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS5);
   const started = /* @__PURE__ */ new Set();
-  const readOne = async (ticker) => {
-    if (!listed.has(ticker) && !positions.has(ticker)) return { reason: "data", problem: `Trading 212 does not list ${ticker} at the moment.` };
-    if (Date.now() >= deadline) return later(ticker);
-    const request = requestFor(ticker);
-    started.add(ticker);
+  const readOne = async (ticker2) => {
+    if (!listed.has(ticker2) && !positions.has(ticker2)) return { reason: "data", problem: `Trading 212 does not list ${ticker2} at the moment.` };
+    if (Date.now() >= deadline) return later(ticker2);
+    const request = requestFor(ticker2);
+    started.add(ticker2);
     const result2 = await settleWithin(ask2(request), Math.max(0, deadline - Date.now()));
-    if (!result2 || "late" in result2 && result2.late) return later(ticker);
+    if (!result2 || "late" in result2 && result2.late) return later(ticker2);
     return "prices" in result2 ? { points: result2.prices.points } : { reason: result2.missing, problem: result2.problem };
   };
   const held = /* @__PURE__ */ new Set([...holdings.map((holding3) => holding3.ticker), ...positions.keys()]);
   const marketRead = market && !valued.some((holding3) => holding3.ticker === market.ticker) ? [market.ticker] : [];
-  const besides = deps.onCovariance ? [...new Set(deps.alongside ?? [])].filter((ticker) => !held.has(ticker) && !marketRead.includes(ticker)) : [];
+  const besides = deps.onCovariance ? [...new Set(deps.alongside ?? [])].filter((ticker2) => !held.has(ticker2) && !marketRead.includes(ticker2)) : [];
   const marketBeside = !!deps.onCovariance && marketRead.length > 0 && (deps.alongside ?? []).includes(marketRead[0]) && !held.has(marketRead[0]);
   const tickers = [...valued.map((holding3) => holding3.ticker), ...marketRead, ...besides];
-  const results = await eachLimited(tickers, CONCURRENCY4, deadline, readOne, later);
-  const unread = tickers.filter((ticker) => !started.has(ticker)).flatMap((ticker) => requestFor(ticker) ?? []);
-  if (unread.length) void eachLimited(unread, CONCURRENCY4, Infinity, ask2, ask2);
+  const results = await eachLimited(tickers, CONCURRENCY5, deadline, readOne, later);
+  const unread = tickers.filter((ticker2) => !started.has(ticker2)).flatMap((ticker2) => requestFor(ticker2) ?? []);
+  if (unread.length) void eachLimited(unread, CONCURRENCY5, Infinity, ask2, ask2);
   const inputs = [];
   const missing = [];
   valued.forEach((holding3, index) => {
@@ -45188,10 +47534,10 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
     if ("points" in marketResult) alongside.push({ ticker: market.ticker, points: marketResult.points });
     else unmeasured.push({ ticker: market.ticker, reason: marketResult.reason });
   }
-  besides.forEach((ticker, index) => {
+  besides.forEach((ticker2, index) => {
     const result2 = results[valued.length + marketRead.length + index];
-    if ("points" in result2) alongside.push({ ticker, points: result2.points });
-    else unmeasured.push({ ticker, reason: result2.reason });
+    if ("points" in result2) alongside.push({ ticker: ticker2, points: result2.points });
+    else unmeasured.push({ ticker: ticker2, reason: result2.reason });
   });
   const onCovariance = deps.onCovariance && ((found2) => {
     const left = [...unmeasured, ...found2.unmeasured ?? []];
@@ -45214,19 +47560,13 @@ async function readHoldingRisk(deps, _environment, holdings, read, now = /* @__P
   };
 }
 
-// src/shared/listings.ts
-var MAX_LISTING_DAYS = 365;
-var MAX_LISTINGS = 100;
-var LISTING_WATCH_DAYS = 14;
-var MAX_WATCH_FILTERS = 10;
-
 // src/core/new-listings.ts
-var DAY_MS17 = 864e5;
-var AHEAD_MS = DAY_MS17;
+var DAY_MS19 = 864e5;
+var AHEAD_MS = DAY_MS19;
 function newListings(instruments, query, now = /* @__PURE__ */ new Date()) {
   const days = Math.min(MAX_LISTING_DAYS, Math.max(1, Math.round(query.days)));
   const limit = Math.min(MAX_LISTINGS, Math.max(1, Math.round(query.limit ?? 50)));
-  const start = now.getTime() - days * DAY_MS17;
+  const start = now.getTime() - days * DAY_MS19;
   const type = query.type?.trim().toUpperCase();
   const currency = query.currency?.trim().toUpperCase();
   let undated = 0;
@@ -45281,25 +47621,25 @@ function askedAbout(state, token, now = Date.now()) {
 var WORDS2 = {
   en: {
     side: { buy: "Buy", sell: "Sell" },
-    order: (environment) => `Send this order to your Trading 212 ${environment} account?`,
-    basket: (environment, title, count) => `Send the basket "${title}", ${count} order${count === 1 ? "" : "s"}, to your Trading 212 ${environment} account?`,
-    cancel: (environment, orderId) => `Cancel order ${orderId} in your Trading 212 ${environment} account? If it is a stop-loss, the position is no longer protected.`,
-    replace: (environment, orderId) => `Change order ${orderId} in your Trading 212 ${environment} account? It is cancelled, and the new order is placed once Trading 212 shows nothing of it filled.`,
+    order: (environment2) => `Send this order to your Trading 212 ${environment2} account?`,
+    basket: (environment2, title, count) => `Send the basket "${title}", ${count} order${count === 1 ? "" : "s"}, to your Trading 212 ${environment2} account?`,
+    cancel: (environment2, orderId) => `Cancel order ${orderId} in your Trading 212 ${environment2} account? If it is a stop-loss, the position is no longer protected.`,
+    replace: (environment2, orderId) => `Change order ${orderId} in your Trading 212 ${environment2} account? It is cancelled, and the new order is placed once Trading 212 shows nothing of it filled.`,
     now: "Now:",
     becomes: "Becomes:",
-    pie: (environment, action, id, name) => {
-      const account = `in your Trading 212 ${environment} account?`;
+    pie: (environment2, action, id2, name) => {
+      const account = `in your Trading 212 ${environment2} account?`;
       if (action === "create") return `Create the pie "${name ?? ""}" ${account}`;
-      if (action === "duplicate") return `Duplicate pie ${id}${name ? ` as "${name}"` : ""} ${account}`;
-      if (action === "delete") return `Delete pie ${id} ${account}`;
-      return `Change pie ${id} ${account}${name ? ` It will be named "${name}".` : ""}`;
+      if (action === "duplicate") return `Duplicate pie ${id2}${name ? ` as "${name}"` : ""} ${account}`;
+      if (action === "delete") return `Delete pie ${id2} ${account}`;
+      return `Change pie ${id2} ${account}${name ? ` It will be named "${name}".` : ""}`;
     },
     shares: "Shares:",
     more: (count) => `and ${count} more`,
     at: { limit: "limit", stop: "stop" },
     market: "at market",
     join: ", ",
-    leg: (side, quantity, ticker, terms, gtc) => `${side} ${quantity} ${ticker}, ${terms}${gtc ? ", good till cancelled" : ""}`,
+    leg: (side, quantity, ticker2, terms, gtc) => `${side} ${quantity} ${ticker2}, ${terms}${gtc ? ", good till cancelled" : ""}`,
     send: "Send it",
     realMoney: "I understand this uses real money",
     live: "LIVE",
@@ -45310,25 +47650,25 @@ var WORDS2 = {
   },
   "zh-CN": {
     side: { buy: "\u4E70\u5165", sell: "\u5356\u51FA" },
-    order: (environment) => `\u628A\u8FD9\u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment}\u8D26\u6237\uFF1F`,
-    basket: (environment, title, count) => `\u628A\u7BEE\u5B50\u300C${title}\u300D\u7684 ${count} \u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment}\u8D26\u6237\uFF1F`,
-    cancel: (environment, orderId) => `\u64A4\u9500\u4F60 Trading 212 ${environment}\u8D26\u6237\u91CC\u7684\u8BA2\u5355 ${orderId}\uFF1F\u5982\u679C\u5B83\u662F\u6B62\u635F\u5355\uFF0C\u64A4\u9500\u540E\u8FD9\u7B14\u6301\u4ED3\u5C31\u4E0D\u518D\u53D7\u4FDD\u62A4\u3002`,
-    replace: (environment, orderId) => `\u4FEE\u6539\u4F60 Trading 212 ${environment}\u8D26\u6237\u91CC\u7684\u8BA2\u5355 ${orderId}\uFF1F\u4F1A\u5148\u64A4\u6389\u539F\u5355\uFF0C\u7B49 Trading 212 \u663E\u793A\u539F\u5355\u6CA1\u6709\u4EFB\u4F55\u6210\u4EA4\u540E\u518D\u4E0B\u65B0\u5355\u3002`,
+    order: (environment2) => `\u628A\u8FD9\u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\uFF1F`,
+    basket: (environment2, title, count) => `\u628A\u7BEE\u5B50\u300C${title}\u300D\u7684 ${count} \u7B14\u8BA2\u5355\u53D1\u9001\u5230\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\uFF1F`,
+    cancel: (environment2, orderId) => `\u64A4\u9500\u4F60 Trading 212 ${environment2}\u8D26\u6237\u91CC\u7684\u8BA2\u5355 ${orderId}\uFF1F\u5982\u679C\u5B83\u662F\u6B62\u635F\u5355\uFF0C\u64A4\u9500\u540E\u8FD9\u7B14\u6301\u4ED3\u5C31\u4E0D\u518D\u53D7\u4FDD\u62A4\u3002`,
+    replace: (environment2, orderId) => `\u4FEE\u6539\u4F60 Trading 212 ${environment2}\u8D26\u6237\u91CC\u7684\u8BA2\u5355 ${orderId}\uFF1F\u4F1A\u5148\u64A4\u6389\u539F\u5355\uFF0C\u7B49 Trading 212 \u663E\u793A\u539F\u5355\u6CA1\u6709\u4EFB\u4F55\u6210\u4EA4\u540E\u518D\u4E0B\u65B0\u5355\u3002`,
     now: "\u539F\u5355\uFF1A",
     becomes: "\u65B0\u5355\uFF1A",
-    pie: (environment, action, id, name) => {
-      const account = `\u4F60 Trading 212 ${environment}\u8D26\u6237\u91CC\u7684`;
-      if (action === "create") return `\u5728\u4F60\u7684 Trading 212 ${environment}\u8D26\u6237\u91CC\u65B0\u5EFA\u7EC4\u5408\u300C${name ?? ""}\u300D\uFF1F`;
-      if (action === "duplicate") return `\u590D\u5236${account}\u7EC4\u5408 ${id}${name ? `\uFF0C\u65B0\u7EC4\u5408\u540D\u4E3A\u300C${name}\u300D` : ""}\uFF1F`;
-      if (action === "delete") return `\u5220\u9664${account}\u7EC4\u5408 ${id}\uFF1F`;
-      return `\u4FEE\u6539${account}\u7EC4\u5408 ${id}\uFF1F${name ? `\u6539\u540D\u4E3A\u300C${name}\u300D\u3002` : ""}`;
+    pie: (environment2, action, id2, name) => {
+      const account = `\u4F60 Trading 212 ${environment2}\u8D26\u6237\u91CC\u7684`;
+      if (action === "create") return `\u5728\u4F60\u7684 Trading 212 ${environment2}\u8D26\u6237\u91CC\u65B0\u5EFA\u7EC4\u5408\u300C${name ?? ""}\u300D\uFF1F`;
+      if (action === "duplicate") return `\u590D\u5236${account}\u7EC4\u5408 ${id2}${name ? `\uFF0C\u65B0\u7EC4\u5408\u540D\u4E3A\u300C${name}\u300D` : ""}\uFF1F`;
+      if (action === "delete") return `\u5220\u9664${account}\u7EC4\u5408 ${id2}\uFF1F`;
+      return `\u4FEE\u6539${account}\u7EC4\u5408 ${id2}\uFF1F${name ? `\u6539\u540D\u4E3A\u300C${name}\u300D\u3002` : ""}`;
     },
     shares: "\u5360\u6BD4\uFF1A",
     more: (count) => `\u53E6\u6709 ${count} \u7B14`,
     at: { limit: "\u9650\u4EF7", stop: "\u6B62\u635F\u4EF7" },
     market: "\u5E02\u4EF7",
     join: "\uFF0C",
-    leg: (side, quantity, ticker, terms, gtc) => `${side} ${quantity} \u80A1 ${ticker}\uFF0C${terms}${gtc ? "\uFF0C\u64A4\u9500\u524D\u6709\u6548" : ""}`,
+    leg: (side, quantity, ticker2, terms, gtc) => `${side} ${quantity} \u80A1 ${ticker2}\uFF0C${terms}${gtc ? "\uFF0C\u64A4\u9500\u524D\u6709\u6548" : ""}`,
     send: "\u786E\u8BA4\u53D1\u9001",
     realMoney: "\u6211\u660E\u767D\u8FD9\u4F1A\u4F7F\u7528\u771F\u5B9E\u8D44\u91D1",
     live: "\u5B9E\u76D8",
@@ -45345,10 +47685,10 @@ function legText(draft, words) {
   ].filter(Boolean).join(words.join);
   return words.leg(words.side[draft.side], draft.quantity, draft.ticker, prices || words.market, draft.timeValidity === "GOOD_TILL_CANCEL");
 }
-function asDraft(order, environment) {
+function asDraft(order, environment2) {
   const given = (value) => value !== void 0 && value !== null;
   return {
-    environment,
+    environment: environment2,
     ticker: String(order.ticker ?? ""),
     side: orderSideOf(order),
     type: orderTypeOf(order) ?? "limit",
@@ -45360,19 +47700,19 @@ function asDraft(order, environment) {
 }
 function confirmationMessage(pending, locale = "en") {
   const words = WORDS2[locale];
-  const environment = pending.environment === "live" ? words.live : words.demo;
-  if (pending.kind === "cancel") return words.cancel(environment, pending.orderId);
+  const environment2 = pending.environment === "live" ? words.live : words.demo;
+  if (pending.kind === "cancel") return words.cancel(environment2, pending.orderId);
   if (pending.kind === "replace")
-    return [words.replace(environment, pending.orderId), `${words.now} ${legText(asDraft(pending.original, pending.environment), words)}`, `${words.becomes} ${legText(pending.drafts[0], words)}`].join("\n");
+    return [words.replace(environment2, pending.orderId), `${words.now} ${legText(asDraft(pending.original, pending.environment), words)}`, `${words.becomes} ${legText(pending.drafts[0], words)}`].join("\n");
   if (pending.kind === "pie") {
-    const head2 = words.pie(environment, pending.action, pending.pieId, pending.name);
+    const head2 = words.pie(environment2, pending.action, pending.pieId, pending.name);
     const shares2 = Object.entries(pending.shares ?? {});
     if (!shares2.length) return head2;
-    const listed = shares2.slice(0, LISTED_LEGS).map(([ticker, share4]) => `- ${ticker} ${Math.round(share4 * 1e4) / 100}%`);
+    const listed = shares2.slice(0, LISTED_LEGS).map(([ticker2, share4]) => `- ${ticker2} ${Math.round(share4 * 1e4) / 100}%`);
     if (shares2.length > LISTED_LEGS) listed.push(`- ${words.more(shares2.length - LISTED_LEGS)}`);
     return [head2, words.shares, ...listed].join("\n");
   }
-  const head = pending.kind === "order" ? words.order(environment) : words.basket(environment, pending.title ?? "", pending.drafts.length);
+  const head = pending.kind === "order" ? words.order(environment2) : words.basket(environment2, pending.title ?? "", pending.drafts.length);
   const legs = pending.drafts.slice(0, LISTED_LEGS).map((draft) => `- ${legText(draft, words)}`);
   if (pending.drafts.length > LISTED_LEGS) legs.push(`- ${words.more(pending.drafts.length - LISTED_LEGS)}`);
   return [head, ...legs].join("\n");
@@ -45552,17 +47892,21 @@ var registerWatchedTool = (ui) => ((server2, name, config3, handler) => {
   return server2.registerTool(name, plain, watched);
 });
 var UI_ONLY_TOOL = /^app_(get|list)_/;
+function piesText(data) {
+  if (data.retired) return `Trading 212 has retired the pies API (${data.retired.status} at ${data.retired.at}): no pies can be read or changed; ${data.environment.toUpperCase()} holds ${data.retired.holdings.length} holding(s) with shares in pies${data.retired.cashInPies === void 0 ? "" : ` and ${data.retired.cashInPies}${data.currency ? ` ${data.currency}` : ""} cash in pies`}.`;
+  return `${data.pies.length} ${data.environment.toUpperCase()} pie(s).`;
+}
 function listedRange(listed, offset, count) {
   if (!offset) return `${listed} of ${count}`;
   return listed ? `${offset + 1}\u2013${offset + listed} of ${count}` : `none past ${offset} of ${count}`;
 }
-function createMcpServer({ changes, trading, insights, automation: automation3, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, pies: pies3, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, automationOverview, notifications }, config3, widgetHtml2, scopes2 = /* @__PURE__ */ new Set(["trade:read", "trade:write"]), { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false } = {}) {
+function createMcpServer({ changes, trading, insights, automation: automation3, alerts, accountAlerts, listings: listingWatches, goals, journal, targets: targetAllocations, values, estimates: valueEstimates, pies: pies3, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, automationOverview, notifications, backups, connection }, config3, widgetHtml2, scopes2 = /* @__PURE__ */ new Set(["trade:read", "trade:write"]), { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false } = {}) {
   const canWrite = scopes2.has("trade:write");
   const registerAppTool = registerWatchedTool(ui);
   const liveWrites = writeEnvironments.includes("live");
-  const writable = (environment) => {
-    if (!writeEnvironments.includes(environment))
-      fail("LIVE_WRITES_DISABLED", `This TradePilot server only changes the ${writeEnvironments.map((item) => item.toUpperCase()).join(" and ") || "no"} account${writeEnvironments.length === 1 ? "" : "s"}; ${environment.toUpperCase()} writes are turned off (TRADEPILOT_WRITES).`, { environment });
+  const writable = (environment2) => {
+    if (!writeEnvironments.includes(environment2))
+      fail("LIVE_WRITES_DISABLED", `This TradePilot server only changes the ${writeEnvironments.map((item) => item.toUpperCase()).join(" and ") || "no"} account${writeEnvironments.length === 1 ? "" : "s"}; ${environment2.toUpperCase()} writes are turned off (TRADEPILOT_WRITES).`, { environment: environment2 });
   };
   const confirm = async (ctx, token, describe3) => {
     if (liveWrites && !liveNeedsHostForm) return confirmInHost(server2, ctx, token, describe3, config3.notifyLocale);
@@ -45586,28 +47930,28 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
   }, instructions ? { instructions } : {});
   const preferences = { ...config3.timeZone ? { timeZone: config3.timeZone } : {}, taxYearStart: config3.taxYearStart };
   const holdingDeps = { trading, insights, alerts, journal, targets: targetAllocations, priceHistory, watchlist: watchlist2, closes: closes2 };
-  const dashboard2 = async (environment) => {
-    const data = await trading.getDashboard(environment);
+  const dashboard2 = async (environment2) => {
+    const data = await trading.getDashboard(environment2);
     const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const account = data.account?.id;
     const [trend, goal] = await Promise.all([
-      values.points(environment, { from, ...typeof account === "number" ? { account } : {} }).catch(() => []),
-      goals.get(environment).catch(() => void 0)
+      values.points(environment2, { from, ...typeof account === "number" ? { account } : {} }).catch(() => []),
+      goals.get(environment2).catch(() => void 0)
     ]);
     return { ...data, writeEnabled: canWrite, ...trend.length >= 2 ? { valueTrend: trend } : {}, ...goal ? { goal } : {}, preferences };
   };
-  const allocationWithRisk = async (environment, limits = {}, { onCovariance, only, budgetMs, alongside, market } = {}) => {
+  const allocationWithRisk = async (environment2, limits = {}, { onCovariance, only, budgetMs, alongside, market } = {}) => {
     let read;
-    const analysis = await insights.allocation(environment, limits, (positions) => {
+    const analysis = await insights.allocation(environment2, limits, (positions) => {
       read = positions;
     });
     const holdings = only ? analysis.holdings.filter((holding3) => only.has(holding3.ticker)) : analysis.holdings;
     const quoteOf = config3.sampleData ? (instrument) => trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => void 0) : void 0;
     const deps = { priceHistory, ...onCovariance ? { onCovariance } : {}, ...budgetMs ? { budgetMs } : {}, ...alongside?.length ? { alongside } : {}, ...quoteOf ? { quoteOf } : {}, ...market && config3.benchmark ? { benchmark: config3.benchmark } : {} };
-    const risk = read ? await readHoldingRisk(deps, environment, holdings, read).catch((error62) => ({ riskProblem: asStructuredError(error62).message })) : {};
+    const risk = read ? await readHoldingRisk(deps, environment2, holdings, read).catch((error62) => ({ riskProblem: asStructuredError(error62).message })) : {};
     return { ...analysis, ...risk, fxFeeRate: config3.fxFeeRate };
   };
-  const targetTickers = async (environment) => ((await targetAllocations.get(environment).catch(() => void 0))?.targets ?? []).map((target) => target.ticker);
+  const targetTickers = async (environment2) => ((await targetAllocations.get(environment2).catch(() => void 0))?.targets ?? []).map((target) => target.ticker);
   if (ui) G(
     server2,
     "TradePilot 212 trading dashboard",
@@ -45634,10 +47978,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const data = await dashboard2(environment);
-        return result(data, `Rendered ${environment.toUpperCase()} Trading 212 portfolio dashboard.`);
+        const data = await dashboard2(environment2);
+        return result(data, `Rendered ${environment2.toUpperCase()} Trading 212 portfolio dashboard.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45653,14 +47997,14 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const data = await dashboard2(environment);
-        const day2 = data.credentials[environment] ? await today(environment) : void 0;
-        const total = day2?.total;
-        const currency = day2?.accountCurrency ? ` ${day2.accountCurrency}` : "";
-        const days = [...new Set((day2?.moves ?? []).map((move) => move.day))].sort().join(", ");
-        return result({ ...data, ...day2 ? { today: day2 } : {} }, total ? `${environment.toUpperCase()} holdings on ${days}: ${total.profitLoss >= 0 ? "+" : ""}${num2(total.profitLoss, 2)}${currency}${total.change === void 0 ? "" : ` (${total.change >= 0 ? "+" : ""}${num2(total.change * 100, 2)}%)`}, ${total.counted} of ${total.of} with a move.` : `Rendered the ${environment.toUpperCase()} dashboard; no holding has a move for the day.`);
+        const data = await dashboard2(environment2);
+        const day3 = data.credentials[environment2] ? await today(environment2) : void 0;
+        const total = day3?.total;
+        const currency = day3?.accountCurrency ? ` ${day3.accountCurrency}` : "";
+        const days = [...new Set((day3?.moves ?? []).map((move) => move.day))].sort().join(", ");
+        return result({ ...data, ...day3 ? { today: day3 } : {} }, total ? `${environment2.toUpperCase()} holdings on ${days}: ${total.profitLoss >= 0 ? "+" : ""}${num2(total.profitLoss, 2)}${currency}${total.change === void 0 ? "" : ` (${total.change >= 0 ? "+" : ""}${num2(total.change * 100, 2)}%)`}, ${total.counted} of ${total.of} with a move.` : `Rendered the ${environment2.toUpperCase()} dashboard; no holding has a move for the day.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45680,13 +48024,13 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: {}
     },
-    async ({ environment, query, limit }) => {
+    async ({ environment: environment2, query, limit }) => {
       try {
-        const instruments = await trading.searchInstruments(environment, query, limit);
-        const configured = credentialStatus(config3)[environment];
+        const instruments = await trading.searchInstruments(environment2, query, limit);
+        const configured = credentialStatus(config3)[environment2];
         return result(
-          { kind: "instrument_search", environment, query, credentials: credentialStatus(config3), instruments },
-          !configured ? `${environment.toUpperCase()} credentials are not configured, so instruments cannot be searched.` : instruments.length ? `Found ${instruments.length} Trading 212 instrument match(es) for "${query}".` : `No Trading 212 instrument matches "${query}".`
+          { kind: "instrument_search", environment: environment2, query, credentials: credentialStatus(config3), instruments },
+          !configured ? `${environment2.toUpperCase()} credentials are not configured, so instruments cannot be searched.` : instruments.length ? `Found ${instruments.length} Trading 212 instrument match(es) for "${query}".` : `No Trading 212 instrument matches "${query}".`
         );
       } catch (error62) {
         return toolError(error62);
@@ -45709,15 +48053,15 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, days, type, currency, limit }) => {
+    async ({ environment: environment2, days, type, currency, limit }) => {
       try {
-        requireCredentials(config3, environment);
+        requireCredentials(config3, environment2);
         const now = /* @__PURE__ */ new Date();
-        const found = newListings(await trading.instruments(environment), { days, type, currency, limit }, now);
-        const watch = await listingWatches.get(environment);
+        const found = newListings(await trading.instruments(environment2), { days, type, currency, limit }, now);
+        const watch = await listingWatches.get(environment2);
         const data = {
           kind: "new_listings",
-          environment,
+          environment: environment2,
           credentials: credentialStatus(config3),
           days,
           from: found.from,
@@ -45732,7 +48076,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
           webhook: config3.notifyTargets.length > 0,
           timestamp: now.toISOString()
         };
-        return result(data, `${data.total ? `Found ${data.total}` : "Found no"} instrument(s) Trading 212 added on ${environment.toUpperCase()} in the last ${days} day(s)${data.type || data.currency ? ` (${[data.type, data.currency].filter(Boolean).join(", ")})` : ""}.`);
+        return result(data, `${data.total ? `Found ${data.total}` : "Found no"} instrument(s) Trading 212 added on ${environment2.toUpperCase()} in the last ${days} day(s)${data.type || data.currency ? ` (${[data.type, data.currency].filter(Boolean).join(", ")})` : ""}.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45755,12 +48099,12 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, ...limits }) => {
+    async ({ environment: environment2, ...limits }) => {
       try {
         let covariance;
-        const analysis = await allocationWithRisk(environment, limits, { onCovariance: (found) => {
+        const analysis = await allocationWithRisk(environment2, limits, { onCovariance: (found) => {
           covariance = found;
-        }, alongside: await targetTickers(environment), market: true });
+        }, alongside: await targetTickers(environment2), market: true });
         const data = { ...withTargetVolatility(await targetAllocations.withDrift(analysis), covariance), credentials: credentialStatus(config3), writeEnabled: canWrite };
         return result(data, `Allocation: ${data.holdings.length} holdings, cash ${(data.cashWeight * 100).toFixed(1)}%, largest ${(data.concentration.largestWeight * 100).toFixed(1)}% of invested value, ${data.flags.length} flag(s)${data.drift ? `; largest drift from targets ${(data.drift.maxDrift * 100).toFixed(1)} points${driftTradeText(data.drift)}` : ""}${data.risk ? `; the holdings' volatility together ${(data.risk.volatility * 100).toFixed(1)}% a year, ${data.risk.rows[0].ticker} the largest share of it (${(data.risk.rows[0].risk * 100).toFixed(0)}%)${badWeekText(data.risk.mix)}${data.risk.market ? `, a beta of ${data.risk.market.beta.toFixed(2)} to ${data.risk.market.ticker}` : ""}` : ""}.`);
       } catch (error62) {
@@ -45773,36 +48117,41 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_portfolio_performance",
     {
       title: "Portfolio Performance",
-      description: "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. Read-only.",
+      description: "Summarize realized P/L, unrealized P/L, deposits and withdrawals, dividend and interest income, trading costs (commissions, FX fees, stamp duty and other taxes), trade counts and per-ticker contribution from Trading 212 history. All-time windows also include a simple return on net contributions. When TradePilot has recorded the account value on two days or more in the window, valueHistory gives the value per day (it includes deposits and withdrawals) and timeWeighted the time-weighted return over those days, which takes deposits and withdrawals out and so works for any period, such as 1m or 3m. timeWeighted.drawdown gives its deepest fall from a high as a negative fraction (max, with the high and low days, and the day it was made up if it was) and how far below its high it ends (current); timeWeighted.months and timeWeighted.years its return in each calendar month and year (partial when only part of it was recorded); timeWeighted.risk, from 20 stretches between readings (counted in weekdays, up to yesterday), its volatility a year, best and worst days, days up and down, and from a year of readings its return a year and that over the volatility. With timeWeighted, benchmark gives an index fund's return (and drawdown, and in risk its volatility and, from 60 stretches, the return's beta and correlation to it, fitted to the fund's day before, same day and day after) over the same days from the quote provider's closes (S&P 500 through SPY by default; set BENCHMARK or pass benchmark), in the fund's own currency. attribution gives each instrument's gain over the period in the account currency: its value now less its value at the start (the shares held then at the quote provider's close before the period's first day, at today's exchange rate), less what its buys took, plus what its sells paid and its dividends, largest first, with instruments it could not value listed in missing; over all history (basis: cost) it is Trading 212's realised plus unrealised P/L plus dividends. goal is the account's investment goal when one is saved (manage_goal), with its projection in the text. When the recorded days do not reach back to the period's start (or a year back), the days before them are estimated from the trades, cash movements, daily closes and exchange rates, up to a year back, and included in valueHistory marked estimated: true; valueEstimate says which days they are and how far they were from the recorded days (median, at most 2%, else none are used and it says why), and timeWeighted.estimated, timeWeighted.drawdown.estimated, each month's and year's estimated and timeWeighted.risk.estimated mark the figures that include them. Pass estimates: false for the recorded days alone. Read-only.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         ...windowSchema,
-        benchmark: external_exports.string().min(1).max(40).optional().describe(`Trading 212 ticker, symbol, ISIN or name of the fund to compare the time-weighted return with, or a US symbol; "none" for no comparison. Default: the server's BENCHMARK, else SPY`)
+        benchmark: external_exports.string().min(1).max(40).optional().describe(`Trading 212 ticker, symbol, ISIN or name of the fund to compare the time-weighted return with, or a US symbol; "none" for no comparison. Default: the server's BENCHMARK, else SPY`),
+        estimates: external_exports.boolean().default(true).describe("Estimate the account value on the days before TradePilot began recording, when the recorded days do not cover the period. Default true")
       }),
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, period, from, to, maxPages, benchmark: benchmark2 }) => {
+    async ({ environment: environment2, period, from, to, maxPages, benchmark: benchmark2, estimates }) => {
       try {
         const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
         let history;
-        const summary = await insights.performance(
-          environment,
-          window,
-          maxPages,
-          (account) => values.points(environment, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } }),
-          (read) => {
-            history = read;
-          }
-        );
+        let valueEstimate;
+        const summary = await insights.performance(environment2, window, maxPages, async (account, summary2) => {
+          const read = await valueEstimates.forWindow(
+            environment2,
+            { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() },
+            { ...account === void 0 ? {} : { account }, summary: summary2, estimates }
+          );
+          valueEstimate = read.estimate;
+          return read.points;
+        }, (read) => {
+          history = read;
+        });
         const [compared, attributed] = await Promise.all([
-          compareWithBenchmark({ config: config3, trading, watchlist: watchlist2, priceHistory }, environment, summary, benchmark2),
+          compareWithBenchmark({ config: config3, trading, watchlist: watchlist2, priceHistory }, environment2, summary, benchmark2),
           // Gains by instrument are optional: a read that fails leaves them out and says why.
-          readAttribution({ config: config3, trading, insights, priceHistory, ...history ? { history } : {} }, environment, window, maxPages).catch((error62) => ({ attributionMissing: "data", attributionProblem: asStructuredError(error62).message }))
+          readAttribution({ config: config3, trading, insights, priceHistory, ...history ? { history } : {} }, environment2, window, maxPages).catch((error62) => ({ attributionMissing: "data", attributionProblem: asStructuredError(error62).message }))
         ]);
-        const goal = await goals.get(environment);
-        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...summary, ...compared, ...attributed, ...goal ? { goal } : {} };
-        return result(data, `Realized P/L ${num2(data.realizedProfitLoss)} ${data.accountCurrency}, income ${num2(data.income.dividends + data.income.interest)} ${data.accountCurrency}, costs ${num2(data.costs.total)} ${data.accountCurrency}${data.timeWeighted ? `, time-weighted return ${data.timeWeighted.return >= 0 ? "+" : ""}${num2(data.timeWeighted.return * 100, 1)}% from ${data.timeWeighted.from} to ${data.timeWeighted.to}${data.benchmark ? ` (${data.benchmark.shortName ?? data.benchmark.ticker} ${data.benchmark.return >= 0 ? "+" : ""}${num2(data.benchmark.return * 100, 1)}%)` : ""}` : ""}${data.attribution?.holdings.length ? `; by instrument ${data.attribution.total >= 0 ? "+" : ""}${num2(data.attribution.total)} ${data.accountCurrency} (${[...data.attribution.holdings].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 3).map((holding3) => `${holding3.ticker} ${holding3.gain >= 0 ? "+" : ""}${num2(holding3.gain)}`).join(", ")})` : ""}${data.coverage.truncated ? " (history truncated)" : ""}.`);
+        const goal = await goals.get(environment2);
+        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...summary, ...valueEstimate ? { valueEstimate } : {}, ...compared, ...attributed, ...goal ? { goal } : {} };
+        const estimated = data.timeWeighted?.estimated;
+        return result(data, `Realized P/L ${num2(data.realizedProfitLoss)} ${data.accountCurrency}, income ${num2(data.income.dividends + data.income.interest)} ${data.accountCurrency}, costs ${num2(data.costs.total)} ${data.accountCurrency}${data.timeWeighted ? `, time-weighted return ${data.timeWeighted.return >= 0 ? "+" : ""}${num2(data.timeWeighted.return * 100, 1)}% from ${data.timeWeighted.from} to ${data.timeWeighted.to}${estimated ? ` (values from ${estimated.from} to ${estimated.to} estimated, not recorded)` : ""}${data.benchmark ? ` (${data.benchmark.shortName ?? data.benchmark.ticker} ${data.benchmark.return >= 0 ? "+" : ""}${num2(data.benchmark.return * 100, 1)}%)` : ""}` : ""}${data.attribution?.holdings.length ? `; by instrument ${data.attribution.total >= 0 ? "+" : ""}${num2(data.attribution.total)} ${data.accountCurrency} (${[...data.attribution.holdings].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 3).map((holding3) => `${holding3.ticker} ${holding3.gain >= 0 ? "+" : ""}${num2(holding3.gain)}`).join(", ")})` : ""}${data.coverage.truncated ? " (history truncated)" : ""}.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45818,16 +48167,16 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, period, from, to, maxPages }) => {
+    async ({ environment: environment2, period, from, to, maxPages }) => {
       try {
-        const percent = (value) => value === null ? "unknown" : `${(value * 100).toFixed(2)}%`;
+        const percent2 = (value) => value === null ? "unknown" : `${(value * 100).toFixed(2)}%`;
         const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...await insights.income(
-          environment,
+          environment2,
           parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} }),
           maxPages,
-          (account, since) => values.points(environment, { from: since, ...account === void 0 ? {} : { account } })
+          (account, since) => values.points(environment2, { from: since, ...account === void 0 ? {} : { account } })
         ) };
-        return result(data, `Income ${data.total} ${data.accountCurrency} in the selected period; trailing 12 months ${data.trailing12Months}.${data.forwardAnnual ? ` Expected next 12 months from current holdings: ${data.forwardAnnual.total}${data.forwardAnnual.yieldOnValue === null ? "" : ` (${(data.forwardAnnual.yieldOnValue * 100).toFixed(2)}% of invested value)`}.${data.forwardAnnual.upcoming?.[0] ? ` Next expected payment: ${data.forwardAnnual.upcoming[0].ticker} ${data.forwardAnnual.upcoming[0].on < data.timestamp.slice(0, 10) ? `due ${data.forwardAnnual.upcoming[0].on}, not paid yet` : `about ${data.forwardAnnual.upcoming[0].on}`} (${data.forwardAnnual.upcoming[0].amount}).` : ""}` : ""}${data.yields ? ` Holdings' dividends over the last 12 months at today's quantity: ${data.yields.trailing} ${data.accountCurrency} (${percent(data.yields.onCost)} on cost, ${percent(data.yields.onValue)} on value; paid ${data.yields.paid}).` : ""}${data.cash ? ` Cash not invested ${data.cash.total} ${data.accountCurrency} (free ${data.cash.available}, in pies ${data.cash.inPies}, reserved ${data.cash.reserved}${data.cash.share === null ? "" : `; ${(data.cash.share * 100).toFixed(1)}% of the account`}), interest on cash over 12 months ${data.cash.interest12Months}${data.cash.lending12Months ? `, share lending ${data.cash.lending12Months}` : ""}${data.cash.rate ? `, about ${(data.cash.rate.yearly * 100).toFixed(2)}% a year on the average free cash since ${data.cash.rate.since}` : ""}.` : ""}`);
+        return result(data, `Income ${data.total} ${data.accountCurrency} in the selected period; trailing 12 months ${data.trailing12Months}.${data.forwardAnnual ? ` Expected next 12 months from current holdings: ${data.forwardAnnual.total}${data.forwardAnnual.yieldOnValue === null ? "" : ` (${(data.forwardAnnual.yieldOnValue * 100).toFixed(2)}% of invested value)`}.${data.forwardAnnual.upcoming?.[0] ? ` Next expected payment: ${data.forwardAnnual.upcoming[0].ticker} ${data.forwardAnnual.upcoming[0].on < data.timestamp.slice(0, 10) ? `due ${data.forwardAnnual.upcoming[0].on}, not paid yet` : `about ${data.forwardAnnual.upcoming[0].on}`} (${data.forwardAnnual.upcoming[0].amount}).` : ""}` : ""}${data.yields ? ` Holdings' dividends over the last 12 months at today's quantity: ${data.yields.trailing} ${data.accountCurrency} (${percent2(data.yields.onCost)} on cost, ${percent2(data.yields.onValue)} on value; paid ${data.yields.paid}).` : ""}${data.cash ? ` Cash not invested ${data.cash.total} ${data.accountCurrency} (free ${data.cash.available}, in pies ${data.cash.inPies}, reserved ${data.cash.reserved}${data.cash.share === null ? "" : `; ${(data.cash.share * 100).toFixed(1)}% of the account`}), interest on cash over 12 months ${data.cash.interest12Months}${data.cash.lending12Months ? `, share lending ${data.cash.lending12Months}` : ""}${data.cash.rate ? `, about ${(data.cash.rate.yearly * 100).toFixed(2)}% a year on the average free cash since ${data.cash.rate.since}` : ""}.` : ""}`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45838,7 +48187,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "get_tax_year_summary",
     {
       title: "Tax Year Summary",
-      description: "Summarize one tax year for preparing a tax return: sales with Trading 212's realised gains and losses kept apart, proceeds, per-instrument results, dividends, interest and costs. The year starts on the server's TAX_YEAR_START (01-01 unless set) unless yearStart says otherwise (UK: 04-06), with days counted in timeZone (UK: Europe/London; default the server's TIMEZONE, else Europe/London for a year from 04-06 and UTC for any other). Figures are Trading 212's average-cost results in the account currency, not a tax calculation. For a UK year (04-06) it also returns ukMatching: the same sales matched by HMRC's same-day, 30-day and section 104 pool rules on UK days from all history, gains and losses per disposal, per instrument beside Trading 212's figure and checked against the shares held now (complete false when any sale could not be matched, valued or reconciled), an estimate. Read-only.",
+      description: "Summarize one tax year for preparing a tax return: sales with Trading 212's realised gains and losses kept apart, proceeds, per-instrument results, dividends, interest and costs. The year starts on the server's TAX_YEAR_START (01-01 unless set) unless yearStart says otherwise (UK: 04-06), with days counted in timeZone (UK: Europe/London; default the server's TIMEZONE, else Europe/London for a year from 04-06 and UTC for any other). Figures are Trading 212's average-cost results in the account currency, not a tax calculation. For a UK year (04-06) it also returns ukMatching: the same sales matched by HMRC's same-day, 30-day and section 104 pool rules on UK days from all history, gains and losses per disposal, per instrument beside Trading 212's figure and checked against the shares held now, with corporate actions other than splits counted by fixed rules (corporateActions); an instrument whose sales could not be matched, valued or reconciled is marked incomplete on its own, and complete is false when any is. Scrip dividends come apart as income.scripDividends. An estimate. Read-only.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         year: external_exports.number().int().min(2e3).max(2100).optional().describe("Calendar year the tax year starts in; defaults to the latest tax year that has started"),
@@ -45849,10 +48198,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, year, yearStart, timeZone: timeZone2, maxPages }) => {
+    async ({ environment: environment2, year, yearStart, timeZone: timeZone2, maxPages }) => {
       try {
         const zone = timeZone2 ?? config3.timeZone ?? taxYearZone(yearStart) ?? "UTC";
-        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, preferences, ...await insights.taxYear(environment, { ...year === void 0 ? {} : { year }, yearStart, timeZone: zone, maxPages }) };
+        const closes3 = (wanted) => readActionCloses({ config: config3, trading, priceHistory }, environment2, wanted);
+        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, preferences, ...await insights.taxYear(environment2, { ...year === void 0 ? {} : { year }, yearStart, timeZone: zone, maxPages, closes: closes3 }) };
         return result(data, `Tax year ${data.firstDay} to ${data.lastDay} (${data.timeZone})${data.ended ? "" : " (still running)"}: ${data.disposals.count} sale(s), gains ${num2(data.disposals.gains)}, losses ${num2(data.disposals.losses)}, net ${num2(data.disposals.net)} ${data.accountCurrency}; dividends ${num2(data.income.dividends)}, interest ${num2(data.income.interest)}${data.truncated ? " (history truncated)" : ""}.${data.ukMatching ? ` UK matching (estimate): net ${num2(data.ukMatching.net)} ${data.ukMatching.currency} against Trading 212's ${num2(data.ukMatching.realizedProfitLoss)}${data.ukMatching.complete ? "" : ", incomplete: see its notes"}.` : ""}`);
       } catch (error62) {
         return toolError(error62);
@@ -45877,11 +48227,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, ticker, includeUnfilled, source, limit, offset, period, from, to, maxPages }) => {
+    async ({ environment: environment2, ticker: ticker2, includeUnfilled, source, limit, offset, period, from, to, maxPages }) => {
       try {
-        const history = await insights.tradeHistory(environment, parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} }), ticker, limit, maxPages, includeUnfilled, offset, source);
+        const history = await insights.tradeHistory(environment2, parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} }), ticker2, limit, maxPages, includeUnfilled, offset, source);
         const orderIds = [...history.fills, ...history.unfilled ?? []].flatMap((item) => item.orderId ? [item.orderId] : []);
-        const notes = orderIds.length ? await journal.list(environment, { orderIds }).catch(() => []) : [];
+        const notes = orderIds.length ? await journal.list(environment2, { orderIds }).catch(() => []) : [];
         const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...history, ...notes.length ? { journal: notes } : {} };
         return result(data, `Returned ${listedRange(data.fills.length, data.offset, data.count)} fills${data.unfilled ? ` and ${data.unfilled.length} unfilled order(s)` : ""}${notes.length ? `, with ${notes.length} journal note(s) on these orders` : ""}${data.truncated ? " (history truncated)" : ""}.`);
       } catch (error62) {
@@ -45906,9 +48256,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, ticker, types, limit, offset, period, from, to, maxPages }) => {
+    async ({ environment: environment2, ticker: ticker2, types, limit, offset, period, from, to, maxPages }) => {
       try {
-        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...await insights.cashHistory(environment, parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} }), { ...ticker ? { ticker } : {}, ...types ? { types } : {}, limit, offset, ...maxPages ? { maxPages } : {} }) };
+        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...await insights.cashHistory(environment2, parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} }), { ...ticker2 ? { ticker: ticker2 } : {}, ...types ? { types } : {}, limit, offset, ...maxPages ? { maxPages } : {} }) };
         return result(data, `Returned ${listedRange(data.items.length, data.offset, data.count)} entries${data.truncated ? " (history truncated)" : ""}.`);
       } catch (error62) {
         return toolError(error62);
@@ -45925,9 +48275,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, orderId }) => {
+    async ({ environment: environment2, orderId }) => {
       try {
-        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...await trading.orderStatus(environment, orderId) };
+        const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...await trading.orderStatus(environment2, orderId) };
         return result(data, `Order ${data.orderId}: ${data.state.replace("_", " ")}.`);
       } catch (error62) {
         return toolError(error62);
@@ -45944,10 +48294,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: {}
     },
-    async ({ environment, instrument }) => {
+    async ({ environment: environment2, instrument }) => {
       try {
-        const data = await insights.marketHours(environment, instrument);
-        return result({ kind: "market_status", environment, ...data }, `${data.ticker}: ${data.session}${data.nextOpen ? `, next open ${data.nextOpen}` : ""}${data.nextClose ? `, next close ${data.nextClose}` : ""}.`);
+        const data = await insights.marketHours(environment2, instrument);
+        return result({ kind: "market_status", environment: environment2, ...data }, `${data.ticker}: ${data.session}${data.nextOpen ? `, next open ${data.nextOpen}` : ""}${data.nextClose ? `, next close ${data.nextClose}` : ""}.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45963,10 +48313,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, instrument }) => {
+    async ({ environment: environment2, instrument }) => {
       try {
-        const data = { ...await holdingDetail(holdingDeps, environment, instrument), writeEnabled: canWrite };
-        return result(data, `Rendered ${data.ticker} on ${environment.toUpperCase()}.`);
+        const data = { ...await holdingDetail(holdingDeps, environment2, instrument), writeEnabled: canWrite };
+        return result(data, `Rendered ${data.ticker} on ${environment2.toUpperCase()}.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -45988,29 +48338,29 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, action, period, from, to, reportId, rows: rows2 }) => {
+    async ({ environment: environment2, action, period, from, to, reportId, rows: rows2 }) => {
       try {
         if (action === "request") {
           if (!canWrite) return toolError(new Error("Requesting a new export needs order tools enabled (trade:write). Listing and reading existing reports works without it."));
           const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
-          const created = await insights.requestExport(environment, window);
+          const created = await insights.requestExport(environment2, window);
           if (created.reused) {
             const status = created.reused.status ?? "queued";
-            return result({ kind: "history_export", environment, credentials: credentialStatus(config3), writeEnabled: canWrite, requested: created }, `Report ${created.reportId} (${created.reused.timeFrom?.slice(0, 10)} to ${created.reused.timeTo?.slice(0, 10)}) holds this period and is already ${status.toLowerCase()}, so no second one was requested. Read it with action read and reportId ${created.reportId}${/finish/i.test(status) ? "" : " in a minute"}.`);
+            return result({ kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, requested: created }, `Report ${created.reportId} (${created.reused.timeFrom?.slice(0, 10)} to ${created.reused.timeTo?.slice(0, 10)}) holds this period and is already ${status.toLowerCase()}, so no second one was requested. Read it with action read and reportId ${created.reportId}${/finish/i.test(status) ? "" : " in a minute"}.`);
           }
           const covered = window.from ? "" : " Without a start date the report covers the last 365 days.";
-          return result({ kind: "history_export", environment, credentials: credentialStatus(config3), writeEnabled: canWrite, requested: created }, `Requested report ${created.reportId}.${covered} Read it with action read and reportId ${created.reportId} in a minute or so.`);
+          return result({ kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, requested: created }, `Requested report ${created.reportId}.${covered} Read it with action read and reportId ${created.reportId} in a minute or so.`);
         }
         if (action === "read") {
-          const read = await insights.readExport(environment, reportId);
+          const read = await insights.readExport(environment2, reportId);
           const status = (read.report.status ?? "not ready").toLowerCase();
-          if (!read.summary) return result({ kind: "history_export", environment, credentials: credentialStatus(config3), writeEnabled: canWrite, report: read.report }, `Report ${read.report.reportId} is ${status}; ${/fail|cancel/.test(status) ? "request a new one" : "read it again once it is finished"}.`);
-          const payload2 = { kind: "history_export", environment, credentials: credentialStatus(config3), writeEnabled: canWrite, report: read.report, summary: read.summary, ...rows2 ? { records: read.records.slice(0, rows2), recordCount: read.recordCount } : {} };
+          if (!read.summary) return result({ kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, report: read.report }, `Report ${read.report.reportId} is ${status}; ${/fail|cancel/.test(status) ? "request a new one" : "read it again once it is finished"}.`);
+          const payload2 = { kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, report: read.report, summary: read.summary, ...rows2 ? { records: read.records.slice(0, rows2), recordCount: read.recordCount } : {} };
           const period2 = read.report.timeFrom ? ` of ${read.report.timeFrom.slice(0, 10)} to ${read.report.timeTo?.slice(0, 10) ?? "?"}` : "";
           return result(payload2, `Read report ${read.report.reportId}${period2}: ${read.summary.rows} row(s)${read.summary.first ? ` from ${read.summary.first} to ${read.summary.last}` : ""}.`);
         }
-        const reports2 = await insights.listExports(environment);
-        return result({ kind: "history_export", environment, credentials: credentialStatus(config3), writeEnabled: canWrite, reports: reports2 }, `Found ${reports2.length} report(s).`);
+        const reports2 = await insights.listExports(environment2);
+        return result({ kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, reports: reports2 }, `Found ${reports2.length} report(s).`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46029,10 +48379,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, limit }) => {
+    async ({ environment: environment2, limit }) => {
       try {
-        const activity = await trading.getActivity(environment, limit);
-        return result({ kind: "activity", environment, activity, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, `Returned ${activity.length} recent TradePilot activity events.`);
+        const activity = await trading.getActivity(environment2, limit);
+        return result({ kind: "activity", environment: environment2, activity, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, `Returned ${activity.length} recent TradePilot activity events.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46051,9 +48401,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, candidates: candidates2 }) => {
+    async ({ environment: environment2, candidates: candidates2 }) => {
       try {
-        const data = { ...await trading.getTradePlan(environment, candidates2), writeEnabled: canWrite };
+        const data = { ...await trading.getTradePlan(environment2, candidates2), writeEnabled: canWrite };
         return result(
           data,
           `Rendered ${candidates2.length} candidates. No trade has been placed; execution is only available after explicit user confirmation in the widget.`
@@ -46152,11 +48502,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const usage = await trading.usageToday(environment);
-        const data = { kind: "trading_policy", environment, policy: config3.policy[environment], maxOrderNotional: config3.maxOrderNotional, maxOrderQuantity: config3.maxOrderQuantity, usageToday: usage, demoAutomationEnabled: config3.demoAutomationEnabled, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
-        return result(data, `${environment.toUpperCase()} policy loaded; ${usage.orders} order(s) sent through TradePilot today.`);
+        const usage = await trading.usageToday(environment2);
+        const data = { kind: "trading_policy", environment: environment2, policy: config3.policy[environment2], maxOrderNotional: config3.maxOrderNotional, maxOrderQuantity: config3.maxOrderQuantity, usageToday: usage, demoAutomationEnabled: config3.demoAutomationEnabled, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+        return result(data, `${environment2.toUpperCase()} policy loaded; ${usage.orders} order(s) sent through TradePilot today.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46188,11 +48538,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, targets, cashWeight, minTradeValue, sellUntargeted, buyOnly, investAmount, band, wholeSharesOnly, fxRates }) => {
+    async ({ environment: environment2, targets, cashWeight, minTradeValue, sellUntargeted, buyOnly, investAmount, band, wholeSharesOnly, fxRates }) => {
       try {
-        const saved = targets ? void 0 : await targetAllocations.get(environment);
-        if (!targets && !saved) return toolError(new Error(`No targets were given and none are saved for ${environment.toUpperCase()}. Pass targets, or save them with manage_target_allocation.`));
-        const plan2 = await trading.planRebalance(environment, targets ?? saved.targets, {
+        const saved = targets ? void 0 : await targetAllocations.get(environment2);
+        if (!targets && !saved) return toolError(new Error(`No targets were given and none are saved for ${environment2.toUpperCase()}. Pass targets, or save them with manage_target_allocation.`));
+        const plan2 = await trading.planRebalance(environment2, targets ?? saved.targets, {
           cashWeight: cashWeight ?? saved?.cashWeight ?? 0,
           minTradeValue,
           sellUntargeted: sellUntargeted ?? saved?.sellUntargeted ?? false,
@@ -46224,12 +48574,12 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const plans = await automation3.listPlans(environment);
+        const plans = await automation3.listPlans(environment2);
         return result({
           kind: "investment_plans",
-          ...environment ? { environment } : {},
+          ...environment2 ? { environment: environment2 } : {},
           defaultEnvironment: config3.defaultTradingEnvironment,
           plans,
           demoAutomationEnabled: config3.demoAutomationEnabled,
@@ -46256,7 +48606,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     "list_pies",
     {
       title: "Trading 212 Pies",
-      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly.",
+      description: "List the user's Trading 212 pies with value, invested amount, return, dividends, goal progress and, for the newest pies, each slice's target and current share and the drift between them. Read-only. Trading 212 allows one pie list read every 30 seconds and one detail read every 5 seconds, so results are cached briefly. Trading 212 marks the pies API deprecated: once it stops serving it, the result has `retired` (when, and the HTTP status) with the cash in pies and each holding's shares in pies from the account, no pies, and TradePilot asks again a day later.",
       inputSchema: external_exports.object({
         environment: environmentWithDefault,
         details: external_exports.number().int().min(0).max(30).default(10).describe("How many pies to read slices for, newest first"),
@@ -46265,10 +48615,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, details, fresh }) => {
+    async ({ environment: environment2, details, fresh }) => {
       try {
-        const data = { ...await pies3.listPies(environment, { details, fresh }), writeEnabled: canWrite };
-        return result(data, `${data.pies.length} ${environment.toUpperCase()} pie(s).`);
+        const data = { ...await pies3.listPies(environment2, { details, fresh }), writeEnabled: canWrite };
+        return result(data, piesText(data));
       } catch (error62) {
         return toolError(error62);
       }
@@ -46284,10 +48634,19 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, pieId }) => {
+    async ({ environment: environment2, pieId }) => {
+      const retiredPage = async () => {
+        const data = { ...await pies3.listPies(environment2), writeEnabled: canWrite };
+        return result(data, piesText(data));
+      };
       try {
-        const pie = await pies3.getPie(environment, pieId);
-        const data = { kind: "pies", environment, credentials: credentialStatus(config3), writeEnabled: canWrite, pies: [pie], totals: { value: pie.value, invested: pie.invested, result: pie.result, cash: pie.cash }, notes: [], timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+        if (await pies3.retired(environment2)) return await retiredPage();
+        const pie = await pies3.getPie(environment2, pieId).catch(async (error62) => {
+          if (asStructuredError(error62).code === "PIES_RETIRED") return void 0;
+          throw error62;
+        });
+        if (!pie) return await retiredPage();
+        const data = { kind: "pies", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, pies: [pie], totals: { value: pie.value, invested: pie.invested, result: pie.result, cash: pie.cash }, notes: [], timestamp: (/* @__PURE__ */ new Date()).toISOString() };
         return result(data, `${pie.name}: ${pie.instruments?.length ?? 0} slice(s).`);
       } catch (error62) {
         return toolError(error62);
@@ -46304,10 +48663,34 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const data = { ...await automationOverview(environment), writeEnabled: canWrite };
-        return result(data, `${environment.toUpperCase()}: ${data.plans.length} plan(s), ${data.alerts.length} price alert(s), ${data.accountAlerts?.length ?? 0} account alert(s), ${data.links.length} linked pair(s); ${data.usageToday.orders} order(s) sent today.`);
+        const data = { ...await automationOverview(environment2), writeEnabled: canWrite };
+        return result(data, `${environment2.toUpperCase()}: ${data.plans.length} plan(s), ${data.alerts.length} price alert(s), ${data.accountAlerts?.length ?? 0} account alert(s), ${data.links.length} linked pair(s); ${data.usageToday.orders} order(s) sent today.`);
+      } catch (error62) {
+        return toolError(error62);
+      }
+    }
+  );
+  registerAppTool(
+    server2,
+    "check_connection",
+    {
+      title: "Check the Trading 212 Connection",
+      description: "Check each Trading 212 account with an API key (or the one asked for): whether Trading 212 accepts the key, which of its permissions work and which are missing, with the permission to turn on in Trading 212's API key settings, and how many requests each endpoint's limit has left. It reads one cheap endpoint per read permission (account summary, positions, pending orders, one record of each history, the report list, exchanges, the pie list), takes answers of the last minutes instead of reading again, and leaves an endpoint whose limit is used up, so it does not take requests from other reads; fresh reads each endpoint again whose limit allows it. Write permissions (orders:execute, pies:write) are never tested with a write: they are known at the first order or pie change. Use it when a read fails with BROKER_UNAUTHORIZED or BROKER_FORBIDDEN, or the user asks whether the key is set up. Read-only; sends no order.",
+      inputSchema: external_exports.object({
+        environment: environmentEnum.optional().describe("The account to check; both accounts when left out"),
+        fresh: external_exports.boolean().default(false).describe("Read every endpoint again whose limit allows it, rather than taking answers of the last 15 minutes")
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+      _meta: { ui: { resourceUri: WIDGET_URI } }
+    },
+    async ({ environment: environment2, fresh }) => {
+      try {
+        const data = await connection.report({ ...environment2 ? { environment: environment2 } : {}, fresh });
+        const configured = data.environments.filter((item) => item.status !== "not_configured");
+        const summary = configured.length ? configured.map((item) => `${item.environment.toUpperCase()} ${item.status === "missing" ? `missing ${item.missing.join(", ") || "the reports' permission"}` : item.status}`).join("; ") : "no account has an API key";
+        return result(data, `Trading 212 connection: ${summary}.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46323,11 +48706,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: {}
     },
-    async ({ environment, instrument }) => {
+    async ({ environment: environment2, instrument }) => {
       try {
-        const lookup = await trading.lookupPrice(environment, instrument);
+        const lookup = await trading.lookupPrice(environment2, instrument);
         const text = lookup.price === void 0 ? `${lookup.instrument.ticker}: no price. ${lookup.message ?? ""}`.trim() : `${lookup.instrument.ticker}: ${lookup.price} ${lookup.instrument.currencyCode} from ${lookup.source}${lookup.symbol ? ` (${lookup.symbol})` : ""} as of ${lookup.asOf}.`;
-        return result({ kind: "quote", environment, ...lookup }, text);
+        return result({ kind: "quote", environment: environment2, ...lookup }, text);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46350,37 +48733,37 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ action, environment, targets, cashWeight, driftThreshold, sellUntargeted }) => {
+    async ({ action, environment: environment2, targets, cashWeight, driftThreshold, sellUntargeted }) => {
       try {
         if (action === "clear") {
-          const existed = await targetAllocations.clear(environment);
-          return result({ kind: "target_allocation", environment, cleared: existed, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, existed ? `Cleared the ${environment.toUpperCase()} targets.` : `No ${environment.toUpperCase()} targets were saved.`);
+          const existed = await targetAllocations.clear(environment2);
+          return result({ kind: "target_allocation", environment: environment2, cleared: existed, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, existed ? `Cleared the ${environment2.toUpperCase()} targets.` : `No ${environment2.toUpperCase()} targets were saved.`);
         }
         if (action === "set") {
           if (!targets) return toolError(new Error("targets are required to save a target allocation"));
-          await targetAllocations.set(environment, {
+          await targetAllocations.set(environment2, {
             targets,
             ...cashWeight === void 0 ? {} : { cashWeight },
             ...driftThreshold === void 0 ? {} : { driftThreshold },
             ...sellUntargeted === void 0 ? {} : { sellUntargeted }
           });
         }
-        const saved = await targetAllocations.get(environment);
-        if (!saved) return result({ kind: "target_allocation", environment, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, `No ${environment.toUpperCase()} targets are saved.`);
-        const lead = `${action === "set" ? "Saved" : "Saved targets:"} ${saved.targets.length} target(s) and ${(saved.cashWeight * 100).toFixed(1)}% cash on ${environment.toUpperCase()}`;
+        const saved = await targetAllocations.get(environment2);
+        if (!saved) return result({ kind: "target_allocation", environment: environment2, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, `No ${environment2.toUpperCase()} targets are saved.`);
+        const lead = `${action === "set" ? "Saved" : "Saved targets:"} ${saved.targets.length} target(s) and ${(saved.cashWeight * 100).toFixed(1)}% cash on ${environment2.toUpperCase()}`;
         const webhookHint = config3.notifyTargets.length ? "" : " Set NOTIFY_WEBHOOK_URL to be told about drift outside the chat.";
         let analysis;
         try {
           let covariance;
-          const read = await allocationWithRisk(environment, {}, { onCovariance: (found) => {
+          const read = await allocationWithRisk(environment2, {}, { onCovariance: (found) => {
             covariance = found;
           }, alongside: saved.targets.map((target) => target.ticker) });
           analysis = withTargetVolatility(await targetAllocations.withDrift(read), covariance);
         } catch (error62) {
           const reason = error62 instanceof Error ? error62.message : String(error62);
-          return result({ kind: "target_allocation", environment, targets: saved, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, `${lead}. Today's drift could not be read (${reason}); the targets are in effect.${webhookHint}`);
+          return result({ kind: "target_allocation", environment: environment2, targets: saved, timestamp: (/* @__PURE__ */ new Date()).toISOString() }, `${lead}. Today's drift could not be read (${reason}); the targets are in effect.${webhookHint}`);
         }
-        const data = { kind: "target_allocation", environment, targets: saved, ...analysis.drift ? { drift: analysis.drift } : {}, accountCurrency: analysis.accountCurrency, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+        const data = { kind: "target_allocation", environment: environment2, targets: saved, ...analysis.drift ? { drift: analysis.drift } : {}, accountCurrency: analysis.accountCurrency, timestamp: (/* @__PURE__ */ new Date()).toISOString() };
         return result(data, `${lead}; largest drift ${((analysis.drift?.maxDrift ?? 0) * 100).toFixed(1)} points.${webhookHint}`);
       } catch (error62) {
         return toolError(error62);
@@ -46397,14 +48780,14 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const list2 = await alerts.list(environment);
-        const onAccount = await accountAlerts.list(environment);
+        const list2 = await alerts.list(environment2);
+        const onAccount = await accountAlerts.list(environment2);
         return result(
           {
             kind: "price_alerts",
-            ...environment ? { environment } : {},
+            ...environment2 ? { environment: environment2 } : {},
             defaultEnvironment: config3.defaultTradingEnvironment,
             alerts: list2,
             accountAlerts: onAccount,
@@ -46432,6 +48815,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       async (draft) => {
         try {
           if (draft.action !== "create" && !draft.pieId) return toolError(new Error(`pieId is required to ${draft.action} a pie; list_pies shows the ids.`));
+          await pies3.assertServed(draft.environment);
           const current = draft.action === "create" || !draft.pieId ? void 0 : await pies3.getPie(draft.environment, draft.pieId);
           const data = { kind: "pie_change_draft", draft, ...current ? { current } : {}, credentials: credentialStatus(config3), writeEnabled: true };
           return result(data, `Opened a pie ${draft.action} for review. Nothing has been changed.`);
@@ -46581,21 +48965,21 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     },
     async (input2) => {
       try {
-        const { environment } = input2;
+        const { environment: environment2 } = input2;
         if (input2.action === "remove") {
-          const had = await goals.remove(environment);
-          const data2 = { kind: "goal", environment, credentials: credentialStatus(config3), timestamp: (/* @__PURE__ */ new Date()).toISOString() };
-          return result(data2, had ? `Removed the ${environment.toUpperCase()} goal.` : `There was no ${environment.toUpperCase()} goal.`);
+          const had = await goals.remove(environment2);
+          const data2 = { kind: "goal", environment: environment2, credentials: credentialStatus(config3), timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+          return result(data2, had ? `Removed the ${environment2.toUpperCase()} goal.` : `There was no ${environment2.toUpperCase()} goal.`);
         }
-        requireCredentials(config3, environment);
-        const account = await trading.accountSummary(environment).catch(() => void 0);
-        let goal = await goals.get(environment);
+        requireCredentials(config3, environment2);
+        const account = await trading.accountSummary(environment2).catch(() => void 0);
+        let goal = await goals.get(environment2);
         if (input2.action === "set") {
           const target = input2.target ?? goal?.target;
           const by = input2.by ?? goal?.by;
           if (target === void 0 || by === void 0) return toolError(new Error("target and by are required to set a goal"));
           goal = await goals.set({
-            environment,
+            environment: environment2,
             target,
             by,
             ...input2.monthly === void 0 ? {} : { monthly: input2.monthly },
@@ -46611,7 +48995,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         const now = /* @__PURE__ */ new Date();
         const data = {
           kind: "goal",
-          environment,
+          environment: environment2,
           credentials: credentialStatus(config3),
           ...goal ? { goal } : {},
           ...value === void 0 ? {} : { value },
@@ -46619,7 +49003,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
           ...goal && value !== void 0 ? { projection: projectGoal(goal, value, now) } : {},
           timestamp: now.toISOString()
         };
-        return result(data, goal ? `${input2.action === "set" ? "Saved the" : "The"} ${environment.toUpperCase()} goal: ${num2(goal.target)}${data.currency ? ` ${data.currency}` : ""} by ${goal.by}.` : `There is no ${environment.toUpperCase()} goal; set one with target and by.`);
+        return result(data, goal ? `${input2.action === "set" ? "Saved the" : "The"} ${environment2.toUpperCase()} goal: ${num2(goal.target)}${data.currency ? ` ${data.currency}` : ""} by ${goal.by}.` : `There is no ${environment2.toUpperCase()} goal; set one with target and by.`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46684,20 +49068,20 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     async (input2) => {
       try {
         if (input2.action === "list") {
-          let ticker = input2.instrument?.trim();
-          if (ticker) {
-            const wanted = ticker.toUpperCase();
+          let ticker2 = input2.instrument?.trim();
+          if (ticker2) {
+            const wanted = ticker2.toUpperCase();
             const noted = (await journal.list(input2.environment)).find((entry2) => entry2.ticker.toUpperCase() === wanted)?.ticker;
-            if (noted) ticker = noted;
+            if (noted) ticker2 = noted;
             else {
               const instruments = await trading.instruments(input2.environment);
               try {
-                ticker = resolveInstrumentFromList(instruments, ticker).ticker;
+                ticker2 = resolveInstrumentFromList(instruments, ticker2).ticker;
               } catch {
               }
             }
           }
-          const matched = await journal.list(input2.environment, { ...ticker ? { ticker } : {}, ...input2.orderId ? { orderIds: [input2.orderId.trim()] } : {} });
+          const matched = await journal.list(input2.environment, { ...ticker2 ? { ticker: ticker2 } : {}, ...input2.orderId ? { orderIds: [input2.orderId.trim()] } : {} });
           const data = { kind: "trade_journal", environment: input2.environment, entries: matched.slice(0, input2.limit), total: matched.length };
           return result(data, `${matched.length} journal note(s)${matched.length > input2.limit ? `, ${input2.limit} shown` : ""}.`);
         }
@@ -46743,12 +49127,12 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment, period, from, to, maxPages, tag }) => {
+    async ({ environment: environment2, period, from, to, maxPages, tag }) => {
       try {
         const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
         const filter = tag === void 0 ? void 0 : journalTagFilter(tag);
         if (tag !== void 0 && !filter) return toolError(new Error("tag needs a letter or digit"));
-        const review = await journalReview2({ journal, insights, trading }, environment, window, { ...filter ? { tag: filter } : {}, maxPages });
+        const review = await journalReview2({ journal, insights, trading }, environment2, window, { ...filter ? { tag: filter } : {}, maxPages });
         const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...review };
         const { overall } = review;
         const edge = overall.averageEdge === void 0 ? "" : `; ${overall.inFavour} of ${overall.priced} went your way, average edge ${overall.averageEdge >= 0 ? "+" : ""}${num2(overall.averageEdge * 100, 1)}%`;
@@ -46768,10 +49152,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: readOnly,
       _meta: { ui: { resourceUri: WIDGET_URI } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const data = { ...await watchlistView({ watchlist: watchlist2, trading, alerts, priceHistory, schedules }, environment), writeEnabled: canWrite };
-        return result(data, `Rendered the ${environment.toUpperCase()} watchlist (${data.items.length} instrument(s)).`);
+        const data = { ...await watchlistView({ watchlist: watchlist2, trading, alerts, priceHistory, schedules }, environment2), writeEnabled: canWrite };
+        return result(data, `Rendered the ${environment2.toUpperCase()} watchlist (${data.items.length} instrument(s)).`);
       } catch (error62) {
         return toolError(error62);
       }
@@ -46792,21 +49176,55 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       _meta: {}
     },
-    async ({ action, environment, instrument, note }) => {
+    async ({ action, environment: environment2, instrument, note }) => {
       try {
         if (action === "remove") {
-          const item2 = await watchlist2.remove(environment, instrument);
-          return result({ kind: "watchlist_change", environment, action, item: item2 }, `Removed ${item2.ticker} from the ${environment.toUpperCase()} watchlist.`);
+          const item2 = await watchlist2.remove(environment2, instrument);
+          return result({ kind: "watchlist_change", environment: environment2, action, item: item2 }, `Removed ${item2.ticker} from the ${environment2.toUpperCase()} watchlist.`);
         }
         if (action === "note") {
-          const item2 = await watchlist2.note(environment, instrument, note ?? "");
-          return result({ kind: "watchlist_change", environment, action, item: item2 }, `${item2.note ? "Updated" : "Cleared"} the note on ${item2.ticker}.`);
+          const item2 = await watchlist2.note(environment2, instrument, note ?? "");
+          return result({ kind: "watchlist_change", environment: environment2, action, item: item2 }, `${item2.note ? "Updated" : "Cleared"} the note on ${item2.ticker}.`);
         }
-        const { item, added } = await watchlist2.add(environment, instrument, note);
+        const { item, added } = await watchlist2.add(environment2, instrument, note);
         return result(
-          { kind: "watchlist_change", environment, action, item, added },
-          added ? `Added ${item.ticker} to the ${environment.toUpperCase()} watchlist${item.addedPrice ? ` at ${num2(item.addedPrice, 6)}` : ""}.` : `${item.ticker} is on the watchlist already${note === void 0 ? "" : "; its note is updated"}.`
+          { kind: "watchlist_change", environment: environment2, action, item, added },
+          added ? `Added ${item.ticker} to the ${environment2.toUpperCase()} watchlist${item.addedPrice ? ` at ${num2(item.addedPrice, 6)}` : ""}.` : `${item.ticker} is on the watchlist already${note === void 0 ? "" : "; its note is updated"}.`
         );
+      } catch (error62) {
+        return toolError(error62);
+      }
+    }
+  );
+  registerAppTool(
+    server2,
+    "manage_backup",
+    {
+      title: "Back Up or Restore TradePilot Data",
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident. Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      inputSchema: external_exports.object({
+        action: external_exports.enum(["export", "preview", "import"]),
+        environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
+        content: external_exports.string().min(1).max(MAX_BACKUP_CHARS).optional().describe("The backup file's JSON text; required for preview and import"),
+        mode: external_exports.enum(["merge", "replace"]).default("merge").describe("merge keeps entries the backup lacks; replace removes them (never a recorded day of the account value)"),
+        allowOtherEnvironment: external_exports.boolean().optional().describe("Required to restore into the other account than the backup's; only when the user asks for it")
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      _meta: {}
+    },
+    async ({ action, environment: environment2, content, mode, allowOtherEnvironment }) => {
+      try {
+        if (action === "export") {
+          const exported = await backups.export(environment2 ?? config3.defaultTradingEnvironment);
+          const text = `${backupExportText(exported)} Save the JSON below as ${exported.fileName}; restore it with manage_backup (preview, then import).`;
+          return { content: [{ type: "text", text: `${text}
+
+${JSON.stringify(exported.backup)}` }], structuredContent: exported };
+        }
+        if (!content) return toolError(new Error("content (the backup file's JSON text) is required to preview or import a backup"));
+        const options = { ...environment2 ? { environment: environment2 } : {}, mode, ...allowOtherEnvironment === void 0 ? {} : { allowOtherEnvironment }, allowPlans: canWrite };
+        const report = action === "preview" ? await backups.preview(content, options) : await backups.restore(content, options);
+        return result(report, backupReportText(report));
       } catch (error62) {
         return toolError(error62);
       }
@@ -46924,9 +49342,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
       },
-      async ({ environment, instrument, ...input2 }) => {
+      async ({ environment: environment2, instrument, ...input2 }) => {
         try {
-          const data = { ...await trading.withInstruments(await trading.protectiveBasket(environment, instrument, input2)), credentials: credentialStatus(config3), writeEnabled: true };
+          const data = { ...await trading.withInstruments(await trading.protectiveBasket(environment2, instrument, input2)), credentials: credentialStatus(config3), writeEnabled: true };
           return result(data, `Drafted ${data.legs.length} protective order(s) for review. Nothing has been sent.`);
         } catch (error62) {
           return toolError(error62);
@@ -46947,9 +49365,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
       },
-      async ({ environment, ...input2 }) => {
+      async ({ environment: environment2, ...input2 }) => {
         try {
-          const data = { ...await trading.withInstruments(await trading.stopsBasket(environment, input2)), credentials: credentialStatus(config3), writeEnabled: true };
+          const data = { ...await trading.withInstruments(await trading.stopsBasket(environment2, input2)), credentials: credentialStatus(config3), writeEnabled: true };
           return result(data, `Drafted ${data.legs.length} stop-loss order(s) for review. Nothing has been sent.`);
         } catch (error62) {
           return toolError(error62);
@@ -46971,11 +49389,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
       },
-      async ({ environment, title, orders }) => {
+      async ({ environment: environment2, title, orders }) => {
         try {
-          const basket = await trading.withInstruments({ environment, legs: orders.map((order) => ({ draft: { ...order, environment } })) });
+          const basket = await trading.withInstruments({ environment: environment2, legs: orders.map((order) => ({ draft: { ...order, environment: environment2 } })) });
           return result(
-            { kind: "basket_draft", environment, purpose: "custom", title, legs: basket.legs, notes: [], credentials: credentialStatus(config3), writeEnabled: true },
+            { kind: "basket_draft", environment: environment2, purpose: "custom", title, legs: basket.legs, notes: [], credentials: credentialStatus(config3), writeEnabled: true },
             `Opened a basket of ${orders.length} order(s) for review. Nothing has been sent.`
           );
         } catch (error62) {
@@ -46993,11 +49411,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
       },
-      async ({ environment, orderId }) => {
+      async ({ environment: environment2, orderId }) => {
         try {
-          const order = await trading.openOrder(environment, orderId);
+          const order = await trading.openOrder(environment2, orderId);
           return result(
-            { kind: "cancel_draft", environment, orderId: orderId.trim(), ...order ? { order } : {}, credentials: credentialStatus(config3), writeEnabled: true },
+            { kind: "cancel_draft", environment: environment2, orderId: orderId.trim(), ...order ? { order } : {}, credentials: credentialStatus(config3), writeEnabled: true },
             order ? "Cancellation opened for review. Nothing has been cancelled." : `Order ${orderId} is not open any more; use get_order_status to see how it ended.`
           );
         } catch (error62) {
@@ -47022,12 +49440,12 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
         _meta: { ui: { resourceUri: WIDGET_URI } }
       },
-      async ({ environment, orderId, ...changes2 }) => {
+      async ({ environment: environment2, orderId, ...changes2 }) => {
         try {
-          const order = await trading.openOrder(environment, orderId);
+          const order = await trading.openOrder(environment2, orderId);
           const proposed = Object.fromEntries(Object.entries(changes2).filter(([, value]) => value !== void 0));
           return result(
-            { kind: "replace_draft", environment, orderId: orderId.trim(), ...order ? { order } : {}, changes: proposed, credentials: credentialStatus(config3), writeEnabled: true },
+            { kind: "replace_draft", environment: environment2, orderId: orderId.trim(), ...order ? { order } : {}, changes: proposed, credentials: credentialStatus(config3), writeEnabled: true },
             order ? "Order change opened for review. Nothing has been changed." : `Order ${orderId} is not open any more; use get_order_status to see how it ended.`
           );
         } catch (error62) {
@@ -47046,9 +49464,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const data = await dashboard2(environment);
+        const data = await dashboard2(environment2);
         return result(data, "Dashboard refreshed.");
       } catch (error62) {
         return toolError(error62);
@@ -47065,9 +49483,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        const data = await today(environment);
+        const data = await today(environment2);
         return result(data, `${data.total?.counted ?? 0} of ${data.moves.length} holding(s) with a move today.`);
       } catch (error62) {
         return toolError(error62);
@@ -47084,9 +49502,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment, instrument }) => {
+    async ({ environment: environment2, instrument }) => {
       try {
-        const data = { ...await holdingDetail(holdingDeps, environment, instrument), writeEnabled: canWrite };
+        const data = { ...await holdingDetail(holdingDeps, environment2, instrument), writeEnabled: canWrite };
         return result(data, `Opened ${data.ticker}.`);
       } catch (error62) {
         return toolError(error62);
@@ -47110,14 +49528,14 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment, tickers, alongside }) => {
+    async ({ environment: environment2, tickers, alongside }) => {
       try {
         let covariance;
-        const analysis = await allocationWithRisk(environment, {}, { onCovariance: (found) => {
+        const analysis = await allocationWithRisk(environment2, {}, { onCovariance: (found) => {
           covariance = found;
         }, ...tickers ? { only: new Set(tickers) } : {}, budgetMs: COVARIANCE_BUDGET_MS, ...alongside ? { alongside } : {} });
         const exact2 = (value) => Math.round(value * 1e10) / 1e10 || 0;
-        const data = covariance && analysis.risk ? { kind: "holding_covariance", environment, covariance: { tickers: covariance.tickers, matrix: covariance.matrix.map((row) => row.map(exact2)), ...covariance.unmeasured ? { unmeasured: covariance.unmeasured } : {} }, weeks: analysis.risk.weeks, to: analysis.risk.to } : { kind: "holding_covariance", environment, problem: analysis.riskProblem ?? "The holdings' risk could not be measured." };
+        const data = covariance && analysis.risk ? { kind: "holding_covariance", environment: environment2, covariance: { tickers: covariance.tickers, matrix: covariance.matrix.map((row) => row.map(exact2)), ...covariance.unmeasured ? { unmeasured: covariance.unmeasured } : {} }, weeks: analysis.risk.weeks, to: analysis.risk.to } : { kind: "holding_covariance", environment: environment2, problem: analysis.riskProblem ?? "The holdings' risk could not be measured." };
         return result(data, data.covariance ? `Covariance of ${data.covariance.tickers.length} instruments over ${data.weeks} weeks.` : `No covariance: ${data.problem}`);
       } catch (error62) {
         return toolError(error62);
@@ -47134,9 +49552,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment }) => {
+    async ({ environment: environment2 }) => {
       try {
-        return result({ ...await automationOverview(environment), writeEnabled: canWrite }, "Automation refreshed.");
+        return result({ ...await automationOverview(environment2), writeEnabled: canWrite }, "Automation refreshed.");
       } catch (error62) {
         return toolError(error62);
       }
@@ -47152,10 +49570,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment, fresh }) => {
+    async ({ environment: environment2, fresh }) => {
       try {
-        const data = { ...await pies3.listPies(environment, { fresh: fresh === true }), writeEnabled: canWrite };
-        return result(data, "Pies refreshed.");
+        const data = { ...await pies3.listPies(environment2, { fresh: fresh === true }), writeEnabled: canWrite };
+        return result(data, data.retired ? piesText(data) : "Pies refreshed.");
       } catch (error62) {
         return toolError(error62);
       }
@@ -47171,9 +49589,9 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ["app"] } }
     },
-    async ({ environment, candidates: candidates2 }) => {
+    async ({ environment: environment2, candidates: candidates2 }) => {
       try {
-        const data = { ...await trading.getTradePlan(environment, candidates2), writeEnabled: canWrite };
+        const data = { ...await trading.getTradePlan(environment2, candidates2), writeEnabled: canWrite };
         return result(data, "Trade plan refreshed.");
       } catch (error62) {
         return toolError(error62);
@@ -47251,10 +49669,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } }
       },
-      async ({ environment, orderId }) => {
+      async ({ environment: environment2, orderId }) => {
         try {
-          writable(environment);
-          const data = await trading.prepareCancel(environment, orderId);
+          writable(environment2);
+          const data = await trading.prepareCancel(environment2, orderId);
           return result(data, "Cancellation validated. Explicit confirmation is still required.");
         } catch (error62) {
           return toolError(error62);
@@ -47299,11 +49717,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } }
       },
-      async ({ environment, orderId, ...changes2 }) => {
+      async ({ environment: environment2, orderId, ...changes2 }) => {
         try {
-          writable(environment);
+          writable(environment2);
           const proposed = Object.fromEntries(Object.entries(changes2).filter(([, value]) => value !== void 0));
-          const data = await trading.prepareReplace(environment, orderId, proposed);
+          const data = await trading.prepareReplace(environment2, orderId, proposed);
           return result(data, "Order change validated. Explicit user confirmation is still required.");
         } catch (error62) {
           return toolError(error62);
@@ -47348,11 +49766,11 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } }
       },
-      async ({ environment, purpose, title, drafts, planId, notes }) => {
+      async ({ environment: environment2, purpose, title, drafts, planId, notes }) => {
         try {
-          writable(environment);
+          writable(environment2);
           const data = await trading.prepareBasket({
-            environment,
+            environment: environment2,
             purpose,
             title,
             drafts,
@@ -47439,570 +49857,135 @@ import os from "node:os";
 import path2 from "node:path";
 import process3 from "node:process";
 
-// src/core/alerts.ts
-var MAX_ALERTS = 50;
-var alertKey2 = (id) => `alert:${id}`;
-function evaluateAlert(alert, position, dayClose) {
-  const price = position.currentPrice;
-  switch (alert.condition) {
-    case "day_move": {
-      if (!dayClose) return { fired: false, message: `${alert.ticker} has no previous close.` };
-      const change = (price / dayClose.close - 1) * 100;
-      return {
-        // A hair under the percent from rounding still counts.
-        fired: Math.abs(change) >= alert.percent - 1e-9,
-        message: `${alert.ticker} is at ${price}, ${change >= 0 ? "+" : ""}${change.toFixed(2)}% since the close on ${dayClose.date} (${dayClose.close}; alert at ${alert.percent}% either way).`
-      };
-    }
-    case "above":
-      return { fired: price >= alert.price, message: `${alert.ticker} is at ${price}, at or above ${alert.price}.` };
-    case "below":
-      return { fired: price <= alert.price, message: `${alert.ticker} is at ${price}, at or below ${alert.price}.` };
-    case "trailing_drop": {
-      const high = Math.max(alert.highWatermark ?? price, price);
-      const trigger = high * (1 - alert.percent / 100);
-      return { fired: price <= trigger, highWatermark: high, message: `${alert.ticker} is at ${price}, ${((high - price) / high * 100).toFixed(2)}% below its high of ${high} (alert at ${alert.percent}%).` };
-    }
-    case "gain_percent":
-    case "loss_percent": {
-      const cost = position.averagePricePaid;
-      if (!cost) return { fired: false, message: `${alert.ticker} has no average cost.` };
-      const change = (price - cost) / cost * 100;
-      const fired = alert.condition === "gain_percent" ? change >= alert.percent : change <= -alert.percent;
-      return { fired, message: `${alert.ticker} is at ${price}, ${change >= 0 ? "+" : ""}${change.toFixed(2)}% against the average cost ${cost}.` };
-    }
-  }
-}
-function pickTickFields(alert) {
-  const { lastPrice, lastCheckedAt, highWatermark, triggeredAt, triggeredPrice, triggeredDay, lastDayChange, lastCloseDate, lastTriggeredAt } = alert;
-  return Object.fromEntries(Object.entries({ lastPrice, lastCheckedAt, highWatermark, triggeredAt, triggeredPrice, triggeredDay, lastDayChange, lastCloseDate, lastTriggeredAt }).filter(([, value]) => value !== void 0));
-}
-function untriggered2(alert) {
-  const { triggeredAt, triggeredPrice: _p, highWatermark: _h, ...rest } = alert;
-  const last = triggeredAt ?? alert.lastTriggeredAt;
-  return { ...rest, ...last ? { lastTriggeredAt: last } : {} };
-}
-var firedFor = (alert, day2) => day2 !== void 0 && alert.triggeredDay !== void 0 && day2 <= alert.triggeredDay;
-var PriceAlerts = class {
+// src/core/connection.ts
+var KNOWN_FOR_MS = 15 * 6e4;
+var SUMMARY_REUSE_MS2 = 6e4;
+var PROBES = [
+  { path: "/equity/account/summary", read: (deps, _client, environment2, fresh) => deps.trading.accountSummary(environment2, fresh ? 0 : SUMMARY_REUSE_MS2) },
+  { path: "/equity/positions", read: (_deps, client) => client.getPositions() },
+  { path: "/equity/orders", read: (_deps, client) => client.getOrders() },
+  { path: "/equity/history/orders?limit=1", read: (_deps, client) => client.getHistoryPage("orders", void 0, void 0, 1) },
+  { path: "/equity/history/dividends?limit=1", read: (_deps, client) => client.getHistoryPage("dividends", void 0, void 0, 1) },
+  { path: "/equity/history/transactions?limit=1", read: (_deps, client) => client.getHistoryPage("transactions", void 0, void 0, 1) },
+  { path: "/equity/history/exports", read: (deps, _client, environment2) => deps.insights.listExports(environment2) },
+  { path: "/equity/metadata/exchanges", read: (deps, _client, environment2) => deps.insights.schedules(environment2) },
+  { path: "/equity/pies", read: (deps, _client, environment2) => deps.pies.reachable(environment2) }
+];
+var subjectOf = (path4) => scopeOfOperation(endpointOf("GET", path4)) ?? "reports";
+var ACCOUNT_PATH = PROBES[0].path;
+var PIES_READ = subjectOf("/equity/pies");
+var PIES_WRITE = scopeOfOperation("POST /equity/pies");
+var isWrite = (subject) => WRITE_SCOPES.includes(subject);
+var ORDER = [...BROKER_SCOPES.slice(0, BROKER_SCOPES.indexOf("metadata")), "reports", ...BROKER_SCOPES.slice(BROKER_SCOPES.indexOf("metadata"))];
+var iso = (ms) => new Date(ms).toISOString();
+var ConnectionCheck = class {
   constructor(deps) {
     this.deps = deps;
   }
   deps;
-  async list(environment) {
-    return (await this.deps.store.list("alert:")).map((entry) => entry.value).filter((alert) => !environment || alert.environment === environment).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  }
-  async create(input2, now = /* @__PURE__ */ new Date()) {
-    requireCredentials(this.deps.config, input2.environment);
-    if ((await this.list()).length >= MAX_ALERTS) fail("INVALID_INPUT", `At most ${MAX_ALERTS} alerts can be stored`);
-    const byPrice = input2.condition === "above" || input2.condition === "below";
-    if (byPrice && !(input2.price > 0)) fail("INVALID_INPUT", `A ${input2.condition} alert needs a positive price`, { field: "price" });
-    const maxPercent = input2.condition === "gain_percent" ? 1e4 : 100;
-    if (!byPrice && !(input2.percent > 0 && input2.percent < maxPercent))
-      fail("INVALID_INPUT", `A ${input2.condition} alert needs a percent above 0 and below ${maxPercent}`, { field: "percent" });
-    const instrument = resolveInstrumentFromList(await this.deps.trading.instruments(input2.environment), input2.instrument);
-    const alert = {
-      id: `alt_${randomToken(12)}`,
-      environment: input2.environment,
-      ticker: instrument.ticker,
-      condition: input2.condition,
-      ...byPrice ? { price: input2.price } : { percent: input2.percent },
-      ...input2.note ? { note: input2.note.trim().slice(0, 200) } : {},
-      createdAt: now.toISOString()
+  /**
+   * Every account's connection, the ones without a key included. `read` false reads nothing: only what earlier answers
+   * said, for a page that opens without spending requests. `fresh` reads each endpoint again whose limit allows it.
+   */
+  async report(options = {}) {
+    const environments = options.environment ? [options.environment] : ["demo", "live"];
+    const checked = [];
+    for (const environment2 of environments) checked.push(await this.environment(environment2, options));
+    return {
+      kind: "connection",
+      credentials: credentialStatus(this.deps.config),
+      environment: options.environment ?? this.deps.config.defaultTradingEnvironment,
+      environments: checked,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
     };
-    await this.deps.store.put(alertKey2(alert.id), alert);
-    return alert;
   }
-  async get(id) {
-    const alert = await this.deps.store.get(alertKey2(id));
-    if (!alert) fail("ALERT_NOT_FOUND", "Alert not found", { alertId: id });
-    return alert;
-  }
-  async delete(id) {
-    await this.get(id);
-    await this.deps.store.delete(alertKey2(id));
-  }
-  /** Arm a triggered alert again; a trailing alert restarts from the next price it sees, a day's move from the next trading day. */
-  async rearm(id) {
-    const alert = untriggered2(await this.get(id));
-    await this.deps.store.put(alertKey2(id), alert);
-    return alert;
-  }
-  /**
-   * Whether a day's-move alert has already fired for the trading day of its price, held or quoted, from the instrument
-   * list (cached) and the schedules (cached) alone: then the tick reads neither positions nor prices for it.
-   */
-  async firedToday(alert, now) {
-    if (alert.condition !== "day_move" || !alert.triggeredDay || !this.deps.tradingDay) return false;
-    try {
-      const listed = (await this.deps.trading.instruments(alert.environment)).find((item) => item.ticker.toUpperCase() === alert.ticker.toUpperCase());
-      if (!listed) return false;
-      const days = await Promise.all([false, true].map((quoted2) => this.deps.tradingDay(alert.environment, listed, quoted2, now)));
-      return days.every((day2) => firedFor(alert, day2));
-    } catch {
-      return false;
-    }
-  }
-  /**
-   * One scheduler tick: one positions read per environment, then every armed alert is evaluated, and each day's-move
-   * alert is armed again and evaluated once the trading day is a later one than it last fired for.
-   */
-  async check(now = /* @__PURE__ */ new Date()) {
-    const due = (await this.list()).filter((alert) => !alert.triggeredAt || alert.condition === "day_move");
-    if (!due.length) return [];
+  /** One account's connection (see `report`). */
+  async environment(environment2, { read = true, fresh = false } = {}) {
+    const started = Date.now();
     const credentials = credentialStatus(this.deps.config);
-    const reports2 = [];
-    const positions = /* @__PURE__ */ new Map();
-    const waitDay = (alert) => {
-      if (!alert.triggeredAt) reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: `${alert.ticker} fired for ${alert.triggeredDay} already; it counts from the next trading day.` });
+    const sample = credentials.sample && environment2 === "demo" ? { sample: true } : {};
+    if (!credentials[environment2]) return { environment: environment2, status: "not_configured", ...sample, missing: [], access: [], checkedAt: iso(started) };
+    const client = new Trading212Client(environment2, this.deps.config, this.deps.fetcher);
+    const retired = await this.deps.pies.retired(environment2).catch(() => void 0);
+    const rows2 = /* @__PURE__ */ new Map();
+    const budgetOf = (path4) => {
+      const limit = client.limitFor("GET", path4);
+      return limit ? { budget: { remaining: limit.remaining, ...limit.limit === void 0 ? {} : { limit: limit.limit }, resetAt: iso(limit.resetAt) } } : {};
     };
-    for (const alert of due) {
-      if (!credentials[alert.environment]) continue;
-      if (await this.firedToday(alert, now)) {
-        waitDay(alert);
-        continue;
+    const fromKnown = (subject, known, endpoint) => ({
+      access: subject,
+      status: known.ok ? "ok" : "missing",
+      ...endpoint ? { endpoint } : {},
+      checkedAt: iso(known.at),
+      earlier: true,
+      ...endpoint ? budgetOf(endpoint) : {}
+    });
+    const probe = async ({ path: path4, read: reader }) => {
+      const subject = subjectOf(path4);
+      const endpoint = endpointOf("GET", path4);
+      if (subject === PIES_READ && retired) return { access: subject, status: "retired", endpoint, checkedAt: retired.at, earlier: Date.parse(retired.at) < started };
+      const known = client.access(subject);
+      if (known && (!read || !fresh && started - known.at < KNOWN_FOR_MS)) return fromKnown(subject, known, endpoint);
+      if (!read) return { access: subject, status: "unknown", endpoint, ...budgetOf(path4) };
+      const limit = client.limitFor("GET", path4);
+      if (client.waitBeforeSending("GET", path4) > 0 || limit && (limit.limit ?? 0) > 1 && limit.remaining <= 1) {
+        return known ? fromKnown(subject, known, endpoint) : { access: subject, status: "skipped", endpoint, ...budgetOf(path4) };
       }
-      if (!positions.has(alert.environment)) {
-        try {
-          positions.set(alert.environment, await this.deps.trading.positions(alert.environment));
-        } catch (error62) {
-          positions.set(alert.environment, new Error(asStructuredError(error62).message));
-        }
-      }
-      const held = positions.get(alert.environment);
-      if (held instanceof Error) {
-        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: held.message });
-        continue;
-      }
-      const holding3 = held.find((item) => item.instrument?.ticker.toUpperCase() === alert.ticker.toUpperCase());
-      let position = holding3;
-      let instrument;
-      const quoted2 = !position?.currentPrice;
       try {
-        if (alert.condition !== "gain_percent" && alert.condition !== "loss_percent" && (quoted2 || alert.condition === "day_move")) {
-          const listed = (await this.deps.trading.instruments(alert.environment)).find((item) => item.ticker.toUpperCase() === alert.ticker.toUpperCase());
-          instrument = listed ? { ...holding3?.instrument ?? {}, ...listed } : holding3?.instrument;
+        await reader(this.deps, client, environment2, fresh);
+        const answered = client.access(subject);
+        return { access: subject, status: "ok", endpoint, checkedAt: iso(answered?.at ?? Date.now()), ...answered && answered.at < started ? { earlier: true } : {}, ...budgetOf(path4) };
+      } catch (error63) {
+        const problem = asStructuredError(error63);
+        if (problem.code === "PIES_RETIRED") {
+          const since = typeof problem.details?.since === "string" ? problem.details.since : iso(Date.now());
+          return { access: subject, status: "retired", endpoint, checkedAt: since, ...Date.parse(since) < started ? { earlier: true } : {} };
         }
-        if (quoted2) {
-          const quote = instrument ? await this.deps.trading.externalQuote(instrument) : void 0;
-          if (!quote) {
-            reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "no_price", message: `${alert.ticker} is not held and no external quote is available.` });
-            continue;
-          }
-          position = { currentPrice: quote.price, averagePricePaid: 0 };
-        }
-      } catch (error62) {
-        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: asStructuredError(error62).message });
-        continue;
+        const status2 = problem.code === "BROKER_FORBIDDEN" ? "missing" : "failed";
+        return { access: subject, status: status2, endpoint, checkedAt: iso(Date.now()), error: problem, ...budgetOf(path4) };
       }
-      const price = position.currentPrice;
-      let dayClose;
-      if (alert.condition === "day_move") {
-        const read = !instrument ? { missing: "data", problem: `Trading 212 does not list ${alert.ticker} at the moment.` } : this.deps.dayClose ? await this.deps.dayClose(alert.environment, instrument, price, quoted2, now).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message })) : { missing: "provider", problem: "No quote provider is configured." };
-        if ("missing" in read) {
-          reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: read.problem });
-          continue;
-        }
-        if (firedFor(alert, read.day)) {
-          waitDay(alert);
-          continue;
-        }
-        dayClose = read;
-      }
-      const rearmed = alert.triggeredAt !== void 0;
-      const base = rearmed ? untriggered2(alert) : alert;
-      const before = dayClose?.ended !== void 0 && Date.parse(alert.createdAt) >= dayClose.ended;
-      const outcome = before ? { fired: false, message: `${alert.ticker}'s ${dayClose.day} session closed before the alert was set; it counts from the next one.` } : evaluateAlert(base, position, dayClose);
-      const updated = {
-        ...base,
-        lastPrice: price,
-        lastCheckedAt: now.toISOString(),
-        ...outcome.highWatermark === void 0 ? {} : { highWatermark: outcome.highWatermark },
-        ...dayClose ? { lastDayChange: Math.round(dayClose.change * 1e6) / 1e6, lastCloseDate: dayClose.date } : {},
-        ...outcome.fired ? { triggeredAt: now.toISOString(), triggeredPrice: price, ...dayClose ? { triggeredDay: dayClose.day } : {} } : {}
-      };
-      if (rearmed || outcome.fired || updated.highWatermark !== alert.highWatermark || alert.lastPrice !== price || alert.lastCloseDate !== updated.lastCloseDate) {
-        const current = await this.deps.store.get(alertKey2(alert.id));
-        if (!current || current.createdAt !== alert.createdAt) continue;
-        if (current.triggeredAt && !(rearmed && current.triggeredAt === alert.triggeredAt)) continue;
-        await this.deps.store.put(alertKey2(alert.id), { ...rearmed ? untriggered2(current) : current, ...pickTickFields(updated) });
-      }
-      if (outcome.fired) {
-        await this.deps.trading.recordActivity("price_alert_triggered", alert.environment, {
-          ticker: alert.ticker,
-          alertId: alert.id,
-          price,
-          outcome: `${outcome.message}${alert.note ? ` ${alert.note}` : ""}`.slice(0, 200)
-        });
-        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "triggered", message: outcome.message });
-      } else {
-        reports2.push({ alertId: alert.id, environment: alert.environment, ticker: alert.ticker, action: "waiting", message: outcome.message });
-      }
-    }
-    return reports2;
-  }
-};
-
-// src/core/listing-watch.ts
-var LISTING_CHECK_EVERY_MS = 60 * 6e4;
-var DAY_MS18 = 864e5;
-var watchKey2 = (environment) => `listing-watch:${environment}`;
-var seenKey = (environment) => `listing-seen:${environment}`;
-var codes = (values, field) => {
-  const unique = [...new Set((values ?? []).map((value) => value.trim().toUpperCase()).filter(Boolean))];
-  if (unique.length > MAX_WATCH_FILTERS) fail("INVALID_INPUT", `A listing alert narrows to at most ${MAX_WATCH_FILTERS} ${field}`, { field });
-  return unique.sort();
-};
-function recentlyDated(instruments, now, days = LISTING_WATCH_DAYS) {
-  const start = now.getTime() - days * DAY_MS18;
-  return instruments.filter((item) => {
-    const at = item.addedOn ? Date.parse(item.addedOn) : Number.NaN;
-    return Number.isFinite(at) && at >= start && at <= now.getTime() + DAY_MS18;
-  });
-}
-function watchMatches(watch, item) {
-  return (!watch.types.length || watch.types.includes(item.type?.toUpperCase() || "OTHER")) && (!watch.currencies.length || watch.currencies.includes(item.currencyCode?.toUpperCase() ?? ""));
-}
-function listingOutcome(found) {
-  const names = found.map((item) => `${item.name || item.shortName || item.ticker} (${item.shortName || item.ticker})`);
-  let line = "";
-  for (const [index, name] of names.entries()) {
-    const more = names.length - index - 1;
-    const next = line ? `${line}; ${name}` : name;
-    if (next.length + (more ? ` +${more} more`.length : 0) > 200) return `${line}${line ? " " : ""}+${names.length - index} more`;
-    line = next;
-  }
-  return line;
-}
-var ListingWatches = class {
-  constructor(deps) {
-    this.deps = deps;
-  }
-  deps;
-  async get(environment) {
-    return this.deps.store.get(watchKey2(environment));
-  }
-  async list() {
-    return (await this.deps.store.list("listing-watch:")).map((entry) => entry.value);
-  }
-  /** Start or change the alert. What is listed now counts as seen, so the first notice is for what comes next. */
-  async set(input2, now = /* @__PURE__ */ new Date()) {
-    requireCredentials(this.deps.config, input2.environment);
-    const types = codes(input2.types, "types");
-    const currencies = codes(input2.currencies, "currencies");
-    if (currencies.some((code) => !/^[A-Z]{3}$/.test(code))) fail("INVALID_INPUT", "Currencies are three-letter codes, such as USD", { field: "currencies" });
-    const current = await this.get(input2.environment);
-    if (!current) {
-      const seen = recentlyDated(await this.deps.trading.instruments(input2.environment), now).map((item) => item.ticker);
-      await this.deps.store.put(seenKey(input2.environment), seen);
-    }
-    const watch = {
-      ...current ?? {},
-      environment: input2.environment,
-      types,
-      currencies,
-      createdAt: current?.createdAt ?? now.toISOString(),
-      ...current ? {} : { lastCheckedAt: now.toISOString() }
     };
-    await this.deps.store.put(watchKey2(input2.environment), watch);
-    return watch;
-  }
-  async remove(environment) {
-    const had = !!await this.get(environment);
-    await this.deps.store.delete(watchKey2(environment));
-    await this.deps.store.delete(seenKey(environment));
-    return had;
-  }
-  /** One scheduler pass: each watch whose hour is up reads the list once and notifies about what it had not seen. */
-  async check(now = /* @__PURE__ */ new Date()) {
-    const reports2 = [];
-    for (const watch of await this.list()) {
-      const { environment } = watch;
-      if (!credentialStatus(this.deps.config)[environment]) continue;
-      if (watch.lastCheckedAt && now.getTime() - Date.parse(watch.lastCheckedAt) < LISTING_CHECK_EVERY_MS) continue;
-      let instruments;
-      try {
-        instruments = await this.deps.trading.instruments(environment);
-      } catch (error62) {
-        reports2.push({ environment, action: "skipped", tickers: [], message: error62 instanceof Error ? error62.message : String(error62) });
-        continue;
-      }
-      const recent = recentlyDated(instruments, now);
-      const seen = new Set(await this.deps.store.get(seenKey(environment)) ?? []);
-      const current = await this.get(environment);
-      if (!current || current.createdAt !== watch.createdAt) continue;
-      const found = recent.filter((item) => !seen.has(item.ticker) && watchMatches(current, item)).sort((a, b) => Date.parse(b.addedOn) - Date.parse(a.addedOn) || a.ticker.localeCompare(b.ticker));
-      await this.deps.store.put(seenKey(environment), recent.map((item) => item.ticker));
-      await this.deps.store.put(watchKey2(environment), {
-        ...current,
-        lastCheckedAt: now.toISOString(),
-        ...found.length ? { lastFoundAt: now.toISOString(), lastFound: found.length } : {}
-      });
-      if (!found.length) {
-        reports2.push({ environment, action: "none", tickers: [], message: "Nothing new." });
-        continue;
-      }
-      const outcome = listingOutcome(found);
-      await this.deps.trading.recordActivity("new_listings", environment, {
-        ...found.length === 1 ? { ticker: found[0].ticker } : {},
-        outcome
-      });
-      reports2.push({ environment, action: "found", tickers: found.map((item) => item.ticker), message: outcome });
-    }
-    return reports2;
-  }
-};
-
-// src/core/goals.ts
-var goalKey = (environment) => `goal:${environment}`;
-var milestoneKey = (environment) => `goal-milestone:${environment}`;
-var belongs = (record2, goal) => !!record2 && record2.createdAt === goal.createdAt && record2.target === goal.target;
-var MILESTONE_WORDS = {
-  en: (goal, mark, value, target, by) => mark >= 100 ? `${goal} reached: ${value} against a target of ${target} by ${by}.` : `${goal} is ${mark}% of the way: ${value} of ${target} by ${by}.`,
-  "zh-CN": (goal, mark, value, target, by) => mark >= 100 ? `${goal}\u5DF2\u8FBE\u6210\uFF1A\u5E02\u503C ${value}\uFF0C\u76EE\u6807 ${target}\uFF0C\u622A\u6B62 ${by}\u3002` : `${goal}\u5DF2\u5B8C\u6210 ${mark}%\uFF1A${value} / ${target}\uFF0C\u622A\u6B62 ${by}\u3002`
-};
-function milestoneText(goal, mark, value, currency, locale = "en") {
-  const money4 = (amount2) => {
-    const text = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(amount2);
-    return currency ? `${text} ${currency}` : text;
-  };
-  const name = goal.name ? locale === "zh-CN" ? `\u76EE\u6807\u300C${goal.name}\u300D` : `The goal "${goal.name}"` : locale === "zh-CN" ? "\u6295\u8D44\u76EE\u6807" : "The investment goal";
-  return MILESTONE_WORDS[locale](name, mark, money4(value), money4(goal.target), goal.by);
-}
-var Goals = class {
-  constructor(deps) {
-    this.deps = deps;
-  }
-  deps;
-  /** The goal with the milestone its target has reached, when the scheduler has measured it. */
-  async get(environment) {
-    const [goal, record2] = await Promise.all([this.deps.store.get(goalKey(environment)), this.deps.store.get(milestoneKey(environment))]);
-    if (!goal) return void 0;
-    const { milestone: _stored, ...rest } = goal;
-    return belongs(record2, goal) ? { ...rest, milestone: record2.mark } : rest;
-  }
-  async set(input2, now = /* @__PURE__ */ new Date()) {
-    requireCredentials(this.deps.config, input2.environment);
-    if (!(input2.target > 0) || !Number.isFinite(input2.target)) fail("INVALID_INPUT", "The target is an amount above 0, in the account currency", { field: "target" });
-    const by = /* @__PURE__ */ new Date(`${input2.by}T00:00:00Z`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input2.by) || !Number.isFinite(by.getTime()) || by.toISOString().slice(0, 10) !== input2.by) fail("INVALID_INPUT", "The date is YYYY-MM-DD", { field: "by" });
-    if (by.getTime() <= now.getTime()) fail("INVALID_INPUT", "The date is in the future", { field: "by" });
-    if (by.getUTCFullYear() - now.getUTCFullYear() > MAX_GOAL_YEARS) fail("INVALID_INPUT", `The date is at most ${MAX_GOAL_YEARS} years away`, { field: "by" });
-    const current = await this.get(input2.environment);
-    const monthly = input2.monthly ?? current?.monthly ?? 0;
-    const expectedReturn = input2.expectedReturn ?? current?.expectedReturn ?? DEFAULT_GOAL_RETURN;
-    const volatility = input2.volatility ?? current?.volatility ?? DEFAULT_GOAL_VOLATILITY;
-    const inflation = input2.inflation ?? (current ? current.inflation ?? 0 : DEFAULT_GOAL_INFLATION);
-    if (!(monthly >= 0) || !Number.isFinite(monthly)) fail("INVALID_INPUT", "The monthly amount is 0 or more", { field: "monthly" });
-    if (!(expectedReturn >= -0.5 && expectedReturn <= 0.3)) fail("INVALID_INPUT", "The yearly return is between -50% and 30%, as a fraction", { field: "expectedReturn" });
-    if (!(volatility >= 0 && volatility <= 1)) fail("INVALID_INPUT", "The yearly volatility is between 0 and 100%, as a fraction", { field: "volatility" });
-    if (!(inflation >= 0 && inflation <= 0.2)) fail("INVALID_INPUT", "The yearly inflation is between 0 and 20%, as a fraction", { field: "inflation" });
-    const name = input2.name === void 0 ? current?.name : input2.name.trim().slice(0, 80) || void 0;
-    const currency = input2.currency ?? current?.currency;
-    const sameTarget = !!current && current.target === input2.target;
-    const start = sameTarget && current.start ? current.start : input2.value !== void 0 && Number.isFinite(input2.value) ? { value: input2.value, at: now.toISOString() } : void 0;
-    const goal = {
-      environment: input2.environment,
-      target: input2.target,
-      by: input2.by,
-      monthly,
-      expectedReturn,
-      volatility,
-      inflation,
-      ...currency ? { currency } : {},
-      ...name ? { name } : {},
-      ...start ? { start } : {},
-      createdAt: current?.createdAt ?? now.toISOString(),
-      updatedAt: now.toISOString()
-    };
-    await this.deps.store.put(goalKey(input2.environment), goal);
-    return current?.milestone !== void 0 && current.target === goal.target ? { ...goal, milestone: current.milestone } : goal;
-  }
-  async remove(environment) {
-    const had = !!await this.get(environment);
-    await this.deps.store.delete(goalKey(environment));
-    await this.deps.store.delete(milestoneKey(environment));
-    return had;
-  }
-  /**
-   * Measure each account's goal against the value the scheduler just recorded for it. The first measure only notes the
-   * milestone reached; after that, each higher one writes a goal_milestone event. A fall below a milestone is not
-   * announced, and the milestone is kept, so a value that hovers around it is announced once.
-   */
-  async check(points3) {
-    const reports2 = [];
-    for (const { environment, point } of points3) {
-      const goal = await this.get(environment);
-      if (!goal) continue;
-      const mark = goalMilestone(point.totalValue, goal.target);
-      const known = goal.milestone;
-      if (known !== void 0 && mark <= known) {
-        reports2.push({ environment, action: "none", milestone: known, message: "No new milestone." });
-        continue;
-      }
-      await this.deps.store.put(milestoneKey(environment), { createdAt: goal.createdAt, target: goal.target, mark });
-      if (known === void 0 || !this.deps.trading) {
-        reports2.push({ environment, action: "seeded", milestone: mark, message: `Seeded at ${mark}%.` });
-        continue;
-      }
-      const message = milestoneText(goal, mark, point.totalValue, goal.currency, this.deps.config.notifyLocale);
-      await this.deps.trading.recordActivity("goal_milestone", environment, { outcome: message });
-      reports2.push({ environment, action: "reached", milestone: mark, message });
-    }
-    return reports2;
-  }
-};
-
-// src/core/journal.ts
-var MAX_JOURNAL_ENTRIES = 2e3;
-var entryKey = (id) => `journal:${id}`;
-var claimKey = (environment, orderId) => `journal-order:${environment}:${orderId}`;
-var CLAIM_MS = 6e4;
-function orderIdOf3(value) {
-  const id = value?.trim();
-  if (!id) return void 0;
-  if (!/^\d{1,20}$/.test(id)) fail("INVALID_INPUT", "orderId must be the numeric Trading 212 order id.", { field: "orderId" });
-  return id;
-}
-function acceptedOrderId(order) {
-  const id = order && typeof order === "object" ? order.id : void 0;
-  return typeof id === "number" && Number.isFinite(id) || typeof id === "string" && /^\d{1,20}$/.test(id) ? String(id) : void 0;
-}
-var newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
-var TradeJournal = class {
-  constructor(deps) {
-    this.deps = deps;
-  }
-  deps;
-  /** Newest first. `ticker` is an exact Trading 212 ticker; `orderIds` keeps only notes on those orders. */
-  async list(environment, filter = {}) {
-    const ticker = filter.ticker?.trim().toUpperCase();
-    const orders = filter.orderIds ? new Set(filter.orderIds) : void 0;
-    return (await this.deps.store.list("journal:")).map((entry) => entry.value).filter((entry) => (!environment || entry.environment === environment) && (!ticker || entry.ticker.toUpperCase() === ticker) && (!orders || entry.orderId !== void 0 && orders.has(entry.orderId))).sort(newestFirst);
-  }
-  /**
-   * Take an order for one note: fails, naming the note, when the order has one, and when another save for it is
-   * under way. The notes are read after the claim is taken, so a save that finished before is always seen.
-   */
-  async claim(environment, orderId) {
-    const { count } = await this.deps.store.increment(claimKey(environment, orderId), CLAIM_MS);
-    const existing = (await this.list(environment, { orderIds: [orderId] }))[0];
-    if (existing) fail("INVALID_INPUT", `Order ${orderId} already has journal note ${existing.id}; update that note instead`, { field: "orderId", entryId: existing.id });
-    if (count > 1) fail("INVALID_INPUT", `Another note on order ${orderId} is being saved; list the notes, and try again in a minute if it is not there`, { field: "orderId" });
-  }
-  /** Store a new note; a claim taken for it is released when the write fails. */
-  async save(entry) {
-    try {
-      await this.deps.store.put(entryKey(entry.id), entry);
-    } catch (error62) {
-      if (entry.orderId) await this.deps.store.delete(claimKey(entry.environment, entry.orderId)).catch(() => void 0);
-      throw error62;
-    }
-  }
-  async add(input2, now = /* @__PURE__ */ new Date()) {
-    requireCredentials(this.deps.config, input2.environment);
-    const thesis = journalText(input2.thesis);
-    const review = journalText(input2.review);
-    if (!thesis && !review) fail("INVALID_INPUT", "A journal note needs a thesis or a review", { field: "thesis" });
-    const orderId = orderIdOf3(input2.orderId);
-    const instrument = resolveInstrumentFromList(await this.deps.trading.instruments(input2.environment), input2.instrument);
-    const all = await this.list();
-    if (all.length >= MAX_JOURNAL_ENTRIES) fail("INVALID_INPUT", `At most ${MAX_JOURNAL_ENTRIES} journal notes can be stored; delete old ones first`);
-    if (orderId) await this.claim(input2.environment, orderId);
-    const tags = journalTags(input2.tags);
-    const entry = {
-      id: `jrn_${randomToken(12)}`,
-      environment: input2.environment,
-      ticker: instrument.ticker,
-      ...orderId ? { orderId } : {},
-      ...thesis ? { thesis } : {},
-      ...review ? { review } : {},
-      ...tags ? { tags } : {},
-      createdAt: now.toISOString()
-    };
-    await this.save(entry);
-    return entry;
-  }
-  async get(id) {
-    const entry = await this.deps.store.get(entryKey(id));
-    if (!entry) fail("JOURNAL_ENTRY_NOT_FOUND", "Journal note not found", { entryId: id });
-    return entry;
-  }
-  async update(id, change, now = /* @__PURE__ */ new Date()) {
-    const current = await this.get(id);
-    const thesis = change.thesis === void 0 ? current.thesis : journalText(change.thesis);
-    const review = change.review === void 0 ? current.review : journalText(change.review);
-    const tags = change.tags === void 0 ? current.tags : journalTags(change.tags);
-    if (!thesis && !review) fail("INVALID_INPUT", "A journal note needs a thesis or a review; delete it instead", { field: "thesis" });
-    const { thesis: _t, review: _r, tags: _g, ...rest } = current;
-    const entry = { ...rest, ...thesis ? { thesis } : {}, ...review ? { review } : {}, ...tags ? { tags } : {}, updatedAt: now.toISOString() };
-    await this.deps.store.put(entryKey(id), entry);
-    return entry;
-  }
-  /** Delete a note; its order is free for a new one at once. */
-  async delete(id) {
-    const entry = await this.get(id);
-    await this.deps.store.delete(entryKey(id));
-    if (entry.orderId) await this.deps.store.delete(claimKey(entry.environment, entry.orderId)).catch(() => void 0);
-  }
-  /**
-   * Save the thesis an order was sent with, once Trading 212 accepted it (with its order id) or its result was
-   * unclear. Returns the note's id, or nothing when the order had no thesis or the journal is full.
-   */
-  async recordOrder(draft, outcome, now = /* @__PURE__ */ new Date()) {
-    const thesis = journalText(draft.thesis);
-    if (!thesis) return void 0;
-    const all = await this.list();
-    if (all.length >= MAX_JOURNAL_ENTRIES) return void 0;
-    const orderId = outcome.unconfirmed ? void 0 : acceptedOrderId(outcome.order);
-    if (orderId) await this.claim(draft.environment, orderId);
-    const entry = {
-      id: `jrn_${randomToken(12)}`,
-      environment: draft.environment,
-      ticker: draft.ticker,
-      ...orderId ? { orderId } : {},
-      order: { side: draft.side, type: draft.type, quantity: draft.quantity, ...outcome.unconfirmed ? { unconfirmed: true } : {} },
-      thesis,
-      createdAt: now.toISOString()
-    };
-    await this.save(entry);
-    return entry.id;
-  }
-  /**
-   * The check of an order whose result was unclear found it: tie its note to the order (when the check names one
-   * and that order has no note yet) and drop the unconfirmed mark. A note already settled is left as it is.
-   */
-  async confirmOrder(entryId, orderId) {
-    const current = await this.deps.store.get(entryKey(entryId));
-    if (!current?.order?.unconfirmed) return;
-    let linked;
-    if (orderId && /^\d{1,20}$/.test(orderId)) {
-      try {
-        await this.claim(current.environment, orderId);
-        linked = orderId;
-      } catch {
-        linked = void 0;
+    const account = await probe(PROBES[0]);
+    rows2.set(account.access, account);
+    const refused = account.error?.code === "BROKER_UNAUTHORIZED" || !read && client.access("key")?.ok === false;
+    const rest = PROBES.slice(1);
+    if (!refused && account.status !== "failed") for (const row of await Promise.all(rest.map(probe))) rows2.set(row.access, row);
+    else {
+      for (const { path: path4 } of rest) {
+        const subject = subjectOf(path4);
+        const known = refused ? void 0 : client.access(subject);
+        rows2.set(subject, known ? fromKnown(subject, known, endpointOf("GET", path4)) : { access: subject, status: "unknown", endpoint: endpointOf("GET", path4) });
       }
     }
-    const { unconfirmed: _u, ...order } = current.order;
-    await this.save({ ...current, ...linked ? { orderId: linked } : {}, order });
+    const piesGone = retired ?? (rows2.get(PIES_READ)?.status === "retired" ? await this.deps.pies.retired(environment2).catch(() => void 0) : void 0);
+    for (const scope of WRITE_SCOPES) {
+      const known = client.access(scope);
+      rows2.set(scope, scope === PIES_WRITE && piesGone ? { access: scope, status: "retired", checkedAt: piesGone.at, ...Date.parse(piesGone.at) < started ? { earlier: true } : {} } : known && !refused ? fromKnown(scope, known) : { access: scope, status: "untested" });
+    }
+    const access = ORDER.map((subject) => rows2.get(subject)).filter(Boolean);
+    const reads2 = access.filter((row) => !isWrite(row.access));
+    const missing = access.filter((row) => row.status === "missing" && row.access !== "reports").map((row) => row.access);
+    const status = refused ? "unauthorized" : account.status === "failed" ? "unavailable" : reads2.some((row) => row.status === "missing") ? "missing" : reads2.every((row) => row.status === "ok" || row.status === "retired") ? "ok" : "unchecked";
+    const error62 = refused ? account.error ?? asStructuredError(new Trading212ApiError("Trading 212 refused the API key (401)", 401, null, { environment: environment2, operation: endpointOf("GET", ACCOUNT_PATH) })) : status === "unavailable" ? account.error : void 0;
+    return { environment: environment2, status, ...sample, missing, access, ...error62 ? { error: error62 } : {}, checkedAt: iso(started) };
   }
 };
 
 // src/shared/ticker.ts
-function symbolFromTicker(ticker) {
-  return ticker.replace(/_US_EQ$/, "").replace(/[a-z]?_EQ$/, "") || ticker;
+function symbolFromTicker(ticker2) {
+  return ticker2.replace(/_US_EQ$/, "").replace(/[a-z]?_EQ$/, "") || ticker2;
 }
 
 // src/core/order-watch.ts
 var ORDER_WATCH_INTERVAL_MS = 5 * 6e4;
 var MAX_MISSING_CHECKS = 3;
-var DAY_MS19 = 864e5;
-var watchKey3 = (environment) => `order-watch:${environment}`;
-var fillsKey = (environment) => `order-fills:${environment}`;
+var DAY_MS20 = 864e5;
+var watchKey3 = (environment2) => `order-watch:${environment2}`;
+var fillsKey = (environment2) => `order-fills:${environment2}`;
 var MAX_FILL_TIMES = 2e3;
-async function recentFillCount(store, environment, now = /* @__PURE__ */ new Date()) {
-  const times = await store.get(fillsKey(environment)) ?? [];
-  return times.filter((time3) => Date.parse(time3) > now.getTime() - DAY_MS19).length;
+async function recentFillCount(store, environment2, now = /* @__PURE__ */ new Date()) {
+  const times = await store.get(fillsKey(environment2)) ?? [];
+  return times.filter((time4) => Date.parse(time4) > now.getTime() - DAY_MS20).length;
 }
 var ORDER_TYPES = { MARKET: "market", LIMIT: "limit", STOP: "stop", STOP_LIMIT: "stop_limit" };
 var amount = (value) => String(Math.round(value * 1e8) / 1e8);
@@ -48057,26 +50040,26 @@ var OrderWatch = class {
     if (!this.deps.config.orderWatch) return [];
     const credentials = credentialStatus(this.deps.config);
     const reports2 = [];
-    for (const environment of ["demo", "live"]) {
-      if (!credentials[environment]) continue;
-      const slot = await this.deps.store.increment(`order-watch-slot:${environment}`, ORDER_WATCH_INTERVAL_MS, now.getTime());
+    for (const environment2 of ["demo", "live"]) {
+      if (!credentials[environment2]) continue;
+      const slot = await this.deps.store.increment(`order-watch-slot:${environment2}`, ORDER_WATCH_INTERVAL_MS, now.getTime());
       if (slot.count > 1) continue;
-      const open2 = (await this.deps.trading.pendingOrders(environment)).flatMap((order) => watchedOrder(order) ?? []);
-      const previous = await this.deps.store.get(watchKey3(environment));
+      const open2 = (await this.deps.trading.pendingOrders(environment2)).flatMap((order) => watchedOrder(order) ?? []);
+      const previous = await this.deps.store.get(watchKey3(environment2));
       const openIds = new Set(open2.map((order) => order.id));
       const gone = (previous?.orders ?? []).filter((order) => !openIds.has(order.id));
       const kept = [];
       if (gone.length) {
         let outcomes;
         try {
-          outcomes = await this.deps.trading.recentOrderOutcomes(environment, { wanted: gone.map((order) => order.id) });
+          outcomes = await this.deps.trading.recentOrderOutcomes(environment2, { wanted: gone.map((order) => order.id) });
         } catch {
           kept.push(...gone);
         }
         for (const order of outcomes ? gone : []) {
           const outcome = outcomes.get(order.id);
           if (outcome && isFinal(outcome)) {
-            reports2.push(await this.report(environment, order, { ...describeOutcome(order, outcome), outcome }, now));
+            reports2.push(await this.report(environment2, order, { ...describeOutcome(order, outcome), outcome }, now));
             continue;
           }
           if ((order.missing ?? 0) + 1 < MAX_MISSING_CHECKS) {
@@ -48084,19 +50067,19 @@ var OrderWatch = class {
             continue;
           }
           const seen = outcome ? `the order history still shows it as ${outcome.status || "open"}${outcome.filledQuantity > 0 ? ` with ${amount(outcome.filledQuantity)} filled` : ""}` : "the order history does not show how it ended";
-          reports2.push(await this.report(environment, order, { result: "unclear", message: `Left the order book, but ${seen}. Check it in Trading 212.`, ...outcome ? { outcome } : {} }, now));
+          reports2.push(await this.report(environment2, order, { result: "unclear", message: `Left the order book, but ${seen}. Check it in Trading 212.`, ...outcome ? { outcome } : {} }, now));
         }
       }
-      await this.deps.store.put(watchKey3(environment), { orders: [...open2, ...kept], checkedAt: now.toISOString() });
+      await this.deps.store.put(watchKey3(environment2), { orders: [...open2, ...kept], checkedAt: now.toISOString() });
     }
     return reports2;
   }
-  async report(environment, order, found, now) {
+  async report(environment2, order, found, now) {
     const type = { filled: "order_filled", partly_filled: "order_partly_filled", closed: "order_closed", unclear: "order_outcome_unknown" }[found.result];
     const orderType = order.type ? ORDER_TYPES[order.type] : void 0;
     const outcome = found.outcome;
     const filled = found.result === "filled" || found.result === "partly_filled";
-    await this.deps.trading.recordActivity(type, environment, {
+    await this.deps.trading.recordActivity(type, environment2, {
       ticker: order.ticker,
       orderId: order.id,
       side: order.side,
@@ -48109,33 +50092,33 @@ var OrderWatch = class {
       outcome: found.message.slice(0, 200)
     });
     if (filled) {
-      const times = (await this.deps.store.get(fillsKey(environment)) ?? []).filter((time3) => Date.parse(time3) > now.getTime() - 2 * DAY_MS19);
-      await this.deps.store.put(fillsKey(environment), [...times, now.toISOString()].slice(-MAX_FILL_TIMES));
+      const times = (await this.deps.store.get(fillsKey(environment2)) ?? []).filter((time4) => Date.parse(time4) > now.getTime() - 2 * DAY_MS20);
+      await this.deps.store.put(fillsKey(environment2), [...times, now.toISOString()].slice(-MAX_FILL_TIMES));
     }
-    return { environment, orderId: order.id, ticker: order.ticker, result: found.result, message: found.message };
+    return { environment: environment2, orderId: order.id, ticker: order.ticker, result: found.result, message: found.message };
   }
 };
 
 // src/core/digest.ts
-var DAY_MS20 = 864e5;
-var round20 = (value) => Math.round(value * 100) / 100;
-var signed2 = (value) => `${value >= 0 ? "+" : ""}${round20(value)}`;
-var signedPct2 = (value) => `${value >= 0 ? "+" : ""}${round20(value * 100)}%`;
+var DAY_MS21 = 864e5;
+var round21 = (value) => Math.round(value * 100) / 100;
+var signed2 = (value) => `${value >= 0 ? "+" : ""}${round21(value)}`;
+var signedPct2 = (value) => `${value >= 0 ? "+" : ""}${round21(value * 100)}%`;
 var MOVERS = 3;
 var EXPECTED_DIVIDENDS = 3;
 var RECEIVED_DIVIDENDS = 5;
-var WEEK_MS = 7 * DAY_MS20;
-var LATE_DIVIDEND_MS = 3 * DAY_MS20;
-var MAX_DIVIDEND_LOOKBACK_MS = 31 * DAY_MS20;
+var WEEK_MS2 = 7 * DAY_MS21;
+var LATE_DIVIDEND_MS = 3 * DAY_MS21;
+var MAX_DIVIDEND_LOOKBACK_MS = 31 * DAY_MS21;
 var dividendKey = (item) => item.reference ?? `${item.ticker ?? item.instrument?.ticker}|${item.paidOn}|${item.amount}`;
 function dividendsSince(mark, now) {
-  const time3 = (value) => typeof value === "string" ? Date.parse(value) : Number.NaN;
-  const at = Math.min(time3(mark?.at), now.getTime());
-  const from = time3(mark?.from);
+  const time4 = (value) => typeof value === "string" ? Date.parse(value) : Number.NaN;
+  const at = Math.min(time4(mark?.at), now.getTime());
+  const from = time4(mark?.from);
   const oldest = now.getTime() - MAX_DIVIDEND_LOOKBACK_MS;
   if (Number.isFinite(at)) return { since: Math.max(at - LATE_DIVIDEND_MS, oldest), known: true };
   if (from <= now.getTime()) return { since: Math.max(from, oldest), known: true };
-  return { since: now.getTime() - DAY_MS20, known: false };
+  return { since: now.getTime() - DAY_MS21, known: false };
 }
 function dividendMark(dividends, now) {
   const from = now.getTime() - LATE_DIVIDEND_MS;
@@ -48151,17 +50134,17 @@ function digestDividends(dividends, positions, window, now, timeZone2 = "UTC") {
   const received = /* @__PURE__ */ new Map();
   for (const item of dividends) {
     const at = Date.parse(item.paidOn ?? "");
-    const ticker = item.ticker ?? item.instrument?.ticker;
-    if (!ticker || !item.amount || !(at > window.since && at <= now.getTime()) || seen.has(dividendKey(item))) continue;
-    received.set(ticker, (received.get(ticker) ?? 0) + item.amount);
+    const ticker2 = item.ticker ?? item.instrument?.ticker;
+    if (!ticker2 || !item.amount || !(at > window.since && at <= now.getTime()) || seen.has(dividendKey(item))) continue;
+    received.set(ticker2, (received.get(ticker2) ?? 0) + item.amount);
   }
   const today = Date.parse(`${localDay(now.getTime(), timeZone2)}T00:00:00Z`);
-  const day2 = new Date(today).toISOString().slice(0, 10);
-  const weekAgo = new Date(today - WEEK_MS).toISOString().slice(0, 10);
-  const upcoming = window.truncated ? [] : expectedDividends(dividends, positions, Math.min(monthStart(today), today - WEEK_MS), today + WEEK_MS, now);
-  const expected = upcoming.filter((payment) => payment.on >= weekAgo).map((payment) => ({ name: names.get(payment.ticker) ?? payment.ticker, on: payment.on, amount: payment.amount, due: payment.on < day2 }));
+  const day3 = new Date(today).toISOString().slice(0, 10);
+  const weekAgo = new Date(today - WEEK_MS2).toISOString().slice(0, 10);
+  const upcoming = window.truncated ? [] : expectedDividends(dividends, positions, Math.min(monthStart(today), today - WEEK_MS2), today + WEEK_MS2, now);
+  const expected = upcoming.filter((payment) => payment.on >= weekAgo).map((payment) => ({ name: names.get(payment.ticker) ?? payment.ticker, on: payment.on, amount: payment.amount, due: payment.on < day3 }));
   return {
-    received: [...received].filter(([, amount2]) => amount2 > 0).sort((a, b) => b[1] - a[1]).map(([ticker, amount2]) => ({ name: names.get(ticker) ?? ticker, amount: round20(amount2) })),
+    received: [...received].filter(([, amount2]) => amount2 > 0).sort((a, b) => b[1] - a[1]).map(([ticker2, amount2]) => ({ name: names.get(ticker2) ?? ticker2, amount: round21(amount2) })),
     // Coming first: one due and not paid may never come, and should not crowd out the week's.
     expected: [...expected.filter((payment) => !payment.due), ...expected.filter((payment) => payment.due)]
   };
@@ -48169,22 +50152,22 @@ function digestDividends(dividends, positions, window, now, timeZone2 = "UTC") {
 function digestDay(today) {
   const total = today?.total;
   if (!today || !total) return void 0;
-  const counted = today.moves.filter((move) => move.profitLoss !== void 0);
+  const counted2 = today.moves.filter((move) => move.profitLoss !== void 0);
   return {
-    days: [...new Set(counted.map((move) => move.day))].sort(),
+    days: [...new Set(counted2.map((move) => move.day))].sort(),
     profitLoss: total.profitLoss,
     ...total.change === void 0 ? {} : { change: total.change },
     counted: total.counted,
     of: total.of,
     // The moves come biggest first.
-    movers: counted.slice(0, MOVERS).map((move) => ({ name: move.shortName ?? move.ticker, ...move.change === void 0 ? {} : { change: move.change }, profitLoss: move.profitLoss }))
+    movers: counted2.slice(0, MOVERS).map((move) => ({ name: move.shortName ?? move.ticker, ...move.change === void 0 ? {} : { change: move.change }, profitLoss: move.profitLoss }))
   };
 }
 var DIGEST_WORDS = {
   en: {
     total: (value, change) => `Total ${value}${change ? ` (${change} since the last digest)` : ""}`,
     day: (amount2, change, days, part) => `day ${amount2}${change ? ` (${change})` : ""} on ${days}${part ? ` for ${part} instruments` : ""}`,
-    part: (counted, of) => `${counted} of ${of}`,
+    part: (counted2, of) => `${counted2} of ${of}`,
     movers: (list2) => `movers: ${list2}`,
     cash: (value) => `cash ${value}`,
     unrealized: (value) => `unrealized ${value}`,
@@ -48204,7 +50187,7 @@ var DIGEST_WORDS = {
   "zh-CN": {
     total: (value, change) => `\u603B\u503C ${value}${change ? `\uFF08\u8F83\u4E0A\u6B21\u6458\u8981 ${change}\uFF09` : ""}`,
     day: (amount2, change, days, part) => `\u5F53\u65E5 ${amount2}${change ? `\uFF08${change}\uFF09` : ""}\uFF0C\u4EA4\u6613\u65E5 ${days}${part ? `\uFF0C\u6309 ${part} \u4E2A\u6807\u7684\u8BA1` : ""}`,
-    part: (counted, of) => `${counted}/${of}`,
+    part: (counted2, of) => `${counted2}/${of}`,
     movers: (list2) => `\u6DA8\u8DCC\u6700\u5927\uFF1A${list2}`,
     cash: (value) => `\u73B0\u91D1 ${value}`,
     unrealized: (value) => `\u672A\u5B9E\u73B0\u76C8\u4E8F ${value}`,
@@ -48225,15 +50208,15 @@ var DIGEST_WORDS = {
 function digestText(input2, locale = "en") {
   const words = DIGEST_WORDS[locale];
   const change = input2.previousTotalValue === void 0 ? void 0 : signed2(input2.totalValue - input2.previousTotalValue);
-  const top = [...input2.positions].sort((a, b) => b.value - a.value).slice(0, 3).map((item) => `${item.ticker} ${round20(item.value)}${item.profitLoss === void 0 ? "" : words.aside(signed2(item.profitLoss))}`);
-  const day2 = input2.day;
+  const top = [...input2.positions].sort((a, b) => b.value - a.value).slice(0, 3).map((item) => `${item.ticker} ${round21(item.value)}${item.profitLoss === void 0 ? "" : words.aside(signed2(item.profitLoss))}`);
+  const day3 = input2.day;
   const more = (count, shown) => count > shown ? ` +${count - shown}` : "";
   return [
-    words.total(`${round20(input2.totalValue)} ${input2.currency}`, change),
-    day2 ? words.day(signed2(day2.profitLoss), day2.change === void 0 ? void 0 : signedPct2(day2.change), day2.days.join(words.join), day2.counted < day2.of ? words.part(day2.counted, day2.of) : void 0) : void 0,
+    words.total(`${round21(input2.totalValue)} ${input2.currency}`, change),
+    day3 ? words.day(signed2(day3.profitLoss), day3.change === void 0 ? void 0 : signedPct2(day3.change), day3.days.join(words.join), day3.counted < day3.of ? words.part(day3.counted, day3.of) : void 0) : void 0,
     // One sold out on the day has no price to compare: its sells' amount instead.
-    day2?.movers.length ? words.movers(day2.movers.map((mover) => `${mover.name} ${mover.change === void 0 ? `${signed2(mover.profitLoss)} ${input2.currency}`.trim() : signedPct2(mover.change)}`).join(words.join)) : void 0,
-    words.cash(String(round20(input2.cash))),
+    day3?.movers.length ? words.movers(day3.movers.map((mover) => `${mover.name} ${mover.change === void 0 ? `${signed2(mover.profitLoss)} ${input2.currency}`.trim() : signedPct2(mover.change)}`).join(words.join)) : void 0,
+    words.cash(String(round21(input2.cash))),
     input2.unrealized === void 0 ? void 0 : words.unrealized(signed2(input2.unrealized)),
     top.length ? words.top(top.join(words.join)) : void 0,
     input2.pendingOrders ? words.pending(input2.pendingOrders) : void 0,
@@ -48241,10 +50224,10 @@ function digestText(input2, locale = "en") {
     input2.triggeredAlerts ? words.alerts(input2.triggeredAlerts) : void 0,
     input2.filledOrders ? words.fills(input2.filledOrders) : void 0,
     input2.dividends?.received.length ? words.received(
-      String(round20(input2.dividends.received.reduce((sum, item) => sum + item.amount, 0))),
-      `${input2.dividends.received.slice(0, RECEIVED_DIVIDENDS).map((item) => `${item.name} ${round20(item.amount)}`).join(words.join)}${more(input2.dividends.received.length, RECEIVED_DIVIDENDS)}`
+      String(round21(input2.dividends.received.reduce((sum, item) => sum + item.amount, 0))),
+      `${input2.dividends.received.slice(0, RECEIVED_DIVIDENDS).map((item) => `${item.name} ${round21(item.amount)}`).join(words.join)}${more(input2.dividends.received.length, RECEIVED_DIVIDENDS)}`
     ) : void 0,
-    input2.dividends?.expected.length ? words.expected(`${input2.dividends.expected.slice(0, EXPECTED_DIVIDENDS).map((item) => `${item.name} ~${round20(item.amount)} ${item.due ? words.due(item.on.slice(5)) : item.on.slice(5)}`).join(words.join)}${more(input2.dividends.expected.length, EXPECTED_DIVIDENDS)}`) : void 0,
+    input2.dividends?.expected.length ? words.expected(`${input2.dividends.expected.slice(0, EXPECTED_DIVIDENDS).map((item) => `${item.name} ~${round21(item.amount)} ${item.due ? words.due(item.on.slice(5)) : item.on.slice(5)}`).join(words.join)}${more(input2.dividends.expected.length, EXPECTED_DIVIDENDS)}`) : void 0,
     input2.maxDrift === void 0 ? void 0 : words.drift((input2.maxDrift * 100).toFixed(1)),
     input2.uncovered?.length ? words.uncovered(`${input2.uncovered.slice(0, 5).join(words.join)}${more(input2.uncovered.length, 5)}`) : void 0
   ].filter(Boolean).join(" \xB7 ");
@@ -48259,43 +50242,43 @@ var DailyDigest = class {
   async run(now = /* @__PURE__ */ new Date()) {
     const digest2 = this.deps.config.digest;
     if (!digest2 || !this.deps.notify || localHour(now.getTime(), digest2.timeZone) < digest2.hour) return [];
-    const day2 = localDay(now.getTime(), digest2.timeZone);
+    const day3 = localDay(now.getTime(), digest2.timeZone);
     const sent = [];
     const credentials = credentialStatus(this.deps.config);
-    for (const environment of ["demo", "live"]) {
-      if (!credentials[environment]) continue;
-      const attempt = await this.deps.store.increment(`digest-try:${environment}:${day2}`, RETRY_MS, now.getTime());
+    for (const environment2 of ["demo", "live"]) {
+      if (!credentials[environment2]) continue;
+      const attempt = await this.deps.store.increment(`digest-try:${environment2}:${day3}`, RETRY_MS, now.getTime());
       if (attempt.count > 1) continue;
-      const claimKey2 = `digest:${environment}:${day2}`;
-      const claim2 = await this.deps.store.increment(claimKey2, 2 * DAY_MS20, now.getTime());
+      const claimKey2 = `digest:${environment2}:${day3}`;
+      const claim2 = await this.deps.store.increment(claimKey2, 2 * DAY_MS21, now.getTime());
       if (claim2.count > 1) continue;
       let delivered = false;
       try {
-        const markKey = `digest-dividends:${environment}`;
+        const markKey = `digest-dividends:${environment2}`;
         const mark = await this.deps.store.get(markKey);
         const { since, known } = dividendsSince(mark, now);
         if (!known) await this.deps.store.put(markKey, { from: new Date(since).toISOString() });
-        const dashboard2 = await this.deps.trading.getDashboard(environment);
+        const dashboard2 = await this.deps.trading.getDashboard(environment2);
         const account = dashboard2.account;
         if (!account) {
           await this.deps.store.delete(claimKey2);
           continue;
         }
-        const previous = await this.deps.store.get(`digest-value:${environment}`);
-        const plans = (await this.deps.store.list("plan:")).map((entry) => entry.value).filter((plan2) => plan2.environment === environment && !plan2.paused && Date.parse(plan2.nextRunAt) <= now.getTime());
-        const recent = (time3) => time3 !== void 0 && Date.parse(time3) > now.getTime() - DAY_MS20;
-        const alerts = [...await this.deps.store.list("alert:"), ...await this.deps.store.list("account-alert:")].map((entry) => entry.value).filter((alert) => alert.environment === environment && (recent(alert.triggeredAt) || recent(alert.lastTriggeredAt)));
-        const filledOrders = await recentFillCount(this.deps.store, environment, now);
+        const previous = await this.deps.store.get(`digest-value:${environment2}`);
+        const plans = (await this.deps.store.list("plan:")).map((entry) => entry.value).filter((plan2) => plan2.environment === environment2 && !plan2.paused && Date.parse(plan2.nextRunAt) <= now.getTime());
+        const recent = (time4) => time4 !== void 0 && Date.parse(time4) > now.getTime() - DAY_MS21;
+        const alerts = [...await this.deps.store.list("alert:"), ...await this.deps.store.list("account-alert:")].map((entry) => entry.value).filter((alert) => alert.environment === environment2 && (recent(alert.triggeredAt) || recent(alert.lastTriggeredAt)));
+        const filledOrders = await recentFillCount(this.deps.store, environment2, now);
         const totalValue = account.totalValue ?? 0;
-        const saved = await this.deps.targets?.(environment);
-        const maxDrift = saved ? allocationDrift(saved, analyzeAllocation(environment, account, dashboard2.positions)).maxDrift : void 0;
+        const saved = await this.deps.targets?.(environment2);
+        const maxDrift = saved ? allocationDrift(saved, analyzeAllocation(environment2, account, dashboard2.positions)).maxDrift : void 0;
         const guards = dashboard2.positions.map((position) => ({ ticker: position.instrument.ticker, guard: stopProtection(position, dashboard2.orders) }));
         const uncovered = guards.some((item) => item.guard) ? guards.filter((item) => !item.guard || item.guard.coverage < 1).map((item) => item.ticker) : [];
-        const day3 = dashboard2.positions.length ? digestDay(await this.deps.today?.(environment, now).catch(() => void 0)) : void 0;
-        const history = await this.deps.dividends?.(environment, new Date(Math.min(since, scheduleStart(now.getTime() - WEEK_MS))), now).catch(() => void 0);
+        const day4 = dashboard2.positions.length ? digestDay(await this.deps.today?.(environment2, now).catch(() => void 0)) : void 0;
+        const history = await this.deps.dividends?.(environment2, new Date(Math.min(since, scheduleStart(now.getTime() - WEEK_MS2))), now).catch(() => void 0);
         const dividends = history ? digestDividends(history.items, dashboard2.positions, { since, ...Array.isArray(mark?.seen) ? { seen: mark.seen } : {}, truncated: history.truncated }, now, digest2.timeZone) : void 0;
         const text = digestText({
-          environment,
+          environment: environment2,
           currency: account.currency ?? "",
           totalValue,
           ...previous === void 0 ? {} : { previousTotalValue: previous },
@@ -48311,26 +50294,26 @@ var DailyDigest = class {
           filledOrders,
           ...maxDrift === void 0 ? {} : { maxDrift },
           ...uncovered.length ? { uncovered } : {},
-          ...day3 ? { day: day3 } : {},
+          ...day4 ? { day: day4 } : {},
           ...dividends ? { dividends } : {}
         }, this.deps.config.notifyLocale);
-        const event = { id: crypto.randomUUID(), timestamp: now.toISOString(), environment, type: "daily_digest", outcome: text };
+        const event = { id: crypto.randomUUID(), timestamp: now.toISOString(), environment: environment2, type: "daily_digest", outcome: text };
         if (!await this.deps.notify(event, { force: true })) {
           await this.deps.store.delete(claimKey2);
           continue;
         }
         delivered = true;
-        sent.push(environment);
+        sent.push(environment2);
         const keep = (what, write) => write.catch((error62) => {
-          console.error(JSON.stringify({ message: `TradePilot digest sent; its ${what} was not saved`, environment, error: error62 instanceof Error ? error62.message : String(error62) }));
+          console.error(JSON.stringify({ message: `TradePilot digest sent; its ${what} was not saved`, environment: environment2, error: error62 instanceof Error ? error62.message : String(error62) }));
         });
         if (history) await keep("dividend mark", this.deps.store.put(markKey, dividendMark(history.items, now)));
-        await keep("value", this.deps.store.put(`digest-value:${environment}`, totalValue));
-        await keep("activity entry", this.deps.trading.recordActivity("daily_digest", environment, { outcome: text }, { notify: false }));
+        await keep("value", this.deps.store.put(`digest-value:${environment2}`, totalValue));
+        await keep("activity entry", this.deps.trading.recordActivity("daily_digest", environment2, { outcome: text }, { notify: false }));
       } catch (error62) {
         if (!delivered) await this.deps.store.delete(claimKey2).catch(() => {
         });
-        console.error(JSON.stringify({ message: "TradePilot digest failed", environment, error: error62 instanceof Error ? error62.message : String(error62) }));
+        console.error(JSON.stringify({ message: "TradePilot digest failed", environment: environment2, error: error62 instanceof Error ? error62.message : String(error62) }));
       }
     }
     return sent;
@@ -48338,27 +50321,27 @@ var DailyDigest = class {
 };
 
 // src/core/reports.ts
-var DAY_MS21 = 864e5;
-var DONE_MS = 40 * DAY_MS21;
+var DAY_MS22 = 864e5;
+var DONE_MS = 40 * DAY_MS22;
 var RETRY_MS2 = 15 * 6e4;
-var addDays = (day2, days) => {
-  const [year, month, date5] = day2.split("-").map(Number);
+var addDays = (day3, days) => {
+  const [year, month, date5] = day3.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, date5 + days)).toISOString().slice(0, 10);
 };
-var midnight = (day2, timeZone2) => {
-  const [year, month, date5] = day2.split("-").map(Number);
+var midnight = (day3, timeZone2) => {
+  const [year, month, date5] = day3.split("-").map(Number);
   return localMidnight(year, month, date5, timeZone2);
 };
-function reportPeriod(kind, day2) {
-  const weekday2 = (/* @__PURE__ */ new Date(`${day2}T00:00:00Z`)).getUTCDay();
-  if (kind === "weekly") return weekday2 === 1 ? { first: addDays(day2, -7), last: addDays(day2, -1) } : void 0;
-  if (!day2.endsWith("-01")) return void 0;
-  const last = addDays(day2, -1);
+function reportPeriod(kind, day3) {
+  const weekday2 = (/* @__PURE__ */ new Date(`${day3}T00:00:00Z`)).getUTCDay();
+  if (kind === "weekly") return weekday2 === 1 ? { first: addDays(day3, -7), last: addDays(day3, -1) } : void 0;
+  if (!day3.endsWith("-01")) return void 0;
+  const last = addDays(day3, -1);
   return { first: `${last.slice(0, 8)}01`, last };
 }
-function latestPeriod(kind, day2) {
-  const sinceMonday = ((/* @__PURE__ */ new Date(`${day2}T00:00:00Z`)).getUTCDay() + 6) % 7;
-  return reportPeriod(kind, kind === "weekly" ? addDays(day2, -sinceMonday) : `${day2.slice(0, 8)}01`);
+function latestPeriod(kind, day3) {
+  const sinceMonday = ((/* @__PURE__ */ new Date(`${day3}T00:00:00Z`)).getUTCDay() + 6) % 7;
+  return reportPeriod(kind, kind === "weekly" ? addDays(day3, -sinceMonday) : `${day3.slice(0, 8)}01`);
 }
 var REPORT_WORDS = {
   en: {
@@ -48397,7 +50380,7 @@ function reportText(kind, period, summary, locale = "en", goal, goalValue) {
     const text = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, ...sign ? { signDisplay: "exceptZero" } : {} }).format(value);
     return currency ? `${text} ${currency}` : text;
   };
-  const percent = (value) => new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 2, signDisplay: "exceptZero" }).format(value);
+  const percent2 = (value) => new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 2, signDisplay: "exceptZero" }).format(value);
   const values = summary.valueHistory ?? [];
   const start = values[0];
   const end = values.at(-1);
@@ -48408,7 +50391,7 @@ function reportText(kind, period, summary, locale = "en", goal, goalValue) {
   return [
     words.period(kind, period.first, period.last),
     start && end && start !== end ? words.value(money4(end.totalValue), money4(start.totalValue), money4(end.totalValue - start.totalValue, true)) : void 0,
-    summary.timeWeighted ? words.twr(percent(summary.timeWeighted.return)) : void 0,
+    summary.timeWeighted ? words.twr(percent2(summary.timeWeighted.return)) : void 0,
     Math.abs(flows) >= 5e-3 ? words.flows(money4(flows, true)) : void 0,
     Math.abs(dividends) >= 5e-3 ? words.income(money4(dividends), Math.abs(interest) >= 5e-3 ? money4(interest) : void 0) : Math.abs(interest) >= 5e-3 ? words.interest(money4(interest)) : void 0,
     buys || sells ? words.trades(buys, sells, money4(turnover)) : words.noTrades,
@@ -48430,38 +50413,38 @@ var PeriodicReports = class {
   async run(now = /* @__PURE__ */ new Date()) {
     const { digest: digest2, reports: reports2 } = this.deps.config;
     if (!digest2 || !reports2.length || !this.deps.notify || localHour(now.getTime(), digest2.timeZone) < digest2.hour) return [];
-    const day2 = localDay(now.getTime(), digest2.timeZone);
+    const day3 = localDay(now.getTime(), digest2.timeZone);
     const credentials = credentialStatus(this.deps.config);
     const sent = [];
     for (const kind of reports2) {
-      const period = latestPeriod(kind, day2);
-      for (const environment of ["demo", "live"]) {
-        if (!credentials[environment]) continue;
-        const attempt = await this.deps.store.increment(`report-try:${kind}:${environment}:${period.first}`, RETRY_MS2, now.getTime());
+      const period = latestPeriod(kind, day3);
+      for (const environment2 of ["demo", "live"]) {
+        if (!credentials[environment2]) continue;
+        const attempt = await this.deps.store.increment(`report-try:${kind}:${environment2}:${period.first}`, RETRY_MS2, now.getTime());
         if (attempt.count > 1) continue;
-        const claimKey2 = `report:${kind}:${environment}:${period.first}`;
+        const claimKey2 = `report:${kind}:${environment2}:${period.first}`;
         const claim2 = await this.deps.store.increment(claimKey2, DONE_MS, now.getTime());
         if (claim2.count > 1) continue;
         let delivered = false;
         try {
           const window = { from: new Date(midnight(period.first, digest2.timeZone)), to: new Date(midnight(addDays(period.last, 1), digest2.timeZone) - 1), endsNow: false };
-          const summary = await this.deps.performance(environment, window);
-          const goal = await this.deps.goal?.(environment).catch(() => void 0);
-          const goalValue = goal && !summary.valueHistory?.length ? await this.deps.lastValue?.(environment, window).catch(() => void 0) : void 0;
+          const summary = await this.deps.performance(environment2, window);
+          const goal = await this.deps.goal?.(environment2).catch(() => void 0);
+          const goalValue = goal && !summary.valueHistory?.length ? await this.deps.lastValue?.(environment2, window).catch(() => void 0) : void 0;
           const text = reportText(kind, period, summary, this.deps.config.notifyLocale, goal, goalValue);
           const type = kind === "weekly" ? "weekly_report" : "monthly_report";
-          const event = { id: crypto.randomUUID(), timestamp: now.toISOString(), environment, type, outcome: text };
+          const event = { id: crypto.randomUUID(), timestamp: now.toISOString(), environment: environment2, type, outcome: text };
           if (!await this.deps.notify(event, { force: true })) {
             await this.deps.store.delete(claimKey2);
             continue;
           }
           delivered = true;
-          sent.push(`${kind}:${environment}`);
-          await this.deps.trading.recordActivity(type, environment, { outcome: text }, { notify: false }).catch(() => void 0);
+          sent.push(`${kind}:${environment2}`);
+          await this.deps.trading.recordActivity(type, environment2, { outcome: text }, { notify: false }).catch(() => void 0);
         } catch (error62) {
           if (!delivered) await this.deps.store.delete(claimKey2).catch(() => {
           });
-          console.error(JSON.stringify({ message: "TradePilot report failed", kind, environment, error: error62 instanceof Error ? error62.message : String(error62) }));
+          console.error(JSON.stringify({ message: "TradePilot report failed", kind, environment: environment2, error: error62 instanceof Error ? error62.message : String(error62) }));
         }
       }
     }
@@ -48493,188 +50476,607 @@ var ProtectiveLinks = class {
     const pendingByEnv = /* @__PURE__ */ new Map();
     const historyByEnv = /* @__PURE__ */ new Map();
     const halfOpen = [];
-    for (const link of links) {
-      if (!credentials[link.environment]) continue;
-      if (link.hold && Date.parse(link.hold.until) > Date.now()) continue;
+    for (const link2 of links) {
+      if (!credentials[link2.environment]) continue;
+      if (link2.hold && Date.parse(link2.hold.until) > Date.now()) continue;
       try {
-        if (!pendingByEnv.has(link.environment)) pendingByEnv.set(link.environment, await this.deps.trading.pendingOrderIds(link.environment));
-        const pending = pendingByEnv.get(link.environment);
-        const open2 = link.orders.filter((order) => pending.has(order.orderId));
+        if (!pendingByEnv.has(link2.environment)) pendingByEnv.set(link2.environment, await this.deps.trading.pendingOrderIds(link2.environment));
+        const pending = pendingByEnv.get(link2.environment);
+        const open2 = link2.orders.filter((order) => pending.has(order.orderId));
         if (open2.length === 2) continue;
         if (open2.length === 0) {
-          if (!await this.unchanged(link)) continue;
-          await this.drop(link, "Both protective orders have left the order book.");
-          reports2.push({ linkId: link.id, environment: link.environment, action: "unlinked", message: "Both orders are gone." });
+          if (!await this.unchanged(link2)) continue;
+          await this.drop(link2, "Both protective orders have left the order book.");
+          reports2.push({ linkId: link2.id, environment: link2.environment, action: "unlinked", message: "Both orders are gone." });
           continue;
         }
         const survivor = open2[0];
-        halfOpen.push({ link, survivor, gone: link.orders.find((order) => order.orderId !== survivor.orderId) });
+        halfOpen.push({ link: link2, survivor, gone: link2.orders.find((order) => order.orderId !== survivor.orderId) });
       } catch (error62) {
-        reports2.push({ linkId: link.id, environment: link.environment, action: "waiting", message: error62 instanceof Error ? error62.message : String(error62) });
+        reports2.push({ linkId: link2.id, environment: link2.environment, action: "waiting", message: error62 instanceof Error ? error62.message : String(error62) });
       }
     }
-    for (const { link, survivor, gone } of halfOpen) {
+    for (const { link: link2, survivor, gone } of halfOpen) {
       try {
-        if (!historyByEnv.has(link.environment)) {
-          const same = halfOpen.filter((entry) => entry.link.environment === link.environment);
+        if (!historyByEnv.has(link2.environment)) {
+          const same = halfOpen.filter((entry) => entry.link.environment === link2.environment);
           const since = same.map((entry) => entry.link.createdAt).sort()[0];
-          historyByEnv.set(link.environment, await this.deps.trading.recentOrderOutcomes(link.environment, { wanted: same.map((entry) => entry.gone.orderId), ...since ? { since } : {} }));
+          historyByEnv.set(link2.environment, await this.deps.trading.recentOrderOutcomes(link2.environment, { wanted: same.map((entry) => entry.gone.orderId), ...since ? { since } : {} }));
         }
-        const outcome = historyByEnv.get(link.environment).get(gone.orderId);
-        const label = `${link.ticker} ${gone.role === "stop_loss" ? "stop-loss" : "take-profit"} ${gone.orderId}`;
-        if (!await this.unchanged(link)) {
-          reports2.push({ linkId: link.id, environment: link.environment, action: "waiting", message: `${gone.orderId} is being changed.` });
+        const outcome = historyByEnv.get(link2.environment).get(gone.orderId);
+        const label = `${link2.ticker} ${gone.role === "stop_loss" ? "stop-loss" : "take-profit"} ${gone.orderId}`;
+        if (!await this.unchanged(link2)) {
+          reports2.push({ linkId: link2.id, environment: link2.environment, action: "waiting", message: `${gone.orderId} is being changed.` });
           continue;
         }
         if (fullyFilled2(outcome)) {
           const reason = `${label} filled`;
-          const attempts = link.cancelAttempts ?? 0;
-          const result2 = await this.deps.trading.cancelLinkedOrder(link.environment, survivor.orderId, reason, { quiet: attempts > 0 });
+          const attempts = link2.cancelAttempts ?? 0;
+          const result2 = await this.deps.trading.cancelLinkedOrder(link2.environment, survivor.orderId, reason, { quiet: attempts > 0 });
           if (result2 === "cancelled" || result2 === "gone") {
-            await this.drop(link);
-            reports2.push({ linkId: link.id, environment: link.environment, action: "cancelled_sibling", message: `${reason}; ${result2 === "cancelled" ? "cancelled" : "no longer pending:"} ${survivor.orderId}.` });
+            await this.drop(link2);
+            reports2.push({ linkId: link2.id, environment: link2.environment, action: "cancelled_sibling", message: `${reason}; ${result2 === "cancelled" ? "cancelled" : "no longer pending:"} ${survivor.orderId}.` });
           } else if (attempts + 1 >= MAX_CANCEL_ATTEMPTS) {
-            await this.drop(link);
-            await this.attention(link, `${reason}, but cancelling ${survivor.orderId} failed ${attempts + 1} times. Cancel it in Trading 212, or it may sell shares you buy later.`);
-            reports2.push({ linkId: link.id, environment: link.environment, action: "cancel_unclear", message: `${reason}; cancelling ${survivor.orderId} kept failing. Check it in Trading 212.` });
+            await this.drop(link2);
+            await this.attention(link2, `${reason}, but cancelling ${survivor.orderId} failed ${attempts + 1} times. Cancel it in Trading 212, or it may sell shares you buy later.`);
+            reports2.push({ linkId: link2.id, environment: link2.environment, action: "cancel_unclear", message: `${reason}; cancelling ${survivor.orderId} kept failing. Check it in Trading 212.` });
           } else {
-            await this.deps.store.put(`link:${link.id}`, { ...link, cancelAttempts: attempts + 1 }, Date.parse(link.createdAt) + LINK_TTL_MS2);
-            reports2.push({ linkId: link.id, environment: link.environment, action: "cancel_unclear", message: `${reason}; cancelling ${survivor.orderId} did not clearly succeed and will be tried again.` });
+            await this.deps.store.put(`link:${link2.id}`, { ...link2, cancelAttempts: attempts + 1 }, Date.parse(link2.createdAt) + LINK_TTL_MS2);
+            reports2.push({ linkId: link2.id, environment: link2.environment, action: "cancel_unclear", message: `${reason}; cancelling ${survivor.orderId} did not clearly succeed and will be tried again.` });
           }
         } else if (partlyFilled(outcome)) {
-          await this.drop(link);
-          await this.attention(link, `${label} filled ${outcome.filledQuantity}${outcome.quantity ? ` of ${outcome.quantity}` : ""} and closed. ${survivor.orderId} still covers the original quantity; adjust it to what you hold.`);
-          reports2.push({ linkId: link.id, environment: link.environment, action: "unlinked", message: `${gone.orderId} filled only partly; ${survivor.orderId} was left open for you to adjust.` });
+          await this.drop(link2);
+          await this.attention(link2, `${label} filled ${outcome.filledQuantity}${outcome.quantity ? ` of ${outcome.quantity}` : ""} and closed. ${survivor.orderId} still covers the original quantity; adjust it to what you hold.`);
+          reports2.push({ linkId: link2.id, environment: link2.environment, action: "unlinked", message: `${gone.orderId} filled only partly; ${survivor.orderId} was left open for you to adjust.` });
         } else if (isClosedWithoutFill(outcome)) {
-          await this.drop(link, `${gone.orderId} was cancelled or rejected without a fill, so ${survivor.orderId} stays open.`);
-          reports2.push({ linkId: link.id, environment: link.environment, action: "unlinked", message: `${gone.orderId} closed without a fill.` });
+          await this.drop(link2, `${gone.orderId} was cancelled or rejected without a fill, so ${survivor.orderId} stays open.`);
+          reports2.push({ linkId: link2.id, environment: link2.environment, action: "unlinked", message: `${gone.orderId} closed without a fill.` });
         } else {
-          reports2.push({ linkId: link.id, environment: link.environment, action: "waiting", message: `${gone.orderId} is not in the recent history yet.` });
+          reports2.push({ linkId: link2.id, environment: link2.environment, action: "waiting", message: `${gone.orderId} is not in the recent history yet.` });
         }
       } catch (error62) {
-        reports2.push({ linkId: link.id, environment: link.environment, action: "waiting", message: error62 instanceof Error ? error62.message : String(error62) });
+        reports2.push({ linkId: link2.id, environment: link2.environment, action: "waiting", message: error62 instanceof Error ? error62.message : String(error62) });
       }
     }
     return reports2;
   }
   /** One of a pair's orders is about to be cancelled to be changed: the pair is left alone while that runs. */
-  async hold(environment, orderId) {
+  async hold(environment2, orderId) {
     const until = new Date(Date.now() + HOLD_MS).toISOString();
-    for (const link of await this.linksWith(environment, orderId)) await this.save({ ...link, hold: { orderId, until } });
+    for (const link2 of await this.linksWith(environment2, orderId)) await this.save({ ...link2, hold: { orderId, until } });
   }
   /**
    * The change ended: the pair now links the order that replaced the old one, or, when none did, is checked again as
    * before (the old order closed without a fill, so the pair is unlinked and the other order stays).
    */
-  async swap(environment, orderId, newOrderId) {
-    for (const link of await this.linksWith(environment, orderId)) {
-      const { hold: _, ...rest } = link;
-      const orders = newOrderId ? link.orders.map((order) => order.orderId === orderId ? { ...order, orderId: newOrderId } : order) : link.orders;
+  async swap(environment2, orderId, newOrderId) {
+    for (const link2 of await this.linksWith(environment2, orderId)) {
+      const { hold: _, ...rest } = link2;
+      const orders = newOrderId ? link2.orders.map((order) => order.orderId === orderId ? { ...order, orderId: newOrderId } : order) : link2.orders;
       await this.save({ ...rest, orders });
     }
   }
   /** Whether the pair is still saved as it was read, and no change of its orders is under way. */
-  async unchanged(link) {
-    const now = await this.deps.store.get(`link:${link.id}`);
+  async unchanged(link2) {
+    const now = await this.deps.store.get(`link:${link2.id}`);
     if (!now || now.hold && Date.parse(now.hold.until) > Date.now()) return false;
-    return now.orders.every((order, index) => order.orderId === link.orders[index]?.orderId);
+    return now.orders.every((order, index) => order.orderId === link2.orders[index]?.orderId);
   }
-  async linksWith(environment, orderId) {
-    return (await this.list()).filter((link) => link.environment === environment && link.orders.some((order) => order.orderId === orderId));
+  async linksWith(environment2, orderId) {
+    return (await this.list()).filter((link2) => link2.environment === environment2 && link2.orders.some((order) => order.orderId === orderId));
   }
-  save(link) {
-    return this.deps.store.put(`link:${link.id}`, link, Date.parse(link.createdAt) + LINK_TTL_MS2);
+  save(link2) {
+    return this.deps.store.put(`link:${link2.id}`, link2, Date.parse(link2.createdAt) + LINK_TTL_MS2);
   }
-  async attention(link, note) {
-    await this.deps.trading.recordActivity("protective_attention", link.environment, { ticker: link.ticker, outcome: note.slice(0, 200) });
+  async attention(link2, note) {
+    await this.deps.trading.recordActivity("protective_attention", link2.environment, { ticker: link2.ticker, outcome: note.slice(0, 200) });
   }
-  async drop(link, note) {
-    await this.deps.store.delete(`link:${link.id}`);
-    if (note) await this.deps.trading.recordActivity("protective_unlinked", link.environment, { ticker: link.ticker, outcome: note.slice(0, 200) });
+  async drop(link2, note) {
+    await this.deps.store.delete(`link:${link2.id}`);
+    if (note) await this.deps.trading.recordActivity("protective_unlinked", link2.environment, { ticker: link2.ticker, outcome: note.slice(0, 200) });
   }
 };
 
-// src/core/value-history.ts
-var HOUR_MS2 = 36e5;
-var WEEK_MS2 = 7 * 864e5;
-var KEEP_MS2 = 6 * 366 * 864e5;
-var monthKey = (series, date5) => `value-history:${series}:${date5.slice(0, 7)}`;
-var round21 = (value) => Math.round(value * 100) / 100;
-var DATE_ONLY2 = /^\d{4}-\d{2}-\d{2}$/;
-function within2(point, bound, side) {
-  if (!bound) return true;
-  const time3 = Date.parse(bound);
-  if (DATE_ONLY2.test(bound) || Number.isNaN(time3)) return side === "from" ? point.date >= bound.slice(0, 10) : point.date <= bound.slice(0, 10);
-  const read = Date.parse(point.at);
-  return side === "from" ? read >= time3 : read <= time3;
+// src/core/value-backfill.ts
+var DAY_MS23 = 864e5;
+var ESTIMATE_DAYS = 365;
+var STALE_DAYS = 4;
+var NO_SHARES3 = 1e-6;
+var FILL_RATE_TOLERANCE = 0.03;
+var FX_CHECK = 0.1;
+var CONCURRENCY6 = 4;
+var MIN_DAYS2 = 300;
+var LIST_WAIT_MS5 = 3e3;
+var REQUEST_BUDGET_MS = 4e3;
+var SCHEDULED_BUDGET_MS = 15e3;
+var RETRY_MS3 = { request: 3e4, scheduled: 30 * 6e4 };
+var COVER_SLACK_DAYS = 3;
+var dayOf4 = (time4) => new Date(time4).toISOString().slice(0, 10);
+var startOfDay = (date5) => Date.parse(`${date5}T00:00:00Z`);
+var endOfDay = (date5) => startOfDay(date5) + DAY_MS23 - 1;
+var addDays2 = (date5, days) => dayOf4(startOfDay(date5) + days * DAY_MS23);
+var round23 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
+var tickerOf3 = (item) => item.order?.ticker ?? item.order?.instrument?.ticker;
+var percent = (value) => `${round23(value * 100, 1)}%`;
+function major2(currency) {
+  const code = currency.toUpperCase();
+  return code === "GBX" ? { code: "GBP", scale: 100 } : { code, scale: 1 };
 }
-var ValueHistory = class {
+function everyDay(first, last) {
+  const days = [];
+  for (let time4 = startOfDay(first); time4 <= startOfDay(last); time4 += DAY_MS23) days.push(dayOf4(time4));
+  return days;
+}
+function onOrBefore(points3, date5, staleDays = STALE_DAYS) {
+  let low = 0, high = points3.length - 1, found = -1;
+  while (low <= high) {
+    const middle2 = low + high >> 1;
+    if (points3[middle2].date <= date5) {
+      found = middle2;
+      low = middle2 + 1;
+    } else high = middle2 - 1;
+  }
+  const point = points3[found];
+  return point && startOfDay(date5) - startOfDay(point.date) <= staleDays * DAY_MS23 ? point : void 0;
+}
+function fillRate(item) {
+  const fill = item.fill;
+  const rate = fill?.walletImpact?.fxRate;
+  const net = fill?.walletImpact?.netValue;
+  const quantity = Math.abs(fill?.quantity ?? item.order?.filledQuantity ?? 0);
+  const price = fill?.price;
+  if (!(typeof rate === "number" && rate > 0) || typeof net !== "number" || !(Math.abs(net) > 0) || !(quantity > 0) || !(typeof price === "number" && price > 0)) return void 0;
+  const implied = quantity * price / Math.abs(net);
+  let best;
+  for (const candidate of [1 / rate, rate, 100 / rate, 100 * rate, 1 / (100 * rate), rate / 100]) {
+    if (best === void 0 || Math.abs(Math.log(candidate / implied)) < Math.abs(Math.log(best / implied))) best = candidate;
+  }
+  return best !== void 0 && Math.abs(best / implied - 1) <= FILL_RATE_TOLERANCE ? best : void 0;
+}
+function rateSeries(input2) {
+  const byDay = /* @__PURE__ */ new Map();
+  const fills = /* @__PURE__ */ new Map();
+  for (const fill of input2.fills ?? []) if (fill.rate > 0) fills.set(fill.date, [...fills.get(fill.date) ?? [], fill.rate]);
+  for (const [date5, rates] of fills) {
+    const sorted = [...rates].sort((a, b) => a - b);
+    const middle2 = Math.floor(sorted.length / 2);
+    byDay.set(date5, sorted.length % 2 ? sorted[middle2] : (sorted[middle2 - 1] + sorted[middle2]) / 2);
+  }
+  for (const point of input2.provider ?? []) if (point.close > 0) byDay.set(point.date, point.close);
+  if (input2.today && input2.today.rate > 0 && !(input2.provider ?? []).some((point) => point.date === input2.today.date)) byDay.set(input2.today.date, input2.today.rate);
+  return [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date5, close]) => ({ date: date5, close }));
+}
+function transactionCash(item) {
+  const amount2 = item.amount ?? 0;
+  const type = (item.type ?? "").toUpperCase();
+  if (type === "DEPOSIT") return Math.abs(amount2);
+  if (type === "WITHDRAW" || type === "WITHDRAWAL" || type === "FEE") return -Math.abs(amount2);
+  return amount2;
+}
+var SHARES_ONLY_RULES = /* @__PURE__ */ new Set(["free", "scrip", "spinOff", "exchange", "transfer"]);
+function estimateValues(input2) {
+  const restated = restateSplits(input2.orders.filter((item) => item.fill && tickerOf3(item)), (ticker2) => ticker2, { held: (key) => input2.holdings.get(key) ?? 0 });
+  const movements = [];
+  let block;
+  const blockAt = (time4, reason, problem) => {
+    if (!block || time4 > block.time) block = { time: time4, reason, problem };
+  };
+  for (const item of restated.items) {
+    const ticker2 = tickerOf3(item);
+    const fill = item.fill;
+    const time4 = Date.parse(fill.filledAt ?? "");
+    const quantity = signedFillQuantity(item);
+    if (!Number.isFinite(time4)) {
+      if (quantity) blockAt(input2.now, "history", `A fill of ${ticker2} has no time.`);
+      continue;
+    }
+    if (time4 > input2.now) continue;
+    if (!isTradeFill(item)) {
+      if (!quantity) continue;
+      const rule = fillRule(fill.type);
+      if (SHARES_ONLY_RULES.has(rule)) movements.push({ time: time4, ticker: ticker2, quantity, cash: 0 });
+      else blockAt(time4, "split", isSplitType(fill.type) ? `${ticker2}'s split on ${dayOf4(time4)} has a ratio that cannot be told.` : `${ticker2} changed by ${fill.type} on ${dayOf4(time4)}, which has no rule.`);
+      continue;
+    }
+    const net = fill.walletImpact?.netValue;
+    if (typeof net !== "number" || !Number.isFinite(net)) {
+      if (quantity) blockAt(time4, "history", `A fill of ${ticker2} on ${dayOf4(time4)} has no amount in the account currency.`);
+      movements.push({ time: time4, ticker: ticker2, quantity, cash: 0 });
+      continue;
+    }
+    movements.push({ time: time4, ticker: ticker2, quantity, cash: quantity < 0 ? Math.abs(net) : -Math.abs(net) });
+  }
+  for (const item of input2.dividends) {
+    const time4 = Date.parse(item.paidOn ?? "");
+    if (Number.isFinite(time4) && time4 <= input2.now && typeof item.amount === "number" && Number.isFinite(item.amount)) movements.push({ time: time4, quantity: 0, cash: item.amount });
+  }
+  for (const item of input2.transactions) {
+    const time4 = Date.parse(item.dateTime ?? "");
+    if (Number.isFinite(time4) && time4 <= input2.now && typeof item.amount === "number" && Number.isFinite(item.amount)) movements.push({ time: time4, quantity: 0, cash: transactionCash(item) });
+  }
+  movements.sort((a, b) => b.time - a.time);
+  const closes2 = /* @__PURE__ */ new Map();
+  for (const [ticker2, read] of input2.closes) {
+    if (!Array.isArray(read)) continue;
+    const priced = read.filter((point) => point.close > 0).sort((a, b) => a.date.localeCompare(b.date));
+    closes2.set(ticker2, adjustCloses(priced, restated.splits.filter((split2) => split2.ticker === ticker2)));
+  }
+  const account = major2(input2.accountCurrency);
+  const rateOn = (currency, date5) => {
+    const instrument = major2(currency);
+    if (instrument.code === account.code) return instrument.scale / account.scale;
+    const series = input2.rates.get(currency.toUpperCase());
+    return series ? onOrBefore(series, date5)?.close : void 0;
+  };
+  const quantities = new Map(input2.holdings);
+  let cash = input2.cash;
+  let next = 0;
+  const days = [];
+  const gaps = [];
+  let stop;
+  for (let index = input2.days.length - 1; index >= 0; index--) {
+    const date5 = input2.days[index];
+    const end = Math.min(endOfDay(date5), input2.now);
+    while (next < movements.length && movements[next].time > end) {
+      const movement = movements[next++];
+      cash -= movement.cash;
+      if (movement.ticker) quantities.set(movement.ticker, (quantities.get(movement.ticker) ?? 0) - movement.quantity);
+    }
+    if (input2.completeFrom !== void 0 && end < input2.completeFrom) {
+      stop = { through: date5, reason: "history", problem: `The history read reaches back to ${dayOf4(input2.completeFrom)}, so the days before it are not estimated.` };
+      break;
+    }
+    if (block && end < block.time) {
+      stop = { through: date5, reason: block.reason, problem: block.problem };
+      break;
+    }
+    let invested = 0;
+    let gap;
+    for (const [ticker2, quantity] of quantities) {
+      if (Math.abs(quantity) < NO_SHARES3) continue;
+      if (quantity < 0) {
+        gap = { date: date5, reason: "split", ticker: ticker2 };
+        break;
+      }
+      const read = input2.closes.get(ticker2);
+      const series = closes2.get(ticker2);
+      if (!series) {
+        gap = { date: date5, reason: read && !Array.isArray(read) ? read.missing : "closes", ticker: ticker2 };
+        break;
+      }
+      const close = onOrBefore(series, date5);
+      if (!close) {
+        gap = { date: date5, reason: "closes", ticker: ticker2 };
+        break;
+      }
+      const currency = input2.currencies.get(ticker2);
+      const rate = currency ? rateOn(currency, date5) : void 0;
+      if (!rate) {
+        gap = { date: date5, reason: "rate", ticker: ticker2, ...currency ? { currency } : {} };
+        break;
+      }
+      invested += quantity * close.close / rate;
+    }
+    if (gap) {
+      gaps.push(gap);
+      continue;
+    }
+    days.push({ date: date5, totalValue: round23(cash + invested), invested: round23(invested), cash: round23(cash) });
+  }
+  return { days: days.reverse(), gaps: gaps.reverse(), ...stop ? { stop } : {}, splits: restated.splits };
+}
+function checkEstimates(estimates, recorded) {
+  const byDay = new Map(estimates.map((day3) => [day3.date, day3.totalValue]));
+  const errors = recorded.flatMap((point) => {
+    const estimate = byDay.get(point.date);
+    return estimate === void 0 || !(Math.abs(point.totalValue) >= 1) ? [] : [Math.abs(estimate - point.totalValue) / Math.abs(point.totalValue)];
+  }).sort((a, b) => a - b);
+  if (!errors.length) return void 0;
+  const middle2 = Math.floor(errors.length / 2);
+  return { days: errors.length, medianError: round23(errors.length % 2 ? errors[middle2] : (errors[middle2 - 1] + errors[middle2]) / 2, 6) };
+}
+function estimatesDue(run, now, mode, account) {
+  if (!run) return true;
+  if (account !== void 0 && run.account !== account) return true;
+  const age = now.getTime() - Date.parse(run.ranAt);
+  if (!Number.isFinite(age)) return true;
+  return age >= (run.late ? RETRY_MS3[mode] : DAY_MS23);
+}
+function reasonOf(result2, missing, accountCurrency) {
+  const later = [...missing].filter(([, read]) => read.missing === "later").map(([ticker2]) => ticker2);
+  if (later.length) return { missing: "later", problem: `The closes of ${later.join(", ")} are still being read; the estimates are made again in a moment.` };
+  if (result2.stop && !result2.days.length) return { missing: result2.stop.reason, problem: result2.stop.problem };
+  const counts = /* @__PURE__ */ new Map();
+  for (const gap of result2.gaps) counts.set(gap.reason, [...counts.get(gap.reason) ?? [], gap]);
+  const [reason, gaps] = [...counts].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+  if (!reason || !gaps) return result2.stop ? { missing: result2.stop.reason, problem: result2.stop.problem } : {};
+  const tickers = [...new Set(gaps.map((gap) => gap.ticker).filter(Boolean))].slice(0, 5).join(", ");
+  const why = [...new Set(gaps.flatMap((gap) => {
+    const read = gap.ticker ? missing.get(gap.ticker) : void 0;
+    return read ? [read.problem] : [];
+  }))].slice(0, 2).join(" ");
+  const currencies = [...new Set(gaps.map((gap) => gap.currency).filter(Boolean))].join(", ");
+  const text = reason === "rate" ? `No exchange rate from ${accountCurrency} to ${currencies || "a holding's currency"} is known on ${gaps.length} day(s), so they are left empty.` : reason === "split" ? `${tickers}: more shares were sold than the history shows bought, so the shares came another way; ${gaps.length} day(s) are left empty.` : `${tickers} had no close on ${gaps.length} day(s) it was held, so they are left empty.${why ? ` ${why}` : ""}`;
+  return { missing: reason, problem: result2.stop ? `${text} ${result2.stop.problem}` : text };
+}
+var ValueBackfill = class {
   constructor(deps) {
     this.deps = deps;
   }
   deps;
-  /** The simulated account keeps its own days, so switching to a real Demo account starts a clean record. */
-  series(environment) {
-    return this.deps.config.sampleData && environment === "demo" ? "sample" : environment;
+  /** A run under way per environment, which a second asker joins (not on Workers, where a read can be cancelled under it). */
+  running = /* @__PURE__ */ new Map();
+  runKey(environment2) {
+    return `value-estimate:${this.deps.values.series(environment2)}`;
   }
-  /** One scheduler tick: about once an hour per environment, record today's value. */
-  async snapshot(now = /* @__PURE__ */ new Date()) {
-    const credentials = credentialStatus(this.deps.config);
-    const recorded = [];
-    const started = Date.now();
-    for (const environment of ["demo", "live"]) {
-      if (!credentials[environment]) continue;
-      const slot = await this.deps.store.increment(`value-snapshot:${environment}`, HOUR_MS2, now.getTime());
-      if (slot.count > 1) continue;
-      const account = await this.deps.trading.accountSummary(environment);
-      if (typeof account.totalValue !== "number" || !Number.isFinite(account.totalValue)) continue;
-      const read = new Date(now.getTime() + Date.now() - started);
-      const point = {
-        date: read.toISOString().slice(0, 10),
-        totalValue: round21(account.totalValue),
-        ...typeof account.cash?.availableToTrade === "number" ? { cash: round21(account.cash.availableToTrade) } : {},
-        ...typeof account.investments?.currentValue === "number" ? { invested: round21(account.investments.currentValue) } : {},
-        at: read.toISOString(),
-        ...typeof account.id === "number" ? { account: account.id } : {}
-      };
-      await this.record(environment, point);
-      const { account: _account, ...shown } = point;
-      recorded.push({ environment, point: shown });
-    }
-    return recorded;
+  /** What the last run found. */
+  async lastRun(environment2) {
+    const run = await this.deps.store.get(this.runKey(environment2));
+    return run && typeof run.ranAt === "string" ? run : void 0;
   }
-  /** Store a point, replacing any earlier one for the same day. */
-  async record(environment, point) {
-    const key = monthKey(this.series(environment), point.date);
-    const month = (await this.deps.store.get(key) ?? []).filter((item) => item.date !== point.date);
-    const points3 = [...month, point].sort((a, b) => a.date.localeCompare(b.date));
-    await this.deps.store.put(key, points3, Date.parse(point.at) + KEEP_MS2);
+  /** Runs once at a time per environment in this process. */
+  join(environment2, work) {
+    const pending = readsOnTheirWayShared() ? this.running.get(environment2) : void 0;
+    if (pending) return pending;
+    const run = work().finally(() => {
+      if (this.running.get(environment2) === run) this.running.delete(environment2);
+    });
+    this.running.set(environment2, run);
+    return run;
   }
   /**
-   * Recorded days from `from` to `to` (inclusive), oldest first. A date bound compares whole days; a
-   * date-time bound compares when each value was read. Only one Trading 212 account's days are
-   * returned: `account` when given, otherwise the account of the newest point. With `withStart`, a date-time `from`
-   * also brings the last reading before it, from the week before: the value the window starts from, so the window's
-   * first day has its move. A day's reading is its last, late in the UTC day, so in a zone at or west of UTC the
-   * evening before a window's first local midnight would otherwise be left out.
+   * Makes the estimates afresh: the account now, a year of its history, each instrument's closes and each currency's
+   * rates, within `budgetMs` for the closes. They are checked against the recorded days; the ones before the first
+   * recorded day are kept when they pass. A run that ran out of time keeps the estimates of the last one that did not.
    */
-  async points(environment, range = {}) {
-    const stored = (await this.deps.store.list(`value-history:${this.series(environment)}:`)).flatMap((entry) => entry.value).sort((a, b) => a.date.localeCompare(b.date));
-    const current = range.account ?? stored[stored.length - 1]?.account;
-    const mine = stored.filter((point) => point.account === current && within2(point, range.to, "to"));
-    const inside = mine.filter((point) => within2(point, range.from, "from"));
-    const start = range.withStart && range.from && !DATE_ONLY2.test(range.from) ? Date.parse(range.from) : NaN;
-    const before = Number.isFinite(start) ? mine.filter((point) => Date.parse(point.at) < start && Date.parse(point.at) >= start - WEEK_MS2).at(-1) : void 0;
-    return (before ? [before, ...inside] : inside).map(({ account: _account, ...point }) => point);
+  async run(environment2, options = {}) {
+    const now = options.now ?? /* @__PURE__ */ new Date();
+    const before = await this.lastRun(environment2);
+    let made;
+    try {
+      made = await this.estimate(environment2, now, options.budgetMs ?? REQUEST_BUDGET_MS, options.account);
+    } catch (error62) {
+      made = { run: { ranAt: now.toISOString(), status: "unavailable", missing: "data", problem: asStructuredError(error62).message, late: true }, points: [] };
+    }
+    let { run } = made;
+    if (run.late && before?.status === "used" && (run.account === void 0 || before.account === run.account)) {
+      run = { ...before, ranAt: now.toISOString(), late: true };
+    } else {
+      await this.deps.values.replaceEstimates(environment2, run.account, made.points, now.getTime());
+    }
+    await this.deps.store.put(this.runKey(environment2), run);
+    return run;
+  }
+  /**
+   * Today's holdings and totals, the point the days are rebuilt back from. The scheduler's run takes a summary read in
+   * the last minute (the daily value record's) and keeps no dashboard, so the next holdings read is fresh.
+   */
+  async readAccount(environment2, summary) {
+    const account = summary ?? await this.deps.trading.accountSummary(environment2, 6e4);
+    return { account, positions: await this.deps.trading.positions(environment2), at: Date.now() };
+  }
+  /** The estimates made now and what they found; nothing is stored here. */
+  async estimate(environment2, now, budgetMs, summary) {
+    const deadline = Date.now() + budgetMs;
+    const { account, positions, at } = await this.readAccount(environment2, summary);
+    const accountId = typeof account.id === "number" ? account.id : void 0;
+    const accountCurrency = account.currency ?? "";
+    const ranAt = now.toISOString();
+    const base = { ranAt, ...accountId === void 0 ? {} : { account: accountId } };
+    if (!accountCurrency || typeof account.totalValue !== "number") return { run: { ...base, status: "unavailable", missing: "data", problem: "Trading 212 gave no account value or currency." }, points: [] };
+    const cashParts = [account.cash?.availableToTrade, account.cash?.inPies, account.cash?.reservedForOrders].filter((value) => typeof value === "number");
+    const cash = typeof account.investments?.currentValue === "number" ? account.totalValue - account.investments.currentValue : cashParts.reduce((sum, value) => sum + value, 0);
+    const today = dayOf4(now.getTime());
+    const from = new Date(startOfDay(today) - ESTIMATE_DAYS * DAY_MS23);
+    const window = { from, to: now };
+    const orders = await this.deps.insights.collect(environment2, "orders", window);
+    const dividends = await this.deps.insights.collect(environment2, "dividends", window);
+    const transactions = await this.deps.insights.collect(environment2, "transactions", window);
+    const oldest = (times) => {
+      let low = Number.POSITIVE_INFINITY;
+      for (const time4 of times) if (Number.isFinite(time4) && time4 < low) low = time4;
+      return Number.isFinite(low) ? low : at;
+    };
+    const cut3 = [
+      orders.truncated ? oldest(orders.items.map((item) => Date.parse(item.fill?.filledAt ?? item.order?.createdAt ?? ""))) : void 0,
+      dividends.truncated ? oldest(dividends.items.map((item) => Date.parse(item.paidOn ?? ""))) : void 0,
+      transactions.truncated ? oldest(transactions.items.map((item) => Date.parse(item.dateTime ?? ""))) : void 0
+    ].filter((value) => value !== void 0);
+    const completeFrom = cut3.length ? Math.max(...cut3) : void 0;
+    const held = new Map(positions.flatMap((position) => position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position]] : []));
+    const traded = [...new Set(orders.items.flatMap((item) => {
+      const ticker2 = item.fill ? tickerOf3(item) : void 0;
+      return ticker2 ? [ticker2] : [];
+    }))];
+    const tickers = [.../* @__PURE__ */ new Set([...held.keys(), ...traded])];
+    const instruments = tickers.length ? await settleWithin(this.deps.trading.instruments(environment2).catch(() => []), LIST_WAIT_MS5) ?? [] : [];
+    const listed = new Map(instruments.map((instrument) => [instrument.ticker, instrument]));
+    const currencies = /* @__PURE__ */ new Map();
+    for (const ticker2 of tickers) {
+      const instrument = held.get(ticker2)?.instrument;
+      const order = orders.items.find((item) => tickerOf3(item) === ticker2)?.order;
+      const currency = listed.get(ticker2)?.currencyCode ?? instrument?.currencyCode ?? instrument?.currency ?? order?.instrument?.currency ?? order?.currency;
+      if (currency) currencies.set(ticker2, currency.toUpperCase());
+    }
+    const missing = /* @__PURE__ */ new Map();
+    const closes2 = /* @__PURE__ */ new Map();
+    const read = async (ticker2) => {
+      const position = held.get(ticker2);
+      const instrument = listed.get(ticker2) ?? position?.instrument;
+      if (!instrument) return { missing: "closes", problem: `Trading 212 does not list ${ticker2} at the moment.` };
+      if (!this.deps.priceHistory) return { missing: "provider", problem: "No quote provider is configured, so there are no daily closes to value earlier days at." };
+      const anchors = orders.items.flatMap((item) => tickerOf3(item) === ticker2 && item.fill?.filledAt && item.fill.price ? [{ at: item.fill.filledAt, price: item.fill.price }] : []);
+      const result3 = await this.deps.priceHistory({
+        instrument,
+        from,
+        minDays: MIN_DAYS2,
+        ...position?.currentPrice ? { last: position.currentPrice } : {},
+        // The sample account draws an instrument it no longer holds through its own price, as the gains do.
+        ...this.deps.config.sampleData ? position ? {} : { quote: this.deps.trading.externalQuote(instrument).then((quote) => quote?.price).catch(() => void 0) } : { fills: Promise.resolve(anchors) }
+      }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message }));
+      if ("prices" in result3) return result3.prices.points;
+      if (result3.late) return { missing: "later", problem: result3.problem };
+      return { missing: result3.missing === "provider" || result3.missing === "plan" ? "provider" : "closes", problem: result3.problem };
+    };
+    const later = async (ticker2) => ({ missing: "later", problem: `${ticker2}'s closes are asked for on the next run: this one ran out of time.` });
+    const results = await eachLimited(tickers, CONCURRENCY6, deadline, read, later);
+    tickers.forEach((ticker2, index) => {
+      const result3 = results[index];
+      closes2.set(ticker2, result3);
+      if (!Array.isArray(result3)) missing.set(ticker2, result3);
+    });
+    const todayRates = knownFxRates(positions, accountCurrency);
+    const accountMajor = major2(accountCurrency);
+    const rates = /* @__PURE__ */ new Map();
+    for (const currency of new Set(currencies.values())) {
+      const instrument = major2(currency);
+      if (instrument.code === accountMajor.code) continue;
+      const implied = todayRates[currency];
+      let provider;
+      if (this.deps.quotes?.fxHistory) {
+        const read2 = await settleWithin(this.deps.quotes.fxHistory(accountMajor.code, instrument.code, from).catch(() => void 0), Math.max(500, deadline - Date.now()));
+        provider = read2?.map((point) => ({ date: point.date, close: point.close * instrument.scale / accountMajor.scale }));
+        const last = provider?.at(-1);
+        if (last && implied && Math.abs(last.close / implied - 1) > FX_CHECK) provider = void 0;
+      }
+      const fills = orders.items.flatMap((item) => {
+        const ticker2 = tickerOf3(item);
+        const rate = ticker2 && currencies.get(ticker2) === currency ? fillRate(item) : void 0;
+        return rate && item.fill?.filledAt ? [{ date: item.fill.filledAt.slice(0, 10), rate }] : [];
+      });
+      rates.set(currency, rateSeries({ ...provider ? { provider } : {}, fills, ...implied ? { today: { date: today, rate: implied } } : {} }));
+    }
+    const yesterday = addDays2(today, -1);
+    const days = [...everyDay(dayOf4(from.getTime()), yesterday), today];
+    const result2 = estimateValues({
+      accountCurrency,
+      now: at,
+      holdings: new Map([...held].map(([ticker2, position]) => [ticker2, position.quantity])),
+      cash,
+      orders: orders.items,
+      dividends: dividends.items,
+      transactions: transactions.items,
+      ...completeFrom === void 0 ? {} : { completeFrom },
+      closes: closes2,
+      currencies,
+      rates,
+      days
+    });
+    const late = missing.size > 0 && [...missing.values()].some((item) => item.missing === "later");
+    const reason = reasonOf(result2, missing, accountCurrency);
+    const past = result2.days.filter((day3) => day3.date < today);
+    const cutShort = late ? { late: true } : {};
+    if (!past.length) {
+      return { run: { ...base, status: "unavailable", ...reason.missing ? reason : { missing: "data", problem: "No earlier day could be estimated." }, ...cutShort }, points: [] };
+    }
+    const recorded = (await this.deps.values.points(environment2, accountId === void 0 ? {} : { account: accountId })).filter((point) => !point.estimated);
+    const check2 = checkEstimates(result2.days, [...recorded.filter((point) => point.date < today), { date: today, totalValue: account.totalValue }]);
+    if (!check2) {
+      return { run: { ...base, status: "unavailable", missing: "unchecked", problem: "There is no day with both a record and an estimate to check the estimates against, so they are not used.", ...cutShort }, points: [] };
+    }
+    if (check2.medianError > ESTIMATE_CHECK_LIMIT) {
+      return {
+        run: {
+          ...base,
+          status: "rejected",
+          check: check2,
+          missing: "check",
+          problem: `On the ${check2.days} day(s) with both a record and an estimate, the estimates were ${percent(check2.medianError)} off in the middle, more than the ${percent(ESTIMATE_CHECK_LIMIT)} allowed, so none are used. Splits, transfers, closes in another unit or missing history can do this.`,
+          ...cutShort
+        },
+        points: []
+      };
+    }
+    const first = recorded[0]?.date;
+    const points3 = past.filter((day3) => first === void 0 || day3.date < first).map((day3) => ({ date: day3.date, totalValue: day3.totalValue, invested: day3.invested, at: `${day3.date}T23:59:59.000Z`, estimated: true }));
+    return {
+      run: {
+        ...base,
+        status: "used",
+        check: check2,
+        ...points3.length ? { from: points3[0].date, to: points3[points3.length - 1].date, days: points3.length } : { days: 0 },
+        ...reason,
+        ...cutShort
+      },
+      points: points3
+    };
+  }
+  /**
+   * The scheduler's run: for each account with keys whose recorded days do not reach back a year, at most once a day
+   * (a run cut short is tried again after half an hour), within a longer budget than a request's.
+   */
+  async scheduled(now = /* @__PURE__ */ new Date()) {
+    const credentials = credentialStatus(this.deps.config);
+    const done = [];
+    const reach = dayOf4(startOfDay(dayOf4(now.getTime())) - ESTIMATE_DAYS * DAY_MS23);
+    for (const environment2 of ["demo", "live"]) {
+      if (!credentials[environment2]) continue;
+      const first = (await this.deps.values.points(environment2))[0]?.date;
+      if (first !== void 0 && first <= addDays2(reach, COVER_SLACK_DAYS)) continue;
+      if (!estimatesDue(await this.lastRun(environment2), now, "scheduled")) continue;
+      const slot = await this.deps.store.increment(`value-estimate-slot:${environment2}`, RETRY_MS3.scheduled, now.getTime());
+      if (slot.count > 1) continue;
+      const run = await this.join(environment2, () => this.run(environment2, { budgetMs: SCHEDULED_BUDGET_MS, now }));
+      done.push({ environment: environment2, status: run.status });
+    }
+    return done;
+  }
+  /**
+   * The values a performance read draws for its window: the recorded days, and before them, when they do not reach
+   * back to its start (or a year back for a longer one), the estimates, made now if they are due. With `estimates`
+   * false, the recorded days alone, said to be so.
+   */
+  async forWindow(environment2, window, options = {}) {
+    const now = options.now ?? /* @__PURE__ */ new Date();
+    const account = options.account;
+    const range = { ...window.from ? { from: window.from } : {}, to: window.to, withStart: true, ...account === void 0 ? {} : { account } };
+    const recorded = () => this.deps.values.points(environment2, range);
+    const all = await this.deps.values.points(environment2, account === void 0 ? {} : { account });
+    const reach = dayOf4(startOfDay(dayOf4(now.getTime())) - ESTIMATE_DAYS * DAY_MS23);
+    const fromDay = window.from ? dayOf4(Date.parse(window.from)) : reach;
+    const start = fromDay > reach ? fromDay : reach;
+    if (all[0] && all[0].date <= addDays2(start, COVER_SLACK_DAYS)) return { points: await recorded() };
+    if (options.estimates === false) return { points: await recorded(), estimate: { status: "off" } };
+    if (dayOf4(Date.parse(window.to)) < reach) {
+      return { points: await recorded(), estimate: { status: "unavailable", missing: "range", problem: `Estimates reach back a year, to ${reach}; this period ends before that.` } };
+    }
+    let run = await this.lastRun(environment2);
+    if (estimatesDue(run, now, "request", account)) {
+      run = await this.join(environment2, () => this.run(environment2, { budgetMs: REQUEST_BUDGET_MS, now, ...options.summary ? { account: options.summary } : {} }));
+    }
+    if (!run || account !== void 0 && run.account !== void 0 && run.account !== account) return { points: await recorded() };
+    const points3 = await this.deps.values.points(environment2, { ...range, estimated: run.status === "used" });
+    const estimated = points3.filter((point) => point.estimated);
+    const shared = {
+      ...run.check ? { check: { ...run.check, limit: ESTIMATE_CHECK_LIMIT } } : {},
+      estimatedAt: run.ranAt
+    };
+    if (run.status === "used" && estimated.length) {
+      return {
+        points: points3,
+        estimate: { status: "used", from: estimated[0].date, to: estimated[estimated.length - 1].date, days: estimated.length, ...shared, ...run.missing ? { missing: run.missing, problem: run.problem ?? "" } : {} }
+      };
+    }
+    if (run.status === "used") {
+      return { points: points3, estimate: { status: "unavailable", missing: run.missing ?? "range", problem: run.problem ?? "No estimated day falls in this period.", ...shared } };
+    }
+    return { points: points3, estimate: { status: run.status, ...run.missing ? { missing: run.missing } : {}, ...run.problem ? { problem: run.problem } : {}, ...shared } };
   }
 };
 
 // src/app/services.ts
 var OVERVIEW_SUMMARY_MS = 6e4;
 var OVERVIEW_WAIT_MS = 3e3;
-var processSampleBroker;
+var processSampleBrokers = /* @__PURE__ */ new Map();
 function createServices(input2) {
-  const sampleFetcher = () => input2.fetcher ? createSampleBroker(input2.fetcher) : processSampleBroker ??= createSampleBroker();
+  const sampleFetcher = () => {
+    const scenario = input2.config.sampleScenario;
+    if (input2.fetcher) return createSampleBroker(input2.fetcher, scenario);
+    const key = JSON.stringify(scenario ?? {});
+    let broker = processSampleBrokers.get(key);
+    if (!broker) processSampleBrokers.set(key, broker = createSampleBroker(void 0, scenario));
+    return broker;
+  };
   const changes = new ResourceChanges();
   const watched = { ...input2, store: watchingStore(input2.store, changes) };
   const deps = input2.config.sampleData ? { ...watched, fetcher: sampleFetcher() } : watched;
@@ -48685,25 +51087,25 @@ function createServices(input2) {
     ...deps,
     ...notify ? { notify } : {},
     ...quotes ? { quotes } : {},
-    marketStatus: (environment, instrument) => insights.tryMarketStatus(environment, instrument),
+    marketStatus: (environment2, instrument) => insights.tryMarketStatus(environment2, instrument),
     afterBasket: (planId, result2, unattended) => automation3.recordRun(planId, result2, /* @__PURE__ */ new Date(), unattended ? "scheduler" : "you"),
     afterOrder: (draft, outcome) => journal.recordOrder(draft, outcome),
     afterVerification: (entryId, orderId) => journal.confirmOrder(entryId, orderId),
-    afterWrite: (environment) => {
-      insights.forgetHistory(environment);
-      changes.emit(environment, "holdings");
+    afterWrite: (environment2) => {
+      insights.forgetHistory(environment2);
+      changes.emit(environment2, "holdings");
     },
-    beforeReplace: (environment, orderId) => links.hold(environment, orderId),
-    afterReplace: (environment, orderId, newOrderId) => links.swap(environment, orderId, newOrderId)
+    beforeReplace: (environment2, orderId) => links.hold(environment2, orderId),
+    afterReplace: (environment2, orderId, newOrderId) => links.swap(environment2, orderId, newOrderId)
   });
   const insights = new InsightsService({
     config: deps.config,
     ...deps.fetcher ? { fetcher: deps.fetcher } : {},
-    instruments: (environment) => trading.instruments(environment),
+    instruments: (environment2) => trading.instruments(environment2),
     // The sample account's history is drawn relative to today: kept, it would go stale.
     ...deps.config.sampleData ? {} : { ledgers: new HistoryLedgers(deps.ledgerStore ?? deps.store, { maxRecords: deps.config.historyMaxRecords }) }
   });
-  const automation3 = new AutomationService({ config: deps.config, store: deps.store, trading, targets: (environment) => targets.get(environment) });
+  const automation3 = new AutomationService({ config: deps.config, store: deps.store, trading, targets: (environment2) => targets.get(environment2) });
   const links = new ProtectiveLinks({ config: deps.config, store: deps.store, trading });
   const orders = new OrderWatch({ config: deps.config, store: deps.store, trading });
   const values = new ValueHistory({ config: deps.config, store: deps.store, trading });
@@ -48712,12 +51114,12 @@ function createServices(input2) {
     store: deps.store,
     trading,
     // A day's-move alert sets the price against its previous close as the dashboard's day does.
-    dayClose: (environment, instrument, price, quoted2, now) => dayCloseOf({ priceHistory, closes: closes2, quotedCloses, schedules }, environment, instrument, price, quoted2, now),
-    tradingDay: async (environment, instrument, quoted2, now) => (await daySessionOf({ schedules }, environment, instrument, quoted2, now))?.day
+    dayClose: (environment2, instrument, price, quoted2, now) => dayCloseOf({ priceHistory, closes: closes2, quotedCloses, schedules }, environment2, instrument, price, quoted2, now),
+    tradingDay: async (environment2, instrument, quoted2, now) => (await daySessionOf({ schedules }, environment2, instrument, quoted2, now))?.day
   });
   const journal = new TradeJournal({ config: deps.config, store: deps.store, trading });
   const pies3 = new PiesService({ config: deps.config, store: deps.store, trading, ...deps.fetcher ? { fetcher: deps.fetcher } : {} });
-  const targets = new TargetAllocations({ config: deps.config, store: deps.store, trading, allocation: (environment) => insights.allocation(environment) });
+  const targets = new TargetAllocations({ config: deps.config, store: deps.store, trading, allocation: (environment2) => insights.allocation(environment2) });
   const watchlist2 = new Watchlist({ config: deps.config, store: deps.store, trading });
   const priceHistory = createPriceHistory({
     sampleData: deps.config.sampleData,
@@ -48727,36 +51129,39 @@ function createServices(input2) {
       sampleAnchors: async (instrument, from) => (await insights.tradeHistory("demo", { from, to: /* @__PURE__ */ new Date() }, instrument.ticker, 200, 2)).fills.flatMap((fill) => fill.filledAt && fill.price ? [{ at: fill.filledAt, price: fill.price }] : [])
     } : {}
   });
-  const schedules = (environment) => insights.schedules(environment);
+  const estimates = new ValueBackfill({ config: deps.config, store: deps.store, trading, insights, values, ...quotes ? { quotes } : {}, priceHistory });
+  const schedules = (environment2) => insights.schedules(environment2);
   const closes2 = /* @__PURE__ */ new Map();
   const quotedCloses = /* @__PURE__ */ new Map();
-  const today = (environment, now) => portfolioToday({
+  const today = (environment2, now) => portfolioToday({
     trading,
     priceHistory,
     schedules,
     closes: closes2,
     fills: (env2, from) => insights.tradeHistory(env2, { from, to: /* @__PURE__ */ new Date() }, void 0, 200, DAY_ORDER_PAGES)
-  }, environment, now);
-  const accountAlerts = new AccountAlerts({ config: deps.config, store: deps.store, trading, today: (environment, now) => today(environment, now) });
+  }, environment2, now);
+  const accountAlerts = new AccountAlerts({ config: deps.config, store: deps.store, trading, today: (environment2, now) => today(environment2, now) });
   const listings = new ListingWatches({ config: deps.config, store: deps.store, trading });
   const goals = new Goals({ config: deps.config, store: deps.store, trading });
+  const connection = new ConnectionCheck({ config: deps.config, trading, insights, pies: pies3, ...deps.fetcher ? { fetcher: deps.fetcher } : {} });
+  const backups = new Backups({ config: deps.config, store: deps.store });
   const digest2 = new DailyDigest({
     config: deps.config,
     store: deps.store,
     trading,
-    targets: (environment) => targets.get(environment),
+    targets: (environment2) => targets.get(environment2),
     today,
     // A year of dividends is a page or two of Trading 212's history; at most as many pages as the Income tab reads.
-    dividends: (environment, from, now) => insights.collect(environment, "dividends", { from, to: now }),
+    dividends: (environment2, from, now) => insights.collect(environment2, "dividends", { from, to: now }),
     ...notify ? { notify } : {}
   });
   const reports2 = new PeriodicReports({
     config: deps.config,
     store: deps.store,
     trading,
-    performance: (environment, window) => insights.performance(environment, window, void 0, (account) => values.points(environment, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } })),
-    goal: (environment) => goals.get(environment),
-    lastValue: async (environment, window) => (await values.points(environment, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() })).at(-1)?.totalValue,
+    performance: (environment2, window) => insights.performance(environment2, window, void 0, (account) => values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } })),
+    goal: (environment2) => goals.get(environment2),
+    lastValue: async (environment2, window) => (await values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() })).at(-1)?.totalValue,
     ...notify ? { notify } : {}
   });
   const stage = async (name, run) => {
@@ -48770,9 +51175,9 @@ function createServices(input2) {
   const tick = async () => {
     const settled3 = { links: await stage("protective links", () => links.reconcile()), orders: await stage("order watch", () => orders.check()) };
     const recorded = await stage("value history", () => values.snapshot());
-    for (const { environment } of recorded) {
-      trading.forgetDashboard(environment);
-      changes.emit(environment, "holdings");
+    for (const { environment: environment2 } of recorded) {
+      trading.forgetDashboard(environment2);
+      changes.emit(environment2, "holdings");
     }
     return {
       ...settled3,
@@ -48786,6 +51191,8 @@ function createServices(input2) {
       targets: await stage("targets", () => targets.check()),
       digest: await stage("digest", () => digest2.run()),
       reports: await stage("reports", () => reports2.run()),
+      // At most once a day, and only while the recorded days reach back less than a year.
+      estimates: await stage("value estimates", () => estimates.scheduled()),
       notifications: await stage("notifications", () => notifications?.flush() ?? Promise.resolve([]))
     };
   };
@@ -48793,27 +51200,27 @@ function createServices(input2) {
   const runScheduled = () => running ??= tick().finally(() => {
     running = void 0;
   });
-  const namedInstruments = async (environment, tickers) => {
+  const namedInstruments = async (environment2, tickers) => {
     const wanted = new Set(tickers);
     if (!wanted.size) return [];
-    const all = await trading.instruments(environment).catch(() => []);
-    return all.filter((instrument) => wanted.has(instrument.ticker)).map(({ ticker, name, shortName, currencyCode: currencyCode3, type }) => ({ ticker, ...name ? { name } : {}, ...shortName ? { shortName } : {}, ...currencyCode3 ? { currencyCode: currencyCode3 } : {}, ...type ? { type } : {} }));
+    const all = await trading.instruments(environment2).catch(() => []);
+    return all.filter((instrument) => wanted.has(instrument.ticker)).map(({ ticker: ticker2, name, shortName, currencyCode: currencyCode3, type }) => ({ ticker: ticker2, ...name ? { name } : {}, ...shortName ? { shortName } : {}, ...currencyCode3 ? { currencyCode: currencyCode3 } : {}, ...type ? { type } : {} }));
   };
-  const automationOverview = async (environment) => {
-    const plans = await automation3.listPlans(environment);
-    const priceAlerts = await alerts.list(environment);
-    const onAccount = await accountAlerts.list(environment);
-    const pairs = (await links.list()).filter((link) => link.environment === environment);
-    const saved = await targets.get(environment);
-    const instruments = await namedInstruments(environment, [
+  const automationOverview = async (environment2) => {
+    const plans = await automation3.listPlans(environment2);
+    const priceAlerts = await alerts.list(environment2);
+    const onAccount = await accountAlerts.list(environment2);
+    const pairs = (await links.list()).filter((link2) => link2.environment === environment2);
+    const saved = await targets.get(environment2);
+    const instruments = await namedInstruments(environment2, [
       ...plans.flatMap((plan2) => plan2.legs.map((leg) => leg.ticker)),
       ...priceAlerts.map((alert) => alert.ticker),
-      ...pairs.map((link) => link.ticker),
+      ...pairs.map((link2) => link2.ticker),
       ...saved?.targets.map((target) => target.ticker) ?? []
     ]);
     return {
       kind: "automation",
-      environment,
+      environment: environment2,
       credentials: credentialStatus(deps.config),
       plans,
       alerts: priceAlerts,
@@ -48821,14 +51228,16 @@ function createServices(input2) {
       links: pairs,
       ...saved ? { targets: saved } : {},
       ...instruments.length ? { instruments } : {},
-      usageToday: await trading.usageToday(environment),
+      usageToday: await trading.usageToday(environment2),
       // The currency and the starting amounts of an account alert, from a summary read in the last minute or a new
       // one, for at most a few seconds; else the currency alone, from that same read once it is in.
-      ...await settleWithin(trading.accountSummary(environment, OVERVIEW_SUMMARY_MS).catch(() => void 0), OVERVIEW_WAIT_MS).then(
-        (summary) => summary ? { ...summary.currency ? { currency: summary.currency } : {}, account: { ...summary.totalValue !== void 0 ? { value: summary.totalValue } : {}, ...summary.cash?.availableToTrade !== void 0 ? { cash: summary.cash.availableToTrade } : {} } } : trading.accountCurrency(environment).then((currency) => currency ? { currency } : {}, () => ({}))
+      ...await settleWithin(trading.accountSummary(environment2, OVERVIEW_SUMMARY_MS).catch(() => void 0), OVERVIEW_WAIT_MS).then(
+        (summary) => summary ? { ...summary.currency ? { currency: summary.currency } : {}, account: { ...summary.totalValue !== void 0 ? { value: summary.totalValue } : {}, ...summary.cash?.availableToTrade !== void 0 ? { cash: summary.cash.availableToTrade } : {} } } : trading.accountCurrency(environment2).then((currency) => currency ? { currency } : {}, () => ({}))
       ),
-      policy: deps.config.policy[environment],
+      policy: deps.config.policy[environment2],
       orderLimits: { notional: deps.config.maxOrderNotional, quantity: deps.config.maxOrderQuantity },
+      // What earlier answers said of the key, without a read: the page's button checks the rest.
+      connection: await connection.environment(environment2, { read: false }),
       settings: {
         demoAutomation: deps.config.demoAutomationEnabled,
         protectiveLinking: deps.config.protectiveLinking,
@@ -48851,93 +51260,12 @@ function createServices(input2) {
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     };
   };
-  return { changes, trading, insights, automation: automation3, links, orders, values, alerts, accountAlerts, listings, goals, journal, targets, pies: pies3, digest: digest2, notifications, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, runScheduled, automationOverview };
+  return { changes, trading, insights, automation: automation3, links, orders, values, estimates, alerts, accountAlerts, listings, goals, journal, targets, pies: pies3, digest: digest2, notifications, priceHistory, watchlist: watchlist2, schedules, today, closes: closes2, runScheduled, automationOverview, backups, connection };
 }
 
 // src/adapters/node/file-state-store.ts
 import fs from "node:fs/promises";
 import path from "node:path";
-
-// src/core/state-store.ts
-var MemoryStateStore = class {
-  values = /* @__PURE__ */ new Map();
-  queue = Promise.resolve();
-  async changed() {
-  }
-  expired(item, now = Date.now()) {
-    return item?.expiresAt !== void 0 && item.expiresAt <= now;
-  }
-  serialize(operation) {
-    const result2 = this.queue.then(operation, operation);
-    this.queue = result2.then(() => void 0, () => void 0);
-    return result2;
-  }
-  async put(key, value, expiresAt) {
-    await this.serialize(async () => {
-      this.values.set(key, { value, ...expiresAt === void 0 ? {} : { expiresAt } });
-      await this.changed();
-    });
-  }
-  async get(key) {
-    return this.serialize(async () => {
-      const item = this.values.get(key);
-      if (this.expired(item)) {
-        this.values.delete(key);
-        await this.changed();
-        return void 0;
-      }
-      return item?.value;
-    });
-  }
-  async consume(key) {
-    return this.serialize(async () => {
-      const item = this.values.get(key);
-      if (!item || this.expired(item)) {
-        if (item) {
-          this.values.delete(key);
-          await this.changed();
-        }
-        return void 0;
-      }
-      this.values.delete(key);
-      await this.changed();
-      return item.value;
-    });
-  }
-  async delete(key) {
-    await this.serialize(async () => {
-      this.values.delete(key);
-      await this.changed();
-    });
-  }
-  async list(prefix) {
-    return this.serialize(async () => {
-      let dirty = false;
-      const result2 = [];
-      for (const [key, item] of this.values) {
-        if (this.expired(item)) {
-          this.values.delete(key);
-          dirty = true;
-        } else if (key.startsWith(prefix)) result2.push({ key, value: item.value });
-      }
-      if (dirty) await this.changed();
-      return result2;
-    });
-  }
-  async increment(key, windowMs, now = Date.now()) {
-    return this.serialize(async () => {
-      const item = this.values.get(key);
-      const current = !item || this.expired(item, now) ? 0 : Number(item.value);
-      const expiresAt = !item || this.expired(item, now) ? now + windowMs : item.expiresAt;
-      const count = current + 1;
-      this.values.set(key, { value: count, expiresAt });
-      await this.changed();
-      return { count, retryAfterSeconds: Math.max(1, Math.ceil((expiresAt - now) / 1e3)) };
-    });
-  }
-};
-
-// src/adapters/node/file-state-store.ts
 var LOCK_STALE_MS = 1e4;
 var LOCK_WAIT_MS = 15e3;
 var sleep4 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
