@@ -45,7 +45,7 @@ Compose（`compose.yaml`）只对宿主 `127.0.0.1:8000` 发布，强制 `DEPLOY
 | 变量 | 作用 |
 |---|---|
 | `DEPLOYMENT_MODE` | `public` 打开公网模式（必须配合令牌或 OAuth 和 `ASTRO_ALLOWED_HOSTS`）；其他值或不设置为本机回环模式 |
-| `MCP_BEARER_TOKEN` | 静态 Bearer 令牌；设置后 `/api/*` 与 `/mcp` 都要求鉴权（本机模式也一样）；公网模式至少 32 个字符 |
+| `MCP_BEARER_TOKEN` | 静态 Bearer 令牌；设置后 `/api/*` 与 `/mcp` 都要求鉴权（本机模式也一样）；公网模式至少 32 个字符。配置了外部 OAuth 时不再接受静态令牌，只认 OAuth 签发的 JWT |
 | `ASTRO_ALLOWED_HOSTS` | 允许的 Host 主机名，逗号分隔；公网模式必填，本机模式在回环名之外追加 |
 | `MCP_ALLOWED_ORIGINS` | 允许的浏览器 Origin，逗号分隔的精确来源 |
 | `ASTRO_PUBLIC_BASE_URL`、`ASTRO_OAUTH_ISSUER`、`ASTRO_OAUTH_JWKS_URL`、`ASTRO_OAUTH_AUDIENCE` | 外部 OAuth 资源服务器模式，四项必须同时设置（规则见下文） |
