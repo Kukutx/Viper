@@ -34,8 +34,15 @@ const host = "127.0.0.1";
 /** Notifications go to the preview itself, which prints them: the automation page shows them set, and its test works. */
 const NOTIFY_HERE = { NOTIFY_WEBHOOK_URL: `http://${host}:${port}/__notify`, NOTIFY_QUIET_HOURS: "22-07" };
 
+/**
+ * The sample account's switches, passed on from the shell: TRADEPILOT_SAMPLE_MISSING_SCOPES=history plays a key without
+ * the history permissions, TRADEPILOT_SAMPLE_PIES_RETIRED=true a Trading 212 that no longer serves the pies API.
+ */
+const sampleSwitches = (): RuntimeEnv => Object.fromEntries((["TRADEPILOT_SAMPLE_MISSING_SCOPES", "TRADEPILOT_SAMPLE_PIES_RETIRED"] as const)
+  .flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+
 function environment(): RuntimeEnv {
-  if (!demo) return { TRADEPILOT_SAMPLE_DATA: "true", ...NOTIFY_HERE };
+  if (!demo) return { TRADEPILOT_SAMPLE_DATA: "true", ...sampleSwitches(), ...NOTIFY_HERE };
   dotenv.config({ path: path.join(root, ".env.local"), quiet: true });
   dotenv.config({ path: path.join(root, ".env"), quiet: true });
   if (!process.env.T212_DEMO_API_KEY || !process.env.T212_DEMO_API_SECRET) {
@@ -187,6 +194,7 @@ async function scenarios(): Promise<Scenario[]> {
     }
   }
   list.push({ id: "automation", group: "automation", tool: "get_automation_overview", args: {}, prompt: { en: "What is on autopilot?", zh: "看看自动化设置。" } });
+  list.push({ id: "connection", group: "automation", tool: "check_connection", args: {}, prompt: { en: "Is my Trading 212 API key set up with every permission?", zh: "我的 Trading 212 API 密钥权限都开好了吗？" } });
   return list;
 }
 

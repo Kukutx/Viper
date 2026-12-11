@@ -4,7 +4,7 @@
 
 Trading 212 的 Pie 是按目标权重配置、由券商保持投入的组合篮子。Trading 212 在 Public API 里把 Pies 接口标为弃用，但仍在提供，TradePilot 覆盖了全部六个接口。
 
-API Key 需要 Pies 读取权限才能用读取工具，需要 Pies 写入权限才能修改。没有相应权限时，Trading 212 返回 403，TradePilot 会说明缺少哪项权限。
+API Key 需要 `pies:read` 权限才能用读取工具，需要 `pies:write` 权限才能修改。没有相应权限时，Trading 212 返回 403，TradePilot 会说明缺少哪项权限（`BROKER_FORBIDDEN`）。如果 Trading 212 停用了 Pies 接口，TradePilot 会改用账户里仍有的数据，见 [Trading 212 停用 Pies 接口时](#when-trading-212-retires-the-pies-api)。
 
 <a id="reading-pies"></a>
 ## 查看 Pies
@@ -44,3 +44,15 @@ Trading 212 每 30 秒允许读取一次 Pie 列表，每 5 秒允许读取一�
 ## 向 Pie 投入资金
 
 Public API 无法向 Pie 入金。可以用订单篮子（`review_order_basket` 或 `plan_portfolio_rebalance`）买入各个成分，或者在 Trading 212 App 里给 Pie 加钱。
+
+<a id="when-trading-212-retires-the-pies-api"></a>
+## Trading 212 停用 Pies 接口时
+
+当 Pie 列表返回 404、405 或 410，或者列表里刚出现的 Pie 返回 404 或 410 时，TradePilot 认为 Trading 212 已停用 Pies 接口。它会按账户记住 24 小时（存储键 `pies-retired:<env>`，备份不包含它），一天后再试，避免在已经不存在的接口上浪费请求。在此期间：
+
+- Pies 页面会说明 Trading 212 已停用 Pies 接口以及停用的时间，并继续显示账户概览里 Pie 中的现金，以及持仓里每个标的放在 Pie 中的股数（和对应市值）；`list_pies` 和 `get_pie` 返回同样的内容，并带有 `retired`；
+- `review_pie_change` 和组件里的 Pie 修改会在发送前以 `PIES_RETIRED` 拒绝；刚确认的修改如果被 Trading 212 以 405 或 410 拒绝，也会这样处理；
+- 连接检查把 `pies:read` 和 `pies:write` 显示为已停用；
+- 其他页面不受影响。
+
+在此期间请在 Trading 212 App 里管理 Pie。想在示例账户上看到这种情况，用 `TRADEPILOT_SAMPLE_PIES_RETIRED=true` 启动（见 [TRY_IT.md](./TRY_IT.md)）。

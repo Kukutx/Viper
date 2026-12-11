@@ -5,6 +5,7 @@ import { Goals } from "../core/goals.js";
 import { AccountAlerts } from "../core/account-alerts.js";
 import { AutomationService } from "../core/automation.js";
 import { Backups } from "../core/backup.js";
+import { ConnectionCheck } from "../core/connection.js";
 import { credentialStatus, type RuntimeConfig } from "../core/config.js";
 import type { AutomationOverview } from "../shared/automation.js";
 import type { Instrument, TradingEnvironment } from "../shared/contracts.js";
@@ -49,12 +50,20 @@ const OVERVIEW_SUMMARY_MS = 60_000;
 const OVERVIEW_WAIT_MS = 3_000;
 
 /** Build the runtime-neutral services shared by the HTTP and stdio transports and the scheduler. */
-// One simulated account per process, so the HTTP handlers and the scheduler see the same sample data.
-let processSampleBroker: typeof fetch | undefined;
+// One simulated account per process (per misbehaviour asked for), so the HTTP handlers and the scheduler see the same
+// sample data.
+const processSampleBrokers = new Map<string, typeof fetch>();
 
 export function createServices(input: ServiceDependencies) {
   // Sample mode answers Trading 212 requests from the simulated account; other requests pass through.
-  const sampleFetcher = () => (input.fetcher ? createSampleBroker(input.fetcher) : (processSampleBroker ??= createSampleBroker()));
+  const sampleFetcher = () => {
+    const scenario = input.config.sampleScenario;
+    if (input.fetcher) return createSampleBroker(input.fetcher, scenario);
+    const key = JSON.stringify(scenario ?? {});
+    let broker = processSampleBrokers.get(key);
+    if (!broker) processSampleBrokers.set(key, broker = createSampleBroker(undefined, scenario));
+    return broker;
+  };
   // The saved state says what it changed, for the clients subscribed to the account's resources.
   const changes = new ResourceChanges();
   const watched = { ...input, store: watchingStore(input.store, changes) };
@@ -122,6 +131,8 @@ export function createServices(input: ServiceDependencies) {
   const accountAlerts = new AccountAlerts({ config: deps.config, store: deps.store, trading, today: (environment, now) => today(environment, now) });
   const listings = new ListingWatches({ config: deps.config, store: deps.store, trading });
   const goals = new Goals({ config: deps.config, store: deps.store, trading });
+  /** Which permissions the API keys hold, from earlier answers and one cheap read per permission. */
+  const connection = new ConnectionCheck({ config: deps.config, trading, insights, pies, ...(deps.fetcher ? { fetcher: deps.fetcher } : {}) });
   /** Backups of TradePilot's own data, through the watched store so a restore reaches the resources' subscribers. */
   const backups = new Backups({ config: deps.config, store: deps.store });
   const digest = new DailyDigest({
@@ -213,6 +224,8 @@ export function createServices(input: ServiceDependencies) {
           : trading.accountCurrency(environment).then((currency) => (currency ? { currency } : {}), () => ({})))),
       policy: deps.config.policy[environment],
       orderLimits: { notional: deps.config.maxOrderNotional, quantity: deps.config.maxOrderQuantity },
+      // What earlier answers said of the key, without a read: the page's button checks the rest.
+      connection: await connection.environment(environment, { read: false }),
       settings: {
         demoAutomation: deps.config.demoAutomationEnabled,
         protectiveLinking: deps.config.protectiveLinking,
@@ -235,5 +248,5 @@ export function createServices(input: ServiceDependencies) {
       timestamp: new Date().toISOString(),
     };
   };
-  return { changes, trading, insights, automation, links, orders, values, estimates, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview, backups };
+  return { changes, trading, insights, automation, links, orders, values, estimates, alerts, accountAlerts, listings, goals, journal, targets, pies, digest, notifications, priceHistory, watchlist, schedules, today, closes, runScheduled, automationOverview, backups, connection };
 }

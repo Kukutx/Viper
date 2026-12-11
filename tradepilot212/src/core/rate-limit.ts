@@ -11,6 +11,8 @@ interface Window {
   remaining: number;
   /** When the limit resets, ms since the epoch. */
   reset: number;
+  /** Requests the window allows (`x-ratelimit-limit`), when the response said. */
+  limit?: number;
 }
 
 const windows = new Map<string, Window>();
@@ -48,8 +50,9 @@ export function recordLimit(key: string, headers: Headers, now = Date.now()): vo
   if (!Number.isFinite(remaining) || !Number.isFinite(resetAt) || remaining < 0 || resetAt <= 0) return;
   const reset = Math.min(resetAt > 1e10 ? resetAt : resetAt * 1000, now + MAX_RESET_MS);
   if (reset <= now) { windows.delete(key); return; }
+  const limit = Number(headers.get("x-ratelimit-limit") ?? NaN);
   windows.delete(key);
-  windows.set(key, { remaining: Math.floor(remaining), reset });
+  windows.set(key, { remaining: Math.floor(remaining), reset, ...(Number.isFinite(limit) && limit > 0 ? { limit: Math.floor(limit) } : {}) });
   if (windows.size > MAX_WINDOWS) windows.delete(windows.keys().next().value!);
 }
 
@@ -74,6 +77,16 @@ export function waitFor(key: string, now = Date.now()): number {
 export function waitIfSent(key: string, now = Date.now()): number {
   const window = windows.get(key);
   return window && window.reset > now && window.remaining <= 0 ? window.reset - now : 0;
+}
+
+/**
+ * Where an endpoint's limit stands, as its last response said less the requests sent since: undefined when no
+ * response said, or its window has reset since.
+ */
+export function limitOf(key: string, now = Date.now()): { remaining: number; limit?: number; resetAt: number } | undefined {
+  const window = windows.get(key);
+  if (!window || window.reset <= now) return undefined;
+  return { remaining: Math.max(0, window.remaining), ...(window.limit === undefined ? {} : { limit: window.limit }), resetAt: window.reset };
 }
 
 /** For tests: forget every window. */

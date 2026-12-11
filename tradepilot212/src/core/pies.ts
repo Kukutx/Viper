@@ -3,6 +3,11 @@
 // Trading 212 may rebalance or release holdings when slices change, so it is still confirmed.
 //
 // The pie endpoints are rate limited hard (list 1 per 30 s, detail 1 per 5 s), so reads are cached.
+//
+// Trading 212 marks every pies endpoint deprecated. When it stops serving them (a pies read answered 404, 405 or 410),
+// that is kept for a day under `pies-retired:<environment>` and the endpoints are not asked again until it expires:
+// the Pies page shows what the account summary and the holdings say is in pies, and every pie change is refused with
+// PIES_RETIRED before anything is sent.
 
 import type { TradingEnvironment } from "../shared/contracts.js";
 import type {
@@ -13,10 +18,12 @@ import type {
   PieOverview,
   PieRequest,
   PiesPayload,
+  PiesRetiredView,
+  PiesRetirement,
   PieSummary,
 } from "../shared/pies.js";
 import { credentialStatus, requireCredentials, type RuntimeConfig } from "./config.js";
-import { asStructuredError, fail } from "./errors.js";
+import { asStructuredError, fail, TradePilotError } from "./errors.js";
 import type { StateStore } from "./state-store.js";
 import { resolveInstrumentFromList, type PendingDescription, type TradingService } from "./trading-service.js";
 import { ExecutionStatusUnknownError, Trading212ApiError, Trading212Client } from "./trading212-client.js";
@@ -41,6 +48,13 @@ export const MAX_PIE_INSTRUMENTS = 50;
 export const DEFAULT_PIE_DETAILS = 10;
 const LIST_CACHE_MS = 30_000;
 const DETAIL_CACHE_MS = 60_000;
+/** How long Trading 212's retirement of the pies API is believed before the list is asked again. */
+export const PIES_RETIRED_RECHECK_MS = 24 * 3_600_000;
+/** What Trading 212 answers for an endpoint it no longer serves: not found, method not allowed, gone. */
+const RETIRED_STATUSES: ReadonlySet<number> = new Set([404, 405, 410]);
+/** The account summary a retired Pies page shows the cash in pies from: one read in the last minute is used as it is. */
+const IN_PIES_SUMMARY_MS = 60_000;
+const retiredKey = (environment: TradingEnvironment) => `pies-retired:${environment}`;
 const SHARE_DIGITS = 4;
 
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -114,18 +128,53 @@ export class PiesService {
     requireCredentials(this.deps.config, environment);
   }
 
+  /** When Trading 212 was found to have retired the pies API, in the last day; undefined while it serves it. */
+  async retired(environment: TradingEnvironment): Promise<PiesRetirement | undefined> {
+    return (await this.deps.store.get<PiesRetirement>(retiredKey(environment))) ?? undefined;
+  }
+
+  /** Reads the pie list (or takes the one of the last 30 seconds), for the connection check: throws what a read would. */
+  async reachable(environment: TradingEnvironment): Promise<void> {
+    await this.summaries(environment);
+  }
+
+  /** Stops with PIES_RETIRED when Trading 212 was found to have retired the pies API in the last day. */
+  async assertServed(environment: TradingEnvironment): Promise<void> {
+    const retired = await this.retired(environment);
+    if (retired) retiredError(retired);
+  }
+
+  /** Keep that Trading 212 retired the pies API, for a day, and drop what was kept of its pies. */
+  private async retire(environment: TradingEnvironment, status: number): Promise<never> {
+    const retirement: PiesRetirement = { at: new Date().toISOString(), status };
+    await this.deps.store.put(retiredKey(environment), retirement, Date.now() + PIES_RETIRED_RECHECK_MS);
+    await this.deps.store.delete(`pies-cache:${environment}`);
+    return retiredError(retirement);
+  }
+
   private async summaries(environment: TradingEnvironment, fresh = false): Promise<PieSummary[]> {
+    await this.assertServed(environment);
     const key = `pies-cache:${environment}`;
     if (!fresh) {
       const cached = await this.deps.store.get<PieSummary[]>(key);
       if (cached) return cached;
     }
-    const pies = await this.client(environment).getPies();
-    await this.deps.store.put(key, pies, Date.now() + LIST_CACHE_MS);
-    return pies;
+    try {
+      const pies = await this.client(environment).getPies();
+      await this.deps.store.put(key, pies, Date.now() + LIST_CACHE_MS);
+      return pies;
+    } catch (error) {
+      if (error instanceof Trading212ApiError && RETIRED_STATUSES.has(error.status)) return this.retire(environment, error.status);
+      throw error;
+    }
   }
 
-  private async detail(environment: TradingEnvironment, id: number, fresh = false): Promise<PieDetail> {
+  /**
+   * One pie's detail. A 404 for a pie the list just named is the endpoint gone, not the pie; for any other it is the
+   * pie that is not found.
+   */
+  private async detail(environment: TradingEnvironment, id: number, fresh = false, listed = false): Promise<PieDetail> {
+    await this.assertServed(environment);
     const key = `pie-cache:${environment}:${id}`;
     if (!fresh) {
       const cached = await this.deps.store.get<PieDetail>(key);
@@ -136,9 +185,48 @@ export class PiesService {
       await this.deps.store.put(key, pie, Date.now() + DETAIL_CACHE_MS);
       return pie;
     } catch (error) {
+      if (error instanceof Trading212ApiError && (error.status === 405 || error.status === 410 || (error.status === 404 && listed))) return this.retire(environment, error.status);
       if (error instanceof Trading212ApiError && error.status === 404) fail("PIE_NOT_FOUND", `Pie ${id} was not found`, { pieId: id });
       throw error;
     }
+  }
+
+  /**
+   * The Pies page once Trading 212 has retired the pies API: the cash in pies from the account summary (one read in the
+   * last minute, else a new one) and each holding's shares in pies from the holdings. Either read failing leaves its
+   * part out.
+   */
+  private async retiredPayload(base: Pick<PiesPayload, "kind" | "environment" | "credentials" | "timestamp">, retirement: PiesRetirement): Promise<PiesPayload> {
+    const environment = base.environment;
+    const [summary, positions] = await Promise.all([
+      this.deps.trading.accountSummary(environment, IN_PIES_SUMMARY_MS).catch(() => undefined),
+      this.deps.trading.positions(environment).catch(() => undefined),
+    ]);
+    const cashInPies = typeof summary?.cash?.inPies === "number" ? summary.cash.inPies : undefined;
+    const holdings: PiesRetiredView["holdings"] = (positions ?? [])
+      .filter((position) => num(position.quantityInPies) > 0)
+      .map((position) => {
+        const whole = num(position.quantity);
+        const value = position.walletImpact?.currentValue;
+        return {
+          ticker: position.instrument.ticker,
+          ...(position.instrument.name ? { name: position.instrument.name } : {}),
+          quantity: whole,
+          quantityInPies: num(position.quantityInPies),
+          // The holding's value in the account currency, in proportion to the shares in pies.
+          ...(typeof value === "number" && whole > 0 ? { value: round((value * num(position.quantityInPies)) / whole) } : {}),
+        };
+      })
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0) || a.ticker.localeCompare(b.ticker));
+    const currency = summary?.currency ?? (await this.deps.trading.accountCurrency(environment));
+    return {
+      ...base,
+      pies: [],
+      totals: { value: 0, invested: 0, result: 0, cash: round(cashInPies ?? 0) },
+      ...(currency ? { currency } : {}),
+      retired: { ...retirement, ...(cashInPies === undefined ? {} : { cashInPies: round(cashInPies) }), holdings },
+      notes: [],
+    };
   }
 
   private async forget(environment: TradingEnvironment, id?: number) {
@@ -151,6 +239,17 @@ export class PiesService {
     const credentials = credentialStatus(this.deps.config);
     const base = { kind: "pies" as const, environment, credentials, timestamp: new Date().toISOString() };
     if (!credentials[environment]) return { ...base, pies: [], totals: { value: 0, invested: 0, result: 0, cash: 0 }, notes: [`${environment.toUpperCase()} credentials are not configured.`] };
+    try {
+      return await this.readPies(base, options);
+    } catch (error) {
+      const retirement = isRetired(error) ? await this.retired(environment) : undefined;
+      if (retirement) return this.retiredPayload(base, retirement);
+      throw error;
+    }
+  }
+
+  private async readPies(base: Pick<PiesPayload, "kind" | "environment" | "credentials" | "timestamp">, options: { details?: number; fresh?: boolean }): Promise<PiesPayload> {
+    const environment = base.environment;
     const summaries = await this.summaries(environment, options.fresh);
     const limit = Math.max(0, Math.min(options.details ?? DEFAULT_PIE_DETAILS, summaries.length));
     const ordered = [...summaries].sort((a, b) => b.id - a.id);
@@ -160,8 +259,9 @@ export class PiesService {
       let detail: PieDetail | undefined;
       if (index < limit) {
         try {
-          detail = await this.detail(environment, summary.id, options.fresh);
+          detail = await this.detail(environment, summary.id, options.fresh, true);
         } catch (error) {
+          if (isRetired(error)) throw error;
           notes.push(`Pie ${summary.id}: details unavailable (${asStructuredError(error).message}).`);
         }
       }
@@ -182,7 +282,8 @@ export class PiesService {
   /** One pie; its amounts carry the account currency, so a single-pie view never shows bare numbers. */
   async getPie(environment: TradingEnvironment, id: number): Promise<PieOverview> {
     this.assertCredentials(environment);
-    const [summaries, detail] = [await this.summaries(environment), await this.detail(environment, id)];
+    const summaries = await this.summaries(environment);
+    const detail = await this.detail(environment, id, false, summaries.some((item) => item.id === id));
     const pie = pieOverview(summaries.find((item) => item.id === id), detail, id);
     const currency = await this.deps.trading.accountCurrency(environment);
     return currency ? { ...pie, currency } : pie;
@@ -217,6 +318,7 @@ export class PiesService {
 
   async preparePieChange(draft: PieChangeDraft): Promise<PieChangePreview> {
     this.assertCredentials(draft.environment);
+    await this.assertServed(draft.environment);
     if (draft.action !== "create" && (draft.pieId === undefined || !Number.isInteger(draft.pieId) || draft.pieId <= 0))
       fail("INVALID_INPUT", `pieId is required to ${draft.action} a pie`, { field: "pieId" });
     const current = draft.action === "create" ? undefined : await this.getPie(draft.environment, draft.pieId!);
@@ -288,6 +390,8 @@ export class PiesService {
     const key = `pie-confirm:${token}`;
     const peeked = await this.deps.store.get<PendingPieChange>(key);
     if (!peeked) fail("CONFIRMATION_EXPIRED", "Confirmation token is invalid or expired");
+    // Retired since the review: nothing is sent, and the token is left to expire.
+    await this.assertServed(peeked.environment);
     if (peeked.environment === "live" && !options.liveAcknowledged) fail("LIVE_ACK_REQUIRED", "Live pie changes need the second confirmation that a real-money account will change");
     const pending = await this.deps.store.consume<PendingPieChange>(key);
     if (!pending) fail("CONFIRMATION_EXPIRED", "Confirmation token is invalid or expired");
@@ -308,12 +412,19 @@ export class PiesService {
       await this.forget(pending.environment, pending.pieId);
       const unknown = error instanceof ExecutionStatusUnknownError;
       await this.deps.trading.recordActivity(unknown ? "pie_status_unknown" : "pie_rejected", pending.environment, { outcome: pending.action, ...(pending.pieId ? { pieId: pending.pieId } : {}) });
-      const message = unknown
-        ? "Trading 212 did not clearly confirm the pie change. Refresh your pies before trying again."
-        : error instanceof Trading212ApiError && error.status === 403
-          ? "Trading 212 refused the pie change (403). The API key needs the pies write permission."
-          : asStructuredError(error).message;
-      return { ...base, ok: false, status: unknown ? "unknown" : "rejected", ...(pending.pieId ? { pieId: pending.pieId } : {}), message };
+      // A create, or a change of a pie the list names, answered as an endpoint gone: the pies API is retired. Trading 212
+      // carried nothing out, so the result is a refusal, not unknown.
+      const gone = !unknown && error instanceof Trading212ApiError && (error.status === 405 || error.status === 410 || (error.status === 404 && pending.action === "create"));
+      const refusal = gone ? asStructuredError(await this.retire(pending.environment, (error as Trading212ApiError).status).catch((retired: unknown) => retired)) : unknown ? undefined : asStructuredError(error);
+      const message = unknown ? "Trading 212 did not clearly confirm the pie change. Refresh your pies before trying again." : refusal!.message;
+      return { ...base, ok: false, status: unknown ? "unknown" : "rejected", ...(pending.pieId ? { pieId: pending.pieId } : {}), message, ...(refusal ? { error: refusal } : {}) };
     }
   }
 }
+
+/** The refusal of every pies read and change once Trading 212 has retired the pies API. */
+function retiredError(retirement: PiesRetirement): never {
+  return fail("PIES_RETIRED", `Trading 212 has retired the pies API: it answered ${retirement.status} to a pies request at ${retirement.at}. TradePilot no longer reads or changes pies and asks again a day later; manage pies in the Trading 212 app. Your holdings and the cash in pies still show in the account.`, { status: retirement.status, since: retirement.at });
+}
+
+const isRetired = (error: unknown) => error instanceof TradePilotError && error.code === "PIES_RETIRED";

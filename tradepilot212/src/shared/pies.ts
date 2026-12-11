@@ -1,7 +1,7 @@
 // Trading 212 pies: target-weight baskets the broker keeps invested. The API marks them deprecated
 // but still serves them. Shares are fractions of 1 per instrument ticker.
 
-import type { CredentialStatus, TradingEnvironment } from "./contracts.js";
+import type { CredentialStatus, StructuredError, TradingEnvironment } from "./contracts.js";
 
 export type DividendCashAction = "REINVEST" | "TO_ACCOUNT_CASH";
 export type PieStatus = "AHEAD" | "ON_TRACK" | "BEHIND";
@@ -94,11 +94,32 @@ export interface PieOverview {
   settings?: PieSettings;
 }
 
+/**
+ * Trading 212 no longer serves the pies API: it answered a pies read with 404, 405 or 410. TradePilot asks again a day
+ * later; until then pies are neither read nor changed, and what is in them comes from the account summary and the
+ * holdings.
+ */
+export interface PiesRetirement {
+  /** When Trading 212 answered so. */
+  at: string;
+  /** Its HTTP status. */
+  status: number;
+}
+
+export interface PiesRetiredView extends PiesRetirement {
+  /** Cash waiting in pies, from the account summary, when it could be read. */
+  cashInPies?: number;
+  /** Each holding with shares in pies: the shares in pies and, when Trading 212 gives the holding's value, theirs. */
+  holdings: Array<{ ticker: string; name?: string; quantity: number; quantityInPies: number; value?: number }>;
+}
+
 export interface PiesPayload {
   kind: "pies";
   environment: TradingEnvironment;
   credentials: CredentialStatus;
   writeEnabled?: boolean;
+  /** Set when Trading 212 has retired the pies API: `pies` is empty and the totals are the cash in pies alone. */
+  retired?: PiesRetiredView;
   pies: PieOverview[];
   totals: { value: number; invested: number; result: number; cash: number };
   /** Account currency of every amount, when known. */
@@ -153,5 +174,7 @@ export interface PieChangeResult {
   status: "submitted" | "rejected" | "unknown";
   pieId?: number;
   message: string;
+  /** Why Trading 212 refused it, when it did (a missing permission, the pies API retired). */
+  error?: StructuredError;
   pie?: PieDetail;
 }

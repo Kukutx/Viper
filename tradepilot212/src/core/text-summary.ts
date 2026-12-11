@@ -22,6 +22,8 @@ import { fxShown, resultSplit, resultSplitOf } from "../shared/result-split.js";
 import { splitTerms } from "../shared/splits.js";
 import { WATCH_PERIODS, type WatchLevel, type WatchlistView, type WatchRow } from "../shared/watchlist.js";
 import type { OrderStatusReport } from "./trading-service.js";
+import { firstWriteOf, scopeLabel, type BrokerScope } from "../shared/broker-scopes.js";
+import type { ConnectionAccess, ConnectionEnvironment, ConnectionReport } from "../shared/connection.js";
 
 const MAX_ROWS = 30;
 
@@ -976,6 +978,16 @@ function sliceLines(pie: PieOverview): string[] {
 }
 
 function pies(data: PiesPayload): string[] {
+  const retired = data.retired;
+  if (retired) {
+    return [
+      ...credentialsLine(data.environment, data.credentials),
+      `Trading 212 has retired the pies API (it answered ${retired.status} at ${retired.at}); TradePilot asks again a day later. Pie changes are refused (PIES_RETIRED) and nothing is sent.`,
+      ...(retired.cashInPies === undefined ? [] : [`Cash in pies: ${money(retired.cashInPies, data.currency)}.`]),
+      ...section("Shares in pies", rows(retired.holdings, (item) => `${item.ticker}${item.name ? ` (${item.name})` : ""}: ${num(item.quantityInPies)} of ${num(item.quantity)}${item.value === undefined ? "" : `, about ${money(item.value, data.currency)}`}`)),
+      ...data.notes,
+    ];
+  }
   return [
     ...credentialsLine(data.environment, data.credentials),
     `Totals: value ${money(data.totals.value, data.currency)}, invested ${num(data.totals.invested)}, return ${signed(data.totals.result)}, cash ${num(data.totals.cash)}.`,
@@ -1088,6 +1100,37 @@ function goalLines(goal: InvestmentGoal, value: number | undefined, currency: st
   ];
 }
 
+/** One permission's row: what it allows, whether it works and how much of its endpoint's limit is left. */
+function accessLine(row: ConnectionAccess): string {
+  const name = row.access === "reports" ? "reports (CSV exports; Trading 212 names no permission for them)" : `${row.access} (${scopeLabel(row.access as BrokerScope)})`;
+  const when = row.checkedAt ? `, ${row.earlier ? "seen" : "read"} ${minute(row.checkedAt)}` : "";
+  const budget = row.budget ? `; ${row.budget.remaining}${row.budget.limit === undefined ? "" : ` of ${row.budget.limit}`} request(s) left until ${minute(row.budget.resetAt)}` : "";
+  const state = {
+    ok: `works${when}`,
+    missing: `MISSING: Trading 212 refused ${row.endpoint ?? "it"} (403)${when}`,
+    untested: `not tested: known at the first ${firstWriteOf(row.access) === "pie_change" ? "pie change" : "order"}, as TradePilot sends no write to find out`,
+    unknown: "not checked yet",
+    skipped: "not read now: its limit is used up",
+    failed: `could not be checked (${row.error?.message ?? "no answer"})`,
+    retired: `Trading 212 has retired this endpoint${when}`,
+  }[row.status];
+  return `${name}: ${state}${budget}`;
+}
+
+/** An account's connection: the key, the permissions missing and what to do, then every permission. */
+export function connectionLines(item: ConnectionEnvironment): string[] {
+  const account = `${env(item.environment)}${item.sample ? " (sample account, not Trading 212)" : ""}`;
+  const head = {
+    ok: `${account}: Trading 212 accepts the API key and every read permission works.`,
+    missing: `${account}: the API key lacks ${item.missing.length ? item.missing.map((scope) => `"${scope}" (${scopeLabel(scope)})`).join(", ") : "the reports' permission"}. Turn ${item.missing.length === 1 ? "it" : "them"} on for the key in Trading 212's API key settings, or create a key with ${item.missing.length === 1 ? "it" : "them"}; what needs ${item.missing.length === 1 ? "it" : "them"} fails until then and everything else works.`,
+    unauthorized: `${account}: ${item.error?.message ?? "Trading 212 refused the API key (401)."}`,
+    unavailable: `${account}: the account could not be read (${item.error?.message ?? "no answer"}).`,
+    unchecked: `${account}: not every permission is checked yet; call check_connection.`,
+    not_configured: `${account}: no API key is set (T212_${env(item.environment)}_API_KEY and T212_${env(item.environment)}_API_SECRET).`,
+  }[item.status];
+  return [head, ...rows(item.access, accessLine)];
+}
+
 export function describePayload(data: unknown): string {
   if (!data || typeof data !== "object") return "";
   const payload = data as Record<string, unknown> & { kind?: string };
@@ -1144,6 +1187,7 @@ export function describePayload(data: unknown): string {
     case "investment_plans": lines = rows((payload.plans as DcaPlan[]) ?? [], planLine); break;
     case "investment_plan": lines = payload.plan ? [planLine(payload.plan as DcaPlan)] : []; break;
     case "automation": lines = automation(payload as unknown as AutomationOverview); break;
+    case "connection": lines = (payload as unknown as ConnectionReport).environments.flatMap(connectionLines); break;
     case "pies": lines = pies(payload as unknown as PiesPayload); break;
     case "pie_change_draft":
     case "pie_change_preview":

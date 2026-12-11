@@ -257,6 +257,8 @@ Set `REPORTS=weekly`, `monthly` or `weekly,monthly` together with `DIGEST_HOUR` 
 
 `get_automation_overview` opens the widget on everything the scheduler acts on for an environment: plans with their next due time and last outcome, alerts with the last price seen, linked stop-loss / take-profit pairs, saved target weights, today's orders and value against the policy budgets, and which automation settings are on.
 
+Its **Connection** panel says whether Trading 212 accepts the account's API key and which permissions work, are missing or are not checked yet, with the requests left per endpoint where Trading 212 said. Opening the page reads nothing: it shows what TradePilot's own reads found. **Check permissions** (or `check_connection`) reads one small request per read permission, taking what was read in the last minutes and leaving any endpoint whose limit is used up. Placing orders and changing pies are never tested with a write: they show as known at the first order or pie change. See [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission) for what each permission is for.
+
 ## Backup and restore
 
 Journal notes, target weights, the watchlist, the investment goal, investment plans, price, account and listing alerts and the daily account-value record are kept only in TradePilot's state store; Trading 212 has no copy of them. The value record cannot be rebuilt: Trading 212 gives only today's value, and the value chart, the time-weighted return and the drawdown are built from the days the scheduler recorded. A backup saves all of them for one account (Demo or Live) in one JSON file, which also says its format, `schemaVersion` (now 1), when it was made, the TradePilot version and the account.

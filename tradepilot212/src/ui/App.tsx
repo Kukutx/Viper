@@ -61,6 +61,7 @@ import type { PlanRequest, PlanSaveResult } from "./components/plans";
 import { AutomationView, type NotifyTestResult } from "./views/AutomationView";
 import type { BackupStatus } from "./components/backup";
 import type { BackupExport, BackupImportReport, BackupMode } from "../shared/backup";
+import type { ConnectionEnvironment, ConnectionReport } from "../shared/connection";
 import { HoldingView } from "./views/HoldingView";
 import { JournalReviewView } from "./views/JournalView";
 import { WatchlistView } from "./views/WatchlistView";
@@ -150,7 +151,7 @@ const TABS = ["holdings", "watchlist", "allocation", "performance", "income", "h
  * Tool results shown on a page the widget already has, read for that page: the automation page for alerts, plans and
  * the trading rules, the allocation for targets, and the account, with its activity, for recent activity.
  */
-const ROUTES = { price_alerts: "automation", investment_plans: "automation", trading_policy: "automation", target_allocation: "allocation", activity: "holdings", new_listings: "watchlist", goal: "performance" } as const;
+const ROUTES = { price_alerts: "automation", investment_plans: "automation", trading_policy: "automation", connection: "automation", target_allocation: "allocation", activity: "holdings", new_listings: "watchlist", goal: "performance" } as const;
 type RoutedPayload = {
   kind: keyof typeof ROUTES; environment?: TradingEnvironment; defaultEnvironment?: TradingEnvironment; timestamp?: string; targets?: unknown;
   alerts?: Array<{ environment?: TradingEnvironment }>; plans?: Array<{ environment?: TradingEnvironment }>;
@@ -675,13 +676,19 @@ export default function App() {
 
   const credentials: CredentialStatus = useMemo(() => {
     if (!base) return { demo: false, live: false };
-    // A missing API key says which environments are set up, so the setup card can offer the other one.
-    if (base.kind === "error") return { demo: base.error.details?.demo === true, live: base.error.details?.live === true };
+    // A missing API key says which environments are set up, so the setup card can offer the other one. A key Trading
+    // 212 refused, or one lacking a permission, is set up all the same.
+    if (base.kind === "error") {
+      const details = base.error.details;
+      const refused = (base.error.code === "BROKER_UNAUTHORIZED" || base.error.code === "BROKER_FORBIDDEN") ? details?.environment : undefined;
+      return { demo: details?.demo === true || refused === "demo", live: details?.live === true || refused === "live" };
+    }
     return base.credentials;
   }, [base]);
 
   const writeEnabled = base && base.kind !== "error" ? base.writeEnabled !== false : false;
-  const connected = Boolean(base && base.kind !== "error" && credentials[environment]);
+  // A key that lacks a permission is still connected: only what needs the permission failed.
+  const connected = Boolean(base && credentials[environment] && (base.kind !== "error" || base.error.code === "BROKER_FORBIDDEN"));
 
   function changeLocale(next: SupportedLocale) {
     setLocale(next);
@@ -990,6 +997,19 @@ export default function App() {
       results = (await callTool<{ results: NotifyTestResult[] }>("test_notifications", {})).results;
     });
     return results;
+  }
+
+  /**
+   * Check the account's API key and permissions again, reading each endpoint whose limit allows it; the panel shows what
+   * came back, or a failure's words. It sends no order and no pie change.
+   */
+  async function checkConnection(env: TradingEnvironment): Promise<ConnectionEnvironment | string | undefined> {
+    try {
+      const report = await callTool<ConnectionReport>("check_connection", { environment: env, fresh: true });
+      return report.environments.find((item) => item.environment === env);
+    } catch (requestError) {
+      return problemFrom("errorTitleLoad", requestError).message;
+    }
   }
 
   /**
@@ -1573,7 +1593,7 @@ export default function App() {
   const askItems: MenuItem[] = !canAsk || !pageName || reviewing ? [] : [
     { id: "general", label: t("askGeneral") },
     ...(base?.kind === "holding" ? [{ id: "page", label: fill(t("askHolding"), { name: base.instrument.shortName || base.instrument.name || base.ticker }) }]
-      : portfolioLike ? [{ id: "page", label: t(ASK_KEYS[tab]) }] : []),
+      : portfolioLike ? [{ id: "page", label: t(tab === "pies" && insights.pies?.retired ? "askPiesRetired" : ASK_KEYS[tab]) }] : []),
   ];
 
   return (
@@ -1848,6 +1868,7 @@ export default function App() {
             {portfolioLike && tab === "automation" && insights.automation && (
               <AutomationView data={insights.automation} book={book} locale={locale} t={t} busy={loading}
                 onTestNotifications={insights.automation.writeEnabled ? testNotifications : undefined}
+                onCheckConnection={credentials[insights.automation.environment] ? () => checkConnection(insights.automation!.environment) : undefined}
                 onDeleteAlert={(alertId) => void changeAlert({ action: "delete", alertId })}
                 onRearmAlert={(alertId) => void changeAlert({ action: "rearm", alertId })}
                 onSaveAccountAlert={(request) => changeAccountAlert({ action: "create", ...request })}

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import type { PieChangeDraftPayload, PieChangePreview, PieChangeResult, PieOverview, PiesPayload } from "../../shared/pies";
+import type { PieChangeDraftPayload, PieChangePreview, PieChangeResult, PieOverview, PiesPayload, PiesRetiredView } from "../../shared/pies";
 import type { MessageKey, SupportedLocale } from "../i18n";
 import { DetailRow, Icon, InstrumentName, Metric, useDialog } from "../components/common";
-import { amount, pct, qty, signedClass, time } from "../lib/format";
+import { amount, dateTime, pct, qty, signedClass, time } from "../lib/format";
 import type { InstrumentBook } from "../lib/instruments";
-import { envLabel, pieIssueText, pieNoticeText, pieResultText, type Translator } from "../lib/messages";
+import { envLabel, fill, pieIssueText, pieNoticeText, pieResultText, type Translator } from "../lib/messages";
 import { LiveAcknowledgement } from "./OrderViews";
 
 const STATUS_KEY: Record<string, MessageKey> = { AHEAD: "pieAhead", ON_TRACK: "pieOnTrack", BEHIND: "pieBehind" };
@@ -86,9 +86,45 @@ function PieCard({ pie, currency, book, locale, t }: { pie: PieOverview; currenc
   );
 }
 
+/**
+ * The page once Trading 212 has retired the pies API: no pie can be read, created, changed, copied or deleted, so the
+ * page says so and shows what the account summary and the holdings still say about pies: the cash in them and each
+ * holding's shares in them.
+ */
+function RetiredPies({ retired, currency, book, locale, t }: { retired: PiesRetiredView; currency?: string; book?: InstrumentBook; locale: SupportedLocale; t: Translator }) {
+  return (
+    <main className="contentStack">
+      <section className="dataPanel" aria-labelledby="pies-title">
+        <div className="pieHeader"><h2 id="pies-title">{t("piesTitle")}</h2></div>
+        <div className="notice warning compactNotice" role="status">
+          <div className="noticeCopy">
+            <strong>{t("piesRetiredTitle")}</strong>
+            <span>{fill(t("piesRetiredBody"), { date: dateTime(retired.at, locale), status: String(retired.status) })}</span>
+          </div>
+        </div>
+        {retired.cashInPies !== undefined && <div className="metricGrid"><Metric label={t("piesRetiredCash")} value={amount(retired.cashInPies, currency, locale)} /></div>}
+      </section>
+      <section className="dataPanel" aria-labelledby="pies-holdings-title">
+        <div className="pieHeader"><h2 id="pies-holdings-title">{t("piesRetiredHoldings")}</h2></div>
+        {retired.holdings.length === 0 ? <div className="emptyState compact">{t("piesRetiredNone")}</div> : (
+          <ul className="automationList">
+            {retired.holdings.map((holding) => (
+              <li key={holding.ticker}>
+                <div className="automationRow"><InstrumentName ticker={holding.ticker} book={book} /><strong>{qty(holding.quantityInPies, locale)}</strong></div>
+                <small>{[t("piesRetiredInPies"), fill(t("piesRetiredOfHolding"), { quantity: qty(holding.quantity, locale) }), holding.value === undefined ? undefined : amount(holding.value, currency, locale)].filter(Boolean).join(" · ")}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}
+
 export function PiesView({ payload, book, locale, t }: { payload: PiesPayload; book?: InstrumentBook; locale: SupportedLocale; t: Translator }) {
   // A single pie (get_pie) carries its currency on the pie; a list carries it on the payload.
   const currency = payload.currency ?? payload.pies.find((pie) => pie.currency)?.currency;
+  if (payload.retired) return <RetiredPies retired={payload.retired} {...(currency ? { currency } : {})} {...(book ? { book } : {})} locale={locale} t={t} />;
   const sum = (value: number, signed = false) => amount(value, currency, locale, { signed });
   return (
     <main className="contentStack">
@@ -118,7 +154,7 @@ function normalisedShares(shares: Record<string, number>): Array<[string, number
   return Object.entries(shares).map(([ticker, value]) => [ticker, total > 0 ? value / total : 0]);
 }
 
-function PieChangeResultPanel({ payload, result, title, t, onClose }: { payload: PieChangeDraftPayload; result: PieChangeResult; title: string; t: Translator; onClose: () => void }) {
+function PieChangeResultPanel({ payload, result, title, locale, t, onClose }: { payload: PieChangeDraftPayload; result: PieChangeResult; title: string; locale: SupportedLocale; t: Translator; onClose: () => void }) {
   const live = payload.draft.environment === "live";
   return (
     <main className="transactionStage">
@@ -132,7 +168,7 @@ function PieChangeResultPanel({ payload, result, title, t, onClose }: { payload:
           <button className="closeButton" type="button" onClick={onClose} aria-label={t("close")}><Icon name="close" /></button>
         </div>
         <div className={`notice ${result.ok ? "success" : result.status === "unknown" ? "warning" : "error"}`} role="status" aria-live="polite">
-          <div className="noticeCopy"><strong>{result.ok ? t("submitted") : result.status === "unknown" ? t("unknownStatus") : t("notSubmitted")}</strong><span>{pieResultText(result, t)}</span></div>
+          <div className="noticeCopy"><strong>{result.ok ? t("submitted") : result.status === "unknown" ? t("unknownStatus") : t("notSubmitted")}</strong><span>{pieResultText(result, t, locale)}</span></div>
         </div>
         <div className="transactionFooter"><button className="primaryButton" type="button" onClick={onClose}>{t("done")}</button></div>
       </section>
@@ -222,7 +258,7 @@ export function PieChangeView({
   const live = draft.environment === "live";
   const title = `${t(ACTION_KEY[draft.action])} · ${draft.name ?? payload.current?.name ?? (draft.pieId ? `#${draft.pieId}` : "")}`;
 
-  if (result) return <PieChangeResultPanel payload={payload} result={result} title={title} t={t} onClose={onClose} />;
+  if (result) return <PieChangeResultPanel payload={payload} result={result} title={title} locale={locale} t={t} onClose={onClose} />;
   if (preview) return <PieChangeConfirmation payload={payload} preview={preview} title={title} book={book} busy={busy} locale={locale} t={t} onBack={onBack} onConfirm={onConfirm} />;
 
   const shares = draft.instrumentShares;

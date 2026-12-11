@@ -1,7 +1,7 @@
 {
-  "_comment": "Trading 212 Public API v0 as its OpenAPI document described it, read for an offline check (src/core/api-spec.test.ts): operations with their query parameters and documented limits, the fields of the responses TradePilot reads (pies apart, not yet recorded) and of every request body, and the enums TradePilot reads. Field lists name what the document lists; they are not the document itself. Update it from the document when Trading 212 changes the API, then run pnpm check:api.",
+  "_comment": "Trading 212 Public API v0 as its OpenAPI document described it, read for an offline check (src/core/api-spec.test.ts): operations with their query parameters and documented limits, each operation's permission (the scope its 403 names; null where it names none), the fields of the responses TradePilot reads and of every request body, and the enums TradePilot reads. Field lists name what the document lists; they are not the document itself. Update it from the document when Trading 212 changes the API, then run pnpm check:api.",
   "source": "https://docs.trading212.com/_bundle/api.json",
-  "readOn": "2026-10-30",
+  "readOn": "2026-12-11",
   "apiVersion": "v0",
   "operations": [
     {
@@ -9,7 +9,8 @@
       "path": "/api/v0/equity/account/summary",
       "operationId": "getAccountSummary",
       "query": [],
-      "rateLimit": "1 req / 5s"
+      "rateLimit": "1 req / 5s",
+      "scope": "account"
     },
     {
       "method": "GET",
@@ -20,21 +21,24 @@
         "ticker",
         "limit"
       ],
-      "rateLimit": "20 req / 1m0s"
+      "rateLimit": "20 req / 1m0s",
+      "scope": "history:dividends"
     },
     {
       "method": "GET",
       "path": "/api/v0/equity/history/exports",
       "operationId": "getReports",
       "query": [],
-      "rateLimit": "1 req / 1m0s"
+      "rateLimit": "1 req / 1m0s",
+      "scope": null
     },
     {
       "method": "POST",
       "path": "/api/v0/equity/history/exports",
       "operationId": "requestReport",
       "query": [],
-      "rateLimit": "1 req / 30s"
+      "rateLimit": "1 req / 30s",
+      "scope": null
     },
     {
       "method": "GET",
@@ -45,7 +49,8 @@
         "ticker",
         "limit"
       ],
-      "rateLimit": "20 req / 1m0s"
+      "rateLimit": "20 req / 1m0s",
+      "scope": "history:orders"
     },
     {
       "method": "GET",
@@ -56,70 +61,80 @@
         "time",
         "limit"
       ],
-      "rateLimit": "20 req / 1m0s"
+      "rateLimit": "20 req / 1m0s",
+      "scope": "history:transactions"
     },
     {
       "method": "GET",
       "path": "/api/v0/equity/metadata/exchanges",
       "operationId": "exchanges",
       "query": [],
-      "rateLimit": "1 req / 30s"
+      "rateLimit": "1 req / 30s",
+      "scope": "metadata"
     },
     {
       "method": "GET",
       "path": "/api/v0/equity/metadata/instruments",
       "operationId": "instruments",
       "query": [],
-      "rateLimit": "1 req / 50s"
+      "rateLimit": "1 req / 50s",
+      "scope": "metadata"
     },
     {
       "method": "GET",
       "path": "/api/v0/equity/orders",
       "operationId": "orders",
       "query": [],
-      "rateLimit": "1 req / 5s"
+      "rateLimit": "1 req / 5s",
+      "scope": "orders:read"
     },
     {
       "method": "POST",
       "path": "/api/v0/equity/orders/limit",
       "operationId": "placeLimitOrder",
       "query": [],
-      "rateLimit": "1 req / 2s"
+      "rateLimit": "1 req / 2s",
+      "scope": "orders:execute"
     },
     {
       "method": "POST",
       "path": "/api/v0/equity/orders/market",
       "operationId": "placeMarketOrder",
       "query": [],
-      "rateLimit": "50 req / 1m0s"
+      "rateLimit": "50 req / 1m0s",
+      "scope": "orders:execute"
     },
     {
       "method": "POST",
       "path": "/api/v0/equity/orders/stop",
       "operationId": "placeStopOrder_1",
       "query": [],
-      "rateLimit": "1 req / 2s"
+      "rateLimit": "1 req / 2s",
+      "scope": "orders:execute"
     },
     {
       "method": "POST",
       "path": "/api/v0/equity/orders/stop_limit",
       "operationId": "placeStopOrder",
       "query": [],
-      "rateLimit": "1 req / 2s"
+      "rateLimit": "1 req / 2s",
+      "scope": "orders:execute"
     },
     {
       "method": "DELETE",
       "path": "/api/v0/equity/orders/{id}",
       "operationId": "cancelOrder",
       "query": [],
-      "rateLimit": "50 req / 1m0s"
+      "rateLimit": "50 req / 1m0s",
+      "scope": "orders:execute"
     },
     {
       "method": "GET",
       "path": "/api/v0/equity/orders/{id}",
       "operationId": "orderById",
       "query": [],
-      "rateLimit": "1 req / 1s"
+      "rateLimit": "1 req / 1s",
+      "scope": "orders:read"
     },
     {
       "method": "GET",
@@ -127,6 +142,7 @@
       "operationId": "getAll",
       "query": [],
       "rateLimit": "1 req / 30s",
+      "scope": "pies:read",
       "deprecated": true
     },
     {
@@ -135,6 +151,7 @@
       "operationId": "create",
       "query": [],
       "rateLimit": "1 req / 5s",
+      "scope": "pies:write",
       "deprecated": true
     },
     {
@@ -143,6 +160,7 @@
       "operationId": "delete",
       "query": [],
       "rateLimit": "1 req / 5s",
+      "scope": "pies:write",
       "deprecated": true
     },
     {
@@ -151,6 +169,7 @@
       "operationId": "getDetailed",
       "query": [],
       "rateLimit": "1 req / 5s",
+      "scope": "pies:read",
       "deprecated": true
     },
     {
@@ -159,6 +178,7 @@
       "operationId": "update",
       "query": [],
       "rateLimit": "1 req / 5s",
+      "scope": "pies:write",
       "deprecated": true
     },
     {
@@ -167,6 +187,7 @@
       "operationId": "duplicatePie",
       "query": [],
       "rateLimit": "1 req / 5s",
+      "scope": "pies:write",
       "deprecated": true
     },
     {
@@ -176,7 +197,8 @@
       "query": [
         "ticker"
       ],
-      "rateLimit": "1 req / 1s"
+      "rateLimit": "1 req / 1s",
+      "scope": "portfolio"
     }
   ],
   "responses": {
@@ -439,6 +461,41 @@
       "timeInForce",
       "type",
       "value"
+    ],
+    "GET /api/v0/equity/pies": [
+      "[].cash",
+      "[].dividendDetails.gained",
+      "[].dividendDetails.inCash",
+      "[].dividendDetails.reinvested",
+      "[].id",
+      "[].progress",
+      "[].result.priceAvgInvestedValue",
+      "[].result.priceAvgResult",
+      "[].result.priceAvgResultCoef",
+      "[].result.priceAvgValue",
+      "[].status"
+    ],
+    "GET /api/v0/equity/pies/{id}": [
+      "instruments[].currentShare",
+      "instruments[].expectedShare",
+      "instruments[].issues[].name",
+      "instruments[].issues[].severity",
+      "instruments[].ownedQuantity",
+      "instruments[].result.priceAvgInvestedValue",
+      "instruments[].result.priceAvgResult",
+      "instruments[].result.priceAvgResultCoef",
+      "instruments[].result.priceAvgValue",
+      "instruments[].ticker",
+      "settings.creationDate",
+      "settings.dividendCashAction",
+      "settings.endDate",
+      "settings.goal",
+      "settings.icon",
+      "settings.id",
+      "settings.initialInvestment",
+      "settings.instrumentShares",
+      "settings.name",
+      "settings.publicUrl"
     ]
   },
   "requests": {
@@ -569,6 +626,28 @@
       "Canceled",
       "Failed",
       "Finished"
+    ],
+    "Pie.status": [
+      "AHEAD",
+      "ON_TRACK",
+      "BEHIND"
+    ],
+    "InstrumentIssue.name": [
+      "DELISTED",
+      "SUSPENDED",
+      "NO_LONGER_TRADABLE",
+      "MAX_POSITION_SIZE_REACHED",
+      "APPROACHING_MAX_POSITION_SIZE",
+      "COMPLEX_INSTRUMENT_APP_TEST_REQUIRED",
+      "PRICE_TOO_LOW",
+      "IPO_INSTRUMENT_NOT_AVAILABLE",
+      "ETN_RECONFIRMATION_REQUIRED",
+      "ETN_FINAL_RISK_CONFIRMATION_REQUIRED"
+    ],
+    "InstrumentIssue.severity": [
+      "IRREVERSIBLE",
+      "REVERSIBLE",
+      "INFORMATIVE"
     ]
   }
 }

@@ -17,13 +17,29 @@ T212_LIVE_API_SECRET=...
 
 只填了一半的一对会被拒绝。
 
-<a id="trading-212-returns-401403"></a>
-## Trading 212 返回 401/403
+<a id="trading-212-refuses-the-key-or-a-permission"></a>
+## Trading 212 拒绝了密钥或某项权限
 
-- 确认 Key 是在正确的 Demo 或 Live 环境下生成的。
-- 确认 API Secret 复制无误。
-- 检查 API Key 是否有所需的读取/下单权限。
-- 如果 Secret 丢了，在 Trading 212 里重新生成一对 Key/Secret。
+TradePilot 会区分两种拒绝，两种都不会重试：
+
+- **密钥被拒绝**（401，`BROKER_UNAUTHORIZED`）：密钥或 Secret 有误、已被撤销，或者属于另一个账户（模拟盘和实盘各用各的密钥）。确认密钥是为正确的账户生成的，Secret 复制完整；如果 Secret 丢了，在 Trading 212 里新建一对 Key/Secret，填到 `T212_<DEMO|LIVE>_API_KEY` 和 `T212_<DEMO|LIVE>_API_SECRET`。
+- **缺少某项权限**（403，`BROKER_FORBIDDEN`）：密钥可用，但缺少这次读取或写入需要的权限，提示里会写明是哪一项。在 Trading 212 的 API 密钥设置里为它开启，或新建一个带这项权限的密钥。在此之前只有用到它的功能会失败：缺少历史记录权限时，业绩、收入和历史页面会提示开启哪项权限，总览、持仓、配置、自选和挂单照常可用。
+
+想一次看全所有权限，可以问 *“我的 Trading 212 密钥设置好了吗？”*（`check_connection` 工具），或在自动化页面的“连接”面板点 **检查权限**，或运行 `pnpm doctor`。每项权限只发一个小请求，最近几分钟读过的直接沿用，额度用完的接口会跳过，所以不会占用其他页面的请求额度；Trading 212 返回了限流头时，还会显示每个接口剩余的请求数。TradePilot 读取的权限：
+
+| 权限 | 用途 |
+| --- | --- |
+| `account` | 账户概览：总值、现金，每个页面都要用 |
+| `portfolio` | 持仓 |
+| `orders:read` | 挂单和订单状态 |
+| `orders:execute` | 下单、改单和撤单 |
+| `history:orders` | 订单历史：成交、业绩、税务年度、交易日志复盘 |
+| `history:dividends` | 分红历史：收入 |
+| `history:transactions` | 入金、出金和费用：资金流水、业绩 |
+| `metadata` | 标的和交易所交易时间 |
+| `pies:read`、`pies:write` | 读取 Pie；新建、修改、复制和删除 Pie |
+
+报表（CSV 导出）被拒绝时只返回“Missing Permissions”，不说缺哪项；报表包含订单、分红和资金流水，所以请检查历史记录权限。`orders:execute` 和 `pies:write` 不会用测试订单或测试修改去试：第一次下单或修改 Pie 时才知道密钥有没有这项权限。
 
 <a id="pnpm-deploy-opens-cloudflare-login"></a>
 ## `pnpm deploy` 打开了 Cloudflare 登录

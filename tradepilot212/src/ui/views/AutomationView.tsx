@@ -1,9 +1,11 @@
 import { useState } from "react";
 import type { AutomationOverview, PriceAlert } from "../../shared/automation";
+import type { ConnectionEnvironment } from "../../shared/connection";
 import { localeTag, type SupportedLocale } from "../i18n";
 import { AccountAlertList, type AccountAlertRequest } from "../components/account-alerts";
 import { AlertActions } from "../components/alerts";
 import { BackupPanel, type BackupActions } from "../components/backup";
+import { ConnectionPanel } from "../components/connection";
 import { PlanList, type PlanRequest, type PlanSaveResult } from "../components/plans";
 import { DetailRow, Icon, InstrumentName } from "../components/common";
 import { amount, dateTime, num, pct } from "../lib/format";
@@ -110,7 +112,7 @@ export function NotificationTest({ t, busy, onTest }: { t: Translator; busy: boo
   );
 }
 
-export function AutomationView({ data, book, locale, t, busy = false, onTestNotifications, onDeleteAlert, onRearmAlert, onSaveAccountAlert, onDeleteAccountAlert, onRearmAccountAlert, onSavePlan, onChangePlan, onSkipPlan, onDeletePlan, onReviewPlan, backup }: {
+export function AutomationView({ data, book, locale, t, busy = false, onTestNotifications, onDeleteAlert, onRearmAlert, onSaveAccountAlert, onDeleteAccountAlert, onRearmAccountAlert, onSavePlan, onChangePlan, onSkipPlan, onDeletePlan, onReviewPlan, onCheckConnection, backup }: {
   data: AutomationOverview;
   book?: InstrumentBook;
   locale: SupportedLocale;
@@ -128,6 +130,8 @@ export function AutomationView({ data, book, locale, t, busy = false, onTestNoti
   onSkipPlan?: (planId: string) => void;
   onDeletePlan?: (planId: string) => void;
   onReviewPlan?: (planId: string) => void;
+  /** Checks this account's API key and its permissions again; a string is why the check failed. */
+  onCheckConnection?: () => Promise<ConnectionEnvironment | string | undefined>;
   /** Save this account's TradePilot data as a file, or restore one. */
   backup?: BackupActions;
 }) {
@@ -210,6 +214,8 @@ export function AutomationView({ data, book, locale, t, busy = false, onTestNoti
           </ul>
         )}
       </section>
+
+      <ConnectionPanel {...(data.connection ? { connection: data.connection } : {})} locale={locale} t={t} busy={busy} {...(onCheckConnection ? { onCheck: onCheckConnection } : {})} />
 
       {backup && <BackupPanel environment={data.environment} locale={locale} t={t} busy={busy} {...backup} />}
     </main>

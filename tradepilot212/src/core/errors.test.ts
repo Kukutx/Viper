@@ -28,8 +28,31 @@ describe("structured errors", () => {
 
   it("classifies broker errors by their HTTP status, not words in the request path", () => {
     expect(asStructuredError(new Trading212ApiError("Trading 212 POST /equity/orders/limit failed (429)", 429, null))).toMatchObject({ code: "BROKER_RATE_LIMITED", details: { status: 429 } });
-    expect(asStructuredError(new Trading212ApiError("Trading 212 GET /equity/account/summary failed (401)", 401, null)).code).toBe("BROKER_REQUEST_FAILED");
+    expect(asStructuredError(new Trading212ApiError("Trading 212 GET /equity/account/summary failed (401)", 401, null)).code).toBe("BROKER_UNAUTHORIZED");
     expect(asStructuredError(new Trading212ApiError("Trading 212 DELETE /equity/orders/7 failed (400): {\"code\":\"x\"}", 400, null)).code).toBe("BROKER_REQUEST_FAILED");
     expect(asStructuredError(new ExecutionStatusUnknownError("Trading 212 returned 502 after a write.")).code).toBe("EXECUTION_STATUS_UNKNOWN");
+  });
+
+  it("says a refused key is wrong or revoked, and names the account's settings", () => {
+    const refused = asStructuredError(new Trading212ApiError("Trading 212 GET /equity/positions failed (401): Bad API key", 401, "Bad API key", { environment: "live", operation: "GET /equity/positions" }));
+    expect(refused).toMatchObject({ code: "BROKER_UNAUTHORIZED", details: { status: 401, environment: "live", endpoint: "GET /equity/positions" } });
+    expect(refused.message).toMatch(/wrong, was revoked/);
+    expect(refused.message).toMatch(/T212_LIVE_API_KEY and T212_LIVE_API_SECRET/);
+  });
+
+  it("names the missing permission: from Trading 212's answer, else from the operation", () => {
+    const named = asStructuredError(new Trading212ApiError("x", 403, "Scope( history:dividends ) missing for API key", { environment: "demo", operation: "GET /equity/history/orders" }));
+    expect(named).toMatchObject({ code: "BROKER_FORBIDDEN", details: { status: 403, scope: "history:dividends", environment: "demo", endpoint: "GET /equity/history/orders" } });
+    expect(named.message).toMatch(/does not have the "history:dividends" permission \(the dividend history\)/);
+    expect(named.message).toMatch(/API key settings/);
+    // JSON bodies and no body at all: the operation's permission.
+    expect(asStructuredError(new Trading212ApiError("x", 403, { code: "Forbidden", clarification: "Scope( pies:write ) missing for API key" }, { environment: "demo", operation: "POST /equity/pies" })).details).toMatchObject({ scope: "pies:write" });
+    expect(asStructuredError(new Trading212ApiError("x", 403, null, { environment: "demo", operation: "GET /equity/orders/{id}" })).details).toMatchObject({ scope: "orders:read" });
+    // The reports name none: the history permissions are what to check.
+    const reports = asStructuredError(new Trading212ApiError("x", 403, "Missing Permissions", { environment: "demo", operation: "GET /equity/history/exports" }));
+    expect(reports).toMatchObject({ code: "BROKER_FORBIDDEN", details: { scope: null } });
+    expect(reports.message).toMatch(/names no permission.*history:orders, history:dividends, history:transactions/);
+    // An error made without its request still says what to check.
+    expect(asStructuredError(new Trading212ApiError("x", 403, null))).toMatchObject({ code: "BROKER_FORBIDDEN", details: { status: 403 } });
   });
 });

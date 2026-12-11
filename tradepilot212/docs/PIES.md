@@ -4,7 +4,7 @@ English · [简体中文](./zh-CN/PIES.md)
 
 Trading 212 pies are target-weight baskets that the broker keeps invested. Trading 212 marks the pies endpoints of its Public API as deprecated, but still serves them, and TradePilot covers all six of them.
 
-The API key needs the pies read permission for the read tools and the pies write permission for changes. Without it, Trading 212 answers 403 and TradePilot says which permission is missing.
+The API key needs the `pies:read` permission for the read tools and `pies:write` for changes. Without it, Trading 212 answers 403 and TradePilot says which permission is missing (`BROKER_FORBIDDEN`). If Trading 212 stops serving the pies API, TradePilot falls back to what the account still says; see [When Trading 212 retires the pies API](#when-trading-212-retires-the-pies-api).
 
 ## Reading pies
 
@@ -41,3 +41,14 @@ New target shares guide future investments. Trading 212 does not sell existing h
 ## Putting money into a pie
 
 The Public API cannot deposit into a pie. Buy the slices with an order basket (`review_order_basket` or `plan_portfolio_rebalance`), or add money to the pie in the Trading 212 app.
+
+## When Trading 212 retires the pies API
+
+When the pie list answers 404, 405 or 410, or a pie the list just named answers 404 or 410, TradePilot takes it that Trading 212 has retired the pies API. It remembers that for 24 hours per account (the store key `pies-retired:<env>`, which a backup leaves out) and asks again a day later, so it does not spend requests on endpoints that are gone. Until then:
+
+- the Pies page says Trading 212 has retired the Pies API and since when, and still shows the cash in pies from the account summary and each holding's shares in pies (with their value) from the holdings; `list_pies` and `get_pie` return the same, with `retired` set;
+- `review_pie_change` and the widget's pie change refuse with `PIES_RETIRED` before anything is sent, and a change confirmed just before is refused the same way if Trading 212 answers it with 405 or 410;
+- the connection check reports `pies:read` and `pies:write` as retired;
+- every other page is unaffected.
+
+Manage pies in the Trading 212 app meanwhile. To see the fallback on the sample account, start it with `TRADEPILOT_SAMPLE_PIES_RETIRED=true` ([TRY_IT.md](./TRY_IT.md)).

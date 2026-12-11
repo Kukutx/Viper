@@ -60,7 +60,9 @@ src/
 ├─ core/
 │  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
 │  ├─ automation.ts        standing plans and the due-plan scheduler
+│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
 │  ├─ config.ts
+│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
 │  ├─ errors.ts
 │  ├─ insights-service.ts  paginated history reads feeding analytics
 │  ├─ mcp.ts
@@ -77,6 +79,8 @@ src/
 │  └─ web-utils.ts
 ├─ shared/
 │  ├─ automation.ts        policy, basket, rebalance and plan contracts
+│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
+│  ├─ connection.ts        the connection check's result
 │  ├─ contracts.ts
 │  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
 │  ├─ history.ts
@@ -97,7 +101,8 @@ src/
 
 - 读请求遇到临时故障时，有次数受限的重试和退避；
 - 写请求只发送一次；
-- 写请求超时或服务端返回含糊的错误时，结果记为“执行状态未知”，而不是重试。
+- 写请求超时或服务端返回含糊的错误时，结果记为“执行状态未知”，而不是重试；
+- 401（`BROKER_UNAUTHORIZED`）或 403（`BROKER_FORBIDDEN`，带上回复里写明的权限，没写明时取 `shared/broker-scopes.ts` 为这个操作列出的权限）都不会重试；每次回复都会记到 `broker-access.ts`，这样连接检查（`connection.ts`、`check_connection` 工具、自动化页面的“连接”面板和 `pnpm doctor`）不用再读一次就能报告某项权限。
 
 <a id="tradingservice"></a>
 ### `TradingService`
@@ -125,7 +130,7 @@ src/
 <a id="piesservice-pricealerts-accountalerts-and-notifications"></a>
 ### `PiesService`、`PriceAlerts`、`AccountAlerts` 和通知
 
-`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。
+`PiesService`（`pies.ts`）读取 Pie 时使用短时缓存，因为 Trading 212 每 30 秒只允许读一次列表、每 5 秒只允许读一次详情；它还会算出偏离和合计。Pie 的变更沿用下单的流程：`preparePieChange` 解析 ticker、规整各成分占比并签发一次性令牌；`executePieChange` 消耗这个令牌，在 Live 上还需要 `liveAcknowledged`，然后只发送一次写请求。Pie 列表（或列表里某个 Pie 的详情）返回 404、405 或 410 时，会把 Pies 接口标记为已停用 24 小时（`pies-retired:<env>`）：此时列表改为显示账户概览和持仓里 Pie 中的现金和股数，所有 Pie 修改都会在发送前以 `PIES_RETIRED` 拒绝（见 [PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)）。
 
 `PriceAlerts`（`alerts.ts`）在每次定时检查中、处理完联动保护单和计划之后运行。它每个环境只读一次持仓，用纯函数 `evaluateAlert` 评估每个已启用的提醒，并写入一条 `price_alert_triggered` 事件。它从不向券商写入。
 

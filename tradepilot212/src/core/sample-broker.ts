@@ -5,6 +5,9 @@
 // Nothing leaves the process and no real account is used.
 
 import type { QuoteProvider } from "./quotes.js";
+import type { SampleScenario } from "./config.js";
+import { endpointOf } from "./rate-limit.js";
+import { HISTORY_SCOPES, scopeOfOperation } from "../shared/broker-scopes.js";
 
 export const SAMPLE_BASE_URL = "https://sample.tradepilot.invalid/api/v0";
 
@@ -117,10 +120,26 @@ function weekdaySchedule(openHour: number, closeHour: number, now: Date) {
 }
 
 /**
- * A fetch that serves the sample account for requests to SAMPLE_BASE_URL and passes every other
- * request (webhooks, quote providers) to `passthrough`.
+ * What Trading 212 answers a request the sample scenario refuses (config.ts, SampleScenario), as its OpenAPI document
+ * words it: 403 "Scope( … ) missing for API key" for a missing permission, 403 "Missing Permissions" for the reports
+ * (assumed here to need the history permissions, which Trading 212 does not say), and 410 for the pies once retired.
  */
-export function createSampleBroker(passthrough: typeof fetch = (input, init) => globalThis.fetch(input, init)): typeof fetch {
+function scenarioRefusal(scenario: SampleScenario | undefined, method: string, path: string): Response | undefined {
+  if (!scenario) return undefined;
+  const operation = endpointOf(method, path);
+  if (scenario.piesRetired && operation.split(" ")[1]!.startsWith("/equity/pies")) return new Response("Gone", { status: 410, headers: { "content-type": "text/plain" } });
+  const scope = scopeOfOperation(operation);
+  const text = (body: string) => new Response(body, { status: 403, headers: { "content-type": "text/plain" } });
+  if (scope && scenario.missingScopes.includes(scope)) return text(`Scope( ${scope} ) missing for API key`);
+  if (scope === null && scenario.missingScopes.some((missing) => (HISTORY_SCOPES as readonly string[]).includes(missing))) return text("Missing Permissions");
+  return undefined;
+}
+
+/**
+ * A fetch that serves the sample account for requests to SAMPLE_BASE_URL and passes every other
+ * request (webhooks, quote providers) to `passthrough`. `scenario` makes it refuse some requests as Trading 212 would.
+ */
+export function createSampleBroker(passthrough: typeof fetch = (input, init) => globalThis.fetch(input, init), scenario?: SampleScenario): typeof fetch {
   const started = Date.now();
   const daysAgo = (days: number) => new Date(started - days * 86_400_000).toISOString();
   const byTicker = new Map(INSTRUMENTS.map((item) => [item.ticker, item]));
@@ -426,6 +445,7 @@ export function createSampleBroker(passthrough: typeof fetch = (input, init) => 
     if (url.host !== base.host) return passthrough(input, init);
     const method = (init?.method ?? "GET").toUpperCase();
     const body = init?.body ? (JSON.parse(String(init.body)) as Json) : {};
-    return handle(method, url.pathname.replace(/^\/api\/v0/, ""), url.searchParams, body);
+    const path = url.pathname.replace(/^\/api\/v0/, "");
+    return scenarioRefusal(scenario, method, path) ?? handle(method, path, url.searchParams, body);
   };
 }
