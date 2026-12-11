@@ -70,7 +70,7 @@ function foldNotes(root = result) {
 }
 // Printing opens the folded sections that hold text a printout must keep (print CSS cannot open a closed <details>)
 // and closes them again afterwards.
-const PRINT_OPENS = 'details.notes-fold,details.ev-more';
+const PRINT_OPENS = 'details.notes-fold,details.ev-more,details.sn-notes';
 addEventListener('beforeprint', () => document.querySelectorAll(PRINT_OPENS).forEach(d => {if (!d.open) {d.open = true; d.dataset.printOpened = '';}}));
 addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
 // The contents bar of a long page (built by pageIndex in app/view.js; sticky on a wide screen) marks the section being

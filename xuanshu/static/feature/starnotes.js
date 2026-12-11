@@ -6,8 +6,13 @@
 // One collapsed block: each star with its phase, dipper, star class, transformed nature and what it governs, the line
 // quoted from the book (kept as written in every interface language), what 卷一 says and where it differs, then the
 // source and what the notes are not. The block is built apart and put in place whole, so the translator sees it once.
+// Opened once, it stays open for every palace and redraw (the reply may land after render() has put back what was
+// open, and a translated summary would not match the next one's source text); a printout opens it (core/dom.js).
+let starNotesOpen = false;
 function renderStarNotes(container, notes, basis) {
-  const box = elt('details', 'sn-notes');
+  const box = elt('details', 'sn-notes'); box.id = 'star-notes';
+  box.open = starNotesOpen;
+  box.addEventListener('toggle', () => {if (!box.hasAttribute('data-print-opened')) starNotesOpen = box.open;});
   append(box, 'summary', 'sn-summary', '星曜说明（《紫微斗数全书》）');
   if (!notes || !notes.length) {
     append(box, 'p', 'sn-empty', '本宫的星曜在《紫微斗数全书》卷二、卷一里没有可列的说明。');
@@ -51,20 +56,26 @@ function starNoteQuote(item, chapter, text) {
 }
 // Fetches palace_detail for the chart shown and draws its notes. A reply that lands after another chart was cast, or
 // after the panel was redrawn without this box, is dropped. Replies are kept per chart and palace on the chart input
-// itself, so going back to a palace draws at once.
+// itself, so going back to a palace draws at once; so is a request still on its way, so a panel drawn again meanwhile
+// (another palace picked and this one again) waits for the same reply instead of asking again. A failed request is
+// not kept: the next draw asks again.
 async function loadStarNotes(container, palaceName) {
   const chart = currentInput;
   if (!chart) return;
   const kept = starNotesKept(chart);
-  if (kept.has(palaceName)) {
+  if (kept.has(palaceName) && !(kept.get(palaceName) instanceof Promise)) {
     const data = kept.get(palaceName);
     renderStarNotes(container, data.star_notes, data.star_notes_basis);
     return;
   }
   container.replaceChildren(elt('p', 'sn-empty', '正在读取星曜说明…'));
   try {
-    const data = await postJSON('/api/palace', {birth: chart, palace: palaceName});
-    kept.set(palaceName, data);
+    if (!kept.has(palaceName)) {
+      const asked = postJSON('/api/palace', {birth: chart, palace: palaceName});
+      kept.set(palaceName, asked);
+      asked.then(data => {if (kept.get(palaceName) === asked) kept.set(palaceName, data);}, () => {if (kept.get(palaceName) === asked) kept.delete(palaceName);});
+    }
+    const data = await kept.get(palaceName);
     if (currentInput === chart && container.isConnected) renderStarNotes(container, data.star_notes, data.star_notes_basis);
   } catch (error) {
     if (currentInput !== chart || !container.isConnected) return;
