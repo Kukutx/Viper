@@ -677,7 +677,14 @@ button:disabled{cursor:not-allowed}
 @media (forced-colors:active){.ds-officer[aria-pressed=true]{border-width:2px}}
 .consult-shortcuts>button.scan-run{min-height:var(--control-h);color:var(--on-gold);background:var(--gold);border:0;border-radius:var(--radius-sm);padding:9px 16px;font-weight:600;cursor:pointer}
 .consult-shortcuts>button.scan-run:disabled{opacity:.6}
-.dayun-table tr.is-current td{background:var(--accent-soft)}
+/* The decade, year, month and hour tables and the 神煞 table: each row's head (th scope=row) keeps to the left edge
+   while a wide table scrolls sideways, and the row today falls in (is-now) is tinted with an opaque colour, so the
+   sticky head does not show the cells sliding under it. */
+.dayun-table tr.is-now>*,.dy-years tr.is-now>*{background:color-mix(in srgb,var(--gold) 9%,var(--panel))}
+:is(.dayun-table,.dy-years,.shensha-table):not(.is-stacked) tbody th[scope=row]{position:sticky;left:0;z-index:1;background:var(--panel)}
+.xs-hscroll:not(.at-start)>:is(.dayun-table,.dy-years,.shensha-table) tbody th[scope=row]{box-shadow:inset -1px 0 0 var(--border-strong)}
+:is(.dayun-table,.dy-years):not(.is-stacked) tbody tr.is-now>th[scope=row]{background:color-mix(in srgb,var(--gold) 9%,var(--panel))}
+.dayun-table tbody th.dy-seq{color:var(--muted);font-variant-numeric:tabular-nums}
 .dayun-now{margin-left:8px;padding:1px 7px;border:1px solid var(--gold);border-radius:999px;font-size:var(--fs-sm);line-height:1.5;white-space:nowrap;color:var(--gold2)}
 .dayun-table td.nowrap{white-space:nowrap}
 .dayun-table td:last-child{min-width:6.5em}
@@ -733,7 +740,6 @@ button:disabled{cursor:not-allowed}
 .dy-star{color:var(--gold2);font-weight:600}
 .dy-star small{font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
 .dy-years{margin-top:6px}
-.dy-years tr.is-current td,.dy-years tr.is-current th{background:var(--accent-soft)}
 .dy-years .pillar-cell,.dy-years th[scope=row]{white-space:nowrap}
 .dy-years td,.dy-years th{vertical-align:top}
 .dy-change{margin:8px 0 0}
@@ -811,7 +817,7 @@ button:disabled{cursor:not-allowed}
   .dy-stack.is-stacked td.dy-star-cell{line-height:1.55}
   .dy-stack.is-stacked .dy-stack-label{display:inline;margin-right:3px;color:var(--muted);font-size:var(--fs-xs)}
   .dy-stack.is-stacked .dayun-now{display:inline-block;margin:0 0 0 6px}
-  .dy-stack.is-stacked td.dy-seq{min-width:1.2em;color:var(--muted);font-variant-numeric:tabular-nums}
+  .dy-stack.is-stacked .dy-seq{min-width:1.2em;color:var(--muted);font-variant-numeric:tabular-nums}
   .dy-stack.is-stacked .dy-year-toggle{margin:-3px 0 -3px -6px}
   /* 神煞 rules: the name and its pillars on one line, the rule and the source each on a line of its own. Today's pillars:
      the ten god and the branch relations under the pillar. The year's four transformations: the palace beside the star,
@@ -1043,7 +1049,7 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
 /* A tag wraps between words when it is wider than its column; a Chinese or Japanese name stays whole. */
 .shensha-tag{max-width:100%;padding:0 6px;border:1px solid var(--border);border-radius:11px;background:var(--panel);line-height:1.6;word-break:keep-all;overflow-wrap:normal;cursor:help}
 .shensha-table td{vertical-align:top}
-.shensha-table .shensha-name{white-space:nowrap;font-weight:500}
+.shensha-table .shensha-name{white-space:nowrap;font-weight:500;color:var(--text)}
 .shensha-where{display:table;cursor:help;border-bottom:1px dotted var(--border-strong);white-space:nowrap}
 .shensha-where + .shensha-where{margin-top:3px}
 .shensha-table td.muted{font-size:var(--fs-sm)}

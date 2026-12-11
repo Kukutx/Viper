@@ -897,7 +897,9 @@ def main() -> None:
             assert page.evaluate('window.__esc') == 0
             page.mouse.move(2, 2)
             rules_rows = page.locator('#shensha-rules tbody tr')
-            assert [rules_rows.nth(i).locator('td').first.inner_text() for i in range(rules_rows.count())] == ['羊刃', '驿马', '将星', '华盖', '太极贵人', '红艳', '阴差阳错', '孤鸾']
+            # Each star's name heads its row (th scope=row, a row header once stacked), so a sideways scroll keeps it in view.
+            assert [rules_rows.nth(i).locator('th[scope="row"]').inner_text() for i in range(rules_rows.count())] == ['羊刃', '驿马', '将星', '华盖', '太极贵人', '红艳', '阴差阳错', '孤鸾']
+            assert page.locator('#shensha-rules tbody tr > th[scope="row"][role="rowheader"]:first-child').count() == rules_rows.count()
             assert '据网上公开录文，未注明底本' in rules_rows.nth(7).inner_text()
             assert '《三命通会》卷三·论干支诸字杂犯神煞（桃花红艳煞）' in rules_rows.nth(5).inner_text()
             assert rules_rows.nth(1).locator('.shensha-where').all_inner_texts() == ['月柱甲申', '时柱庚寅']
@@ -2623,6 +2625,12 @@ def main() -> None:
             assert page.evaluate('currentInput.gender') != 'unspecified'
             page.locator('#dayun-table').wait_for(timeout=30000)
             assert page.locator('#dayun-table tbody tr').count() == 10 and page.locator('#dayun-table tr.is-current').count() == 1
+            # Each row is headed by its sequence (th scope=row, kept at the left edge while the table scrolls), and the
+            # decade today falls in is marked now; the years of the decade shown are headed and marked the same way.
+            assert page.locator('#dayun-table tbody tr > th[scope="row"]:first-child').count() == 10 and page.locator('#dayun-table tr.is-now').count() == 1
+            assert page.locator('#dayun-years tbody tr > th[scope="row"]:first-child').count() == page.locator('#dayun-years tbody tr').count()
+            assert page.locator('#dayun-years tr.is-now').count() == page.locator('#dayun-years tr.is-current').count() <= 1
+            assert page.evaluate("[...document.querySelectorAll('#dayun-table:not(.is-stacked) tbody th, #dayun-years:not(.is-stacked) tbody th')].every(th => getComputedStyle(th).position === 'sticky')")
             # The page's rules and limitations fold into one section at its foot: closed, it counts them and previews
             # the first; opened, it lists them and stays open over a redraw; printing opens it and closes it again.
             fold = page.locator('#notes-fold-dayun')
@@ -2965,6 +2973,8 @@ def main() -> None:
                 wrap.style.maxWidth = ''; return wrap.scrollWidth > 320 ? gap : null;
             }""")
             assert gap is not None and gap >= -1, gap
+            # The browser's own scrolling keeps clear of that column too: the grid's scroll padding is as wide as it.
+            assert page.evaluate("Math.abs(parseFloat(getComputedStyle(document.querySelector('.yt-wrap')).scrollPaddingInlineStart) - document.querySelector('#timeline-matrix .yt-corner').offsetWidth) <= 1")
             # Print leaves the grid out (it cannot fit a page) and carries every year as the list.
             page.emulate_media(media='print')
             assert not page.locator('#timeline-matrix').is_visible() and page.locator('.yt-print-list tbody tr').count() == 10

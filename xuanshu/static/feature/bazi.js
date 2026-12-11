@@ -445,7 +445,7 @@ function renderShenshaRules(parent, b) {
   const body = append(table, 'tbody');
   (b.shensha_rules || []).filter(r => found.some(x => x.name === r.name)).forEach(r => {
     const tr = append(body, 'tr');
-    append(tr, 'td', 'shensha-name', r.name);
+    append(tr, 'th', 'shensha-name', r.name).scope = 'row';
     const where = append(tr, 'td', 'shensha-places');
     // One pillar per line, so no list separator needs translating.
     found.filter(x => x.name === r.name).forEach(x => {

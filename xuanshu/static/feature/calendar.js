@@ -695,9 +695,14 @@ function renderTimeline() {
         announce('紫微盘已切到 ' + year.lunar_year + ' 年流年层');
       });
     });
-    // The palace column stays put while the years scroll, so a year reached by the keyboard is brought out from under it.
+    // The palace column stays put while the years scroll, so a year reached by the keyboard is brought out from under
+    // it: the browser's own scrolling keeps clear of the column (scroll padding as wide as it, measured once laid out
+    // in the interface language), and a focused year still under it or past the far edge is moved into view.
+    const keepClear = () => {wrap.style.scrollPaddingInlineStart = table.querySelector('.yt-corner').offsetWidth + 'px';};
+    requestAnimationFrame(() => requestAnimationFrame(keepClear));
     wrap.addEventListener('focusin', e => {
       const cell = e.target.closest('.yt-year-cell'); if (!cell) return;
+      keepClear();
       const left = cell.offsetLeft - table.querySelector('.yt-corner').offsetWidth, right = cell.offsetLeft + cell.offsetWidth - wrap.clientWidth;
       if (wrap.scrollLeft > left) wrap.scrollLeft = left; else if (wrap.scrollLeft < right) wrap.scrollLeft = right;
     });

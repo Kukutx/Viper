@@ -46,8 +46,8 @@ function foldNotes(root = result) {
   const done = new Set();
   root.querySelectorAll('p.disclaimer').forEach(first => {
     if (done.has(first) || first.parentElement.closest('.notes-fold')) return;
-    const run = [];
-    for (let n = first; n && n.matches('p.disclaimer'); n = n.nextElementSibling) {run.push(n); done.add(n);}
+    const run = [], siblings = [...first.parentElement.children];
+    for (let i = siblings.indexOf(first); i < siblings.length && siblings[i].matches('p.disclaimer'); i++) {run.push(siblings[i]); done.add(siblings[i]);}
     const rules = run.filter(n => !n.classList.contains('is-current'));
     if (rules.length < NOTES_FOLD_MIN) return;
     const owner = first.parentElement.closest('[id]');
