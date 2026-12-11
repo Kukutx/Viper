@@ -2550,6 +2550,28 @@ def main() -> None:
             assert page.evaluate('currentInput.gender') != 'unspecified'
             page.locator('#dayun-table').wait_for(timeout=30000)
             assert page.locator('#dayun-table tbody tr').count() == 10 and page.locator('#dayun-table tr.is-current').count() == 1
+            # The page's rules and limitations fold into one section at its foot: closed, it counts them and previews
+            # the first; opened, it lists them and stays open over a redraw; printing opens it and closes it again.
+            fold = page.locator('#notes-fold-dayun')
+            assert fold.count() == 1 and not fold.evaluate('d => d.open') and page.locator('#result > p.disclaimer').count() == 0
+            assert fold.locator('.disclaimer').count() >= 3 and fold.locator('.notes-fold-count').inner_text() == str(fold.locator('.disclaimer').count())
+            assert fold.locator('.notes-fold-lead').is_visible() and fold.locator('.notes-fold-lead').get_attribute('aria-hidden') == 'true'
+            assert fold.locator('.notes-fold-lead').inner_text() == fold.locator('.disclaimer').first.text_content()
+            fold.locator('summary').click()
+            page.evaluate('render()')
+            assert page.locator('#notes-fold-dayun').evaluate('d => d.open') and page.locator('#notes-fold-dayun .disclaimer').last.is_visible()
+            assert not page.locator('#notes-fold-dayun .notes-fold-lead').is_visible()
+            page.locator('#notes-fold-dayun > summary').click()
+            page.evaluate("dispatchEvent(new Event('beforeprint'))")
+            assert page.locator('#notes-fold-dayun').evaluate('d => d.open')
+            page.evaluate("dispatchEvent(new Event('afterprint'))")
+            assert not page.locator('#notes-fold-dayun').evaluate('d => d.open')
+            # A note about the input in use (an hour not known, a rule that could not be applied) stays in sight in
+            # front of the section; a single note is not folded.
+            assert page.evaluate('''() => {const box = elt('div'), one = elt('div');
+              note(box, '甲'); note(box, '出生时辰不详的一方不参与时柱的比较。'); note(box, '乙'); note(box, '丙', true); foldNotes(box);
+              note(one, '甲'); foldNotes(one);
+              return [[...box.children].map(n => n.tagName + (n.classList.contains('is-current') ? '!' : '')), box.querySelectorAll('details .disclaimer').length, one.firstChild.tagName];}''') == [['P!', 'P!', 'DETAILS'], 2, 'P']
             page.locator('#dayun-periods').fill('8')
             page.locator('#dayun-run').click()
             page.wait_for_function("() => document.querySelectorAll('#dayun-table tbody tr').length === 8", timeout=30000)

@@ -334,6 +334,24 @@ h4.subheading[tabindex="-1"]:focus-visible{outline:2px solid var(--gold2);outlin
 /* Notes in a row share one rule down their side, as one block of notes. */
 .disclaimer:has(+.disclaimer){margin-bottom:0}
 .disclaimer+.disclaimer{margin-top:0;padding-top:6px}
+/* A page's rules and limitations folded into one section (foldNotes): the head counts them and previews the first
+   in one line; open, the notes read as before. Notes about the input in use stay outside it, in sight. */
+.notes-fold{margin:var(--sp-5) 0 1em;border-left:2px solid var(--accent-line);font-size:var(--fs-sm);color:var(--muted)}
+.disclaimer+.notes-fold,.disclaimer.is-current:has(+.notes-fold){margin-top:0;margin-bottom:0}
+.notes-fold-head{display:flex;align-items:baseline;gap:var(--sp-2);min-height:var(--control-h-sm);padding:6px var(--sp-3);cursor:pointer;list-style:none;border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+.notes-fold-head::-webkit-details-marker{display:none}
+.notes-fold-head::before{content:'▸';flex:none;color:var(--gold);transition:transform .15s}
+.notes-fold[open]>.notes-fold-head::before{transform:rotate(90deg)}
+.notes-fold-head:hover{background:var(--accent-soft)}
+.notes-fold-head:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}
+.notes-fold-title{flex:none;font-weight:600;color:var(--text2)}
+.notes-fold-count{flex:none;min-width:1.6em;padding:0 6px;border:1px solid var(--accent-line);border-radius:var(--radius-pill);text-align:center;font-size:var(--fs-xs);line-height:1.6;color:var(--gold2);font-variant-numeric:tabular-nums}
+.notes-fold-lead{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.7}
+.notes-fold[open] .notes-fold-lead{display:none}
+.notes-fold-body>.disclaimer{border-left:0;margin:0;padding:6px 0 0 var(--sp-3)}
+.notes-fold-body>.disclaimer:last-child{padding-bottom:var(--sp-1)}
+@media (max-width:560px){.notes-fold-lead{display:none}}
+@media print{.notes-fold-head::before,.notes-fold-count,.notes-fold-lead{display:none}.notes-fold-head{padding-block:0;min-height:0}}
 .meta-tags{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 16px}
 /* Only the tags themselves are pills: a name or a day count set inside a tag stays plain text. The radius is half a
    one-line tag, so a tag that wraps (a long name) becomes a rounded box rather than an oval. */

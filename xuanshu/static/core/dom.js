@@ -28,7 +28,51 @@ function title(parent, heading, detail = '') {
   append(box, 'h3', null, heading);
   append(box, 'span', null, detail);
 }
-function note(parent, text) {append(parent, 'p', 'disclaimer', text);}
+// A rule or limitation of what a page shows. One about the input in use (an hour not known, a person left out, a
+// rule that could not be applied) is marked as current: it stays in sight when the notes around it fold.
+const CURRENT_NOTE = /时辰不详|未指定性别|无法排盘/;
+function note(parent, text, current = CURRENT_NOTE.test(text)) {
+  const node = append(parent, 'p', 'disclaimer', text);
+  if (current) node.classList.add('is-current');
+  return node;
+}
+// Two or more notes in a row fold into one 规则与限制 section, its head showing how many and the start of the first;
+// the text stays in the page (and in print, which opens it). Notes marked as current move out in front of it. Called
+// after a page has drawn (registerFeature) and after a part of a page redraws by itself. Which sections are open
+// survives a redraw.
+const NOTES_FOLD_MIN = 2;
+const notesFoldOpen = new Set();
+function foldNotes(root = result) {
+  const done = new Set();
+  root.querySelectorAll('p.disclaimer').forEach(first => {
+    if (done.has(first) || first.parentElement.closest('.notes-fold')) return;
+    const run = [];
+    for (let n = first; n && n.matches('p.disclaimer'); n = n.nextElementSibling) {run.push(n); done.add(n);}
+    const rules = run.filter(n => !n.classList.contains('is-current'));
+    if (rules.length < NOTES_FOLD_MIN) return;
+    const owner = first.parentElement.closest('[id]');
+    const base = owner && owner !== result ? owner.id + '-notes' : 'notes-fold-' + active;
+    let id = base;
+    for (let i = 2; document.getElementById(id); i++) id = base + '-' + i;
+    const fold = elt('details', 'notes-fold'); fold.id = id;
+    fold.open = notesFoldOpen.has(id);
+    fold.addEventListener('toggle', () => {if (fold.open) notesFoldOpen.add(id); else notesFoldOpen.delete(id);});
+    const head = append(fold, 'summary', 'notes-fold-head'); head.id = id + '-head';
+    append(head, 'span', 'notes-fold-title', '规则与限制');
+    append(head, 'span', 'notes-fold-count', rules.length);
+    // A preview for the eye only: the notes themselves are inside, read once.
+    append(head, 'span', 'notes-fold-lead', rules[0].textContent).setAttribute('aria-hidden', 'true');
+    const body = append(fold, 'div', 'notes-fold-body');
+    first.before(fold);
+    fold.before(...run.filter(n => n.classList.contains('is-current')));
+    body.append(...rules);
+  });
+}
+// Printing opens the folded sections that hold text a printout must keep (print CSS cannot open a closed <details>)
+// and closes them again afterwards.
+const PRINT_OPENS = 'details.notes-fold,details.ev-more';
+addEventListener('beforeprint', () => document.querySelectorAll(PRINT_OPENS).forEach(d => {if (!d.open) {d.open = true; d.dataset.printOpened = '';}}));
+addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
 function meta(parent, items) {
   const el = append(parent, 'div', 'meta-tags');
   items.forEach(item => append(el, 'span', null, item));

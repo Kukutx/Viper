@@ -12586,6 +12586,10 @@ const UI_EXTRA = {
 "rules school difference day-change zi-hour leap-month solar-time daylight-saving comparison sensitivity",
 "ルール 流派 差 日替わり 子の刻 閏月 太陽時 夏時間 対照 感度 rules school"
 ],
+"规则与限制": [
+"Rules and limitations",
+"ルールと制約"
+],
 "规则分歧": [
 "Rule divergence",
 "ルールの相違"

@@ -720,9 +720,6 @@ function renderBirthBoundaries(){
   });
   d.limitations.forEach(x=>note(result,x));
 }
-// Printing opens the collapsed field sections (print CSS cannot open a closed <details>) and closes them afterwards.
-addEventListener('beforeprint', () => document.querySelectorAll('details.ev-more:not([open])').forEach(d => {d.open = true; d.dataset.printOpened = '';}));
-addEventListener('afterprint', () => document.querySelectorAll('details[data-print-opened]').forEach(d => {d.open = false; delete d.dataset.printOpened;}));
 // The integration page asks the running server over MCP itself, so the connection check, the tool catalogue and every
 // example are what an agent connecting now would get; nothing on it is written into the page by hand.
 registerFeature('dayun', {
