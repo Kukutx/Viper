@@ -1,4 +1,5 @@
 {
+  "$schema": "./template.schema.json",
   "description": "TypeScript MCP App: a tool with an interactive view that hosts render inline, over stdio or local HTTP, packaged as a Claude Code plugin",
   "stack": "TypeScript, Node.js, MCP Apps",
   "license": "MIT",

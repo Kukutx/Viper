@@ -5,21 +5,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validatePattern } from './glob.mjs';
+import { readSchema } from './schema.mjs';
 
 export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const REGISTRY_PATH = 'tools/projects.json';
+export const REGISTRY_SCHEMA = 'tools/projects.schema.json';
 
 /** Folders at the top of the repository that are not projects. */
 export const ROOT_FOLDERS = new Set(['tools']);
 
-/** Dependabot ecosystems the registry accepts, by their `package-ecosystem` name. */
-export const ECOSYSTEMS = new Set([
-  'bun', 'bundler', 'cargo', 'composer', 'docker', 'docker-compose', 'dotnet-sdk', 'gomod', 'gradle', 'maven',
-  'npm', 'nuget', 'pip', 'pub', 'swift', 'terraform', 'uv',
-]);
+/** The fields of a project, as tools/projects.schema.json defines them (it is the source of both lists below). */
+const PROJECT_SCHEMA = readSchema(path.join(DEFAULT_ROOT, REGISTRY_SCHEMA)).properties.projects.items;
+const FIELDS = Object.keys(PROJECT_SCHEMA.properties);
+/** @type {string[]} */
+const REQUIRED = PROJECT_SCHEMA.required;
 
-const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const FIELDS = ['id', 'name', 'summary', 'stack', 'license', 'workflow', 'paths', 'dependabot', 'verify'];
+/** Dependabot ecosystems the registry accepts, by their `package-ecosystem` name. @type {Set<string>} */
+export const ECOSYSTEMS = new Set(PROJECT_SCHEMA.properties.dependabot.items.enum);
+
+const ID = new RegExp(PROJECT_SCHEMA.properties.id.pattern);
 
 /**
  * @typedef {object} Project
@@ -33,6 +37,8 @@ const FIELDS = ['id', 'name', 'summary', 'stack', 'license', 'workflow', 'paths'
  * @property {string[]} dependabot package ecosystems Dependabot keeps up to date in the folder
  * @property {string[]} verify   shell commands, run in the folder one after another, that check the project locally;
  *   the README's "Working on a project" block and `node tools/viper.mjs verify` use them
+ * @property {string} [tagPrefix] what comes before the version in its release tags (default `<id>/v`; empty for
+ *   bare X.Y.Z tags)
  *
  * @typedef {object} Registry
  * @property {string} repository owner/name on GitHub
@@ -73,7 +79,7 @@ export function validateRegistry(registry) {
   const workflows = new Set();
   for (const [index, project] of registry.projects.entries()) {
     const where = `projects[${index}]${project?.id ? ` (${project.id})` : ''}`;
-    for (const field of FIELDS) {
+    for (const field of REQUIRED) {
       if (project?.[field] === undefined) problems.push(`${where} has no ${field}`);
     }
     for (const field of Object.keys(project ?? {})) {

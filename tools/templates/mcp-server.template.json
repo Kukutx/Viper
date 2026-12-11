@@ -1,4 +1,5 @@
 {
+  "$schema": "./template.schema.json",
   "description": "TypeScript MCP server over stdio, bundled into one file and packaged as a Claude Code plugin",
   "stack": "TypeScript, Node.js",
   "license": "MIT",

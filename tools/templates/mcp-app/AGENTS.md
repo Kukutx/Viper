@@ -16,7 +16,7 @@ An MCP App in TypeScript: an MCP server on the official MCP TypeScript SDK v2 (`
 
 ## Commands
 
-Run them in this folder. Node 22.18 or later runs the TypeScript sources directly; CI uses Node 24.
+Run them in this folder. Node 22.18 or later runs the TypeScript sources directly; CI uses Node 26, the active LTS release.
 
 | Command | What it does |
 | --- | --- |

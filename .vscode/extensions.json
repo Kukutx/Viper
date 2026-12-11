@@ -1,0 +1,10 @@
+{
+  // Extensions that help across the projects of this repository. VS Code offers them when the folder is opened.
+  "recommendations": [
+    "editorconfig.editorconfig",
+    "github.vscode-github-actions",
+    "redhat.vscode-yaml",
+    "ms-python.python",
+    "charliermarsh.ruff"
+  ]
+}

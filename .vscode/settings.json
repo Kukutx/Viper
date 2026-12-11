@@ -1,0 +1,6 @@
+{
+  // Shared settings for the whole repository; a project folder can have its own .vscode/settings.json.
+  // .editorconfig sets indentation and line endings; these cover editors that read only VS Code settings.
+  "files.eol": "\n",
+  "files.insertFinalNewline": true
+}

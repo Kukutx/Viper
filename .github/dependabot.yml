@@ -41,6 +41,11 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # Node.js majors are chosen by hand: odd majors are never LTS and reach end of life within months (see
+    # https://github.com/nodejs/Release). Move to the next even major once it is the active LTS release.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     groups:
       tradepilot212-docker:
         patterns:

@@ -26,7 +26,8 @@
         "npm ci",
         "npm run check",
         "npm run test:unit"
-      ]
+      ],
+      "tagPrefix": ""
     },
     {
       "id": "tradepilot212",
