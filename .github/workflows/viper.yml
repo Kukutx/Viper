@@ -2,7 +2,9 @@ name: viper
 
 # One required check for pull requests into main. Each project's workflow runs only when the pull request touches
 # that project, so a required check from a project workflow would wait forever on pull requests that do not.
-# This workflow always runs, calls the workflows of the projects that changed, and reports one "Validation Gate".
+# This workflow always runs the repository checks, calls the workflows of the projects that changed, and reports one
+# "Validation Gate". Which paths belong to which project is in tools/projects.json, the same list the project
+# workflows' push triggers use; `node tools/viper.mjs check` keeps the jobs below in step with it.
 on:
   pull_request:
     branches: [main]
@@ -25,24 +27,31 @@ jobs:
     outputs:
       devmate: ${{ steps.match.outputs.devmate }}
       tradepilot212: ${{ steps.match.outputs.tradepilot212 }}
-      xuanshu: ${{ steps.match.outputs.xuanshu }}
       superskills: ${{ steps.match.outputs.superskills }}
+      xuanshu: ${{ steps.match.outputs.xuanshu }}
     steps:
-      - id: match
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: List the changed files
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
-          cat files.txt
-          match() { grep -qE "$2" files.txt && echo "$1=true" >> "$GITHUB_OUTPUT" || echo "$1=false" >> "$GITHUB_OUTPUT"; }
-          # A change to this workflow runs every project.
-          match devmate '^(devmate/|manifest\.json$|versions\.json$|tools/obsidian-manifest\.mjs$|\.github/workflows/(devmate|viper)\.yml$)'
-          match tradepilot212 '^(tradepilot212/|\.claude-plugin/|\.github/workflows/(tradepilot212|viper)\.yml$)'
-          match xuanshu '^(xuanshu/|\.github/workflows/(xuanshu|viper)\.yml$)'
-          match superskills '^(superskills/|\.claude-plugin/|\.agents/|\.github/workflows/(superskills[^/]*|viper)\.yml$)'
-          cat "$GITHUB_OUTPUT"
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' \
+            > "$RUNNER_TEMP/files.txt"
+          cat "$RUNNER_TEMP/files.txt"
+      - id: match
+        name: Match them to projects
+        run: node tools/viper.mjs changed --files "$RUNNER_TEMP/files.txt" | tee -a "$GITHUB_OUTPUT"
+
+  repository:
+    uses: ./.github/workflows/repository.yml
 
   devmate:
     needs: changes
@@ -54,40 +63,49 @@ jobs:
     if: needs.changes.outputs.tradepilot212 == 'true'
     uses: ./.github/workflows/tradepilot212.yml
 
-  xuanshu:
-    needs: changes
-    if: needs.changes.outputs.xuanshu == 'true'
-    uses: ./.github/workflows/xuanshu.yml
-
   superskills:
     needs: changes
     if: needs.changes.outputs.superskills == 'true'
     uses: ./.github/workflows/superskills.yml
 
+  xuanshu:
+    needs: changes
+    if: needs.changes.outputs.xuanshu == 'true'
+    uses: ./.github/workflows/xuanshu.yml
+
   validation-gate:
     name: Validation Gate
     if: ${{ always() }}
-    needs: [changes, devmate, tradepilot212, xuanshu, superskills]
+    needs: [changes, repository, devmate, tradepilot212, superskills, xuanshu]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require every changed project to pass
+      # Every job above is listed in needs, so this reads them all: the repository checks and the change detection
+      # must succeed, and a project job may be skipped only when the pull request does not touch that project.
+      - name: Require the repository checks and every changed project to pass
         env:
-          CHANGES: ${{ needs.changes.result }}
-          DEVMATE_CHANGED: ${{ needs.changes.outputs.devmate }}
-          DEVMATE: ${{ needs.devmate.result }}
-          TRADEPILOT212_CHANGED: ${{ needs.changes.outputs.tradepilot212 }}
-          TRADEPILOT212: ${{ needs.tradepilot212.result }}
-          XUANSHU_CHANGED: ${{ needs.changes.outputs.xuanshu }}
-          XUANSHU: ${{ needs.xuanshu.result }}
-          SUPERSKILLS_CHANGED: ${{ needs.changes.outputs.superskills }}
-          SUPERSKILLS: ${{ needs.superskills.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          [ "$CHANGES" = success ] || { echo "Could not list the changed files."; exit 1; }
-          failed=0
-          for project in DEVMATE TRADEPILOT212 XUANSHU SUPERSKILLS; do
-            changed="${project}_CHANGED"; result="${!project}"
-            echo "$project: changed=${!changed} result=$result"
-            if [ "${!changed}" = true ] && [ "$result" != success ]; then failed=1; fi
-          done
-          exit $failed
+          report=$(jq -r '
+            (.changes.outputs // {}) as $changed
+            | to_entries[]
+            | .key as $job
+            | (if $job == "changes" or $job == "repository" then "always" else ($changed[$job] // "unknown") end) as $runs
+            | ({success: "✅ passed", skipped: "⏭️ not touched", failure: "❌ failed", cancelled: "⛔ cancelled"}[.value.result]
+                // .value.result) as $shown
+            | ((.value.result == "success")
+                or (.value.result == "skipped" and $runs == "false")) as $ok
+            | "\($job)\t\($runs)\t\($shown)\t\($ok)"' <<<"$NEEDS")
+          {
+            echo "### Validation Gate"
+            echo
+            echo "| Job | Touched | Result |"
+            echo "| --- | --- | --- |"
+            awk -F'\t' '{ print "| " $1 " | " $2 " | " $3 " |" }' <<<"$report"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=$(awk -F'\t' '$4 != "true" { print $1 }' <<<"$report")
+          if [ -n "$failed" ]; then
+            echo "Did not pass: $(echo "$failed" | paste -sd ' ')"
+            exit 1
+          fi
+          echo "Every required job passed."

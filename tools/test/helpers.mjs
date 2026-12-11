@@ -1,0 +1,40 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DEFAULT_ROOT, readRegistry } from '../lib/registry.mjs';
+
+/**
+ * A scratch copy of the repository, small enough for tests: every root file, and of each project only what the
+ * root checks read (its top-level files, its plugin manifests and its Markdown, which root documents link to).
+ * It is not a Git checkout.
+ */
+export function copyRepository() {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'viper-test-'));
+  const projects = new Set(readRegistry().projects.map((project) => project.id));
+  const skip = new Set(['.git', 'node_modules', 'dist']);
+  const walk = (relative) => {
+    for (const entry of fs.readdirSync(path.join(DEFAULT_ROOT, relative), { withFileTypes: true })) {
+      if (skip.has(entry.name)) continue;
+      const child = relative ? `${relative}/${entry.name}` : entry.name;
+      const [top] = child.split('/');
+      const inProject = projects.has(top);
+      if (entry.isDirectory()) {
+        walk(child);
+        continue;
+      }
+      const depth = child.split('/').length;
+      const needed = depth <= 2 || child.includes('/.claude-plugin/') || entry.name === 'plugin.json' || entry.name.endsWith('.md');
+      if (inProject && !needed) continue;
+      fs.mkdirSync(path.join(target, relative), { recursive: true });
+      fs.copyFileSync(path.join(DEFAULT_ROOT, child), path.join(target, child));
+    }
+  };
+  walk('');
+  return { root: target, remove: () => fs.rmSync(target, { recursive: true, force: true }) };
+}
+
+/** @param {string} root @param {string} file @param {(text: string) => string} change */
+export function edit(root, file, change) {
+  const full = path.join(root, file);
+  fs.writeFileSync(full, change(fs.readFileSync(full, 'utf8')));
+}

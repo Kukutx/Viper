@@ -1,0 +1,17 @@
+# Secret scan of the whole history (repository.yml). gitleaks' own rules, without its generic "api key" pattern: in
+# this repository that one only ever matched variable names, storage keys and the fake credentials of tests.
+# Provider-specific rules (cloud keys, GitHub, Slack and npm tokens, private keys and others) stay on.
+title = "Viper"
+
+[extend]
+useDefault = true
+disabledRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "Tests, fixtures and example configuration hold fake credentials on purpose."
+paths = [
+  '''(^|/)(tests?|__tests__|fixtures)/''',
+  '''\.test\.[cm]?[jt]sx?$''',
+  '''(^|/)test_[^/]*\.py$''',
+  '''(^|/)\.(env|dev\.vars)(\.[^/]*)?\.example$''',
+]

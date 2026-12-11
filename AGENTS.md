@@ -1,14 +1,17 @@
 # Viper: notes for agents
 
-Viper is the monorepo of plugin and MCP projects: MCP servers, apps, editor plugins and Agent Skills that add capabilities to ChatGPT, Claude and other clients. Each top-level folder is an independent project with its own README, AGENTS.md or CLAUDE.md, toolchain, dependencies and licence. Start with the project table in the root [README.md](README.md), then read the instructions of the project you are changing.
+Viper is the monorepo of plugin and MCP projects: MCP servers, apps, editor plugins and Agent Skills that add capabilities to ChatGPT, Claude and other clients. Each top-level folder is an independent project with its own README, AGENTS.md or CLAUDE.md, toolchain, dependencies and licence. Start with the project table in the root [README.md](README.md), then read the instructions of the project you are changing. [CONTRIBUTING.md](CONTRIBUTING.md) has the shared conventions.
 
 ## Rules
 
 - Run commands inside the project folder. Projects share no dependencies, lockfiles or configuration and do not import each other's code.
 - A project's own rules (test commands, versions, release method) are in its folder. CI lives at the root in `.github/workflows/<folder>*.yml`; Dependabot in the root `.github/dependabot.yml`.
 - To change a project's CI, edit its root workflow. Workflows enter the project folder with `defaults.run.working-directory`; action inputs that take paths (dependency cache paths, artifact paths, Docker build context, step-level `working-directory`) need the project folder prefix.
-- The default branch is `main`. Changes go through a PR and merge when `Validation Gate` is green. PR checks start from the root `viper.yml`: it sees which projects a PR touches, calls only their workflows and sums them up in one `Validation Gate` (the check branch protection requires). Project workflows trigger by path only on pushes to `main`; on PRs they run through `workflow_call`.
+- The default branch is `main`. Changes go through a PR and merge when `Validation Gate` is green. PR checks start from the root `viper.yml`: it sees which projects a PR touches, calls only their workflows, always calls the repository checks (`repository.yml`) and sums them up in one `Validation Gate` (the check branch protection requires). Dependabot updates that are not a new major version merge by themselves once the gate passes, except DevMate's. Project workflows trigger by path only on pushes to `main`; on PRs they run through `workflow_call`.
 - The repository is public: never commit tokens, passwords, server addresses, email addresses or any other secret or personal information.
+- `tools/projects.json` is the one list of projects: folder, name, summary, stack, licence, workflow, the paths that belong to it and its Dependabot ecosystems. The README table is generated from it (`node tools/viper.mjs readme --write`), and `viper.yml` routes pull requests with its paths. Change a project's paths, name or licence there, then make its workflow's `on.push.paths` match.
+- After changing anything outside the project folders (workflows, Dependabot, issue forms, marketplaces, root documents, `tools/`), run `cd tools && npm ci && npm test && node viper.mjs check`. It names the file to change for every disagreement; `repository.yml` runs it, with actionlint, zizmor, gitleaks and dependency review, on every pull request.
+- Workflow rules (enforced): least-privilege `permissions`, every action pinned to a full commit SHA with the version as a comment, `persist-credentials: false` on checkout, `timeout-minutes` on every job, event values passed to scripts through `env:`. Exceptions to zizmor go in `.github/zizmor.yml` with a reason.
 
 ## Release and install channels
 
@@ -18,4 +21,4 @@ Viper is the monorepo of plugin and MCP projects: MCP servers, apps, editor plug
 - XuanShu: no deployment or release channel.
 - Other projects that need tags use `<folder>/v<version>`, never a bare version, so they cannot collide with DevMate, and mark their releases as not latest (`gh release create --latest=false`) so GitHub's Latest stays DevMate. DevMate's `devmate update` reads only bare version tags and is unaffected.
 
-To add a project, follow "Adding a project" in the README: add it to the project table and to `changes` and the Validation Gate in `viper.yml`.
+To add a project, run `node tools/viper.mjs new <folder> --description "..."` (template in `tools/templates/`), or follow "Bringing in an existing repository" in CONTRIBUTING.md; then `node tools/viper.mjs check` must pass.

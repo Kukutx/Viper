@@ -1,0 +1,10 @@
+# Exceptions to zizmor's findings (repository.yml runs it on every pull request). Each needs a reason.
+rules:
+  # DevMate's release restores the npm cache that its own checks on main wrote. Whether to give that up for a
+  # slower release is DevMate's decision; the finding is kept visible here instead of being fixed around.
+  cache-poisoning:
+    ignore:
+      - devmate-release.yml
+  # Suggests `$/...` for this repository's own reusable workflows; viper.yml keeps the `./...` form it has always used.
+  self-repository:
+    disable: true
