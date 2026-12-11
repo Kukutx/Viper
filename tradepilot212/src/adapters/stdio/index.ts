@@ -16,12 +16,14 @@ import { loadLocalEnv, openLocalRuntime } from "../node/local-runtime.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadLocalEnv();
 const allowWrites = /^(1|true|yes)$/i.test(process.env.TRADEPILOT_ALLOW_WRITES ?? "");
-const { root, dataDir, config, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212", demoAutomation: allowWrites });
+const { settingsDir, dataDir, config, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212", demoAutomation: allowWrites });
 
+// Beside the bundle (plugin/widget.html), or the build of a clone run from source; never the working folder, which is
+// whatever project the host has open.
 const widgetCandidates = [
   process.env.TRADEPILOT_WIDGET_HTML,
   path.join(here, "widget.html"),
-  path.join(root, "dist", "widget", "index.html"),
+  path.resolve(here, "..", "..", "..", "dist", "widget", "index.html"),
 ].filter((item): item is string => Boolean(item));
 
 async function widgetHtml(): Promise<string> {
@@ -35,4 +37,4 @@ const scopes = new Set(allowWrites ? ["trade:read", "trade:write"] : ["trade:rea
 const server = createMcpServer(services, config, widgetHtml, scopes);
 await server.connect(new StdioServerTransport());
 startScheduler();
-log(`ready (writes ${allowWrites ? "enabled" : "disabled"}${config.sampleData ? ", sample data" : ""}, state in ${dataDir})`);
+log(`ready (writes ${allowWrites ? "enabled" : "disabled"}${config.sampleData ? ", sample data" : ""}, settings from ${settingsDir}, state in ${dataDir})`);

@@ -490,13 +490,20 @@ describe("manage_backup", () => {
     expect(over.content[0]!.text).toMatch(/more than the 16 MB a restore reads/);
   }, 30_000);
 
-  it("leaves plans out of a restore where the server has no order tools", async () => {
+  it("previews but never imports where the server has no order tools, and leaves plans out of its preview", async () => {
     const json = JSON.stringify((await new Backups({ config, store: await filled() }).export("demo", now)).backup);
     const target = new MemoryStateStore();
     const call = await connect(target, ["trade:read"]);
-    const done = await call({ action: "import", content: json });
-    expect(done.structuredContent!.kinds).toContainEqual(expect.objectContaining({ name: "plans", skipped: 2, added: 0 }));
-    expect(await target.list("plan:")).toEqual([]);
-    expect(await target.list("journal:")).toHaveLength(1);
+    const preview = await call({ action: "preview", content: json });
+    expect(preview.isError).toBeFalsy();
+    expect(preview.structuredContent!.kinds).toContainEqual(expect.objectContaining({ name: "plans", skipped: 2, added: 0 }));
+    expect((await call({ action: "export", environment: "demo" })).isError).toBeFalsy();
+    // A replace could wipe every note and alert, so a read-only grant cannot import, whatever the mode.
+    for (const mode of ["merge", "replace"]) {
+      const refused = await call({ action: "import", content: json, mode });
+      expect(refused.isError).toBe(true);
+      expect(refused.structuredContent).toMatchObject({ error: { code: "WRITE_ACCESS_REQUIRED" } });
+    }
+    expect(await target.list("")).toEqual([]);
   }, 30_000);
 });

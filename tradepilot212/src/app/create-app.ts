@@ -1,4 +1,3 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -6,7 +5,7 @@ import type { RuntimeConfig } from "../core/config.js";
 import { bearer, installOAuth, type OAuthVariables } from "../core/oauth.js";
 import type { StateStore } from "../core/state-store.js";
 import type { InstrumentCache } from "../core/trading-service.js";
-import { createMcpServer, MAX_MCP_REQUEST_BYTES, REQUEST_TOO_LARGE } from "../core/mcp.js";
+import { createMcpServer, MAX_MCP_REQUEST_BYTES, mcpHttpTransport, REQUEST_TOO_LARGE } from "../core/mcp.js";
 import { createServices, type Services } from "./services.js";
 import { APP_META } from "../shared/meta.js";
 
@@ -28,8 +27,9 @@ export function createApp(deps: AppDependencies) {
     const length = Number(c.req.header("content-length") ?? 0);
     if (length > MAX_MCP_REQUEST_BYTES) return c.json(REQUEST_TOO_LARGE, 413);
     try {
-      const server = createMcpServer(services, deps.config, deps.widgetHtml, c.get("oauthScopes"));
-      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      // A server per request never sees the client's initialize, so it cannot ask in the host's own form (hostForms).
+      const server = createMcpServer(services, deps.config, deps.widgetHtml, c.get("oauthScopes"), { hostForms: false });
+      const transport = mcpHttpTransport();
       await server.connect(transport);
       return await transport.handleRequest(c.req.raw);
     } catch (error) {

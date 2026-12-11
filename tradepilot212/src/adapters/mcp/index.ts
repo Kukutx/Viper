@@ -9,20 +9,19 @@
 import { timingSafeEqual } from "node:crypto";
 import process from "node:process";
 import { serve } from "@hono/node-server";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { Hono } from "hono";
-import { createMcpServer, MAX_MCP_REQUEST_BYTES, REQUEST_TOO_LARGE } from "../../core/mcp.js";
+import { createMcpServer, MAX_MCP_REQUEST_BYTES, mcpHttpTransport, REQUEST_TOO_LARGE } from "../../core/mcp.js";
 import { APP_META } from "../../shared/meta.js";
 import { loadLocalEnv, openLocalRuntime } from "../node/local-runtime.js";
 import { headlessSettings, type HttpSettings } from "./settings.js";
 
 loadLocalEnv();
 const settings = headlessSettings(process.env, process.argv.slice(2));
-const { dataDir, config, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212-mcp", demoAutomation: settings.writes !== "off" });
+const { settingsDir, dataDir, config, services, log, startScheduler } = await openLocalRuntime({ name: "tradepilot212-mcp", demoAutomation: settings.writes !== "off" });
 const noWidget = async () => "";
 const newServer = () => createMcpServer(services, config, noWidget, settings.scopes, settings.options);
-const described = `writes ${settings.writes}${config.sampleData ? ", sample data" : ""}, state in ${dataDir}`;
+const described = `writes ${settings.writes}${config.sampleData ? ", sample data" : ""}, settings from ${settingsDir}, state in ${dataDir}`;
 
 function sameToken(given: string, expected: string): boolean {
   const a = Buffer.from(given), b = Buffer.from(expected);
@@ -39,7 +38,7 @@ function serveHttp({ host, port, token }: HttpSettings) {
     try {
       // One server per request: the transport is stateless, so no session ties requests together.
       const server = newServer();
-      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      const transport = mcpHttpTransport();
       await server.connect(transport);
       return await transport.handleRequest(c.req.raw);
     } catch (error) {

@@ -3,7 +3,7 @@ import {
   registerAppTool as registerAppToolBase,
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { TOOL_OUTPUT } from "./tool-output.js";
 import { registerPromptsAndResources } from "./mcp-prompts.js";
@@ -55,7 +55,6 @@ const ORDER_INSTRUCTIONS = [
   "Where it is not shown (a terminal or another text-only host), show the user the draft from the tool's text.",
   "If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing), show them its summary with the amount, notes and policy checks,",
   "and call app_execute_* with that token only after they explicitly confirm in this conversation. For Live, pass liveAcknowledged=true only after they confirm they understand real money is used.",
-  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution.",
 ].join(" ");
 
@@ -64,11 +63,15 @@ const HEADLESS_ORDER_INSTRUCTIONS = [
   "Orders: review_* tools and plan_portfolio_rebalance only draft; they never send anything.",
   "Show the user the draft from the tool's text. If they want it sent, call the matching app_prepare_* tool to validate it (this sends nothing),",
   "show them its summary with the amount, notes and policy checks, and call app_execute_* with that token only after they explicitly confirm in this conversation.",
-  "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.",
   "Never resend an order whose result is unknown; check it with app_verify_unknown_execution.",
 ].join(" ");
+// A server that saw the client's initialize knows whether the host can show a form; one made for a single HTTP request
+// never does, so it promises none.
+const HOST_FORM_INSTRUCTIONS = "A host that can show forms asks the user in its own form before app_execute_* sends anything; a declined form sends nothing (CONFIRMATION_DECLINED), so do not call it again unless the user asks.";
+const noHostFormInstructions = (ui: boolean) => `This server answers each request on its own and cannot ask the user in the host's own form, so ${ui ? "where the widget is not shown, " : ""}app_execute_* sends on your call alone: make it only after the user's explicit yes in this conversation.`;
 const DEMO_ONLY_INSTRUCTIONS = "This server changes only the Demo account: reads cover Demo and Live, and any Live write is refused (LIVE_WRITES_DISABLED). Do not draft Live orders for sending.";
 const LIVE_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it, real money included, in the host's own form; a host that cannot show forms gets CONFIRMATION_UNAVAILABLE and nothing is sent. Do not pass liveAcknowledged on the user's behalf.";
+const LIVE_NO_FORM_INSTRUCTIONS = "A Live write is sent only after the user ticks it in the host's own form, which this server cannot show over HTTP: every Live write is refused (CONFIRMATION_UNAVAILABLE), so do not draft Live orders for sending.";
 
 /** Today's mix's bad week, one in 20, for the allocation's one-line summary. */
 function badWeekText(mix: HoldingMix | undefined): string {
@@ -208,6 +211,13 @@ const UI_ONLY_TOOL = /^app_(get|list)_/;
  * a megabyte for the rest of the request; well under what Cloudflare Workers takes (100 MB).
  */
 export const MAX_MCP_REQUEST_BYTES = 2 * MAX_BACKUP_BYTES + 1_048_576;
+/**
+ * The transport an HTTP request is answered with (the app's and the headless server's): stateless, and taking a request
+ * up to MAX_MCP_REQUEST_BYTES. The SDK's own limit (4 MiB) is under the size of a backup a restore takes.
+ */
+export function mcpHttpTransport(): WebStandardStreamableHTTPServerTransport {
+  return new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, maxRequestBodySize: MAX_MCP_REQUEST_BYTES });
+}
 /** The answer to a larger request: what the limit is, and that a backup within its own limit always fits. */
 export const REQUEST_TOO_LARGE = {
   error: "request_too_large",
@@ -227,6 +237,12 @@ export interface McpServerOptions {
    * one cannot send to Live: the model's word that the user agreed is not enough.
    */
   liveNeedsHostForm?: boolean;
+  /**
+   * Whether this server can ask in the host's own form (default): only one that saw the client's initialize knows the
+   * host can. One made for a single HTTP request (the app's /mcp, the headless server's HTTP) cannot, so its
+   * instructions promise no form, and a Live write that needs one is refused.
+   */
+  hostForms?: boolean;
 }
 
 
@@ -247,7 +263,7 @@ export function createMcpServer(
   config: RuntimeConfig,
   widgetHtml: () => Promise<string>,
   scopes: ReadonlySet<string> = new Set(["trade:read", "trade:write"]),
-  { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false }: McpServerOptions = {},
+  { ui = true, writeEnvironments = ["demo", "live"], liveNeedsHostForm = false, hostForms = true }: McpServerOptions = {},
 ): McpServer {
   const canWrite = scopes.has("trade:write");
   const registerAppTool = registerWatchedTool(ui);
@@ -269,8 +285,9 @@ export function createMcpServer(
   const instructions = [
     config.sampleData ? SAMPLE_INSTRUCTIONS : "",
     canWrite ? (ui ? ORDER_INSTRUCTIONS : HEADLESS_ORDER_INSTRUCTIONS) : "",
+    canWrite ? (hostForms ? HOST_FORM_INSTRUCTIONS : noHostFormInstructions(ui)) : "",
     canWrite && !liveWrites ? DEMO_ONLY_INSTRUCTIONS : "",
-    canWrite && liveWrites && liveNeedsHostForm ? LIVE_FORM_INSTRUCTIONS : "",
+    canWrite && liveWrites && liveNeedsHostForm ? (hostForms ? LIVE_FORM_INSTRUCTIONS : LIVE_NO_FORM_INSTRUCTIONS) : "",
   ].filter(Boolean).join("\n\n");
   const server = new McpServer({
     name: "tradepilot212",
@@ -1602,7 +1619,7 @@ export function createMcpServer(
     "manage_backup",
     {
       title: "Back Up or Restore TradePilot Data",
-      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now.${canWrite ? "" : " This server has no order tools, so plans in a backup are left out of a restore."} It places no orders.`,
+      description: `Back up or restore TradePilot's own data for one account: journal notes, target weights, the watchlist, the goal, investment plans, price, account and listing alerts, and the daily account-value record (Trading 212 keeps none of these, and a lost day of the value record cannot be read again). export returns the backup as one JSON document (in structuredContent.backup and as the text after the summary) to save as a file; API keys, sign-ins, tokens, locks and caches are never in it. preview is a dry run of a restore: per kind, how many entries would be added, replaced, left unchanged, left out or removed; it writes nothing. import restores, with mode merge (default: entries the backup lacks stay) or replace (they are removed; recorded days of the account value are always kept, and a day both sides have keeps the later reading). Always preview first and show the user what it would do; import only after they agree. Pass the backup file's JSON text as content. environment is the account to restore into, the backup's own by default; restoring into the other account also needs allowOtherEnvironment, so a Demo backup never lands on Live by accident, and leaves the daily account value out (it stays with the account it was recorded in). Restored plans never run unattended: autoExecute is off, Live or Demo, until the user turns it on again on a Demo plan; a plan whose due date passed is due at its next date from now. import needs order tools (trade:write), since it can replace what is saved; export and preview only read.${canWrite ? "" : " This server has no order tools: it can export and preview a backup but not import one."} It places no orders.`,
       inputSchema: z.object({
         action: z.enum(["export", "preview", "import"]),
         environment: environmentEnum.optional().describe("export: the account to back up (default: the server's default account). preview and import: the account to restore into (default: the backup's own)"),
@@ -1621,6 +1638,9 @@ export function createMcpServer(
           const text = `${backupExportText(exported)} Save the JSON below as ${exported.fileName}; restore it with manage_backup (preview, then import).`;
           return { content: [{ type: "text" as const, text: `${text}\n\n${JSON.stringify(exported.backup)}` }], structuredContent: exported as unknown as Record<string, unknown> };
         }
+        // A restore can replace every note, plan and alert, so it is a write: a read-only grant previews but does not import.
+        if (action === "import" && !canWrite)
+          fail("WRITE_ACCESS_REQUIRED", "Importing a backup needs order tools enabled (trade:write; TRADEPILOT_ALLOW_WRITES=true or TRADEPILOT_WRITES on a local server), since it can replace what is saved. export and preview work without it.", { action: "import" });
         if (!content) return toolError(new Error("content (the backup file's JSON text) is required to preview or import a backup"));
         const options = { ...(environment ? { environment } : {}), mode, ...(allowOtherEnvironment === undefined ? {} : { allowOtherEnvironment }), allowPlans: canWrite };
         const report = action === "preview" ? await backups.preview(content, options) : await backups.restore(content, options);
@@ -2091,7 +2111,7 @@ export function createMcpServer(
       {
         title: "Prepare order cancellation",
         description: "App-only cancellation validation; does not cancel yet.",
-        inputSchema: z.object({ environment: environmentEnum, orderId: z.string().min(1) }),
+        inputSchema: z.object({ environment: environmentEnum, orderId: z.string().min(1).max(24).describe("The numeric Trading 212 order id") }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         _meta: { ui: { visibility: ["app"] } },
       },

@@ -353,9 +353,12 @@ export class Notifications {
     const request = deliveryFor(target, message, text, events);
     if (this.deps.config.notifyWebhookSecret) request.headers["X-TradePilot-Signature"] = `sha256=${await signature(this.deps.config.notifyWebhookSecret, request.body)}`;
     try {
-      const response = await this.deps.fetcher(request.url, { method: "POST", headers: request.headers, body: request.body, signal: AbortSignal.timeout(5000) });
-      if (!response.ok) console.error(JSON.stringify({ message: "TradePilot notification rejected", format: target.format, host: new URL(target.url).hostname, status: response.status }));
-      return { ok: response.ok, status: response.status };
+      // A redirect is never followed: it would carry the event, and the signature, to an address that was not set.
+      const response = await this.deps.fetcher(request.url, { method: "POST", headers: request.headers, body: request.body, redirect: "manual", signal: AbortSignal.timeout(5000) });
+      const redirected = response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
+      const ok = response.ok && !redirected;
+      if (!ok) console.error(JSON.stringify({ message: redirected ? "TradePilot notification redirected, not followed" : "TradePilot notification rejected", format: target.format, host: new URL(target.url).hostname, status: response.status }));
+      return { ok, status: response.status, ...(redirected ? { error: "redirected; redirects are not followed" } : {}) };
     } catch (error) {
       const reason = failureReason(error);
       console.error(JSON.stringify({ message: "TradePilot notification failed", format: target.format, host: new URL(target.url).hostname, error: reason }));

@@ -839,3 +839,59 @@ describe("currencies, uncertain results and Live confirmations", () => {
     expect(writes).toEqual(["DELETE /equity/orders/42"]);
   });
 });
+
+describe("rates and order ids the caller passes", () => {
+  const nesn: Instrument = { ticker: "NESNz_EQ", name: "Nestle", shortName: "NESN", currencyCode: "CHF" };
+  const quotes = (rate: number): QuoteProvider => ({ name: "stooq", symbolFor: () => "nesn.sw", quote: async () => undefined,
+    fxRate: async (from, to) => ({ from, to, rate, asOf: new Date().toISOString(), source: "stooq" as const }) });
+  const order = (quantity: number, fxRate?: number): OrderDraft => ({ environment: "demo", ticker: nesn.ticker, side: "buy", type: "limit", limitPrice: 100, quantity, timeValidity: "DAY", ...(fxRate ? { fxRate } : {}) });
+
+  it("values an order at whichever of the quote source's rate and a rate passed in makes it larger", () => {
+    const account = { currency: "EUR", cash: { availableToTrade: 100_000 } };
+    const caps = { maxOrderNotional: 10_000, maxOrderQuantity: 0 };
+    const rates = { EUR: 1, CHF: 0.94 };
+    const quoted = new Set(["CHF"]);
+    // 500 CHF is about 532 EUR at the quote source's 0.94; a passed 100 CHF per EUR would make it 5 EUR.
+    expect(validateOrderAgainstSnapshot(order(5, 100), nesn, undefined, account, caps, rates, undefined, quoted).accountNotional).toBeCloseTo(500 / 0.94, 6);
+    // A passed rate that values it higher is used: the order is never valued under either.
+    expect(validateOrderAgainstSnapshot(order(5, 0.5), nesn, undefined, account, caps, rates, undefined, quoted).accountNotional).toBeCloseTo(1000, 6);
+    // A rate your holdings imply still wins outright.
+    expect(validateOrderAgainstSnapshot(order(5, 0.5), nesn, undefined, account, caps, rates).accountNotional).toBeCloseTo(500 / 0.94, 6);
+  });
+
+  it("refuses an order a passed rate would slip under MAX_ORDER_NOTIONAL, in a review, a confirmation and a basket", async () => {
+    const writes: string[] = [];
+    const service = new TradingService({ config: { ...config(), maxOrderNotional: 500 }, store: new MemoryStateStore(), fetcher: fxFetch({ unheld: true, writes }), quotes: quotes(0.94) });
+    // 500 CHF is about 532 EUR, over the 500 EUR cap, however the caller states the rate.
+    await expect(service.prepareOrder(order(5, 100))).rejects.toMatchObject({ code: "ORDER_NOTIONAL_LIMIT", details: { requested: 531.91, currency: "EUR" } });
+    await expect(service.resolveOrderIntent({ environment: "demo", instrument: "NESNz_EQ", side: "buy", type: "limit", limitPrice: 100, timeValidity: "DAY", fxRate: 100, sizing: { mode: "quantity", quantity: 5 } }))
+      .rejects.toMatchObject({ code: "ORDER_NOTIONAL_LIMIT" });
+    await expect(service.prepareBasket({ environment: "demo", purpose: "custom", title: "x", drafts: [order(5, 100)] })).rejects.toMatchObject({ code: "ORDER_NOTIONAL_LIMIT" });
+    // Under the cap at the quote source's rate it goes through, valued at that rate.
+    const fine = await service.prepareOrder(order(4, 100));
+    expect(fine.estimatedAccountNotional).toBeCloseTo(400 / 0.94, 6);
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses an order id that is not digits before anything reaches Trading 212", async () => {
+    const requests: string[] = [];
+    const base = fxFetch();
+    const fetcher = (async (input: URL | RequestInfo, init?: RequestInit) => {
+      requests.push(`${init?.method ?? "GET"} ${typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url}`);
+      return base(input, init);
+    }) as typeof fetch;
+    const service = new TradingService({ config: config(), store: new MemoryStateStore(), fetcher });
+    // "." would resolve to DELETE /equity/orders/, the order list itself.
+    for (const id of [".", "..", "../positions", "42/..", "4 2", "", "42x"])
+      await expect(service.prepareCancel("demo", id), id).rejects.toMatchObject({ code: "INVALID_INPUT", details: { field: "orderId" } });
+    expect(requests).toEqual([]);
+    // The client refuses one too, whoever calls it.
+    const { Trading212Client } = await import("./trading212-client.js");
+    const client = new Trading212Client("demo", config(), fetcher);
+    await expect(client.cancelOrder(".")).rejects.toThrow(/digits only/);
+    await expect(client.getOrder("..")).rejects.toThrow(/digits only/);
+    await expect(client.deletePie(Number.NaN)).rejects.toThrow(/positive whole number/);
+    expect(requests).toEqual([]);
+    expect((await service.prepareCancel("demo", " 42 ")).orderId).toBe("42");
+  });
+});

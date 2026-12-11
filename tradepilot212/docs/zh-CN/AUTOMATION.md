@@ -250,7 +250,7 @@ Trading 212 的 Public API 没有行情接口；它只报告你持有仓位的�
 
 `NOTIFY_LOCALE=zh-CN` 让通知用中文书写（默认 `en`）：事件名称、买入或卖出、股数，数字按中文习惯书写，成交金额带币种（€1,303.75）。
 
-默认发送以下类型：`order_submitted`、`order_status_unknown`、`order_filled`、`order_partly_filled`、`order_outcome_unknown`、`cancel_status_unknown`、`basket_submitted`、`plan_due`、`plan_auto_executed`、`plan_skipped`、`protective_sibling_cancelled`、`protective_attention`、`cancel_rejected`、`pie_submitted`、`pie_status_unknown`、`price_alert_triggered`、`account_alert_triggered`、`new_listings`、`goal_milestone`、`allocation_drift` 和 `daily_digest`。`NOTIFY_EVENTS` 会替换这份列表。设置 `NOTIFY_WEBHOOK_SECRET` 后，无论哪种服务，每个请求都会带上 `X-TradePilot-Signature: sha256=<HMAC of the body>`。
+默认发送以下类型：`order_submitted`、`order_status_unknown`、`order_filled`、`order_partly_filled`、`order_outcome_unknown`、`cancel_status_unknown`、`basket_submitted`、`plan_due`、`plan_auto_executed`、`plan_skipped`、`protective_sibling_cancelled`、`protective_attention`、`cancel_rejected`、`pie_submitted`、`pie_status_unknown`、`price_alert_triggered`、`account_alert_triggered`、`new_listings`、`goal_milestone`、`allocation_drift` 和 `daily_digest`。`NOTIFY_EVENTS` 会替换这份列表。设置 `NOTIFY_WEBHOOK_SECRET` 后，无论哪种服务，每个请求都会带上 `X-TradePilot-Signature: sha256=<HMAC of the body>`。签名只覆盖请求体，不含时间，所以不能重复处理的接收方应记下已经见过的 `event.id`（重试时 id 不变）。不会跟随重定向：返回重定向的地址算作没有接收这条消息，按上面的规则重试，所以请填写最终地址。
 
 每个请求最多等 5 秒。某个地址没有接收的通知，会由定时任务在 1 分钟后重试，之后依次隔 5、15、60、180 分钟，仍失败就放弃（记入日志）；其他已经收到的地址不会重复发送。没有任何地址接收的每日摘要交给摘要自己的重试（每 15 分钟一次）。等待中的通知保存在服务器的存储里，最多 200 条、最长 30 小时。
 
@@ -297,7 +297,7 @@ Trading 212 的 Public API 没有行情接口；它只报告你持有仓位的�
 - `merge`（默认）：加入备份里的内容，两边都有的以备份为准；只有当前账户有的保持不变。
 - `replace`：备份里有的每一类数据，都改成和备份完全一致，备份里没有的条目会被删除。备份里根本没有的数据类型保持不变。
 - 账户价值在两种方式下都按天合并：只有一边有的日期都保留；两边都有的日期，保留记录时间较晚的那条；恢复不会删除任何已记录的日期。超过记录保留期限（约六年）的日期会被跳过。账户价值记录只属于一个 Trading 212 账户：备份里来自另一个账户的日期（比如另一台服务器上另一个账户的备份）会被跳过，既不会替换已记录的日期，也不会混进去；恢复到另一个环境，或者在样例账户和真实账户之间恢复时，账户价值整个跳过。
-- 恢复的计划不会自动执行。不论 Demo 还是 Live，恢复后的计划都会关闭 `autoExecute`，需要的话由你在 Demo 计划上重新打开；每个恢复的计划都要通过和保存计划时相同的检查（`assertAutoExecuteAllowed`）。下次执行时间已经过去的计划，会从现在起按下一个日期执行，所以恢复不会立刻触发一次执行。通过 MCP 恢复时，只有服务器开放了下单工具（`trade:write` 且允许写入）才会恢复计划；否则会跳过计划，预演里也会说明。
+- 恢复的计划不会自动执行。不论 Demo 还是 Live，恢复后的计划都会关闭 `autoExecute`，需要的话由你在 Demo 计划上重新打开；每个恢复的计划都要通过和保存计划时相同的检查（`assertAutoExecuteAllowed`）。下次执行时间已经过去的计划，会从现在起按下一个日期执行，所以恢复不会立刻触发一次执行。通过 MCP 导入需要服务器开放下单工具（`trade:write` 且允许写入），因为导入可能替换已保存的数据：没有的话，`manage_backup` 仍然可以导出和预演（预演会跳过计划并说明），导入则会以 `WRITE_ACCESS_REQUIRED` 拒绝。
 - 备份默认恢复到原来的账户。要恢复到另一个账户（把 Demo 备份恢复到 Live，或者反过来），需要 `allowOtherEnvironment: true`、界面里的勾选框，或命令行的 `--other-env`；否则会拒绝恢复。编号在另一个账户里已被占用的条目会换一个新编号，两个账户的条目都不会被移动或覆盖；交易日志会去掉和订单的关联，因为订单编号属于原来的账户。每日账户价值留在记录它的账户里，预演会说明这一点。
 - 数量上限和平时保存时一样：每个账户最多 50 个自选标的；每台服务器最多 2,000 条交易日志、50 个计划、50 个价格提醒和 50 个账户提醒；每笔订单只有一条日志。超出的部分会跳过并计入数量。
 - `replace` 时，当前账户已有、备份里也有的条目优先保留；所以当另一个账户占用了整台服务器上限的一部分时，跳过的是备份里新增的条目，而不是备份里本来就有的条目。
@@ -307,7 +307,7 @@ Trading 212 的 Public API 没有行情接口；它只报告你持有仓位的�
 
 在本地 Node 服务器上，`pnpm restore <file>` 会先打印预演结果，再询问是否写入。`--dry-run` 只打印预演，`--yes` 跳过询问（没有终端可以提问时必须加），`--mode replace`、`--env demo|live` 和 `--other-env` 的作用同上。
 
-`pnpm backup` 和 `pnpm restore` 读取的状态位置依次是：`--data <文件夹>`；`TRADEPILOT_DATA_DIR`；`.data`（HTTP 服务器，即 `pnpm start` 和 Docker）和 `~/.tradepilot212`（stdio 和无界面服务器）中有 `state.json` 的那个。Claude Code 插件把状态放在自己的插件数据目录里：用 `--data` 指定这个目录，或者改用界面或 `manage_backup`。服务器运行时也可以放心使用这两个命令，因为状态文件每次写入都会加锁。在 Docker 镜像里，在 `/app` 下运行 `node dist/node/adapters/node/backup-cli.js backup`（或 `restore <file>`）。Cloudflare 部署没有命令行，请使用界面或 `manage_backup`。
+`pnpm backup` 和 `pnpm restore` 读取的状态位置依次是：`--data <文件夹>`；`TRADEPILOT_DATA_DIR`；`.data`（HTTP 服务器，即 `pnpm start` 和 Docker）和 `~/.tradepilot212`（stdio 和无界面服务器）中有 `state.json` 的那个。Claude Code 插件把状态放在自己的插件数据目录里：用 `--data` 指定这个目录，或者改用界面或 `manage_backup`。服务器运行时也可以放心使用这两个命令，因为状态文件每次写入都会加锁。在 Docker 镜像里，在 `/app` 下运行 `node dist/node/adapters/node/backup-cli.js backup --out /app/.data`（或 `restore <file>`）：容器以 `node` 用户运行，只能写入 `/app/.data`。Cloudflare 部署没有命令行，请使用界面或 `manage_backup`。
 
 <a id="scheduled-research-l0"></a>
 ## 定时研究（L0）
