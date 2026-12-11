@@ -346,6 +346,8 @@ html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-
 .palette-box:focus-within{box-shadow:inset 0 -2px 0 var(--gold)}
 .palette-box .icon{font-size:var(--fs-2xl)}
 .palette-box input{flex:1;min-width:0;min-height:44px;padding:0;border:0;background:none;color:var(--text);font-size:var(--fs-lg);outline:none}
+/* The palette has its own close button; a second cross for clearing the text beside it reads as the same control. */
+.palette-box input::-webkit-search-cancel-button{display:none}
 .tool-palette{flex:1 1 auto;min-height:0;max-height:min(420px,58vh);overflow:auto;margin:0;padding:6px;list-style:none}
 .palette-opt{display:flex;align-items:center;gap:10px;min-width:0;min-height:36px;padding:7px 10px;border-radius:var(--radius-sm);color:var(--text2);font-size:var(--fs-md);cursor:pointer}
 .palette-opt.is-active{background:var(--accent-soft);color:var(--text)}
