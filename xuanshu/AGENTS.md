@@ -20,6 +20,8 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 - `app/astronomy.py`: astronomy and modern Chinese lunar calendar.
 - `app/engines.py`: BaZi / partial Zi Wei calculation.
 - `app/reference.py`: school-specific traditional lookup tables.
+- `app/ganzhi.py`: the one definition of stems, branches, the sexagenary cycle (pair/text -> index), the day-pillar and year-pillar counts, the three-harmony and seasonal branch groups and the lunar month/day names. Import them; never redefine them in another module.
+- `app/localtime.py`: IANA zone validation (`IanaZone`), `local_time_issue` (skipped/repeated wall-clock readings), `day_exists` and `day_start`. Every daylight-saving or skipped-day check goes through these.
 - `app/features.py`: calendar range, pair comparison, palace detail.
 - `app/workflows.py`: independently implemented twelve-day officers, yearly label sequence, and user-scored decision matrix. Distinguish cultural labels from empirical decisions.
 - `app/extended.py`: astronomical lunar inverse and sampled birth-time uncertainty, with explicit limitations.
@@ -42,6 +44,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 - `app/life_path.py`: user-reported life events beside 大运, solar year pillar, lunar-year four transformations and natal branch relations; co-occurrence only.
 - `static/cities.js`: offline birthplace presets (IANA zone + city-centre coordinates).
 - `app/chat.py`: optional LLM conversation (Anthropic SDK or OpenAI-compatible) over `mcp.call_tool`. The model must never compute charts itself; every call is traced. REST-only by design (MCP clients are already models). No server persistence; memory and life events come from the browser per request.
+- `app/tools.py`: the tool registry, one entry per tool (model, function, REST route and handler name, rule documents, chat panel members, partner-consent argument). MCP `tools/list` and `tools/call`, the REST routes and the chat panel lists are built from it; add a tool here, then add its docs title in `app/api_docs.py`.
 - `app/mcp.py`: shared MCP tool, resource and prompt transport logic.
 - `app/main.py`: FastAPI REST + Streamable HTTP MCP.
 - `app/static_cache.py`: the page and static files, read and gzip-compressed once per file version (path, mtime, size), revalidated by ETag.

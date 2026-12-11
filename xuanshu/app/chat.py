@@ -26,6 +26,7 @@ from .chat_verify import VERIFIERS, VerifyFn, chart_confidence, run_verifier
 from .engines import BirthInput
 from .life_path import LifeEvent
 from .mcp import TOOL_DEFS, call_tool
+from .tools import REGISTRY, panel_tools
 
 Language = Literal['zh-CN', 'zh-TW', 'en', 'ja']
 Mode = Literal['single', 'panel']
@@ -38,9 +39,8 @@ MEMORY_TOOL = 'propose_memory'
 # Chart tools whose results the browser draws as inline cards in the conversation.
 CHART_TOOLS = ('bazi_chart', 'ziwei_chart', 'qimen_hour_chart', 'combined_chart')
 MAX_CHARTS = 4
-# Tools that take other people's birth data; they run only with explicit user consent.
-PARTNER_TOOLS = {'pair_comparison': 'person_b', 'ziwei_pair_overlay': 'person_b', 'consultation_execute': 'partner',
-                 'group_relations': 'members'}
+# Tools that take other people's birth data (tool -> argument); they run only with explicit user consent.
+PARTNER_TOOLS = {tool.name: tool.partner_field for tool in REGISTRY if tool.partner_field}
 
 
 def _clean(value: str) -> str:
@@ -271,18 +271,12 @@ def build_system(req: ChatRequest) -> list[str]:
 
 # --- panel mode: one specialist per school plus a synthesizer ---------------
 
-# Boundary and calendar tools every specialist may use.
-SHARED_TOOLS = ('time_basis_audit', 'chart_quality_audit', 'birth_time_window', 'birth_boundary_map',
-                'solar_terms', 'lunar_to_gregorian', 'rule_comparison', 'symbolic_reading', 'chart_import_check',
-                'daily_almanac', 'rule_sensitivity_matrix')
+# Boundary and calendar tools every specialist may use; the tool registry says which tools each member may call.
+SHARED_TOOLS = panel_tools('shared')
 SPECIALISTS: dict[str, dict[str, Any]] = {
-    'bazi': {'label': '八字专家', 'school': '八字（四柱）',
-             'tools': ('bazi_chart', 'bazi_dayun', 'life_path_review', 'pair_comparison', 'group_relations', 'pillars_to_dates')},
-    'ziwei': {'label': '紫微斗数专家', 'school': '紫微斗数',
-              'tools': ('ziwei_chart', 'ziwei_professional_chart', 'palace_detail', 'annual_transformations',
-                        'annual_timeline', 'life_path_review', 'ziwei_pair_overlay', 'ziwei_horoscope')},
-    'qimen': {'label': '奇门与择时专家', 'school': '时家奇门、择日择时与历法',
-              'tools': ('qimen_hour_chart', 'qimen_reference_audit', 'date_candidate_scan', 'day_officers', 'calendar_days')},
+    'bazi': {'label': '八字专家', 'school': '八字（四柱）', 'tools': panel_tools('bazi')},
+    'ziwei': {'label': '紫微斗数专家', 'school': '紫微斗数', 'tools': panel_tools('ziwei')},
+    'qimen': {'label': '奇门与择时专家', 'school': '时家奇门、择日择时与历法', 'tools': panel_tools('qimen')},
 }
 MAX_SPECIALIST_REPORT_CHARS = 6000
 
