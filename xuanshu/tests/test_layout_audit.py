@@ -4,7 +4,11 @@ from pathlib import Path
 from frontend_source import workbench_js
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
+RAW_CSS = (ROOT / 'static/style.css').read_text(encoding='utf-8')
+# Font sizes are tokens of one type scale (--fs-*, defined once on :root); the rules below are checked with each
+# token replaced by its value, so they read as the sizes the browser uses.
+FS = dict(re.findall(r'--(fs-[\w-]+):([^;}]+)', RAW_CSS[:RAW_CSS.index('}')]))
+CSS = re.sub(r'var\(--(fs-[\w-]+)\)', lambda m: FS[m.group(1)], RAW_CSS)
 APP = workbench_js()
 HTML = (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
@@ -15,8 +19,9 @@ def test_sidebar_button_stays_on_the_panel_edge():
 
 
 def test_day_pillar_badge_and_english_headings():
-    # The badge sits on the pillar's top edge instead of over its heading; English headings are not letter-spaced.
-    assert re.search(r'\.pillar-badge\{position:absolute;top:0;left:50%;transform:translate\(-50%,-50%\)', CSS)
+    # The badge is a ribbon along the pillar's top, in the room every pillar keeps there, instead of over its heading;
+    # English headings are not letter-spaced.
+    assert '.pillar-badge{display:block;margin:calc(-1 * var(--pad-top)) calc(-1 * var(--pad-x)) 6px;' in CSS
     assert ':lang(en) .pillar-head{letter-spacing:.02em}' in CSS
     # A narrow pillar puts the void mark under its branch.
     assert '.pillar{container:pillar / inline-size}' in CSS and '@container pillar (max-width:240px){:lang(en) .void-mark' in CSS
@@ -24,7 +29,7 @@ def test_day_pillar_badge_and_english_headings():
 
 def test_latin_text_uses_the_sans_face():
     assert '--sans:' in CSS and 'font:.875rem/1.65 var(--sans)' in CSS
-    assert '.void-mark{position:absolute;top:2px;right:2px;font-family:var(--sans);' in CSS
+    assert '.void-mark{position:absolute;top:4px;left:calc(100% + 6px);font-family:var(--sans);' in CSS
     rule = re.search(r':lang\(en\) :is\(([^)]*(?:\([^)]*\)[^)]*)*)\)\{font-family:var\(--sans\)\}', CSS)
     assert rule and all(s in rule.group(1) for s in ('.wuxing-detail h5 b', '.element-bar>b', '.transform-star', '.cal-title', '.share-text'))
     # The share card's Zi Wei rows follow the interface language too.
@@ -188,7 +193,7 @@ def test_wider_text_spacing_cuts_nothing_off():
     assert '.luck-cell .luck-marks{margin-inline:-5px;max-width:calc(100% + 10px)}' in CSS
     assert '.luck-cell .luck-mark,.group-year-row .luck-mark{max-width:100%;white-space:normal}' in CSS
     assert '.group-member-head strong{min-width:0}' in CSS
-    assert '.ag-method{min-width:0;' in CSS and '.ag-param code{min-width:0;font-size:.71875rem;overflow-wrap:anywhere}' in CSS
+    assert '.ag-method{min-width:0;' in CSS and '.ag-param code{min-width:0;font-size:.75rem;overflow-wrap:anywhere}' in CSS
     assert '.chat-panel .profile-actions button{width:auto;flex:0 1 auto;max-width:100%;' in CSS
     assert '.qr-value dd{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;color:var(--text);overflow-wrap:anywhere}' in CSS
     assert 'width:max-content;margin:2px auto 0' not in CSS
@@ -230,3 +235,29 @@ def test_text_follows_the_browser_text_size():
     assert "new ResizeObserver(remarkScrollAreas).observe(probe);" in APP and '.rem-probe{position:absolute;' in CSS and 'width:1rem;' in CSS
     smoke = (ROOT / 'scripts/browser_smoke.py').read_text(encoding='utf-8')
     assert "LARGER = 'html{font-size:150% !important}'" in smoke and "found += ['larger ' + f for f in" in smoke
+
+
+def test_design_review_polish():
+    # An empty status line takes no room under a run button; it stays in place as the live region.
+    assert '.inline-msg:empty{min-height:0;margin:0}' in CSS
+    # Before a run the outline is drawn as empty frames, not as grey bars that read as loading.
+    assert '.xs-empty:not(.is-busy) .xs-ghost>span{animation:none;background:transparent;' in CSS
+    # The Zi Wei board's rows share one height; decade cards share one width.
+    assert 'grid-template-rows:repeat(4,minmax(132px,1fr))' in CSS
+    assert '.luck-decade{flex:1 0 5.75em;min-width:0;' in CSS
+    # The board's centre text keeps a halo of the panel colour, so the lines behind it never cross the letters.
+    assert '.board-center>:not(.center-symbol){text-shadow:' in CSS
+    # A table taller than the screen keeps its header row in view on a desk, never on paper.
+    assert re.search(r'@media screen and \(min-width:861px\)\{\s*\.table-wrap:has\(>\.data-table>thead\)\{max-height:', CSS)
+    assert '.table-wrap>.data-table>thead th{position:sticky;top:0;' in CSS
+    # The sidebar's top edge fades like its bottom edge, except in a contrast theme.
+    assert '.input-panel:not(.collapsed)::before{content:\'\';position:sticky;top:-22px;' in CSS
+    assert '@media (min-width:861px) and (forced-colors:active){.input-panel:not(.collapsed)::before{display:none}}' in CSS
+    # One serif stack and one page gutter, each defined once.
+    assert CSS.count("'Songti SC'") == 1 and CSS.count('--gutter:') == 2
+    # Between a phone and a wide desk the compact hero keeps its one link at the end of its line.
+    assert '@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto}}' in CSS
+    # BaZi glyph tiles never grow wider than their pillar (larger text, narrow phone).
+    assert 'width:1.55em;max-width:100%;' in CSS
+    # Notes in a row share one rule down their side; the last keeps its room before what follows.
+    assert '.disclaimer:has(+.disclaimer){margin-bottom:0}' in CSS and '.disclaimer+.disclaimer{margin-top:0;' in CSS
