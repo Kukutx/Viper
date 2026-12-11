@@ -26,7 +26,7 @@ This repository is an independently implemented Chinese calendar/cultural chart 
 - `static_cache.py`: the page and static files, read and gzip-compressed once per file version (path, mtime, size), revalidated by ETag (304). API and MCP responses are never compressed and are `no-store`.
 - `stdio.py`: stdio MCP (`python -m app.stdio`). `cli.py`: the `xuanshu` command (a subset of the tools, JSON output). `api_docs.py`: tag, title and request example per route for the self-hosted `/docs` page. `json_safety.py`: strict JSON decoding for every transport. `oauth_resource.py`: JWT resource server for an external OAuth issuer (not an authorization server). `mcp_skill_import.py`: the bounded `skills/list` catalogue. `asset_paths.py`: finds `static/`, `docs/rules/` and `skills/` in a checkout or an installed wheel. `provenance.py`: ephemeris and time-zone rule versions for `/health`.
 
-**Single sources** (import them; never redefine their contents elsewhere; `tests/test_single_source.py` fails on copies)
+**Single sources** (import them; never redefine their contents elsewhere; `tests/test_single_source.py` fails when the cycle tables and formulas, the zone checks or the day officers are copied)
 
 - `ganzhi.py`: stems, branches, the sexagenary cycle (pair/text → index), day-pillar and year-pillar counts, three-harmony and seasonal branch groups, lunar month/day names.
 - `localtime.py`: IANA zone validation (`IanaZone`), `local_time_issue` (skipped/repeated wall-clock readings), `day_exists`, `day_start`. Every daylight-saving or skipped-day check goes through these.
