@@ -53,7 +53,7 @@ def _values(birth: BirthInput) -> tuple[dict[str, str], str]:
 
 def _values_at(birth: BirthInput, times: tuple[str, ...]) -> dict[str, str]:
     """Values at the first of ``times`` on the birth date that exists in the zone."""
-    day = birth.birth_datetime[:10]
+    day = normalized_dt(birth).date().isoformat()  # any ISO 8601 form, also 20000204T1200 or one with an offset
     for clock in times:
         try:
             return _values(birth.model_copy(update={'birth_datetime': f'{day}T{clock}'}))[0]

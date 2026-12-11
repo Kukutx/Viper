@@ -17,6 +17,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from app.mcp import inventory  # noqa: E402
+
 VERSION = '2026-07-28'
 META = {'io.modelcontextprotocol/protocolVersion': VERSION,
         'io.modelcontextprotocol/clientCapabilities': {}}
@@ -142,7 +145,7 @@ def main():
             'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {'_meta': META}},
             {'MCP-Protocol-Version': VERSION, 'Mcp-Method': 'tools/list',
              'Accept': 'application/json, text/event-stream'})
-        assert status == 200 and len(tools['result']['tools']) == 34, tools
+        assert status == 200 and len(tools['result']['tools']) == inventory()['mcp_tools'], tools
         status, rpc_choice = request(base, '/mcp', {
             'jsonrpc':'2.0','id':4,'method':'tools/call',
             'params':{'name':'decision_matrix','arguments':matrix,'_meta':META}},

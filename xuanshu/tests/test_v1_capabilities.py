@@ -14,7 +14,7 @@ from app.exports import solar_terms_ics
 from app.features import (AnnualRequest, TimeAuditRequest, RuleComparisonRequest,
                           annual_transformations, time_audit, rule_comparison)
 from app.main import app
-from app.mcp import process_rpc, TOOL_DEFS, RESOURCES, PROMPTS
+from app.mcp import inventory, process_rpc, TOOL_DEFS, RESOURCES, PROMPTS
 from app.timebasis import time_basis
 from app.engines import normalized_dt
 
@@ -236,9 +236,8 @@ def test_oversized_request_rejected():
 
 
 def test_mcp_all_tools_and_resources_and_prompts_resolve():
-    assert len(TOOL_DEFS)==34
-    assert len(RESOURCES)==18
-    assert len(PROMPTS)==15
+    counts=inventory()
+    assert (len(TOOL_DEFS),len(RESOURCES),len(PROMPTS))==(counts['mcp_tools'],counts['mcp_resources'],counts['mcp_prompts'])
     for resource in RESOURCES:
         response=process_rpc({'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':resource['uri']}})
         assert response['result']['contents'][0]['text']

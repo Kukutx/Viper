@@ -6,6 +6,7 @@ Supports the 2026-07-28 stateless request-metadata dialect and older
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date
 from pathlib import Path
@@ -13,75 +14,20 @@ from .asset_paths import resource_root
 from .mcp_skill_import import list_importable_skills, get_importable_skill, get_skill_resource
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
 from . import __version__
-from .analysis import symbolic_reading
-from .evidence import DeepReviewRequest, deep_evidence_review
-from .consultation import ConsultationRequest, execute_consultation
-from .qimen import QimenRequest, qimen_chart
-from .date_selection import DateScanRequest, date_candidate_scan
-from .life_path import LifePathRequest, life_path_review
-from .ziwei_pair import ziwei_pair_overlay
-from .pillar_search import PillarSearchRequest, pillars_to_dates
-from .chart_import import ChartImportRequest, chart_import_check
-from .almanac import DailyAlmanacRequest, daily_almanac
-from .group import GroupRequest, group_relations
-from .rule_matrix import RuleMatrixRequest, rule_matrix
-from .ziwei_horoscope import ZiweiHoroscopeRequest, ziwei_horoscope
-from .professional_ziwei import ProfessionalZiweiRequest, professional_ziwei_chart
-from .chart_audit import QimenAuditRequest, qimen_reference_audit
-from .extended import LunarToGregorianRequest, BirthWindowRequest, lunar_to_gregorian, birth_window
-from .astronomy import chinese_lunar_date, get_solar_terms
-from .report import ReportRequest, structured_report
-from .quality import QualityAuditRequest, calculation_quality_audit
-from .advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, birth_boundary_map
-from .workflows import (DayOfficerRequest, TimelineRequest, DecisionMatrixRequest,
-                        day_officer_calendar, annual_timeline, decision_matrix)
-from .engines import BirthInput, PALACE_NAMES, calculate_bazi, calculate_ziwei, combined_chart
-from .features import CalendarRequest, PairComparisonInput, PairInput, PalaceRequest, AnnualRequest, TimeAuditRequest, RuleComparisonRequest, calendar_days, compare_charts, palace_detail, annual_transformations, time_audit, rule_comparison
+from .astronomy import chinese_lunar_date
+from .engines import PALACE_NAMES
+from .tools import BY_NAME, REGISTRY, solar_terms_of
 
 PROTOCOL = '2025-11-25'  # legacy initialization fallback
 MODERN_PROTOCOL = '2026-07-28'
 SUPPORTED_PROTOCOLS = {'2025-03-26', '2025-06-18', '2025-11-25', MODERN_PROTOCOL}
 ROOT = resource_root()
 
-TOOL_DEFS = [
-    {'name': 'consultation_execute', 'title': '真实问题驱动的可执行咨询工作流', 'description': 'Execute a stateless, deterministic plan over existing tools; return missing inputs, trace, rule-backed observations, safe continuation cursor and markdown. No model inference or personal data persistence.', 'inputSchema': ConsultationRequest.model_json_schema()},
-    {'name': 'deep_evidence_review', 'title': '有规则引用的八字紫微跨体系深度分析', 'description': 'Evidence-backed structural review with exact source-field pointers, rule references, trines/opposition, natal/annual transformations, boundary audit and explicit non-independent cross-method checks. No predictions.', 'inputSchema': DeepReviewRequest.model_json_schema()},
-    {'name': 'ziwei_professional_chart', 'title': '可选专业紫微星盘与运限', 'description': 'Local iztro-py provider for an extended natal chart and optional horoscope overlay. Requires optional installed provider; no silent fallback.', 'inputSchema': ProfessionalZiweiRequest.model_json_schema()},
-    {'name': 'qimen_reference_audit', 'title': '奇门全盘逐字段核对', 'description': 'Compare documented external reference fields including any supplied nine-palace star/door/deity/stems, report all mismatches, never assume unprovided fields agree. fields lists every compared field (root fields, then palaces in number order) with ours, reference and match; mismatches is the subset that differs; moment and instant echo the moment the plate was raised for.', 'inputSchema': QimenAuditRequest.model_json_schema()},
-    {'name': 'qimen_hour_chart', 'title': '时家奇门拆补转盘', 'description': 'Specified hour-chabu rotating Qimen: 24 solar terms, three yuan bureaus, nine palaces, three wonders/six instruments, eight doors, nine stars and eight deities. With include_day_hours, day_hours summarizes the same day once per double hour (early and late Zi apart; the hour of the chart itself uses the chart moment): slot index, clock moment, effective_reading (the solar-time reading when solar time is used), hour pillar, bureau, yuan, Zhi Fu star and Zhi Shi door; day_hours_date is the day the chart uses and missing_hours names hours that no unambiguous clock time reaches on a daylight-saving day. step_days casts the same double hour that many days away (same zone and time basis) and returns stepped, which says when a daylight-saving switch forced the nearest hour instead. Unverified school variants omitted.', 'inputSchema': QimenRequest.model_json_schema()},
-    {'name': 'bazi_chart', 'title': '八字排盘与藏干', 'description': 'BaZi four pillars, hidden stems with ten gods, Na Yin, twelve growth stages (day master per branch and each stem on its own branch), void branches (xun kong, with branches in the day or year void marked), stem combinations and clashes, branch pair labels and three-harmony or seasonal groups, twenty-one traditional auxiliary stars (shensha) per pillar with the natal values that place them and the rule and source of each star (shensha_rules: a San Ming Tong Hui chapter, or the Zi Wei placement table for Hong Luan and Tian Xi), and adjacent jie solar terms; labels only, no good-or-bad reading and no life predictions.', 'inputSchema': BirthInput.model_json_schema()},
-    {'name': 'ziwei_chart', 'title': '紫微排盘与四化', 'description': 'Partial Zi Wei chart with 12 palaces, 14 major stars, 44 selected auxiliary and minor stars, star brightness (庙旺得利平不陷, from iztro\'s published table) for the major stars and 文昌, 文曲, 火星, 铃星, 擎羊, 陀罗, natal transformations and palace flying mappings. School-specific; brightness is not a luck score.', 'inputSchema': BirthInput.model_json_schema()},
-    {'name': 'combined_chart', 'title': '八字紫微联合排盘', 'description': 'Calculate both BaZi and partial Zi Wei charts, preserving method metadata.', 'inputSchema': BirthInput.model_json_schema()},
-    {'name': 'symbolic_reading', 'title': '文化规则说明', 'description': 'Explain fields and traditional symbolic labels without inventing predictions.', 'inputSchema': BirthInput.model_json_schema()},
-    {'name': 'solar_terms', 'title': '二十四节气', 'description': 'Get China-time instants of 24 solar terms in one Gregorian year.', 'inputSchema': {'type': 'object', 'properties': {'year': {'type': 'integer', 'minimum': 1901, 'maximum': 2099}}, 'required': ['year'], 'additionalProperties': False}},
-    {'name': 'calendar_days', 'title': '连续农历日历', 'description': 'List 1–31 days with lunar dates, day stems/branches, solar-term occurrences and the traditional festivals, three fu periods and nine nines of each day, every mark with its rule; no auspicious-day claims.', 'inputSchema': CalendarRequest.model_json_schema()},
-    {'name': 'pair_comparison', 'title': '双人四柱对照', 'description': 'Compare two sets of pillars: the day-stem ten god in both directions, the day-stem five combination, the zodiac labels and every labelled branch link across the four pillars (same branch, six harmony, six clash, six harm, punishment), plus the same-position table. person_a_hour_unknown / person_b_hour_unknown leave that hour pillar out (and any pillar that changes during an unknown-hour birth day). With year, year_view lists the year pillar read against both charts, each person\'s luck pillar in that year (needs gender; with an unknown hour both possibilities when they differ) and the labels between the two luck pillars, with luck_timeline, as in group_relations. No compatibility score.', 'inputSchema': PairComparisonInput.model_json_schema()},
-    {'name': 'ziwei_pair_overlay', 'title': '双人紫微宫位叠盘', 'description': 'Overlay two Zi Wei charts on the shared twelve-branch grid: palace-by-palace comparison, where each Ming/Shen palace lands in the other chart, and each birth-year stem four-transformation looked up in the other chart. Both birth hours are required: an hour_unknown flag is refused. No compatibility score.', 'inputSchema': PairInput.model_json_schema()},
-    {'name': 'annual_transformations', 'title': '指定农历年干四化', 'description': 'Map a named lunar year stem four-transformations to natal star positions (not a complete annual chart). Also returns gregorian_span (first and last Gregorian day of that lunar year; end is null for 2099), year_branch_palace (the natal palace on the year branch, a position only), natal_type per transformation (the birth-year transformation of the same star, if any) and natal_transformations.', 'inputSchema': AnnualRequest.model_json_schema()},
-    {'name': 'time_basis_audit', 'title': '时制敏感性分析', 'description': 'Compare clock, longitude-based mean solar and apparent solar time for a birth with longitude. Each mode returns its effective reading, shift and equation of time, pillars, Life/Body palaces and lunar date; dst_minutes and longitude_vs_standard_meridian_minutes split the solar shift into daylight saving and the longitude offset from the zone standard meridian.', 'inputSchema': TimeAuditRequest.model_json_schema()},
-    {'name': 'rule_comparison', 'title': '两套排盘规则对照', 'description': 'Compare BaZi pillars and Zi Wei major natal indices using two parameter configurations.', 'inputSchema': RuleComparisonRequest.model_json_schema()},
-    {'name': 'structured_report', 'title': '跨工具可追溯综合报告', 'description': 'Reproducible BaZi + partial Zi Wei dossier with optional named-year and solar-time audit; tool provenance and downloadable Markdown, no predictions. glossary explains each term the report uses (what it is, how XuanShu computes it, its rule document); the full list is the astro://rules/glossary resource.', 'inputSchema': ReportRequest.model_json_schema()},
-    {'name': 'lunar_to_gregorian', 'title': '农历反查公历', 'description': 'Convert a modern China lunar year/month/day with leap-month flag back to Gregorian date; reject invalid leap dates.', 'inputSchema': LunarToGregorianRequest.model_json_schema()},
-    {'name': 'birth_time_window', 'title': '出生时间误差区间', 'description': 'Sample BaZi and partial Zi Wei charts across a time uncertainty range, listing distinct observed structures and sampling limitations.', 'inputSchema': BirthWindowRequest.model_json_schema()},
-    {'name': 'chart_quality_audit', 'title': '排盘输入与边界审计', 'description': 'Audit birth-time and solar-term boundaries (with the names and instants of the adjacent jie), time-zone assumptions, and published lunar uncertainties without silently changing astronomical data.', 'inputSchema': QualityAuditRequest.model_json_schema()},
-    {'name': 'day_officers', 'title': '建除十二值日查询', 'description': 'Traditional twelve-day-officer calendar derived from solar-term month branch and sexagenary day branch; on a jie day, jie_on_date names the term, its China time, and the month branch and officer before and after it. Explicitly not auspicious-day advice.', 'inputSchema': DayOfficerRequest.model_json_schema()},
-    {'name': 'annual_timeline', 'title': '连续农历年四化轨迹', 'description': 'Consecutive named lunar-year stem four-transformations mapped to one natal chart; no annual fate forecast.', 'inputSchema': TimelineRequest.model_json_schema()},
-    {'name': 'decision_matrix', 'title': '透明多方案决策矩阵', 'description': 'Compare user-scored options with transparent normalized weights, leave-one-out sensitivity and, for a single leader, the exact weight of each criterion (others fixed) at which another option takes the lead; entirely non-astrological.', 'inputSchema': DecisionMatrixRequest.model_json_schema()},
-    {'name': 'bazi_dayun', 'title': '八字大运十年干支', 'description': 'Traditional direction, adjacent jie, nominal age and 10-year pillars, each read against the natal chart (natal_interactions: ten god, the hidden stems of its branch with their ten gods, Na Yin, growth stages, day/year void, stem and branch relations with each natal pillar, three-harmony or seasonal groups it completes, the auxiliary stars it carries by the natal bases); shensha_rules gives the rule and source of each star; include_years adds every civil year of each period read the same way; month_year adds the twelve month pillars of one year from Lichun (each from its jie, stems by the five-tiger rule) read the same way, and day_month the civil days of one of those months; hour_date adds the thirteen double-hours of one civil day by the clock in the birth zone (stems by the five-rat rule); hour_unknown leaves out the hour pillar. Cultural labels without predictions.', 'inputSchema': DayunRequest.model_json_schema()},
-    {'name': 'birth_boundary_map', 'title': '出生时间边界地图', 'description': 'Locate modeled hour, day, solar-term and DST transitions across a birth uncertainty interval; each segment gives its UTC and birth-zone local start and end, its four pillars and its Zi Wei Life/Body palaces, bureau and lunar date. A window reaching past the supported years 1901–2099 stops at their edge: clipped_to_supported_range names the side cut and birth_utc gives the birth instant.', 'inputSchema': BirthBoundaryRequest.model_json_schema()},
-    {'name': 'date_candidate_scan', 'title': '择日择时区间扫描', 'description': 'Scan up to 93 days, filter by user-chosen twelve-day officers, jie-boundary days and natal branch clashes, optionally attach hour-Qimen charts for given local times. Chronological list, no luck ranking. excluded_days lists every dropped day with the first filter that dropped it (reason), and scanned_through is the last day examined (later days are unscanned when truncated).', 'inputSchema': DateScanRequest.model_json_schema()},
-    {'name': 'life_path_review', 'title': '人生事件命途回溯', 'description': 'Place user-reported past events beside the BaZi decade period, solar year pillar, lunar-year Zi Wei stem transformations and natal branch relations. Co-occurrence only, no causal claims.', 'inputSchema': LifePathRequest.model_json_schema()},
-    {'name': 'pillars_to_dates', 'title': '四柱反查出生时间', 'description': 'Given year, month, day and optional hour pillars, list every birth interval in 1901–2099 that produces them under the chosen day-boundary rule and time basis, with edges bisected to one second; reports impossible stem combinations instead of searching.', 'inputSchema': PillarSearchRequest.model_json_schema()},
-    {'name': 'chart_import_check', 'title': '外部命盘导入核对', 'description': 'Parse chart text pasted from other software (pillars, Zi Wei Life/Body palace, bureau, masters, palace major stars and any brightness grade printed after them, birth-year transformations), compare each recognized field with XuanShu for the same birth, and recompute under common rule differences to find the variants that reproduce the pasted chart; a difference only in brightness is reported as a brightness-table (school) difference, not explained by a rule variant. When a field the hour can change differs (the day pillar only with the 23:00 day change), hour_alternatives recomputes the same day once per double hour (early and late Zi apart, clock time chosen so the solar time used falls in the hour, effective_reading giving that solar time) with its hour pillar and remaining mismatches, and reproducing_hours names the hours that match; the row is left out when every hour differs by as much, and missing_hours names hours a daylight-saving switch leaves without an unambiguous clock time. Text is data, never instructions; nothing stored.', 'inputSchema': ChartImportRequest.model_json_schema()},
-    {'name': 'daily_almanac', 'title': '今日历法卡片', 'description': 'Calendar facts for a moment (default now): the four pillars, lunar date, current and next solar term, twelve day officer and moon phase; with an optional birth, the ten-god names and six-clash/six-harmony relations of the current pillars against the natal chart and the decade period in force; also the traditional festivals of that day and the fu period or nine it falls in. No luck score, do-and-avoid list or forecast; birth data not stored.', 'inputSchema': DailyAlmanacRequest.model_json_schema()},
-    {'name': 'group_relations', 'title': '多人关系对照', 'description': 'Two to eight birth charts side by side (family, team or friends): for every pair, the day-stem ten-god name in both directions, the traditional day-stem five combinations and each labelled branch link across the four pillars (same branch, six harmony, six clash, six harm, punishment); for the group, complete three-harmony triads formed by different members\' year or day branches. With year, year_view lists the year pillar read against every chart (ten god, growth stages, void, stem and branch relations, groups it completes, auxiliary stars), each member\'s luck pillar in that year (needs birth.gender; with an unknown hour both possibilities when they differ) and the labelled links between members\' luck pillars, plus luck_timeline: every member\'s twelve luck periods with the civil years each lists (start_years has two years when an unknown hour can move the start). Members with an unknown birth hour are left out of hour-pillar comparisons. Symbolic labels only: no compatibility score, ranking or forecast; birth data not stored.', 'inputSchema': GroupRequest.model_json_schema()},
-    {'name': 'rule_sensitivity_matrix', 'title': '规则差异对照表', 'description': 'Recompute one birth record under every common rule choice and each pair of them: 23:00 day change, leap-month half assignment, clock versus mean or apparent solar time (when a longitude is given) and removing daylight saving time. Returns, field by field (four pillars, lunar date, life and body palace, five-element bureau, life-palace major stars, birth-year transformations), which values stay the same and which rule changes them, plus context hints such as a nearby jie boundary. Does not say which rule is correct; birth data not stored.', 'inputSchema': RuleMatrixRequest.model_json_schema()},
-    {'name': 'ziwei_horoscope', 'title': '紫微运限（大限到流时）', 'description': 'Zi Wei period layers for one date: decade, small limit, year, month (斗君 rule), day and, with a clock time, hour. For each layer: the palace serving as that period\'s Life palace, the names it gives the twelve palaces, the four transformations of the period\'s stem placed on the natal stars, and the layer\'s ten period stars (流曜: 魁钺昌曲禄羊陀马鸾喜 from the layer\'s own stem and branch, named 运/流/月/日/时; none for the small limit), each with its natal and layer palace; the year also gets 年解 and that year\'s 岁前 and 将前 twelve gods. The decade, month, day and hour layers depend on the birth hour and are left out when it is unknown. Traditional symbolic labels only: no event forecast; birth data not stored.', 'inputSchema': ZiweiHoroscopeRequest.model_json_schema()},
-    {'name': 'palace_detail', 'title': '十二宫重点查看', 'description': 'Get a selected palace, included stars, natal transformation markers, flying mappings and traditional topic.', 'inputSchema': PalaceRequest.model_json_schema()},
-]
+TOOL_DEFS = [{'name': tool.name, 'title': tool.title, 'description': tool.description, 'inputSchema': tool.schema()}
+             for tool in REGISTRY]
 # Every tool computes from its arguments alone: nothing is written or sent anywhere and the same call returns the
 # same result, so a client may let an agent run them without asking each time.
 for _tool in TOOL_DEFS:
@@ -114,19 +60,7 @@ RESOURCES = [
 ]
 # The rule documents behind each tool. From 2025-06-18 a tool result links them as resource_link items, so an agent
 # can read the rule a value came from without guessing which resource covers it.
-TOOL_RULES = {
-    'consultation_execute': ('consultation', 'limitations'), 'deep_evidence_review': ('evidence', 'bazi', 'ziwei'),
-    'ziwei_professional_chart': ('ziwei',), 'qimen_reference_audit': ('qimen',), 'qimen_hour_chart': ('qimen',),
-    'bazi_chart': ('bazi',), 'ziwei_chart': ('ziwei',), 'combined_chart': ('bazi', 'ziwei'),
-    'symbolic_reading': ('bazi', 'ziwei'), 'pair_comparison': ('bazi',), 'ziwei_pair_overlay': ('ziwei',),
-    'palace_detail': ('ziwei',), 'annual_transformations': ('ziwei',), 'time_basis_audit': ('solar-time',),
-    'rule_comparison': ('bazi', 'ziwei'), 'structured_report': ('glossary',), 'lunar_to_gregorian': ('lunar-inverse',),
-    'birth_time_window': ('birth-window',), 'chart_quality_audit': ('quality',), 'day_officers': ('jianchu',),
-    'annual_timeline': ('timeline',), 'decision_matrix': ('decision',), 'bazi_dayun': ('dayun',),
-    'birth_boundary_map': ('boundary-map',), 'date_candidate_scan': ('jianchu', 'qimen'), 'life_path_review': ('dayun', 'timeline'),
-    'pillars_to_dates': ('bazi',), 'chart_import_check': ('bazi', 'ziwei'), 'daily_almanac': ('jianchu',),
-    'group_relations': ('bazi',), 'rule_sensitivity_matrix': ('solar-time',), 'ziwei_horoscope': ('ziwei',),
-}
+TOOL_RULES = {tool.name: tool.rules for tool in REGISTRY if tool.rules}
 RESOURCE_LINK_SINCE = '2025-06-18'
 
 
@@ -152,7 +86,7 @@ def read_template(uri: str) -> dict | None:
         year = int(match.group(1))
         if not 1901 <= year <= 2099:
             raise ValueError('Solar-term years run from 1901 to 2099')
-        data = {'year': year, 'timezone': 'Asia/Shanghai', 'terms': get_solar_terms(year)}
+        data = solar_terms_of(year)
     elif match := re.fullmatch(r'astro://lunar/(\d{4}-\d{2}-\d{2})', uri):
         try:
             day = date.fromisoformat(match.group(1))
@@ -214,54 +148,19 @@ PROMPTS = [
 ]
 
 
-class SolarTermsArgs(BaseModel):
-    model_config = ConfigDict(extra='forbid', strict=True)
-    year: int = Field(ge=1901, le=2099)
+def inventory() -> dict[str, int]:
+    """How many MCP tools, resources and prompts the server offers and how many Agent Skills ship in skills/, counted
+    from the live registries. The one source of these numbers: /api/capabilities reports it, tests and smoke scripts
+    compare against it, and tests/test_inventory.py pins it and checks every count the documents mention."""
+    return {'mcp_tools': len(TOOL_DEFS), 'mcp_resources': len(RESOURCES), 'mcp_prompts': len(PROMPTS),
+            'agent_skills': len(list((ROOT / 'skills').glob('*/SKILL.md')))}
 
 
 def call_tool(name: str, args: dict) -> Any:
-    if name not in TOOLS:
+    tool = BY_NAME.get(name)
+    if tool is None:
         raise ValueError(f'Unknown MCP tool: {name}')
-    if name == 'solar_terms':
-        year = SolarTermsArgs.model_validate(args).year  # bad arguments name their field like every other tool's
-        return {'year': year, 'timezone': 'Asia/Shanghai', 'terms': get_solar_terms(year)}
-    mapping = {
-        'consultation_execute': (ConsultationRequest, execute_consultation),
-        'deep_evidence_review': (DeepReviewRequest, deep_evidence_review),
-        'ziwei_professional_chart': (ProfessionalZiweiRequest, professional_ziwei_chart),
-        'qimen_reference_audit': (QimenAuditRequest, qimen_reference_audit),
-        'qimen_hour_chart': (QimenRequest, qimen_chart),
-        'bazi_chart': (BirthInput, calculate_bazi),
-        'ziwei_chart': (BirthInput, calculate_ziwei),
-        'combined_chart': (BirthInput, combined_chart),
-        'symbolic_reading': (BirthInput, symbolic_reading),
-        'calendar_days': (CalendarRequest, calendar_days),
-        'pair_comparison': (PairComparisonInput, compare_charts),
-        'ziwei_pair_overlay': (PairInput, ziwei_pair_overlay),
-        'palace_detail': (PalaceRequest, palace_detail),
-        'annual_transformations': (AnnualRequest, annual_transformations),
-        'time_basis_audit': (TimeAuditRequest, time_audit),
-        'rule_comparison': (RuleComparisonRequest, rule_comparison),
-        'structured_report': (ReportRequest, structured_report),
-        'lunar_to_gregorian': (LunarToGregorianRequest, lunar_to_gregorian),
-        'birth_time_window': (BirthWindowRequest, birth_window),
-        'chart_quality_audit': (QualityAuditRequest, calculation_quality_audit),
-        'day_officers': (DayOfficerRequest, day_officer_calendar),
-        'annual_timeline': (TimelineRequest, annual_timeline),
-        'decision_matrix': (DecisionMatrixRequest, decision_matrix),
-        'bazi_dayun': (DayunRequest, dayun_sequence),
-        'birth_boundary_map': (BirthBoundaryRequest, birth_boundary_map),
-        'date_candidate_scan': (DateScanRequest, date_candidate_scan),
-        'life_path_review': (LifePathRequest, life_path_review),
-        'pillars_to_dates': (PillarSearchRequest, pillars_to_dates),
-        'chart_import_check': (ChartImportRequest, chart_import_check),
-        'daily_almanac': (DailyAlmanacRequest, daily_almanac),
-        'group_relations': (GroupRequest, group_relations),
-        'rule_sensitivity_matrix': (RuleMatrixRequest, rule_matrix),
-        'ziwei_horoscope': (ZiweiHoroscopeRequest, ziwei_horoscope),
-    }
-    model, function = mapping[name]
-    return function(model.model_validate(args))
+    return tool.run(tool.model.model_validate(args))
 
 
 def error_response(id_: Any, code: int, message: str, data: dict | None = None) -> dict:
@@ -310,7 +209,19 @@ def _prompt_get(params: dict) -> dict:
 
 def process_rpc(payload: Any, protocol: str | None = None) -> dict | None:
     """protocol is the version the transport knows (the HTTP header, or what stdio negotiated); a version in the
-    request's own metadata takes precedence."""
+    request's own metadata takes precedence. An unexpected failure answers -32603 under the request's own id, so
+    the client can match it; the details go to the server log only."""
+    try:
+        return _dispatch(payload, protocol)
+    except Exception:
+        logging.getLogger(__name__).exception('MCP request failed')
+        id_ = payload.get('id') if isinstance(payload, dict) else None
+        if isinstance(id_, bool) or not isinstance(id_, (str, int)):
+            id_ = None
+        return error_response(id_, -32603, 'Internal error')
+
+
+def _dispatch(payload: Any, protocol: str | None) -> dict | None:
     if not isinstance(payload, dict) or payload.get('jsonrpc') != '2.0' or not isinstance(payload.get('method'), str):
         return error_response(payload.get('id') if isinstance(payload, dict) else None, -32600, 'Invalid JSON-RPC request')
     method, id_ = payload['method'], payload.get('id')

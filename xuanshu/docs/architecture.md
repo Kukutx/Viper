@@ -17,7 +17,7 @@ Browser UI (HTML/CSS/JS)          ChatGPT/Claude/Codex
 ```
 
 - Calculations are deterministic and not performed by a language model.
-- `app/mcp.py` implements **18 callable tools, 11 rule resources and 11 prompt templates**, with 2025 legacy initialization and 2026-07-28 stateless metadata requests.
+- `app/mcp.py` implements **34 callable tools, 18 rule resources and 15 prompt templates**, with 2025 legacy initialization and 2026-07-28 stateless metadata requests.
 - Agent Skills describe how an LLM should invoke and explain those tools; skills are **not** a substitute for deterministic calculations.
 - Service is stateless by design. Only browser `localStorage` may save optional named test profiles when the user clicks Save.
 - REST and MCP tool outputs share the same Python service functions.

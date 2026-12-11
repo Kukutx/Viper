@@ -14,14 +14,10 @@ labels only: no good-or-bad reading and no score.
 """
 from __future__ import annotations
 
+from .ganzhi import BRANCHES as BRANCH_ORDER, SEASONS, SEXAGENARY, STEMS, TRIADS  # noqa: F401
 from .reference import NAYIN_NAMES
 
-TRIADS = ('申子辰', '寅午戌', '巳酉丑', '亥卯未')
-SEASONS = ('寅卯辰', '巳午未', '申酉戌', '亥子丑')
-BRANCH_ORDER = '子丑寅卯辰巳午未申酉戌亥'
 KUIGANG = ('庚辰', '壬辰', '戊戌', '庚戌')
-STEMS = '甲乙丙丁戊己庚辛壬癸'
-SEXAGENARY = tuple(STEMS[i % 10] + BRANCH_ORDER[i % 12] for i in range(60))
 # Where each phase is born (长生) and comes to office (临官); 土 follows 水, as in the 三命通会's own 学堂 lists.
 PHASE_BIRTH = {'金': '巳', '木': '亥', '水': '申', '火': '寅', '土': '申'}
 PHASE_OFFICE = {'金': '申', '木': '寅', '水': '亥', '火': '巳', '土': '亥'}

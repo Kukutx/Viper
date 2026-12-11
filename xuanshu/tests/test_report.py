@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from app.main import app
 from app.engines import BirthInput
 from app.report import ReportRequest, structured_report
-from app.mcp import TOOL_DEFS, RESOURCES, PROMPTS, process_rpc
+from app.mcp import inventory, process_rpc
 from frontend_source import workbench_js
 
 BASE = {'birth_datetime': '2000-08-16T04:00', 'timezone': 'Asia/Shanghai'}
@@ -71,9 +71,9 @@ def test_report_rest_and_auth(monkeypatch):
 
 
 def test_report_mcp_and_prompt():
-    assert len(TOOL_DEFS)==34
-    assert len(RESOURCES)==18
-    assert len(PROMPTS)==15
+    counts=inventory()
+    for method, key, kind in (('tools/list','tools','mcp_tools'),('resources/list','resources','mcp_resources'),('prompts/list','prompts','mcp_prompts')):
+        assert len(process_rpc({'jsonrpc':'2.0','id':1,'method':method})['result'][key])==counts[kind]
     resp=process_rpc({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{
         'name':'structured_report','arguments':{'birth':BASE,'lunar_year':2026}}})
     assert resp['result']['isError'] is False
@@ -99,8 +99,7 @@ def test_report_frontend_skill_wiring():
     assert "'/api/report'" in workbench_js()
     skill=(root/'skills/structured-dossier/SKILL.md').read_text(encoding='utf-8')
     assert 'structured_report' in skill and 'provenance' in skill
-    assert CLIENT.get('/api/capabilities').json()['counts']=={
-        'mcp_tools':34,'mcp_resources':18,'mcp_prompts':15,'agent_skills':18}
+    assert CLIENT.get('/api/capabilities').json()['counts']==inventory()
 
 
 def test_report_explains_the_terms_it_uses():

@@ -10,7 +10,6 @@ from datetime import date
 from importlib import import_module
 from typing import Any
 
-from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .engines import BirthInput, normalized_dt
@@ -110,6 +109,7 @@ def _encode_safe(obj: Any) -> Any:
     """Convert package Pydantic/data classes to protocol-safe plain JSON."""
     if hasattr(obj, 'model_dump') and callable(obj.model_dump):
         obj = obj.model_dump(mode='json', exclude_none=True)
+    from fastapi.encoders import jsonable_encoder  # imported here: loading FastAPI costs the stdio MCP server ~150 ms
     return jsonable_encoder(obj, exclude_none=True)
 
 

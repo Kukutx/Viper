@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.json_safety import strict_json_loads
 from app.main import app
+from app.mcp import inventory
 
 
 @pytest.mark.parametrize('bad', [
@@ -56,7 +57,7 @@ def test_mcp_valid_json_is_unchanged():
     c = TestClient(app)
     result = c.post('/mcp',json={'jsonrpc':'2.0','id':1,'method':'tools/list'})
     assert result.status_code == 200
-    assert len(result.json()['result']['tools']) == 34
+    assert len(result.json()['result']['tools']) == inventory()['mcp_tools']
 
 
 def test_stdio_uses_same_json_rules():

@@ -35,10 +35,10 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .almanac import LUNAR_DAYS, LUNAR_MONTHS
 from .astronomy import chinese_lunar_date
-from .engines import (BRANCHES, KUI_YUE_BY_STEM, LUCUN_BY_STEM, PALACE_NAMES, STEMS, TIANMA_BY_BRANCH, BirthInput, calculate_ziwei,
+from .engines import (KUI_YUE_BY_STEM, LUCUN_BY_STEM, PALACE_NAMES, TIANMA_BY_BRANCH, BirthInput, calculate_ziwei,
                       hour_branch_index, normalized_dt)
+from .ganzhi import BRANCHES, LUNAR_DAY_NAMES as LUNAR_DAYS, LUNAR_MONTH_NAMES as LUNAR_MONTHS, STEMS, day_index, year_index
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES
 from .timebasis import time_basis
 from .ziwei_extensions import year_branch_cycles
@@ -60,7 +60,7 @@ FLOW_STAR_NAMES = {
 class ZiweiHoroscopeRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     birth: BirthInput
-    target_date: date | None = Field(default=None, description='Gregorian date to read the periods for (YYYY-MM-DD, 1901-02-19 to 2099-12-31); default today in the birth time zone')
+    target_date: date | None = Field(default=None, description='Gregorian date to read the periods for (YYYY-MM-DD, 1901-01-01 to 2099-12-31, not before the birth date); default today in the birth time zone')
     target_time: str | None = Field(default=None, pattern=r'^([01]\d|2[0-3]):[0-5]\d$',
                                     description='Optional clock time HH:MM for the hour layer; with the 23:00 day change, 23:00-23:59 counts as the next day')
     hour_unknown: bool = Field(default=False, description='Birth hour unknown: the decade, month, day and hour layers depend on it and are '
@@ -144,12 +144,12 @@ def ziwei_horoscope(req: ZiweiHoroscopeRequest) -> dict:
 
     birth_lunar = chart['lunar_date']
     age = lunar['year'] - birth_lunar['year'] + 1
-    year_idx = (lunar['year'] - 1984) % 60
+    year_idx = year_index(lunar['year'])
     year_stem, year_branch = year_idx % 10, year_idx % 12
     leap_next = lunar['is_leap_month'] and birth.leap_month_second_half_as_next and lunar['day'] > 15
     month_number = lunar['month'] + (1 if leap_next else 0)  # 13 for the second half of a leap twelfth month
     month_stem, month_branch = (2 * (year_stem % 5) + 2 + month_number - 1) % 10, (2 + month_number - 1) % 12
-    day_idx = (54 + (day - date(2000, 1, 1)).days) % 60  # 2000-01-01 is 戊午
+    day_idx = day_index(day)
     hour_branch = hour_branch_index(hour) if hour is not None else None
     hour_stem = (2 * (day_idx % 5) + hour_branch) % 10 if hour is not None else None
 

@@ -5,14 +5,16 @@ They do not assert auspiciousness, compatibility or real-world predictive power.
 """
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .astronomy import CHINA, jie_neighbors, solar_month_offset
-from .engines import BRANCHES, STEMS, PALACE_NAMES, BirthInput, calculate_ziwei
+from .astronomy import day_calendar_zone, jie_neighbors, solar_month_offset
+from .engines import PALACE_NAMES, BirthInput, calculate_ziwei
+from .ganzhi import BRANCHES, STEMS, year_index
 from .features import _day_pillar
 from .reference import FOUR_TRANSFORMATIONS, FOUR_TYPES, TRANSFORMATION_SCHOOL
 
@@ -24,7 +26,7 @@ class DayOfficerRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     start_date: date = Field(description='Gregorian date in Asia/Shanghai, 1901–2099')
     days: int = Field(default=14, ge=1, le=93)
-    filter_officers: list[Literal['建','除','满','平','定','执','破','危','成','收','开','闭']] = Field(default_factory=list, max_length=12)
+    filter_officers: list[Literal[DAY_OFFICERS]] = Field(default_factory=list, max_length=12)
 
     @field_validator('start_date')
     @classmethod
@@ -49,21 +51,22 @@ def _solar_month_branch(day: date, hour: int) -> int:
     The 12 jie start at solar longitude 315° (立春 / 寅 month).
     The boundary hour is explicitly sampled; month changes can split a date.
     """
-    moment = datetime.combine(day, time(hour=hour), tzinfo=CHINA)
+    moment = datetime.combine(day, time(hour=hour), tzinfo=day_calendar_zone(day))
     month_offset = solar_month_offset(moment)
     return (2 + month_offset) % 12
 
 
 def _jie_on(day: date, day_branch: str) -> dict | None:
     """The jie falling anywhere in [00:00, 24:00) of a China date, and the month branch and officer on either side of it."""
-    start = datetime.combine(day, time(), tzinfo=CHINA)
+    zone = day_calendar_zone(day)  # the China calendar's day: Beijing local mean time 1912-1928
+    start = datetime.combine(day, time(), tzinfo=zone)
     end = start + timedelta(days=1) - timedelta(microseconds=1)
     if solar_month_offset(start) == solar_month_offset(end):
         return None
     _, (name, instant) = jie_neighbors(start)
     before, after = (2 + solar_month_offset(start)) % 12, (2 + solar_month_offset(end)) % 12
     officer = lambda month: DAY_OFFICERS[(BRANCHES.index(day_branch) - month) % 12]
-    return {'name': name, 'time_china': instant.astimezone(CHINA).isoformat(timespec='minutes'),
+    return {'name': name, 'time_china': instant.astimezone(zone).isoformat(timespec='minutes'),
             'month_branch_before': BRANCHES[before], 'officer_before': officer(before),
             'month_branch_after': BRANCHES[after], 'officer_after': officer(after)}
 
@@ -129,8 +132,8 @@ def annual_timeline(request: TimelineRequest) -> dict:
     occurrence_count = {name: 0 for name in PALACE_NAMES}
     entries = []
     for year in range(request.start_lunar_year, request.start_lunar_year + request.years):
-        stem = STEMS[(year - 1984) % 10]
-        branch = BRANCHES[(year - 1984) % 12]
+        stem = STEMS[year_index(year) % 10]
+        branch = BRANCHES[year_index(year) % 12]
         overlays = []
         for label, star in zip(FOUR_TYPES, FOUR_TRANSFORMATIONS[stem]):
             target_branch = chart['star_positions'][star]
@@ -248,6 +251,8 @@ def _weight_thresholds(request: DecisionMatrixRequest, leaders: list[str]) -> li
             # A higher rating on this criterion gains on the leader as its weight rises, a lower one as it falls;
             # a crossing at or below zero weight is never reached by a positive weight.
             weight = (others(leader) - others(option)) / slope
+            if not math.isfinite(weight):
+                continue  # a vanishing rating difference (e.g. 5e-324) puts the crossing beyond any real weight
             if slope > 0:
                 sides['upper'].append((weight, option))
             elif weight > 1e-12:

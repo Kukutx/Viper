@@ -15,7 +15,7 @@ from app.advanced import DayunRequest, BirthBoundaryRequest, dayun_sequence, bir
 from app.astronomy import from_jd, solar_term_jd
 from app.engines import BirthInput, calculate_bazi, calculate_ziwei
 from app.main import app
-from app.mcp import call_tool, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
+from app.mcp import call_tool, inventory, process_rpc, MODERN_PROTOCOL, TOOL_DEFS
 from app.report import ReportRequest, structured_report
 
 CLIENT = TestClient(app)
@@ -209,8 +209,11 @@ def test_boundary_map_near_the_supported_years_stops_at_their_edge():
     for when in ('2099-12-31T23:30:00.500','2099-12-31T23:00:00.500'):
         frac=birth_boundary_map(BirthBoundaryRequest(birth=birth(birth_datetime=when),uncertainty_minutes=60))
         assert frac['segments'][-1]['end_local_exclusive']=='2100-01-01T00:00:00+08:00'
+    # A solar reading in December 1900 is charted, so the early edge is where the clock leaves 1901, not the reading.
     early_solar=birth_boundary_map(BirthBoundaryRequest(birth=birth(birth_datetime='1901-01-01T01:30',time_mode='mean_solar',longitude=100.0),uncertainty_minutes=120))
-    assert early_solar['segments'][0]['start_local_inclusive']=='1901-01-01T01:20:00+08:00'
+    assert early_solar['clipped_to_supported_range']==['start']
+    assert early_solar['segments'][0]['start_local_inclusive']=='1901-01-01T00:00:00+08:00'
+    assert early_solar['segments'][0]['ziwei_lunar_date']=={'year':1900,'month':11,'day':10,'is_leap_month':False}
     assert late['segments'][0]['start_local_inclusive']=='2099-12-31T22:30:00+08:00'
     # Inside the supported years nothing is cut and no line about it is added.
     inside=birth_boundary_map(BirthBoundaryRequest(birth=birth(birth_datetime='2000-08-16T14:00'),uncertainty_minutes=60))
@@ -328,5 +331,5 @@ def test_advanced_openapi_endpoint_and_counts():
     schema=CLIENT.get('/openapi.json').json()
     assert '/api/dayun' in schema['paths'] and '/api/birth-boundaries' in schema['paths']
     counts=CLIENT.get('/api/capabilities').json()['counts']
-    assert counts=={'mcp_tools':34,'mcp_resources':18,'mcp_prompts':15,'agent_skills':18}
+    assert counts==inventory()
     assert {'bazi_dayun','birth_boundary_map'}<=set(x['name'] for x in TOOL_DEFS)

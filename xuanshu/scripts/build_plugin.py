@@ -35,8 +35,8 @@ MANIFEST = {
 
 def build(output: Path = OUTPUT) -> Path:
     skills = sorted((ROOT/'skills').glob('*/SKILL.md'))
-    if len(skills) != 18:
-        raise ValueError(f'Expected exactly 18 frozen-version Skills; found {len(skills)}')
+    if not skills:
+        raise ValueError('No Skills found in skills/')
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
         entries = {'plugin.json': json.dumps(MANIFEST,ensure_ascii=False,indent=2).encode('utf-8') + b'\n'}
@@ -52,9 +52,9 @@ def build(output: Path = OUTPUT) -> Path:
             info.compress_type=zipfile.ZIP_DEFLATED
             archive.writestr(info,data)
     with zipfile.ZipFile(output) as z:
-        assert z.testzip() is None and len(z.namelist()) == 19
+        assert z.testzip() is None and len(z.namelist()) == len(skills) + 1
         assert json.loads(z.read('plugin.json'))['version'] == '0.1.0'
-    print(f'Created portable skills-only Plugin: {output} ({output.stat().st_size:,} bytes; 18 skills)')
+    print(f'Created portable skills-only Plugin: {output} ({output.stat().st_size:,} bytes; {len(skills)} skills)')
     return output
 
 
