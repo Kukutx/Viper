@@ -1573,14 +1573,14 @@ p.sn-source{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--muted);font-size
 /* English names are words, not two glyphs: the door stays bold but at text size, and the star a step smaller. */
 :lang(en) .qimen-grid .q-door{font-size:var(--fs-lg);line-height:1.3}
 /* In a narrow palace the English deity (Liu He (Six Combinations)) takes the palace's whole width above the stems, so its
-   words do not break. */
-@container (max-width:150px){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}:lang(en) .qimen-grid .q-deity{grid-column:1/-1}:lang(en) .qimen-grid .q-stems{grid-row:2/4}}
-/* Narrower still (a 360 px phone), the stems leave their column for a row at the foot, so the star (Tian Fu (Assistant))
-   and the door have the palace's whole width too. */
-@container (max-width:85px){:lang(en) .qimen-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}:lang(en) .qimen-grid .q-stems{grid-column:1;grid-row:auto;flex-direction:row;justify-content:space-around;align-items:baseline;padding:var(--sp-1) 0 0;border-left:0;border-top:1px solid var(--border)}}
-/* Where even that leaves too little room at the reader's text size (a phone with large text), the palaces stand in one
-   column, each still with its number, trigram and direction. Measured in rem, so a larger text size switches sooner. */
-@container (max-width:18rem){:lang(en) .qimen-board{grid-template-columns:minmax(0,1fr)}:lang(en) .qimen-cell{aspect-ratio:auto}}
+   words do not break. The widths below are in rem, as the names are: a larger text size switches sooner. */
+@container (max-width:9.375rem){:lang(en) .qimen-grid .q-door{font-size:var(--fs-md)}:lang(en) .qimen-grid .q-star{font-size:var(--fs-xs)}:lang(en) .qimen-grid .q-deity{grid-column:1/-1}:lang(en) .qimen-grid .q-stems{grid-row:2/4}}
+/* Narrower still (a 360 px phone, or larger text), the stems leave their column for a row at the foot, so the star
+   (Tian Fu (Assistant)) and the door have the palace's whole width too. */
+@container (max-width:5.6rem){:lang(en) .qimen-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}:lang(en) .qimen-grid .q-stems{grid-column:1;grid-row:auto;flex-direction:row;justify-content:space-around;align-items:baseline;padding:var(--sp-1) 0 0;border-left:0;border-top:1px solid var(--border)}}
+/* Where even that leaves too little room (a phone with large text), the palaces stand in one column, each still with
+   its number, trigram and direction. */
+@container (max-width:17rem){:lang(en) .qimen-board{grid-template-columns:minmax(0,1fr)}:lang(en) .qimen-cell{aspect-ratio:auto}}
 .qimen-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
 .qimen-tag{font-size:var(--fs-xs);border-radius:3px;padding:1px 6px;border:1px solid var(--accent-line);color:var(--gold2)}
 .qimen-tag.void{border-color:var(--warn-line);color:var(--warn);border-style:dashed}
