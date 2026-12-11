@@ -58,7 +58,9 @@ src/
 ├─ core/
 │  ├─ analytics.ts         pure portfolio, income, cost and market-hours math
 │  ├─ automation.ts        standing plans and the due-plan scheduler
+│  ├─ broker-access.ts     what Trading 212's answers said of the key's permissions, per account, in memory
 │  ├─ config.ts
+│  ├─ connection.ts        the connection check: the key and each permission, one cheap read each (check_connection)
 │  ├─ errors.ts
 │  ├─ insights-service.ts  paginated history reads feeding analytics
 │  ├─ mcp.ts
@@ -75,6 +77,8 @@ src/
 │  └─ web-utils.ts
 ├─ shared/
 │  ├─ automation.ts        policy, basket, rebalance and plan contracts
+│  ├─ broker-scopes.ts     the one table of Trading 212's API key permissions and the operations needing each
+│  ├─ connection.ts        the connection check's result
 │  ├─ contracts.ts
 │  ├─ corporate-actions.ts the one table of Trading 212's fill types and their rules
 │  ├─ history.ts
@@ -93,7 +97,8 @@ Owns HTTP interaction with Trading 212.
 
 - read requests have bounded retry/backoff for transient failures;
 - write requests are sent exactly once;
-- a write timeout or ambiguous server error becomes an unknown execution state rather than a retry.
+- a write timeout or ambiguous server error becomes an unknown execution state rather than a retry;
+- a 401 (`BROKER_UNAUTHORIZED`) or 403 (`BROKER_FORBIDDEN`, with the permission the answer names or, failing that, the one `shared/broker-scopes.ts` gives the operation) is never retried, and each answer is noted in `broker-access.ts` so the connection check (`connection.ts`, the `check_connection` tool, the Automation page's Connection panel and `pnpm doctor`) can report a permission without reading it again.
 
 ### `TradingService`
 
@@ -118,7 +123,7 @@ Owns application rules.
 
 ### `PiesService`, `PriceAlerts`, `AccountAlerts` and notifications
 
-`PiesService` (`pies.ts`) reads pies with short caches, because Trading 212 allows one list read every 30 seconds and one detail read every 5 seconds, and adds drift and totals. Pie changes follow the order pattern: `preparePieChange` resolves tickers, normalises shares and issues a one-time token; `executePieChange` consumes it, needs `liveAcknowledged` on Live, and sends the write once.
+`PiesService` (`pies.ts`) reads pies with short caches, because Trading 212 allows one list read every 30 seconds and one detail read every 5 seconds, and adds drift and totals. Pie changes follow the order pattern: `preparePieChange` resolves tickers, normalises shares and issues a one-time token; `executePieChange` consumes it, needs `liveAcknowledged` on Live, and sends the write once. A 404, 405 or 410 from the pie list (or from a listed pie's detail) marks the pies API retired for 24 hours (`pies-retired:<env>`): the list then falls back to the cash and shares in pies from the account summary and positions, and every pie change is refused with `PIES_RETIRED` before it is sent ([PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)).
 
 `PriceAlerts` (`alerts.ts`) is checked on every scheduler tick after protective links and plans. It reads positions once per environment, evaluates each armed alert with the pure `evaluateAlert`, and writes one `price_alert_triggered` event. It never writes to the broker.
 

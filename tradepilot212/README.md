@@ -34,7 +34,7 @@ Each deployment belongs to one user. Your Trading 212 credentials stay in your o
 - broker-native stop-loss and take-profit orders (Good-Till-Cancel), linked so that when one fills TradePilot cancels the other
 - fill notices for open orders, including ones placed in the Trading 212 app: filled (with the average price), partly filled, or closed without a fill, in the activity log and to the webhook ([docs/AUTOMATION.md](./docs/AUTOMATION.md#order-fill-notices))
 - investment plans every weekday, weekly, every other week or monthly (any day, or the last), at an hour in their own time zone, that wait for your confirmation when due, with Market or gap-capped Limit legs, or one amount split across your saved targets so the most underweight holdings get the most; Demo plans can optionally run unattended; plans are created, changed, paused or opened for review from the widget's Automation tab as well as in the chat
-- Trading 212 pies: value, return, dividends, goal progress and drift from target for every slice; create, update, duplicate and delete pies after confirmation ([docs/PIES.md](./docs/PIES.md))
+- Trading 212 pies: value, return, dividends, goal progress and drift from target for every slice; create, update, duplicate and delete pies after confirmation; if Trading 212 retires the deprecated pies API, the page still shows the cash and shares in pies from the account ([docs/PIES.md](./docs/PIES.md))
 - price alerts on holdings or any quoted instrument (above / below a price, a day's move either way from the previous close that arms itself again each trading day, trailing drop from the high, gain or loss against average cost), checked every minute
 - account alerts: the account value or the free cash at or above / at or below an amount, or the whole account moving a percent in a day either way, added on the automation page or by asking ([docs/AUTOMATION.md](./docs/AUTOMATION.md#account-alerts))
 - the widget and the chat work together where the host allows it: **Ask** sends a question about the page in view to the chat, **Save** saves the holdings, trades, cash movements or tax year as CSV (opens in Excel, Chinese names intact) or JSON, and the model is told which page you are looking at and what it shows, so "why is this down?" needs no explaining
@@ -42,6 +42,7 @@ Each deployment belongs to one user. Your Trading 212 credentials stay in your o
 - quotes for instruments you do not hold from a pluggable source (free Stooq by default, or Finnhub, Twelve Data or Alpha Vantage with your key), used by price alerts, plans, rebalancing and the journal review
 - optional webhook notifications (Slack, Discord or your own endpoint) for due plans, sent orders, fills, price and account alerts and unclear results, plus an optional daily account digest with the day's move, the dividends paid since the last one and those expected in the coming week
 - an automation overview in the widget: plans, price and account alerts, linked pairs, today's budget use and settings
+- a connection check (`check_connection`, the Automation tab's Connection panel and `pnpm doctor`): whether Trading 212 accepts the API key and which of its permissions work or are missing, with the requests left per endpoint, from one cheap read per permission and never a test order; a refused key and a missing permission each get their own message naming what to change in Trading 212 ([docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission))
 - expected dividend income for the next 12 months from each holding's trailing payments, as a dividend calendar (paid this month and expected per month) with each payment's approximate date, and a holding's next payments on its page
 - an account value chart from TradePilot's own daily record (Trading 212's API has no value history), with the year before the record began estimated from the trade history and daily closes, drawn dashed and checked against the recorded days ([docs/ANALYTICS.md](./docs/ANALYTICS.md#estimated-values))
 - backup and restore of what only TradePilot keeps (journal, targets, watchlist, goal, plans, alerts and the daily account value) as one JSON file, from the Automation tab, the `manage_backup` tool or `pnpm backup` / `pnpm restore` on a local server; a restore shows a dry run first and never brings a plan back running unattended ([docs/AUTOMATION.md](./docs/AUTOMATION.md#backup-and-restore))
@@ -136,7 +137,7 @@ For portfolio-only use, read permissions are sufficient. Order review/execution 
 pnpm doctor
 ```
 
-This checks the runtime, local OAuth configuration, and Trading 212 connectivity with read-only requests. It does not place an order.
+This checks the runtime, local OAuth configuration, and each Trading 212 account with a key: whether Trading 212 accepts the key and which permissions it has or lacks, one small read-only request per permission. It does not place an order or change a pie, so the order and pie write permissions show as known at the first one.
 
 ### 4. Deploy a personal Worker
 

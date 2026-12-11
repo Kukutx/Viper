@@ -275,6 +275,8 @@ Trading 212 的 Public API 没有行情接口；它只报告你持有仓位的�
 
 `get_automation_overview` 会打开界面，显示调度器在某个环境中处理的一切：计划及其下次到期时间和上次结果，提醒及最近看到的价格，联动的止损/止盈订单对，保存的目标权重，今天的订单数和金额与规则预算的对比，以及哪些自动化设置已开启。
 
+页面里的 **连接** 面板会说明 Trading 212 是否接受这个账户的 API 密钥，哪些权限正常、哪些缺少、哪些还没检查，以及 Trading 212 告知时每个接口剩余的请求数。打开页面不会发请求：显示的是 TradePilot 自己读取时得到的结果。**检查权限**（或 `check_connection`）每项读取权限只发一个小请求，最近几分钟读过的直接沿用，额度用完的接口会跳过。下单和修改 Pie 的权限不会用写操作去试：第一次下单或修改 Pie 时才知道。各项权限的用途见 [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#trading-212-refuses-the-key-or-a-permission)。
+
 <a id="backup-and-restore"></a>
 ## 备份与恢复
 

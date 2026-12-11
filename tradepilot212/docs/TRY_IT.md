@@ -46,6 +46,15 @@ TRADEPILOT_SAMPLE_DATA=true pnpm stdio
 
 Sample data lives in memory, so it starts fresh each time the server starts. Plans, alerts, the watchlist and the activity log are kept in the data directory as usual.
 
+Two switches make the sample account behave like an account with a problem, to see how TradePilot says it:
+
+| Variable | What the sample account does |
+| --- | --- |
+| `TRADEPILOT_SAMPLE_MISSING_SCOPES=history` | Plays an API key without the history permissions: the order, dividend and transaction history and the reports answer 403 as Trading 212 does. Performance, Income and History say which permission to turn on; the dashboard, holdings and orders keep working. Any permission names work, comma-separated (`history:dividends,metadata`); `history` stands for the three history permissions. |
+| `TRADEPILOT_SAMPLE_PIES_RETIRED=true` | Answers 410 to every pies request, as if Trading 212 had retired the pies API: the Pies page shows the cash and shares in pies from the account, and pie changes are refused ([PIES.md](./PIES.md#when-trading-212-retires-the-pies-api)). |
+
+Both apply only with `TRADEPILOT_SAMPLE_DATA=true`, also to `pnpm preview` and `pnpm doctor`.
+
 ## 2. Your Trading 212 Demo account
 
 A Demo (practice) account uses virtual money, so orders there are safe to try.
@@ -53,7 +62,7 @@ A Demo (practice) account uses virtual money, so orders there are safe to try.
 1. In the Trading 212 app or website, switch to your **Practice** account.
 2. Open **Settings → API (Beta)** and generate a key. Allow the permissions you want to try: account data, portfolio, history and metadata for read-only use; orders and pies to place orders. Copy the secret, as it is shown only once.
 3. In Claude Code, open `/plugin` → Installed → tradepilot212 → Configure options. Turn **Try with sample data** off and paste the **Demo API key** and **secret**. Leave the Live fields empty.
-4. Ask for your dashboard. If something fails, `pnpm doctor` in a clone (with the same keys in `.env.local`) checks each setting and the connection.
+4. Ask for your dashboard. If something fails, ask *"Is my Trading 212 key set up?"*: TradePilot checks which permissions the key has and which are missing. `pnpm doctor` in a clone (with the same keys in `.env.local`) checks each setting and the same permissions.
 
 Orders on the Demo account still need your confirmation each time, unless you turn on **Run Demo plans unattended** for investment plans marked `autoExecute`.
 
@@ -67,7 +76,7 @@ pnpm preview            # sample account
 pnpm preview --demo     # your Demo keys from .env.local
 ```
 
-Open http://127.0.0.1:4212. Pick a view (dashboard, allocation, performance, income, an order, a cancellation, rebalance, protective orders, a basket, pies, automation), and switch the language, light or dark theme and phone, tablet or desktop width in the header. Each view also shows the text the model would read and the calls the widget made.
+Open http://127.0.0.1:4212. Pick a view (dashboard, allocation, performance, income, an order, a cancellation, rebalance, protective orders, a basket, pies, automation, the connection check), and switch the language, light or dark theme and phone, tablet or desktop width in the header. Each view also shows the text the model would read and the calls the widget made.
 
 The preview listens on 127.0.0.1 only and needs a per-run token for every call. `--demo` uses only your Demo keys: Live is switched off, Demo automation and webhooks are off, and orders still need your confirmation in the widget.
 
