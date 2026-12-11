@@ -184,7 +184,7 @@ if (BASE_SELECT) {
   });
 }
 let scrollAreaFrame = 0;
-const remarkScrollAreas = () => {cancelAnimationFrame(scrollAreaFrame); scrollAreaFrame = requestAnimationFrame(() => {fitStacks(); markScrollAreas();});};
+const remarkScrollAreas = () => {cancelAnimationFrame(scrollAreaFrame); scrollAreaFrame = requestAnimationFrame(() => {fitStacks(); markScrollAreas(); markStripOverflow();});};
 window.addEventListener('resize', remarkScrollAreas);
 // Translated text is longer or shorter, so what overflows changes with the language even without a redraw.
 document.addEventListener('xuanshu-language', remarkScrollAreas);
@@ -223,7 +223,7 @@ function tabFromHash() {
 }
 tabs.forEach(tab => {tab.id = 'tab-' + tab.dataset.tab; tab.setAttribute('aria-controls', 'result');});
 // The open tab's pill slides over from the tab that was open before, so the eye follows the switch. The first
-// activation on load has nothing to slide from.
+// activation on load has nothing to slide from, nor has a switch from another group (its tab is no longer shown).
 let tabsShown = false;
 function slideTabPill(from, to) {
   const strip = $('#workspace-tabs');
@@ -257,33 +257,40 @@ function activateTab(tab, updateUrl = true) {
     other.setAttribute('aria-selected', String(selected));
     other.tabIndex = selected ? 0 : -1;
   });
+  // The strip shows the opened tool's group (feature/navigation.js), then the pill slides within it.
+  updateToolNavigation();
   slideTabPill(previous, tab);
   if (updateUrl && /^https?:$/.test(location.protocol)) {
     history.replaceState(null, '', '#tool=' + active);
   }
-  updateToolNavigation();
-  // On a phone the tabs are one sideways strip: bring the opened one into view, as a #tool= link or an in-page
-  // "open …" button may pick a tab far outside it. Only the strip scrolls, never the page.
+  // Where the strip is one sideways row (a phone, a long group): bring the opened tab into view, as a #tool= link or
+  // an in-page "open …" button may pick a tab far outside it. Only the strip scrolls, never the page.
   const strip = $('#workspace-tabs');
   if (strip.scrollWidth > strip.clientWidth) {
     const left = tab.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft, right = left + tab.offsetWidth;
     if (left < strip.scrollLeft + 16 || right > strip.scrollLeft + strip.clientWidth - 24)
       strip.scrollTo({left: Math.max(0, left - (strip.clientWidth - tab.offsetWidth) / 2), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   }
-  // Restart the fade-in for the newly opened tool (style.css: #result.is-entering).
-  result.classList.remove('is-entering'); void result.offsetWidth; result.classList.add('is-entering');
+  // Restart the fade-in for the newly opened tool (style.css: #result.is-entering). Between the two, without the
+  // fade's offset, the result area is measured: switched deep in a long page, where the strip has stuck under the
+  // header, the new tool starts from its own top, right under the strip, not somewhere down its page.
+  result.classList.remove('is-entering');
+  const under = result.getBoundingClientRect().top - toolStrip.getBoundingClientRect().bottom, top = scrollY + under;
+  result.classList.add('is-entering');
   render();
+  if (previous && under < 0) scrollTo(scrollX, top);
   // The Qimen page opens on the chart of this moment, which its picker offers first, cast again if the hour has moved
   // on since; other moments wait for the button.
   refreshQimenNow();
 }
 tabs.forEach(tab => tab.addEventListener('click', () => activateTab(tab)));
-// A screen past the tool tabs, a round button brings them back, and the opened tool's tab takes the focus.
+// The tool strip stays under the header, so tools switch anywhere; a screen past the top of the workspace a round
+// button brings the page back up to it, and the opened tool's tab takes the focus.
 const toTop = $('#to-top');
 let toTopFrame = 0;
 function placeToTop() {
   toTopFrame = 0;
-  toTop.classList.toggle('is-shown', $('#workspace-tabs').getBoundingClientRect().bottom < -innerHeight);
+  toTop.classList.toggle('is-shown', $('#workspace').getBoundingClientRect().top < -innerHeight);
 }
 ['scroll', 'resize'].forEach(type => window.addEventListener(type, () => {toTopFrame ||= requestAnimationFrame(placeToTop);}, {passive: true}));
 toTop.addEventListener('click', () => {
@@ -291,24 +298,23 @@ toTop.addEventListener('click', () => {
   const tab = tabs.find(other => other.classList.contains('active'));
   if (tab) tab.focus({preventScroll: true});
 });
+// ← / → open the previous or next tool; past either end of a group they go on into the neighbouring group, so the
+// arrows still reach every tool. Home and End open the first and last tool of the group shown.
 $('#workspace-tabs').addEventListener('keydown', event => {
   if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key) || !event.target.classList.contains('tab')) return;
   event.preventDefault();
-  const available = tabs.filter(tab => !tab.hidden);
-  const index = available.indexOf(event.target);
-  if (index < 0 || !available.length) return;
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length-1
-    : (index + (event.key === 'ArrowRight' ? 1 : -1) + available.length) % available.length;
-  activateTab(available[next]);
-  available[next].focus();
+  const shown = tabs.filter(tab => !tab.hidden), at = tabs.indexOf(event.target);
+  if (at < 0 || !shown.length) return;
+  const next = event.key === 'Home' ? shown[0] : event.key === 'End' ? shown[shown.length - 1]
+    : tabs[(at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  activateTab(next);
+  next.focus();
 });
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k' && event.target.tagName !== 'TEXTAREA') {
     event.preventDefault();
-    $('#tool-search').focus();
-    $('#tool-search').select();
-    // Pressed again while the box has the focus, the list still opens.
-    showPalette();
+    // Pressed again while the palette is open, its text is selected for typing over.
+    openPalette();
   }
   // ? lists every shortcut, except where it is typed (a text field) or another dialog is open.
   const typing = event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])');
@@ -321,8 +327,8 @@ document.addEventListener('keydown', event => {
 const ON_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 const SHORTCUTS = [
   ['任何地方', [[['Ctrl', 'K'], '查找功能或操作'], [['?'], '打开这份快捷键说明'], [['Esc'], '关闭对话框、日历或提示']]],
-  ['功能查找', [[['Ctrl', 'K'], '框里不输入时列出本次打开过的功能'], [['↑', '↓'], '在匹配的功能和操作之间移动'], [['Enter'], '打开功能或执行操作'], [['Esc'], '清空查找']]],
-  ['功能标签', [[['←', '→'], '上一个 / 下一个功能'], [['Home', 'End'], '第一个 / 最后一个功能']]],
+  ['功能查找', [[['Ctrl', 'K'], '框里不输入时列出本次打开过的功能'], [['↑', '↓'], '在匹配的功能和操作之间移动'], [['Enter'], '打开功能或执行操作'], [['Esc'], '关闭查找']]],
+  ['功能标签', [[['←', '→'], '上一个 / 下一个功能（到一组的两端时进入相邻分组）'], [['Home', 'End'], '本组第一个 / 最后一个功能']]],
   ['日期框和日历', [[['Alt', '↓'], '打开日历（也可以按 F4）'], [['←', '→', '↑', '↓'], '逐日、逐周移动'],
     [['Home', 'End'], '本周第一天 / 最后一天'], [['Page Up', 'Page Down'], '上个月 / 下个月，加 Shift 换年'], [['Enter'], '选定这一天']]],
   ['历法日历', [[['←', '→', '↑', '↓'], '逐日、逐周移动'], [['Home', 'End'], '本周第一天 / 最后一天'], [['Page Up', 'Page Down'], '上个月 / 下个月']]],
@@ -330,6 +336,8 @@ const SHORTCUTS = [
   ['AI 对话', [[['Enter'], '发送'], [['Shift', 'Enter'], '换行'], [['Esc'], '停止生成']]],
 ];
 function openShortcuts() {
+  // From the palette's own button: the palette steps aside first.
+  if (paletteDialog.open) paletteDialog.close();
   let dialog = $('#shortcuts-dialog');
   if (!dialog) {
     dialog = elt('dialog', 'share-dialog shortcuts-dialog'); dialog.id = 'shortcuts-dialog';

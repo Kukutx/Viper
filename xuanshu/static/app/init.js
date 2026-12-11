@@ -5,11 +5,23 @@ function updateDemoBirthWarning() {
 }
 $('#birth_datetime').addEventListener('input',updateDemoBirthWarning);
 updateDemoBirthWarning();
-// Restore a tool-only URL without exposing sensitive input in the address bar.
-const initialTab=tabFromHash();
-activateTab(initialTab || tabs.find(t => t.dataset.tab === active), false);
 $('#today-chip').addEventListener('click', () => {
   activateTab(tabs.find(t => t.dataset.tab === 'today'));
-  $('#workspace').scrollIntoView({block: 'start', behavior: 'smooth'});
+  $('#workspace').scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
 });
-if (active !== 'today') ensureToday();
+// The first tool: the one a tool-only URL names (the address never carries birth data). Without one the page opens
+// on the AI chat when a language model is configured, and otherwise on today's calendar, which needs no input at all
+// (the chat tab then says it is not enabled). That waits for the chat service's answer, at most LANDING_WAIT ms, so no
+// tool is drawn and then replaced; a tool chosen meanwhile stays.
+const LANDING_WAIT = 2500;
+function openFirstTool() {
+  const status = chatStatus === null ? (chatStatus = {pending: true}, fetchChatStatus()) : Promise.resolve();
+  const initialTab = tabFromHash();
+  const ready = initialTab ? Promise.resolve() : Promise.race([status, new Promise(resolve => setTimeout(resolve, LANDING_WAIT))]);
+  ready.then(() => {
+    if (!tabsShown) activateTab(initialTab || tabs.find(t => t.dataset.tab === (chatStatus.enabled === true ? 'chat' : 'today')), false);
+    // Today's chip in the header; the today page fetches the same card itself.
+    if (active !== 'today') ensureToday();
+  });
+}
+openFirstTool();

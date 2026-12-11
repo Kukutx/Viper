@@ -358,6 +358,15 @@ function taijiMark(parent, cls) {
   svg.append(ring, yin); box.append(svg);
   return box;
 }
+// One of the interface icons (the symbols at the top of index.html, stroked in the text colour), built as nodes. It is
+// decoration: the control it sits in carries the name (its text or aria-label).
+function icon(name, cls = '') {
+  const svg = document.createElementNS(SVG_NS, 'svg'), use = document.createElementNS(SVG_NS, 'use');
+  svg.setAttribute('class', cls ? 'icon ' + cls : 'icon'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
 function moonIcon(parent, moon, size = 56) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('width', size); svg.setAttribute('height', size);

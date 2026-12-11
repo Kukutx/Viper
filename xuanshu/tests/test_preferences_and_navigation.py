@@ -29,8 +29,9 @@ def test_less_transparency_also_drops_the_dialog_blur():
 
 def test_back_to_the_tool_tabs():
     assert '<button id="to-top" class="to-top" type="button" aria-label="回到功能标签" data-tip="回到功能标签"></button>' in HTML
-    # Shown a screen past the tabs; hidden by visibility so it takes no focus while out of sight.
-    assert "toTop.classList.toggle('is-shown', $('#workspace-tabs').getBoundingClientRect().bottom < -innerHeight);" in APP
+    # Shown a screen past the top of the workspace (the tool strip itself stays in view under the header); hidden by
+    # visibility so it takes no focus while out of sight.
+    assert "toTop.classList.toggle('is-shown', $('#workspace').getBoundingClientRect().top < -innerHeight);" in APP
     assert "{toTopFrame ||= requestAnimationFrame(placeToTop);}, {passive: true}" in APP
     assert "tab.focus({preventScroll: true});" in APP[APP.index("toTop.addEventListener('click'"):]
     assert '.to-top{position:fixed;' in CSS and 'visibility:hidden;opacity:0;' in CSS and '.to-top.is-shown{visibility:visible;' in CSS

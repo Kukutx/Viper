@@ -1302,10 +1302,6 @@ const UI_EXTRA = {
 "Which two-hour period each time system falls in",
 "三つの時制がどの時辰に入るか"
 ],
-"上一个 / 下一个功能": [
-"Previous / next feature",
-"前 / 次の機能"
-],
 "上一个大限": [
 "Previous major limit",
 "前の大限"
@@ -6714,10 +6710,6 @@ const UI_EXTRA = {
 "Show all",
 "全文を表示"
 ],
-"展开全部 ": [
-"Expand all ",
-"すべて展開 "
-],
 "展开这一年的十二个流月": [
 "Show this year's twelve monthly pillars",
 "この年の十二か月の月柱を開く"
@@ -10866,10 +10858,6 @@ const UI_EXTRA = {
 "Clear this conversation? If this profile saves conversations locally, the saved copy is deleted too.",
 "現在の会話を消去しますか？このプロフィールでローカル保存が有効なら、保存済みの会話も削除されます。"
 ],
-"清空查找": [
-"Clear the search",
-"検索をクリア"
-],
 "清空盘面": [
 "Clear the chart",
 "盤面をクリア"
@@ -11765,10 +11753,6 @@ const UI_EXTRA = {
 "端点": [
 "Endpoint",
 "エンドポイント"
-],
-"第一个 / 最后一个功能": [
-"First / last feature",
-"最初 / 最後の機能"
 ],
 "第一步大运开始时的年龄。": [
 "The age at which the first luck pillar begins.",

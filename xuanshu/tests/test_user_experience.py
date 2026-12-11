@@ -9,9 +9,10 @@ def test_function_discovery_does_not_remove_legacy_tools():
     js=workbench_js()
     assert html.count('data-tab=') == 29
     assert 'id="tool-search"' in html
-    assert 'id="tool-toggle-all"' in html
-    assert 'id="tool-visible-count"' in html
-    assert 'function updateToolNavigation()' in js
+    # Every tool stays reachable: by its group, from the list of every tool and from the palette (no hidden tier).
+    assert 'id="tool-toggle-all"' not in html and 'id="tool-visible-count"' not in html
+    assert 'id="tool-all"' in html and 'id="tool-sheet"' in html and html.count('class="tool-group"') == 6
+    assert 'function updateToolNavigation()' in js and 'function openToolSheet()' in js
     for tab in ('consult','bazi','qimen','ziwei','professional','calendar','pair','decision','report'):
         assert f"'{tab}'" in js
 
@@ -95,7 +96,7 @@ def test_workbench_is_keyboard_accessible_and_shareable_without_birth_data():
     assert "event.key.toLowerCase() === 'k'" in js
     assert "const toolKeywords" in js
     assert "integration:'mcp" in js
-    assert 'Ctrl+K' in html
+    assert 'aria-keyshortcuts="Control+K"' in html
     assert 'role="tablist"' in html
 
 

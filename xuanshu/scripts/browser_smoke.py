@@ -42,6 +42,15 @@ def stack_ok(state: dict) -> bool:
                                 and state['heads'])
 
 
+def open_tool(page, name: str) -> None:
+    """Click a tool's tab as a user does. The strip shows one group's tools; for a tool of another group its group's
+    tools are shown first, without the group button's own step of opening that group's last tool (the group bar has
+    checks of its own)."""
+    page.evaluate('''name => {const tab = tabs.find(t => t.dataset.tab === name);
+      if (tab.hidden) tabs.forEach(t => {t.hidden = t.dataset.group !== tab.dataset.group;});}''', name)
+    page.locator(f'[data-tab="{name}"]').click()
+
+
 def install_professional_stand_in(birth: dict) -> None:
     """Put a stand-in for the optional iztro-py provider in sys.modules, built from XuanShu's own chart (test data
     only). Like iztro-py 0.5 it dumps internal keys (soulPalace, ziweiMaj, wuHeavenly, ziEarthly) and carries an
@@ -239,6 +248,12 @@ FOCUS_HIDDEN = """() => {
   return [...out];
 }"""
 
+# WCAG 2.5.8: the controls of the page chrome (header, introduction, workspace bar, tool navigation) are targets of at
+# least 24 by 24 px.
+SMALL_TARGETS = """() => [...document.querySelectorAll(':is(.header, .hero, .ws-head, .tool-nav) :is(a[href], button, select, input)')]
+  .filter(el => el.checkVisibility()).map(el => [el, el.getBoundingClientRect()]).filter(([, r]) => r.width < 24 || r.height < 24)
+  .map(([el, r]) => 'small target ' + (el.id || el.className) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))"""
+
 # Text fields whose hint is wider than the field, measured in the field's own font (folded settings opened for it).
 CLIPPED_HINTS = """() => {
   const folds = [...document.querySelectorAll('#connection-settings, .vault-pane')].filter(d => !d.open);
@@ -319,6 +334,100 @@ def routed_page(browser, client: TestClient, errors: list[str], label: str, dela
     page.goto('http://xuanshu.test/')
     page.wait_for_function("() => typeof uiLang === 'string' && document.querySelector('.tab.active')", timeout=30000)
     return page
+
+
+def wait_js(page, expression: str, timeout: float = 10000) -> None:
+    """Wait until ``expression`` is true in the page, asking from here: the page's content security policy refuses the
+    string evaluation page.wait_for_function polls with."""
+    end = time.monotonic() + timeout / 1000
+    while not page.evaluate(expression):
+        if time.monotonic() > end:
+            raise AssertionError('timed out waiting for ' + expression)
+        page.wait_for_timeout(50)
+
+
+def first_tool_and_results(browser, client: TestClient, errors: list[str], screenshot_dir: Path) -> None:
+    """The first tool a visit opens and the folded introduction of a returning visitor, on the real page from the real
+    app."""
+
+    def visit(address: str, status: dict | None = None, hold: bool = False, intro: str | None = None, size=(1280, 900)):
+        """The page at ``address``. The chat service answers ``status`` (by default the real one); with ``hold`` its
+        answer waits until ``page.release_status()``."""
+        page = browser.new_page(viewport={'width': size[0], 'height': size[1]})
+        page.on('pageerror', lambda error: errors.append('first tool: ' + str(error)))
+        if intro:
+            page.add_init_script(f"localStorage.setItem('xuanshu-intro', {json.dumps(intro)})")
+        held: list = []
+
+        def answer(route):
+            request = route.request
+            path = urlsplit(request.url).path
+            if path == '/api/chat/status' and status is not None:
+                route.fulfill(status=200, body=json.dumps(status), headers={'content-type': 'application/json'})
+                return
+            if request.method == 'POST':
+                response = client.post(path, content=request.post_data_buffer or b'',
+                                       headers={k: v for k, v in request.headers.items() if k.lower() != 'origin'})
+            else:
+                response = client.get(path)
+            keep = ('content-type', 'content-security-policy')
+            route.fulfill(status=response.status_code, body=response.content,
+                          headers={k: v for k, v in response.headers.items() if k.lower() in keep})
+
+        def serve(route):
+            if hold and urlsplit(route.request.url).path == '/api/chat/status':
+                held.append(route)
+            else:
+                answer(route)
+
+        def release_status():
+            while held:
+                answer(held.pop())
+
+        page.release_status = release_status
+        page.route('http://xuanshu.test/**', serve)
+        page.goto('http://xuanshu.test/' + address, wait_until='domcontentloaded')
+        return page
+
+    # No model configured: nothing is drawn while the chat service is asked, then today's calendar opens, the one tool
+    # opened, and the chat tab says it is not set up.
+    page = visit('', hold=True)
+    wait_js(page, "typeof recentTools !== 'undefined' && document.readyState === 'complete'", timeout=30000)
+    page.wait_for_timeout(300)
+    assert page.evaluate("!document.querySelector('.tab.active') && !document.getElementById('result').childElementCount")
+    page.release_status()
+    wait_js(page, "active === 'today'", timeout=30000)
+    assert page.evaluate("recentTools.map(t => t.dataset.tab)") == ['today']
+    page.locator('[data-tab="chat"] .tab-badge').wait_for(state='attached', timeout=10000)
+    assert page.locator('#group-timing').get_attribute('aria-pressed') == 'true'
+    # The address bar is left alone, so a reload asks again.
+    assert page.evaluate('location.hash') == ''
+    page.close()
+    # A chat service that does not answer in time does not hold the page back: today's calendar opens.
+    page = visit('', hold=True)
+    wait_js(page, "active === 'today'", timeout=10000)
+    page.release_status()
+    page.close()
+    # With a model the page opens on the chat, unmarked.
+    page = visit('', status={'enabled': True, 'provider': 'anthropic', 'model': 'stand-in', 'reason': ''})
+    wait_js(page, "active === 'chat'", timeout=30000)
+    assert page.locator('[data-tab="chat"] .tab-badge').count() == 0 and page.locator('#group-chat').get_attribute('aria-pressed') == 'true'
+    page.close()
+    # A tool named in the address opens at once, without waiting for the chat service.
+    page = visit('#tool=pair', hold=True)
+    wait_js(page, "active === 'pair'", timeout=2000)
+    assert page.evaluate("recentTools.map(t => t.dataset.tab)") == ['pair'] and page.locator('#group-relation').get_attribute('aria-pressed') == 'true'
+    page.release_status()
+    page.close()
+    # A returning visitor who folded the introduction finds it folded before the first paint, with the way back in
+    # the header.
+    page = visit('', intro='collapsed', size=(1280, 720))
+    assert page.evaluate("document.documentElement.dataset.intro") == 'collapsed'
+    wait_js(page, "active === 'today'", timeout=30000)
+    assert page.locator('#hero').is_hidden() and page.locator('#intro-show').is_visible() and page.locator('#today-chip').is_visible()
+    assert page.locator('#intro-show').get_attribute('aria-expanded') == 'false'
+    page.screenshot(path=str(screenshot_dir / '60-introduction-folded.png'))
+    page.close()
 
 
 def workbench_regressions(browser, client: TestClient, errors: list[str], screenshot_dir: Path) -> None:
@@ -664,7 +773,26 @@ def main() -> None:
             more = [page.evaluate(token, n) for n in ('--border', '--muted')]
             page.emulate_media(contrast='no-preference')
             assert more[0] in ('#5f6977', '#8b7d62') and more[0] != plain[0] and more[1] != plain[1], (plain, more)
-            # AI chat is the initial view; without a configured model it explains how to enable it.
+            # Without a configured language model the page opens on today's calendar, which needs no input, and the chat
+            # tab says it is not set up. Nothing else was drawn first: today's is the one tool opened so far.
+            page.wait_for_function("active === 'today' && chatStatus && chatStatus.enabled === false", timeout=30000)
+            assert page.evaluate("recentTools.map(t => t.dataset.tab)") == ['today']
+            page.locator('.today-hero').wait_for(timeout=30000)
+            assert page.locator('[data-tab="chat"] .tab-badge').inner_text() == '未启用'
+            # The groups are toggle buttons in a named group; the open tool's group is pressed, the strip holds only its
+            # tools and is named by it, and the workspace bar names the tool under its group.
+            nav = page.evaluate('''() => ({pressed: [...document.querySelectorAll('.tool-group')].filter(g => g.getAttribute('aria-pressed') === 'true').map(g => g.id),
+              role: document.getElementById('tool-groups').getAttribute('role'), label: document.getElementById('tool-groups').getAttribute('aria-label'),
+              shown: tabs.filter(t => !t.hidden).map(t => t.dataset.group), named: document.getElementById('workspace-tabs').getAttribute('aria-labelledby'),
+              title: document.getElementById('ws-title').textContent, group: document.getElementById('ws-group').textContent})''')
+            assert nav == {'pressed': ['group-timing'], 'role': 'group', 'label': '功能分组', 'shown': ['timing'] * 5, 'named': 'group-timing',
+                           'title': '今日历法', 'group': '择时与历法'}, nav
+            # A group's button opens its first tool (later, the one last used there).
+            page.locator('#group-chat').click()
+            page.wait_for_function("active === 'chat'", timeout=5000)
+            assert page.locator('#group-chat').get_attribute('aria-pressed') == 'true' and page.locator('#group-timing').get_attribute('aria-pressed') == 'false'
+            assert page.locator('.tab:visible').count() == 2 and page.locator('[data-tab="today"]').is_hidden()
+            # AI chat without a configured model explains how to enable it.
             page.locator('#chat-status').get_by_text('对话服务未启用', exact=False).wait_for(timeout=30000)
             assert page.locator('#chat-send').is_disabled()
             assert page.locator('#chat-memory-panel').count() == 1
@@ -683,7 +811,7 @@ def main() -> None:
                 assert abs(page.locator('#chat-mode').bounding_box()['width'] - mode_width) < 1, mode_width
                 page.locator('#chat-settings > summary').click()
                 assert not page.locator('#chat-mode').is_visible()
-            page.locator('[data-tab="date-scan"]').click()
+            open_tool(page, 'date-scan')
             # An officer cannot be kept and excluded at once: ticking one side clears the other.
             page.locator('#scan-include input[value="建"]').check()
             page.locator('#scan-exclude input[value="建"]').check()
@@ -732,11 +860,41 @@ def main() -> None:
             assert all(shown[k] == v for k, v in card.items() if k != 'local_time'), (card, {k: shown.get(k) for k in card})
             page.evaluate("$('#late_zi_day_rollover').checked = false")
             page.locator('#qimen-moment').select_option('now')
-            page.locator('[data-tab="chat"]').click()
-            assert page.locator('#tool-toggle-all').is_visible()
-            assert page.locator('.tab:visible').count() < page.locator('.tab').count()
-            page.locator('#tool-toggle-all').click()
-            page.locator('[data-tab="consult"]').click()
+            # The strip shows one group's tools at a time, never all 29; every tool is a group away, in the list of every
+            # tool and in the palette.
+            open_tool(page, 'chat')
+            assert page.locator('.tab:visible').count() == 2 < page.locator('.tab').count()
+            # The arrows move along the groups without opening one; Home and End go to the ends.
+            page.locator('#group-chat').focus()
+            page.keyboard.press('ArrowRight')
+            assert page.evaluate('document.activeElement.id') == 'group-chart' and page.evaluate('active') == 'chat'
+            page.keyboard.press('End')
+            assert page.evaluate('document.activeElement.id') == 'group-report'
+            page.keyboard.press('ArrowRight')
+            assert page.evaluate('document.activeElement.id') == 'group-chat'
+            # On the tools the arrows open the next tool, on past the end of a group into the next group, and back.
+            page.locator('[data-tab="chat"]').focus()
+            page.keyboard.press('ArrowRight')
+            page.wait_for_function("active === 'consult' && document.activeElement.dataset.tab === 'consult'", timeout=5000)
+            page.keyboard.press('ArrowRight')
+            page.wait_for_function("active === 'bazi' && document.activeElement.dataset.tab === 'bazi'", timeout=5000)
+            assert page.locator('#group-chart').get_attribute('aria-pressed') == 'true' and page.locator('[data-tab="consult"]').is_hidden()
+            assert page.evaluate("document.getElementById('workspace-tabs').getAttribute('aria-labelledby')") == 'group-chart'
+            page.keyboard.press('End')
+            page.wait_for_function("active === 'dayun'", timeout=5000)
+            page.keyboard.press('Home')
+            page.wait_for_function("active === 'bazi'", timeout=5000)
+            page.keyboard.press('ArrowLeft')
+            page.wait_for_function("active === 'consult' && document.activeElement.dataset.tab === 'consult'", timeout=5000)
+            # The selected tab alone is in the tab order, and the tab panel is named by it.
+            assert page.evaluate("tabs.filter(t => t.tabIndex === 0).map(t => t.dataset.tab)") == ['consult']
+            assert page.evaluate("document.getElementById('result').getAttribute('aria-labelledby')") == 'tab-consult'
+            assert page.evaluate("document.getElementById('tab-consult').getAttribute('aria-controls')") == 'result'
+            # A group's button opens the tool last used in it: the date scan in timing, then the consultation in chat.
+            page.locator('#group-timing').click()
+            page.wait_for_function("active === 'date-scan'", timeout=5000)
+            page.locator('#group-chat').click()
+            page.wait_for_function("active === 'consult'", timeout=5000)
             page.locator('#consult-advanced summary').click()
             assert page.evaluate("JSON.parse(localStorage.getItem('xuanshu-profiles-v2'))[0].id") == 'legacy-1'
             assert page.evaluate("localStorage.getItem('oriental-astro-profiles-v2') !== null")
@@ -787,7 +945,7 @@ def main() -> None:
             assert page.locator('#consult-next-year').count() == 0 and page.locator('#consult-fresh').is_disabled()
             assert page.locator('#consult-next p').first.inner_text() == '下一问按新话题识别，不沿用本次场景。'
             page.locator('#consult-year').fill('')
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             # The form checks itself instead of showing the browser's validation bubble: a wrong longitude is named under
             # its field in the interface language and focused, and nothing is cast until it is fixed.
             assert page.evaluate("document.getElementById('birth-form').noValidate")
@@ -932,7 +1090,7 @@ def main() -> None:
             page.locator('#ziwei-layer-natal').click()
 
             # Pillars to dates: prefilled from the chart, every interval listed, one click casts it.
-            page.locator('[data-tab="pillar-search"]').click()
+            open_tool(page, 'pillar-search')
             assert page.locator('#pillar-year').input_value() == '庚辰' and page.locator('#pillar-hour').input_value() == '庚寅'
             # Only the twelve month pillars the year stem allows (五虎遁) and the twelve hours the day stem allows (五鼠遁).
             assert page.locator('#pillar-month option').count() == 12 and page.locator('#pillar-hour option').count() == 13
@@ -1008,7 +1166,7 @@ def main() -> None:
             page.locator('.pillar-stem').first.wait_for(timeout=30000)
 
             # Pasted chart check: matching fields, then a differing hour pillar.
-            page.locator('[data-tab="import-check"]').click()
+            open_tool(page, 'import-check')
             assert page.locator('.xs-empty .xs-empty-list li').count() == 3
             # A click that only writes a message (nothing pasted) leaves the outline still.
             page.locator('#import-check-run').click()
@@ -1073,8 +1231,11 @@ def main() -> None:
             assert page.locator('#shortcuts-dialog[open]').count() == 0 and page.evaluate('document.activeElement.id') == 'run-btn'
             # Ctrl+K's finder is a command palette: the typed word lists matching tools and actions, the arrows move the
             # choice (announced through aria-activedescendant) and Enter opens the tool, clearing the search.
+            # The palette is a modal dialog: the page behind it is inert, and closing it gives the focus back.
             before = page.evaluate('active')
             page.keyboard.press('Control+k')
+            page.locator('#palette-dialog[open]').wait_for(timeout=5000)
+            assert page.evaluate("document.activeElement.id") == 'tool-search' and page.evaluate("document.querySelector('#palette-dialog').matches(':modal')")
             page.keyboard.type('值日')
             page.locator('#tool-palette:not([hidden]) .palette-opt').first.wait_for(timeout=5000)
             assert page.locator('#tool-search').get_attribute('aria-expanded') == 'true'
@@ -1082,13 +1243,23 @@ def main() -> None:
             page.keyboard.press('Enter')
             page.wait_for_function("active === 'officers' && document.activeElement.dataset.tab === 'officers'", timeout=5000)
             assert page.locator('#tool-search').input_value() == '' and page.locator('#tool-palette').is_hidden()
+            assert page.locator('#palette-dialog[open]').count() == 0
+            # A tool of another group opened from the palette brings its group along.
+            assert page.locator('#group-timing').get_attribute('aria-pressed') == 'true' and page.locator('[data-tab="officers"]').is_visible()
             # With nothing typed, the box lists the tools opened before this one, newest first.
             page.keyboard.press('Control+k')
             page.locator('#tool-palette:not([hidden]) .palette-opt').first.wait_for(timeout=5000)
             assert page.locator('#tool-palette .palette-opt').first.inner_text().split('\n')[:2] == ['最近打开', page.evaluate("tabs.find(t => t.dataset.tab === %r).textContent" % before)]
             assert not any('建除值日' in t for t in page.locator('#tool-palette .palette-opt').all_inner_texts())
             page.keyboard.press('Escape')
-            assert page.locator('#tool-palette').is_hidden()
+            assert page.locator('#tool-palette').is_hidden() and page.locator('#palette-dialog[open]').count() == 0
+            assert page.evaluate("document.activeElement.dataset.tab") == 'officers'
+            # The workspace bar's search button opens the same palette, and has the focus back once it closes.
+            page.locator('#tool-search-open').click()
+            page.locator('#palette-dialog[open]').wait_for(timeout=5000)
+            assert page.evaluate("document.activeElement.id") == 'tool-search'
+            page.locator('#palette-close').click()
+            assert page.locator('#palette-dialog[open]').count() == 0 and page.evaluate("document.activeElement.id") == 'tool-search-open'
             # An action presses the button it names: here the shortcut list opens.
             page.keyboard.press('Control+k')
             page.keyboard.type('快捷键')
@@ -1193,7 +1364,7 @@ def main() -> None:
             page.wait_for_function("() => !document.getElementById('today-now') && document.querySelector('.today-hero')", timeout=30000)
 
             # Group relations: the current chart, the migrated local profile and one member added on the page.
-            page.locator('[data-tab="group"]').click()
+            open_tool(page, 'group')
             page.locator('#group-run').wait_for(timeout=30000)
             page.locator('#group-profile-legacy-1').check()
             page.locator('#group-extra-label').fill('同事')
@@ -1358,7 +1529,7 @@ def main() -> None:
             assert page.locator('#group-ask-ai').is_disabled() and 'AI 对话尚未启用' in page.locator('.group-ask').inner_text()
             page.evaluate("() => { chatStatus.enabled = true; chatDraft = '先前没发的问题'; }")
             for _ in range(2):  # an unsent question is kept and a second click does not add the members twice
-                page.locator('[data-tab="group"]').click()
+                open_tool(page, 'group')
                 page.locator('#group-ask-ai:not([disabled])').click()
                 page.locator('[data-tab="chat"][aria-selected="true"]').wait_for(timeout=30000)
             draft = page.locator('#chat-input').input_value()
@@ -1366,7 +1537,7 @@ def main() -> None:
             assert '\n也请对照这一年的大运流年：2026\n' in draft and ' · 女' in draft, draft
             assert '- 同事 · 1992-06-06 09:00 · ' in draft and ' · 备注：一起做项目' in draft and ' · 备注：表姐' in draft, draft
             # An edited note replaces the group's earlier block instead of adding the members again.
-            page.locator('[data-tab="group"]').click()
+            open_tool(page, 'group')
             page.locator('#group-extra-note-0').fill('一起做项目两年')
             page.locator('#group-ask-ai:not([disabled])').click()
             page.locator('[data-tab="chat"][aria-selected="true"]').wait_for(timeout=30000)
@@ -1380,7 +1551,7 @@ def main() -> None:
             page.evaluate("() => { chatPartnerOK = false; render(); }")
             page.screenshot(path=str(screenshot_dir / '39-group-to-chat.png'), full_page=True)
             page.evaluate("() => { chatStatus.enabled = false; chatDraft = ''; }")
-            page.locator('[data-tab="group"]').click()
+            open_tool(page, 'group')
             # The relation card is drawn on this device: names, pillars and labels, never notes, birth dates or times.
             check_relation_card(page, 'group', screenshot_dir / '44-group-card.png')
             # A name typed as one long run with no space wraps inside its card rather than pushing its row out: the
@@ -1409,7 +1580,7 @@ def main() -> None:
             page.wait_for_function("() => loadProfiles().find(x => x.id === 'legacy-1').note === undefined && !document.getElementById('group-note-clear-legacy-1')", timeout=10000)
 
             # Rule differences: the chart recomputed under each common rule choice.
-            page.locator('[data-tab="rule-matrix"]').click()
+            open_tool(page, 'rule-matrix')
             page.locator('#rule-matrix').wait_for(timeout=30000)
             assert page.locator('#rule-matrix tbody tr').count() == 4 and page.locator('.rule-big').inner_text() == '3 / 3'
             # One card per rule changed alone; with nothing moving there are no field cards.
@@ -1460,7 +1631,7 @@ def main() -> None:
             page.wait_for_function("() => document.querySelectorAll('#rule-singles .rm-single').length === 2", timeout=30000)
             # The flying table: a row per palace in the usual order with its four transformations, 自化 marked where the star
             # sits in the same palace; the matrix puts each in its landing column, with 自化 on the diagonal.
-            page.locator('[data-tab="transform"]').click()
+            open_tool(page, 'transform')
             page.locator('#transform-table').wait_for(timeout=30000)
             assert page.locator('#transform-table tbody tr').count() == 12
             assert page.locator('#transform-table tbody th').first.inner_text().startswith('命宫')
@@ -1488,15 +1659,23 @@ def main() -> None:
             assert page.evaluate("document.activeElement.id") == 'palace-' + str(page.evaluate("current.ziwei.palaces.findIndex(p => p.name === '财帛宫')"))
             assert page.locator('#live-status').inner_text() == '紫微盘已打开宫干飞化：财帛宫'
             page.evaluate("selectedPalace = '命宫'")
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             # A long page lists its sections under the title; a click scrolls there and focuses the section heading.
             assert page.locator('#page-index .page-index-link').all_inner_texts() == ['大运与流年', '五行生克', '五行分布', '地支关系标签与藏干统计', '神煞与查法出处']
             page.locator('#page-index .page-index-link').last.click()
             page.wait_for_function("document.activeElement.tagName === 'H4' && document.activeElement.textContent === '神煞与查法出处'", timeout=5000)
             assert page.locator('#page-index .page-index-link').last.get_attribute('aria-controls') == page.evaluate('document.activeElement.id')
-            # A screen past the tool tabs a round button appears; it scrolls back and focuses the opened tool's tab.
-            assert not page.locator('#to-top').is_visible()
+            # The heading scrolled to lands below the stuck tool strip, not under it.
+            page.wait_for_timeout(600)
+            assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.getElementById('tool-strip').getBoundingClientRect().bottom - 1")
+            # A screen past the top of the workspace a round button appears; it scrolls back and focuses the opened
+            # tool's tab. All the way down, the strip is still in view under the header.
+            page.evaluate('scrollTo(0, 0)')
+            page.locator('#to-top').wait_for(state='hidden', timeout=5000)
             page.evaluate('scrollTo(0, document.documentElement.scrollHeight)')
+            page.wait_for_function('''() => {const s = document.getElementById('tool-strip').getBoundingClientRect();
+              return document.querySelector('.tool-nav.is-stuck') && Math.abs(s.top - document.querySelector('.header').getBoundingClientRect().bottom) <= 1;}''', timeout=5000)
+            assert page.locator('[data-tab="bazi"]').is_visible()
             page.locator('#to-top.is-shown').wait_for(timeout=5000)
             assert page.locator('#to-top').get_attribute('aria-description') is None  # its hint repeats its name
             page.locator('#to-top').click()
@@ -1504,7 +1683,7 @@ def main() -> None:
             page.locator('#to-top').wait_for(state='hidden', timeout=5000)
             # As on a fresh page, today's lunar year is not known yet: the result still comes once it is.
             page.evaluate("todayLunarYear = null")
-            page.locator('[data-tab="annual"]').click()
+            open_tool(page, 'annual')
             # A tool that needs only the chart shows its result on opening, for the current lunar year by default.
             page.locator('.transform-card').first.wait_for(timeout=30000)
             assert page.locator('.transform-card').count() == 4
@@ -1562,14 +1741,14 @@ def main() -> None:
             assert page.locator('#timeline-start').input_value() == str(this_year) and page.locator('#timeline-matrix thead .yt-year').count() == 20
             assert page.locator('#timeline-focus').input_value() == '' and page.evaluate('document.activeElement.dataset.tab') == 'timeline'
             page.evaluate("timelineDraft = {...timelineDraft, years: 10}")
-            page.locator('[data-tab="annual"]').click()
+            open_tool(page, 'annual')
             layer_before = page.evaluate('JSON.stringify(ziweiLayer)')
             page.locator('#annual-open-year').click()
             page.wait_for_function(f"() => active === 'ziwei' && ziweiLayer.mode === 'year' && ziweiLayer.year === {this_year}", timeout=30000)
             assert page.evaluate('document.activeElement.id') == 'palace-' + str(page.evaluate(f"current.ziwei.palaces.findIndex(p => p.name === {annual['year_branch_palace']!r})"))
             page.evaluate('json => {ziweiLayer = JSON.parse(json);}', layer_before)  # later steps carry on from the layer they left
             # The reading page states the chart in two cards that open the full pages, and points on to related tools.
-            page.locator('[data-tab="reading"]').click()
+            open_tool(page, 'reading')
             page.locator('#reading-bazi').wait_for(timeout=30000)
             assert page.locator('#reading-bazi .reading-pillar').count() == 4 and page.locator('#reading-bazi .is-master').count() == 1
             assert '?' not in page.locator('#reading-bazi .reading-pillars').inner_text()
@@ -1579,10 +1758,10 @@ def main() -> None:
             assert page.locator('.reading-link').count() == 4
             page.locator('#reading-bazi-open').click()
             assert page.locator('[data-tab="bazi"]').get_attribute('aria-selected') == 'true'
-            page.locator('[data-tab="reading"]').click()
+            open_tool(page, 'reading')
             page.locator('#reading-next-dayun').click()
             assert page.locator('[data-tab="dayun"]').get_attribute('aria-selected') == 'true'
-            page.locator('[data-tab="time"]').click()
+            open_tool(page, 'time')
             # Without a longitude in the birth data, a city picked on the page serves this comparison only.
             assert page.locator('#time-cards').count() == 0 and page.locator('#time-city').count() == 1
             page.locator('#time-run').click()
@@ -1640,7 +1819,7 @@ def main() -> None:
             page.locator('#time-open-rules').click()
             assert page.locator('[data-tab="rule-matrix"]').get_attribute('aria-selected') == 'true'
             assert page.evaluate("document.activeElement.id") == 'result' and '规则差异对照' in page.locator('#live-status').inner_text()
-            page.locator('[data-tab="time"]').click()
+            open_tool(page, 'time')
             page.locator('#time-cards').wait_for(timeout=30000)
             # The sampler checks its inputs, then draws the structures it found like the boundary map does.
             page.locator('#window-radius').fill('200')
@@ -1667,7 +1846,7 @@ def main() -> None:
             page.wait_for_function('() => boundaryResult && boundaryResult.uncertainty_minutes === 60', timeout=30000)
             assert page.locator('#boundary-radius').input_value() == '60'
             assert page.evaluate('() => boundaryResult.original_birth_local.slice(0, 16) === currentInput.birth_datetime.slice(0, 16)')
-            page.locator('[data-tab="time"]').click()
+            open_tool(page, 'time')
             page.locator('#time-cards').wait_for(timeout=30000)
             # Edits not yet cast do not reach the boundary map: like the sampling, it maps the chart shown.
             cast_value = page.locator('#birth_datetime').input_value()
@@ -1676,7 +1855,7 @@ def main() -> None:
             assert '正在定位' in page.locator('#live-status').inner_text()
             page.wait_for_function('() => boundaryResult && boundaryResult.original_birth_local.slice(0, 16) === currentInput.birth_datetime.slice(0, 16)', timeout=30000)
             page.locator('#birth_datetime').fill(cast_value)
-            page.locator('[data-tab="time"]').click()
+            open_tool(page, 'time')
             page.locator('#time-cards').wait_for(timeout=30000)
             # A new chart starts without the city picked for the previous one.
             page.evaluate("() => document.getElementById('run-btn').click()")
@@ -1703,8 +1882,8 @@ def main() -> None:
             assert page.locator('.qimen-cell').get_by_text('暗干', exact=False).count() == 9
             page.screenshot(path=str(screenshot_dir / '19-qimen-desktop.png'), full_page=True)
             page.locator('#birth_datetime').fill('2024-06-15T14:30')
-            page.locator('[data-tab="ziwei"]').click()
-            page.locator('[data-tab="qimen"]').click()
+            open_tool(page, 'ziwei')
+            open_tool(page, 'qimen')
             assert page.locator('.qimen-cell').count() == 0, 'Stale Qimen chart was not invalidated'
             page.locator('#qimen-run').click()
             page.locator('.qimen-cell').first.wait_for(timeout=30000)
@@ -1742,8 +1921,8 @@ def main() -> None:
               document.querySelector('#time_mode').value = 'clock'; document.querySelector('#longitude').value = '';
               document.querySelector('#longitude').dispatchEvent(new Event('input', {bubbles: true}));
             }''')
-            page.locator('[data-tab="ziwei"]').click()
-            page.locator('[data-tab="qimen"]').click()
+            open_tool(page, 'ziwei')
+            open_tool(page, 'qimen')
             assert page.locator('#qimen-moment').input_value() == 'birth' and page.locator('.qimen-cell').count() == 0
             # A chart cast for another moment is discarded when the moment changes.
             page.locator('#qimen-moment').select_option('now')
@@ -1752,7 +1931,7 @@ def main() -> None:
             page.locator('#birth_datetime').fill('2000-08-16T04:00')
 
             # Zi Wei time layers relabel the board; focus stays on the control that was used.
-            page.locator('[data-tab="ziwei"]').click()
+            open_tool(page, 'ziwei')
             assert page.locator('.palace-layer').count() == 0
             # Star brightness: one mark per star the engine grades, 紫微 庙 in 午, and the palace panel repeats it.
             bright = page.evaluate('''() => ({
@@ -1946,7 +2125,7 @@ def main() -> None:
             page.wait_for_function("() => window.sharedFiles === 'xuanshu-card.png image/png'", timeout=10000)
             page.locator('#share-close').click()
             # The text chart pastes back into the import check: every recognized field agrees.
-            page.locator('[data-tab="import-check"]').click()
+            open_tool(page, 'import-check')
             page.locator('#import-text').fill(text_chart)
             page.locator('#import-check-run').click()
             page.locator('.import-table').wait_for(timeout=30000)
@@ -1955,7 +2134,7 @@ def main() -> None:
             page.locator('#gender').select_option('unspecified')
             page.locator('#run-btn').click()
             page.wait_for_function("() => current && current.ziwei && current.ziwei.palaces.every(p => !p.natal_cycles.changsheng)", timeout=30000)
-            page.locator('[data-tab="ziwei"]').click()
+            open_tool(page, 'ziwei')
             page.locator('#ziwei-layer-year').click()
             assert page.locator('#ziwei-board .layer-cycle').count() == 12
             page.locator('#ziwei-layer-natal').click()
@@ -1992,7 +2171,7 @@ def main() -> None:
             assert page.locator('#hour_unknown').is_checked()
             page.locator('#run-btn').click()
             page.wait_for_function("() => document.querySelector('#result-subtitle').textContent.startsWith('1990-05-17')", timeout=30000)
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             page.locator('#hour-compare').click()
             page.locator('.hour-unknown tbody tr').first.wait_for(timeout=30000)
             assert page.locator('.hour-unknown tbody tr').count() == 13
@@ -2009,7 +2188,7 @@ def main() -> None:
             assert '时辰不详，时柱按 12:00 占位，不计入。' in page.locator('#result').inner_text()
             page.screenshot(path=str(screenshot_dir / '32-hour-unknown.png'), full_page=True)
             # Without the hour there is no decade: not as a layer, and not in the year layer's stacked transformations.
-            page.locator('[data-tab="ziwei"]').click()
+            open_tool(page, 'ziwei')
             page.locator('#ziwei-layer-decade').click()
             assert '时辰不详时无法确定' in page.locator('#result').inner_text() and page.locator('.palace-layer').count() == 0
             page.locator('#ziwei-layer-year').click()
@@ -2018,17 +2197,17 @@ def main() -> None:
             assert page.locator('#ziwei-layer-table').count() == 0 and '不列各层宫位对照表' in page.locator('#result').inner_text()
             page.locator('#ziwei-layer-natal').click()
             # Tools that open with a result do not run on the 12:00 placeholder, and say so.
-            page.locator('[data-tab="annual"]').click()
+            open_tool(page, 'annual')
             assert '命盘时辰不详：本页按 12:00 占位时辰计算' in page.locator('#result').inner_text()
             page.wait_for_timeout(400)
             assert page.locator('.transform-card').count() == 0
             # Run by hand, the year grid names the palaces only: their stem and branch would come from the placeholder.
-            page.locator('[data-tab="timeline"]').click()
+            open_tool(page, 'timeline')
             page.locator('#timeline-run').click()
             page.locator('#timeline-matrix').wait_for(timeout=30000)
             assert page.locator('#timeline-matrix .yt-palace').count() == 12 and page.locator('#timeline-matrix .yt-branch').count() == 0
             assert '时辰不详：宫位按 12:00 占位时辰排出，落宫会随时辰变化。' in page.locator('#result').inner_text()
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             # 2000-02-04 has 立春 at 20:40: with the hour unknown the year and month pillars, and so the stars, are open.
             page.locator('#birth_datetime').fill('2000-02-04T12:00')
             page.locator('#run-btn').click()
@@ -2041,7 +2220,7 @@ def main() -> None:
             assert page.locator('#wuxing .is-master').count() == 1 and '出生当天立春，年柱、月柱随时辰而定。这三柱都不计入。' in page.locator('#result').inner_text()
             assert '藏干元素出现次数（不加权）：木1 · 火0 · 土1 · 金0 · 水1' in page.locator('#result').inner_text()  # 戊乙癸 of 壬辰
             # The reading page marks the same open pillars and lists no Zi Wei palace, only the birth-year stars.
-            page.locator('[data-tab="reading"]').click()
+            open_tool(page, 'reading')
             page.locator('#reading-bazi').wait_for(timeout=30000)
             open_cells = page.locator('#reading-bazi .reading-pillar .muted').all_inner_texts()
             assert open_cells == ['随时辰而定', '随时辰而定', '时辰不详'], open_cells
@@ -2050,14 +2229,14 @@ def main() -> None:
             assert page.locator('#reading-ziwei [class*="reading-hua-"]').count() == 4
             assert page.locator('#reading-ziwei [class*="reading-hua-"] small').count() == 0
             assert page.locator('#reading-next-annual').count() == 0 and page.locator('.reading-link').count() == 3
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             # With the 23:00 day change the day pillar is open as well: nothing is counted and no day master names ten gods.
             page.evaluate("document.querySelector('#late_zi_day_rollover').checked = true")
             page.locator('#run-btn').click()
             page.wait_for_function("() => document.querySelector('#wuxing') && !document.querySelector('#wuxing .is-master')", timeout=30000)
             assert page.locator('#wuxing .wx-group').count() == 0 and '比肩' not in page.locator('#wuxing-detail').inner_text()
             assert '这四柱都不计入，日主未定，也不标十神。' in page.locator('#result').inner_text()
-            page.locator('[data-tab="reading"]').click()
+            open_tool(page, 'reading')
             page.locator('#reading-bazi').wait_for(timeout=30000)
             assert page.locator('#reading-bazi .reading-pillar .muted').count() == 4 and page.locator('#reading-bazi .is-master').count() == 0
             assert '日柱随时辰而定，日主未定，十神暂不标注。' in page.locator('#reading-bazi').inner_text()
@@ -2065,26 +2244,26 @@ def main() -> None:
             assert page.locator('#reading-ziwei [class*="reading-hua-"]').count() == 0
             assert page.locator('#reading-ziwei .reading-value').inner_text() == '随时辰而定'
             # The year stem, so every palace stem, is open too: the flying table is held back, not drawn from 12:00.
-            page.locator('[data-tab="transform"]').click()
+            open_tool(page, 'transform')
             page.get_by_text('出生当天又在农历年的交界', exact=False).wait_for(timeout=30000)
             assert page.locator('#transform-table, #transform-matrix, .transform-card').count() == 0
             # Which way the day can move decides it. 2000-02-05 is the first day of the first lunar month: the 23:00
             # change only moves the day forward, so the year (and its stars) stays; so it does in mean solar time at
             # 115°E (20 minutes behind the clock), where 23:40 the evening before is counted back to this day.
             def reading_on(day, mode='clock', longitude='', late=False):
-                page.locator('[data-tab="bazi"]').click()
+                open_tool(page, 'bazi')
                 page.evaluate(f"() => {{document.querySelector('#birth_datetime').value = '{day}T12:00'; document.querySelector('#time_mode').value = '{mode}';"
                               f" document.querySelector('#longitude').value = '{longitude}'; document.querySelector('#late_zi_day_rollover').checked = {str(late).lower()};}}")
                 page.locator('#run-btn').click()
                 page.wait_for_function(f"() => document.querySelector('#result-subtitle').textContent.startsWith('{day}')", timeout=30000)
-                page.locator('[data-tab="reading"]').click()
+                open_tool(page, 'reading')
                 page.locator('#reading-bazi').wait_for(timeout=30000)
                 return page.locator('#reading-ziwei [class*="reading-hua-"]').count()
             assert reading_on('2000-02-05', late=True) == 4
             assert reading_on('2000-02-05', 'mean_solar', '115', late=True) == 4 and '身主' in page.locator('#reading-ziwei').inner_text()
             # Over two hours behind the clock (87.6°E), the small hours fall on the last day of the old year.
             assert reading_on('2000-02-05', 'mean_solar', '87.6') == 0 and page.locator('#reading-ziwei .reading-value').first.inner_text() == '随时辰而定'
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             page.evaluate("() => {document.querySelector('#time_mode').value = 'clock'; document.querySelector('#longitude').value = '';}")
             page.evaluate("document.querySelector('#late_zi_day_rollover').checked = false")
             page.locator('#hour_unknown').uncheck()
@@ -2097,7 +2276,7 @@ def main() -> None:
             # Theme toggle cycles system → light → dark → system and stores only an explicit choice. <html> always names
             # the theme shown (style.css has one block per theme); following the system, it changes with the system.
             # A switch that changes the colours runs as a circular reveal, so the page follows a frame later.
-            shown = "(theme, stored) => document.documentElement.dataset.theme === theme && localStorage.getItem('xuanshu-theme') === stored"
+            shown = "([theme, stored]) => document.documentElement.dataset.theme === theme && localStorage.getItem('xuanshu-theme') === stored"
             page.emulate_media(color_scheme='dark')
             page.wait_for_function(shown, arg=['dark', None], timeout=5000)
             page.locator('#theme-toggle').click()
@@ -2114,7 +2293,7 @@ def main() -> None:
 
             # Real Chromium exercise for installed or unavailable optional provider.
             from app.professional_ziwei import professional_provider_available
-            page.locator('[data-tab="professional"]').click()
+            open_tool(page, 'professional')
             page.locator('#gender').select_option('female')
             installed = professional_provider_available()
             if not installed:
@@ -2167,7 +2346,7 @@ def main() -> None:
                 page.wait_for_function("() => !document.querySelector('#professional-stale')", timeout=30000)
                 remove_professional_stand_in()
                 page.evaluate("capabilities = null")
-            page.locator('[data-tab="qimen-audit"]').click()
+            open_tool(page, 'qimen-audit')
             # The reference is entered on a nine-palace form; the run button says what is missing until it can run.
             assert page.locator('#qimen-audit-board-form .qr-cell').count() == 9
             assert page.locator('#qimen-audit-run').is_disabled() and '至少' in page.locator('#qimen-audit-count').inner_text()
@@ -2255,14 +2434,14 @@ def main() -> None:
             assert page.locator('#qimen-audit-undo').count() == 0
             assert page.evaluate("UI_EXTRA['参考盘：'][0]") == 'Reference: ' and page.evaluate("UI_EXTRA['将比较 1 项'][0]") == 'Will compare 1 item'
             page.screenshot(path=str(screenshot_dir / '23-qimen-audit.png'), full_page=True)
-            page.locator('[data-tab="ziwei"]').click()
+            open_tool(page, 'ziwei')
             assert page.locator('.palace-btn').count() == 12
             page.locator('.palace-btn').first.click()
             assert page.locator('.palace-btn.selected').count() == 1
             page.screenshot(path=str(screenshot_dir / '02-ziwei-desktop.png'), full_page=True)
 
             # Month calendar: a month at a glance with lunar dates, solar terms and day pillars; the keyboard moves the pick.
-            page.locator('[data-tab="calendar"]').click()
+            open_tool(page, 'calendar')
             page.locator('#calendar-grid').wait_for(timeout=30000)
             assert page.locator('#calendar-day-' + page.evaluate('localToday()')).get_attribute('aria-current') == 'date'
             # While a month loads, its grid is already drawn (Gregorian days, hidden from screen readers), and once
@@ -2385,7 +2564,7 @@ def main() -> None:
             page.locator('#calendar-day-1901-01-01').wait_for(timeout=30000)
             assert page.locator('#calendar-prev').is_disabled() and not page.locator('#calendar-next').is_disabled()
 
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.evaluate("() => { pairDraft.year = 2026; }")  # the device year would make the luck section vary
             page.locator('#pair_gender').select_option('female')
             # Before the first comparison the page lists what the result will hold over a still outline, which
@@ -2425,12 +2604,12 @@ def main() -> None:
             page.evaluate("() => { window.__post = postJSON; postJSON = async (...args) => { await new Promise(r => setTimeout(r, 800)); return window.__post(...args); }; }")
             page.locator('#pair-run').click()
             page.locator('#pair-year-next').click()
-            page.locator('[data-tab="calendar"]').click()
+            open_tool(page, 'calendar')
             page.evaluate("() => { document.querySelector('#result').firstElementChild.dataset.mark = 'kept'; }")
             page.wait_for_function("() => !pairRunning && !pairYearPending && pairResult.year_view.year === 2027", timeout=30000)
             assert page.evaluate("document.querySelector('#result').firstElementChild.dataset.mark") == 'kept'
             page.evaluate("() => { postJSON = window.__post; }")
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             # A year that fails to load is not used by the next run.
             page.evaluate("() => { window.__post = postJSON; postJSON = async (url, body) => { if (url === '/api/pair' && body.year === 2028) { postJSON = window.__post; throw new Error('offline'); } return window.__post(url, body); }; }")
             page.locator('#pair-year-next').click()
@@ -2451,8 +2630,8 @@ def main() -> None:
             # The two people can go to the AI chat as a draft, as on the group page; another year replaces that draft.
             assert page.locator('#pair-ask-ai').is_disabled() and 'AI 对话尚未启用' in page.locator('#result .group-ask').inner_text()
             page.evaluate("() => { chatStatus.enabled = true; chatDraft = ''; chatThirdPartyBirths = []; }")
-            page.locator('[data-tab="calendar"]').click()
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'calendar')
+            open_tool(page, 'pair')
             page.locator('#pair-ask-ai:not([disabled])').click()
             page.locator('[data-tab="chat"][aria-selected="true"]').wait_for(timeout=30000)
             draft = page.locator('#chat-input').input_value()
@@ -2460,7 +2639,7 @@ def main() -> None:
             assert draft.endswith('\n- B · 2001-01-01 12:00 · Asia/Shanghai · 女'), draft
             assert page.locator('#chat-send').is_disabled() and page.locator('#chat-consent-needed').is_visible()
             page.screenshot(path=str(screenshot_dir / '43-pair-to-chat.png'), full_page=True)
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.locator('#pair-year-next').click()
             page.wait_for_function("() => pairResult.year_view.year === 2027 && !pairYearPending", timeout=30000)
             page.locator('#pair-ask-ai:not([disabled])').click()
@@ -2475,7 +2654,7 @@ def main() -> None:
             assert page.locator('#chat-consent-needed').count() == 0 and not page.locator('#chat-send').is_disabled()
             page.locator('#chat-input').fill(draft)
             # B corrected and compared again: the new draft replaces the earlier one instead of adding a second B.
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.locator('#pair_gender').select_option('male')
             page.locator('#pair-run').click()
             page.wait_for_function("() => !pairRunning && !pairYearPending && pairResult.year_view.members[1].gender === 'male'", timeout=30000)
@@ -2484,7 +2663,7 @@ def main() -> None:
             draft = page.locator('#chat-input').input_value()
             assert draft.count('请结合双人对照') == 1 and draft.endswith('\n- B · 2001-01-01 12:00 · Asia/Shanghai · 男') and draft.count('- B · ') == 1, draft
             # While another year loads the button is off; a year typed but not entered is loaded first and the draft follows it.
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.evaluate("() => { window.__post = postJSON; postJSON = async (url, body) => { await new Promise(r => setTimeout(r, 400)); return window.__post(url, body); }; }")
             page.locator('#pair-year-next').click()
             assert page.locator('#pair-ask-ai').is_disabled()
@@ -2496,12 +2675,12 @@ def main() -> None:
             page.locator('[data-tab="chat"][aria-selected="true"]').wait_for(timeout=30000)
             draft = page.locator('#chat-input').input_value()
             assert draft.count('请结合双人对照') == 1 and '大运流年：2030\n' in draft and page.evaluate('pairResult.year_view.year') == 2030, draft
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.locator('#pair_gender').select_option('female')
             page.locator('#pair-run').click()
             page.wait_for_function("() => !pairRunning && !pairYearPending && pairResult.year_view.members[1].gender === 'female'", timeout=30000)
             page.evaluate("() => { chatStatus.enabled = false; chatDraft = ''; chatThirdPartyBirths = []; }")
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.locator('#pair-year-input').fill('2026')
             page.locator('#pair-year-input').dispatch_event('change')
             page.wait_for_function("() => pairResult.year_view.year === 2026 && !pairYearPending", timeout=30000)
@@ -2546,8 +2725,8 @@ def main() -> None:
             assert page.locator('#pair_datetime').input_value().endswith('T12:00')
             assert page.get_attribute('#pair-text-text', 'aria-labelledby') == 'pair-text-summary'
             page.locator('#pair_hour_unknown').uncheck()
-            page.locator('[data-tab="bazi"]').click()
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'bazi')
+            open_tool(page, 'pair')
             assert page.locator('#pair_hour_unknown').is_checked() is False
             assert page.locator('.feature-note', has_text='A 或 B 的资料已改变').count() == 1
             page.locator('#pair-run').click()
@@ -2555,7 +2734,7 @@ def main() -> None:
             assert page.locator('.feature-note', has_text='A 或 B 的资料已改变').count() == 0
 
             # 开发阶段 decade cycles and exact modeled birth-time boundaries.
-            page.locator('[data-tab="dayun"]').click()
+            open_tool(page, 'dayun')
             # With a gender the decades of the chart shown are worked out on opening; the button applies a new count.
             assert page.evaluate('currentInput.gender') != 'unspecified'
             page.locator('#dayun-table').wait_for(timeout=30000)
@@ -2716,7 +2895,7 @@ def main() -> None:
             page.wait_for_function(f"() => !currentHourUnknown && currentInput.birth_datetime === {birth_before!r}", timeout=30000)
             page.locator('#dayun-axis').wait_for(timeout=30000)
             # The data browser: a card per tool with a result, trees that fill in as they open, a filter over keys and values.
-            page.locator('[data-tab="json"]').click()
+            open_tool(page, 'json')
             assert page.locator('#json-section-chart').count() == 1 and page.locator('#json-section-bazi_dayun').count() == 1
             assert page.locator('#json-section-chart .jv-tree > details').count() >= 3 and page.locator('#json-section-chart .jv-tree details[open]').count() == 0
             page.locator('#json-section-bazi_dayun .jv-tree > details').first.locator('summary').click()
@@ -2758,7 +2937,7 @@ def main() -> None:
             assert '出生资料已修改' in page.locator('#result').inner_text() and page.locator('#json-section-chart .jv-actions button').nth(1).is_disabled()
             page.locator('#birth_datetime').fill(birth_now)
             page.wait_for_function("() => !document.getElementById('json-download').disabled", timeout=10000)
-            page.locator('[data-tab="boundaries"]').click()
+            open_tool(page, 'boundaries')
             page.locator('#boundary-radius').fill('8')
             page.locator('#boundary-run').click()
             # The opening result is for ±60 minutes; wait for the ±8 one the button asked for.
@@ -2801,7 +2980,7 @@ def main() -> None:
             page.evaluate('() => window.restoreFetch()')
 
             # All three independently implemented 开发阶段 workflows must work from visible controls.
-            page.locator('[data-tab="officers"]').click()
+            open_tool(page, 'officers')
             # The coming 30 days are laid out a week per row on opening; the button applies a new range.
             page.locator('#officer-grid .of-day').first.wait_for(timeout=30000)
             assert page.locator('#officer-grid .of-day').count() == 30
@@ -2850,7 +3029,7 @@ def main() -> None:
             assert '十二值日' in page.locator('#result').inner_text()
             page.screenshot(path=str(screenshot_dir / '14-day-officers-desktop.png'), full_page=True)
 
-            page.locator('[data-tab="timeline"]').click()
+            open_tool(page, 'timeline')
             years_shown = "() => document.querySelectorAll('#timeline-matrix thead .yt-year').length"
             # A setting picked while the opening result is still on its way stays in its field through the redraw
             # that result brings, and the button (enabled again once it lands) applies it.
@@ -2901,7 +3080,7 @@ def main() -> None:
             assert page.evaluate('ziweiLayer.year') == int(first_year)
             page.locator('#ziwei-layer-natal').click()
 
-            page.locator('[data-tab="decision"]').click()
+            open_tool(page, 'decision')
             # Options by criteria in one grid: criteria across the header, an option per row.
             assert page.locator('#decision-grid thead .criterion-edit').count() == 2 and page.locator('#decision-grid tbody tr').count() == 2
             page.locator('#decision-add-criterion').click()
@@ -2944,8 +3123,8 @@ def main() -> None:
             assert page.locator('#decision-ranks .dm-score').first.inner_text().replace(' ', '') == '4.6/5'
             # Leaving within the recompute delay keeps the grid as typed, and the result follows it.
             score.fill('4')
-            page.locator('[data-tab="officers"]').click()
-            page.locator('[data-tab="decision"]').click()
+            open_tool(page, 'officers')
+            open_tool(page, 'decision')
             assert page.locator('.criterion-edit').count() == 2 and page.locator('.option-edit').count() == 2
             assert page.locator('#decision-question').input_value() != '' and score.input_value() == '4'
             page.wait_for_function("() => !document.querySelector('#decision-output').classList.contains('is-stale') && document.querySelector('#decision-status').textContent.includes('方案 B')", timeout=30000)
@@ -2957,8 +3136,8 @@ def main() -> None:
             page.wait_for_function("() => document.querySelector('#decision-output').classList.contains('is-stale')", timeout=30000)
             assert '比较失败' in page.locator('#decision-msg').inner_text() and page.locator('.dm-stale-note').is_visible()
             # Another tool and back: the result is still marked out of date, with the reason.
-            page.locator('[data-tab="officers"]').click()
-            page.locator('[data-tab="decision"]').click()
+            open_tool(page, 'officers')
+            open_tool(page, 'decision')
             assert page.locator('#decision-output').evaluate("el => el.classList.contains('is-stale')") and '比较失败' in page.locator('#decision-msg').inner_text()
             assert weight.input_value() == '' and score.input_value() == '5'
             weight.fill('2')
@@ -2967,7 +3146,7 @@ def main() -> None:
             assert page.locator('#decision-msg').inner_text() == ''
             page.screenshot(path=str(screenshot_dir / '16-decision-matrix-desktop.png'), full_page=True)
 
-            page.locator('[data-tab="quality"]').click()
+            open_tool(page, 'quality')
             assert page.locator('#quality-minutes').input_value() == '15'
             # The opening result (±15) lands first; the one for ±10 replaces it.
             page.wait_for_function("() => qualityResult", timeout=30000)
@@ -2985,7 +3164,7 @@ def main() -> None:
             page.screenshot(path=str(screenshot_dir / '11-quality-desktop.png'), full_page=True)
 
             # Auditable deep cross-method review: real Chromium controls invoking FastAPI.
-            page.locator('[data-tab="deep"]').click()
+            open_tool(page, 'deep')
             page.locator('#deep-palace').select_option('官禄宫')
             page.locator('#deep-year').fill('2026')
             page.locator('#deep-question').fill('请只展示可计算的宫位关联')
@@ -3024,7 +3203,7 @@ def main() -> None:
             assert '1901–2099' in page.locator('#result').inner_text()
             page.locator('#deep-year').fill('2026')
 
-            page.locator('[data-tab="report"]').click()
+            open_tool(page, 'report')
             assert page.locator('#report-year').input_value() == ''
             assert page.locator('#report-deep').is_checked()
             # Each optional part is a card that says what it needs: without a longitude there is no solar-time audit.
@@ -3072,13 +3251,30 @@ def main() -> None:
             # The contents list stays in view beside the report while it is read.
             page.evaluate("document.querySelector('#report-sec-2').scrollIntoView()")
             toc_top = page.evaluate("document.querySelector('#report-toc').getBoundingClientRect().top")
-            # The header stays at the top of the window and the contents list sticks just below it, not under it.
+            # The header stays at the top of the window, the tool strip sticks right under it (its groups tucked away, a
+            # button naming the group in front) and the contents list sticks just below the strip, not under it.
             header_bottom = page.evaluate("document.querySelector('.header').getBoundingClientRect().bottom")
+            strip = page.evaluate("document.querySelector('#tool-strip').getBoundingClientRect().toJSON()")
             assert page.evaluate("document.querySelector('.header').getBoundingClientRect().top") == 0
-            assert header_bottom <= toc_top <= header_bottom + 20, (toc_top, header_bottom)
+            assert abs(strip['top'] - header_bottom) <= 1 and page.locator('.tool-nav.is-stuck').count() == 1, (strip, header_bottom)
+            assert page.locator('#tool-all').is_visible() and page.locator('#tool-all-label').inner_text() == '报告与集成'
+            assert not page.locator('#group-report').is_visible() and page.locator('[data-tab="report"]').is_visible()
+            assert strip['bottom'] <= toc_top <= strip['bottom'] + 20, (toc_top, strip)
             # With a chart cast the introduction folds to one line; the cross-check link and today's chip stay.
+            page.evaluate("scrollTo(0, 0)")
+            page.wait_for_function("!document.querySelector('.tool-nav.is-stuck')", timeout=5000)
             assert page.locator('.hero p').is_hidden() and page.locator('.hero .eyebrow').is_hidden()
             assert page.locator('#crosscheck-open').is_visible() and page.locator('#today-chip').is_visible()
+            # A returning visitor folds the introduction away with one click: kept for the next visit, and the header's
+            # button shows it again and forgets the choice. Today's chip stays in the header either way.
+            assert page.locator('#intro-show').is_hidden() and page.evaluate("localStorage.getItem('xuanshu-intro')") is None
+            page.locator('#intro-hide').click()
+            assert page.locator('#hero').is_hidden() and page.evaluate("localStorage.getItem('xuanshu-intro')") == 'collapsed'
+            assert page.evaluate("document.activeElement.id") == 'intro-show' and page.locator('#intro-show').get_attribute('aria-expanded') == 'false'
+            assert page.locator('#today-chip').is_visible()
+            page.locator('#intro-show').click()
+            assert page.locator('#hero').is_visible() and page.evaluate("localStorage.getItem('xuanshu-intro')") is None
+            assert page.evaluate("document.activeElement.id") == 'intro-hide' and page.locator('#intro-show').is_hidden()
             # Opening a tool restarts the result area's one-time fade-in.
             assert 'is-entering' in (page.locator('#result').get_attribute('class') or '')
             # On a wide screen the birth form folds to a one-line summary when asked, and the workspace takes the full width.
@@ -3107,13 +3303,13 @@ def main() -> None:
             page.locator('#hour_unknown').check()
             page.locator('#run-btn').click()
             page.wait_for_function("() => currentHourUnknown && !reportResult", timeout=30000)
-            page.locator('[data-tab="report"]').click()
+            open_tool(page, 'report')
             page.locator('#report-run').click()
             page.locator('#report-hour-note').wait_for(timeout=30000)
             assert page.locator('.rp-pillar').nth(3).locator('b').text_content() == '??'
             assert page.evaluate("reportMarkdown(reportResult).startsWith('> 命盘时辰不详')")
             page.locator('#hour_unknown').uncheck()
-            page.locator('[data-tab="integration"]').click()
+            open_tool(page, 'integration')
             # The counts come from the running server's capabilities.
             tools = page.evaluate("fetch('/api/capabilities').then(r => r.json()).then(d => d.counts.mcp_tools)")
             page.wait_for_function(f"() => document.querySelector('#integration-counts').textContent.includes('{tools} Tools')", timeout=30000)
@@ -3212,7 +3408,7 @@ def main() -> None:
             page.locator('#birth_datetime').fill('2057-09-28T12:00')
             page.locator('#run-btn').click()
             page.wait_for_function("() => document.querySelector('#result-subtitle').textContent.startsWith('2057-09-28')", timeout=30000)
-            page.locator('[data-tab="quality"]').click()
+            open_tool(page, 'quality')
             page.locator('#quality-run').click()
             page.get_by_text('published_new_moon_uncertainty', exact=False).first.wait_for(timeout=30000)
             assert page.locator('#quality-status.is-review').count() == 1 and page.locator('.qa-flag.is-review .qa-code', has_text='published_new_moon_uncertainty').count() == 1
@@ -3235,13 +3431,13 @@ def main() -> None:
             page.wait_for_function("() => currentInput.birth_datetime === '2057-09-28T12:00' && castSlot.pending === null", timeout=30000)
 
             page.set_viewport_size({'width': 390, 'height': 844})
-            page.locator('[data-tab="qimen"]').click()
+            open_tool(page, 'qimen')
             page.locator('#qimen-run').click()
             page.locator('.qimen-cell').first.wait_for(timeout=30000)
             page.screenshot(path=str(screenshot_dir / '20-qimen-mobile.png'), full_page=True)
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             page.screenshot(path=str(screenshot_dir / '08-mobile-bazi.png'), full_page=True)
-            page.locator('[data-tab="ziwei"]').click()
+            open_tool(page, 'ziwei')
             page.screenshot(path=str(screenshot_dir / '09-mobile-ziwei.png'), full_page=True)
             # The board scrolls sideways on a phone; arrow keys bring the newly selected palace into view.
             in_view = '''() => {const el = document.activeElement, r = el.getBoundingClientRect(), wrap = el.closest('.ziwei-wrap').getBoundingClientRect();
@@ -3252,22 +3448,61 @@ def main() -> None:
                     page.keyboard.press(key)
                 assert page.evaluate(in_view), key
             page.locator('#ziwei-board .palace[aria-label*="命宫"]').click()
-            page.locator('[data-tab="deep"]').click()
+            open_tool(page, 'deep')
             assert page.locator('#deep-run').is_visible()
             page.screenshot(path=str(screenshot_dir / '25-deep-evidence-mobile.png'), full_page=True)
-            page.locator('[data-tab="consult"]').click()
+            open_tool(page, 'consult')
             assert page.locator('#consult-run').is_visible()
             page.screenshot(path=str(screenshot_dir / '27-consultation-mobile.png'), full_page=True)
-            page.locator('[data-tab="quality"]').click()
+            open_tool(page, 'quality')
             assert page.locator('#quality-run').is_visible()
             page.screenshot(path=str(screenshot_dir / '13-quality-mobile.png'), full_page=True)
             # On a phone the folded introduction keeps only today's chip; the heading is left for screen readers.
             assert page.evaluate("document.querySelector('.hero h1').getBoundingClientRect().width") <= 1
             assert page.locator('#today-chip').is_visible()
+            assert page.evaluate("document.getElementById('today-chip').parentElement.classList.contains('hero-main')")
+            # On a phone the groups give way to one button at the head of the strip; it lists every tool by group in a
+            # sheet that rises from the bottom, the open tool marked and focused. The tool picked opens with its group.
+            assert page.locator('#tool-groups').is_hidden() and page.locator('#tool-all').is_visible()
+            assert page.locator('#tool-all-label').inner_text() == '核验'
+            page.locator('#tool-all').click()
+            page.locator('#tool-sheet[open]').wait_for(timeout=5000)
+            assert page.locator('#tool-sheet .sheet-tool').count() == 29 and page.locator('#tool-sheet .sheet-group').count() == 6
+            assert page.evaluate("document.activeElement.dataset.tool") == 'quality'
+            assert page.locator('#tool-sheet .sheet-tool[aria-current="true"]').get_attribute('data-tool') == 'quality'
+            assert page.locator('#tool-sheet .sheet-tool[data-tool="chat"] .tab-badge').inner_text() == '未启用'
+            # Once it has risen it rests on the bottom edge, as wide as the screen (less a desk browser's scrollbar).
+            page.wait_for_function("!document.getElementById('tool-sheet').getAnimations().length", timeout=5000)
+            sheet = page.locator('#tool-sheet').bounding_box()
+            assert abs(sheet['y'] + sheet['height'] - 844) <= 1 and sheet['x'] == 0 and 390 - 16 <= sheet['width'] <= 390, sheet
+            page.locator('#tool-sheet .sheet-tool[data-tool="pair"]').click()
+            page.wait_for_function("active === 'pair' && document.activeElement.dataset.tab === 'pair'", timeout=5000)
+            assert page.locator('#tool-sheet[open]').count() == 0 and page.locator('#tool-all-label').inner_text() == '关系与决策'
+            # Escape closes the sheet and the button has the focus back.
+            page.locator('#tool-all').click()
+            page.locator('#tool-sheet[open]').wait_for(timeout=5000)
+            page.keyboard.press('Escape')
+            assert page.locator('#tool-sheet[open]').count() == 0 and page.evaluate("document.activeElement.id") == 'tool-all'
+            # The workspace bar keeps the tool's name, the search button and a menu with share, print and export; the
+            # birth chip gives way to the folded form above it.
+            assert page.locator('#birth-chip').is_hidden() and page.locator('#print-view').is_hidden()
+            assert page.locator('#ws-title').inner_text() == '双人对照' and page.locator('#tool-search-open').is_visible()
+            page.locator('#ws-more').click()
+            assert page.locator('#ws-more').get_attribute('aria-expanded') == 'true' and page.locator('#print-view').is_visible()
+            assert page.locator('#print-view').inner_text() == '打印 / 存为 PDF'
+            # Escape closes the menu (a hint shown over its button goes first) and leaves the focus on the button.
+            page.keyboard.press('Escape')
+            if page.locator('#print-view').is_visible():
+                page.keyboard.press('Escape')
+            assert page.locator('#print-view').is_hidden() and page.evaluate("document.activeElement.id") == 'ws-more'
+            page.locator('#ws-more').click()
+            page.locator('#ws-title').click()  # a press outside the menu closes it
+            assert page.locator('#print-view').is_hidden() and page.locator('#ws-more').get_attribute('aria-expanded') == 'false'
+            open_tool(page, 'quality')
             # No page is wider than a phone screen, and no field sticks out of its label (a year field used to cover
             # the next-year button).
             for tab in ('report', 'bazi', 'ziwei', 'annual', 'dayun', 'qimen', 'officers'):
-                page.locator(f'[data-tab="{tab}"]').click()
+                open_tool(page, tab)
                 page.wait_for_timeout(300)
                 assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), tab
                 assert page.evaluate('''() => [...document.querySelectorAll('#result .inline-control > label > :is(input, select)')]
@@ -3275,7 +3510,7 @@ def main() -> None:
             # On a phone the decade, year, month and hour tables stack each row: the relations and the stars take full
             # lines of their own instead of columns a few characters wide, no table scrolls sideways, and the column
             # heads, out of sight, stay for screen readers with the table roles.
-            page.locator('[data-tab="dayun"]').click()
+            open_tool(page, 'dayun')
             page.locator('#dayun-table').wait_for(timeout=30000)
             page.locator('#dayun-years .dy-year-toggle').first.click()
             page.locator('#dayun-month-1').click()
@@ -3320,18 +3555,18 @@ def main() -> None:
             # The 神煞 rules and the year's four transformations stack on a phone the same way: the rule and the source,
             # the main stars and the natal star each take a labelled line of their own, and neither scrolls sideways. The
             # rule column of the 神煞 table is under 12em on a phone even in Chinese. On a wide screen it keeps its columns.
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             page.locator('#shensha-rules').wait_for(timeout=30000)
             page.wait_for_timeout(300)
             state = page.evaluate(STACK_STATE, ['shensha-rules', 'td.shensha-rule, td.shensha-source'])
             assert state == STACKED, state
-            page.locator('[data-tab="annual"]').click()
+            open_tool(page, 'annual')
             page.locator('#annual-table').wait_for(timeout=30000)
             page.wait_for_timeout(300)
             state = page.evaluate(STACK_STATE, ['annual-table', 'td.ay-row-mains, td.ay-row-natal'])
             assert stack_ok(state), state
             page.set_viewport_size({'width': 1440, 'height': 844})
-            page.locator('[data-tab="bazi"]').click()
+            open_tool(page, 'bazi')
             page.locator('#shensha-rules').wait_for(timeout=30000)
             page.wait_for_timeout(300)
             assert stack_ok(page.evaluate(STACK_STATE, ['shensha-rules', 'td.shensha-rule, td.shensha-source']))
@@ -3354,12 +3589,12 @@ def main() -> None:
             page.locator('#professional-status').wait_for(timeout=30000)
             assert page.evaluate("[...document.querySelectorAll('.pf-steps>li')].every(li => li.getBoundingClientRect().right <= li.parentElement.getBoundingClientRect().right + 1)")
             # The nine-palace cells keep only the stem glyphs on a phone; a line above the board names them.
-            page.locator('[data-tab="qimen"]').click()
+            open_tool(page, 'qimen')
             assert page.locator('.qimen-legend').is_visible()
             assert page.evaluate("[...document.querySelectorAll('.qimen-cell')].every(c => c.scrollWidth <= c.clientWidth + 1)")
             # On a phone the long English term names (Awakening of Insects, Spring Equinox) take a third line in their
             # month-calendar cell rather than losing their end.
-            page.locator('[data-tab="calendar"]').click()
+            open_tool(page, 'calendar')
             page.evaluate("() => {calendarMonth = {year: 2024, month: 3}; calendarSelected = '2024-03-05'; render();}")
             page.locator('#calendar-day-2024-03-05').wait_for(timeout=30000)
             page.locator('#ui-language').select_option('en')
@@ -3370,21 +3605,25 @@ def main() -> None:
             page.wait_for_function("() => document.getElementById('calendar-day-2024-03-05').textContent.includes('惊蛰')", timeout=10000)
             # Interface language: English shell, 繁體 conversion of computed text, and back.
             page.set_viewport_size({'width': 1440, 'height': 920})
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.locator('#ui-language').select_option('en')
             assert page.locator('[data-tab="pair"]').inner_text() == 'Two-person comparison'
-            # A tab group's heading never ends a row apart from its first tool.
-            assert page.evaluate('''[...document.querySelectorAll('.tab-group:not([hidden])')].every(h => {const a = h.getBoundingClientRect(),
-              b = h.nextElementSibling.getBoundingClientRect(); return Math.abs(a.top + a.bottom - b.top - b.bottom) < 16;})''')
+            # Translated, each group keeps its name on one line, the group bar keeps to one row and the strip of tools
+            # stays one row (it scrolls sideways where it is long).
+            lines = '''(selector) => [...document.querySelectorAll(selector)].filter(el => el.checkVisibility()).map(el => {const r = document.createRange();
+              r.selectNodeContents(el); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size;})'''
+            assert set(page.evaluate(lines, '.tool-group')) == {1} and page.locator('.tool-nav.is-compact').count() == 0
+            assert page.evaluate("new Set(toolGroups.map(g => Math.round(g.getBoundingClientRect().top))).size") == 1
+            assert page.evaluate("new Set(tabs.filter(t => !t.hidden).map(t => Math.round(t.getBoundingClientRect().top))).size") == 1
             assert page.locator('#run-btn span').first.inner_text() == 'Generate chart'
             assert page.locator('#profile_name').get_attribute('placeholder') == 'e.g. Test chart A'
-            page.locator('[data-tab="chat"]').click()
+            open_tool(page, 'chat')
             page.locator('#chat-send').get_by_text('Send').wait_for(timeout=10000)
             assert page.locator('#chat-language').input_value() == 'en'
             page.screenshot(path=str(screenshot_dir / '28-ui-english.png'), full_page=True)
             page.locator('#ui-language').select_option('zh-TW')
             assert page.locator('[data-tab="calendar"]').inner_text() == '曆法日曆'
-            page.locator('[data-tab="pair"]').click()
+            open_tool(page, 'pair')
             page.locator('#pair-run').click()
             page.locator('#ziwei-pair-grid tbody tr').first.wait_for(timeout=30000)
             assert page.get_by_role('heading', name='紫微宮位疊盤', exact=True).count() == 1
@@ -3463,16 +3702,17 @@ def main() -> None:
             # Windows contrast theme (the Qimen check's run button, a flying-star palace, a timeline year), and no bar
             # or swatch drawn only with a background disappears there (the five-element bars, a decision weight). The
             # same holds with WCAG 1.4.12 spacing (a decade's age line, a star tag, a member's name, a festival) and
-            # with the browser's text size at 'Very large' (a tool group heading, a pillar link's label, a lunar day,
+            # with the browser's text size at 'Very large' (a tool group's name, a pillar link's label, a lunar day,
             # a Qimen palace), and at 900 px every visible control shows keyboard focus in the light and the contrast
-            # theme (the selected palace, a text field).
+            # theme (the selected palace, a text field). The controls of the header, the introduction, the workspace
+            # bar and the tool navigation are 24 px targets at both widths.
             back, overflow = page.evaluate('active'), {}
             for width in (900, 360):
               page.set_viewport_size({'width': width, 'height': 920})
               for tab in page.evaluate("[...document.querySelectorAll('[data-tab]')].map(t => t.dataset.tab)"):
                 page.evaluate("(tab) => document.querySelector(`[data-tab='${tab}']`).click()", tab)
                 page.wait_for_timeout(1500)
-                found = page.evaluate(OVERFLOW)
+                found = page.evaluate(OVERFLOW) + page.evaluate(SMALL_TARGETS)
                 # With a reader's own wider spacing nothing runs out of its box and nothing more is cut off.
                 cut = set(page.evaluate(CUT_TEXT))
                 spaced = page.add_style_tag(content=SPACING)
@@ -3507,7 +3747,7 @@ def main() -> None:
             assert page.locator('[data-tab="calendar"]').inner_text() == '历法日历'
             assert page.get_by_role('heading', name='紫微宫位叠盘', exact=True).count() == 1
             # Each language draws its own short brightness form; the tooltip explains it.
-            page.locator('[data-tab="ziwei"]').click()
+            open_tool(page, 'ziwei')
             page.locator('#ziwei-board .bright').first.wait_for(timeout=30000)
             level = "[...document.querySelectorAll('#ziwei-board .bright')].map(el => el.dataset.level + getComputedStyle(el, '::after').content).join(' ')"
             english = {'庙': 'Peak', '旺': 'High', '得': 'Good', '利': 'Fair', '平': 'Even', '不': 'Low', '陷': 'Fall'}
@@ -3671,6 +3911,7 @@ def main() -> None:
             docs.screenshot(path=str(screenshot_dir / '43-api-docs-mobile-english.png'), full_page=True)
             docs.close()
             slow_network_start(browser, client, errors)
+            first_tool_and_results(browser, client, errors, screenshot_dir)
             workbench_regressions(browser, client, errors, screenshot_dir)
             if errors:
                 raise AssertionError(f'Chromium page errors: {errors}')

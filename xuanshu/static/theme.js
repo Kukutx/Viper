@@ -51,6 +51,9 @@
     transition.finished.finally(() => root.classList.remove('theme-reveal'));
   }
   apply();
+  // The introduction folded away with its own button (feature/navigation.js keeps that choice) stays folded from the
+  // first paint, so a returning visitor never sees it open and close.
+  try {if (localStorage.getItem('xuanshu-intro') === 'collapsed') root.dataset.intro = 'collapsed';} catch (_) { /* no storage */ }
   // Following the system, the page changes with it (a dark mode that starts at sunset, say).
   if (media && media.addEventListener) media.addEventListener('change', () => {if (!choice) apply();});
   // The header wraps to a second line in some languages and widths; sticky offsets and scroll padding follow its

@@ -63,4 +63,4 @@ def test_mcp_tool_calls_run_in_the_threadpool(monkeypatch):
 def test_tool_search_placeholder_counts_the_tools_on_the_page():
     html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     tabs = len(re.findall(r'role="tab"', html))
-    assert f'等 {tabs} 项能力' in html and f'展开全部 {tabs} 项' in html
+    assert f'等 {tabs} 项能力' in html and '展开全部' not in html

@@ -103,5 +103,8 @@ def test_page_wiring_and_on_demand_translation_tables():
     i18n = (ROOT / 'static/i18n.js').read_text(encoding='utf-8')
     assert re.search(r"en: \['i18n-extra\.js'", i18n) and re.search(r"'zh-TW': \['zh-tw-map\.js'", i18n)
     app_js = workbench_js()
-    assert "'/api/daily-almanac'" in app_js and "commonTabs = new Set(['chat','today'," in app_js
+    assert "'/api/daily-almanac'" in app_js
+    # Today's page is in the timing group, and opens first when the AI chat has no language model (app/init.js).
+    assert '<button class="tab" data-tab="today" data-group="timing" role="tab"' in html
+    assert "activateTab(initialTab || tabs.find(t => t.dataset.tab === (chatStatus.enabled === true ? 'chat' : 'today')), false);" in app_js
     assert '◐' not in html and 'data-mode="system"' in html

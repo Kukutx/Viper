@@ -145,9 +145,12 @@ async function fetchChatStatus() {
   const token = $('#api_token').value;
   try {
     const response = await fetch('/api/chat/status', {headers: token ? {'Authorization': 'Bearer ' + token} : {}});
-    chatStatus = response.ok ? await response.json() : {enabled:false, reason:'无法读取对话服务状态（HTTP ' + response.status + '）'};
-  } catch (_) {chatStatus = {enabled:false, reason:'无法连接对话服务'};}
+    chatStatus = response.ok ? await response.json() : {enabled:false, unread:true, reason:'无法读取对话服务状态（HTTP ' + response.status + '）'};
+  } catch (_) {chatStatus = {enabled:false, unread:true, reason:'无法连接对话服务'};}
   if (active === 'chat') render();
+  // The tool strip marks the chat tab while the service says it is not enabled (feature/navigation.js).
+  markChatTab();
+  return chatStatus;
 }
 // At most ``limit`` characters as the server counts them (code points), cut only between whole characters as a reader
 // sees them: an emoji, a flag or a family of people (several code points each) is kept whole or left out whole.

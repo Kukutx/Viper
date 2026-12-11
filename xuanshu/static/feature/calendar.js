@@ -103,12 +103,12 @@ function renderCalendar() {
   const arrow = (id, mark, words, before) => {
     const button = append(nav, 'button', 'tiny-button cal-step'); button.type = 'button'; button.id = id;
     button.setAttribute('aria-label', words); tip(button, words);
-    if (before) append(button, 'span', 'cal-arrow', mark);
+    if (before) button.append(icon(mark, 'cal-arrow'));
     append(button, 'span', 'cal-step-words', words);
-    if (!before) append(button, 'span', 'cal-arrow', mark);
+    if (!before) button.append(icon(mark, 'cal-arrow'));
     return button;
   };
-  const prev = arrow('calendar-prev', '‹', '上个月', true);
+  const prev = arrow('calendar-prev', 'chevron-left', '上个月', true);
   prev.disabled = key <= '1901-01';
   const field = (caption, id, from, to, value) => {
     const label = append(nav, 'label', 'cal-field');
@@ -120,7 +120,7 @@ function renderCalendar() {
   };
   const yearBox = field('公历年份', 'calendar-year', 1901, 2099, year);
   const monthBox = field('公历月份', 'calendar-month', 1, 12, month);
-  const next = arrow('calendar-next', '›', '下个月', false);
+  const next = arrow('calendar-next', 'chevron-right', '下个月', false);
   next.disabled = key >= '2099-12';
   // A button pressed keeps its focus through the redraw; at either end of the range it passes to the year.
   prev.dataset.focusFallback = next.dataset.focusFallback = 'calendar-year';

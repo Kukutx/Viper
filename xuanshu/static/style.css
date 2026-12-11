@@ -61,7 +61,8 @@
 }
 /* ---- base ---- */
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + 14px)}
+/* Whatever is scrolled to or reached with Tab stops clear of the sticky header and the tool strip under it. */
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + var(--strip-h, 0px) + 14px)}
 body{margin:0;background:var(--bg);color:var(--text);font:.875rem/1.65 var(--sans);transition:background .25s,color .25s;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 ::selection{background:var(--ring);color:var(--text)}
 /* Names and notes people type can be one long run with no space (an e-mail-like handle, a name in Latin letters):
@@ -86,49 +87,76 @@ a{color:inherit;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
 /* ---- header & hero ---- */
+/* Icons: one set of symbols at the top of index.html, drawn with the text colour in 1.5 px strokes. */
+.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.icon{flex:none;width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+.icon-sm{width:.95em;height:.95em}
+/* A square button holding only an icon; its name is its aria-label. */
+.icon-btn{display:inline-grid;place-items:center;flex:none;width:var(--control-h-sm);height:var(--control-h-sm);padding:0;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel2);color:var(--text2);font-size:var(--fs-lg);transition:border-color .15s,background .15s,color .15s}
+.icon-btn:hover{border-color:var(--gold);background:var(--panel3);color:var(--text)}
 .header{position:sticky;top:0;z-index:40;min-height:var(--header-min);margin:0 calc(-1 * var(--gutter));padding:0 var(--gutter);display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);background:var(--glass);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px)}
-.brand{display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:14px;flex:none}
 .brand-mark{height:40px;width:40px;border:1px solid var(--accent-line);display:grid;place-items:center;color:var(--gold2);font-family:var(--serif);font-size:23px;background:linear-gradient(150deg,var(--accent-line),var(--accent-soft) 55%),var(--panel);border-radius:11px;box-shadow:var(--shadow-sm)}
 .brand strong{display:flex;gap:10px;align-items:baseline;font-size:var(--fs-2xl);font-weight:650;letter-spacing:1.5px}
 .brand-en{letter-spacing:2.4px;color:var(--gold);font-size:var(--fs-xs);font-weight:600}
 .brand small{display:block;color:var(--muted);font-size:var(--fs-sm);letter-spacing:.1em;margin-top:0}
-.header-right{display:flex;gap:14px;align-items:center;color:var(--muted);font-size:var(--fs-sm);flex-wrap:wrap;justify-content:flex-end}
+/* Today's chip sits beside the brand, so it stays in view however the introduction is set. */
+.header-today{flex:1 1 auto;min-width:0;display:flex;align-items:center}
+/* The header's other items give way first (below), so the chip keeps to one line; only with very large text does it
+   wrap, never cut. */
+.header-today .today-chip{margin:0;max-width:100%}
+.header-right{display:flex;flex:none;gap:12px;align-items:center;color:var(--muted);font-size:var(--fs-sm);justify-content:flex-end}
 .header-right a{color:var(--text2)}
 .header-right a:hover{color:var(--gold2)}
-.status{color:var(--green)}
+.docs-link{display:inline-flex;align-items:center;gap:4px;min-height:var(--control-h-sm)}
+.status{display:inline-flex;align-items:center;gap:7px;color:var(--green)}
+.status::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}
 /* Between a phone and a wide desk the header keeps to one line: the language select names itself, the tagline goes first on
    narrower screens, and in English the tagline loses its wide tracking and the brand its doubled Latin name. */
 :lang(en) .brand small{letter-spacing:.02em}
 :lang(en) .brand-en{display:none}
 @media(max-width:1240px){.ui-lang>span{display:none}}
+@media(max-width:1180px){.header-right .status{display:none}}
 @media(max-width:1080px){.brand small{display:none}}
+/* Translated, the status, the language label and the tagline are longer, so they give way sooner. */
+@media(max-width:1500px){html:not([lang|="zh"]) :is(.header-right .status,.ui-lang>span){display:none}}
+@media(max-width:1280px){html:not([lang|="zh"]) .brand small{display:none}}
+/* Below 1000 px the header's API link gives way; the footer carries one instead. */
 .footer-docs{display:none}
+@media(max-width:1000px){.header-right .docs-link{display:none}.footer-docs{display:inline-flex;align-items:center;gap:4px}}
 .ui-lang{display:flex;align-items:center;gap:6px}
 .ui-lang select,.theme-toggle{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px 10px;font-size:var(--fs-sm);min-height:32px;transition:border-color .15s,background .15s}
 .theme-toggle{display:inline-flex;align-items:center;gap:6px}
 .theme-toggle:hover,.ui-lang select:hover{border-color:var(--gold);background:var(--panel3)}
-.hero{padding:36px 0 26px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:end;transition:padding .3s var(--ease)}
+/* The introduction. A returning visitor folds it away with its own button (kept in this browser after that click;
+   theme.js applies it before the first paint); the header's ⓘ button brings it back. */
+.intro-show{display:none}
+:root[data-intro="collapsed"] .intro-show{display:inline-grid}
+.hero{position:relative;padding:36px 0 26px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:end;transition:padding .3s var(--ease)}
 .eyebrow{display:inline-flex;align-items:center;gap:7px;vertical-align:middle;padding:4px 12px 4px 10px;border:1px solid var(--accent-line);border-radius:999px;background:var(--accent-soft);font-size:var(--fs-xs);letter-spacing:.2em;font-weight:700;color:var(--gold)}
-.eyebrow span{font-size:var(--fs-md);line-height:1}
-.hero h1{font-size:clamp(1.625rem,2.7vw,2.3125rem);line-height:1.25;font-weight:600;letter-spacing:.02em;margin:16px 0 10px;transition:font-size .3s var(--ease),margin .3s var(--ease)}
+.eyebrow .icon{width:1.2em;height:1.2em;vertical-align:0}
+.hero h1{font-size:clamp(1.625rem,2.7vw,2.3125rem);line-height:1.25;text-wrap:balance;font-weight:600;letter-spacing:.02em;margin:16px 0 10px;transition:font-size .3s var(--ease),margin .3s var(--ease)}
 .hero em{color:var(--gold2);font-style:normal;background:linear-gradient(100deg,var(--gold2),var(--gold) 90%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .hero p{font-size:var(--fs-base);line-height:1.75;color:var(--muted);max-width:720px;margin:0}
 .hero-points{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:520px;margin:0;padding:0;list-style:none;font-size:var(--fs-sm);color:var(--text2)}
-.hero-points li{display:flex;gap:7px;align-items:center;padding:5px 12px 5px 10px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--panel) 70%,transparent)}
+.hero-points li{display:flex;gap:7px;align-items:center;min-height:32px;padding:3px 12px 3px 10px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--panel) 70%,transparent)}
 .hero-points li::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px var(--accent-soft)}
-/* Once a chart is cast the introduction steps aside so the workspace starts higher. */
-body.has-chart .hero{padding:16px 0 14px;align-items:center}
-body.has-chart .hero>div:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.hero-hide{position:absolute;top:28px;right:0;display:inline-flex;align-items:center;gap:5px;min-height:var(--control-h-sm);padding:4px 10px 4px 8px;border:1px solid transparent;border-radius:var(--radius-sm);background:none;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap;transition:color .15s,border-color .15s,background .15s}
+.hero-hide:hover{color:var(--text);border-color:var(--border);background:var(--panel2)}
+:root[data-intro="collapsed"] .hero{display:none}
+/* With the introduction out of view the workspace keeps its distance from the header. */
+:root[data-intro="collapsed"] .main-grid{margin-top:var(--sp-5)}
+/* Once a chart is cast the introduction steps aside to one line so the workspace starts higher. */
+body.has-chart .hero{padding:16px 0 14px;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 16px}
 body.has-chart .hero :is(p,.eyebrow),body.has-chart .hero-points li:not(:has(.hero-link)){display:none}
-body.has-chart .hero h1{order:-1;font-size:clamp(1.1875rem,1.7vw,1.4375rem);margin:0}
-body.has-chart .today-chip{margin:0}
+body.has-chart .hero h1{font-size:clamp(1.1875rem,1.7vw,1.4375rem);margin:0}
+body.has-chart .hero-hide{position:static}
 
 /* ---- layout ---- */
 .main-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:var(--sp-5);align-items:start}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-xl);box-shadow:var(--shadow)}
 .input-panel{padding:22px;position:sticky;top:calc(var(--header-h) + 16px);max-height:calc(100vh - var(--header-h) - 32px);max-height:calc(100dvh - var(--header-h) - 32px);overflow:auto}
 .section-head{display:flex;align-items:flex-start;gap:14px}
-.section-num{flex:none;font-size:var(--fs-xs);line-height:1;color:var(--gold2);font-weight:700;letter-spacing:.04em;font-variant-numeric:tabular-nums;padding:6px 7px;border:1px solid var(--accent-line);border-radius:var(--radius-sm);background:var(--accent-soft)}
 .section-head h2{font-size:var(--fs-2xl);font-weight:600;line-height:1.25;letter-spacing:.02em;margin:0}
 .section-head p{font-size:var(--fs-sm);color:var(--muted);margin:6px 0 0}
 
@@ -226,37 +254,115 @@ body.has-chart .today-chip{margin:0}
 .tiny-button:disabled{opacity:.5;cursor:not-allowed}
 
 /* ---- workspace ---- */
-.workspace{min-width:0;min-height:700px;overflow:hidden;overflow:clip}
-.workspace-top{padding:22px 26px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.toolbar button:disabled{opacity:.5;cursor:not-allowed}
-.mini-badge{border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--green);font-size:var(--fs-xs);letter-spacing:.14em;padding:4px 10px;border-radius:999px}
-.stale-birth-warning{margin:0 26px 10px;padding:11px 14px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:var(--radius);font-size:var(--fs-sm);line-height:1.65}
-.tool-finder{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 26px;border-top:1px solid var(--border);background:var(--panel2)}
-.tool-finder label{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
-/* The search box wraps to its own row before its placeholder would be cut off. */
-.tool-search-box{position:relative;flex:1;min-width:min(100%,310px);max-width:360px}
-.tool-finder input{width:100%;min-height:var(--control-h);padding:8px 12px 8px 34px;border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field) no-repeat 12px 50%/15px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8f96' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
-.tool-finder input:hover{border-color:var(--gold)}
-.tool-finder input:focus{border-color:var(--gold);outline:2px solid var(--gold2);outline-offset:1px;box-shadow:0 0 0 4px var(--ring)}
-.tool-finder small{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
-/* The command palette under the search box: matching tools and page actions, the chosen one highlighted. */
-.tool-palette{position:absolute;z-index:35;top:calc(100% + 6px);left:0;width:max(100%,320px);max-width:calc(100vw - 32px);max-height:min(360px,60vh);overflow:auto;margin:0;padding:6px;list-style:none;border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);animation:xs-pop .14s var(--ease) backwards}
-.palette-opt{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 10px;border-radius:var(--radius-sm);color:var(--text2);font-size:var(--fs-md);cursor:pointer}
+.workspace{min-width:0;min-height:700px;overflow:hidden;overflow:clip;scroll-margin-top:calc(-1 * var(--strip-h, 0px))}
+/* The header bar: the open tool under its group, the chart its results belong to, the search and the page actions. */
+.ws-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:16px 20px 14px 26px}
+.ws-heading{display:flex;flex-direction:column;min-width:0}
+.ws-group{font-size:var(--fs-xs);font-weight:600;letter-spacing:.08em;color:var(--faint);line-height:1.4}
+:lang(en) .ws-group{letter-spacing:.02em}
+.ws-heading h2{margin:0;font-size:var(--fs-2xl);font-weight:600;line-height:1.3;letter-spacing:.02em}
+.birth-chip{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;min-height:var(--control-h-sm);padding:4px 12px 4px 9px;border:1px solid var(--border);border-radius:var(--radius-pill);background:var(--panel2);color:var(--text2);font-size:var(--fs-sm);text-align:left;transition:border-color .15s,background .15s}
+.birth-chip:hover{border-color:var(--gold);background:var(--panel3)}
+.birth-chip .icon{color:var(--gold)}
+.birth-chip span{overflow-wrap:anywhere}
+.ws-tools{display:flex;align-items:center;gap:6px;margin-left:auto;position:relative}
+.ws-search{display:inline-flex;align-items:center;gap:8px;min-width:200px;min-height:36px;padding:4px 6px 4px 11px;border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);color:var(--faint);font-size:var(--fs-md);transition:border-color .15s,box-shadow .15s}
+.ws-search:hover{border-color:var(--gold)}
+.ws-search .icon{color:var(--muted)}
+.ws-search kbd{margin-left:auto;padding:1px 6px;font-size:var(--fs-2xs);min-width:0;color:var(--muted)}
+.ws-actions{display:flex;align-items:center;gap:2px}
+.ws-action{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 10px;border:1px solid transparent;border-radius:var(--radius-sm);background:none;color:var(--text2);font-size:var(--fs-sm);white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.ws-action .icon{color:var(--gold)}
+.ws-action:hover:not(:disabled){background:var(--hover);border-color:var(--border);color:var(--text)}
+.ws-action:disabled{opacity:.45;cursor:not-allowed}
+.ws-more{display:none}
+/* Narrower desks keep the actions as icons; each still has its name for screen readers and in its hint. */
+@media(max-width:1280px){.ws-action-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.ws-action{padding:4px 9px}}
+/* There the search button keeps its words but drops its keycap (the palette lists its keys). */
+@media(max-width:1280px){.ws-search{min-width:0}.ws-search kbd{display:none}}
+/* A bar that would wrap keeps the search as an icon (feature/navigation.js markHeadFit). */
+.ws-head.is-tight .ws-search{min-width:0;width:36px;padding:0;justify-content:center}
+.ws-head.is-tight .ws-search :is(.ws-search-text,kbd){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:1500px){html:not([lang|="zh"]) .ws-action-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}html:not([lang|="zh"]) .ws-action{padding:4px 9px}}
+.stale-birth-warning{margin:0 26px 12px;padding:11px 14px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:var(--radius);font-size:var(--fs-sm);line-height:1.65}
+/* ---- tool navigation ----
+   Six groups, then the tools of the selected one (always the open tool's group). The navigation sticks with its groups
+   tucked under the page header (--groups-h, measured), so the strip of tools stays in view while the workspace
+   scrolls; once stuck, and always on a phone, the strip leads with a button that names the group and lists every tool. */
+.tool-nav{position:sticky;top:calc(var(--header-h) - var(--groups-h, 44px));z-index:30;border-top:1px solid var(--border)}
+.tool-nav.is-stuck .tool-groups{visibility:hidden}
+.tool-groups{display:flex;flex-wrap:nowrap;gap:0 2px;padding:0 18px;overflow:hidden;border-bottom:1px solid var(--border);background:var(--panel)}
+/* Where the six groups do not fit one row (a narrow column, a longer language) the strip's group button stands in for
+   them, as on a phone (feature/navigation.js marks the navigation compact). */
+.tool-nav.is-compact .tool-groups{display:none}
+.tool-group{position:relative;flex:none;min-height:42px;padding:8px 12px;border:1px solid transparent;border-radius:var(--radius-sm) var(--radius-sm) 0 0;background:none;color:var(--muted);font-size:var(--fs-md);font-weight:500;white-space:nowrap;transition:color .15s,background .15s}
+.tool-group::after{content:'';position:absolute;left:12px;right:12px;bottom:-1px;height:2px;border-radius:2px;background:transparent;transition:background .15s}
+.tool-group:hover{color:var(--text);background:var(--hover)}
+.tool-group[aria-pressed="true"]{color:var(--text);font-weight:600}
+.tool-group[aria-pressed="true"]::after{background:var(--gold)}
+.tool-group:focus-visible{outline-offset:-3px}
+.tool-strip{display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 20px;background:var(--panel);border-bottom:1px solid var(--border);transition:box-shadow .2s var(--ease)}
+.tool-nav.is-stuck .tool-strip{box-shadow:0 10px 18px -14px rgba(0,0,0,.45)}
+.tool-all{display:none;flex:none;align-items:center;gap:6px;min-height:var(--control-h-sm);padding:4px 10px;border:1px solid var(--accent-line);border-radius:var(--radius-pill);background:var(--accent-soft);color:var(--gold2);font-size:var(--fs-sm);font-weight:600;white-space:nowrap;transition:border-color .15s,background .15s}
+.tool-all:hover{border-color:var(--gold)}
+.tool-nav:is(.is-stuck,.is-compact) .tool-all,.tool-strip.is-crowded .tool-all{display:inline-flex}
+/* The group's tools in one row; a row too long for the bar scrolls sideways, fading at the edge with more to show. */
+.tabbar{display:flex;flex:1;min-width:0;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding:5px 3px;margin:-5px -3px}
+.tabbar::-webkit-scrollbar{display:none}
+.tabbar.is-overflowing:not(.at-start):not(.at-end){-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 32px),transparent)}
+.tabbar.is-overflowing.at-start:not(.at-end){-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+.tabbar.is-overflowing.at-end:not(.at-start){-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px);mask-image:linear-gradient(90deg,transparent,#000 24px)}
+.tab{flex:none;background:none;border:1px solid transparent;color:var(--muted);white-space:nowrap;min-height:var(--control-h-sm);padding:5px 13px;font-size:var(--fs-md);border-radius:999px;transition:color .15s,background .15s,border-color .15s,box-shadow .15s}
+.tab:hover{color:var(--text);background:var(--hover);border-color:var(--border)}
+.tab.active{color:var(--on-gold);background:linear-gradient(135deg,var(--gold2),var(--gold));border-color:transparent;font-weight:600;box-shadow:0 6px 14px -8px var(--gold)}
+/* A tool that cannot run here (the AI chat without a language model) says so beside its name. */
+.tab-badge{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--border-strong);border-radius:999px;font-size:var(--fs-2xs);font-weight:500;line-height:1.5;color:var(--faint);vertical-align:1px}
+.tab.active .tab-badge{color:inherit;border-color:currentColor}
+/* Switching tools, the active pill slides over from the tool that was open (app/view.js slideTabPill), under the tab
+   labels; the tab draws its own pill again once the slide lands. */
+.tabbar{position:relative;isolation:isolate}
+/* The theme switch's circular reveal (theme.js): the new colours grow over a still picture of the old ones. */
+html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.tab-pill{position:absolute;z-index:-1;border-radius:999px;background:linear-gradient(135deg,var(--gold2),var(--gold));box-shadow:0 6px 14px -8px var(--gold);pointer-events:none}
+.tab.active.pill-arriving{background:transparent;box-shadow:none;transition:color .15s}
+/* Every tool by group: a dialog on a desk, a sheet from the bottom on a phone. */
+.tool-sheet{width:min(780px,calc(100vw - 32px));max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);margin-top:max(64px,10vh);padding:0;border:1px solid var(--border-strong);border-radius:var(--radius-xl);background:var(--panel);color:var(--text);box-shadow:var(--shadow);overflow:auto;overscroll-behavior:contain}
+.tool-sheet::backdrop{background:rgba(4,6,10,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.tool-sheet[open]{animation:xs-pop .2s var(--ease) backwards}
+.tool-sheet-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 14px 10px 22px;background:var(--panel)}
+.tool-sheet-head h2{margin:0;font-size:var(--fs-xl);font-weight:600}
+.tool-sheet-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 24px;padding:0 22px 22px}
+.sheet-group h3{margin:12px 0 6px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.08em;color:var(--faint)}
+:lang(en) .sheet-group h3{letter-spacing:.02em}
+.sheet-list{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+.sheet-tool{width:100%;min-height:36px;padding:6px 10px;border:1px solid transparent;border-radius:var(--radius-sm);background:none;color:var(--text2);font-size:var(--fs-md);text-align:left;transition:background .15s,border-color .15s}
+.sheet-tool:hover{background:var(--hover);color:var(--text)}
+.sheet-tool[aria-current]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--gold2);font-weight:600}
+/* The command palette: a box and the matching tools and page actions, the chosen one highlighted. */
+.palette-dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);margin:max(56px,12vh) auto auto;padding:0;border:1px solid var(--border-strong);border-radius:var(--radius-xl);background:var(--panel);color:var(--text);box-shadow:var(--shadow);overflow:auto}
+.palette-dialog::backdrop{background:rgba(4,6,10,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.palette-dialog[open]{display:flex;flex-direction:column;animation:xs-pop .16s var(--ease) backwards}
+.palette-box{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 18px;border-bottom:1px solid var(--border);color:var(--muted)}
+.palette-box:focus-within{box-shadow:inset 0 -2px 0 var(--gold)}
+.palette-box .icon{font-size:var(--fs-2xl)}
+.palette-box input{flex:1;min-width:0;min-height:44px;padding:0;border:0;background:none;color:var(--text);font-size:var(--fs-lg);outline:none}
+.tool-palette{flex:1 1 auto;min-height:0;max-height:min(420px,58vh);overflow:auto;margin:0;padding:6px;list-style:none}
+.palette-opt{display:flex;align-items:center;gap:10px;min-width:0;min-height:36px;padding:7px 10px;border-radius:var(--radius-sm);color:var(--text2);font-size:var(--fs-md);cursor:pointer}
 .palette-opt.is-active{background:var(--accent-soft);color:var(--text)}
 .palette-kind{flex:none;padding:1px 6px;border:1px solid var(--border);border-radius:999px;font-size:var(--fs-xs);color:var(--muted)}
 .palette-kind-action{color:var(--gold2);border-color:color-mix(in srgb,var(--gold) 40%,transparent)}
-.palette-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palette-label{min-width:0;overflow-wrap:anywhere}
 .palette-opt small{margin-left:auto;flex:none;color:var(--faint);font-size:var(--fs-xs)}
-.palette-empty{padding:8px 10px;color:var(--muted);font-size:var(--fs-md)}
-.tool-keyboard-hint{font-size:var(--fs-sm);color:var(--faint);white-space:nowrap;margin-left:auto}
-/* The hint opens the full list of shortcuts. */
-button.tool-keyboard-hint{display:inline-flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid transparent;border-radius:var(--radius-sm);background:none;font:inherit;font-size:var(--fs-sm);cursor:pointer}
-button.tool-keyboard-hint:hover{color:var(--gold2);border-color:var(--border)}
-button.tool-keyboard-hint:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}
-/* Keycaps: the same shape in the shortcut list, the hint and anywhere a key is named. */
+.palette-empty{padding:10px;color:var(--muted);font-size:var(--fs-md)}
+.palette-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:8px 10px 8px 18px;border-top:1px solid var(--border);background:var(--panel2);color:var(--muted);font-size:var(--fs-xs)}
+.palette-foot>span{display:inline-flex;align-items:center;gap:4px}
+.palette-foot kbd{min-width:1.6em;padding:1px 5px;font-size:var(--fs-2xs)}
+/* The palette's foot opens the full list of shortcuts. */
+.tool-keyboard-hint{display:inline-flex;align-items:center;gap:6px;min-height:28px;margin-left:auto;padding:2px 6px;border:1px solid transparent;border-radius:var(--radius-sm);background:none;color:var(--muted);font:inherit;font-size:var(--fs-xs);white-space:nowrap;cursor:pointer}
+.tool-keyboard-hint:hover{color:var(--gold2);border-color:var(--border)}
+/* Keycaps: the same shape in the shortcut list, the palette and anywhere a key is named. */
 kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:6px;background:var(--panel2);color:var(--text);font:600 var(--fs-sm)/1.2 var(--mono);text-align:center;white-space:nowrap}
-.tool-keyboard-hint kbd{min-width:1.6em;padding:1px 5px;font-size:var(--fs-xs)}
+.tool-keyboard-hint kbd{min-width:1.6em;padding:1px 5px;font-size:var(--fs-2xs)}
 .share-dialog.shortcuts-dialog{width:min(720px,calc(100vw - 32px))}
 .sc-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:6px}
 .sc-group h4{margin:14px 0 4px;font-size:var(--fs-sm);font-weight:600;letter-spacing:.04em;color:var(--gold2)}
@@ -265,27 +371,11 @@ kbd{display:inline-block;min-width:1.9em;padding:3px 6px;border:1px solid var(--
 .sc-row dd{margin:0;text-align:right;color:var(--text2);font-size:var(--fs-md)}
 .sc-keys{display:flex;flex-wrap:wrap;align-items:center;gap:3px;flex:none;max-width:55%}
 .sc-join{color:var(--faint);font-size:var(--fs-xs)}
-.tabbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:10px 26px}
-.tab-group{font-size:var(--fs-xs);font-weight:600;letter-spacing:.14em;color:var(--faint);padding:0 4px 0 14px;white-space:nowrap}
-.tab-lead:first-child .tab-group{padding-left:0}
-/* A group heading keeps to its first tool, so a row never ends on a heading whose tools start the next row. */
-.tab-lead{display:inline-flex;flex-wrap:wrap;align-items:center;column-gap:4px;max-width:100%;white-space:nowrap}
-/* Spaced-out characters suit 命盘; a spaced-out English heading reads as separate letters. */
-:lang(en) .tab-group{letter-spacing:.03em}
-.tab{background:none;border:1px solid transparent;color:var(--muted);white-space:nowrap;padding:6px 12px;font-size:var(--fs-md);border-radius:999px;transition:color .15s,background .15s,border-color .15s,box-shadow .15s}
-.tab:hover{color:var(--text);background:var(--hover);border-color:var(--border)}
-.tab.active{color:var(--on-gold);background:linear-gradient(135deg,var(--gold2),var(--gold));border-color:transparent;font-weight:600;box-shadow:0 6px 14px -8px var(--gold)}
-/* Switching tools, the active pill slides over from the tool that was open (app.js slideTabPill), under the tab labels;
-   the tab draws its own pill again once the slide lands. */
-.tabbar{position:relative;isolation:isolate}
-/* The theme switch's circular reveal (theme.js): the new colours grow over a still picture of the old ones. */
-html.theme-reveal::view-transition-old(root),html.theme-reveal::view-transition-new(root){animation:none;mix-blend-mode:normal}
-.tab-pill{position:absolute;z-index:-1;border-radius:999px;background:linear-gradient(135deg,var(--gold2),var(--gold));box-shadow:0 6px 14px -8px var(--gold);pointer-events:none}
-.tab.active.pill-arriving{background:transparent;box-shadow:none;transition:color .15s}
 #result{padding:var(--sp-5) 26px;min-height:520px}
 /* A newly opened tool fades in once; later redraws of the same tool do not repeat it. */
 #result.is-entering{animation:xs-enter .26s var(--ease) backwards}
 @keyframes xs-enter{from{opacity:0;transform:translateY(6px)}}
+@keyframes xs-sheet{from{transform:translateY(40px);opacity:.4}}
 .empty-state{text-align:center;padding:96px 20px}
 .empty-orbit{width:112px;height:112px;margin:0 auto;display:grid;place-items:center;border-radius:50%;line-height:0;color:var(--gold);border:1px solid var(--accent-line);background:radial-gradient(circle,var(--accent-soft) 30%,transparent 72%);box-shadow:0 0 0 10px color-mix(in srgb,var(--accent-soft) 60%,transparent),0 0 60px -10px var(--accent-line)}
 .empty-state h3{font-size:var(--fs-2xl);font-weight:600;margin:22px 0 6px}
@@ -591,7 +681,7 @@ html[lang="en"] .reading-row{grid-template-columns:11em minmax(0,1fr)}
    row; a shorter table, and every table on a phone or on paper, is left as it is. (The palace matrices keep their own
    sticky first column instead: a header cell both sticky and focusable is not scrolled into view by the keyboard.) */
 @media screen and (min-width:861px){
-  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - 40px);max-height:calc(100dvh - var(--header-h) - 40px);overflow:auto}
+  .table-wrap:has(>.data-table>thead){max-height:calc(100vh - var(--header-h) - var(--strip-h, 0px) - 40px);max-height:calc(100dvh - var(--header-h) - var(--strip-h, 0px) - 40px);overflow:auto}
   .table-wrap>.data-table>thead th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:inset 0 -1px 0 var(--border)}
 }
 .inline-control{display:flex;align-items:end;gap:var(--sp-2) 10px;flex-wrap:wrap;margin:0 0 var(--sp-4)}
@@ -1004,7 +1094,7 @@ html[lang="en"] .cw-pair>span+span{margin-left:.3em}
    day) and the day pillar; the picked day is described beneath. */
 .cal-nav{margin-bottom:10px}
 .inline-control button.cal-step{display:inline-flex;align-items:center;gap:6px;min-height:var(--control-h);padding:0 14px}
-.cal-arrow{font-size:var(--fs-2xl);line-height:1}
+.cal-arrow{font-size:var(--fs-lg)}
 .cal-links{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0}
 .cal-links .tiny-button{display:inline-flex;align-items:center;text-decoration:none}
 .cal-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:16px 0 6px}
@@ -1230,6 +1320,7 @@ html:not(:lang(zh),:lang(ja),:lang(ko)) :is(.star-primary,.star-secondary) .brig
 .layer-btn.active{background:var(--gold);color:var(--on-gold);font-weight:600}
 .layer-step{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .layer-step .tiny-button{min-width:32px}
+.layer-step .layer-arrow{display:inline-grid;place-items:center;padding-inline:6px;font-size:var(--fs-lg)}
 .layer-label{font-size:var(--fs-md);color:var(--gold2);font-weight:600;min-width:150px;text-align:center}
 .layer-hint{color:var(--muted);font-size:var(--fs-sm)}
 .palace-layer{font-size:var(--fs-sm);color:var(--gold);margin-top:2px;letter-spacing:.04em}
@@ -2136,7 +2227,7 @@ html[lang=en] .fh-pick{flex-wrap:wrap;gap:0 6px;min-width:96px}
 .rp-step-n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:999px;background:var(--panel3);font-size:var(--fs-xs);font-weight:700;font-variant-numeric:tabular-nums}
 .rp-step.is-done .rp-step-n{background:var(--green);color:var(--panel)}
 .rp-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:0}
-.rp-toc{position:sticky;top:calc(var(--header-h) + 12px);align-self:start;padding:14px 12px 14px 18px;font-size:var(--fs-md)}
+.rp-toc{position:sticky;top:calc(var(--header-h) + var(--strip-h, 0px) + 12px);align-self:start;padding:14px 12px 14px 18px;font-size:var(--fs-md)}
 .rp-toc>b{display:block;margin-bottom:6px;font-size:var(--fs-sm);color:var(--muted)}
 .rp-toc ol{margin:0;padding-left:20px;display:grid;gap:5px}
 .rp-toc a{color:var(--text2);text-decoration:none}
@@ -2287,28 +2378,32 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
 
 /* ---- responsive ---- */
 @media(max-width:1100px){.hero{grid-template-columns:1fr}.hero-points{justify-content:flex-start;max-width:none}}
-/* Once a chart is cast the hero is one line; its one remaining link stays at the end of that line, not on a row alone. */
-@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto}}
+/* Once a chart is cast the hero is one line; its one remaining link and its fold button stay at the end of that line,
+   not on a row alone. */
+@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto auto}}
 @media(max-width:860px){
   :root{--header-h:56px;--header-min:56px}
-  .shell{--gutter:var(--sp-4)}
-  .header-right .status,.header-right .docs-link{display:none}
-  /* The header's API link has no room on a phone; the footer carries it instead. */
-  .footer-docs{display:inline}
-  .hero{padding:18px 0 14px;gap:12px}
+  .shell{--gutter:max(var(--sp-4),env(safe-area-inset-left),env(safe-area-inset-right))}
+  .header-right .status,.theme-toggle .theme-label{display:none}
+  .hero{padding:18px 0 14px;gap:8px 12px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .hero p,.hero-points,.eyebrow{display:none}
   .hero h1{font-size:var(--fs-2xl);margin:0;letter-spacing:0}
-  .today-chip{margin:0 0 10px}
-  /* On a phone the cast chart needs the room: the heading stays for screen readers only. */
+  .hero-hide{position:static;align-self:start}
+  /* The cast chart needs the room: the heading stays for screen readers only, and between a phone and a desk (where
+     today's chip is in the header) the introduction has nothing else to show. */
   body.has-chart .hero h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   body.has-chart .hero{padding:12px 0 10px}
+  body.has-chart .hero-hide{display:none}
   .main-grid{grid-template-columns:1fr;gap:12px}
+  /* The folded birth form right above the workspace already names the chart. */
+  .birth-chip{display:none}
   .input-panel{position:static;max-height:none;padding:18px}
   .workspace{min-height:560px}
   .input-panel:not(.collapsed) .birth-summary{display:flex;margin-bottom:6px}
   .input-panel:not(.collapsed) .birth-summary span{display:none}
   .input-panel:not(.collapsed) .birth-summary{justify-content:flex-end}
 }
+@media(min-width:641px) and (max-width:860px){body.has-chart .hero{display:none}:is(body.has-chart,:root[data-intro="collapsed"]) .main-grid{margin-top:var(--sp-3)}}
 @media(max-width:1000px){.today-hero{grid-template-columns:minmax(150px,1fr) auto}.today-moon{grid-column:1 / -1}}
 @media(max-width:640px){
   .today-hero{grid-template-columns:1fr;gap:14px;padding:14px}
@@ -2320,21 +2415,42 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   .group-members{grid-template-columns:repeat(2,minmax(0,1fr))}
   .group-year-cards{grid-template-columns:1fr}
   .rule-summary{grid-template-columns:1fr}
-  .workspace-top{padding:16px}
-  .tool-finder{padding:10px 16px;gap:8px}
-  .tool-finder label,.tool-keyboard-hint,button.tool-keyboard-hint{display:none}
-  .tool-search-box{min-width:0;max-width:none;flex-basis:100%}
-  .tool-palette{width:100%}
-  .tabbar{padding:8px 16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 24px),transparent)}
-  .tabbar::-webkit-scrollbar{display:none}
-  .tab-group{display:none}
-  .tab{font-size:var(--fs-sm);padding:6px 10px}
+  /* A phone keeps today's chip at the head of the introduction, which keeps it when folded. */
+  .hero{align-items:start}
+  .hero-main{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0}
+  .hero-main .today-chip{margin:0;max-width:100%}
+  .hero-hide{padding:0;width:var(--control-h-sm);justify-content:center}
+  .hero-hide span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  :root[data-intro="collapsed"] .hero{display:grid}
+  :root[data-intro="collapsed"] .main-grid{margin-top:0}
+  :root[data-intro="collapsed"] .hero :is(h1,.hero-hide){display:none}
+  /* The workspace bar: the tool's name, the search and a ⋯ menu with share, print and export (the folded birth form
+     above already names the chart). */
+  .ws-head{padding:12px 12px 10px 16px;gap:8px;flex-wrap:nowrap}
+  .ws-heading h2{font-size:var(--fs-xl)}
+  .ws-search{min-width:0;width:var(--control-h);height:var(--control-h);padding:0;justify-content:center}
+  .ws-search .icon{font-size:var(--fs-xl)}
+  .ws-search-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ws-search kbd{display:none}
+  .ws-more{display:inline-grid;width:var(--control-h);height:var(--control-h)}
+  .ws-actions{display:none}
+  .ws-actions.is-open{display:flex;position:absolute;top:calc(100% + 6px);right:0;z-index:36;flex-direction:column;align-items:stretch;min-width:min(240px,calc(100vw - 32px));padding:6px;border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);animation:xs-pop .14s var(--ease) backwards}
+  .ws-actions.is-open .ws-action{min-height:var(--control-h);padding:6px 12px;font-size:var(--fs-md)}
+  .ws-actions.is-open .ws-action-text{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
+  /* One sticky row: the group button that lists every tool, then the group's tools. */
+  .tool-groups{display:none}
+  .tool-strip{min-height:48px;padding:6px 12px 6px 16px}
+  .tool-all{display:inline-flex}
+  .tab{font-size:var(--fs-sm);padding:5px 11px}
   #result{padding:16px}
   .stale-birth-warning{margin:0 16px 10px}
+  /* The list of every tool rises from the bottom of the screen. */
+  .tool-sheet{width:100%;max-width:100%;max-height:85vh;max-height:85dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:var(--radius-xl) var(--radius-xl) 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .tool-sheet[open]{animation:xs-sheet .24s var(--ease) backwards}
+  .tool-sheet-body{grid-template-columns:1fr 1fr;gap:0 12px;padding:0 16px 18px}
+  .palette-dialog{margin-top:12px}
   .chat-msg{max-width:100%}
   .chat-log{max-height:none}
-  .toolbar{gap:4px;justify-content:flex-end}
-  .mini-badge{display:none}
   .transform-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rule-bar{grid-template-columns:1fr}
   .inline-control input{width:100%}
@@ -2397,12 +2513,12 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
   :root{color-scheme:light;--bg:#fff;--panel:#fff;--panel2:#fff;--panel3:#f4f1ea;--border:#d9d2c3;--border-strong:#c9bfa9;--text:#111;--text2:#222;--muted:#555;--faint:#6b6155;--gold:#825c1e;--gold2:#6e4a14;--on-gold:#fffaf0;--accent-soft:#faf7f0;--accent-line:#d9c7a3;--code-bg:#f7f5f0;--code-text:#111;--shadow:none;--wood:#237544;--fire:#b03a22;--earth:#706000;--metal:#4f5f70;--water:#2563a6;--lu:#1b6e40;--quan:#7a48b8;--ke:#2563a8;--ji:#b53526;--on-hua:#fff;--green:#2d7552;--red:#b23d2d;--warn:#875610;--warn-soft:rgba(214,150,60,.12);--warn-line:rgba(180,120,40,.45);--dm-0:#9a6a1c;--dm-1:#2f6db5;--dm-2:#2e7d4a;--dm-3:#c0482f;--dm-4:#7550b5;--dm-5:#1f7f7f;--dm-6:#b0427a;--dm-7:#5c6877}
   .dm-seg,.dm-swatch,.dm-band,.dm-mark,.dm-weights,.dm-track,.dm-range,.is-lead .dm-rank,.bt-track,.bt-seg,.bt-tick,.bt-tick-num,.bt-pin,.bt-pillar.is-changed,.today-term-track,.today-term-fill,.ps-track,.ps-now,.ps-mark::after,.hua{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{background:#fff;font-size:var(--fs-sm)}
-  .ambient,.header-right,.hero,.input-panel,.tool-finder,.tabbar,.toolbar,.stale-birth-warning,.skip-link,footer .feature-strips,.inline-control,.chat-composer,.chat-msg-actions,.chat-followups,.chat-settings,.share-dialog,.text-export,.layer-bar,.ziwei-scroll-hint,.cal-links,.reading-nav,.of-legend,.of-views,.fh-views,.ds-hour-card .tiny-button,button:not(.palace-btn):not(.cal-day):not(.cal-term-chip):not(.fh-pick):not(.ds-pick):not(.ic-hour):not(.qh-hour):not(.rm-value):not(.dy-decade):not(.dy-year-toggle){display:none!important}
+  .ambient,.header-right,.header-today,.hero,.input-panel,.tool-nav,.ws-tools,.birth-chip,.stale-birth-warning,.skip-link,footer .feature-strips,.inline-control,.chat-composer,.chat-msg-actions,.chat-followups,.chat-settings,.share-dialog,.text-export,.layer-bar,.ziwei-scroll-hint,.cal-links,.reading-nav,.of-legend,.of-views,.fh-views,.ds-hour-card .tiny-button,button:not(.palace-btn):not(.cal-day):not(.cal-term-chip):not(.fh-pick):not(.ds-pick):not(.ic-hour):not(.qh-hour):not(.rm-value):not(.dy-decade):not(.dy-year-toggle){display:none!important}
   .shell{max-width:none;padding:0}
   .header{position:static;margin:0;padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   .main-grid{display:block}
   .panel{border:0;box-shadow:none}
-  .workspace-top{padding:0 0 10px}
+  .ws-head{padding:0 0 10px}
   #result{padding:0}
   .chat-log{max-height:none;overflow:visible}
   .yt-wrap,.yt-views,.yt-screen{display:none!important}.yt-print-list{display:block}.fh-wrap{overflow:visible}.fh-corner,.fh-palace{position:static}
@@ -2423,6 +2539,8 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;paddin
 /* Calculation cross-check dialog */
 .hero-link,.footer-link{appearance:none;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .hero-link:hover,.footer-link:hover{color:var(--gold)}
+/* The introduction's link fills its pill's height, a 24 px target. */
+.hero-link{min-height:24px}
 .hero-link:focus-visible,.footer-link:focus-visible{outline:2px solid var(--gold2);outline-offset:2px;border-radius:2px}
 .crosscheck-dialog{width:min(780px,calc(100vw - 32px))}
 .crosscheck-dialog h4{margin:18px 0 6px;font-size:var(--fs-base)}
@@ -2800,6 +2918,11 @@ details.api-op>summary::before,details.api-schema>summary::before{flex:none;marg
   .cal-ghost,.xs-ghost>span{forced-color-adjust:none;background:GrayText;opacity:.5;animation:none}
   .tab-pill{display:none}
   .palette-opt.is-active{outline:2px solid Highlight;outline-offset:-2px}
+  /* The navigation's buttons keep a frame; the selected group is underlined in the system's highlight. */
+  .tool-group,.ws-action,.sheet-tool,.tool-all,.birth-chip,.ws-search,.hero-hide,.tool-keyboard-hint{border-color:ButtonText}
+  .tool-group[aria-pressed="true"]::after{forced-color-adjust:none;background:Highlight}
+  .status::before{forced-color-adjust:none;background:CanvasText;box-shadow:none}
+  .tab-badge{border-color:CanvasText}
   .primary-btn,.inline-control button,.consult-shortcuts>button.scan-run,.qr-run .scan-run,.layer-btn,.api-send{border:1px solid ButtonText}
   /* Buttons drawn as plain text or as a whole cell (a palace, a year heading, a candidate day, the × that drops a
      field taken from JSON) keep a frame, or they read as plain text once colours go; the chosen day alone takes the

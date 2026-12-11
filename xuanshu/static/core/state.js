@@ -14,7 +14,7 @@ try {
     }
   }
 } catch (_) { /* Storage may be unavailable; leave previous data untouched. */ }
-let active = 'chat';
+let active = '';  // the open tool; none until start-up opens one (app/init.js)
 let current = null;
 let consultResult = null;
 let consultCursor = null;

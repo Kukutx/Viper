@@ -742,12 +742,12 @@ function renderZiweiLayerBar(z, layer) {
       setZiweiLayer(z, {decade: next.decade.start_age});
     } else setZiweiLayer(z, {year: Math.min(2099, Math.max(1901, layer.year + delta))});
   };
-  const prev = append(step, 'button', 'tiny-button', '‹'); prev.type = 'button'; prev.id = 'ziwei-layer-prev';
+  const prev = append(step, 'button', 'tiny-button layer-arrow'); prev.append(icon('chevron-left')); prev.type = 'button'; prev.id = 'ziwei-layer-prev';
   prev.setAttribute('aria-label', layer.mode === 'decade' ? '上一个大限' : '上一年');
   prev.disabled = layer.mode === 'decade' ? layer.decades.indexOf(z.palaces[layer.anchor]) <= 0 : layer.year <= 1901;
   prev.addEventListener('click', () => move(-1));
   append(step, 'b', 'layer-label', layer.label);
-  const next = append(step, 'button', 'tiny-button', '›'); next.type = 'button'; next.id = 'ziwei-layer-next';
+  const next = append(step, 'button', 'tiny-button layer-arrow'); next.append(icon('chevron-right')); next.type = 'button'; next.id = 'ziwei-layer-next';
   next.setAttribute('aria-label', layer.mode === 'decade' ? '下一个大限' : '下一年');
   next.disabled = layer.mode === 'decade' ? layer.decades.indexOf(z.palaces[layer.anchor]) >= layer.decades.length - 1 : layer.year >= 2099;
   next.addEventListener('click', () => move(1));
@@ -761,7 +761,7 @@ function renderDateLayerStep(bar, z, layer) {
   const month = layer.mode === 'month';
   const target = (month ? ['previous_month', 'next_month'] : ['previous_day', 'next_day']).map(key => nav && nav[key]);
   const birthDay = currentInput.birth_datetime.slice(0, 10);
-  const prev = append(step, 'button', 'tiny-button', '‹'); prev.type = 'button'; prev.id = 'ziwei-layer-prev';
+  const prev = append(step, 'button', 'tiny-button layer-arrow'); prev.append(icon('chevron-left')); prev.type = 'button'; prev.id = 'ziwei-layer-prev';
   prev.setAttribute('aria-label', month ? '上一个流月' : '前一天');
   prev.disabled = !target[0] || target[0] < birthDay;
   prev.addEventListener('click', () => setZiweiLayer(z, {date: target[0]}));
@@ -770,7 +770,7 @@ function renderDateLayerStep(bar, z, layer) {
   picker.min = birthDay > '1901-02-19' ? birthDay : '1901-02-19'; picker.max = '2099-12-31';
   picker.value = ziweiLayer.date || localToday();
   picker.addEventListener('change', () => {if (picker.value) setZiweiLayer(z, {date: picker.value});});
-  const next = append(step, 'button', 'tiny-button', '›'); next.type = 'button'; next.id = 'ziwei-layer-next';
+  const next = append(step, 'button', 'tiny-button layer-arrow'); next.append(icon('chevron-right')); next.type = 'button'; next.id = 'ziwei-layer-next';
   next.setAttribute('aria-label', month ? '下一个流月' : '后一天');
   next.disabled = !target[1];
   next.addEventListener('click', () => setZiweiLayer(z, {date: target[1]}));

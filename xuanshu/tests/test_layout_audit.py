@@ -59,25 +59,33 @@ def test_install_commands_and_dialog_tables_stay_inside():
     assert 'html:has(dialog:modal){overflow:hidden;scrollbar-gutter:stable;background:color-mix(' in CSS
 
 
-def test_tab_headings_keep_to_their_first_tool():
-    headings = re.findall(r'<span class="tab-group"', HTML)
-    leads = re.findall(r'<span class="tab-lead"><span class="tab-group" aria-hidden="true">[^<]+</span><button class="tab', HTML)
-    assert headings and len(leads) == len(headings)
-    assert "document.querySelectorAll('#workspace-tabs :is(.tab-group, .tab)')" in APP and 'nextElementSibling' not in APP[:3000]
+def test_every_tool_belongs_to_one_named_group():
+    # The six groups are toggle buttons over one strip of tools; each tool names its group, and the groups come in the
+    # order of their tools, so the arrow keys move through the strip group by group.
+    groups = re.findall(r'<button type="button" class="tool-group" id="group-([a-z]+)" data-group="\1" aria-pressed="false" aria-controls="workspace-tabs">', HTML)
+    assert groups == ['chat', 'chart', 'timing', 'relation', 'verify', 'report']
+    tools = re.findall(r'<button class="tab" data-tab="[^"]+" data-group="([a-z]+)" role="tab" aria-selected="false" hidden>', HTML)
+    assert len(tools) == HTML.count('data-tab=') == 29
+    assert [g for i, g in enumerate(tools) if i == 0 or tools[i - 1] != g] == groups
+    assert '<div class="tool-groups" id="tool-groups" role="group" aria-label="功能分组">' in HTML
+    assert '<div class="tabbar" id="workspace-tabs" role="tablist">' in HTML
 
 
 def test_header_search_box_and_footer_docs_link():
     assert '@media(max-width:1240px){.ui-lang>span{display:none}}' in CSS
     assert '@media(max-width:1080px){.brand small{display:none}}' in CSS
-    assert '.tool-search-box{position:relative;flex:1;min-width:min(100%,310px);' in CSS
-    # The header's API link is hidden on a phone, so the footer carries one there.
-    assert '<a class="footer-link footer-docs" href="/docs" target="_blank" rel="noopener">API 文档 ↗</a>' in HTML
-    assert '.footer-docs{display:inline}' in CSS
+    assert '.ws-search{display:inline-flex;' in CSS
+    # The header's API link is hidden on a phone, so the footer carries one there; the arrow is a drawn icon.
+    assert ('<a class="footer-link footer-docs" href="/docs" target="_blank" rel="noopener"><span>API 文档</span>'
+            '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-external"/></svg></a>') in HTML
+    assert '@media(max-width:1000px){.header-right .docs-link{display:none}.footer-docs{display:inline-flex;align-items:center;gap:4px}}' in CSS
 
 
 def test_taiji_emblem_is_drawn_and_centre_text_sits_on_plates():
     assert "'☯'" not in APP and '☯' not in HTML
-    assert APP.count('taijiMark(') == 3 and HTML.count('<svg class="taiji"') == 1
+    # The result area starts empty: the first tool opened at start-up draws it (no empty state flashes first).
+    assert APP.count('taijiMark(') == 3 and HTML.count('<svg class="taiji"') == 0
+    assert '<div id="result" role="tabpanel" tabindex="-1"></div>' in HTML
     assert '.board-center.see-through>:not(.center-symbol){padding:0 6px;border-radius:4px;background:var(--panel)}' in CSS
 
 
@@ -255,8 +263,8 @@ def test_design_review_polish():
     assert '@media (min-width:861px) and (forced-colors:active){.input-panel:not(.collapsed)::before{display:none}}' in CSS
     # One serif stack and one page gutter, each defined once.
     assert CSS.count("'Songti SC'") == 1 and CSS.count('--gutter:') == 2
-    # Between a phone and a wide desk the compact hero keeps its one link at the end of its line.
-    assert '@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto}}' in CSS
+    # Between a phone and a wide desk the compact hero keeps its one link and its fold button at the end of its line.
+    assert '@media(min-width:861px) and (max-width:1100px){body.has-chart .hero{grid-template-columns:minmax(0,1fr) auto auto}}' in CSS
     # BaZi glyph tiles never grow wider than their pillar (larger text, narrow phone).
     assert 'width:1.55em;max-width:100%;' in CSS
     # Notes in a row share one rule down their side; the last keeps its room before what follows.
