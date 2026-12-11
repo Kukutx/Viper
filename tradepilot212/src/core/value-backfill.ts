@@ -28,6 +28,7 @@ import type { TradingService } from "./trading-service.js";
 import { readsOnTheirWayShared } from "./trading212-client.js";
 import type { ValueHistory } from "./value-history.js";
 import { minOf } from "../shared/numbers.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 const DAY_MS = 86_400_000;
 /** Estimates reach back a year from the start of today (UTC), as the holding page's closes do: one cached read. */
@@ -784,7 +785,7 @@ export class ValueBackfill {
     const credentials = credentialStatus(this.deps.config);
     const done: Array<{ environment: TradingEnvironment; status: EstimateRun["status"] }> = [];
     const reach = dayOf(startOfDay(dayOf(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const first = (await this.deps.values.points(environment))[0]?.date;
       if (first !== undefined && first <= addDays(reach, COVER_SLACK_DAYS)) continue;

@@ -84,6 +84,8 @@ export interface OrderOutcome {
 }
 
 import type { OrderStatusReport } from "../shared/contracts.js";
+import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
+import { APP_META } from "../shared/meta.js";
 export type { OrderStatusReport };
 export interface BasketRequest {
   environment: TradingEnvironment;
@@ -688,7 +690,7 @@ export class TradingService {
     if (!credentials[environment]) {
       return {
         kind: "portfolio",
-        appName: "TradePilot 212",
+        appName: APP_META.name,
         environment,
         credentials,
         account: null,
@@ -701,7 +703,7 @@ export class TradingService {
     }
     const client = this.client(environment);
     const [account, positions, orders, activity] = await Promise.all([client.getAccountSummary(), client.getPositions(), client.getOrders(), this.getActivity(environment)]);
-    return { kind: "portfolio", appName: "TradePilot 212", environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: new Date().toISOString() };
+    return { kind: "portfolio", appName: APP_META.name, environment, credentials, account, positions, orders: this.namedOrders(environment, orders, positions), activity, timestamp: new Date().toISOString() };
   }
 
   async getTradePlan(environment: TradingEnvironment, candidates: TradeCandidate[]): Promise<TradePlanPayload> {
@@ -1843,13 +1845,13 @@ export class TradingService {
   async cancelLinkedOrder(environment: TradingEnvironment, orderId: string, reason: string, options: { quiet?: boolean } = {}): Promise<"cancelled" | "gone" | "unknown" | "rejected"> {
     try {
       await this.client(environment).cancelOrder(orderId).finally(() => this.wrote(environment));
-      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, 200) });
+      await this.recordActivity("protective_sibling_cancelled", environment, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return "cancelled";
     } catch (error) {
       // The order already left the book (filled or cancelled elsewhere): nothing is left to cancel.
       if (error instanceof Trading212ApiError && error.status === 404) return "gone";
       const unknown = error instanceof ExecutionStatusUnknownError;
-      if (!options.quiet) await this.recordActivity(unknown ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, 200) });
+      if (!options.quiet) await this.recordActivity(unknown ? "cancel_status_unknown" : "cancel_rejected", environment, { orderId, outcome: reason.slice(0, MAX_OUTCOME_LENGTH) });
       return unknown ? "unknown" : "rejected";
     }
   }

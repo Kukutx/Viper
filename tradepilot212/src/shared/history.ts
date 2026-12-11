@@ -7,6 +7,10 @@ import type { Preferences, TradingEnvironment } from "./contracts.js";
 import type { PricesMissing } from "./prices.js";
 import type { TradeTotals } from "./trade-cost.js";
 
+/** The shortcut windows a history read takes, each ending now. */
+export const HISTORY_PERIODS = ["1w", "1m", "3m", "ytd", "1y", "all"] as const;
+export type HistoryPeriod = (typeof HISTORY_PERIODS)[number];
+
 export interface BrokerTax {
   name?: string;
   quantity?: number;

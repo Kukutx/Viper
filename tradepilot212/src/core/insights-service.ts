@@ -19,6 +19,7 @@ import type {
   FillTotals,
   TradeSource,
   ValuePoint,
+  HistoryPeriod,
 } from "../shared/history.js";
 import { tradeSource } from "../shared/history.js";
 import {
@@ -107,12 +108,11 @@ function itemTime(kind: HistoryKind, item: HistoryOrderItem | HistoryDividendIte
   return Number.isFinite(time) ? time : NaN;
 }
 
-/** One dividend or cash movement; amounts are in `currency`, the account currency for Trading 212. */
-export type HistoryPeriod = "1w" | "1m" | "3m" | "ytd" | "1y" | "all";
+export type { HistoryPeriod };
 
-/** The Trading 212 order id of a history record, as text, so a journal note can name it. */
 /** A window as a payload gives it. */
 const periodOfWindow = (window: HistoryWindow) => ({ ...(window.from ? { from: window.from.toISOString() } : {}), to: window.to.toISOString() });
+/** The Trading 212 order id of a history record, as text, so a journal note can name it. */
 const orderIdOf = (id: number | string | undefined): { orderId?: string } => (id === undefined || id === null || id === "" ? {} : { orderId: String(id) });
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;

@@ -9,8 +9,9 @@ import { SKILL_PROMPTS } from "./skill-prompts.js";
 import type { Services } from "../app/services.js";
 import type { TradingEnvironment } from "../shared/contracts.js";
 import { resourceUri, type ResourceName } from "./resource-changes.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
-const ENVIRONMENTS = ["demo", "live"] as const;
+const ENVIRONMENTS = TRADING_ENVIRONMENTS;
 /** At most this many instruments are offered while one is typed. */
 export const MAX_COMPLETIONS = 20;
 

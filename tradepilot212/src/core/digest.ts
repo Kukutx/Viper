@@ -17,6 +17,7 @@ import { recentFillCount } from "./order-watch.js";
 import type { StateStore } from "./state-store.js";
 import { allocationDrift } from "./targets.js";
 import type { TradingService } from "./trading-service.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 const DAY_MS = 86_400_000;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -247,7 +248,7 @@ export class DailyDigest {
     const day = localDay(now.getTime(), digest.timeZone);
     const sent: string[] = [];
     const credentials = credentialStatus(this.deps.config);
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       // A failed attempt (rate limit, outage) is retried every 15 minutes for the rest of the day.
       const attempt = await this.deps.store.increment(`digest-try:${environment}:${day}`, RETRY_MS, now.getTime());

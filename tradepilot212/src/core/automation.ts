@@ -7,7 +7,7 @@
 // Live plans are never executed unattended; nothing in this file can change that per plan.
 
 import type { OrderDraft, TradingEnvironment } from "../shared/contracts.js";
-import { MAX_PLAN_RUNS, type BasketDraftPayload, type BasketExecutionResult, type DcaLeg, type DcaPlan, type PlanFrequency, type PlanRun, type PlanRunReport, type TargetAllocation } from "../shared/automation.js";
+import { type BasketDraftPayload, type BasketExecutionResult, type DcaLeg, type DcaPlan, MAX_PLAN_LABEL, MAX_PLAN_RUNS, type PlanFrequency, type PlanRun, type PlanRunReport, type TargetAllocation } from "../shared/automation.js";
 import { positionValue } from "./analytics.js";
 import { requireCredentials, type RuntimeConfig } from "./config.js";
 import { asStructuredError, fail } from "./errors.js";
@@ -17,6 +17,7 @@ import { contributionSplit } from "./targets.js";
 import { resolveInstrumentFromList, type BasketRequest, type TradingService } from "./trading-service.js";
 import { localDay, localHourStart, validTimeZone } from "../shared/time-zone.js";
 import { randomToken } from "./web-utils.js";
+import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
 
 export interface AutomationDeps {
   config: RuntimeConfig;
@@ -241,7 +242,7 @@ export class AutomationService {
     const plan: DcaPlan = {
       id: `dca_${randomToken(12)}`,
       environment: input.environment,
-      label: input.label.trim().slice(0, 80) || "DCA plan",
+      label: input.label.trim().slice(0, MAX_PLAN_LABEL) || "DCA plan",
       legs: byTargets ? [] : await this.resolveLegs(input.environment, input.legs),
       ...(byTargets ? { targetAmount: input.targetAmount! } : {}),
       ...schedule,
@@ -303,7 +304,7 @@ export class AutomationService {
       ...(changed && base.dayOfMonth !== undefined ? { dayOfMonth: base.dayOfMonth } : {}),
       ...(changed && base.weekday !== undefined ? { weekday: base.weekday } : {}),
       ...(changed && base.anchorDay !== undefined ? { anchorDay: base.anchorDay } : {}),
-      ...(patch.label === undefined ? {} : { label: patch.label.trim().slice(0, 80) || plan.label }),
+      ...(patch.label === undefined ? {} : { label: patch.label.trim().slice(0, MAX_PLAN_LABEL) || plan.label }),
       ...(legs === undefined ? {} : { legs }),
       ...(patch.targetAmount === undefined ? {} : { legs: [], targetAmount: patch.targetAmount }),
       ...(patch.paused === undefined ? {} : { paused: patch.paused }),
@@ -437,7 +438,7 @@ export class AutomationService {
       // Nothing sent (stopped at its checks, or every leg blocked by a rule): stopped, not refused by the broker.
       outcome: attempted ? result.status : "stopped", by,
       submitted: result.legs.filter((leg) => leg.result?.status === "submitted").length, legs: result.legs.length,
-      message: result.message.slice(0, 200),
+      message: result.message.slice(0, MAX_OUTCOME_LENGTH),
     };
     // A run that sent nothing leaves the plan due, and the scheduler tries it again: one entry per due date.
     const latest = plan.runs?.[0];
@@ -478,7 +479,7 @@ export class AutomationService {
         // An earlier tick began sending this due date and never recorded the result.
         const notice = await this.deps.store.increment(`plan-unclear:${plan.id}:${plan.nextRunAt}`, 40 * DAY_MS, now.getTime());
         const message = `"${plan.label}" may already have been sent for this due date, but the result was not recorded. Check Trading 212, then run or skip it yourself.`;
-        if (notice.count === 1) await this.deps.trading.recordActivity("plan_due", plan.environment, { planId: plan.id, outcome: message.slice(0, 200) });
+        if (notice.count === 1) await this.deps.trading.recordActivity("plan_due", plan.environment, { planId: plan.id, outcome: message.slice(0, MAX_OUTCOME_LENGTH) });
         reports.push({ planId: plan.id, environment: plan.environment, dueAt: plan.nextRunAt, mode: "awaiting_confirmation", message });
         continue;
       }
@@ -531,7 +532,7 @@ export class AutomationService {
     // A run you confirmed meanwhile moved the plan on: this due date is no longer the one to skip.
     if (!current || (advance && current.nextRunAt !== plan.nextRunAt)) return;
     // Only a run moved on from (nothing to buy) is one of its runs; one blocked stays due and is tried again.
-    const run: PlanRun = { dueAt: current.nextRunAt, at: now.toISOString(), outcome: "nothing", by: "scheduler", message: message.slice(0, 200) };
+    const run: PlanRun = { dueAt: current.nextRunAt, at: now.toISOString(), outcome: "nothing", by: "scheduler", message: message.slice(0, MAX_OUTCOME_LENGTH) };
     await this.deps.store.put(planKey(plan.id), {
       ...(advance ? withRun(current, run) : current),
       lastOutcome: message,
@@ -539,6 +540,6 @@ export class AutomationService {
     });
     // A blocked plan is retried every tick; log the reason once per due date, not every tick.
     const logged = await this.deps.store.increment(`plan-skip:${plan.id}:${plan.nextRunAt}`, 40 * DAY_MS, now.getTime());
-    if (advance || logged.count === 1) await this.deps.trading.recordActivity("plan_skipped", plan.environment, { planId: plan.id, outcome: message.slice(0, 200) });
+    if (advance || logged.count === 1) await this.deps.trading.recordActivity("plan_skipped", plan.environment, { planId: plan.id, outcome: message.slice(0, MAX_OUTCOME_LENGTH) });
   }
 }

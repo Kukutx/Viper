@@ -4,7 +4,7 @@
 // The progress already made when a goal is set, or its target changed, is taken as known and not announced.
 
 import type { TradingEnvironment } from "../shared/contracts.js";
-import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, goalMilestone, MAX_GOAL_YEARS, type InvestmentGoal } from "../shared/goal.js";
+import { DEFAULT_GOAL_INFLATION, DEFAULT_GOAL_RETURN, DEFAULT_GOAL_VOLATILITY, GOAL_LIMITS, goalMilestone, MAX_GOAL_NAME, MAX_GOAL_YEARS, type InvestmentGoal } from "../shared/goal.js";
 import type { ValuePoint } from "../shared/history.js";
 import { requireCredentials, type RuntimeConfig } from "./config.js";
 import { fail } from "./errors.js";
@@ -17,6 +17,8 @@ export const goalKey = (environment: TradingEnvironment) => `goal:${environment}
  * The milestone reached, kept apart from the goal so the scheduler never writes the goal itself: a save or a removal
  * made while it checks cannot be overwritten. It belongs to the goal created at `createdAt` with this `target`.
  */
+/** A fraction as a whole percentage, as the limits are written: 0.3 is "30%". */
+const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 const milestoneKey = (environment: TradingEnvironment) => `goal-milestone:${environment}`;
 interface MilestoneRecord { createdAt: string; target: number; mark: number }
 const belongs = (record: MilestoneRecord | undefined, goal: InvestmentGoal) => !!record && record.createdAt === goal.createdAt && record.target === goal.target;
@@ -87,10 +89,11 @@ export class Goals {
     // A goal saved before inflation was asked for assumed none.
     const inflation = input.inflation ?? (current ? current.inflation ?? 0 : DEFAULT_GOAL_INFLATION);
     if (!(monthly >= 0) || !Number.isFinite(monthly)) fail("INVALID_INPUT", "The monthly amount is 0 or more", { field: "monthly" });
-    if (!(expectedReturn >= -0.5 && expectedReturn <= 0.3)) fail("INVALID_INPUT", "The yearly return is between -50% and 30%, as a fraction", { field: "expectedReturn" });
-    if (!(volatility >= 0 && volatility <= 1)) fail("INVALID_INPUT", "The yearly volatility is between 0 and 100%, as a fraction", { field: "volatility" });
-    if (!(inflation >= 0 && inflation <= 0.2)) fail("INVALID_INPUT", "The yearly inflation is between 0 and 20%, as a fraction", { field: "inflation" });
-    const name = input.name === undefined ? current?.name : input.name.trim().slice(0, 80) || undefined;
+    for (const [field, value, what] of [["expectedReturn", expectedReturn, "return"], ["volatility", volatility, "volatility"], ["inflation", inflation, "inflation"]] as const) {
+      const { min, max } = GOAL_LIMITS[field];
+      if (!(value >= min && value <= max)) fail("INVALID_INPUT", `The yearly ${what} is between ${percent(min)} and ${percent(max)}, as a fraction`, { field });
+    }
+    const name = input.name === undefined ? current?.name : input.name.trim().slice(0, MAX_GOAL_NAME) || undefined;
     const currency = input.currency ?? current?.currency;
     // The pace is measured from where the account stood when this target was set.
     const sameTarget = !!current && current.target === input.target;

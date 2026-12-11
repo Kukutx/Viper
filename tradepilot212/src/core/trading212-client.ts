@@ -22,6 +22,8 @@ const WRITE_RETRY_MIN_MS = 2100;
 const WRITE_RETRY_MAX_MS = 15_000;
 /** A read waits this long at most for its endpoint's limit to reset, as long as a 429's retry would. */
 const READ_PACE_MAX_MS = 60_000;
+/** The most records Trading 212 gives on one history page. */
+export const HISTORY_PAGE_SIZE = 50;
 function basic(value: string): string {
   const bytes = new TextEncoder().encode(value); let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -82,8 +84,13 @@ interface SharedRead { promise?: Promise<unknown>; started?: number; value?: unk
  * Trading 212's app) are not seen: that is what `fresh` is for.
  */
 const reads = new WeakMap<typeof fetch, Map<string, SharedRead>>();
-/** How old a kept answer may be. Trading 212's tightest read limits are one in five seconds. */
-export const SHARED_READ_MS = 5000;
+/**
+ * How old a kept answer of the account summary, the holdings or the open orders may be: the length of the summary's and
+ * the open orders' limit window (one read in five seconds; the holdings allow one a second). A kept answer is given only
+ * while the endpoint's limit is used up, in place of waiting for it; otherwise the read is made. Other endpoints have
+ * longer windows (the report list one read a minute, below), and most reads are not kept at all.
+ */
+const SHARED_READ_MS = 5000;
 /**
  * The reads whose answer is kept, and how old it may be: what the account holds and owes, read by nearly every view,
  * and the report list, whose limit is one read a minute (a new report request forgets it, as every write does).
@@ -272,10 +279,10 @@ export class Trading212Client {
 
   /** One page of history. `pagePath` is the broker's `nextPagePath` from the previous page. */
   /** `ticker` narrows orders and dividends on the broker side; later pages keep it through nextPagePath. */
-  /** `limit`: records on the first page, 50 at most (the connection check reads one). */
-  async getHistoryPage<K extends HistoryKind>(kind: K, pagePath?: string, ticker?: string, limit = 50): Promise<Page<HistoryItem<K>>> {
+  /** `limit`: records on the first page, HISTORY_PAGE_SIZE at most (the connection check reads one). */
+  async getHistoryPage<K extends HistoryKind>(kind: K, pagePath?: string, ticker?: string, limit = HISTORY_PAGE_SIZE): Promise<Page<HistoryItem<K>>> {
     const filter = ticker && kind !== "transactions" ? `&ticker=${encodeURIComponent(ticker)}` : "";
-    const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}${filter}`;
+    const path = pagePath ? relativeApiPath(pagePath) : `/equity/history/${kind}?limit=${Math.max(1, Math.min(HISTORY_PAGE_SIZE, Math.floor(limit)))}${filter}`;
     const page = await this.request<Page<HistoryItem<K>> | HistoryItem<K>[]>("GET", path);
     return Array.isArray(page) ? { items: page, nextPagePath: null } : { items: page?.items ?? [], nextPagePath: page?.nextPagePath ?? null };
   }

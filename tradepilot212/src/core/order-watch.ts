@@ -8,6 +8,7 @@ import type { OrderType, PendingOrder, TradingEnvironment } from "../shared/cont
 import { credentialStatus, type RuntimeConfig } from "./config.js";
 import type { StateStore } from "./state-store.js";
 import type { OrderOutcome, TradingService } from "./trading-service.js";
+import { MAX_OUTCOME_LENGTH, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 export const ORDER_WATCH_INTERVAL_MS = 5 * 60_000;
 /** Checks an order may be missing from the book without a final history entry before it is reported as unclear. */
@@ -114,7 +115,7 @@ export class OrderWatch {
     if (!this.deps.config.orderWatch) return [];
     const credentials = credentialStatus(this.deps.config);
     const reports: OrderWatchReport[] = [];
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const slot = await this.deps.store.increment(`order-watch-slot:${environment}`, ORDER_WATCH_INTERVAL_MS, now.getTime());
       if (slot.count > 1) continue;
@@ -167,7 +168,7 @@ export class OrderWatch {
       ...(filled && outcome && outcome.filledQuantity > 0 ? { filledQuantity: outcome.filledQuantity } : {}),
       ...(filled && outcome?.averagePrice !== undefined ? { price: outcome.averagePrice } : {}),
       ...(filled && outcome?.filledValue !== undefined ? { value: outcome.filledValue, ...(outcome.filledValueCurrency ? { valueCurrency: outcome.filledValueCurrency } : {}) } : {}),
-      outcome: found.message.slice(0, 200),
+      outcome: found.message.slice(0, MAX_OUTCOME_LENGTH),
     });
     if (filled) {
       const times = ((await this.deps.store.get<string[]>(fillsKey(environment))) ?? []).filter((time) => Date.parse(time) > now.getTime() - 2 * DAY_MS);

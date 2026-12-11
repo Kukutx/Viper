@@ -10,6 +10,7 @@ import type { ValuePoint } from "../shared/history.js";
 import { credentialStatus, type RuntimeConfig } from "./config.js";
 import { writeAll, type StateStore, type StateWrite } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * 86_400_000;
@@ -57,7 +58,7 @@ export class ValueHistory {
     const credentials = credentialStatus(this.deps.config);
     const recorded: Array<{ environment: TradingEnvironment; point: ValuePoint }> = [];
     const started = Date.now();
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const slot = await this.deps.store.increment(`value-snapshot:${environment}`, HOUR_MS, now.getTime());
       if (slot.count > 1) continue;

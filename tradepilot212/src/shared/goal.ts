@@ -12,6 +12,14 @@ export const DEFAULT_GOAL_VOLATILITY = 0.15;
 export const DEFAULT_GOAL_INFLATION = 0.02;
 /** The furthest a goal may be, in years. */
 export const MAX_GOAL_YEARS = 50;
+/** The range each yearly assumption may take, as fractions: the server, its tool and the widget's form check these. */
+export const GOAL_LIMITS = {
+  expectedReturn: { min: -0.5, max: 0.3 },
+  volatility: { min: 0, max: 1 },
+  inflation: { min: 0, max: 0.2 },
+} as const;
+/** The longest goal name kept. */
+export const MAX_GOAL_NAME = 80;
 /** The 90th percentile of the standard normal: the low and high lines are this many deviations either side. */
 const Z90 = 1.2815515655446004;
 /** The widest yearly log growth the chance looks for, either way: beyond it the target is out of reach (or certain). */

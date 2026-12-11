@@ -11,6 +11,7 @@ import type { TradingEnvironment } from "../shared/contracts.js";
 import { credentialStatus, type RuntimeConfig } from "./config.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { MAX_OUTCOME_LENGTH } from "../shared/contracts.js";
 
 const LINK_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 
@@ -160,11 +161,11 @@ export class ProtectiveLinks {
   }
 
   private async attention(link: ProtectiveLink, note: string) {
-    await this.deps.trading.recordActivity("protective_attention", link.environment, { ticker: link.ticker, outcome: note.slice(0, 200) });
+    await this.deps.trading.recordActivity("protective_attention", link.environment, { ticker: link.ticker, outcome: note.slice(0, MAX_OUTCOME_LENGTH) });
   }
 
   private async drop(link: ProtectiveLink, note?: string) {
     await this.deps.store.delete(`link:${link.id}`);
-    if (note) await this.deps.trading.recordActivity("protective_unlinked", link.environment, { ticker: link.ticker, outcome: note.slice(0, 200) });
+    if (note) await this.deps.trading.recordActivity("protective_unlinked", link.environment, { ticker: link.ticker, outcome: note.slice(0, MAX_OUTCOME_LENGTH) });
   }
 }

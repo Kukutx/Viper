@@ -10,8 +10,9 @@ import { credentialStatus, requireCredentials, type RuntimeConfig } from "./conf
 import { fail } from "./errors.js";
 import type { StateStore } from "./state-store.js";
 import { MAX_BASKET_LEGS, resolveInstrumentFromList, type TradingService } from "./trading-service.js";
+import { MAX_OUTCOME_LENGTH, TRADING_ENVIRONMENTS } from "../shared/contracts.js";
+import { DEFAULT_DRIFT_THRESHOLD } from "../shared/automation.js";
 
-export const DEFAULT_DRIFT_THRESHOLD = 0.05;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 export const targetKey = (environment: TradingEnvironment) => `targets:${environment}`;
@@ -185,7 +186,7 @@ export class TargetAllocations {
   async check(now = new Date()): Promise<Array<{ environment: TradingEnvironment; maxDrift: number; notified: boolean }>> {
     const credentials = credentialStatus(this.deps.config);
     const reports: Array<{ environment: TradingEnvironment; maxDrift: number; notified: boolean }> = [];
-    for (const environment of ["demo", "live"] as const) {
+    for (const environment of TRADING_ENVIRONMENTS) {
       if (!credentials[environment]) continue;
       const saved = await this.get(environment);
       if (!saved) continue;
@@ -198,7 +199,7 @@ export class TargetAllocations {
         const current = await this.get(environment);
         if (!current || current.updatedAt !== saved.updatedAt) continue;
         await this.deps.store.put(targetKey(environment), { ...current, lastNotifiedAt: now.toISOString() });
-        await this.deps.trading.recordActivity("allocation_drift", environment, { outcome: driftSummary(drift).slice(0, 200) });
+        await this.deps.trading.recordActivity("allocation_drift", environment, { outcome: driftSummary(drift).slice(0, MAX_OUTCOME_LENGTH) });
       }
       reports.push({ environment, maxDrift: drift.maxDrift, notified: due });
     }

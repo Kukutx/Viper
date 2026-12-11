@@ -345,6 +345,9 @@ describe("history ledger", () => {
     const writes: string[] = [];
     const put = store.put.bind(store);
     store.put = async (key, value, expiresAt) => { writes.push(short(key)); return put(key, value, expiresAt); };
+    // A read's writes go as one batch.
+    const batch = store.batch.bind(store);
+    store.batch = async (list) => { writes.push(...list.map((write) => short(write.key))); return batch(list); };
     add(1);
     expect((await read()).items).toHaveLength(451);
     expect(writes).toEqual(["c", "meta"]);

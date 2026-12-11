@@ -16,6 +16,7 @@ import { credentialStatus, type RuntimeConfig } from "./config.js";
 import type { Notifier, NotifyLocale } from "./notify.js";
 import type { StateStore } from "./state-store.js";
 import type { TradingService } from "./trading-service.js";
+import { TRADING_ENVIRONMENTS } from "../shared/contracts.js";
 
 export { REPORT_KINDS, type ReportKind };
 
@@ -144,7 +145,7 @@ export class PeriodicReports {
     const sent: string[] = [];
     for (const kind of reports) {
       const period = latestPeriod(kind, day);
-      for (const environment of ["demo", "live"] as const) {
+      for (const environment of TRADING_ENVIRONMENTS) {
         if (!credentials[environment]) continue;
         // A failed attempt is tried again every 15 minutes, until the next period ends.
         const attempt = await this.deps.store.increment(`report-try:${kind}:${environment}:${period.first}`, RETRY_MS, now.getTime());

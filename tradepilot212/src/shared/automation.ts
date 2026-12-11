@@ -149,14 +149,19 @@ export interface RebalancePlan {
 }
 
 /** daily = every weekday (Monday to Friday); biweekly = every other week on the same weekday. */
-export type PlanFrequency = "daily" | "weekly" | "biweekly" | "monthly";
+export const PLAN_FREQUENCIES = ["daily", "weekly", "biweekly", "monthly"] as const;
+export type PlanFrequency = (typeof PLAN_FREQUENCIES)[number];
+/** The order types a plan's leg may use. */
+export const PLAN_ORDER_TYPES = ["market", "limit"] as const;
+/** The longest plan label kept. */
+export const MAX_PLAN_LABEL = 80;
 
 export interface DcaLeg {
   ticker: string;
   /** Amount in the account currency per run. */
   amount: number;
   /** "market" (default) or "limit": a Day Limit buy at the last price plus limitOffsetPercent. */
-  orderType?: "market" | "limit";
+  orderType?: (typeof PLAN_ORDER_TYPES)[number];
   /** Limit legs only: how far above the last broker price the limit sits, 0 to 10 (default 0.5). */
   limitOffsetPercent?: number;
 }
@@ -169,17 +174,20 @@ export const MAX_PLAN_RUNS = 12;
  * did; stopped: it stopped before any went; rejected: Trading 212 refused them), "nothing" when there was nothing to
  * buy, or "left_out" when you skipped it.
  */
+export const PLAN_RUN_OUTCOMES = ["submitted", "partial", "stopped", "rejected", "nothing", "left_out"] as const;
+export const PLAN_RUN_BY = ["you", "scheduler"] as const;
+
 export interface PlanRun {
   /** The due date it was the run of. */
   dueAt: string;
   /** When it was sent, found to have nothing to buy, or left out. */
   at: string;
-  outcome: "submitted" | "partial" | "stopped" | "rejected" | "nothing" | "left_out";
+  outcome: (typeof PLAN_RUN_OUTCOMES)[number];
   /** The orders it sent and those it had, for a sent run. */
   submitted?: number;
   legs?: number;
   /** Who ran it: you, or the scheduler on its own (Demo with automation on). */
-  by?: "you" | "scheduler";
+  by?: (typeof PLAN_RUN_BY)[number];
   message: string;
 }
 
@@ -251,7 +259,10 @@ export interface ProtectiveLink {
  * never place orders. day_move fires when the price is a percent or more above or below the previous
  * close, once per trading day.
  */
-export type AlertCondition = "above" | "below" | "trailing_drop" | "gain_percent" | "loss_percent" | "day_move";
+export const ALERT_CONDITIONS = ["above", "below", "trailing_drop", "gain_percent", "loss_percent", "day_move"] as const;
+export type AlertCondition = (typeof ALERT_CONDITIONS)[number];
+/** The longest note an alert (price or account) keeps. */
+export const MAX_ALERT_NOTE = 200;
 
 export interface PriceAlert {
   id: string;
@@ -288,7 +299,8 @@ export interface PriceAlert {
  * holdings' move on the day, as get_portfolio_today adds it up, is a percent or more either way, once per trading
  * day. Alerts notify; they never place orders.
  */
-export type AccountAlertCondition = "value_above" | "value_below" | "cash_above" | "cash_below" | "day_move";
+export const ACCOUNT_ALERT_CONDITIONS = ["value_above", "value_below", "cash_above", "cash_below", "day_move"] as const;
+export type AccountAlertCondition = (typeof ACCOUNT_ALERT_CONDITIONS)[number];
 
 export interface AccountAlert {
   id: string;
@@ -322,6 +334,9 @@ export interface AccountAlertReport {
   message: string;
 }
 
+/** The drift in weight points (0.05 = 5 points) saved targets notify above when none is given. */
+export const DEFAULT_DRIFT_THRESHOLD = 0.05;
+
 /**
  * Target weights saved for one environment. The scheduler compares them with the account and notifies
  * when a holding or cash drifts too far; plan_portfolio_rebalance uses them when no targets are passed.
@@ -332,7 +347,7 @@ export interface TargetAllocation {
   targets: Array<{ ticker: string; weight: number }>;
   /** Share of total account value meant to stay in cash. */
   cashWeight: number;
-  /** Drift in weight points (0.05 = 5 points) above which the scheduler notifies. */
+  /** Drift in weight points (0.05 = 5 points) above which the scheduler notifies; DEFAULT_DRIFT_THRESHOLD when not given. */
   driftThreshold: number;
   /** Holdings without a target are sold by a rebalance to these targets, and count as drift; kept by default. */
   sellUntargeted?: boolean;
