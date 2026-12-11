@@ -55,6 +55,10 @@ select = [
   "I",       # import order (isort-compatible)
   "DTZ",     # timezone-naive datetimes (app/ only, see below)
   "S",       # bandit security checks (app/ only, see below)
+  "ASYNC",   # blocking calls inside async handlers
+  "PLE",     # pylint errors
+  "PGH",     # blanket noqa / type: ignore without a code
+  "LOG", "T10",  # logging misuse, leftover debugger calls
   "RUF100",  # noqa comments that suppress nothing
 ]
 ignore = [
