@@ -284,11 +284,13 @@ function inspect(host = []) {
     const box = control.getBoundingClientRect();
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
-    let shown = x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
+    // A box holds its left and top edges but not its right and bottom ones, as the browser finds what is at a point:
+    // a tab scrolled exactly half out of its strip has its middle on the strip's edge, which is not drawn.
+    let shown = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
     for (let parent = control.parentElement; shown && parent && parent !== document.body; parent = parent.parentElement) {
       if (getComputedStyle(parent).overflow === "visible") continue;
       const edge = parent.getBoundingClientRect();
-      shown = x >= edge.left && x <= edge.right && y >= edge.top && y <= edge.bottom;
+      shown = x >= edge.left && x < edge.right && y >= edge.top && y < edge.bottom;
     }
     if (!shown) continue;
     const top = document.elementFromPoint(x, y);
