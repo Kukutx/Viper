@@ -96,7 +96,7 @@ export function listFiles(root) {
     const result = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-        if (['.git', 'node_modules', 'dist'].includes(entry.name)) continue;
+        if (['.git', 'node_modules', 'dist', '.venv', '__pycache__'].includes(entry.name)) continue;
         const relative = dir ? `${dir}/${entry.name}` : entry.name;
         if (entry.isDirectory()) walk(relative);
         else result.push(relative);
@@ -322,9 +322,12 @@ function checkDependabot(root, registry, rootFiles, report) {
     }
   }
   // The repository's own tooling and the project templates.
-  for (const manifest of rootFiles.filter((name) => name.startsWith('tools/') && name.endsWith('/package.json'))) {
-    const directory = `/${path.posix.dirname(manifest)}`;
-    if (!covered('npm', directory)) report(file, `has no npm update for ${directory}`);
+  const manifestNames = new Map(MANIFESTS);
+  for (const manifest of rootFiles.filter((name) => name.startsWith('tools/') && manifestNames.has(path.posix.basename(name)))) {
+    const directory = path.posix.dirname(manifest);
+    let ecosystem = manifestNames.get(path.posix.basename(manifest));
+    if (ecosystem === 'pip' && rootFiles.includes(`${directory}/uv.lock`)) ecosystem = 'uv';
+    if (!covered(ecosystem, `/${directory}`)) report(file, `has no ${ecosystem} update for /${directory}`);
   }
   if (!covered('github-actions', '/')) report(file, 'has no github-actions update for /');
 

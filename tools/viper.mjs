@@ -106,8 +106,10 @@ async function main() {
     }
     case 'templates': {
       const { listTemplates, readTemplate } = await import('./lib/scaffold.mjs');
-      for (const template of listTemplates(root)) {
-        console.log(`${template.padEnd(16)} ${readTemplate(root, template).description}`);
+      const templates = listTemplates(root);
+      const width = Math.max(...templates.map((template) => template.length)) + 2;
+      for (const template of templates) {
+        console.log(`${template.padEnd(width)}${readTemplate(root, template).description}`);
       }
       return;
     }

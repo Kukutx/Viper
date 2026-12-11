@@ -1,6 +1,6 @@
 # MCP Server Template: notes for agents
 
-An MCP server in TypeScript that talks to its host over stdio. It is also a Claude Code plugin: `.claude-plugin/plugin.json` describes it and `.mcp.json` starts `dist/server.mjs`, the bundle that `npm run build` writes and that is committed so the plugin runs without an install step.
+An MCP server in TypeScript, on the official MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), that talks to its host over stdio. It is also a Claude Code plugin: `.claude-plugin/plugin.json` describes it and `.mcp.json` starts `dist/server.mjs`, the bundle that `npm run build` writes and that is committed so the plugin runs without an install step.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Run them in this folder. Node 22.18 or later runs the TypeScript sources directl
 | `npm run check` | Type check (`tsc --noEmit`). |
 | `npm test` | Unit tests and in-memory MCP tests (`node --test`). |
 | `npm run build` | Bundle `src/main.ts` into `dist/server.mjs`, with the licenses of the bundled packages. |
-| `npm run smoke` | Start the bundle over stdio and call its tool, as a host would. |
+| `npm run smoke` | Start the bundle over stdio and call its tool, as a host would, with the current and the 2025 handshake. |
 | `npm run dev` | Run the server from the sources. |
 | `npm run inspect` | Open the bundle in the MCP Inspector. |
 

@@ -11,7 +11,7 @@ import { DEFAULT_ROOT, readRegistry } from '../lib/registry.mjs';
 export function copyRepository() {
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'viper-test-'));
   const projects = new Set(readRegistry().projects.map((project) => project.id));
-  const skip = new Set(['.git', 'node_modules', 'dist']);
+  const skip = new Set(['.git', 'node_modules', 'dist', '.venv', '__pycache__', '.pytest_cache', '.ruff_cache', '.mypy_cache']);
   const walk = (relative) => {
     for (const entry of fs.readdirSync(path.join(DEFAULT_ROOT, relative), { withFileTypes: true })) {
       if (skip.has(entry.name)) continue;

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import packageJson from '../package.json' with { type: 'json' };
 import { registerTextStats } from './tools/text-stats.ts';
 
@@ -6,8 +6,8 @@ export const SERVER_NAME = packageJson.name;
 export const SERVER_VERSION = packageJson.version;
 
 /**
- * The server with every tool, resource and prompt registered. main.ts serves it over stdio; the tests connect to it
- * in memory. Add a capability as a module in src/tools that exports a register function, and call it here.
+ * A server with every tool, resource and prompt registered. main.ts serves it over stdio; the tests connect to it in
+ * memory. Add a capability as a module in src/tools that exports a register function, and call it here.
  */
 export function createServer(): McpServer {
   const server = new McpServer(

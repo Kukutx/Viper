@@ -2,7 +2,7 @@
 
 An MCP server built from the Viper template: one example tool over stdio, packaged as a Claude Code plugin.
 
-It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over standard input and output, so any MCP host can start it as a local program: Claude Code, Claude Desktop, Codex, VS Code, Cursor and others.
+It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over standard input and output, so any MCP host can start it as a local program: Claude Code, Claude Desktop, Codex, VS Code, Cursor and others. It answers hosts that negotiate the current protocol revision as well as those that still open with the 2025 `initialize` handshake.
 
 ## Tools
 

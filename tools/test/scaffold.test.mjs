@@ -63,6 +63,24 @@ test('a new project is wired into everything the repository checks', () => {
   }
 });
 
+test('the Python template renames its package folder and module after the project', () => {
+  const { root, remove } = copyRepository();
+  try {
+    const { created } = scaffold(root, { id: 'notes-mcp', template: 'mcp-server-python' });
+    assert.ok(created.includes('notes-mcp/src/notes_mcp/server.py'));
+    assert.ok(!created.some((file) => file.includes('mcp_server_python_template') || file.includes('.venv')));
+    const pyproject = read(root, 'notes-mcp/pyproject.toml');
+    assert.match(pyproject, /^name = "notes-mcp"$/m);
+    assert.match(pyproject, /^notes-mcp = "notes_mcp.__main__:main"$/m);
+    assert.match(read(root, 'notes-mcp/uv.lock'), /^name = "notes-mcp"$/m);
+    assert.ok(read(root, 'notes-mcp/src/notes_mcp/__main__.py').includes('from notes_mcp.server import create_server'));
+    assert.deepEqual(readRegistry(root).projects.at(-1).dependabot, ['uv']);
+    assert.deepEqual(runChecks(root).problems, []);
+  } finally {
+    remove();
+  }
+});
+
 test('names that are taken or malformed are refused before anything is written', () => {
   const { root, remove } = copyRepository();
   try {

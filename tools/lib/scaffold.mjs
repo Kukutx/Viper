@@ -16,8 +16,9 @@ const BINARY = /\.(png|jpe?g|gif|ico|webp|woff2?|zip|gz|vsix)$/i;
  * @property {string} stack
  * @property {string} license
  * @property {string[]} dependabot
- * @property {{ id: string, name: string, description: string, year?: string }} placeholders literal strings in the
- *   template's files that become the new project's folder name, display name, description and copyright year
+ * @property {{ id: string, name: string, description: string, module?: string, year?: string }} placeholders literal
+ *   strings in the template's files and paths that become the new project's folder name, display name, description,
+ *   module name (the folder name with _ for -, for languages whose identifiers cannot hold -) and copyright year
  * @property {string[]} [exclude] names that are never copied
  * @property {boolean} [claudePlugin] whether the template holds .claude-plugin/plugin.json
  * @property {string[]} [verify] commands, run in the new folder, that prove a project made from it works
@@ -69,6 +70,7 @@ export function scaffold(root, { id, template, name, description, marketplace = 
     [manifest.placeholders.description, summary],
     [manifest.placeholders.name, displayName],
     [manifest.placeholders.id, id],
+    ...(manifest.placeholders.module ? [[manifest.placeholders.module, id.replaceAll('-', '_')]] : []),
     ...(manifest.placeholders.year ? [[`Copyright (c) ${manifest.placeholders.year}`, `Copyright (c) ${new Date().getFullYear()}`]] : []),
   ].sort((a, b) => b[0].length - a[0].length);
   /** @param {string} text */
@@ -88,7 +90,7 @@ export function scaffold(root, { id, template, name, description, marketplace = 
       if (entry.isDirectory()) copy(child);
       else {
         const bytes = fs.readFileSync(path.join(source, child));
-        writes.set(`${id}/${child}`, BINARY.test(entry.name) ? bytes : fill(bytes.toString('utf8')));
+        writes.set(`${id}/${fill(child)}`, BINARY.test(entry.name) ? bytes : fill(bytes.toString('utf8')));
       }
     }
   };

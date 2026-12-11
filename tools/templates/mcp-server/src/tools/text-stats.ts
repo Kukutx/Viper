@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 /** The example tool of the template. Replace it with your own; keep the shape: a pure function and its registration. */
@@ -42,20 +42,20 @@ export function registerTextStats(server: McpServer): void {
       title: 'Text statistics',
       description:
         'Count the characters, words, sentences and lines of a text. Works for languages written without spaces between words, such as Chinese and Japanese.',
-      inputSchema: {
+      inputSchema: z.object({
         text: z.string().max(MAX_TEXT_LENGTH).describe('The text to measure.'),
         locale: z
           .string()
           .refine(isLocale, 'must be a BCP 47 language tag, such as en, it or zh-CN')
           .optional()
           .describe('Language of the text, as a BCP 47 tag such as en, it or zh-CN. Improves word and sentence breaks.'),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         characters: z.number().int().describe('Characters as a reader sees them (grapheme clusters).'),
         words: z.number().int().describe('Words, by the Unicode word break rules of the language.'),
         sentences: z.number().int().describe('Sentences that contain more than white space.'),
         lines: z.number().int().describe('Lines, separated by LF, CRLF or CR.'),
-      },
+      }),
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ text, locale }) => {

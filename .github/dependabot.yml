@@ -90,6 +90,19 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: uv
+    directory: /tools/templates/mcp-server-python
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      tools-uv:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: main
