@@ -20,6 +20,8 @@ Use when an AI command-line tool stops work with a usage or rate limit, or when 
 - On yes, run the sign-out command, then the sign-in command, which opens the browser for the user. Wait until the status command shows a different account, say which account is now active, and continue the interrupted work.
 - Passwords, verification codes and credential files stay with the user: the browser sign-in is theirs to complete, and no account detail is stored anywhere.
 - Check what shares a sign-in before switching. When one login is shared by every session of that tool on the machine, switch only when all of them are blocked by the same limit, and say so when asking.
+- A session stopped by a limit does not resume by itself when the window resets. Where the host offers a hook or extension that sends one prompt to each stopped session after the reset, use it; otherwise schedule your own check-in for the reset time.
+- After an account switch, a conversation begun on the other account may only continue as a copy (Claude Code asks before continuing on a different account and offers "continue in a copy"). The copy holds the whole conversation but not its subagents' transcripts: start new subagents instead of resuming old ones, copy out anything the original wrote after the copy was made, then end the original's idle process so other sessions stop messaging it.
 
 ## Spend scarce quota where it shows
 

@@ -30,6 +30,8 @@ Store screenshots, feature graphics, preview-video plans and promo imagery. List
 - UI must remain plausible and legible;
 - no overcrowded compositions, invented ratings, reviews, user counts or notifications, and no UI the app cannot show; with no real proof yet, the trust slot shows a real control or guarantee (privacy, offline, export) instead;
 - do not bake unnecessary localized text into background artwork;
+- captions are written for each store language by its own habits, not translated word for word; one message may take different words in different languages;
+- Apple device frames are licensed only for showing apps on Apple platforms: a Google Play set uses a neutral frame drawn for it;
 - generated imagery is for backgrounds and atmosphere only: no interface, no logo and no readable text in it; arrows, callouts, logos and captions are added afterwards in a design tool;
 - for a consistent set, settle the style on three or four trial images, keep the exact prompt as the template, and crop and label afterwards instead of regenerating;
 - an icon carries no text and has a strong, recognizable shape.
@@ -58,4 +60,5 @@ If the user supplied an exact asset size, use it. Otherwise verify the current p
 - a store preview may autoplay without sound, so it has to make sense muted;
 - Google Play (preview-asset guidance, read December 2026): icon, feature graphic and screenshots suggest no store performance, ranking, accolade, testimonial, price or promotion ("Best", "#1", "Top", "New", "Sale", "Free", download counts) and no call to action such as "Download now"; a screenshot tagline covers at most 20% of the image; a preview video shows the real app within its first 10 seconds; Google Play's own awards are the exception;
 - localized variants have enough layout flexibility;
-- exported assets are checked on both large and small displays when relevant.
+- exported assets are checked on both large and small displays when relevant;
+- every image of every store language and device comes from one configuration, so a caption or order change is one edit and a re-render, and the finished set is looked at on at least one phone and one tablet before upload.
