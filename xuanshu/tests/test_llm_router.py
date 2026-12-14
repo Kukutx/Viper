@@ -165,11 +165,47 @@ def test_without_vertex_an_outage_still_tries_the_other_key(sdk):
 
 
 @pytest.mark.parametrize('status', [400, 413, 422])
-def test_a_request_the_api_rejects_for_its_content_is_not_retried_elsewhere(sdk, status):
-    fake = sdk({'key:sk-one': [APIStatusError(status)]})
-    with pytest.raises(APIStatusError):
+def test_a_request_every_connection_rejects_raises_the_first_rejection_and_rests_nothing(sdk, status):
+    first = APIStatusError(status)
+    fake = sdk({'key:sk-one': [first], 'key:sk-two': [APIStatusError(status)], 'vertex': [APIStatusError(status)]})
+    with pytest.raises(APIStatusError) as raised:
         ask(WITH_VERTEX)
-    assert fake.used() == ['key:sk-one']
+    assert raised.value is first
+    assert fake.used() == ['key:sk-one', 'key:sk-two', 'vertex']
+    ask(WITH_VERTEX)
+    ask(WITH_VERTEX)
+    assert fake.used()[-2:] == ['key:sk-two', 'key:sk-one'], 'the request was at fault, not the keys'
+
+
+def test_a_rejection_another_key_accepts_rests_the_rejecting_key(sdk, monkeypatch, caplog):
+    # Anthropic's spend-limit and disabled-organisation answers can be a plain 400 with no error code.
+    clock = [1000.0]
+    monkeypatch.setattr(llm_router.time, 'monotonic', lambda: clock[0])
+    fake = sdk({'key:sk-one': [APIStatusError(400)]})
+    with caplog.at_level(logging.WARNING, logger='xuanshu.llm'):
+        ask(WITH_VERTEX)
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.WARNING, 'llm connection anthropic-1 rejected a request that anthropic-2 accepted; resting it')]
+    ask(WITH_VERTEX)
+    ask(WITH_VERTEX)  # key one's turn, but it rests
+    assert fake.used() == ['key:sk-one', 'key:sk-two', 'key:sk-two', 'key:sk-two']
+    clock[0] += llm_router.EXHAUSTED_PAUSE_SECONDS + 1
+    ask(WITH_VERTEX)
+    ask(WITH_VERTEX)
+    assert fake.used()[-2:] == ['key:sk-two', 'key:sk-one']
+
+
+def test_a_rejection_only_vertex_accepts_rests_the_keys_and_is_logged_as_an_error(sdk, caplog):
+    fake = sdk({'key:sk-one': [APIStatusError(400)], 'key:sk-two': [APIStatusError(400)]})
+    with caplog.at_level(logging.WARNING, logger='xuanshu.llm'):
+        ask(WITH_VERTEX)
+    assert fake.used() == ['key:sk-one', 'key:sk-two', 'vertex']
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.ERROR, 'llm connection anthropic-1 rejected a request that vertex accepted; resting it'),
+        (logging.ERROR, 'llm connection anthropic-2 rejected a request that vertex accepted; resting it')]
+    ask(WITH_VERTEX)
+    assert fake.used()[-1] == 'vertex', 'both keys rest'
+    assert 'sk-' not in caplog.text
 
 
 @pytest.mark.parametrize('error', [APIStatusError(404), APIStatusError(400, 'organization_url_fetch_disabled'),

@@ -5,8 +5,12 @@ recently out of credit, rejected or rate limited. Such a key hands the call to t
 key and rests: a rate-limited key until the response's retry-after, an exhausted or
 rejected one for half an hour (longer when retry-after says so). An outage or a network
 failure is not the key's fault, so it hands the call straight to Vertex AI; so does a
-configuration error (a model the key cannot use), which is logged as an error. A request
-the API rejects for its own content fails everywhere alike and is raised at once.
+configuration error (a model the key cannot use), which is logged as an error. A rejected
+request (400, 413, 422) is either the request's fault, which every connection repeats, or
+the account's (a spend limit or a disabled organisation, which the API can report as a
+plain 400 whose wording is not stable): it is tried on the next connections, and only when
+one of them accepts it do the connections that rejected it count as unable to serve and
+rest; when none accepts it, the first rejection is raised and nothing rests.
 Earlier connections fail over at once; the last one keeps the SDK's own retries. A call
 that already streamed text to the browser never fails over, so an answer is not written
 twice. Logs name connections ("anthropic-2", "vertex"), never keys.
@@ -130,8 +134,9 @@ def _retry_after(exc: Any) -> float | None:
 
 def classify(exc: BaseException) -> tuple[str, float, bool] | None:
     """(reason, pause seconds for this key, whether the next key may help) for errors
-    another connection can serve; None for errors that every connection would repeat
-    (the request's own content: 400, 413, 422)."""
+    another connection may serve; None for errors that are not the API's answer. A
+    rejection (400, 413, 422) is 'rejected': ``call`` decides by whether a later
+    connection accepts the same request."""
     import anthropic
 
     if isinstance(exc, anthropic.APIConnectionError):  # includes timeouts
@@ -149,7 +154,7 @@ def classify(exc: BaseException) -> tuple[str, float, bool] | None:
     if status >= 500 or status in (408, 409):  # 5xx includes 529 overloaded
         return 'unavailable', 0.0, False
     if status in (400, 413, 422) and code != 'organization_url_fetch_disabled':
-        return None
+        return 'rejected', EXHAUSTED_PAUSE_SECONDS, True
     # 404 (no such model, or not for this organisation) and other unexpected answers: the
     # configuration is wrong, the other keys would get the same; Vertex AI may still serve.
     return 'misconfigured', 0.0, False
@@ -166,15 +171,21 @@ def call(config: Any, attempt: Callable[[Any, Connection], T], committed: Callab
     # When every connection is paused, trying them beats failing without a request.
     order = ready or order
     skip_keys = False
+    rejected: list[tuple[Connection, BaseException]] = []
     for position, connection in enumerate(order):
         last = position == len(order) - 1
         if skip_keys and connection.kind == 'anthropic' and not last:
             continue
         try:
-            return attempt(client(connection, last), connection)
+            result = attempt(client(connection, last), connection)
         except Exception as exc:
-            verdict = None if last or committed() else classify(exc)
-            if verdict is None:
+            verdict = None if committed() else classify(exc)
+            if verdict is not None and verdict[0] == 'rejected':
+                rejected.append((connection, exc))
+                if last:
+                    raise rejected[0][1] from None
+                continue
+            if last or verdict is None:
                 raise
             reason, pause, next_key_may_help = verdict
             if pause:
@@ -183,4 +194,20 @@ def call(config: Any, attempt: Callable[[Any, Connection], T], committed: Callab
             skip_keys = skip_keys or not next_key_may_help
             logger.log(logging.ERROR if reason == 'misconfigured' else logging.WARNING,
                        'llm connection %s failed (%s); trying the next connection', connection.name, reason)
+        else:
+            _rest_rejecting(rejected, connection)
+            return result
     raise AssertionError('unreachable: the last connection either answers or raises')
+
+
+def _rest_rejecting(rejected: list[tuple[Connection, BaseException]], accepted_by: Connection) -> None:
+    """A request another connection accepted was not at fault: each connection that rejected it
+    cannot serve and rests like a key out of credit. Accepted by another key, the rejecting key's
+    account is the cause (a warning); accepted only by Vertex AI, it may be every key's account or
+    their configuration, which someone has to look at (an error)."""
+    for connection, _ in rejected:
+        with _state.lock:
+            _state.paused_until[connection.name] = time.monotonic() + EXHAUSTED_PAUSE_SECONDS
+        logger.log(logging.WARNING if accepted_by.kind == connection.kind else logging.ERROR,
+                   'llm connection %s rejected a request that %s accepted; resting it',
+                   connection.name, accepted_by.name)
