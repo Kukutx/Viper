@@ -131,7 +131,7 @@
   - 程序里的字符串显示：设了 `CLAUDE_CODE_DISABLE_CLAUDE_MDS`，加载 `CLAUDE.md` 的函数直接返回空表；设了 `CLAUDE_CODE_DISABLE_AUTO_MEMORY`，自动记忆就关了。
 
 **没做 / 没验证**：
-- `claude@pc` 的真实闭环：等所有者在 Mesh 的 `CLAUDE_CONFIG_DIR` 里登录（负责人 11-29 定：在那之前不用他的配置跑）。下面三件要等那次门槛实测：
+- `claude@pc` 的真实闭环：等所有者在 Mesh 的 `CLAUDE_CONFIG_DIR` 里登录（在那之前不用他自己的配置目录跑：那样可能带上他的 CLAUDE.md 和插件，见 MESH_DESIGN.md 22.9）。下面三件要等那次门槛实测：
   - Windows 上 Claude Code 拒不拒经目录联接的读写；
   - 会话记录是不是在 `projects/*/<会话 id>.jsonl`（找不到时门槛不过，`probe_unverified`）；
   - 门槛里的三步模型是否照做。

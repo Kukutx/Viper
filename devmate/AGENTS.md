@@ -20,7 +20,7 @@
 - Every operation is defined once, in `runtime/operations/`, and registered with the registry in `runtime/service.mjs`, which authorizes every call. MCP, the CLI and the workbench reach it from there. Add a tool there, not in a host.
 - The connector tools on the Mesh port (`runtime/mesh/connector-tools.mjs`) are the one dispatch that does not go through the registry of `runtime/service.mjs`: they call the Mesh core only and reach no DevMate operation.
 - Work on a branch and merge into `main` through a pull request; `main` takes only pull requests that pass `Validation Gate`.
-- Owner-approved release line: 4.2. A release raises only the last number; a new first or second number waits for the owner's approval, and this line changes with it (his words of 2026-12-01: "记得后续都用小版本号 中版本号等我批准才行"). Release once a batch of work is done and verified, not after each change: every release costs CI runs, store publishes and updates on installed copies.
+- Owner-approved release line: 4.2. A release raises only the last number; a new first or second number waits for the owner's approval, and this line changes with it. Release once a batch of work is done and verified, not after each change: every release costs CI runs, store publishes and updates on installed copies.
 
 ## Safety
 
