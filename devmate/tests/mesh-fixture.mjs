@@ -55,12 +55,13 @@ export const until = async (ready, what) => {
 };
 export const answer = (service, id, optionId, context = local) => service.call('approval.resolve', { id, optionId }, context);
 
-// meshOptions: what the Mesh is given besides (createMesh). adapterFactory: in place of the stand-in.
-export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), target = true, meshOptions = {}, adapterFactory, config } = {}) {
+// meshOptions: what the Mesh is given besides (createMesh). adapterFactory: in place of the stand-in. now: the time the
+// Mesh's clock starts at (this computer's time where not given), for a test that must not depend on the hour it runs at.
+export async function fixture(t, { login = async () => ({ method: 'chatgpt' }), target = true, meshOptions = {}, adapterFactory, config, now = Date.now() } = {}) {
   const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-mesh-')));
   const instanceRoot = path.join(temp, 'instance'), probeRoot = path.join(temp, 'probes'), { factory, instances } = adapters();
   fs.mkdirSync(probeRoot);
-  const clock = { now: Date.now() };
+  const clock = { now };
   const box = {};
   // A stand-in for DevMate's control port, which tells the Mesh when the probe of a target's gate reached it.
   const control = http.createServer((req, res) => { const probe = new URL(req.url, 'http://x').searchParams.get('mesh-probe'); if (probe) box.mesh?.probed(probe); res.end('{}'); });

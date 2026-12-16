@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fail } from '../runtime/agents/common.mjs';
 import { CodexAdapter } from '../runtime/agents/codex.mjs';
 import { ClaudeAdapter } from '../runtime/agents/claude.mjs';
+import { dayBounds, localDay, policyBy } from '../runtime/mesh/core.mjs';
 import { answer, claudeStandIn, fixture, local, pending, release, signedIn, until } from './mesh-fixture.mjs';
 
 // A turn that a usage limit of the owner's account refused is no failure of the task (MESH.md): it waits for the
@@ -91,29 +92,55 @@ test('any other failure ends the task at once, with a short reason the connector
   assert.equal(box.hub.quotaUntil('codex@pc'), 0, 'no limit is waited for');
 });
 
-test('the rules allow nothing more on a day a usage limit refused a task of the target, and a task they allowed runs once it resets', async t => {
+// The last time this computer's clock showed hour:minute, in whatever time zone it keeps (UTC on CI): the Mesh's clock
+// starts there, so what a test says of "today" does not depend on the hour it runs at, and the clock is never ahead of
+// this computer's.
+function lastLocal(hour, minute, now = Date.now()) {
+  const day = new Date(now), today = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).getTime();
+  return today <= now ? today : new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, hour, minute).getTime();
+}
+
+// A rule's tasks are counted on the day it allowed them (the date of the owner's computer); the task it allowed that
+// runs once the limit resets is not counted again, on that day or on the next. now: when the Mesh's clock starts; the
+// limit resets an hour later.
+async function rulesAfterLimit(t, now) {
   const claude = claudeStandIn();
-  const f = await fixture(t, { adapterFactory: claude.make }), { box, clock, muse, settled } = f;
+  const f = await fixture(t, { adapterFactory: claude.make, now }), { box, clock, muse, settled } = f;
   box.mesh.bridge.claudeStatus = signedIn; box.mesh.bridge.claudeInfo = release;
   await box.service.call('mesh.target.add', { projectId: f.project.id, provider: 'claude', model: 'sonnet' }, local);
   await box.service.call('mesh.connector.allow', { connectorId: muse.id, targets: ['codex@pc', 'claude@pc'] }, local);
   await box.service.call('mesh.policy.set', { target: 'claude@pc', rules: [{ id: 'muse', connectors: [muse.id], limit: 5 }] }, local);
+  const allowedToday = async () => (await box.service.call('mesh.policy.show', { target: 'claude@pc' }, local)).items[0].rules[0].allowedToday;
   let keys = 0;
   const sendClaude = () => box.hub.createTask(muse.id, { target: 'claude@pc', title: 'Add a line', instruction: 'Add the line "hello" to README.md.', idempotencyKey: 'q' + (++keys) });
   claude.state.task = () => { throw fail('usage_limit', 'You have hit your weekly limit.', { quota: { resetsAt: clock.now + HOUR, limit: 'seven_day' } }); };
   const first = sendClaude();
   await settled(first.id, 'awaiting-quota');
-  assert.equal(box.hub.ownerTask(first.id).attempts[0].decidedBy, 'policy:claude@pc/muse');
+  const allowed = box.hub.store.attempt(box.hub.ownerTask(first.id).attempts[0].id);
+  assert.equal(allowed.decidedBy, 'policy:claude@pc/muse');
+  assert.equal(await allowedToday(), 1);
   // Another task that day is asked about, though the rule would allow it.
   const second = sendClaude();
   await until(() => pending(box, second.id).length === 1, 'the owner to be asked about the second task');
   assert.equal(box.hub.ownerTask(second.id).attempts[0].decision, null);
-  // The limit resets: the task the rule allowed runs, as the rule's one task of the day.
+  // The limit resets: the task the rule allowed runs, as the rule's one task of the day it allowed it.
   claude.state.task = null;
   clock.now += HOUR + 1000;
   box.mesh.bridge.kick();
   await settled(first.id, 'completed');
-  assert.equal((await box.service.call('mesh.policy.show', { target: 'claude@pc' }, local)).items[0].rules[0].allowedToday, 1);
+  const { from, to } = dayBounds(allowed.decidedAt);
+  assert.equal(box.hub.store.policyUses(policyBy('claude@pc', 'muse'), from, to), 1, 'one task of the day it was allowed');
+  return { allowedToday: await allowedToday(), nextDay: localDay(clock.now) !== localDay(allowed.decidedAt) };
+}
+
+test('the rules allow nothing more on a day a usage limit refused a task of the target, and a task they allowed runs once it resets', async t => {
+  const after = await rulesAfterLimit(t, lastLocal(12, 0));
+  assert.deepEqual(after, { allowedToday: 1, nextDay: false }, 'the rule\'s one task of the day');
+});
+
+test('a limit that resets after midnight: the task the rule allowed counts on the day it was allowed, and the next day starts at none', async t => {
+  const after = await rulesAfterLimit(t, lastLocal(23, 30));
+  assert.deepEqual(after, { allowedToday: 0, nextDay: true }, 'nothing allowed yet on the day the limit reset');
 });
 
 // What each provider says of a usage limit, as the adapters read it.
