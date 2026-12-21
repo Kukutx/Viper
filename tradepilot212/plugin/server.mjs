@@ -246,7 +246,7 @@ import path4 from "node:path";
 import process4 from "node:process";
 import { fileURLToPath } from "node:url";
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
 var __create2 = Object.create;
 var __defProp2 = Object.defineProperty;
 var __getOwnPropDesc2 = Object.getOwnPropertyDescriptor;
@@ -254,19 +254,6 @@ var __getOwnPropNames2 = Object.getOwnPropertyNames;
 var __getProtoOf2 = Object.getPrototypeOf;
 var __hasOwnProp2 = Object.prototype.hasOwnProperty;
 var __commonJSMin = (cb, mod) => () => (mod || cb((mod = { exports: {} }).exports, mod), mod.exports);
-var __exportAll = (all, symbols) => {
-  let target = {};
-  for (var name in all) {
-    __defProp2(target, name, {
-      get: all[name],
-      enumerable: true
-    });
-  }
-  if (symbols) {
-    __defProp2(target, Symbol.toStringTag, { value: "Module" });
-  }
-  return target;
-};
 var __copyProps2 = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
     for (var keys = __getOwnPropNames2(from), i = 0, n = keys.length, key; i < n; i++) {
@@ -286,7 +273,7 @@ var __toESM2 = (mod, isNodeMode, target) => (target = mod != null ? __create2(__
   enumerable: true
 }) : target, mod));
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
 var DRAFT_2020_12_URIS = /* @__PURE__ */ new Set(["https://json-schema.org/draft/2020-12/schema", "http://json-schema.org/draft/2020-12/schema"]);
 var DRAFT_2019_09_URIS = /* @__PURE__ */ new Set(["https://json-schema.org/draft/2019-09/schema", "http://json-schema.org/draft/2019-09/schema"]);
 var DRAFT_07_URIS = /* @__PURE__ */ new Set(["https://json-schema.org/draft-07/schema", "http://json-schema.org/draft-07/schema"]);
@@ -17512,15 +17499,15 @@ var initializer2 = (inst, issues) => {
   if (_installedErrorProtos.has(proto))
     return;
   _installedErrorProtos.add(proto);
-  _lazyMethod(proto, "format", (self) => (mapper) => formatError(self, mapper));
-  _lazyMethod(proto, "flatten", (self) => (mapper) => flattenError(self, mapper));
-  _lazyMethod(proto, "addIssue", (self) => (issue2) => {
-    self.issues.push(issue2);
-    self.message = JSON.stringify(self.issues, jsonStringifyReplacer, 2);
+  _lazyMethod(proto, "format", (self2) => (mapper) => formatError(self2, mapper));
+  _lazyMethod(proto, "flatten", (self2) => (mapper) => flattenError(self2, mapper));
+  _lazyMethod(proto, "addIssue", (self2) => (issue2) => {
+    self2.issues.push(issue2);
+    self2.message = JSON.stringify(self2.issues, jsonStringifyReplacer, 2);
   });
-  _lazyMethod(proto, "addIssues", (self) => (issues2) => {
-    self.issues.push(...issues2);
-    self.message = JSON.stringify(self.issues, jsonStringifyReplacer, 2);
+  _lazyMethod(proto, "addIssues", (self2) => (issues2) => {
+    self2.issues.push(...issues2);
+    self2.message = JSON.stringify(self2.issues, jsonStringifyReplacer, 2);
   });
   Object.defineProperty(proto, "isEmpty", {
     configurable: true,
@@ -18366,7 +18353,7 @@ var ZodObject = /* @__PURE__ */ $constructor("ZodObject", (inst, def) => {
   $ZodObjectJIT.init(inst, def);
   ZodType.init(inst, def);
   inst._zod.processJSONSchema = (ctx, json3, params) => objectProcessor(inst, ctx, json3, params);
-  util_exports.installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
+  util_exports.installLazyProp(inst, "shape", (self2) => self2._zod.def.shape, false);
 }, {
   keyof() {
     return _enum2(Object.keys(this._zod.def.shape));
@@ -20020,7 +20007,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
+// node_modules/.pnpm/@modelcontextprotocol+core@2.5.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
 var LATEST_PROTOCOL_VERSION = "2025-11-25";
 var SUPPORTED_PROTOCOL_VERSIONS = [
   LATEST_PROTOCOL_VERSION,
@@ -20036,6 +20023,9 @@ var SERVER_INFO_META_KEY = "io.modelcontextprotocol/serverInfo";
 var CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/clientCapabilities";
 var SUBSCRIPTION_ID_META_KEY = "io.modelcontextprotocol/subscriptionId";
 var LOG_LEVEL_META_KEY = "io.modelcontextprotocol/logLevel";
+var TRACEPARENT_META_KEY = "traceparent";
+var TRACESTATE_META_KEY = "tracestate";
+var BAGGAGE_META_KEY = "baggage";
 var JSONRPC_VERSION = "2.0";
 var JSONValueSchema = lazy(() => union([
   string2(),
@@ -20809,161 +20799,1049 @@ var ServerResultSchema = union([
   SubscriptionsListenResultSchema
 ]);
 
-// node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs
-var SafeUrlSchema = url().superRefine((val, ctx) => {
-  if (!URL.canParse(val)) {
-    ctx.addIssue({
-      code: ZodIssueCode.custom,
-      message: "URL must be parseable",
-      fatal: true
-    });
-    return NEVER;
-  }
-}).refine((url2) => {
-  const u = new URL(url2);
-  return u.protocol !== "javascript:" && u.protocol !== "data:" && u.protocol !== "vbscript:";
-}, { message: "URL cannot use javascript:, data:, or vbscript: scheme" });
-var OAuthProtectedResourceMetadataSchema = looseObject({
-  resource: string2().url(),
-  authorization_servers: array(SafeUrlSchema).optional(),
-  jwks_uri: string2().url().optional(),
-  scopes_supported: array(string2()).optional(),
-  bearer_methods_supported: array(string2()).optional(),
-  resource_signing_alg_values_supported: array(string2()).optional(),
-  resource_name: string2().optional(),
-  resource_documentation: string2().optional(),
-  resource_policy_uri: string2().url().optional(),
-  resource_tos_uri: string2().url().optional(),
-  tls_client_certificate_bound_access_tokens: boolean2().optional(),
-  authorization_details_types_supported: array(string2()).optional(),
-  dpop_signing_alg_values_supported: array(string2()).optional(),
-  dpop_bound_access_tokens_required: boolean2().optional()
-});
-var OAuthMetadataSchema = looseObject({
-  issuer: string2(),
-  authorization_endpoint: SafeUrlSchema,
-  token_endpoint: SafeUrlSchema,
-  registration_endpoint: SafeUrlSchema.optional(),
-  scopes_supported: array(string2()).optional(),
-  response_types_supported: array(string2()),
-  response_modes_supported: array(string2()).optional(),
-  grant_types_supported: array(string2()).optional(),
-  token_endpoint_auth_methods_supported: array(string2()).optional(),
-  token_endpoint_auth_signing_alg_values_supported: array(string2()).optional(),
-  service_documentation: SafeUrlSchema.optional(),
-  revocation_endpoint: SafeUrlSchema.optional(),
-  revocation_endpoint_auth_methods_supported: array(string2()).optional(),
-  revocation_endpoint_auth_signing_alg_values_supported: array(string2()).optional(),
-  introspection_endpoint: string2().optional(),
-  introspection_endpoint_auth_methods_supported: array(string2()).optional(),
-  introspection_endpoint_auth_signing_alg_values_supported: array(string2()).optional(),
-  code_challenge_methods_supported: array(string2()).optional(),
-  client_id_metadata_document_supported: boolean2().optional(),
-  authorization_response_iss_parameter_supported: boolean2().optional().catch(void 0),
-  dpop_signing_alg_values_supported: array(string2()).optional()
-});
-var OpenIdProviderMetadataSchema = looseObject({
-  issuer: string2(),
-  authorization_endpoint: SafeUrlSchema,
-  token_endpoint: SafeUrlSchema,
-  userinfo_endpoint: SafeUrlSchema.optional(),
-  jwks_uri: SafeUrlSchema,
-  registration_endpoint: SafeUrlSchema.optional(),
-  scopes_supported: array(string2()).optional(),
-  response_types_supported: array(string2()),
-  response_modes_supported: array(string2()).optional(),
-  grant_types_supported: array(string2()).optional(),
-  acr_values_supported: array(string2()).optional(),
-  subject_types_supported: array(string2()),
-  id_token_signing_alg_values_supported: array(string2()),
-  id_token_encryption_alg_values_supported: array(string2()).optional(),
-  id_token_encryption_enc_values_supported: array(string2()).optional(),
-  userinfo_signing_alg_values_supported: array(string2()).optional(),
-  userinfo_encryption_alg_values_supported: array(string2()).optional(),
-  userinfo_encryption_enc_values_supported: array(string2()).optional(),
-  request_object_signing_alg_values_supported: array(string2()).optional(),
-  request_object_encryption_alg_values_supported: array(string2()).optional(),
-  request_object_encryption_enc_values_supported: array(string2()).optional(),
-  token_endpoint_auth_methods_supported: array(string2()).optional(),
-  token_endpoint_auth_signing_alg_values_supported: array(string2()).optional(),
-  display_values_supported: array(string2()).optional(),
-  claim_types_supported: array(string2()).optional(),
-  claims_supported: array(string2()).optional(),
-  service_documentation: string2().optional(),
-  claims_locales_supported: array(string2()).optional(),
-  ui_locales_supported: array(string2()).optional(),
-  claims_parameter_supported: boolean2().optional(),
-  request_parameter_supported: boolean2().optional(),
-  request_uri_parameter_supported: boolean2().optional(),
-  require_request_uri_registration: boolean2().optional(),
-  op_policy_uri: SafeUrlSchema.optional(),
-  op_tos_uri: SafeUrlSchema.optional(),
-  client_id_metadata_document_supported: boolean2().optional(),
-  authorization_response_iss_parameter_supported: boolean2().optional().catch(void 0)
-});
-var OpenIdProviderDiscoveryMetadataSchema = object({
-  ...OpenIdProviderMetadataSchema.shape,
-  ...OAuthMetadataSchema.pick({ code_challenge_methods_supported: true }).shape
-});
-var OAuthTokensSchema = object({
-  access_token: string2(),
-  id_token: string2().optional(),
-  token_type: string2(),
-  expires_in: coerce_exports.number().optional(),
-  scope: string2().optional(),
-  refresh_token: string2().optional(),
-  issuer: string2().optional().catch(void 0)
-}).strip();
-var IdJagTokenExchangeResponseSchema = object({
-  issued_token_type: literal("urn:ietf:params:oauth:token-type:id-jag"),
-  access_token: string2(),
-  token_type: string2().optional(),
-  expires_in: number2().optional(),
-  scope: string2().optional()
-}).strip();
-var OAuthErrorResponseSchema = object({
-  error: string2(),
-  error_description: string2().optional(),
-  error_uri: string2().optional()
-});
-var OptionalSafeUrlSchema = SafeUrlSchema.optional().or(literal("").transform(() => void 0));
-var OAuthClientMetadataSchema = object({
-  redirect_uris: array(SafeUrlSchema),
-  token_endpoint_auth_method: string2().optional(),
-  grant_types: array(string2()).optional(),
-  response_types: array(string2()).optional(),
-  application_type: string2().optional(),
-  client_name: string2().optional(),
-  client_uri: SafeUrlSchema.optional(),
-  logo_uri: OptionalSafeUrlSchema,
-  scope: string2().optional(),
-  contacts: array(string2()).optional(),
-  tos_uri: OptionalSafeUrlSchema,
-  policy_uri: string2().optional(),
-  jwks_uri: SafeUrlSchema.optional(),
-  jwks: any().optional(),
-  software_id: string2().optional(),
-  software_version: string2().optional(),
-  software_statement: string2().optional()
-}).strip();
-var OAuthClientInformationSchema = object({
-  client_id: string2(),
-  client_secret: string2().optional(),
-  client_id_issued_at: number2().optional(),
-  client_secret_expires_at: number2().optional(),
-  issuer: string2().optional().catch(void 0)
-}).strip();
-var OAuthClientInformationFullSchema = OAuthClientMetadataSchema.merge(OAuthClientInformationSchema);
-var OAuthClientRegistrationErrorSchema = object({
-  error: string2(),
-  error_description: string2().optional()
-}).strip();
-var OAuthTokenRevocationRequestSchema = object({
-  token: string2(),
-  token_type_hint: string2().optional()
-}).strip();
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/version.js
+var VERSION = "1.9.1";
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/src-DdvbAHrR.mjs
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/internal/semver.js
+var re = /^(\d+)\.(\d+)\.(\d+)(-(.+))?$/;
+function _makeCompatibilityCheck(ownVersion) {
+  const acceptedVersions = /* @__PURE__ */ new Set([ownVersion]);
+  const rejectedVersions = /* @__PURE__ */ new Set();
+  const myVersionMatch = ownVersion.match(re);
+  if (!myVersionMatch) {
+    return () => false;
+  }
+  const ownVersionParsed = {
+    major: +myVersionMatch[1],
+    minor: +myVersionMatch[2],
+    patch: +myVersionMatch[3],
+    prerelease: myVersionMatch[4]
+  };
+  if (ownVersionParsed.prerelease != null) {
+    return function isExactmatch(globalVersion) {
+      return globalVersion === ownVersion;
+    };
+  }
+  function _reject(v) {
+    rejectedVersions.add(v);
+    return false;
+  }
+  function _accept(v) {
+    acceptedVersions.add(v);
+    return true;
+  }
+  return function isCompatible2(globalVersion) {
+    if (acceptedVersions.has(globalVersion)) {
+      return true;
+    }
+    if (rejectedVersions.has(globalVersion)) {
+      return false;
+    }
+    const globalVersionMatch = globalVersion.match(re);
+    if (!globalVersionMatch) {
+      return _reject(globalVersion);
+    }
+    const globalVersionParsed = {
+      major: +globalVersionMatch[1],
+      minor: +globalVersionMatch[2],
+      patch: +globalVersionMatch[3],
+      prerelease: globalVersionMatch[4]
+    };
+    if (globalVersionParsed.prerelease != null) {
+      return _reject(globalVersion);
+    }
+    if (ownVersionParsed.major !== globalVersionParsed.major) {
+      return _reject(globalVersion);
+    }
+    if (ownVersionParsed.major === 0) {
+      if (ownVersionParsed.minor === globalVersionParsed.minor && ownVersionParsed.patch <= globalVersionParsed.patch) {
+        return _accept(globalVersion);
+      }
+      return _reject(globalVersion);
+    }
+    if (ownVersionParsed.minor <= globalVersionParsed.minor) {
+      return _accept(globalVersion);
+    }
+    return _reject(globalVersion);
+  };
+}
+var isCompatible = _makeCompatibilityCheck(VERSION);
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/internal/global-utils.js
+var major = VERSION.split(".")[0];
+var GLOBAL_OPENTELEMETRY_API_KEY = /* @__PURE__ */ Symbol.for(`opentelemetry.js.api.${major}`);
+var _global = typeof globalThis === "object" ? globalThis : typeof self === "object" ? self : typeof window === "object" ? window : typeof global === "object" ? global : {};
+function registerGlobal(type, instance, diag2, allowOverride = false) {
+  var _a3;
+  const api = _global[GLOBAL_OPENTELEMETRY_API_KEY] = (_a3 = _global[GLOBAL_OPENTELEMETRY_API_KEY]) !== null && _a3 !== void 0 ? _a3 : {
+    version: VERSION
+  };
+  if (!allowOverride && api[type]) {
+    const err = new Error(`@opentelemetry/api: Attempted duplicate registration of API: ${type}`);
+    diag2.error(err.stack || err.message);
+    return false;
+  }
+  if (api.version !== VERSION) {
+    const err = new Error(`@opentelemetry/api: Registration of version v${api.version} for ${type} does not match previously registered API v${VERSION}`);
+    diag2.error(err.stack || err.message);
+    return false;
+  }
+  api[type] = instance;
+  diag2.debug(`@opentelemetry/api: Registered a global for ${type} v${VERSION}.`);
+  return true;
+}
+function getGlobal(type) {
+  var _a3, _b;
+  const globalVersion = (_a3 = _global[GLOBAL_OPENTELEMETRY_API_KEY]) === null || _a3 === void 0 ? void 0 : _a3.version;
+  if (!globalVersion || !isCompatible(globalVersion)) {
+    return;
+  }
+  return (_b = _global[GLOBAL_OPENTELEMETRY_API_KEY]) === null || _b === void 0 ? void 0 : _b[type];
+}
+function unregisterGlobal(type, diag2) {
+  diag2.debug(`@opentelemetry/api: Unregistering a global for ${type} v${VERSION}.`);
+  const api = _global[GLOBAL_OPENTELEMETRY_API_KEY];
+  if (api) {
+    delete api[type];
+  }
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/diag/ComponentLogger.js
+var DiagComponentLogger = class {
+  constructor(props) {
+    this._namespace = props.namespace || "DiagComponentLogger";
+  }
+  debug(...args) {
+    return logProxy("debug", this._namespace, args);
+  }
+  error(...args) {
+    return logProxy("error", this._namespace, args);
+  }
+  info(...args) {
+    return logProxy("info", this._namespace, args);
+  }
+  warn(...args) {
+    return logProxy("warn", this._namespace, args);
+  }
+  verbose(...args) {
+    return logProxy("verbose", this._namespace, args);
+  }
+};
+function logProxy(funcName, namespace, args) {
+  const logger = getGlobal("diag");
+  if (!logger) {
+    return;
+  }
+  return logger[funcName](namespace, ...args);
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/diag/types.js
+var DiagLogLevel;
+(function(DiagLogLevel2) {
+  DiagLogLevel2[DiagLogLevel2["NONE"] = 0] = "NONE";
+  DiagLogLevel2[DiagLogLevel2["ERROR"] = 30] = "ERROR";
+  DiagLogLevel2[DiagLogLevel2["WARN"] = 50] = "WARN";
+  DiagLogLevel2[DiagLogLevel2["INFO"] = 60] = "INFO";
+  DiagLogLevel2[DiagLogLevel2["DEBUG"] = 70] = "DEBUG";
+  DiagLogLevel2[DiagLogLevel2["VERBOSE"] = 80] = "VERBOSE";
+  DiagLogLevel2[DiagLogLevel2["ALL"] = 9999] = "ALL";
+})(DiagLogLevel || (DiagLogLevel = {}));
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/diag/internal/logLevelLogger.js
+function createLogLevelDiagLogger(maxLevel, logger) {
+  if (maxLevel < DiagLogLevel.NONE) {
+    maxLevel = DiagLogLevel.NONE;
+  } else if (maxLevel > DiagLogLevel.ALL) {
+    maxLevel = DiagLogLevel.ALL;
+  }
+  logger = logger || {};
+  function _filterFunc(funcName, theLevel) {
+    const theFunc = logger[funcName];
+    if (typeof theFunc === "function" && maxLevel >= theLevel) {
+      return theFunc.bind(logger);
+    }
+    return function() {
+    };
+  }
+  return {
+    error: _filterFunc("error", DiagLogLevel.ERROR),
+    warn: _filterFunc("warn", DiagLogLevel.WARN),
+    info: _filterFunc("info", DiagLogLevel.INFO),
+    debug: _filterFunc("debug", DiagLogLevel.DEBUG),
+    verbose: _filterFunc("verbose", DiagLogLevel.VERBOSE)
+  };
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/api/diag.js
+var API_NAME = "diag";
+var DiagAPI = class _DiagAPI {
+  /** Get the singleton instance of the DiagAPI API */
+  static instance() {
+    if (!this._instance) {
+      this._instance = new _DiagAPI();
+    }
+    return this._instance;
+  }
+  /**
+   * Private internal constructor
+   * @private
+   */
+  constructor() {
+    function _logProxy(funcName) {
+      return function(...args) {
+        const logger = getGlobal("diag");
+        if (!logger)
+          return;
+        return logger[funcName](...args);
+      };
+    }
+    const self2 = this;
+    const setLogger = (logger, optionsOrLogLevel = { logLevel: DiagLogLevel.INFO }) => {
+      var _a3, _b, _c;
+      if (logger === self2) {
+        const err = new Error("Cannot use diag as the logger for itself. Please use a DiagLogger implementation like ConsoleDiagLogger or a custom implementation");
+        self2.error((_a3 = err.stack) !== null && _a3 !== void 0 ? _a3 : err.message);
+        return false;
+      }
+      if (typeof optionsOrLogLevel === "number") {
+        optionsOrLogLevel = {
+          logLevel: optionsOrLogLevel
+        };
+      }
+      const oldLogger = getGlobal("diag");
+      const newLogger = createLogLevelDiagLogger((_b = optionsOrLogLevel.logLevel) !== null && _b !== void 0 ? _b : DiagLogLevel.INFO, logger);
+      if (oldLogger && !optionsOrLogLevel.suppressOverrideMessage) {
+        const stack = (_c = new Error().stack) !== null && _c !== void 0 ? _c : "<failed to generate stacktrace>";
+        oldLogger.warn(`Current logger will be overwritten from ${stack}`);
+        newLogger.warn(`Current logger will overwrite one already registered from ${stack}`);
+      }
+      return registerGlobal("diag", newLogger, self2, true);
+    };
+    self2.setLogger = setLogger;
+    self2.disable = () => {
+      unregisterGlobal(API_NAME, self2);
+    };
+    self2.createComponentLogger = (options) => {
+      return new DiagComponentLogger(options);
+    };
+    self2.verbose = _logProxy("verbose");
+    self2.debug = _logProxy("debug");
+    self2.info = _logProxy("info");
+    self2.warn = _logProxy("warn");
+    self2.error = _logProxy("error");
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/baggage/internal/baggage-impl.js
+var BaggageImpl = class _BaggageImpl {
+  constructor(entries) {
+    this._entries = entries ? new Map(entries) : /* @__PURE__ */ new Map();
+  }
+  getEntry(key) {
+    const entry = this._entries.get(key);
+    if (!entry) {
+      return void 0;
+    }
+    return Object.assign({}, entry);
+  }
+  getAllEntries() {
+    return Array.from(this._entries.entries());
+  }
+  setEntry(key, entry) {
+    const newBaggage = new _BaggageImpl(this._entries);
+    newBaggage._entries.set(key, entry);
+    return newBaggage;
+  }
+  removeEntry(key) {
+    const newBaggage = new _BaggageImpl(this._entries);
+    newBaggage._entries.delete(key);
+    return newBaggage;
+  }
+  removeEntries(...keys) {
+    const newBaggage = new _BaggageImpl(this._entries);
+    for (const key of keys) {
+      newBaggage._entries.delete(key);
+    }
+    return newBaggage;
+  }
+  clear() {
+    return new _BaggageImpl();
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/baggage/utils.js
+var diag = DiagAPI.instance();
+function createBaggage(entries = {}) {
+  return new BaggageImpl(new Map(Object.entries(entries)));
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/context/context.js
+function createContextKey(description) {
+  return Symbol.for(description);
+}
+var BaseContext = class _BaseContext {
+  /**
+   * Construct a new context which inherits values from an optional parent context.
+   *
+   * @param parentContext a context from which to inherit values
+   */
+  constructor(parentContext) {
+    const self2 = this;
+    self2._currentContext = parentContext ? new Map(parentContext) : /* @__PURE__ */ new Map();
+    self2.getValue = (key) => self2._currentContext.get(key);
+    self2.setValue = (key, value) => {
+      const context2 = new _BaseContext(self2._currentContext);
+      context2._currentContext.set(key, value);
+      return context2;
+    };
+    self2.deleteValue = (key) => {
+      const context2 = new _BaseContext(self2._currentContext);
+      context2._currentContext.delete(key);
+      return context2;
+    };
+  }
+};
+var ROOT_CONTEXT = new BaseContext();
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/metrics/NoopMeter.js
+var NoopMeter = class {
+  constructor() {
+  }
+  /**
+   * @see {@link Meter.createGauge}
+   */
+  createGauge(_name, _options) {
+    return NOOP_GAUGE_METRIC;
+  }
+  /**
+   * @see {@link Meter.createHistogram}
+   */
+  createHistogram(_name, _options) {
+    return NOOP_HISTOGRAM_METRIC;
+  }
+  /**
+   * @see {@link Meter.createCounter}
+   */
+  createCounter(_name, _options) {
+    return NOOP_COUNTER_METRIC;
+  }
+  /**
+   * @see {@link Meter.createUpDownCounter}
+   */
+  createUpDownCounter(_name, _options) {
+    return NOOP_UP_DOWN_COUNTER_METRIC;
+  }
+  /**
+   * @see {@link Meter.createObservableGauge}
+   */
+  createObservableGauge(_name, _options) {
+    return NOOP_OBSERVABLE_GAUGE_METRIC;
+  }
+  /**
+   * @see {@link Meter.createObservableCounter}
+   */
+  createObservableCounter(_name, _options) {
+    return NOOP_OBSERVABLE_COUNTER_METRIC;
+  }
+  /**
+   * @see {@link Meter.createObservableUpDownCounter}
+   */
+  createObservableUpDownCounter(_name, _options) {
+    return NOOP_OBSERVABLE_UP_DOWN_COUNTER_METRIC;
+  }
+  /**
+   * @see {@link Meter.addBatchObservableCallback}
+   */
+  addBatchObservableCallback(_callback, _observables) {
+  }
+  /**
+   * @see {@link Meter.removeBatchObservableCallback}
+   */
+  removeBatchObservableCallback(_callback) {
+  }
+};
+var NoopMetric = class {
+};
+var NoopCounterMetric = class extends NoopMetric {
+  add(_value, _attributes) {
+  }
+};
+var NoopUpDownCounterMetric = class extends NoopMetric {
+  add(_value, _attributes) {
+  }
+};
+var NoopGaugeMetric = class extends NoopMetric {
+  record(_value, _attributes) {
+  }
+};
+var NoopHistogramMetric = class extends NoopMetric {
+  record(_value, _attributes) {
+  }
+};
+var NoopObservableMetric = class {
+  addCallback(_callback) {
+  }
+  removeCallback(_callback) {
+  }
+};
+var NoopObservableCounterMetric = class extends NoopObservableMetric {
+};
+var NoopObservableGaugeMetric = class extends NoopObservableMetric {
+};
+var NoopObservableUpDownCounterMetric = class extends NoopObservableMetric {
+};
+var NOOP_METER = new NoopMeter();
+var NOOP_COUNTER_METRIC = new NoopCounterMetric();
+var NOOP_GAUGE_METRIC = new NoopGaugeMetric();
+var NOOP_HISTOGRAM_METRIC = new NoopHistogramMetric();
+var NOOP_UP_DOWN_COUNTER_METRIC = new NoopUpDownCounterMetric();
+var NOOP_OBSERVABLE_COUNTER_METRIC = new NoopObservableCounterMetric();
+var NOOP_OBSERVABLE_GAUGE_METRIC = new NoopObservableGaugeMetric();
+var NOOP_OBSERVABLE_UP_DOWN_COUNTER_METRIC = new NoopObservableUpDownCounterMetric();
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/propagation/TextMapPropagator.js
+var defaultTextMapGetter = {
+  get(carrier, key) {
+    if (carrier == null) {
+      return void 0;
+    }
+    return carrier[key];
+  },
+  keys(carrier) {
+    if (carrier == null) {
+      return [];
+    }
+    return Object.keys(carrier);
+  }
+};
+var defaultTextMapSetter = {
+  set(carrier, key, value) {
+    if (carrier == null) {
+      return;
+    }
+    carrier[key] = value;
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/context/NoopContextManager.js
+var NoopContextManager = class {
+  active() {
+    return ROOT_CONTEXT;
+  }
+  with(_context, fn, thisArg, ...args) {
+    return fn.call(thisArg, ...args);
+  }
+  bind(_context, target) {
+    return target;
+  }
+  enable() {
+    return this;
+  }
+  disable() {
+    return this;
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/api/context.js
+var API_NAME2 = "context";
+var NOOP_CONTEXT_MANAGER = new NoopContextManager();
+var ContextAPI = class _ContextAPI {
+  /** Empty private constructor prevents end users from constructing a new instance of the API */
+  constructor() {
+  }
+  /** Get the singleton instance of the Context API */
+  static getInstance() {
+    if (!this._instance) {
+      this._instance = new _ContextAPI();
+    }
+    return this._instance;
+  }
+  /**
+   * Set the current context manager.
+   *
+   * @returns true if the context manager was successfully registered, else false
+   */
+  setGlobalContextManager(contextManager) {
+    return registerGlobal(API_NAME2, contextManager, DiagAPI.instance());
+  }
+  /**
+   * Get the currently active context
+   */
+  active() {
+    return this._getContextManager().active();
+  }
+  /**
+   * Execute a function with an active context
+   *
+   * @param context context to be active during function execution
+   * @param fn function to execute in a context
+   * @param thisArg optional receiver to be used for calling fn
+   * @param args optional arguments forwarded to fn
+   */
+  with(context2, fn, thisArg, ...args) {
+    return this._getContextManager().with(context2, fn, thisArg, ...args);
+  }
+  /**
+   * Bind a context to a target function or event emitter
+   *
+   * @param context context to bind to the event emitter or function. Defaults to the currently active context
+   * @param target function or event emitter to bind
+   */
+  bind(context2, target) {
+    return this._getContextManager().bind(context2, target);
+  }
+  _getContextManager() {
+    return getGlobal(API_NAME2) || NOOP_CONTEXT_MANAGER;
+  }
+  /** Disable and remove the global context manager */
+  disable() {
+    this._getContextManager().disable();
+    unregisterGlobal(API_NAME2, DiagAPI.instance());
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/trace_flags.js
+var TraceFlags;
+(function(TraceFlags2) {
+  TraceFlags2[TraceFlags2["NONE"] = 0] = "NONE";
+  TraceFlags2[TraceFlags2["SAMPLED"] = 1] = "SAMPLED";
+})(TraceFlags || (TraceFlags = {}));
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/invalid-span-constants.js
+var INVALID_SPANID = "0000000000000000";
+var INVALID_TRACEID = "00000000000000000000000000000000";
+var INVALID_SPAN_CONTEXT = {
+  traceId: INVALID_TRACEID,
+  spanId: INVALID_SPANID,
+  traceFlags: TraceFlags.NONE
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/NonRecordingSpan.js
+var NonRecordingSpan = class {
+  constructor(spanContext = INVALID_SPAN_CONTEXT) {
+    this._spanContext = spanContext;
+  }
+  // Returns a SpanContext.
+  spanContext() {
+    return this._spanContext;
+  }
+  // By default does nothing
+  setAttribute(_key, _value) {
+    return this;
+  }
+  // By default does nothing
+  setAttributes(_attributes) {
+    return this;
+  }
+  // By default does nothing
+  addEvent(_name, _attributes) {
+    return this;
+  }
+  addLink(_link) {
+    return this;
+  }
+  addLinks(_links) {
+    return this;
+  }
+  // By default does nothing
+  setStatus(_status) {
+    return this;
+  }
+  // By default does nothing
+  updateName(_name) {
+    return this;
+  }
+  // By default does nothing
+  end(_endTime) {
+  }
+  // isRecording always returns false for NonRecordingSpan.
+  isRecording() {
+    return false;
+  }
+  // By default does nothing
+  recordException(_exception, _time) {
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/context-utils.js
+var SPAN_KEY = createContextKey("OpenTelemetry Context Key SPAN");
+function getSpan(context2) {
+  return context2.getValue(SPAN_KEY) || void 0;
+}
+function getActiveSpan() {
+  return getSpan(ContextAPI.getInstance().active());
+}
+function setSpan(context2, span) {
+  return context2.setValue(SPAN_KEY, span);
+}
+function deleteSpan(context2) {
+  return context2.deleteValue(SPAN_KEY);
+}
+function setSpanContext(context2, spanContext) {
+  return setSpan(context2, new NonRecordingSpan(spanContext));
+}
+function getSpanContext(context2) {
+  var _a3;
+  return (_a3 = getSpan(context2)) === null || _a3 === void 0 ? void 0 : _a3.spanContext();
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/spancontext-utils.js
+var isHex = new Uint8Array([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1
+]);
+function isValidHex(id2, length) {
+  if (typeof id2 !== "string" || id2.length !== length)
+    return false;
+  let r = 0;
+  for (let i = 0; i < id2.length; i += 4) {
+    r += (isHex[id2.charCodeAt(i)] | 0) + (isHex[id2.charCodeAt(i + 1)] | 0) + (isHex[id2.charCodeAt(i + 2)] | 0) + (isHex[id2.charCodeAt(i + 3)] | 0);
+  }
+  return r === length;
+}
+function isValidTraceId(traceId) {
+  return isValidHex(traceId, 32) && traceId !== INVALID_TRACEID;
+}
+function isValidSpanId(spanId) {
+  return isValidHex(spanId, 16) && spanId !== INVALID_SPANID;
+}
+function isSpanContextValid(spanContext) {
+  return isValidTraceId(spanContext.traceId) && isValidSpanId(spanContext.spanId);
+}
+function wrapSpanContext(spanContext) {
+  return new NonRecordingSpan(spanContext);
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/NoopTracer.js
+var contextApi = ContextAPI.getInstance();
+var NoopTracer = class {
+  // startSpan starts a noop span.
+  startSpan(name, options, context2 = contextApi.active()) {
+    const root = Boolean(options === null || options === void 0 ? void 0 : options.root);
+    if (root) {
+      return new NonRecordingSpan();
+    }
+    const parentFromContext = context2 && getSpanContext(context2);
+    if (isSpanContext(parentFromContext) && isSpanContextValid(parentFromContext)) {
+      return new NonRecordingSpan(parentFromContext);
+    } else {
+      return new NonRecordingSpan();
+    }
+  }
+  startActiveSpan(name, arg2, arg3, arg4) {
+    let opts;
+    let ctx;
+    let fn;
+    if (arguments.length < 2) {
+      return;
+    } else if (arguments.length === 2) {
+      fn = arg2;
+    } else if (arguments.length === 3) {
+      opts = arg2;
+      fn = arg3;
+    } else {
+      opts = arg2;
+      ctx = arg3;
+      fn = arg4;
+    }
+    const parentContext = ctx !== null && ctx !== void 0 ? ctx : contextApi.active();
+    const span = this.startSpan(name, opts, parentContext);
+    const contextWithSpanSet = setSpan(parentContext, span);
+    return contextApi.with(contextWithSpanSet, fn, void 0, span);
+  }
+};
+function isSpanContext(spanContext) {
+  return spanContext !== null && typeof spanContext === "object" && "spanId" in spanContext && typeof spanContext["spanId"] === "string" && "traceId" in spanContext && typeof spanContext["traceId"] === "string" && "traceFlags" in spanContext && typeof spanContext["traceFlags"] === "number";
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/ProxyTracer.js
+var NOOP_TRACER = new NoopTracer();
+var ProxyTracer = class {
+  constructor(provider, name, version2, options) {
+    this._provider = provider;
+    this.name = name;
+    this.version = version2;
+    this.options = options;
+  }
+  startSpan(name, options, context2) {
+    return this._getTracer().startSpan(name, options, context2);
+  }
+  startActiveSpan(_name, _options, _context, _fn) {
+    const tracer = this._getTracer();
+    return Reflect.apply(tracer.startActiveSpan, tracer, arguments);
+  }
+  /**
+   * Try to get a tracer from the proxy tracer provider.
+   * If the proxy tracer provider has no delegate, return a noop tracer.
+   */
+  _getTracer() {
+    if (this._delegate) {
+      return this._delegate;
+    }
+    const tracer = this._provider.getDelegateTracer(this.name, this.version, this.options);
+    if (!tracer) {
+      return NOOP_TRACER;
+    }
+    this._delegate = tracer;
+    return this._delegate;
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/NoopTracerProvider.js
+var NoopTracerProvider = class {
+  getTracer(_name, _version, _options) {
+    return new NoopTracer();
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/ProxyTracerProvider.js
+var NOOP_TRACER_PROVIDER = new NoopTracerProvider();
+var ProxyTracerProvider = class {
+  /**
+   * Get a {@link ProxyTracer}
+   */
+  getTracer(name, version2, options) {
+    var _a3;
+    return (_a3 = this.getDelegateTracer(name, version2, options)) !== null && _a3 !== void 0 ? _a3 : new ProxyTracer(this, name, version2, options);
+  }
+  getDelegate() {
+    var _a3;
+    return (_a3 = this._delegate) !== null && _a3 !== void 0 ? _a3 : NOOP_TRACER_PROVIDER;
+  }
+  /**
+   * Set the delegate tracer provider
+   */
+  setDelegate(delegate) {
+    this._delegate = delegate;
+  }
+  getDelegateTracer(name, version2, options) {
+    var _a3;
+    return (_a3 = this._delegate) === null || _a3 === void 0 ? void 0 : _a3.getTracer(name, version2, options);
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/span_kind.js
+var SpanKind;
+(function(SpanKind2) {
+  SpanKind2[SpanKind2["INTERNAL"] = 0] = "INTERNAL";
+  SpanKind2[SpanKind2["SERVER"] = 1] = "SERVER";
+  SpanKind2[SpanKind2["CLIENT"] = 2] = "CLIENT";
+  SpanKind2[SpanKind2["PRODUCER"] = 3] = "PRODUCER";
+  SpanKind2[SpanKind2["CONSUMER"] = 4] = "CONSUMER";
+})(SpanKind || (SpanKind = {}));
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace/status.js
+var SpanStatusCode;
+(function(SpanStatusCode2) {
+  SpanStatusCode2[SpanStatusCode2["UNSET"] = 0] = "UNSET";
+  SpanStatusCode2[SpanStatusCode2["OK"] = 1] = "OK";
+  SpanStatusCode2[SpanStatusCode2["ERROR"] = 2] = "ERROR";
+})(SpanStatusCode || (SpanStatusCode = {}));
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/context-api.js
+var context = ContextAPI.getInstance();
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/metrics/NoopMeterProvider.js
+var NoopMeterProvider = class {
+  getMeter(_name, _version, _options) {
+    return NOOP_METER;
+  }
+};
+var NOOP_METER_PROVIDER = new NoopMeterProvider();
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/api/metrics.js
+var API_NAME3 = "metrics";
+var MetricsAPI = class _MetricsAPI {
+  /** Empty private constructor prevents end users from constructing a new instance of the API */
+  constructor() {
+  }
+  /** Get the singleton instance of the Metrics API */
+  static getInstance() {
+    if (!this._instance) {
+      this._instance = new _MetricsAPI();
+    }
+    return this._instance;
+  }
+  /**
+   * Set the current global meter provider.
+   * Returns true if the meter provider was successfully registered, else false.
+   */
+  setGlobalMeterProvider(provider) {
+    return registerGlobal(API_NAME3, provider, DiagAPI.instance());
+  }
+  /**
+   * Returns the global meter provider.
+   */
+  getMeterProvider() {
+    return getGlobal(API_NAME3) || NOOP_METER_PROVIDER;
+  }
+  /**
+   * Returns a meter from the global meter provider.
+   */
+  getMeter(name, version2, options) {
+    return this.getMeterProvider().getMeter(name, version2, options);
+  }
+  /** Remove the global meter provider */
+  disable() {
+    unregisterGlobal(API_NAME3, DiagAPI.instance());
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/metrics-api.js
+var metrics = MetricsAPI.getInstance();
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/propagation/NoopTextMapPropagator.js
+var NoopTextMapPropagator = class {
+  /** Noop inject function does nothing */
+  inject(_context, _carrier) {
+  }
+  /** Noop extract function does nothing and returns the input context */
+  extract(context2, _carrier) {
+    return context2;
+  }
+  fields() {
+    return [];
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/baggage/context-helpers.js
+var BAGGAGE_KEY = createContextKey("OpenTelemetry Baggage Key");
+function getBaggage(context2) {
+  return context2.getValue(BAGGAGE_KEY) || void 0;
+}
+function getActiveBaggage() {
+  return getBaggage(ContextAPI.getInstance().active());
+}
+function setBaggage(context2, baggage) {
+  return context2.setValue(BAGGAGE_KEY, baggage);
+}
+function deleteBaggage(context2) {
+  return context2.deleteValue(BAGGAGE_KEY);
+}
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/api/propagation.js
+var API_NAME4 = "propagation";
+var NOOP_TEXT_MAP_PROPAGATOR = new NoopTextMapPropagator();
+var PropagationAPI = class _PropagationAPI {
+  /** Empty private constructor prevents end users from constructing a new instance of the API */
+  constructor() {
+    this.createBaggage = createBaggage;
+    this.getBaggage = getBaggage;
+    this.getActiveBaggage = getActiveBaggage;
+    this.setBaggage = setBaggage;
+    this.deleteBaggage = deleteBaggage;
+  }
+  /** Get the singleton instance of the Propagator API */
+  static getInstance() {
+    if (!this._instance) {
+      this._instance = new _PropagationAPI();
+    }
+    return this._instance;
+  }
+  /**
+   * Set the current propagator.
+   *
+   * @returns true if the propagator was successfully registered, else false
+   */
+  setGlobalPropagator(propagator) {
+    return registerGlobal(API_NAME4, propagator, DiagAPI.instance());
+  }
+  /**
+   * Inject context into a carrier to be propagated inter-process
+   *
+   * @param context Context carrying tracing data to inject
+   * @param carrier carrier to inject context into
+   * @param setter Function used to set values on the carrier
+   */
+  inject(context2, carrier, setter = defaultTextMapSetter) {
+    return this._getGlobalPropagator().inject(context2, carrier, setter);
+  }
+  /**
+   * Extract context from a carrier
+   *
+   * @param context Context which the newly created context will inherit from
+   * @param carrier Carrier to extract context from
+   * @param getter Function used to extract keys from a carrier
+   */
+  extract(context2, carrier, getter = defaultTextMapGetter) {
+    return this._getGlobalPropagator().extract(context2, carrier, getter);
+  }
+  /**
+   * Return a list of all fields which may be used by the propagator.
+   */
+  fields() {
+    return this._getGlobalPropagator().fields();
+  }
+  /** Remove the global propagator */
+  disable() {
+    unregisterGlobal(API_NAME4, DiagAPI.instance());
+  }
+  _getGlobalPropagator() {
+    return getGlobal(API_NAME4) || NOOP_TEXT_MAP_PROPAGATOR;
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/propagation-api.js
+var propagation = PropagationAPI.getInstance();
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/api/trace.js
+var API_NAME5 = "trace";
+var TraceAPI = class _TraceAPI {
+  /** Empty private constructor prevents end users from constructing a new instance of the API */
+  constructor() {
+    this._proxyTracerProvider = new ProxyTracerProvider();
+    this.wrapSpanContext = wrapSpanContext;
+    this.isSpanContextValid = isSpanContextValid;
+    this.deleteSpan = deleteSpan;
+    this.getSpan = getSpan;
+    this.getActiveSpan = getActiveSpan;
+    this.getSpanContext = getSpanContext;
+    this.setSpan = setSpan;
+    this.setSpanContext = setSpanContext;
+  }
+  /** Get the singleton instance of the Trace API */
+  static getInstance() {
+    if (!this._instance) {
+      this._instance = new _TraceAPI();
+    }
+    return this._instance;
+  }
+  /**
+   * Set the current global tracer.
+   *
+   * @returns true if the tracer provider was successfully registered, else false
+   */
+  setGlobalTracerProvider(provider) {
+    const success2 = registerGlobal(API_NAME5, this._proxyTracerProvider, DiagAPI.instance());
+    if (success2) {
+      this._proxyTracerProvider.setDelegate(provider);
+    }
+    return success2;
+  }
+  /**
+   * Returns the global tracer provider.
+   */
+  getTracerProvider() {
+    return getGlobal(API_NAME5) || this._proxyTracerProvider;
+  }
+  /**
+   * Returns a tracer from the global tracer provider.
+   */
+  getTracer(name, version2) {
+    return this.getTracerProvider().getTracer(name, version2);
+  }
+  /** Remove the global tracer provider */
+  disable() {
+    unregisterGlobal(API_NAME5, DiagAPI.instance());
+    this._proxyTracerProvider = new ProxyTracerProvider();
+  }
+};
+
+// node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/esm/trace-api.js
+var trace = TraceAPI.getInstance();
+
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/src-DVkcFPAa.mjs
 var BRANDS = /* @__PURE__ */ Symbol.for("mcp.sdk.errorBrands");
 function stampErrorBrands(instance, ctor) {
   const brands = /* @__PURE__ */ new Set();
@@ -21162,19 +22040,6 @@ function legacyProtocolVersions(versions) {
 }
 function modernProtocolVersions(versions) {
   return versions.filter((version2) => isModernProtocolVersion(version2));
-}
-function appendTextFallbackForNonObject(result2) {
-  const sc = result2.structuredContent;
-  if (sc === void 0) return result2;
-  if (!(typeof sc !== "object" || sc === null || Array.isArray(sc))) return result2;
-  if (result2.content?.some((c) => c.type === "text") ?? false) return result2;
-  return {
-    ...result2,
-    content: [...result2.content ?? [], {
-      type: "text",
-      text: JSON.stringify(sc)
-    }]
-  };
 }
 var TOOL_RESULT_FOREIGN_FAMILY_KEYS = [
   "task",
@@ -22065,6 +22930,19 @@ function build$1() {
 var memo$1;
 function buildSchemas2025() {
   return memo$1 ??= build$1();
+}
+function appendTextFallbackForNonObject(result2) {
+  const sc = result2.structuredContent;
+  if (sc === void 0) return result2;
+  if (!(typeof sc !== "object" || sc === null || Array.isArray(sc))) return result2;
+  if (result2.content?.some((c) => c.type === "text") ?? false) return result2;
+  return {
+    ...result2,
+    content: [...result2.content ?? [], {
+      type: "text",
+      text: JSON.stringify(sc)
+    }]
+  };
 }
 function isNonObjectJsonSchemaRoot(json3) {
   return json3["type"] !== "object";
@@ -23252,9 +24130,9 @@ function isValidCacheTtlMs(value) {
 function isValidCacheScope(value) {
   return value === "public" || value === "private";
 }
-function assertValidCacheHint(hint, context) {
-  if (hint.ttlMs !== void 0 && !isValidCacheTtlMs(hint.ttlMs)) throw new RangeError(`Invalid cache hint for ${context}: ttlMs must be a non-negative safe integer (got ${String(hint.ttlMs)})`);
-  if (hint.cacheScope !== void 0 && !isValidCacheScope(hint.cacheScope)) throw new RangeError(`Invalid cache hint for ${context}: cacheScope must be 'public' or 'private' (got ${String(hint.cacheScope)})`);
+function assertValidCacheHint(hint, context$1) {
+  if (hint.ttlMs !== void 0 && !isValidCacheTtlMs(hint.ttlMs)) throw new RangeError(`Invalid cache hint for ${context$1}: ttlMs must be a non-negative safe integer (got ${String(hint.ttlMs)})`);
+  if (hint.cacheScope !== void 0 && !isValidCacheScope(hint.cacheScope)) throw new RangeError(`Invalid cache hint for ${context$1}: cacheScope must be 'public' or 'private' (got ${String(hint.cacheScope)})`);
 }
 var ProtocolErrorCode = /* @__PURE__ */ (function(ProtocolErrorCode$1) {
   ProtocolErrorCode$1[ProtocolErrorCode$1["ParseError"] = -32700] = "ParseError";
@@ -23715,178 +24593,94 @@ function isSpecRequestMethod(method) {
 function isSpecNotificationMethod(method) {
   return ALL_CODECS.some((codec2) => codec2.hasNotificationMethod(method));
 }
+var methodsOf = (union3) => union3.options.map((option2) => String(option2.shape.method.value));
+var coreRequestsReceived;
+function isCoreRequestReceivedBy(side, method) {
+  coreRequestsReceived ??= {
+    server: /* @__PURE__ */ new Set([...methodsOf(buildSchemas2025().ClientRequestSchema), ...rev2026RequestMethods]),
+    client: new Set(methodsOf(buildSchemas2025().ServerRequestSchema))
+  };
+  return coreRequestsReceived[side].has(method);
+}
 function isExtensionReusedRequestMethod(method) {
   return method === "tasks/get" || method === "tasks/cancel";
 }
 var ALL_CODECS = [rev2025Codec, rev2026Codec];
-var schemas_exports3 = /* @__PURE__ */ __exportAll({
-  AnnotationsSchema: () => AnnotationsSchema,
-  AudioContentSchema: () => AudioContentSchema,
-  BaseMetadataSchema: () => BaseMetadataSchema,
-  BaseRequestParamsSchema: () => BaseRequestParamsSchema,
-  BlobResourceContentsSchema: () => BlobResourceContentsSchema,
-  BooleanSchemaSchema: () => BooleanSchemaSchema,
-  CallToolRequestParamsSchema: () => CallToolRequestParamsSchema,
-  CallToolRequestSchema: () => CallToolRequestSchema,
-  CallToolResultSchema: () => CallToolResultSchema,
-  CancelTaskRequestSchema: () => CancelTaskRequestSchema,
-  CancelTaskResultSchema: () => CancelTaskResultSchema,
-  CancelledNotificationParamsSchema: () => CancelledNotificationParamsSchema,
-  CancelledNotificationSchema: () => CancelledNotificationSchema,
-  ClientCapabilitiesSchema: () => ClientCapabilitiesSchema,
-  ClientNotificationSchema: () => ClientNotificationSchema,
-  ClientRequestSchema: () => ClientRequestSchema,
-  ClientResultSchema: () => ClientResultSchema,
-  ClientTasksCapabilitySchema: () => ClientTasksCapabilitySchema,
-  CompatibilityCallToolResultSchema: () => CompatibilityCallToolResultSchema,
-  CompleteRequestParamsSchema: () => CompleteRequestParamsSchema,
-  CompleteRequestSchema: () => CompleteRequestSchema,
-  CompleteResultSchema: () => CompleteResultSchema,
-  ContentBlockSchema: () => ContentBlockSchema,
-  CreateMessageRequestParamsSchema: () => CreateMessageRequestParamsSchema,
-  CreateMessageRequestSchema: () => CreateMessageRequestSchema,
-  CreateMessageResultSchema: () => CreateMessageResultSchema,
-  CreateMessageResultWithToolsSchema: () => CreateMessageResultWithToolsSchema,
-  CreateTaskResultSchema: () => CreateTaskResultSchema,
-  CursorSchema: () => CursorSchema,
-  DiscoverRequestSchema: () => DiscoverRequestSchema,
-  DiscoverResultSchema: () => DiscoverResultSchema,
-  ElicitRequestFormParamsSchema: () => ElicitRequestFormParamsSchema,
-  ElicitRequestParamsSchema: () => ElicitRequestParamsSchema,
-  ElicitRequestSchema: () => ElicitRequestSchema,
-  ElicitRequestURLParamsSchema: () => ElicitRequestURLParamsSchema,
-  ElicitResultSchema: () => ElicitResultSchema,
-  ElicitationCompleteNotificationParamsSchema: () => ElicitationCompleteNotificationParamsSchema,
-  ElicitationCompleteNotificationSchema: () => ElicitationCompleteNotificationSchema,
-  EmbeddedResourceSchema: () => EmbeddedResourceSchema,
-  EmptyResultSchema: () => EmptyResultSchema,
-  EnumSchemaSchema: () => EnumSchemaSchema,
-  GetPromptRequestParamsSchema: () => GetPromptRequestParamsSchema,
-  GetPromptRequestSchema: () => GetPromptRequestSchema,
-  GetPromptResultSchema: () => GetPromptResultSchema,
-  GetTaskPayloadRequestSchema: () => GetTaskPayloadRequestSchema,
-  GetTaskPayloadResultSchema: () => GetTaskPayloadResultSchema,
-  GetTaskRequestSchema: () => GetTaskRequestSchema,
-  GetTaskResultSchema: () => GetTaskResultSchema,
-  IconSchema: () => IconSchema,
-  IconsSchema: () => IconsSchema,
-  ImageContentSchema: () => ImageContentSchema,
-  ImplementationSchema: () => ImplementationSchema,
-  InitializeRequestParamsSchema: () => InitializeRequestParamsSchema,
-  InitializeRequestSchema: () => InitializeRequestSchema,
-  InitializeResultSchema: () => InitializeResultSchema,
-  InitializedNotificationSchema: () => InitializedNotificationSchema,
-  JSONArraySchema: () => JSONArraySchema,
-  JSONObjectSchema: () => JSONObjectSchema,
-  JSONRPCErrorResponseSchema: () => JSONRPCErrorResponseSchema,
-  JSONRPCMessageSchema: () => JSONRPCMessageSchema,
-  JSONRPCNotificationSchema: () => JSONRPCNotificationSchema,
-  JSONRPCRequestSchema: () => JSONRPCRequestSchema,
-  JSONRPCResponseSchema: () => JSONRPCResponseSchema,
-  JSONRPCResultResponseSchema: () => JSONRPCResultResponseSchema,
-  JSONValueSchema: () => JSONValueSchema,
-  LegacyTitledEnumSchemaSchema: () => LegacyTitledEnumSchemaSchema,
-  ListChangedOptionsBaseSchema: () => ListChangedOptionsBaseSchema,
-  ListPromptsRequestSchema: () => ListPromptsRequestSchema,
-  ListPromptsResultSchema: () => ListPromptsResultSchema,
-  ListResourceTemplatesRequestSchema: () => ListResourceTemplatesRequestSchema,
-  ListResourceTemplatesResultSchema: () => ListResourceTemplatesResultSchema,
-  ListResourcesRequestSchema: () => ListResourcesRequestSchema,
-  ListResourcesResultSchema: () => ListResourcesResultSchema,
-  ListRootsRequestSchema: () => ListRootsRequestSchema,
-  ListRootsResultSchema: () => ListRootsResultSchema,
-  ListTasksRequestSchema: () => ListTasksRequestSchema,
-  ListTasksResultSchema: () => ListTasksResultSchema,
-  ListToolsRequestSchema: () => ListToolsRequestSchema,
-  ListToolsResultSchema: () => ListToolsResultSchema,
-  LoggingLevelSchema: () => LoggingLevelSchema,
-  LoggingMessageNotificationParamsSchema: () => LoggingMessageNotificationParamsSchema,
-  LoggingMessageNotificationSchema: () => LoggingMessageNotificationSchema,
-  ModelHintSchema: () => ModelHintSchema,
-  ModelPreferencesSchema: () => ModelPreferencesSchema,
-  MultiSelectEnumSchemaSchema: () => MultiSelectEnumSchemaSchema,
-  NotificationSchema: () => NotificationSchema,
-  NotificationsParamsSchema: () => NotificationsParamsSchema,
-  NumberSchemaSchema: () => NumberSchemaSchema,
-  PaginatedRequestParamsSchema: () => PaginatedRequestParamsSchema,
-  PaginatedRequestSchema: () => PaginatedRequestSchema,
-  PaginatedResultSchema: () => PaginatedResultSchema,
-  PingRequestSchema: () => PingRequestSchema,
-  PrimitiveSchemaDefinitionSchema: () => PrimitiveSchemaDefinitionSchema,
-  ProgressNotificationParamsSchema: () => ProgressNotificationParamsSchema,
-  ProgressNotificationSchema: () => ProgressNotificationSchema,
-  ProgressSchema: () => ProgressSchema,
-  ProgressTokenSchema: () => ProgressTokenSchema,
-  PromptArgumentSchema: () => PromptArgumentSchema,
-  PromptListChangedNotificationSchema: () => PromptListChangedNotificationSchema,
-  PromptMessageSchema: () => PromptMessageSchema,
-  PromptReferenceSchema: () => PromptReferenceSchema,
-  PromptSchema: () => PromptSchema,
-  ReadResourceRequestParamsSchema: () => ReadResourceRequestParamsSchema,
-  ReadResourceRequestSchema: () => ReadResourceRequestSchema,
-  ReadResourceResultSchema: () => ReadResourceResultSchema,
-  RelatedTaskMetadataSchema: () => RelatedTaskMetadataSchema,
-  RequestIdSchema: () => RequestIdSchema,
-  RequestMetaSchema: () => RequestMetaSchema,
-  RequestSchema: () => RequestSchema,
-  ResourceContentsSchema: () => ResourceContentsSchema,
-  ResourceLinkSchema: () => ResourceLinkSchema,
-  ResourceListChangedNotificationSchema: () => ResourceListChangedNotificationSchema,
-  ResourceRequestParamsSchema: () => ResourceRequestParamsSchema,
-  ResourceSchema: () => ResourceSchema,
-  ResourceTemplateReferenceSchema: () => ResourceTemplateReferenceSchema,
-  ResourceTemplateSchema: () => ResourceTemplateSchema,
-  ResourceUpdatedNotificationParamsSchema: () => ResourceUpdatedNotificationParamsSchema,
-  ResourceUpdatedNotificationSchema: () => ResourceUpdatedNotificationSchema,
-  ResultMetaObjectSchema: () => ResultMetaObjectSchema,
-  ResultSchema: () => ResultSchema,
-  RoleSchema: () => RoleSchema,
-  RootSchema: () => RootSchema,
-  RootsListChangedNotificationSchema: () => RootsListChangedNotificationSchema,
-  SamplingContentSchema: () => SamplingContentSchema,
-  SamplingMessageContentBlockSchema: () => SamplingMessageContentBlockSchema,
-  SamplingMessageSchema: () => SamplingMessageSchema,
-  ServerCapabilitiesSchema: () => ServerCapabilitiesSchema,
-  ServerNotificationSchema: () => ServerNotificationSchema,
-  ServerRequestSchema: () => ServerRequestSchema,
-  ServerResultSchema: () => ServerResultSchema,
-  ServerTasksCapabilitySchema: () => ServerTasksCapabilitySchema,
-  SetLevelRequestParamsSchema: () => SetLevelRequestParamsSchema,
-  SetLevelRequestSchema: () => SetLevelRequestSchema,
-  SingleSelectEnumSchemaSchema: () => SingleSelectEnumSchemaSchema,
-  StringSchemaSchema: () => StringSchemaSchema,
-  SubscribeRequestParamsSchema: () => SubscribeRequestParamsSchema,
-  SubscribeRequestSchema: () => SubscribeRequestSchema,
-  SubscriptionFilterSchema: () => SubscriptionFilterSchema,
-  SubscriptionsAcknowledgedNotificationParamsSchema: () => SubscriptionsAcknowledgedNotificationParamsSchema,
-  SubscriptionsAcknowledgedNotificationSchema: () => SubscriptionsAcknowledgedNotificationSchema,
-  SubscriptionsListenRequestParamsSchema: () => SubscriptionsListenRequestParamsSchema,
-  SubscriptionsListenRequestSchema: () => SubscriptionsListenRequestSchema,
-  SubscriptionsListenResultMetaSchema: () => SubscriptionsListenResultMetaSchema,
-  SubscriptionsListenResultSchema: () => SubscriptionsListenResultSchema,
-  TaskAugmentedRequestParamsSchema: () => TaskAugmentedRequestParamsSchema,
-  TaskCreationParamsSchema: () => TaskCreationParamsSchema,
-  TaskMetadataSchema: () => TaskMetadataSchema,
-  TaskSchema: () => TaskSchema,
-  TaskStatusNotificationParamsSchema: () => TaskStatusNotificationParamsSchema,
-  TaskStatusNotificationSchema: () => TaskStatusNotificationSchema,
-  TaskStatusSchema: () => TaskStatusSchema,
-  TextContentSchema: () => TextContentSchema,
-  TextResourceContentsSchema: () => TextResourceContentsSchema,
-  TitledMultiSelectEnumSchemaSchema: () => TitledMultiSelectEnumSchemaSchema,
-  TitledSingleSelectEnumSchemaSchema: () => TitledSingleSelectEnumSchemaSchema,
-  ToolAnnotationsSchema: () => ToolAnnotationsSchema,
-  ToolChoiceSchema: () => ToolChoiceSchema,
-  ToolExecutionSchema: () => ToolExecutionSchema,
-  ToolListChangedNotificationSchema: () => ToolListChangedNotificationSchema,
-  ToolResultContentSchema: () => ToolResultContentSchema,
-  ToolSchema: () => ToolSchema,
-  ToolUseContentSchema: () => ToolUseContentSchema,
-  UnsubscribeRequestParamsSchema: () => UnsubscribeRequestParamsSchema,
-  UnsubscribeRequestSchema: () => UnsubscribeRequestSchema,
-  UntitledMultiSelectEnumSchemaSchema: () => UntitledMultiSelectEnumSchemaSchema,
-  UntitledSingleSelectEnumSchemaSchema: () => UntitledSingleSelectEnumSchemaSchema
-});
+var states = /* @__PURE__ */ new WeakMap();
+function extensionStateOf(protocol) {
+  return states.get(protocol);
+}
+function assertExtensionCapabilitiesUnowned(protocol, capabilities) {
+  const state = states.get(protocol);
+  if (state === void 0 || capabilities.extensions === void 0) return;
+  for (const id2 of Object.keys(capabilities.extensions)) if (state.owned.has(id2) && state.writing !== id2) throw new Error(`capabilities.extensions["${id2}"] belongs to the installed "${id2}" extension; set it from the extension with ctx.capability`);
+}
+function writeExtensionCapability(protocol, id2, settings, register) {
+  const state = states.get(protocol);
+  if (state !== void 0) state.writing = id2;
+  try {
+    register({ extensions: { [id2]: settings } });
+  } finally {
+    if (state !== void 0) state.writing = void 0;
+  }
+}
+function assertWrappable(side, method) {
+  if (side === "server" && method === "subscriptions/listen") throw new TypeError("use: subscriptions/listen is answered by the HTTP and stdio entries before middleware runs");
+  if (isSpecNotificationMethod(method)) throw new TypeError(`use: "${method}" is a notification; use() wraps requests this ${side} receives`);
+  if (isSpecRequestMethod(method) && !isCoreRequestReceivedBy(side, method)) throw new TypeError(`use: this ${side} never receives "${method}"; use() wraps requests this ${side} receives`);
+}
+function installExtensions(protocol, extensions, existing, register, contextFor2) {
+  const ids = uniqueExtensionIds(extensions);
+  for (const extension of extensions) if (typeof extension.setup !== "function") throw new TypeError(`Extension "${String(extension.id)}" has no setup`);
+  for (const id2 of ids) if (existing?.extensions !== void 0 && id2 in existing.extensions) throw new Error(`Extension "${id2}" is also set in capabilities.extensions; drop that entry and set its settings from the extension with ctx.capability`);
+  if (ids.size === 0) return;
+  const state = { owned: ids };
+  states.set(protocol, state);
+  const setUp = (extension) => {
+    writeExtensionCapability(protocol, extension.id, {}, register);
+    return extension.setup(contextFor2(extension.id, ids));
+  };
+  let pending;
+  for (const extension of extensions) {
+    if (pending !== void 0) {
+      pending = pending.then(() => setUp(extension));
+      continue;
+    }
+    const result2 = setUp(extension);
+    if (isThenable(result2)) pending = Promise.resolve(result2);
+  }
+  if (pending !== void 0) {
+    state.ready = pending;
+    pending.then(() => {
+      state.ready = void 0;
+    }, () => {
+    });
+  }
+}
+function isThenable(value) {
+  return (typeof value === "object" || typeof value === "function") && value !== null && typeof value.then === "function";
+}
+function uniqueExtensionIds(extensions) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const { id: id2 } of extensions) {
+    if (ids.has(id2)) throw new Error(`Extension "${id2}" is listed more than once; pass each extension once`);
+    ids.add(id2);
+  }
+  return ids;
+}
+function requireExtension(side, installed, extension, required2) {
+  if (!installed.has(required2)) throw new Error(`Extension "${extension}" requires the "${required2}" extension, which this ${side} does not install`);
+}
+function setExtensionRequestHandler(protocol, extension, name, schemas, handler) {
+  if (isSpecNotificationMethod(name)) throw new Error(`Extension "${extension}" cannot register "${name}": it is a core notification`);
+  if (isSpecRequestMethod(name) && !isExtensionReusedRequestMethod(name)) throw new Error(`Extension "${extension}" cannot register "${name}": it is a core method; wrap it with use() instead`);
+  try {
+    protocol.assertCanSetRequestHandler(name);
+  } catch {
+    throw new Error(`Extension "${extension}" cannot register "${name}": another handler already serves it`);
+  }
+  protocol.setRequestHandler(name, schemas, handler);
+}
 var isJSONRPCRequest = (value) => JSONRPCRequestSchema.safeParse(value).success;
 var isJSONRPCNotification = (value) => JSONRPCNotificationSchema.safeParse(value).success;
 var isJSONRPCResultResponse = (value) => JSONRPCResultResponseSchema.safeParse(value).success;
@@ -23992,84 +24786,6 @@ function pathName(path5) {
   return path5.length === 0 ? "<root>" : path5.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
-var INBOUND_VALIDATION_LADDER = [
-  {
-    rung: "http-method",
-    order: 1,
-    evaluatedAt: "edge",
-    codes: [-32e3],
-    conformance: [],
-    rationale: "The modern era is POST-only; GET/DELETE are body-less 2025-era session operations and are method-routed to legacy serving (405 when legacy serving is not configured), before any body is read."
-  },
-  {
-    rung: "jsonrpc-shape",
-    order: 2,
-    evaluatedAt: "edge",
-    codes: [ProtocolErrorCode.InvalidRequest],
-    conformance: ["server-stateless"],
-    rationale: "The body must be a JSON-RPC request or notification: posted responses and batch arrays containing a modern or invalid element are rejected before classification (element-wise batch rule); all-legacy arrays stay legacy traffic."
-  },
-  {
-    rung: "era-classification",
-    order: 3,
-    evaluatedAt: "edge",
-    codes: [HEADER_MISMATCH_ERROR_CODE, ProtocolErrorCode.UnsupportedProtocolVersion],
-    conformance: [
-      "server-stateless",
-      "http-header-validation",
-      "http-custom-header-server-validation"
-    ],
-    rationale: "Body-primary era classification with the protocol-version header as a cross-check; a header/body disagreement is rejected with -32020 (HeaderMismatch), and an envelope-less request on a modern-only endpoint is answered with the unsupported-protocol-version error naming the supported revisions."
-  },
-  {
-    rung: "envelope",
-    order: 4,
-    evaluatedAt: "edge",
-    codes: [ProtocolErrorCode.InvalidParams],
-    conformance: ["server-stateless"],
-    rationale: "A present envelope claim with a malformed envelope \u2014 and a missing envelope on a request whose protocol-version header names a modern revision \u2014 is an invalid-params rejection naming the offending or missing key(s); never a silent fall back to legacy handling. This is the only place an invalid-params rejection maps to HTTP 400."
-  },
-  {
-    rung: "method-registry",
-    order: 5,
-    evaluatedAt: "dispatch",
-    codes: [ProtocolErrorCode.MethodNotFound],
-    conformance: ["server-stateless"],
-    rationale: "Method existence outranks parameter validity: a method absent from the negotiated revision\u2019s registry (or with no handler installed) answers method-not-found before params or capabilities are looked at."
-  },
-  {
-    rung: "request-params",
-    order: 6,
-    evaluatedAt: "dispatch",
-    codes: [ProtocolErrorCode.InvalidParams],
-    conformance: [],
-    rationale: "Per-method params validation; emitted in-band by the dispatch layer (HTTP 200), never via the ladder status table."
-  },
-  {
-    rung: "standard-header-validation",
-    order: 7,
-    evaluatedAt: "pre-dispatch",
-    codes: [HEADER_MISMATCH_ERROR_CODE],
-    conformance: ["http-header-validation"],
-    rationale: "SEP-2243 standard `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers \u2014 presence, sentinel decoding, and `Mcp-Name` \u2194 body cross-check \u2014 are validated by the HTTP entry on a modern-classified request after the supported-revision gate and before dispatch. The spec requires `MCP-Protocol-Version` and `Mcp-Method` on every modern *request* POST (`Mcp-Name` only for the methods that mirror `params.name` / `params.uri` / `params.taskId`, see `MCP_NAME_HEADER_SOURCE`) and names them in that order, so a request missing several is answered by the earliest. Notification POSTs are exempt: the presence half runs on requests only, so a modern-enveloped notification is dispatched even with no standard headers at all. The classifier\u2019s own header-mismatch cells (protocol-version, `Mcp-Method` mismatch) stay on the edge `era-classification` rung; this rung carries the entry-layer presence/`Mcp-Name` half \u2014 including the missing `MCP-Protocol-Version` cell, which cannot live on the edge rung without breaking body-primary classification. Evaluated before the capability gate, the factory call, and the `Mcp-Param-*` rung so a request that fails several rungs is answered by the standard-header rung first. The documented order (after method-registry 5 and request-params 6) is NOT the observed precedence: serveModern evaluates this rung immediately after the supported-revision gate, so a request that also fails a dispatch rung is answered here before the dispatch rungs (5\u20136) are consulted."
-  },
-  {
-    rung: "client-capabilities",
-    order: 8,
-    evaluatedAt: "pre-dispatch",
-    codes: [ProtocolErrorCode.MissingRequiredClientCapability],
-    conformance: ["server-stateless"],
-    rationale: "The capability requirement is checked by the HTTP entry, pre-dispatch, against the validated envelope the classifier produced \u2014 pinning the spec-mandated HTTP 400 independently of how dispatch- and handler-produced errors are mapped. The documented order (after method resolution and params validation) is preserved observably only while the requirement table is empty: once a served method gains a requirement entry, a request that is missing the capability and would also fail a dispatch rung is answered by this gate first, so the entry must consult the method registry before the gate if the documented precedence is to stay observable."
-  },
-  {
-    rung: "param-header-validation",
-    order: 9,
-    evaluatedAt: "pre-dispatch",
-    codes: [HEADER_MISMATCH_ERROR_CODE],
-    conformance: ["http-custom-header-server-validation"],
-    rationale: "SEP-2243 `Mcp-Param-*` headers are validated against the named tool\u2019s `x-mcp-header` declarations and the body `arguments` after the tool registry is known and before dispatch reaches the handler; a missing/disagreeing/malformed header is rejected 400 / -32020 with the same shape as the standard-header cross-checks. The documented order (after method resolution and params validation) is preserved observably only when the body `arguments` would otherwise validate: the check runs pre-dispatch, so a `tools/call` that fails BOTH this rung and a dispatch-time rung (e.g. order-6 `request-params`, -32602) is answered by this gate first with 400 / -32020, not by the earlier-ordered rung."
-  }
-];
 var LADDER_ERROR_HTTP_STATUS = {
   [ProtocolErrorCode.ParseError]: 400,
   [ProtocolErrorCode.InvalidRequest]: 400,
@@ -24093,7 +24809,7 @@ function isStandardSchema(schema) {
 }
 var warnedZodFallback = false;
 var JSON_SCHEMA_CONVERSION_TARGET = "draft-2020-12";
-function standardSchemaToJsonSchema(schema, io = "input") {
+function standardSchemaToJsonSchema(schema, io = "input", logger = console) {
   const std = schema["~standard"];
   let result2;
   if (std.jsonSchema) result2 = std.jsonSchema[io]({ target: JSON_SCHEMA_CONVERSION_TARGET });
@@ -24101,7 +24817,7 @@ function standardSchemaToJsonSchema(schema, io = "input") {
     if (!("_zod" in schema)) throw new Error("Schema appears to be from zod 3, which the SDK cannot convert to JSON Schema. Upgrade to zod >=4.2.0, or wrap your JSON Schema with fromJsonSchema().");
     if (!warnedZodFallback) {
       warnedZodFallback = true;
-      console.warn("[mcp-sdk] Your zod version does not implement `~standard.jsonSchema` (added in zod 4.2.0). Falling back to z.toJSONSchema(). Upgrade to zod >=4.2.0 to silence this warning.");
+      logger.warn?.("[mcp-sdk] Your zod version does not implement `~standard.jsonSchema` (added in zod 4.2.0). Falling back to z.toJSONSchema(). Upgrade to zod >=4.2.0 to silence this warning.");
     }
     result2 = toJSONSchema(schema, {
       target: JSON_SCHEMA_CONVERSION_TARGET,
@@ -24195,8 +24911,8 @@ function isLibraryFormatPattern(format, pattern, vendor) {
   if (vendor !== "zod") return true;
   return referencePatternsForFormat(format, pattern).has(pattern);
 }
-function promptArgumentsFromStandardSchema(schema) {
-  const jsonSchema = standardSchemaToJsonSchema(schema, "input");
+function promptArgumentsFromStandardSchema(schema, logger = console) {
+  const jsonSchema = standardSchemaToJsonSchema(schema, "input", logger);
   const properties = jsonSchema.properties || {};
   const required2 = jsonSchema.required || [];
   return Object.entries(properties).map(([name, prop]) => ({
@@ -24228,20 +24944,20 @@ var ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
 function isAnnotationOnlyJsonSchemaKeyword(key) {
   return ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS.has(key) || key.startsWith("x-");
 }
-var ROOT_KEYS = /* @__PURE__ */ new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]);
+var ROOT_KEYS = /* @__PURE__ */ (() => /* @__PURE__ */ new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]))();
 var PROPERTY_KEYS_BY_TYPE = {
-  string: shapeKeys([
+  string: /* @__PURE__ */ shapeKeys([
     StringSchemaSchema,
     UntitledSingleSelectEnumSchemaSchema,
     TitledSingleSelectEnumSchemaSchema,
     LegacyTitledEnumSchemaSchema
   ]),
-  number: shapeKeys([NumberSchemaSchema]),
-  integer: shapeKeys([NumberSchemaSchema]),
-  boolean: shapeKeys([BooleanSchemaSchema]),
-  array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
+  number: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
+  integer: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
+  boolean: /* @__PURE__ */ shapeKeys([BooleanSchemaSchema]),
+  array: /* @__PURE__ */ shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
-var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
+var SUPPORTED_STRING_FORMATS = /* @__PURE__ */ (() => new Set(StringSchemaSchema.shape.format.unwrap().options))();
 function walkProperty(node2, path5, vendor, unsupported) {
   if (!isJsonObject(node2)) return node2;
   const allowedKeys = typeof node2.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node2.type) ? PROPERTY_KEYS_BY_TYPE[node2.type] : void 0;
@@ -24307,7 +25023,7 @@ function buildInputRequired(spec) {
     ...spec.requestState !== void 0 && { requestState: spec.requestState }
   };
 }
-var inputRequired = Object.assign(buildInputRequired, {
+var inputRequired = /* @__PURE__ */ Object.assign(buildInputRequired, {
   elicit(params) {
     try {
       return {
@@ -24392,194 +25108,6 @@ function linkedRoundAbort(outer) {
     dispose: () => outer?.removeEventListener("abort", onOuterAbort)
   };
 }
-var SPEC_SCHEMA_KEYS = [
-  "AnnotationsSchema",
-  "AudioContentSchema",
-  "BaseMetadataSchema",
-  "BlobResourceContentsSchema",
-  "BooleanSchemaSchema",
-  "CallToolRequestSchema",
-  "CallToolRequestParamsSchema",
-  "CallToolResultSchema",
-  "CancelledNotificationSchema",
-  "CancelledNotificationParamsSchema",
-  "CancelTaskRequestSchema",
-  "CancelTaskResultSchema",
-  "ClientCapabilitiesSchema",
-  "ClientNotificationSchema",
-  "ClientRequestSchema",
-  "ClientResultSchema",
-  "CompatibilityCallToolResultSchema",
-  "CompleteRequestSchema",
-  "CompleteRequestParamsSchema",
-  "CompleteResultSchema",
-  "ContentBlockSchema",
-  "CreateMessageRequestSchema",
-  "CreateMessageRequestParamsSchema",
-  "CreateMessageResultSchema",
-  "CreateMessageResultWithToolsSchema",
-  "CreateTaskResultSchema",
-  "CursorSchema",
-  "DiscoverRequestSchema",
-  "DiscoverResultSchema",
-  "ElicitationCompleteNotificationSchema",
-  "ElicitationCompleteNotificationParamsSchema",
-  "ElicitRequestSchema",
-  "ElicitRequestFormParamsSchema",
-  "ElicitRequestParamsSchema",
-  "ElicitRequestURLParamsSchema",
-  "ElicitResultSchema",
-  "EmbeddedResourceSchema",
-  "EmptyResultSchema",
-  "EnumSchemaSchema",
-  "GetPromptRequestSchema",
-  "GetPromptRequestParamsSchema",
-  "GetPromptResultSchema",
-  "GetTaskPayloadRequestSchema",
-  "GetTaskPayloadResultSchema",
-  "GetTaskRequestSchema",
-  "GetTaskResultSchema",
-  "IconSchema",
-  "IconsSchema",
-  "ImageContentSchema",
-  "ImplementationSchema",
-  "InitializedNotificationSchema",
-  "InitializeRequestSchema",
-  "InitializeRequestParamsSchema",
-  "InitializeResultSchema",
-  "JSONArraySchema",
-  "JSONObjectSchema",
-  "JSONRPCErrorResponseSchema",
-  "JSONRPCMessageSchema",
-  "JSONRPCNotificationSchema",
-  "JSONRPCRequestSchema",
-  "JSONRPCResponseSchema",
-  "JSONRPCResultResponseSchema",
-  "JSONValueSchema",
-  "LegacyTitledEnumSchemaSchema",
-  "ListPromptsRequestSchema",
-  "ListPromptsResultSchema",
-  "ListResourcesRequestSchema",
-  "ListResourcesResultSchema",
-  "ListResourceTemplatesRequestSchema",
-  "ListResourceTemplatesResultSchema",
-  "ListRootsRequestSchema",
-  "ListRootsResultSchema",
-  "ListTasksRequestSchema",
-  "ListTasksResultSchema",
-  "ListToolsRequestSchema",
-  "ListToolsResultSchema",
-  "LoggingLevelSchema",
-  "LoggingMessageNotificationSchema",
-  "LoggingMessageNotificationParamsSchema",
-  "ModelHintSchema",
-  "ModelPreferencesSchema",
-  "MultiSelectEnumSchemaSchema",
-  "NotificationSchema",
-  "NumberSchemaSchema",
-  "PaginatedRequestSchema",
-  "PaginatedRequestParamsSchema",
-  "PaginatedResultSchema",
-  "PingRequestSchema",
-  "PrimitiveSchemaDefinitionSchema",
-  "ProgressSchema",
-  "ProgressNotificationSchema",
-  "ProgressNotificationParamsSchema",
-  "ProgressTokenSchema",
-  "PromptSchema",
-  "PromptArgumentSchema",
-  "PromptListChangedNotificationSchema",
-  "PromptMessageSchema",
-  "PromptReferenceSchema",
-  "ReadResourceRequestSchema",
-  "ReadResourceRequestParamsSchema",
-  "ReadResourceResultSchema",
-  "RelatedTaskMetadataSchema",
-  "RequestSchema",
-  "RequestIdSchema",
-  "RequestMetaSchema",
-  "ResourceSchema",
-  "ResourceContentsSchema",
-  "ResourceLinkSchema",
-  "ResourceListChangedNotificationSchema",
-  "ResourceRequestParamsSchema",
-  "ResourceTemplateSchema",
-  "ResourceTemplateReferenceSchema",
-  "ResourceUpdatedNotificationSchema",
-  "ResourceUpdatedNotificationParamsSchema",
-  "ResultMetaObjectSchema",
-  "ResultSchema",
-  "RoleSchema",
-  "RootSchema",
-  "RootsListChangedNotificationSchema",
-  "SamplingContentSchema",
-  "SamplingMessageSchema",
-  "SamplingMessageContentBlockSchema",
-  "ServerCapabilitiesSchema",
-  "ServerNotificationSchema",
-  "ServerRequestSchema",
-  "ServerResultSchema",
-  "SetLevelRequestSchema",
-  "SetLevelRequestParamsSchema",
-  "SingleSelectEnumSchemaSchema",
-  "StringSchemaSchema",
-  "SubscribeRequestSchema",
-  "SubscribeRequestParamsSchema",
-  "SubscriptionFilterSchema",
-  "SubscriptionsAcknowledgedNotificationSchema",
-  "SubscriptionsAcknowledgedNotificationParamsSchema",
-  "SubscriptionsListenRequestSchema",
-  "SubscriptionsListenRequestParamsSchema",
-  "SubscriptionsListenResultSchema",
-  "SubscriptionsListenResultMetaSchema",
-  "TaskAugmentedRequestParamsSchema",
-  "TaskCreationParamsSchema",
-  "TaskMetadataSchema",
-  "TaskSchema",
-  "TaskStatusSchema",
-  "TaskStatusNotificationSchema",
-  "TaskStatusNotificationParamsSchema",
-  "TextContentSchema",
-  "TextResourceContentsSchema",
-  "TitledMultiSelectEnumSchemaSchema",
-  "TitledSingleSelectEnumSchemaSchema",
-  "ToolSchema",
-  "ToolAnnotationsSchema",
-  "ToolChoiceSchema",
-  "ToolExecutionSchema",
-  "ToolListChangedNotificationSchema",
-  "ToolResultContentSchema",
-  "ToolUseContentSchema",
-  "UnsubscribeRequestSchema",
-  "UnsubscribeRequestParamsSchema",
-  "UntitledMultiSelectEnumSchemaSchema",
-  "UntitledSingleSelectEnumSchemaSchema"
-];
-var authSchemas = {
-  IdJagTokenExchangeResponseSchema,
-  OAuthClientInformationFullSchema,
-  OAuthClientInformationSchema,
-  OAuthClientMetadataSchema,
-  OAuthClientRegistrationErrorSchema,
-  OAuthErrorResponseSchema,
-  OAuthMetadataSchema,
-  OAuthProtectedResourceMetadataSchema,
-  OAuthTokenRevocationRequestSchema,
-  OAuthTokensSchema,
-  OpenIdProviderDiscoveryMetadataSchema,
-  OpenIdProviderMetadataSchema
-};
-var _specTypeSchemas = {};
-var _isSpecType = {};
-function register(key, schema) {
-  const name = key.slice(0, -6);
-  _specTypeSchemas[name] = schema;
-  _isSpecType[name] = (v) => schema.safeParse(v).success;
-}
-for (const key of SPEC_SCHEMA_KEYS) register(key, schemas_exports3[key]);
-for (const [key, schema] of Object.entries(authSchemas)) register(key, schema);
-var specTypeSchemas = Object.freeze(_specTypeSchemas);
-var isSpecType = Object.freeze(_isSpecType);
 function bootstrapOutboundCodec(method) {
   switch (method) {
     case "initialize":
@@ -24591,6 +25119,97 @@ function bootstrapOutboundCodec(method) {
       return;
   }
 }
+var TRACE_CONTEXT_META_KEYS = [
+  TRACEPARENT_META_KEY,
+  TRACESTATE_META_KEY,
+  BAGGAGE_META_KEY
+];
+function traceContextCarrier(meta3) {
+  const carrier = {};
+  if (meta3 === null || typeof meta3 !== "object") return carrier;
+  for (const key of TRACE_CONTEXT_META_KEYS) {
+    const value = meta3[key];
+    if (typeof value === "string") carrier[key] = value;
+  }
+  return carrier;
+}
+function startScope(start, report) {
+  let scope;
+  try {
+    scope = start();
+  } catch (error62) {
+    report(asInstrumentationError(error62));
+    return;
+  }
+  return scope === void 0 ? void 0 : guardScope(scope, report);
+}
+function runInScope(scope, fn) {
+  return scope === void 0 ? fn() : scope.run(fn);
+}
+function outcomeForError(error62) {
+  if (error62 instanceof ProtocolError) return {
+    type: "error",
+    error: {
+      code: error62.code,
+      message: error62.message
+    },
+    cause: error62
+  };
+  if (error62 instanceof SdkError) {
+    if (error62.code === SdkErrorCode.ConnectionClosed) return { type: "closed" };
+    if (error62.code === SdkErrorCode.RequestTimeout) return { type: "timeout" };
+  }
+  return {
+    type: "failed",
+    error: error62
+  };
+}
+function outcomeForAbort(reason) {
+  return reason instanceof SdkError && reason.code === SdkErrorCode.ConnectionClosed ? { type: "closed" } : { type: "cancelled" };
+}
+function guardScope(scope, report) {
+  let settled3 = false;
+  return {
+    run(fn) {
+      let state = "pending";
+      let value;
+      let thrown;
+      let runError;
+      try {
+        scope.run(() => {
+          try {
+            value = fn();
+            state = "ok";
+            return value;
+          } catch (error62) {
+            state = "threw";
+            thrown = error62;
+            throw error62;
+          }
+        });
+      } catch (error62) {
+        if (state !== "threw") runError = error62;
+      }
+      if (runError !== void 0) report(asInstrumentationError(runError));
+      if (state === "ok") return value;
+      if (state === "threw") throw thrown;
+      if (runError === void 0) report(/* @__PURE__ */ new Error("Instrumentation failed: scope.run() did not call fn"));
+      return fn();
+    },
+    end(outcome) {
+      if (settled3) return;
+      settled3 = true;
+      try {
+        scope.end(outcome);
+      } catch (error62) {
+        report(asInstrumentationError(error62));
+      }
+    }
+  };
+}
+function asInstrumentationError(error62) {
+  return new Error(`Instrumentation failed: ${error62 instanceof Error ? error62.message : String(error62)}`, { cause: error62 });
+}
 var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4;
 var RESERVED_ENVELOPE_META_KEYS = [
   PROTOCOL_VERSION_META_KEY,
@@ -24599,6 +25218,15 @@ var RESERVED_ENVELOPE_META_KEYS = [
   LOG_LEVEL_META_KEY
 ];
 var RETRY_PARAMS_KEYS = ["inputResponses", "requestState"];
+var noHandlerErrors = /* @__PURE__ */ new WeakSet();
+var noHandlerResponses = /* @__PURE__ */ new WeakSet();
+function isNoHandlerResponse(message) {
+  return noHandlerResponses.has(message);
+}
+var addExtensionMiddleware;
+function useAsExtension(protocol, method, middleware) {
+  addExtensionMiddleware(protocol, method, middleware);
+}
 function liftWireOnlyMaterial(message, kind) {
   const params = message.params;
   if (!isPlainObject$1(params)) return {
@@ -24665,12 +25293,22 @@ function withRequestStateValue(ctx, value) {
   };
 }
 var writeNegotiatedProtocolVersion;
+var writeInstrumentation;
+function setProtocolInstrumentation(instance, instrumentation) {
+  writeInstrumentation(instance, instrumentation);
+}
 var Protocol = class {
   _transport;
   _requestMessageId = 0;
   _requestHandlers = /* @__PURE__ */ new Map();
   /** Methods registered with an explicit schema; the era gate in `_onrequest` reads it for the Tasks extension names. */
   _customSchemaRequestMethods = /* @__PURE__ */ new Set();
+  /** Middleware installed by `use`, in registration order across every method (see `_resolveRequestHandler`). */
+  _requestMiddleware = [];
+  /** Middleware installed by extensions with `ctx.use`; it runs outside `_requestMiddleware`. */
+  _extensionMiddleware = [];
+  /** Extension result kinds accepted per method (see `acceptResultType`). */
+  _acceptedResultTypes = /* @__PURE__ */ new Map();
   _requestHandlerAbortControllers = /* @__PURE__ */ new Map();
   _notificationHandlers = /* @__PURE__ */ new Map();
   _responseHandlers = /* @__PURE__ */ new Map();
@@ -24688,7 +25326,11 @@ var Protocol = class {
     writeNegotiatedProtocolVersion = (instance, version2) => {
       instance._negotiatedProtocolVersion = version2;
     };
+    writeInstrumentation = (instance, instrumentation) => {
+      instance._instrumentation = instrumentation;
+    };
   }
+  _instrumentation;
   _supportedProtocolVersions;
   /**
   * Callback for when the connection is closed for any reason.
@@ -24804,7 +25446,8 @@ var Protocol = class {
   * input request).
   */
   _getRequestHandler(method) {
-    return this._requestHandlers.get(method);
+    const handler = this._requestHandlers.get(method);
+    return handler === void 0 ? void 0 : this._withMiddleware(method, handler);
   }
   async _oncancel(notification) {
     if (notification.params.requestId === void 0) return;
@@ -24848,6 +25491,8 @@ var Protocol = class {
   * The caller assumes ownership of the {@linkcode Transport}, replacing any callbacks that have already been set, and expects that it is the only user of the {@linkcode Transport} instance going forward.
   */
   async connect(transport) {
+    const extensionsReady = extensionStateOf(this)?.ready;
+    if (extensionsReady !== void 0) await extensionsReady;
     this._transport = transport;
     const _onclose = this.transport?.onclose;
     this._transport.onclose = () => {
@@ -24920,7 +25565,14 @@ var Protocol = class {
     const handler = this._notificationHandlers.get(notification.method);
     const fallback = this.fallbackNotificationHandler;
     if (handler === void 0 && fallback === void 0) return;
-    Promise.resolve().then(() => handler === void 0 ? fallback(notification) : handler(notification, codec2)).catch((error62) => this._onerror(/* @__PURE__ */ new Error(`Uncaught error in notification handler: ${error62}`)));
+    const scope = this._startInbound(rawNotification, this._notificationHandlers.has(notification.method) || isSpecNotificationMethod(notification.method), extra);
+    runInScope(scope, () => Promise.resolve().then(() => handler === void 0 ? fallback(notification) : handler(notification, codec2))).then(() => scope?.end({ type: "delivered" }), (error62) => {
+      scope?.end({
+        type: "failed",
+        error: error62
+      });
+      this._onerror(/* @__PURE__ */ new Error(`Uncaught error in notification handler: ${error62}`));
+    });
   }
   _onrequest(rawRequest, extra) {
     const { message: request, lifted } = liftWireOnlyMaterial(rawRequest, "request");
@@ -24930,7 +25582,15 @@ var Protocol = class {
       return;
     }
     const capturedTransport = this._transport;
+    const scope = this._startInbound(rawRequest, this._requestHandlers.has(request.method) || isSpecRequestMethod(request.method), extra);
     const sendErrorResponse = (code, message, data) => {
+      scope?.end({
+        type: "error",
+        error: {
+          code,
+          message
+        }
+      });
       const errorResponse = {
         jsonrpc: "2.0",
         id: request.id,
@@ -24958,7 +25618,7 @@ var Protocol = class {
       sendErrorResponse(ProtocolErrorCode.MethodNotFound, "Method not found");
       return;
     }
-    const handler = this._requestHandlers.get(request.method) ?? this.fallbackRequestHandler;
+    const handler = this._resolveRequestHandler(request.method);
     if (handler === void 0) {
       sendErrorResponse(ProtocolErrorCode.MethodNotFound, "Method not found");
       return;
@@ -24972,10 +25632,10 @@ var Protocol = class {
       ...options,
       relatedRequestId: request.id
     });
-    const sendRequest = (r, resultSchema, options) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema, {
+    const sendRequest = (r, resultSchema, options, explicitSchema = false) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema, {
       ...options,
       relatedRequestId: request.id
-    });
+    }, explicitSchema);
     const abortController = new AbortController();
     this._requestHandlerAbortControllers.set(request.id, abortController);
     const partitionedInputResponses = lifted.inputResponses === void 0 ? void 0 : partitionInputResponses(lifted.inputResponses);
@@ -24993,7 +25653,7 @@ var Protocol = class {
         send: ((r, schemaOrOptions, maybeOptions) => {
           const sendCodec = this._resolveOutboundCodec(r.method);
           this._assertOutboundRequestInEra(sendCodec, r.method);
-          if (isStandardSchema(schemaOrOptions)) return sendRequest(r, schemaOrOptions, maybeOptions);
+          if (isStandardSchema(schemaOrOptions)) return sendRequest(r, schemaOrOptions, maybeOptions, true);
           const validate2 = codecResultValidator(sendCodec, r.method);
           if (validate2 === void 0) throw new TypeError(`'${r.method}' is not a spec method; pass a result schema as the second argument to ctx.mcpReq.send().`);
           return sendRequest(r, validate2, schemaOrOptions);
@@ -25003,7 +25663,8 @@ var Protocol = class {
       http: extra?.authInfo ? { authInfo: extra.authInfo } : void 0
     };
     const ctx = this.buildContext(baseCtx, extra);
-    Promise.resolve().then(() => handler(request, ctx)).then(async (result2) => {
+    if (scope !== void 0) abortController.signal.addEventListener("abort", () => scope.end(outcomeForAbort(abortController.signal.reason)), { once: true });
+    runInScope(scope, () => Promise.resolve().then(() => handler(request, ctx))).then(async (result2) => {
       if (abortController.signal.aborted) return;
       let encoded;
       try {
@@ -25013,6 +25674,10 @@ var Protocol = class {
         sendErrorResponse(ProtocolErrorCode.InternalError, "Internal error");
         return;
       }
+      scope?.end({
+        type: "result",
+        result: encoded
+      });
       const response = {
         result: encoded,
         jsonrpc: "2.0",
@@ -25031,6 +25696,15 @@ var Protocol = class {
           ...error62["data"] !== void 0 && { data: error62["data"] }
         }
       };
+      if (noHandlerErrors.has(error62)) noHandlerResponses.add(errorResponse);
+      scope?.end({
+        type: "error",
+        error: {
+          code: errorResponse.error.code,
+          message: errorResponse.error.message
+        },
+        cause: error62
+      });
       await capturedTransport?.send(errorResponse);
     }).catch((error62) => this._onerror(/* @__PURE__ */ new Error(`Failed to send response: ${error62}`))).finally(() => {
       if (this._requestHandlerAbortControllers.get(request.id) === abortController) this._requestHandlerAbortControllers.delete(request.id);
@@ -25089,7 +25763,7 @@ var Protocol = class {
     const codec2 = this._resolveOutboundCodec(request.method);
     if (isStandardSchema(schemaOrOptions)) {
       if (!isExtensionReusedRequestMethod(request.method)) this._assertOutboundRequestInEra(codec2, request.method);
-      return this._requestWithSchemaViaCodec(codec2, request, schemaOrOptions, maybeOptions);
+      return this._requestWithSchemaViaCodec(codec2, request, schemaOrOptions, maybeOptions, true);
     }
     this._assertOutboundRequestInEra(codec2, request.method);
     const validate2 = codecResultValidator(codec2, request.method);
@@ -25163,7 +25837,7 @@ var Protocol = class {
   * owns result decoding (raw-first `resultType` discrimination — V-1 —
   * and the era's lift posture) before the schema validation step.
   */
-  _requestWithSchemaViaCodec(codec2, request, resultSchema, options) {
+  _requestWithSchemaViaCodec(codec2, request, resultSchema, options, acceptExtensionResultTypes = false) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, headers } = options ?? {};
     const flowStartedAt = Date.now();
     let onAbort;
@@ -25204,13 +25878,14 @@ var Protocol = class {
           }
         };
       }
-      const outbound = this._envelopeOutbound(jsonrpcRequest);
+      const { message: outbound, scope } = this._startOutbound(this._envelopeOutbound(jsonrpcRequest));
       let responseReceived = false;
-      const cancel = (reason) => {
+      const cancel = (reason, outcome) => {
         if (responseReceived) return;
         this._progressHandlers.delete(messageId);
+        scope?.end({ type: outcome });
         if (requestAbort === void 0) {
-          if (request.method !== "initialize") this._transport?.send(this._envelopeOutbound({
+          if (request.method !== "initialize") this._sendNotificationMessage(this._envelopeOutbound({
             jsonrpc: "2.0",
             method: "notifications/cancelled",
             params: {
@@ -25228,15 +25903,48 @@ var Protocol = class {
       this._responseHandlers.set(messageId, (response) => {
         if (options?.signal?.aborted) return;
         responseReceived = true;
-        if (response instanceof Error) return reject(response);
+        if (response instanceof Error) {
+          scope?.end(outcomeForError(response));
+          return reject(response);
+        }
+        if (this._isAcceptedResultType(request.method, response.result)) {
+          if (!acceptExtensionResultTypes) {
+            const resultType = response.result.resultType;
+            reject(new SdkError(SdkErrorCode.UnsupportedResultType, `Unsupported result type '${resultType}' for ${request.method}: pass a result schema to request() to receive it`, {
+              resultType,
+              method: request.method
+            }));
+            return;
+          }
+          validateStandardSchema(resultSchema, response.result).then((parseResult) => {
+            if (parseResult.success) resolve(parseResult.data);
+            else reject(new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
+          }, reject);
+          return;
+        }
         let decoded;
         try {
           decoded = codec2.decodeResult(request.method, response.result);
         } catch (error62) {
-          return reject(error62 instanceof Error ? error62 : new Error(String(error62)));
+          const decodeError = error62 instanceof Error ? error62 : new Error(String(error62));
+          scope?.end({
+            type: "failed",
+            error: decodeError
+          });
+          return reject(decodeError);
         }
-        if (decoded.kind === "invalid") return reject(decoded.error);
+        if (decoded.kind === "invalid") {
+          scope?.end({
+            type: "failed",
+            error: decoded.error
+          });
+          return reject(decoded.error);
+        }
         if (decoded.kind === "input_required") {
+          scope?.end({
+            type: "result",
+            result: response.result
+          });
           if (options?.allowInputRequired === true) return resolve(manualInputRequiredValue(decoded));
           const flow = {
             codec: codec2,
@@ -25247,29 +25955,53 @@ var Protocol = class {
             retry: (params, legOptions) => this._requestWithSchemaViaCodec(codec2, params === void 0 ? { method: request.method } : {
               method: request.method,
               params
-            }, resultSchema, legOptions)
+            }, resultSchema, legOptions, acceptExtensionResultTypes)
           };
-          return resolve(this._resolveNonCompleteResult(decoded, flow));
+          const inputRequired$1 = decoded;
+          return resolve(runInScope(scope, () => this._resolveNonCompleteResult(inputRequired$1, flow)));
         }
         const result2 = decoded.result;
         validateStandardSchema(resultSchema, result2).then((parseResult) => {
-          if (parseResult.success) resolve(parseResult.data);
-          else reject(new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
-        }, reject);
+          if (parseResult.success) {
+            scope?.end({
+              type: "result",
+              result: response.result
+            });
+            resolve(parseResult.data);
+          } else {
+            const error62 = new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`);
+            scope?.end({
+              type: "failed",
+              error: error62
+            });
+            reject(error62);
+          }
+        }, (error62) => {
+          scope?.end({
+            type: "failed",
+            error: error62
+          });
+          reject(error62);
+        });
       });
-      onAbort = () => cancel(options?.signal?.reason);
+      onAbort = () => cancel(options?.signal?.reason, "cancelled");
       options?.signal?.addEventListener("abort", onAbort, { once: true });
       const timeout = options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC;
-      const timeoutHandler = () => cancel(new SdkError(SdkErrorCode.RequestTimeout, "Request timed out", { timeout }));
+      const timeoutHandler = () => cancel(new SdkError(SdkErrorCode.RequestTimeout, "Request timed out", { timeout }), "timeout");
       this._setupTimeout(messageId, timeout, options?.maxTotalTimeout, timeoutHandler, options?.resetTimeoutOnProgress ?? false);
-      this._transport.send(outbound, {
+      const transport = this._transport;
+      runInScope(scope, () => transport.send(outbound, {
         relatedRequestId,
         resumptionToken,
         onresumptiontoken,
         headers,
         requestSignal: requestAbort?.signal
-      }).catch((error62) => {
+      })).catch((error62) => {
         this._progressHandlers.delete(messageId);
+        scope?.end({
+          type: "failed",
+          error: error62
+        });
         reject(error62);
       });
     }).finally(() => {
@@ -25308,11 +26040,86 @@ var Protocol = class {
       Promise.resolve().then(() => {
         this._pendingDebouncedNotifications.delete(notification.method);
         if (!this._transport) return;
-        this._transport?.send(jsonrpcNotification, options).catch((error62) => this._onerror(error62));
+        this._sendNotificationMessage(jsonrpcNotification, options).catch((error62) => this._onerror(error62));
       });
       return;
     }
-    await this._transport.send(jsonrpcNotification, options);
+    await this._sendNotificationMessage(jsonrpcNotification, options);
+  }
+  /** Writes an outbound notification to the transport, observed by the instrumentation when one is configured. */
+  async _sendNotificationMessage(message, options) {
+    const transport = this._transport;
+    if (!transport) return;
+    const { message: outbound, scope } = this._startOutbound(message);
+    if (scope === void 0) return transport.send(outbound, options);
+    try {
+      await scope.run(() => transport.send(outbound, options));
+    } catch (error62) {
+      scope.end({
+        type: "failed",
+        error: error62
+      });
+      throw error62;
+    }
+    scope.end({ type: "delivered" });
+  }
+  /** Starts the instrumentation scope for an outbound message and merges its trace-context carrier into `params._meta`. */
+  _startOutbound(message) {
+    const instrumentation = this._instrumentation;
+    if (instrumentation?.send === void 0) return {
+      message,
+      scope: void 0
+    };
+    const params = message.params;
+    const carrier = traceContextCarrier(params?._meta);
+    const scope = startScope(() => instrumentation.send?.({
+      method: message.method,
+      ..."id" in message && { id: message.id },
+      ...params !== void 0 && { params },
+      ...this._operationSession(),
+      carrier
+    }), (error62) => this._onerror(error62));
+    if (Object.keys(carrier).length === 0) return {
+      message,
+      scope
+    };
+    return {
+      message: {
+        ...message,
+        params: {
+          ...params,
+          _meta: {
+            ...params?._meta,
+            ...carrier
+          }
+        }
+      },
+      scope
+    };
+  }
+  /** Starts the instrumentation scope for an inbound request or notification. */
+  _startInbound(message, knownMethod, extra) {
+    const instrumentation = this._instrumentation;
+    if (instrumentation?.receive === void 0) return void 0;
+    const params = message.params;
+    const meta3 = params?._meta;
+    return startScope(() => instrumentation.receive?.({
+      method: message.method,
+      ..."id" in message && { id: message.id },
+      ...params !== void 0 && { params },
+      ...isPlainObject$1(meta3) && { meta: meta3 },
+      ...this._operationSession(),
+      knownMethod,
+      ...extra?.request !== void 0 && { httpRequest: extra.request }
+    }), (error62) => this._onerror(error62));
+  }
+  _operationSession() {
+    const sessionId = this._transport?.sessionId;
+    const protocolVersion = this._negotiatedProtocolVersion;
+    return {
+      ...sessionId !== void 0 && { sessionId },
+      ...protocolVersion !== void 0 && { protocolVersion }
+    };
   }
   setRequestHandler(method, schemasOrHandler, maybeHandler) {
     this.assertRequestHandlerCapability(method);
@@ -25338,6 +26145,128 @@ var Protocol = class {
     if (typeof schemasOrHandler === "function") this._customSchemaRequestMethods.delete(method);
     else this._customSchemaRequestMethods.add(method);
     this._requestHandlers.set(method, this._wrapHandler(method, stored));
+  }
+  /**
+  * Installs middleware on the request handler for `method`. The middleware
+  * receives the JSON-RPC request, the context, and `next` —
+  * the handler it wraps — and may answer itself, transform what `next`
+  * returns, or throw a `ProtocolError` that becomes the JSON-RPC error
+  * response. `setRequestHandler` is the route handler; this is the
+  * middleware around it, Koa-shaped: `await next(request, ctx)` yields the
+  * result and the middleware returns what goes on the wire.
+  *
+  * It wraps requests this side receives. A core notification,
+  * `subscriptions/listen` on a server (the HTTP and stdio entries answer
+  * it before any middleware) and a core request this side is never sent
+  * throw a `TypeError`.
+  *
+  * Middleware sits at the JSON-RPC level, before the handler's own
+  * steps: wire-only material (the reserved `_meta` envelope keys,
+  * `inputResponses`, `requestState`) is already lifted onto `ctx.mcpReq`,
+  * params are not validated yet, `ctx.mcpReq.requestState()` is
+  * the raw wire value (the server's `requestState.verify` hook has not run),
+  * and a result the middleware returns without calling `next` skips the
+  * handler's result validation.
+  *
+  * Middleware composes at dispatch time, so middleware installed before
+  * the underlying handler exists (e.g. `tools/call`, which `McpServer`
+  * registers on the first tool registration) still applies. With no
+  * underlying handler and no fallback, `next` throws `MethodNotFound`;
+  * passed through, it is answered as an unknown method (HTTP 404 on a
+  * per-request HTTP exchange), as a web framework answers 404 through route
+  * middleware. Middleware runs in registration order, the first installed
+  * outermost, and all of it inside middleware extensions add with
+  * `ctx.use`. Method names are exact — there is no wildcard; what an
+  * extension needs every peer to know belongs in its advertised
+  * capability, not in per-request middleware.
+  *
+  * Experimental: may change in a minor release while the extensions SEPs settle.
+  *
+  * @returns A function that removes the middleware.
+  * @experimental
+  */
+  use(method, middleware) {
+    if (typeof middleware !== "function") throw new TypeError("use: middleware is required");
+    this.assertMiddlewareMethod(method);
+    const entry = {
+      method,
+      middleware
+    };
+    this._requestMiddleware.push(entry);
+    return () => {
+      const index = this._requestMiddleware.indexOf(entry);
+      if (index !== -1) this._requestMiddleware.splice(index, 1);
+    };
+  }
+  /**
+  * Declares that results of `method` may carry `resultType` — a kind an
+  * extension defines beyond the spec's `complete` / `input_required`
+  * vocabulary (the Tasks extension answers `tools/call` with
+  * `resultType: "task"`). A raw response with that discriminator skips the
+  * era codec's decode and is validated against the caller's explicit
+  * result schema as-is, discriminator included, on the explicit-schema
+  * `request(request, resultSchema)` path. Typed spec calls such as
+  * `callTool` reject it with `UnsupportedResultType` on either protocol
+  * version. Client extensions reach this through
+  * `ctx.acceptResultType` in their `setup`.
+  *
+  * Experimental: may change in a minor release while the extensions SEPs settle.
+  *
+  * @returns A function that withdraws the declaration.
+  * @experimental
+  */
+  acceptResultType(method, resultType) {
+    const accepted = this._acceptedResultTypes.get(method) ?? /* @__PURE__ */ new Set();
+    accepted.add(resultType);
+    this._acceptedResultTypes.set(method, accepted);
+    return () => {
+      const current = this._acceptedResultTypes.get(method);
+      current?.delete(resultType);
+      if (current?.size === 0) this._acceptedResultTypes.delete(method);
+    };
+  }
+  _isAcceptedResultType(method, raw) {
+    const accepted = this._acceptedResultTypes.get(method);
+    if (accepted === void 0 || !isPlainObject$1(raw)) return false;
+    const resultType = raw["resultType"];
+    return typeof resultType === "string" && accepted.has(resultType);
+  }
+  /** The handler `_onrequest` dispatches `method` to, middleware included; `undefined` when there is none. */
+  _resolveRequestHandler(method) {
+    const base = this._requestHandlers.get(method) ?? this.fallbackRequestHandler;
+    if (this._middlewareFor(method).length === 0) return base;
+    return this._withMiddleware(method, base ?? (async () => {
+      const error62 = new ProtocolError(ProtocolErrorCode.MethodNotFound, "Method not found");
+      noHandlerErrors.add(error62);
+      throw error62;
+    }));
+  }
+  static {
+    addExtensionMiddleware = (protocol, method, middleware) => {
+      if (typeof middleware !== "function") throw new TypeError("use: middleware is required");
+      protocol.assertMiddlewareMethod(method);
+      protocol._extensionMiddleware.push({
+        method,
+        middleware
+      });
+    };
+  }
+  /** Throws when middleware on `method` could never run on this side; `Client` and `Server` check. */
+  assertMiddlewareMethod(_method) {
+  }
+  /** The middleware for `method`, outermost first: extension middleware (`ctx.use`), then `use()`. */
+  _middlewareFor(method) {
+    return [...this._extensionMiddleware, ...this._requestMiddleware].filter((entry) => entry.method === method).map((entry) => entry.middleware);
+  }
+  /** `handler` with the middleware for `method` composed around it, outermost first. */
+  _withMiddleware(method, handler) {
+    const stack = this._middlewareFor(method);
+    let composed = handler;
+    for (const middleware of stack.toReversed()) {
+      const next = composed;
+      composed = async (request, ctx) => middleware(request, ctx, next);
+    }
+    return composed;
   }
   /**
   * Hook for subclasses to wrap a registered request handler with role-specific
@@ -25448,6 +26377,37 @@ function manualInputRequiredValue(decoded) {
     ...decoded._meta !== void 0 && { _meta: decoded._meta }
   };
 }
+function guardLogger(logger) {
+  if (logger === null || logger === void 0) return {
+    debug: (...args) => console.debug(...args),
+    warn: (...args) => console.warn(...args)
+  };
+  const target = logger;
+  return {
+    debug: (...args) => {
+      try {
+        target.debug?.(...args);
+      } catch {
+      }
+    },
+    warn: (...args) => {
+      try {
+        target.warn?.(...args);
+      } catch {
+      }
+    }
+  };
+}
+var LOGGER = /* @__PURE__ */ Symbol("sdkLogger");
+function setInstanceLogger(instance, logger) {
+  Object.defineProperty(instance, LOGGER, {
+    value: guardLogger(logger),
+    configurable: true
+  });
+}
+function instanceLogger(instance) {
+  return instance[LOGGER] ?? guardLogger(void 0);
+}
 var require_content_type = /* @__PURE__ */ __commonJSMin(((exports2) => {
   var PARAM_REGEXP = /; *([!#$%&'*+.^_`|~0-9A-Za-z-]+) *= *("(?:[\u000b\u0020\u0021\u0023-\u005b\u005d-\u007e\u0080-\u00ff]|\\[\u000b\u0020-\u00ff])*"|[!#$%&'*+.^_`|~0-9A-Za-z-]+) */g;
   var QESC_REGEXP = /\\([\u000b\u0020-\u00ff])/g;
@@ -25494,6 +26454,237 @@ var require_content_type = /* @__PURE__ */ __commonJSMin(((exports2) => {
   }
 }));
 var import_content_type = /* @__PURE__ */ __toESM2(require_content_type(), 1);
+var DURATION_BUCKETS = [
+  0.01,
+  0.02,
+  0.05,
+  0.1,
+  0.2,
+  0.5,
+  1,
+  2,
+  5,
+  10,
+  30,
+  60,
+  120,
+  300
+];
+var NOT_RECEIVER_ERRORS = /* @__PURE__ */ new Set([
+  -32700,
+  -32600,
+  -32601,
+  -32602,
+  -32002
+]);
+var INVALID_PARAMS2 = -32602;
+var RESOURCE_URI_METHODS = /* @__PURE__ */ new Set([
+  "resources/read",
+  "resources/subscribe",
+  "resources/unsubscribe",
+  "notifications/resources/updated"
+]);
+var SKIPPED_METHODS = /* @__PURE__ */ new Set(["notifications/message"]);
+var KNOWN_PROTOCOL_VERSIONS = /* @__PURE__ */ new Set([...SUPPORTED_PROTOCOL_VERSIONS, ...SUPPORTED_MODERN_PROTOCOL_VERSIONS]);
+var STANDARD_ERROR_NAMES = /* @__PURE__ */ new Set([
+  "Error",
+  "TypeError",
+  "RangeError",
+  "SyntaxError",
+  "AbortError",
+  "TimeoutError"
+]);
+var METRIC_ATTRIBUTES = [
+  "mcp.method.name",
+  "mcp.protocol.version",
+  "gen_ai.operation.name",
+  "gen_ai.tool.name",
+  "gen_ai.prompt.name",
+  "network.transport",
+  "network.protocol.name"
+];
+var metaGetter = {
+  keys: (carrier) => Object.keys(carrier),
+  get: (carrier, key) => {
+    const value = carrier[key];
+    return typeof value === "string" ? value : void 0;
+  }
+};
+function openTelemetryInstrumentation(scopeName) {
+  const tracer = () => trace.getTracer(scopeName);
+  let durations;
+  let durationsProvider;
+  const duration3 = (side) => {
+    const provider = metrics.getMeterProvider();
+    if (durations === void 0 || durationsProvider !== provider) {
+      durationsProvider = provider;
+      const meter = provider.getMeter(scopeName);
+      const histogram = (name, description) => meter.createHistogram(name, {
+        unit: "s",
+        description,
+        advice: { explicitBucketBoundaries: DURATION_BUCKETS }
+      });
+      durations = {
+        client: histogram("mcp.client.operation.duration", "The duration of the MCP request or notification as observed on the sender from the time it was sent until the response or ack is received."),
+        server: histogram("mcp.server.operation.duration", "MCP request or notification duration as observed on the receiver from the time it was received until the result or ack is sent.")
+      };
+    }
+    return durations[side];
+  };
+  const extract = (ctx, carrier) => propagation.extract(ctx, carrier, metaGetter);
+  const finish = (span, side, method, target, metricAttributes, outcome, started) => {
+    let errorType;
+    switch (outcome.type) {
+      case "result":
+        if (method === "tools/call" && outcome.result.isError === true) {
+          errorType = "tool_error";
+          span.setStatus({ code: SpanStatusCode.ERROR });
+        }
+        break;
+      case "error": {
+        const { code, message } = outcome.error;
+        span.setAttribute("rpc.response.status_code", String(code));
+        const metricCode = side === "client" && !isReservedErrorCode(code) ? "_OTHER" : String(code);
+        metricAttributes["rpc.response.status_code"] = metricCode;
+        if (side === "client" || !NOT_RECEIVER_ERRORS.has(code)) {
+          errorType = String(code);
+          metricAttributes["error.type"] = metricCode;
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message
+          });
+          if (side === "server" && isUnexpectedException(outcome.cause)) span.recordException(outcome.cause);
+        }
+        break;
+      }
+      case "timeout":
+      case "cancelled":
+        errorType = outcome.type;
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        break;
+      case "closed":
+        errorType = "connection_closed";
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        break;
+      case "failed":
+        errorType = errorTypeOf(outcome.error);
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          ...outcome.error instanceof Error && { message: outcome.error.message }
+        });
+        break;
+      case "delivered":
+        break;
+    }
+    if (errorType !== void 0) {
+      span.setAttribute("error.type", errorType);
+      metricAttributes["error.type"] ??= errorType;
+    }
+    if (side === "server" && target !== void 0 && !recognisedTarget(outcome)) {
+      span.updateName(method);
+      delete metricAttributes["gen_ai.tool.name"];
+      delete metricAttributes["gen_ai.prompt.name"];
+    }
+    span.end();
+    duration3(side).record((performance.now() - started) / 1e3, metricAttributes);
+  };
+  return {
+    send(operation) {
+      if (SKIPPED_METHODS.has(operation.method)) return;
+      const target = targetOf(operation);
+      const attributes = startAttributes(operation, operation.method, target, "client");
+      const parent = extract(context.active(), operation.carrier);
+      const span = tracer().startSpan(spanName(operation.method, target), {
+        kind: SpanKind.CLIENT,
+        attributes
+      }, parent);
+      const spanContext = trace.setSpan(parent, span);
+      const injected = {};
+      context.with(spanContext, () => propagation.inject(spanContext, injected, defaultTextMapSetter));
+      Object.assign(operation.carrier, injected);
+      const metricAttributes = pickMetricAttributes(attributes);
+      const started = performance.now();
+      return {
+        run: (fn) => context.with(spanContext, fn),
+        end: (outcome) => finish(span, "client", operation.method, target, metricAttributes, outcome, started)
+      };
+    },
+    receive(operation) {
+      if (SKIPPED_METHODS.has(operation.method)) return;
+      const method = operation.knownMethod ? operation.method : "_OTHER";
+      const target = operation.knownMethod ? targetOf(operation) : void 0;
+      const attributes = startAttributes(operation, method, target, "server");
+      if (operation.httpRequest !== void 0) {
+        attributes["network.protocol.name"] = "http";
+        attributes["network.transport"] = "tcp";
+      }
+      const active = context.active();
+      const parent = operation.meta === void 0 ? active : extract(active, operation.meta);
+      const ambient = trace.getSpanContext(active);
+      const remote = trace.getSpanContext(parent);
+      const links = remote !== void 0 && remote !== ambient && isSpanContextValid(remote) && ambient !== void 0 && isSpanContextValid(ambient) ? [{ context: ambient }] : [];
+      const span = tracer().startSpan(spanName(method, target), {
+        kind: SpanKind.SERVER,
+        attributes,
+        links
+      }, parent);
+      const spanContext = trace.setSpan(parent, span);
+      const metricAttributes = pickMetricAttributes(attributes);
+      const started = performance.now();
+      return {
+        run: (fn) => context.with(spanContext, fn),
+        end: (outcome) => finish(span, "server", method, target, metricAttributes, outcome, started)
+      };
+    }
+  };
+}
+function targetOf(operation) {
+  if (operation.method !== "tools/call" && operation.method !== "prompts/get") return void 0;
+  const name = operation.params?.name;
+  return typeof name === "string" ? name : void 0;
+}
+function spanName(method, target) {
+  return target === void 0 ? method : `${method} ${target}`;
+}
+function startAttributes(operation, method, target, side) {
+  const attributes = { "mcp.method.name": method };
+  if (operation.id !== void 0) attributes["jsonrpc.request.id"] = String(operation.id);
+  const requested = operation.method === "initialize" ? operation.params?.protocolVersion : void 0;
+  const requestedVersion = typeof requested === "string" && (side === "client" || KNOWN_PROTOCOL_VERSIONS.has(requested)) ? requested : void 0;
+  const protocolVersion = operation.protocolVersion ?? requestedVersion;
+  if (protocolVersion !== void 0) attributes["mcp.protocol.version"] = protocolVersion;
+  if (operation.sessionId !== void 0) attributes["mcp.session.id"] = operation.sessionId;
+  if (method === "tools/call") {
+    attributes["gen_ai.operation.name"] = "execute_tool";
+    if (target !== void 0) attributes["gen_ai.tool.name"] = target;
+  }
+  if (method === "prompts/get" && target !== void 0) attributes["gen_ai.prompt.name"] = target;
+  if (RESOURCE_URI_METHODS.has(method)) {
+    const uri = operation.params?.uri;
+    if (typeof uri === "string") attributes["mcp.resource.uri"] = uri;
+  }
+  return attributes;
+}
+function pickMetricAttributes(attributes) {
+  const picked = {};
+  for (const key of METRIC_ATTRIBUTES) if (attributes[key] !== void 0) picked[key] = attributes[key];
+  return picked;
+}
+function recognisedTarget(outcome) {
+  return outcome.type === "result" || outcome.type === "error" && outcome.cause !== void 0 && outcome.error.code !== INVALID_PARAMS2;
+}
+function isReservedErrorCode(code) {
+  return Number.isInteger(code) && code >= -32768 && code <= -32e3;
+}
+function isUnexpectedException(cause) {
+  return cause instanceof Error && typeof cause.code !== "number";
+}
+function errorTypeOf(error62) {
+  if (!(error62 instanceof Error)) return "_OTHER";
+  const code = error62.code;
+  if (typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code)) return code;
+  return STANDARD_ERROR_NAMES.has(error62.name) ? error62.name : "_OTHER";
+}
 var STDIO_DEFAULT_MAX_BUFFER_SIZE = 10 * 1024 * 1024;
 var ReadBuffer = class {
   _buffer;
@@ -25561,18 +26752,18 @@ function validateToolName(name) {
     warnings
   };
 }
-function issueToolNameWarning(name, warnings) {
+function issueToolNameWarning(name, warnings, logger = console) {
   if (warnings.length > 0) {
-    console.warn(`Tool name validation warning for "${name}":`);
-    for (const warning of warnings) console.warn(`  - ${warning}`);
-    console.warn("Tool registration will proceed, but this may cause compatibility issues.");
-    console.warn("Consider updating the tool name to conform to the MCP tool naming standard.");
-    console.warn("See SEP: Specify Format for Tool Names (https://github.com/modelcontextprotocol/modelcontextprotocol/issues/986) for more details.");
+    logger.warn?.(`Tool name validation warning for "${name}":`);
+    for (const warning of warnings) logger.warn?.(`  - ${warning}`);
+    logger.warn?.("Tool registration will proceed, but this may cause compatibility issues.");
+    logger.warn?.("Consider updating the tool name to conform to the MCP tool naming standard.");
+    logger.warn?.("See SEP: Specify Format for Tool Names (https://github.com/modelcontextprotocol/modelcontextprotocol/issues/986) for more details.");
   }
 }
-function validateAndWarnToolName(name) {
+function validateAndWarnToolName(name, logger) {
   const result2 = validateToolName(name);
-  issueToolNameWarning(name, result2.warnings);
+  issueToolNameWarning(name, result2.warnings, logger);
   return result2.isValid;
 }
 function isZodV4Schema(v) {
@@ -25596,7 +26787,7 @@ function normalizeRawShapeSchema(schema) {
   return schema;
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-DyjnscPj.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-_BPY-P_q.mjs
 var require_code$1 = /* @__PURE__ */ __commonJSMin(((exports2) => {
   Object.defineProperty(exports2, "__esModule", { value: true });
   exports2.regexpCode = exports2.getEsmExportName = exports2.getProperty = exports2.safeStringify = exports2.stringify = exports2.strConcat = exports2.addCodeArg = exports2.str = exports2._ = exports2.nil = exports2._Code = exports2.Name = exports2.IDENTIFIER = exports2._CodeOrName = void 0;
@@ -26555,10 +27746,10 @@ var require_util = /* @__PURE__ */ __commonJSMin(((exports2) => {
   }
   exports2.alwaysValidSchema = alwaysValidSchema;
   function checkUnknownRules(it, schema = it.schema) {
-    const { opts, self } = it;
+    const { opts, self: self2 } = it;
     if (!opts.strictSchema) return;
     if (typeof schema === "boolean") return;
-    const rules = self.RULES.keywords;
+    const rules = self2.RULES.keywords;
     for (const key in schema) if (!rules[key]) checkStrictMode(it, `unknown keyword: "${key}"`);
   }
   exports2.checkUnknownRules = checkUnknownRules;
@@ -26890,8 +28081,8 @@ var require_rules = /* @__PURE__ */ __commonJSMin(((exports2) => {
 var require_applicability = /* @__PURE__ */ __commonJSMin(((exports2) => {
   Object.defineProperty(exports2, "__esModule", { value: true });
   exports2.shouldUseRule = exports2.shouldUseGroup = exports2.schemaHasRulesForType = void 0;
-  function schemaHasRulesForType({ schema, self }, type) {
-    const group = self.RULES.types[type];
+  function schemaHasRulesForType({ schema, self: self2 }, type) {
+    const group = self2.RULES.types[type];
     return group && group !== true && shouldUseGroup(schema, group);
   }
   exports2.schemaHasRulesForType = schemaHasRulesForType;
@@ -27147,7 +28338,7 @@ var require_code = /* @__PURE__ */ __commonJSMin(((exports2) => {
     return allSchemaProperties(schemaMap).filter((p) => !(0, util_1.alwaysValidSchema)(it, schemaMap[p]));
   }
   exports2.schemaProperties = schemaProperties;
-  function callValidateCode({ schemaCode, data, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context, passSchema) {
+  function callValidateCode({ schemaCode, data, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context2, passSchema) {
     const dataAndSchema = passSchema ? (0, codegen_1._)`${schemaCode}, ${data}, ${topSchemaRef}${schemaPath}` : data;
     const valCxt = [
       [names_1.default.instancePath, (0, codegen_1.strConcat)(names_1.default.instancePath, errorPath)],
@@ -27157,7 +28348,7 @@ var require_code = /* @__PURE__ */ __commonJSMin(((exports2) => {
     ];
     if (it.opts.dynamicRef) valCxt.push([names_1.default.dynamicAnchors, names_1.default.dynamicAnchors]);
     const args = (0, codegen_1._)`${dataAndSchema}, ${gen.object(...valCxt)}`;
-    return context !== codegen_1.nil ? (0, codegen_1._)`${func}.call(${context}, ${args})` : (0, codegen_1._)`${func}(${args})`;
+    return context2 !== codegen_1.nil ? (0, codegen_1._)`${func}.call(${context2}, ${args})` : (0, codegen_1._)`${func}(${args})`;
   }
   exports2.callValidateCode = callValidateCode;
   const newRegExp = (0, codegen_1._)`new RegExp`;
@@ -27304,14 +28495,14 @@ var require_keyword = /* @__PURE__ */ __commonJSMin(((exports2) => {
     return !schemaType.length || schemaType.some((st) => st === "array" ? Array.isArray(schema) : st === "object" ? schema && typeof schema == "object" && !Array.isArray(schema) : typeof schema == st || allowUndefined && typeof schema == "undefined");
   }
   exports2.validSchemaType = validSchemaType;
-  function validateKeywordUsage({ schema, opts, self, errSchemaPath }, def, keyword) {
+  function validateKeywordUsage({ schema, opts, self: self2, errSchemaPath }, def, keyword) {
     if (Array.isArray(def.keyword) ? !def.keyword.includes(keyword) : def.keyword !== keyword) throw new Error("ajv implementation error");
     const deps = def.dependencies;
     if (deps === null || deps === void 0 ? void 0 : deps.some((kwd) => !Object.prototype.hasOwnProperty.call(schema, kwd))) throw new Error(`parent schema must have dependencies of ${keyword}: ${deps.join(",")}`);
     if (def.validateSchema) {
       if (!def.validateSchema(schema[keyword])) {
-        const msg = `keyword "${keyword}" value is invalid at path "${errSchemaPath}": ` + self.errorsText(def.validateSchema.errors);
-        if (opts.validateSchema === "log") self.logger.error(msg);
+        const msg = `keyword "${keyword}" value is invalid at path "${errSchemaPath}": ` + self2.errorsText(def.validateSchema.errors);
+        if (opts.validateSchema === "log") self2.logger.error(msg);
         else throw new Error(msg);
       }
     }
@@ -27695,9 +28886,9 @@ var require_validate = /* @__PURE__ */ __commonJSMin(((exports2) => {
     }
     (0, boolSchema_1.boolOrEmptySchema)(it, valid);
   }
-  function schemaCxtHasRules({ schema, self }) {
+  function schemaCxtHasRules({ schema, self: self2 }) {
     if (typeof schema == "boolean") return !schema;
-    for (const key in schema) if (self.RULES.all[key]) return true;
+    for (const key in schema) if (self2.RULES.all[key]) return true;
     return false;
   }
   function isSchemaObj(it) {
@@ -27722,8 +28913,8 @@ var require_validate = /* @__PURE__ */ __commonJSMin(((exports2) => {
     schemaKeywords(it, types, !(0, dataType_1.coerceAndCheckDataType)(it, types), errsCount);
   }
   function checkRefsAndKeywords(it) {
-    const { schema, errSchemaPath, opts, self } = it;
-    if (schema.$ref && opts.ignoreKeywordsWithRef && (0, util_1.schemaHasRulesButRef)(schema, self.RULES)) self.logger.warn(`$ref: keywords ignored in schema at path "${errSchemaPath}"`);
+    const { schema, errSchemaPath, opts, self: self2 } = it;
+    if (schema.$ref && opts.ignoreKeywordsWithRef && (0, util_1.schemaHasRulesButRef)(schema, self2.RULES)) self2.logger.warn(`$ref: keywords ignored in schema at path "${errSchemaPath}"`);
   }
   function checkNoDefault(it) {
     const { schema, opts } = it;
@@ -27759,8 +28950,8 @@ var require_validate = /* @__PURE__ */ __commonJSMin(((exports2) => {
     if (items instanceof codegen_1.Name) gen.assign((0, codegen_1._)`${evaluated}.items`, items);
   }
   function schemaKeywords(it, types, typeErrors, errsCount) {
-    const { gen, schema, data, allErrors, opts, self } = it;
-    const { RULES } = self;
+    const { gen, schema, data, allErrors, opts, self: self2 } = it;
+    const { RULES } = self2;
     if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES))) {
       gen.block(() => keywordCode(it, "$ref", RULES.all.$ref.definition));
       return;
@@ -28501,6 +29692,24 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     }
     return output2.join("");
   }
+  function removeDotSegmentsRelative(path5) {
+    if (path5 === "" || path5[0] === "/") return removeDotSegments(path5);
+    const segments = path5.split("/");
+    const last = segments.length - 1;
+    const output2 = [];
+    let trailingDirectory = false;
+    for (let i = 0; i <= last; i++) {
+      const segment = segments[i];
+      if (segment === "." || segment === "..") {
+        if (segment === "..") if (output2.length !== 0 && output2[output2.length - 1] !== "..") output2.pop();
+        else output2.push("..");
+        trailingDirectory = i === last;
+      } else output2.push(segment);
+    }
+    if (trailingDirectory && output2[output2.length - 1] !== "..") output2.push("");
+    if (output2.length === 0 || output2[0] === "" || output2[0].includes(":")) output2.unshift(".");
+    return output2.join("/");
+  }
   const HOST_DELIMS = {
     "@": "%40",
     "/": "%2F",
@@ -28511,9 +29720,9 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
   const HOST_DELIM_RE = /[@/?#:]/g;
   const HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
   function reescapeHostDelimiters(host, isIP) {
-    const re = isIP ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
-    re.lastIndex = 0;
-    return host.replace(re, (ch) => HOST_DELIMS[ch]);
+    const re2 = isIP ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
+    re2.lastIndex = 0;
+    return host.replace(re2, (ch) => HOST_DELIMS[ch]);
   }
   function normalizePercentEncoding(input2, decodeUnreserved = false) {
     if (input2.indexOf("%") === -1) return input2;
@@ -28721,6 +29930,7 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     encodeFragment,
     escapePreservingEscapes,
     removeDotSegments,
+    removeDotSegmentsRelative,
     isIPv4,
     isUUID,
     normalizeIPv6,
@@ -28876,14 +30086,16 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
   };
 }));
 var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
-  const { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils();
+  const { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils();
   const { SCHEMES, getSchemeHandler } = require_schemes();
   const VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
   const MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
-  function decodeValidScheme(scheme) {
-    const decodedScheme = unescape(String(scheme));
-    if (!VALID_SCHEME.test(decodedScheme)) throw new TypeError(MALFORMED_SCHEME_ERROR);
-    return decodedScheme;
+  const MALFORMED_HOST_ERROR = "URI host is malformed.";
+  const FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
+  function validateScheme(scheme) {
+    const stringScheme = String(scheme);
+    if (!VALID_SCHEME.test(stringScheme)) throw new TypeError(MALFORMED_SCHEME_ERROR);
+    return stringScheme;
   }
   function normalize(uri, options) {
     if (typeof uri === "string") uri = normalizeString(uri, options);
@@ -28899,6 +30111,7 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
     const resolvedHost = resolved.host;
     const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv4(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
+    if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) throw new Error(MALFORMED_HOST_ERROR);
     canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
     const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
     if (resolved.error && !encodedASCIIHost) throw new Error(resolved.error);
@@ -28934,10 +30147,11 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
         } else {
           if (relative.path[0] === "/") target.path = removeDotSegments(relative.path);
           else {
-            if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) target.path = "/" + relative.path;
+            const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
+            if (baseHasAuthority && !base.path) target.path = "/" + relative.path;
             else if (!base.path) target.path = relative.path;
             else target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative.path;
-            target.path = removeDotSegments(target.path);
+            target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
           }
           target.query = relative.query;
         }
@@ -28974,15 +30188,16 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     };
     const options = Object.assign({}, opts);
     const uriTokens = [];
-    if (component.scheme) component.scheme = decodeValidScheme(component.scheme);
+    if (component.scheme) component.scheme = validateScheme(component.scheme);
     const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
     if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
     const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-    const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
+    const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
+    const pathNoScheme = !options.skipEscape && schemelessReference;
     if (component.path !== void 0) if (!options.skipEscape) component.path = serializePathEncoding(component.path, pathNoScheme);
     else component.path = normalizePercentEncoding(component.path);
     if (options.reference !== "suffix" && component.scheme) {
-      component.scheme = decodeValidScheme(component.scheme);
+      component.scheme = validateScheme(component.scheme);
       uriTokens.push(component.scheme, ":");
     }
     const authority = recomposeAuthority(component);
@@ -28993,8 +30208,8 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     }
     if (component.path !== void 0) {
       let s = component.path;
-      if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) s = removeDotSegments(s);
-      if (pathNoScheme) s = serializePathEncoding(s, true);
+      if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+      if (schemelessReference) s = serializePathEncoding(s, true);
       if (authority === void 0 && s[0] === "/" && s[1] === "/") s = "/%2F" + s.slice(2);
       uriTokens.push(s);
     }
@@ -29026,13 +30241,31 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
   }
   function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-    if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) try {
-      parsed.host = new URL("http://" + parsed.host).hostname;
-    } catch (e) {
-      parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
+    if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
+      parsed.error = parsed.error || MALFORMED_HOST_ERROR;
       return true;
     }
+    if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
+      let url2;
+      try {
+        url2 = new URL("http://" + parsed.host);
+      } catch (e) {
+        parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
+        return true;
+      }
+      if (!isHostOnlyURL(url2)) {
+        parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+        return true;
+      }
+      parsed.host = url2.hostname;
+    }
     return false;
+  }
+  function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
+    return Boolean(parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host));
+  }
+  function isHostOnlyURL(url2) {
+    return url2.username === "" && url2.password === "" && url2.port === "" && url2.pathname === "/" && url2.search === "" && url2.hash === "" && url2.hostname !== "";
   }
   function parseWithStatus(uri, opts) {
     const options = Object.assign({}, opts);
@@ -29082,13 +30315,10 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
       parsed.path = matches[6] || "";
       parsed.query = matches[7];
       parsed.fragment = matches[8];
-      if (parsed.scheme !== void 0) {
-        const decodedScheme = unescape(parsed.scheme);
-        if (VALID_SCHEME.test(decodedScheme)) parsed.scheme = decodedScheme.toLowerCase();
-        else {
-          parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
-          malformedScheme = true;
-        }
+      if (parsed.scheme !== void 0) if (VALID_SCHEME.test(parsed.scheme)) parsed.scheme = parsed.scheme.toLowerCase();
+      else {
+        parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
+        malformedScheme = true;
       }
       malformedPercentEncoding = hasMalformedComponentPercentEncoding(matches);
       if (malformedPercentEncoding) parsed.error = parsed.error || "URI contains malformed percent-encoding.";
@@ -29106,7 +30336,7 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
         malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
         parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
         if (malformedIPLiteral) {
-          parsed.error = parsed.error || "URI host is malformed.";
+          parsed.error = parsed.error || MALFORMED_HOST_ERROR;
           malformedAuthorityOrPort = true;
         }
       } else isIP = true;
@@ -29120,7 +30350,7 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
       if (uri.indexOf("%") !== -1 && parsed.host !== void 0 && !malformedIPLiteral) {
         let host = isIP ? parsed.host : normalizePercentEncoding(parsed.host, true);
         if (!isIP) host = normalizePercentEncoding(host.toLowerCase());
-        parsed.host = reescapeHostDelimiters(host, isIP);
+        parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
       }
       if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
         if (parsed.path) parsed.path = normalizePathEncoding(parsed.path);
@@ -29782,10 +31012,10 @@ var require_ref = /* @__PURE__ */ __commonJSMin(((exports2) => {
     schemaType: "string",
     code(cxt) {
       const { gen, schema: $ref, it } = cxt;
-      const { baseId, schemaEnv: env2, validateName, opts, self } = it;
+      const { baseId, schemaEnv: env2, validateName, opts, self: self2 } = it;
       const { root } = env2;
       if (($ref === "#" || $ref === "#/") && baseId === root.baseId) return callRootRef();
-      const schOrEnv = compile_1.resolveRef.call(self, root, baseId, $ref);
+      const schOrEnv = compile_1.resolveRef.call(self2, root, baseId, $ref);
       if (schOrEnv === void 0) throw new ref_error_1.default(it.opts.uriResolver, baseId, $ref);
       if (schOrEnv instanceof compile_1.SchemaEnv) return callValidate(schOrEnv);
       return inlineRefSchema(schOrEnv);
@@ -31045,13 +32275,13 @@ var require_format$2 = /* @__PURE__ */ __commonJSMin(((exports2) => {
     },
     code(cxt, ruleType) {
       const { gen, data, $data, schema, schemaCode, it } = cxt;
-      const { opts, errSchemaPath, schemaEnv, self } = it;
+      const { opts, errSchemaPath, schemaEnv, self: self2 } = it;
       if (!opts.validateFormats) return;
       if ($data) validate$DataFormat();
       else validateFormat();
       function validate$DataFormat() {
         const fmts = gen.scopeValue("formats", {
-          ref: self.formats,
+          ref: self2.formats,
           code: opts.code.formats
         });
         const fDef = gen.const("fDef", (0, codegen_1._)`${fmts}[${schemaCode}]`);
@@ -31070,7 +32300,7 @@ var require_format$2 = /* @__PURE__ */ __commonJSMin(((exports2) => {
         }
       }
       function validateFormat() {
-        const formatDef = self.formats[schema];
+        const formatDef = self2.formats[schema];
         if (!formatDef) {
           unknownFormat();
           return;
@@ -31080,7 +32310,7 @@ var require_format$2 = /* @__PURE__ */ __commonJSMin(((exports2) => {
         if (fmtType === ruleType) cxt.pass(validCondition());
         function unknownFormat() {
           if (opts.strictSchema === false) {
-            self.logger.warn(unknownMsg());
+            self2.logger.warn(unknownMsg());
             return;
           }
           throw new Error(unknownMsg());
@@ -31506,9 +32736,9 @@ var require_dynamicAnchor = /* @__PURE__ */ __commonJSMin(((exports2) => {
   }
   exports2.dynamicAnchor = dynamicAnchor;
   function _getValidate(cxt) {
-    const { schemaEnv, schema, self } = cxt.it;
+    const { schemaEnv, schema, self: self2 } = cxt.it;
     const { root, baseId, localRefs, meta: meta3 } = schemaEnv.root;
-    const { schemaId } = self.opts;
+    const { schemaId } = self2.opts;
     const sch = new compile_1.SchemaEnv({
       schema,
       schemaId,
@@ -31517,7 +32747,7 @@ var require_dynamicAnchor = /* @__PURE__ */ __commonJSMin(((exports2) => {
       localRefs,
       meta: meta3
     });
-    compile_1.compileSchema.call(self, sch);
+    compile_1.compileSchema.call(self2, sch);
     return (0, ref_1.getValidate)(cxt, sch);
   }
   exports2.default = def;
@@ -32817,14 +34047,14 @@ var require_limit = /* @__PURE__ */ __commonJSMin(((exports2) => {
     error: error62,
     code(cxt) {
       const { gen, data, schemaCode, keyword, it } = cxt;
-      const { opts, self } = it;
+      const { opts, self: self2 } = it;
       if (!opts.validateFormats) return;
-      const fCxt = new ajv_1.KeywordCxt(it, self.RULES.all.format.definition, "format");
+      const fCxt = new ajv_1.KeywordCxt(it, self2.RULES.all.format.definition, "format");
       if (fCxt.$data) validate$DataFormat();
       else validateFormat();
       function validate$DataFormat() {
         const fmts = gen.scopeValue("formats", {
-          ref: self.formats,
+          ref: self2.formats,
           code: opts.code.formats
         });
         const fmt = gen.const("fmt", (0, codegen_1._)`${fmts}[${fCxt.schemaCode}]`);
@@ -32832,7 +34062,7 @@ var require_limit = /* @__PURE__ */ __commonJSMin(((exports2) => {
       }
       function validateFormat() {
         const format = fCxt.schema;
-        const fmtDef = self.formats[format];
+        const fmtDef = self2.formats[format];
         if (!fmtDef || fmtDef === true) return;
         if (typeof fmtDef != "object" || fmtDef instanceof RegExp || typeof fmtDef.compare != "function") throw new Error(`"${keyword}": format "${format}" does not define "compare" function`);
         const fmt = gen.scopeValue("formats", {
@@ -32959,10 +34189,10 @@ var AjvJsonSchemaValidator = class {
 };
 var Ajv = import_ajv.Ajv;
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/shimsNode.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/shimsNode.mjs
 import process2 from "node:process";
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/mcp-oHn3ureC.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/mcp-CmoAeoeF.mjs
 var COMPLETABLE_SYMBOL = /* @__PURE__ */ Symbol.for("mcp.completable");
 function completable(schema, complete) {
   Object.defineProperty(schema, COMPLETABLE_SYMBOL, {
@@ -33093,7 +34323,7 @@ var PerRequestHTTPServerTransport = class {
       if (this._terminalDelivered) return;
       this._terminalDelivered = true;
       const errorCode = isJSONRPCErrorResponse(message) ? message.error.code : void 0;
-      const ladderStatus = errorCode !== void 0 && (this._dispatchWindowOpen || errorCode === ProtocolErrorCode.MissingRequiredClientCapability) ? LADDER_ERROR_HTTP_STATUS[errorCode] : void 0;
+      const ladderStatus = errorCode !== void 0 && (this._dispatchWindowOpen || errorCode === ProtocolErrorCode.MissingRequiredClientCapability || isNoHandlerResponse(message)) ? LADDER_ERROR_HTTP_STATUS[errorCode] : void 0;
       if (ladderStatus !== void 0 && this._sse === void 0) {
         this.settleResponse(Response.json(message, {
           status: ladderStatus,
@@ -33208,6 +34438,28 @@ data: ${JSON.stringify(message)}
 };
 function perRequestClassificationOf(transport) {
   return transport instanceof PerRequestHTTPServerTransport ? readClassification(transport) : void 0;
+}
+function installServerExtensions(mcp, extensions) {
+  const server2 = mcp.server;
+  installExtensions(server2, extensions, server2.getCapabilities(), (capabilities) => server2.registerCapabilities(capabilities), (id2, installed) => contextFor(mcp, id2, installed));
+}
+function contextFor(mcp, id2, installed) {
+  const server2 = mcp.server;
+  return {
+    mcp,
+    capability(settings) {
+      writeExtensionCapability(server2, id2, settings, (capabilities) => server2.registerCapabilities(capabilities));
+    },
+    require(extensionId) {
+      requireExtension("server", installed, id2, extensionId);
+    },
+    use(method, middleware) {
+      useAsExtension(server2, method, middleware);
+    },
+    setRequestHandler(name, schemas, handler) {
+      setExtensionRequestHandler(server2, id2, name, schemas, handler);
+    }
+  };
 }
 function supportsScopeChallengeResolver(transport) {
   return typeof transport === "object" && transport !== null && "setScopeChallengeResolver" in transport && typeof transport.setScopeChallengeResolver === "function";
@@ -33341,6 +34593,10 @@ var LegacyInputRequiredShim = class {
     }
   }
 };
+var shared;
+function defaultInstrumentation() {
+  return shared ??= openTelemetryInstrumentation("@modelcontextprotocol/server");
+}
 var INPUT_REQUIRED_CAPABLE_METHODS = /* @__PURE__ */ new Set([
   "tools/call",
   "prompts/get",
@@ -33394,6 +34650,7 @@ var Server = class extends Protocol {
   constructor(_serverInfo, options) {
     super(options);
     this._serverInfo = _serverInfo;
+    if (options?.openTelemetry === true) setProtocolInstrumentation(this, defaultInstrumentation());
     this._capabilities = options?.capabilities ? { ...options.capabilities } : {};
     this._instructions = options?.instructions;
     this._jsonSchemaValidator = options?.jsonSchemaValidator ?? new AjvJsonSchemaValidator();
@@ -33410,6 +34667,8 @@ var Server = class extends Protocol {
   }
   /** Attaches to the given transport; rejects while this instance is connected to another one. */
   async connect(transport) {
+    const extensionsReady = extensionStateOf(this)?.ready;
+    if (extensionsReady !== void 0) await extensionsReady;
     if (this.transport !== void 0) throw new SdkError(SdkErrorCode.AlreadyConnected, "Use a separate Server instance per connection: this instance is already connected to a transport. To connect it to a new transport, call close() first.");
     if (this._boundFromTransport) {
       this._boundFromTransport = false;
@@ -33485,6 +34744,7 @@ var Server = class extends Protocol {
   */
   registerCapabilities(capabilities) {
     if (this.transport) throw new SdkError(SdkErrorCode.AlreadyConnected, "Cannot register capabilities after connecting to transport");
+    assertExtensionCapabilitiesUnowned(this, capabilities);
     const hadLogging = !!this._capabilities.logging;
     this._capabilities = mergeCapabilities(this._capabilities, capabilities);
     if (!hadLogging && this._capabilities.logging) this._registerLoggingHandler();
@@ -33676,6 +34936,9 @@ var Server = class extends Protocol {
       case "notifications/progress":
         break;
     }
+  }
+  assertMiddlewareMethod(method) {
+    assertWrappable("server", method);
   }
   assertRequestHandlerCapability(method) {
     switch (method) {
@@ -34025,7 +35288,7 @@ var McpServer = class {
     if (Object.hasOwn(this._toolInputSchemaJson, name)) return this._toolInputSchemaJson[name];
     if (tool.inputSchema === void 0) return EMPTY_OBJECT_JSON_SCHEMA;
     try {
-      const json3 = standardSchemaToJsonSchema(tool.inputSchema, "input");
+      const json3 = standardSchemaToJsonSchema(tool.inputSchema, "input", instanceLogger(this));
       this._toolInputSchemaJson[name] = json3;
       return json3;
     } catch {
@@ -34033,11 +35296,13 @@ var McpServer = class {
     }
   }
   constructor(serverInfo, options) {
+    setInstanceLogger(this, options?.logger);
     this.server = new Server(serverInfo, options);
     this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
     if (options?.capabilities?.tools) this.setToolRequestHandlers();
     if (options?.capabilities?.resources) this.setResourceRequestHandlers();
     if (options?.capabilities?.prompts) this.setPromptRequestHandlers();
+    installServerExtensions(this, options?.extensions ?? []);
   }
   /**
   * Attaches to the given transport, starts it, and starts listening for messages.
@@ -34052,7 +35317,7 @@ var McpServer = class {
   * ```
   */
   async connect(transport) {
-    if (supportsScopeChallengeResolver(transport)) transport.setScopeChallengeResolver((context) => this.resolveScopeChallenge(context));
+    if (supportsScopeChallengeResolver(transport)) transport.setScopeChallengeResolver((context2) => this.resolveScopeChallenge(context2));
     return await this.server.connect(transport);
   }
   /**
@@ -34062,17 +35327,17 @@ var McpServer = class {
     await this.server.close();
   }
   /** @internal */
-  resolveScopeChallenge = (context) => {
-    switch (context.request.method) {
+  resolveScopeChallenge = (context2) => {
+    switch (context2.request.method) {
       case "tools/call": {
-        const toolName = context.request.params?.name;
+        const toolName = context2.request.params?.name;
         if (typeof toolName !== "string") return;
         const tool = this._registeredTools[toolName];
         if (tool === void 0 || !tool.enabled) return;
-        return tool.scopeChallenge?.(context);
+        return tool.scopeChallenge?.(context2);
       }
       case "resources/read": {
-        const resourceUri2 = context.request.params?.uri;
+        const resourceUri2 = context2.request.params?.uri;
         if (typeof resourceUri2 !== "string") return;
         let uri;
         try {
@@ -34081,16 +35346,16 @@ var McpServer = class {
           return;
         }
         const resource = this._registeredResources[uri.toString()];
-        if (resource !== void 0) return resource.enabled ? resource.scopeChallenge?.(context) : void 0;
-        for (const template of Object.values(this._registeredResourceTemplates)) if (template.resourceTemplate.uriTemplate.match(uri.toString())) return template.enabled ? template.scopeChallenge?.(context) : void 0;
+        if (resource !== void 0) return resource.enabled ? resource.scopeChallenge?.(context2) : void 0;
+        for (const template of Object.values(this._registeredResourceTemplates)) if (template.resourceTemplate.uriTemplate.match(uri.toString())) return template.enabled ? template.scopeChallenge?.(context2) : void 0;
         return;
       }
       case "prompts/get": {
-        const promptName = context.request.params?.name;
+        const promptName = context2.request.params?.name;
         if (typeof promptName !== "string") return;
         const prompt = this._registeredPrompts[promptName];
         if (prompt === void 0 || !prompt.enabled) return;
-        return prompt.scopeChallenge?.(context);
+        return prompt.scopeChallenge?.(context2);
       }
       default:
         return;
@@ -34107,13 +35372,13 @@ var McpServer = class {
         name,
         title: tool.title,
         description: tool.description,
-        inputSchema: tool.inputSchema ? convertListedInputSchema(name, tool.inputSchema) : EMPTY_OBJECT_JSON_SCHEMA,
+        inputSchema: tool.inputSchema ? convertListedInputSchema(name, tool.inputSchema, instanceLogger(this)) : EMPTY_OBJECT_JSON_SCHEMA,
         annotations: tool.annotations,
         icons: tool.icons,
         execution: tool.execution,
         _meta: tool._meta
       };
-      if (tool.outputSchema) toolDefinition.outputSchema = standardSchemaToJsonSchema(tool.outputSchema, "output");
+      if (tool.outputSchema) toolDefinition.outputSchema = standardSchemaToJsonSchema(tool.outputSchema, "output", instanceLogger(this));
       return toolDefinition;
     }) }));
     this.server.setRequestHandler("tools/call", async (request, ctx) => {
@@ -34125,7 +35390,8 @@ var McpServer = class {
         const result2 = await this.executeToolHandler(tool, args, ctx);
         await this.validateToolOutput(tool, result2, request.params.name);
         if (isInputRequiredResult(result2)) return result2;
-        return this.server.projectCallToolResult(result2, tool.outputSchemaJson);
+        const completed = withStructuredContentText(result2);
+        return this.server.projectCallToolResult(completed, tool.outputSchemaJson);
       } catch (error62) {
         if (error62 instanceof ProtocolError && error62.code === ProtocolErrorCode.UrlElicitationRequired) throw error62;
         return this.createToolError(error62 instanceof Error ? error62.message : String(error62));
@@ -34283,7 +35549,7 @@ var McpServer = class {
         name,
         title: prompt.title,
         description: prompt.description,
-        arguments: prompt.argsSchema ? promptArgumentsFromStandardSchema(prompt.argsSchema) : void 0,
+        arguments: prompt.argsSchema ? promptArgumentsFromStandardSchema(prompt.argsSchema, instanceLogger(this)) : void 0,
         icons: prompt.icons,
         _meta: prompt._meta
       };
@@ -34438,16 +35704,17 @@ var McpServer = class {
     return registeredPrompt;
   }
   _createRegisteredTool(name, title, description, inputSchema, outputSchema, annotations, icons, execution2, scopeChallenge, _meta, handler) {
-    validateAndWarnToolName(name);
+    validateAndWarnToolName(name, instanceLogger(this));
     let currentHandler = handler;
     let outputSchemaJson;
+    const logger = instanceLogger(this);
     const registeredTool = {
       title,
       description,
       inputSchema,
       outputSchema,
       get outputSchemaJson() {
-        return outputSchemaJson ??= convertOutputSchemaJson(registeredTool.outputSchema);
+        return outputSchemaJson ??= convertOutputSchemaJson(registeredTool.outputSchema, logger);
       },
       set outputSchemaJson(value) {
         outputSchemaJson = value;
@@ -34465,7 +35732,7 @@ var McpServer = class {
       remove: () => registeredTool.update({ name: null }),
       update: (updates) => {
         if (updates.name !== void 0 && updates.name !== name) {
-          if (typeof updates.name === "string") validateAndWarnToolName(updates.name);
+          if (typeof updates.name === "string") validateAndWarnToolName(updates.name, instanceLogger(this));
           delete this._registeredTools[name];
           delete this._toolInputSchemaJson[name];
           if (updates.name) {
@@ -34483,14 +35750,14 @@ var McpServer = class {
           needsExecutorRegen = true;
         }
         if (updates.callback !== void 0) {
-          registeredTool.handler = updates.callback;
           currentHandler = updates.callback;
+          registeredTool.handler = currentHandler;
           needsExecutorRegen = true;
         }
         if (needsExecutorRegen) registeredTool.executor = createToolExecutor(registeredTool.inputSchema, currentHandler);
         if (updates.outputSchema !== void 0) {
           registeredTool.outputSchema = updates.outputSchema;
-          registeredTool.outputSchemaJson = convertOutputSchemaJson(updates.outputSchema);
+          registeredTool.outputSchemaJson = convertOutputSchemaJson(updates.outputSchema, instanceLogger(this));
         }
         if (updates.annotations !== void 0) registeredTool.annotations = updates.annotations;
         if (updates.icons !== void 0) registeredTool.icons = updates.icons;
@@ -34566,6 +35833,16 @@ var McpServer = class {
     if (this.isConnected()) this.server.sendPromptListChanged();
   }
 };
+function withStructuredContentText(result2) {
+  if (result2.content !== void 0 || result2.structuredContent === void 0 || TOOL_RESULT_FOREIGN_FAMILY_KEYS.some((key) => key in result2)) return result2;
+  return {
+    ...result2,
+    content: [{
+      type: "text",
+      text: JSON.stringify(result2.structuredContent)
+    }]
+  };
+}
 function createToolExecutor(inputSchema, handler) {
   if (inputSchema) {
     const callback$1 = handler;
@@ -34578,16 +35855,16 @@ var EMPTY_OBJECT_JSON_SCHEMA = {
   type: "object",
   properties: {}
 };
-function convertListedInputSchema(name, inputSchema) {
-  const json3 = standardSchemaToJsonSchema(inputSchema, "input");
+function convertListedInputSchema(name, inputSchema, logger) {
+  const json3 = standardSchemaToJsonSchema(inputSchema, "input", logger);
   const scan = scanXMcpHeaderDeclarations(json3);
-  if (!scan.valid) console.warn(`[mcp-sdk] tool '${name}' carries an invalid x-mcp-header declaration and will be excluded by conforming Streamable HTTP clients: ${scan.reason}`);
+  if (!scan.valid) logger.warn?.(`[mcp-sdk] tool '${name}' carries an invalid x-mcp-header declaration and will be excluded by conforming Streamable HTTP clients: ${scan.reason}`);
   return json3;
 }
-function convertOutputSchemaJson(outputSchema) {
+function convertOutputSchemaJson(outputSchema, logger) {
   if (outputSchema === void 0) return void 0;
   try {
-    return standardSchemaToJsonSchema(outputSchema, "output");
+    return standardSchemaToJsonSchema(outputSchema, "output", logger);
   } catch {
     return;
   }
@@ -34630,7 +35907,7 @@ function unwrapOptionalSchema(schema) {
   return schema.def?.innerType ?? schema;
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
 var swallowsErrorsAfterClose = /* @__PURE__ */ Symbol("swallowsErrorsAfterClose");
 var StdioServerTransport = class {
   _readBuffer;
@@ -34759,27 +36036,27 @@ function recordLimit(key, headers, now = Date.now()) {
   if (windows.size > MAX_WINDOWS) windows.delete(windows.keys().next().value);
 }
 function waitFor(key, now = Date.now()) {
-  const window = windows.get(key);
-  if (!window) return 0;
-  if (window.reset <= now) {
-    if (window.remaining <= 0) windows.set(key, { remaining: 0, reset: now + PROBE_MS });
+  const window2 = windows.get(key);
+  if (!window2) return 0;
+  if (window2.reset <= now) {
+    if (window2.remaining <= 0) windows.set(key, { remaining: 0, reset: now + PROBE_MS });
     else windows.delete(key);
     return 0;
   }
-  if (window.remaining > 0) {
-    window.remaining -= 1;
+  if (window2.remaining > 0) {
+    window2.remaining -= 1;
     return 0;
   }
-  return window.reset - now;
+  return window2.reset - now;
 }
 function waitIfSent(key, now = Date.now()) {
-  const window = windows.get(key);
-  return window && window.reset > now && window.remaining <= 0 ? window.reset - now : 0;
+  const window2 = windows.get(key);
+  return window2 && window2.reset > now && window2.remaining <= 0 ? window2.reset - now : 0;
 }
 function limitOf(key, now = Date.now()) {
-  const window = windows.get(key);
-  if (!window || window.reset <= now) return void 0;
-  return { remaining: Math.max(0, window.remaining), ...window.limit === void 0 ? {} : { limit: window.limit }, resetAt: window.reset };
+  const window2 = windows.get(key);
+  if (!window2 || window2.reset <= now) return void 0;
+  return { remaining: Math.max(0, window2.remaining), ...window2.limit === void 0 ? {} : { limit: window2.limit }, resetAt: window2.reset };
 }
 
 // src/shared/broker-scopes.ts
@@ -35756,17 +37033,17 @@ var Trading212Client = class {
     return waitIfSent(limitKey(this.account, method, path5));
   }
   shared() {
-    let shared = reads.get(this.fetcher);
-    if (!shared) {
-      shared = /* @__PURE__ */ new Map();
-      reads.set(this.fetcher, shared);
+    let shared2 = reads.get(this.fetcher);
+    if (!shared2) {
+      shared2 = /* @__PURE__ */ new Map();
+      reads.set(this.fetcher, shared2);
     }
-    return shared;
+    return shared2;
   }
   /** Forget this account's kept and pending reads: what a write may have changed is read again. */
   forgetReads() {
-    const shared = this.shared();
-    for (const key of [...shared.keys()]) if (key.startsWith(`${this.account} `)) shared.delete(key);
+    const shared2 = this.shared();
+    for (const key of [...shared2.keys()]) if (key.startsWith(`${this.account} `)) shared2.delete(key);
   }
   /** `fresh`: read Trading 212 now, neither joining a read on its way nor taking a kept answer. */
   request(method, path5, body, fresh = false) {
@@ -35774,34 +37051,34 @@ var Trading212Client = class {
       this.forgetReads();
       return this.send(method, path5, body).finally(() => this.forgetReads());
     }
-    const shared = this.shared();
+    const shared2 = this.shared();
     const key = `${this.account} ${path5}`;
-    const kept = shared.get(key);
+    const kept = shared2.get(key);
     const now = Date.now();
     if (!fresh && kept?.promise && joinPending && now - kept.started < PENDING_READ_MAX_MS) return kept.promise;
     if (!fresh && kept?.at !== void 0 && now - kept.at < (KEPT_READS.get(path5) ?? 0) && waitIfSent(limitKey(this.account, "GET", path5)) > 0) return Promise.resolve(kept.value);
     if (!joinPending && !KEPT_READS.has(path5)) return this.send("GET", path5);
     const promise2 = this.send("GET", path5).then(
       (value) => {
-        if (shared.get(key)?.promise !== promise2) return value;
+        if (shared2.get(key)?.promise !== promise2) return value;
         if (KEPT_READS.has(path5)) {
-          shared.delete(key);
-          shared.set(key, { value, at: Date.now() });
-          if (shared.size > MAX_SHARED_READS) shared.delete(shared.keys().next().value);
-        } else shared.delete(key);
+          shared2.delete(key);
+          shared2.set(key, { value, at: Date.now() });
+          if (shared2.size > MAX_SHARED_READS) shared2.delete(shared2.keys().next().value);
+        } else shared2.delete(key);
         return value;
       },
       (error62) => {
-        const entry = shared.get(key);
+        const entry = shared2.get(key);
         if (entry?.promise === promise2) {
-          if (entry.at === void 0) shared.delete(key);
-          else shared.set(key, { value: entry.value, at: entry.at });
+          if (entry.at === void 0) shared2.delete(key);
+          else shared2.set(key, { value: entry.value, at: entry.at });
         }
         throw error62;
       }
     );
-    shared.delete(key);
-    shared.set(key, { promise: promise2, started: now, ...kept?.at !== void 0 ? { value: kept.value, at: kept.at } : {} });
+    shared2.delete(key);
+    shared2.set(key, { promise: promise2, started: now, ...kept?.at !== void 0 ? { value: kept.value, at: kept.at } : {} });
     return promise2;
   }
   async send(method, path5, body) {
@@ -37021,7 +38298,7 @@ function requireCredentials(config3, environment2) {
   if (!status[environment2]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment2.toUpperCase()} credentials are not configured`, { environment: environment2, demo: status.demo, live: status.live });
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextpr_fb5c80dda1a266aabc30a0f021c945eb/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.5.0_@modelcontextpr_ebd10324665e02017f4662faef6fa37b/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
 var D = "ui/resourceUri";
 var L = "text/html;profile=mcp-app";
 function j(B, Q, F, V) {
@@ -37039,7 +38316,7 @@ function H(B) {
   return B.extensions?.[W];
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
+// node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
 var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
 
 // src/core/tool-output.ts
@@ -37342,9 +38619,9 @@ function registerPromptsAndResources(server2, { trading, journal, targets, watch
     const argsSchema = external_exports.object({
       // Completable inside optional: the SDK looks for the completion under the optional.
       environment: completable(external_exports.string().describe("demo or live; this server's default when left out."), (value) => environments(value)).optional(),
-      ...about ? { instrument: completable(external_exports.string().describe("The instrument, as a ticker or name."), (value, context) => {
+      ...about ? { instrument: completable(external_exports.string().describe("The instrument, as a ticker or name."), (value, context2) => {
         try {
-          return instruments(value, environmentOf2(context?.arguments?.environment));
+          return instruments(value, environmentOf2(context2?.arguments?.environment));
         } catch {
           return [];
         }
@@ -40201,13 +41478,13 @@ function benchmarkRiskOf(series, benchmark2, through) {
 // src/shared/result-split.ts
 var finite = (value) => typeof value === "number" && Number.isFinite(value);
 var round7 = (value) => Math.round(value * 100) / 100;
-var major = (currency) => typeof currency === "string" && currency ? currencyOfAccount(currency) : void 0;
+var major2 = (currency) => typeof currency === "string" && currency ? currencyOfAccount(currency) : void 0;
 function resultSplit(position) {
   const wallet = position.walletImpact;
   const total = wallet?.unrealizedProfitLoss;
   if (!finite(total)) return void 0;
-  const account = major(wallet?.currency);
-  const quote = major(position.instrument?.currencyCode);
+  const account = major2(wallet?.currency);
+  const quote = major2(position.instrument?.currencyCode);
   let fx = 0;
   if (finite(wallet?.fxImpact)) fx = wallet.fxImpact;
   else if (!account || account !== quote) return void 0;
@@ -41022,10 +42299,10 @@ function analyzeAllocation(environment2, account, positions, instruments = [], l
     timestamp: now.toISOString()
   };
 }
-var inWindow = (value, window) => {
+var inWindow = (value, window2) => {
   if (!value) return false;
   const time4 = Date.parse(value);
-  return Number.isFinite(time4) && time4 <= window.to.getTime() && (!window.from || time4 >= window.from.getTime());
+  return Number.isFinite(time4) && time4 <= window2.to.getTime() && (!window2.from || time4 >= window2.from.getTime());
 };
 var DEPOSIT = /* @__PURE__ */ new Set(["DEPOSIT"]);
 var WITHDRAW = /* @__PURE__ */ new Set(["WITHDRAW", "WITHDRAWAL"]);
@@ -41126,10 +42403,10 @@ function withEstimates(returns, estimated) {
   };
 }
 function summarizePerformance(input2) {
-  const { window } = input2;
-  const fills = input2.orders.filter((item) => item.fill && inWindow(item.fill.filledAt ?? item.order?.createdAt, window));
-  const dividends = input2.dividends.filter((item) => inWindow(item.paidOn, window));
-  const transactions = input2.transactions.filter((item) => inWindow(item.dateTime, window));
+  const { window: window2 } = input2;
+  const fills = input2.orders.filter((item) => item.fill && inWindow(item.fill.filledAt ?? item.order?.createdAt, window2));
+  const dividends = input2.dividends.filter((item) => inWindow(item.paidOn, window2));
+  const transactions = input2.transactions.filter((item) => inWindow(item.dateTime, window2));
   let deposits = 0, withdrawals = 0, interest = 0;
   const transactionCosts = [];
   for (const item of transactions) {
@@ -41181,10 +42458,10 @@ function summarizePerformance(input2) {
     "Realized P/L comes from the broker's per-fill wallet impact and already reflects FX at execution."
   ];
   if (input2.truncated) notes.push("History was truncated at the page limit; totals cover only the most recent records.");
-  if (window.from) notes.push("simpleReturn is omitted for bounded periods because the starting value is not available from the API.");
-  const endsNow = window.to.getTime() >= (input2.now ?? /* @__PURE__ */ new Date()).getTime() - 5 * 6e4;
-  if (!window.from && !endsNow) notes.push("simpleReturn and annualizedReturn are omitted for windows that end before now, because only the current account value is available.");
-  const measurable = !window.from && endsNow && !input2.truncated && currentValue !== void 0;
+  if (window2.from) notes.push("simpleReturn is omitted for bounded periods because the starting value is not available from the API.");
+  const endsNow = window2.to.getTime() >= (input2.now ?? /* @__PURE__ */ new Date()).getTime() - 5 * 6e4;
+  if (!window2.from && !endsNow) notes.push("simpleReturn and annualizedReturn are omitted for windows that end before now, because only the current account value is available.");
+  const measurable = !window2.from && endsNow && !input2.truncated && currentValue !== void 0;
   let annualized;
   if (measurable) {
     const flows = transactions.flatMap((item) => {
@@ -41195,8 +42472,8 @@ function summarizePerformance(input2) {
     }).filter((flow) => Number.isFinite(flow.at));
     const deposits2 = flows.filter((flow) => flow.amount < 0);
     const first = deposits2.length ? minOf(deposits2.map((flow) => flow.at)) : void 0;
-    if (first !== void 0 && window.to.getTime() - first >= 365 * DAY_MS) {
-      const rate = moneyWeightedReturn([...flows, { at: window.to.getTime(), amount: currentValue }]);
+    if (first !== void 0 && window2.to.getTime() - first >= 365 * DAY_MS) {
+      const rate = moneyWeightedReturn([...flows, { at: window2.to.getTime(), amount: currentValue }]);
       if (rate !== void 0) annualized = { rate, since: new Date(first).toISOString() };
     } else if (first !== void 0) {
       notes.push("annualizedReturn needs at least a year of deposits; it is omitted until then.");
@@ -41226,7 +42503,7 @@ function summarizePerformance(input2) {
     kind: "performance",
     environment: input2.environment,
     accountCurrency: input2.account.currency ?? "",
-    period: { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() },
+    period: { ...window2.from ? { from: window2.from.toISOString() } : {}, to: window2.to.toISOString() },
     coverage: { orders: fills.length, dividends: dividends.length, transactions: transactions.length, truncated: input2.truncated },
     contributions: { deposits: round9(deposits), withdrawals: round9(withdrawals), net: round9(net) },
     income: { dividends: round9(dividendTotal), interest: round9(interest) },
@@ -41302,12 +42579,12 @@ function forwardDividends(dividends, positions, to, now = to) {
 var ENDS_NOW_MS = 5 * 6e4;
 var shareOf = (part, whole) => whole && whole > 0 ? Math.round(part / whole * 1e4) / 1e4 : null;
 var finite2 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
-function incomeYields(positions, dividends, window, forward) {
+function incomeYields(positions, dividends, window2, forward) {
   const paid = /* @__PURE__ */ new Map();
   const perShare = /* @__PURE__ */ new Map();
   for (const item of dividends) {
     const ticker2 = item.ticker ?? item.instrument?.ticker ?? "";
-    if (!ticker2 || !item.amount || !inWindow(item.paidOn, window)) continue;
+    if (!ticker2 || !item.amount || !inWindow(item.paidOn, window2)) continue;
     paid.set(ticker2, (paid.get(ticker2) ?? 0) + item.amount);
     if (item.quantity && item.quantity > 0) perShare.set(ticker2, (perShare.get(ticker2) ?? 0) + item.amount / item.quantity);
   }
@@ -41344,18 +42621,18 @@ function incomeYields(positions, dividends, window, forward) {
 }
 var RATE_MIN_DAYS = 30;
 var RATE_COVERAGE = 0.8;
-function idleCash(account, interest, lending, window, days = []) {
+function idleCash(account, interest, lending, window2, days = []) {
   const available = finite2(account.cash?.availableToTrade);
   if (available === null) return {};
   const inPies = finite2(account.cash?.inPies) ?? 0, reserved = finite2(account.cash?.reservedForOrders) ?? 0;
   const total = available + inPies + reserved;
-  const recorded = days.filter((day3) => typeof day3.cash === "number" && Number.isFinite(day3.cash) && inWindow(day3.at, window));
+  const recorded = days.filter((day3) => typeof day3.cash === "number" && Number.isFinite(day3.cash) && inWindow(day3.at, window2));
   const since = recorded.reduce((first, day3) => !first || day3.date < first ? day3.date : first, void 0);
-  const span = since ? (window.to.getTime() - startOfDay(since)) / DAY_MS : 0;
+  const span = since ? (window2.to.getTime() - startOfDay(since)) / DAY_MS : 0;
   let rate = null;
   if (since && span >= RATE_MIN_DAYS && recorded.length >= span * RATE_COVERAGE) {
     const averageCash = recorded.reduce((sum, day3) => sum + day3.cash, 0) / recorded.length;
-    const earned = interest.filter((item) => inWindow(item.at, { from: /* @__PURE__ */ new Date(`${since}T00:00:00Z`), to: window.to })).reduce((sum, item) => sum + item.amount, 0);
+    const earned = interest.filter((item) => inWindow(item.at, { from: /* @__PURE__ */ new Date(`${since}T00:00:00Z`), to: window2.to })).reduce((sum, item) => sum + item.amount, 0);
     const yearly = averageCash > 0 ? Math.round(earned / averageCash / (span / 365.25) * 1e4) / 1e4 : null;
     if (yearly !== null) rate = { yearly, averageCash: round9(averageCash), since, days: recorded.length };
   }
@@ -41447,8 +42724,8 @@ function taxYearWindow(year, start, timeZone2 = "UTC") {
   return { from: new Date(localMidnight(year, start.month, start.day, timeZone2)), to: new Date(localMidnight(year + 1, start.month, start.day, timeZone2) - 1) };
 }
 function ukMatchingFor(history, year, yearStart, timeZone2, currency, now) {
-  const window = taxYearWindow(year, yearStart, UK_ZONE2);
-  const matching = ukShareMatching({ orders: history.orders, from: window.from, to: window.to, currency, complete: history.complete, ...history.holdings ? { holdings: history.holdings } : {}, ...history.closeOn ? { closeOn: history.closeOn } : {}, now });
+  const window2 = taxYearWindow(year, yearStart, UK_ZONE2);
+  const matching = ukShareMatching({ orders: history.orders, from: window2.from, to: window2.to, currency, complete: history.complete, ...history.holdings ? { holdings: history.holdings } : {}, ...history.closeOn ? { closeOn: history.closeOn } : {}, now });
   if (timeZone2 !== UK_ZONE2) matching.notes.push(`The figures above count days in ${timeZone2}; the UK matching counts them in UK time (Europe/London), so a sale just after midnight can fall in a different year in each.`);
   return matching;
 }
@@ -41459,8 +42736,8 @@ function currentTaxYear(start, now = /* @__PURE__ */ new Date(), timeZone2 = "UT
 function summarizeTaxYear(input2) {
   const now = input2.now ?? /* @__PURE__ */ new Date();
   const timeZone2 = input2.timeZone ?? "UTC";
-  const window = taxYearWindow(input2.year, input2.yearStart, timeZone2);
-  const fills = input2.orders.filter((item) => item.fill && inWindow(item.fill.filledAt, window));
+  const window2 = taxYearWindow(input2.year, input2.yearStart, timeZone2);
+  const fills = input2.orders.filter((item) => item.fill && inWindow(item.fill.filledAt, window2));
   const undated = input2.orders.filter((item) => item.fill && !Number.isFinite(Date.parse(item.fill.filledAt ?? ""))).length;
   let count = 0, proceeds = 0, gains = 0, losses = 0, unvalued = 0;
   const perTicker = /* @__PURE__ */ new Map();
@@ -41495,7 +42772,7 @@ function summarizeTaxYear(input2) {
   const scripEntries = scrip > 0 ? scripDividendEntries(input2.dividends, input2.orders) : /* @__PURE__ */ new Set();
   let dividends = 0, interest = 0, scripListed = 0;
   for (const item of input2.dividends) {
-    if (!inWindow(item.paidOn, window)) continue;
+    if (!inWindow(item.paidOn, window2)) continue;
     if (scripEntries.has(item)) {
       scripListed++;
       continue;
@@ -41503,12 +42780,12 @@ function summarizeTaxYear(input2) {
     dividends += item.amount ?? 0;
   }
   for (const item of input2.transactions) {
-    if (!inWindow(item.dateTime, window)) continue;
+    if (!inWindow(item.dateTime, window2)) continue;
     const type = (item.type ?? "").toUpperCase();
     if (INTEREST.has(type)) interest += item.amount ?? 0;
     else if (type === "FEE") costs.push({ key: "ACCOUNT_FEE", amount: Math.abs(item.amount ?? 0) });
   }
-  const ended = now.getTime() > window.to.getTime();
+  const ended = now.getTime() > window2.to.getTime();
   const notes = [
     "Amounts are in the account currency as reported by Trading 212.",
     "Gains and losses are Trading 212's realised P/L per sale, worked out against your average purchase price at the exchange rate of the sale. Countries match purchases to sales in their own way (for example the UK's same-day and 30-day rules), so use these figures to prepare and check a return, not as the tax due.",
@@ -41530,8 +42807,8 @@ function summarizeTaxYear(input2) {
     yearStart: input2.yearStart.text,
     timeZone: timeZone2,
     firstDay: `${input2.year}-${input2.yearStart.text}`,
-    lastDay: localDay(window.to.getTime(), timeZone2),
-    period: { from: window.from.toISOString(), to: window.to.toISOString() },
+    lastDay: localDay(window2.to.getTime(), timeZone2),
+    period: { from: window2.from.toISOString(), to: window2.to.toISOString() },
     ended,
     disposals: { count, proceeds: round9(proceeds), gains: round9(gains), losses: round9(losses), net: round9(gains + losses) },
     byTicker: [...perTicker].map(([ticker2, row]) => ({ ticker: ticker2, disposals: row.disposals, proceeds: round9(row.proceeds), realizedProfitLoss: round9(row.realizedProfitLoss) })).sort((a, b) => Math.abs(b.realizedProfitLoss) - Math.abs(a.realizedProfitLoss)),
@@ -41767,7 +43044,7 @@ function itemTime(kind, item) {
   const time4 = value ? Date.parse(value) : NaN;
   return Number.isFinite(time4) ? time4 : NaN;
 }
-var periodOfWindow = (window) => ({ ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() });
+var periodOfWindow = (window2) => ({ ...window2.from ? { from: window2.from.toISOString() } : {}, to: window2.to.toISOString() });
 var orderIdOf2 = (id2) => id2 === void 0 || id2 === null || id2 === "" ? {} : { orderId: String(id2) };
 var DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 function parseDate(value, endOfDay2) {
@@ -41824,9 +43101,9 @@ var InsightsService = class {
     this.historyCache.deleteWhere((key) => key.startsWith(`${environment2}:`));
   }
   /** Walk newest-first history pages until the window start or the page budget is reached. */
-  async collect(environment2, kind, window, maxPages = DEFAULT_HISTORY_PAGES, ticker2) {
+  async collect(environment2, kind, window2, maxPages = DEFAULT_HISTORY_PAGES, ticker2) {
     const pages = Math.max(1, Math.min(MAX_HISTORY_PAGES, Math.floor(maxPages)));
-    const start = window.from ? new Date(Math.floor(window.from.getTime() / DAY_MS) * DAY_MS) : void 0;
+    const start = window2.from ? new Date(Math.floor(window2.from.getTime() / DAY_MS) * DAY_MS) : void 0;
     const key = `${environment2}:${kind}:${start?.toISOString() ?? "all"}:${pages}:${ticker2 ?? ""}`;
     const cached2 = this.historyCache.get(key);
     if (cached2) return cached2;
@@ -42033,20 +43310,20 @@ var InsightsService = class {
    * just read, so it need not read it again. `onHistory` is handed the orders and dividends read, for a caller that
    * needs them too (gains by instrument).
    */
-  async performance(environment2, window, maxPages, readValues, onHistory, readFlows) {
+  async performance(environment2, window2, maxPages, readValues, onHistory, readFlows) {
     const client = this.client(environment2);
     const account = await client.getAccountSummary();
     const values = readValues ? await readValues(typeof account.id === "number" ? account.id : void 0, account).catch(() => []) : [];
     const valuedAt = /* @__PURE__ */ new Date();
-    const orders = await this.collect(environment2, "orders", window, maxPages);
-    const dividends = await this.collect(environment2, "dividends", window, maxPages);
-    const transactions = await this.collect(environment2, "transactions", window, maxPages);
+    const orders = await this.collect(environment2, "orders", window2, maxPages);
+    const dividends = await this.collect(environment2, "dividends", window2, maxPages);
+    const transactions = await this.collect(environment2, "transactions", window2, maxPages);
     onHistory?.({ orders, dividends });
     const transfers = readFlows && values.length >= 2 ? await readFlows(orders.items, typeof account.id === "number" ? account.id : void 0, account).catch(() => void 0) : void 0;
     return summarizePerformance({
       environment: environment2,
       account,
-      window,
+      window: window2,
       now: valuedAt,
       orders: orders.items,
       dividends: dividends.items,
@@ -42059,18 +43336,18 @@ var InsightsService = class {
     });
   }
   /** `readValues` reads the days the account's value was recorded since a date (value-history.ts), for the rate its free cash earned. */
-  async income(environment2, window, maxPages, readValues) {
+  async income(environment2, window2, maxPages, readValues) {
     const client = this.client(environment2);
     const [account, positions] = await Promise.all([client.getAccountSummary(), client.getPositions()]);
-    const yearAgo = new Date(Math.min(window.to.getTime() - 365 * DAY_MS, scheduleStart(window.to.getTime())));
-    const fetchWindow = { to: window.to, ...window.from && window.from < yearAgo ? { from: window.from } : window.from ? { from: yearAgo } : {} };
+    const yearAgo = new Date(Math.min(window2.to.getTime() - 365 * DAY_MS, scheduleStart(window2.to.getTime())));
+    const fetchWindow = { to: window2.to, ...window2.from && window2.from < yearAgo ? { from: window2.from } : window2.from ? { from: yearAgo } : {} };
     const dividends = await this.collect(environment2, "dividends", fetchWindow, maxPages);
     const transactions = await this.collect(environment2, "transactions", fetchWindow, maxPages);
-    const cashDays = readValues && window.endsNow !== false ? await readValues(typeof account.id === "number" ? account.id : void 0, isoDay(window.to.getTime() - 365 * DAY_MS)).catch(() => []) : [];
+    const cashDays = readValues && window2.endsNow !== false ? await readValues(typeof account.id === "number" ? account.id : void 0, isoDay(window2.to.getTime() - 365 * DAY_MS)).catch(() => []) : [];
     return summarizeIncome({
       environment: environment2,
       accountCurrency: account.currency ?? "",
-      window,
+      window: window2,
       dividends: dividends.items,
       transactions: transactions.items,
       positions,
@@ -42090,14 +43367,14 @@ var InsightsService = class {
     const timeZone2 = options.timeZone?.trim() || "UTC";
     if (!validTimeZone(timeZone2)) fail("INVALID_INPUT", "timeZone must be an IANA time zone such as Europe/London", { field: "timeZone" });
     const year = options.year ?? currentTaxYear(start, now, timeZone2);
-    const window = taxYearWindow(year, start, timeZone2);
-    if (window.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${isoDay(window.from)} has not started yet`, { field: "year", year });
+    const window2 = taxYearWindow(year, start, timeZone2);
+    if (window2.from.getTime() > now.getTime()) fail("INVALID_INPUT", `The tax year starting ${isoDay(window2.from)} has not started yet`, { field: "year", year });
     const client = this.client(environment2);
     const account = await client.getAccountSummary();
-    const fetchWindow = { from: window.from, to: window.to.getTime() > now.getTime() ? now : window.to };
+    const fetchWindow = { from: window2.from, to: window2.to.getTime() > now.getTime() ? now : window2.to };
     const uk = start.text === "04-06";
     const orders = await this.collect(environment2, "orders", uk ? { to: now } : fetchWindow, options.maxPages);
-    const ordersTruncated = orders.truncated && !(uk && orders.items.some((item) => itemTime("orders", item) < window.from.getTime()));
+    const ordersTruncated = orders.truncated && !(uk && orders.items.some((item) => itemTime("orders", item) < window2.from.getTime()));
     const dividends = await this.collect(environment2, "dividends", fetchWindow, options.maxPages);
     const transactions = await this.collect(environment2, "transactions", fetchWindow, options.maxPages);
     const holdings = uk && !orders.truncated ? (await client.getPositions()).flatMap((position) => position.instrument?.ticker ? [{ ticker: position.instrument.ticker, ...position.instrument.isin ? { isin: position.instrument.isin } : {}, quantity: position.quantity }] : []) : void 0;
@@ -42121,7 +43398,7 @@ var InsightsService = class {
    * Dividends and cash movements (deposits, withdrawals, interest, fees) one by one, newest first,
    * with totals per type. `types` takes DIVIDEND and Trading 212's transaction types; a ticker limits it to dividends.
    */
-  async cashHistory(environment2, window, options = {}) {
+  async cashHistory(environment2, window2, options = {}) {
     let exact2;
     if (options.ticker?.trim()) {
       try {
@@ -42134,11 +43411,11 @@ var InsightsService = class {
     const wantDividends = !types.size || types.has("DIVIDEND");
     const wantCash = !options.ticker?.trim() && (!types.size || [...types].some((type) => type !== "DIVIDEND"));
     const [dividends, transactions] = await Promise.all([
-      wantDividends ? this.collect(environment2, "dividends", window, options.maxPages, exact2) : void 0,
-      wantCash ? this.collect(environment2, "transactions", window, options.maxPages) : void 0
+      wantDividends ? this.collect(environment2, "dividends", window2, options.maxPages, exact2) : void 0,
+      wantCash ? this.collect(environment2, "transactions", window2, options.maxPages) : void 0
     ]);
     const wanted = options.ticker?.trim().toUpperCase();
-    const inWindow3 = (time4) => Number.isFinite(time4) && time4 <= window.to.getTime() && (!window.from || time4 >= window.from.getTime());
+    const inWindow3 = (time4) => Number.isFinite(time4) && time4 <= window2.to.getTime() && (!window2.from || time4 >= window2.from.getTime());
     const items = [
       ...(dividends?.items ?? []).filter((item) => !wanted || (exact2 ? (item.ticker ?? item.instrument?.ticker) === exact2 : (item.ticker ?? "").toUpperCase().startsWith(wanted))).filter((item) => inWindow3(itemTime("dividends", item))).map((item) => ({
         date: item.paidOn ?? "",
@@ -42167,7 +43444,7 @@ var InsightsService = class {
     return {
       kind: "cash_history",
       environment: environment2,
-      period: periodOfWindow(window),
+      period: periodOfWindow(window2),
       // A page of the window's entries, newest first: `offset` passes over those already listed.
       items: items.slice(offset, offset + Math.max(1, Math.min(500, options.limit ?? 100))),
       count: items.length,
@@ -42180,7 +43457,7 @@ var InsightsService = class {
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     };
   }
-  async tradeHistory(environment2, window, ticker2, limit = 50, maxPages, includeUnfilled = false, from = 0, source) {
+  async tradeHistory(environment2, window2, ticker2, limit = 50, maxPages, includeUnfilled = false, from = 0, source) {
     let exact2;
     if (ticker2?.trim()) {
       try {
@@ -42189,12 +43466,12 @@ var InsightsService = class {
         exact2 = void 0;
       }
     }
-    const collected = await this.collect(environment2, "orders", window, maxPages, exact2);
+    const collected = await this.collect(environment2, "orders", window2, maxPages, exact2);
     const wanted = ticker2?.trim().toUpperCase();
     const matches = (value) => exact2 ? value === exact2.toUpperCase() : value === wanted || value.startsWith(`${wanted}_`);
     const inWindow3 = collected.items.filter((item) => !wanted || matches((item.order?.ticker ?? item.order?.instrument?.ticker ?? "").toUpperCase())).filter((item) => !source || isTradeType(item.fill?.type) && tradeSource(item.order?.initiatedFrom) === source).filter((item) => {
       const time4 = itemTime("orders", item);
-      return Number.isFinite(time4) && time4 <= window.to.getTime() && (!window.from || time4 >= window.from.getTime());
+      return Number.isFinite(time4) && time4 <= window2.to.getTime() && (!window2.from || time4 >= window2.from.getTime());
     });
     const max = Math.max(1, Math.min(200, limit));
     const offset = Math.max(0, Math.floor(from));
@@ -42252,7 +43529,7 @@ var InsightsService = class {
     return {
       kind: "trade_history",
       environment: environment2,
-      period: periodOfWindow(window),
+      period: periodOfWindow(window2),
       fills,
       count: filled.length,
       limit: max,
@@ -42306,9 +43583,9 @@ var InsightsService = class {
    * and transactions. That one is given instead, as `reused`, rather than a second report of the same records. When
    * the reports cannot be listed nothing is requested: the failure is given, so asking again does not build two.
    */
-  async requestExport(environment2, window) {
-    const timeFrom = (window.from ?? new Date(window.to.getTime() - 365 * DAY_MS)).toISOString();
-    const timeTo = window.to.toISOString();
+  async requestExport(environment2, window2) {
+    const timeFrom = (window2.from ?? new Date(window2.to.getTime() - 365 * DAY_MS)).toISOString();
+    const timeTo = window2.to.toISOString();
     const client = this.client(environment2);
     const reports2 = await client.listExports();
     const whole = (report) => ["includeDividends", "includeInterest", "includeOrders", "includeTransactions"].every((flag2) => report.dataIncluded?.[flag2] === true);
@@ -44609,8 +45886,8 @@ function dayIdentity(input2) {
     ...session.guessed ? { guessed: true } : {}
   };
 }
-async function dayMove(deps, context, input2) {
-  const { environment: environment2, now, from, accountCurrency, rates } = context;
+async function dayMove(deps, context2, input2) {
+  const { environment: environment2, now, from, accountCurrency, rates } = context2;
   const { ticker: ticker2, instrument, session, fills: own2 } = input2;
   const identity = dayIdentity(input2);
   const { day: day3, previous: lastSession, previousClose: lastClosed } = session;
@@ -44714,7 +45991,7 @@ async function portfolioToday(deps, environment2, now = /* @__PURE__ */ new Date
   const held = new Set(positions.map((position) => position.instrument.ticker));
   const soldOut = [...new Set(fills.filter((fill) => !held.has(fill.ticker)).map((fill) => fill.ticker))].filter((ticker2) => dayFills(ticker2).some((fill) => fill.side === "sell"));
   const items = [...positions.map((position) => ({ ticker: position.instrument.ticker, position })), ...soldOut.map((ticker2) => ({ ticker: ticker2 }))];
-  const context = { environment: environment2, now, from, ...accountCurrency ? { accountCurrency } : {}, rates };
+  const context2 = { environment: environment2, now, from, ...accountCurrency ? { accountCurrency } : {}, rates };
   const move = ({ ticker: ticker2, position }, ask2) => {
     const input2 = {
       ticker: ticker2,
@@ -44723,7 +46000,7 @@ async function portfolioToday(deps, environment2, now = /* @__PURE__ */ new Date
       session: session(ticker2),
       fills: dayFills(ticker2)
     };
-    return ask2 ? dayMove(deps, context, input2) : Promise.resolve({ ...dayIdentity(input2), missing: "later", problem: "Asked on the next read: this one ran out of time." });
+    return ask2 ? dayMove(deps, context2, input2) : Promise.resolve({ ...dayIdentity(input2), missing: "later", problem: "Asked on the next read: this one ran out of time." });
   };
   const deadline = Date.now() + (deps.budgetMs ?? READ_BUDGET_MS);
   const moves = await eachLimited(items, CONCURRENCY, deadline, (item) => move(item, true), (item) => move(item, false));
@@ -45126,24 +46403,24 @@ var JOURNAL = itemKind({
   limit: { count: MAX_JOURNAL_ENTRIES, per: "server" },
   id: byId(),
   order: (a, b) => byCreated(a, b) || a.id.localeCompare(b.id),
-  restore: (entry, key, context) => {
+  restore: (entry, key, context2) => {
     let next = entry;
-    if (context.cross && (entry.orderId !== void 0 || entry.order !== void 0)) {
+    if (context2.cross && (entry.orderId !== void 0 || entry.order !== void 0)) {
       const { orderId: _orderId, order: _order, ...rest } = entry;
       next = rest;
-      context.note("order_links_dropped");
+      context2.note("order_links_dropped");
     }
     if (next.orderId === void 0) return next;
-    if (!context.scratch.has("")) {
-      context.scratch.set("", "");
-      if (context.mode === "merge") for (const mine of context.mine) {
+    if (!context2.scratch.has("")) {
+      context2.scratch.set("", "");
+      if (context2.mode === "merge") for (const mine of context2.mine) {
         const orderId = mine.value.orderId;
-        if (orderId) context.scratch.set(orderId, mine.key);
+        if (orderId) context2.scratch.set(orderId, mine.key);
       }
     }
-    const holder = context.scratch.get(next.orderId);
+    const holder = context2.scratch.get(next.orderId);
     if (holder !== void 0 && holder !== key) return "order_has_note";
-    context.scratch.set(next.orderId, key);
+    context2.scratch.set(next.orderId, key);
     return next;
   }
 });
@@ -45166,16 +46443,16 @@ var PLANS = itemKind({
   id: byId(),
   stored: (plan2) => storedPlan(plan2),
   order: (a, b) => byCreated(a, b) || a.id.localeCompare(b.id),
-  restore: (plan2, _key, context) => {
+  restore: (plan2, _key, context2) => {
     const { inFlightDueAt: _due, inFlightSince: _since, ...rest } = plan2;
     let next = rest;
     if (next.autoExecute) {
       next = { ...next, autoExecute: false };
-      context.note("auto_execute_off");
+      context2.note("auto_execute_off");
     }
-    if (!(Date.parse(next.nextRunAt) > context.now.getTime())) {
-      next = { ...next, nextRunAt: scheduleFrom(next, context.now).toISOString() };
-      context.note("plans_rescheduled");
+    if (!(Date.parse(next.nextRunAt) > context2.now.getTime())) {
+      next = { ...next, nextRunAt: scheduleFrom(next, context2.now).toISOString() };
+      context2.note("plans_rescheduled");
     }
     assertAutoExecuteAllowed(next.environment, next.autoExecute);
     return next;
@@ -45267,11 +46544,11 @@ var documentSchema = external_exports.object({
     const item = itemKindOf(kind);
     return [kind, (item ? external_exports.array(item.item).max(item.max) : external_exports.array(valuePoint).max(MAX_VALUE_DAYS)).optional()];
   })))
-}).superRefine((document, context) => {
+}).superRefine((document, context2) => {
   for (const kind of BACKUP_KINDS) {
     if (kind === "valueHistory") continue;
     document.data[kind]?.forEach((item, index) => {
-      if (item.environment !== document.environment) context.addIssue({ code: "custom", path: ["data", kind, index, "environment"], message: `Not the backup's account (${document.environment})` });
+      if (item.environment !== document.environment) context2.addIssue({ code: "custom", path: ["data", kind, index, "environment"], message: `Not the backup's account (${document.environment})` });
     });
   }
 });
@@ -45472,7 +46749,7 @@ var Backups = class {
     const existing = await this.deps.store.list(prefixOf(kind.kind));
     const byKey = new Map(existing.map((entry) => [entry.key, entry.value]));
     const mine = existing.filter((entry) => entry.value?.environment === run.target);
-    const context = { ...run, mine, note, scratch: /* @__PURE__ */ new Map() };
+    const context2 = { ...run, mine, note, scratch: /* @__PURE__ */ new Map() };
     const others = existing.length - mine.length;
     const limit = !kind.limit ? Infinity : kind.limit.per === "account" ? kind.limit.count : kind.limit.count - others;
     const mineKeys = new Set(mine.map((entry) => entry.key));
@@ -45502,7 +46779,7 @@ var Backups = class {
         continue;
       }
       handled.add(key);
-      const restored = kind.restore ? kind.restore(item, key, context) : item;
+      const restored = kind.restore ? kind.restore(item, key, context2) : item;
       if (typeof restored === "string") {
         note(restored);
         counts.skipped += 1;
@@ -45861,7 +47138,7 @@ function shrunkCovariance(returns, means) {
   const target = sample.map((row, i) => row.map((cell, j2) => i === j2 ? cell : average * sd[i] * sd[j2]));
   const stray = (i, j2, t) => centred[i][t] * centred[j2][t] - sample[i][j2];
   let doubt = 0;
-  let shared = 0;
+  let shared2 = 0;
   let apart = 0;
   for (let i = 0; i < n; i += 1) {
     for (let j2 = 0; j2 < n; j2 += 1) {
@@ -45875,12 +47152,12 @@ function shrunkCovariance(returns, means) {
         withJ += stray(j2, j2, t) * cross;
       }
       doubt += square / weeks;
-      if (i === j2) shared += square / weeks;
-      else shared += average / 2 * (sd[j2] / sd[i] * withI / weeks + sd[i] / sd[j2] * withJ / weeks);
+      if (i === j2) shared2 += square / weeks;
+      else shared2 += average / 2 * (sd[j2] / sd[i] * withI / weeks + sd[i] / sd[j2] * withJ / weeks);
       apart += (target[i][j2] - sample[i][j2]) ** 2;
     }
   }
-  const weight2 = apart > 0 ? Math.max(0, Math.min(1, (doubt - shared) / apart / weeks)) : 1;
+  const weight2 = apart > 0 ? Math.max(0, Math.min(1, (doubt - shared2) / apart / weeks)) : 1;
   return yearly(sample.map((row, i) => row.map((cell, j2) => weight2 * target[i][j2] + (1 - weight2) * cell)));
 }
 function solvedOn(covariance, returns, means, own2) {
@@ -46462,7 +47739,7 @@ function targetAllocation2(data) {
     ...data.drift ? driftLines(data.drift) : []
   ];
 }
-function performance(data) {
+function performance2(data) {
   const c = data.accountCurrency;
   return [
     `Period ${data.period.from ? day2(data.period.from) : "all history"} to ${day2(data.period.to)}, amounts in ${c}.`,
@@ -47016,7 +48293,7 @@ function describePayload(data) {
       lines = allocation(payload2);
       break;
     case "performance":
-      lines = performance(payload2);
+      lines = performance2(payload2);
       break;
     case "income":
       lines = income(payload2);
@@ -47189,10 +48466,10 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
   const position = held ?? dashboard2.positions.find((item) => item.instrument.ticker === ticker2);
   const total = dashboard2.account?.totalValue;
   const value = position?.walletImpact?.currentValue;
-  const window = { from: new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS), to: now };
-  const dividendWindow = { from: new Date(Math.min(window.from.getTime(), scheduleStart(now.getTime()))), to: now };
+  const window2 = { from: new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS - 365 * DAY_MS), to: now };
+  const dividendWindow = { from: new Date(Math.min(window2.from.getTime(), scheduleStart(now.getTime()))), to: now };
   const historyRead = Promise.all([
-    deps.insights.tradeHistory(environment2, window, ticker2, MAX_CHART_FILLS, HISTORY_PAGES),
+    deps.insights.tradeHistory(environment2, window2, ticker2, MAX_CHART_FILLS, HISTORY_PAGES),
     deps.insights.cashHistory(environment2, dividendWindow, { ticker: ticker2, types: ["DIVIDEND"], limit: MAX_DIVIDENDS, maxPages: HISTORY_PAGES })
   ]).catch((error62) => asStructuredError(error62));
   const fills = historyRead.then((read2) => Array.isArray(read2) ? read2[0].fills.flatMap((fill) => fill.filledAt && fill.price && isTradeType(fill.fillType) ? [{ at: fill.filledAt, price: fill.price }] : []) : []);
@@ -47211,7 +48488,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
     // read leaves the page without notes rather than without everything else.
     deps.journal.list(environment2).catch(() => []),
     historyRead,
-    deps.priceHistory?.({ instrument: subject, from: window.from, ...position?.currentPrice ? { last: position.currentPrice } : { quote: quoteRead.then((read2) => read2?.price) }, levels, fills }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message })),
+    deps.priceHistory?.({ instrument: subject, from: window2.from, ...position?.currentPrice ? { last: position.currentPrice } : { quote: quoteRead.then((read2) => read2?.price) }, levels, fills }).catch((error62) => ({ missing: "data", problem: asStructuredError(error62).message })),
     quoteRead,
     deps.watchlist?.get(environment2, ticker2).catch(() => void 0),
     subjectRead,
@@ -47263,7 +48540,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
   const moved = prices && "prices" in prices ? await dayMove({ priceHistory: async () => prices, ...deps.closes ? { closes: deps.closes } : {} }, {
     environment: environment2,
     now,
-    from: window.from,
+    from: window2.from,
     ...accountCurrency ? { accountCurrency } : {},
     rates
   }, {
@@ -47296,7 +48573,7 @@ async function holdingDetail(deps, environment2, query, now = /* @__PURE__ */ ne
     ...market ? { market } : {},
     ...Array.isArray(history) ? {
       history: {
-        from: window.from.toISOString(),
+        from: window2.from.toISOString(),
         dividendsFrom: dividendWindow.from.toISOString(),
         fills: listedFills.map((fill) => ({
           ...fill.orderId ? { orderId: fill.orderId } : {},
@@ -47462,10 +48739,10 @@ function summarizeJournalReview(input2) {
     timestamp: now.toISOString()
   };
 }
-async function journalReview2(deps, environment2, window, options = {}, now = /* @__PURE__ */ new Date()) {
+async function journalReview2(deps, environment2, window2, options = {}, now = /* @__PURE__ */ new Date()) {
   const [notes, history, positions, instruments] = await Promise.all([
     deps.journal.list(environment2),
-    deps.insights.collect(environment2, "orders", window, options.maxPages ?? DEFAULT_HISTORY_PAGES),
+    deps.insights.collect(environment2, "orders", window2, options.maxPages ?? DEFAULT_HISTORY_PAGES),
     deps.trading.positions(environment2),
     deps.trading.instruments(environment2).catch(() => [])
   ]);
@@ -47474,7 +48751,7 @@ async function journalReview2(deps, environment2, window, options = {}, now = /*
     if (position.instrument?.ticker && position.currentPrice && position.currentPrice > 0) prices.set(position.instrument.ticker, position.currentPrice);
   }
   const names = new Map(instruments.map((instrument) => [instrument.ticker, instrument.name ?? instrument.shortName ?? instrument.ticker]));
-  const { matched } = matchNotes({ notes, orders: history.items, window, ...options.tag ? { tag: options.tag } : {} });
+  const { matched } = matchNotes({ notes, orders: history.items, window: window2, ...options.tag ? { tag: options.tag } : {} });
   const wanted = [...new Set(matched.map(({ entry, item }) => tickerOf2(item, entry)))].filter((ticker2) => !prices.has(ticker2));
   const quoted2 = /* @__PURE__ */ new Set();
   for (const ticker2 of wanted.slice(0, MAX_REVIEW_QUOTES)) {
@@ -47489,7 +48766,7 @@ async function journalReview2(deps, environment2, window, options = {}, now = /*
     environment: environment2,
     notes,
     orders: history.items,
-    window,
+    window: window2,
     prices,
     quoted: quoted2,
     notQuoted: wanted.slice(MAX_REVIEW_QUOTES),
@@ -47730,16 +49007,16 @@ function attributeGains(input2) {
     missing
   };
 }
-async function readAttribution(deps, environment2, window, maxPages, now = /* @__PURE__ */ new Date()) {
-  const from = window.from ? Math.floor(window.from.getTime() / DAY_MS) * DAY_MS : void 0;
-  const to = Math.min(window.to.getTime(), now.getTime());
-  if (window.to.getTime() < now.getTime() - 5 * 6e4) {
+async function readAttribution(deps, environment2, window2, maxPages, now = /* @__PURE__ */ new Date()) {
+  const from = window2.from ? Math.floor(window2.from.getTime() / DAY_MS) * DAY_MS : void 0;
+  const to = Math.min(window2.to.getTime(), now.getTime());
+  if (window2.to.getTime() < now.getTime() - 5 * 6e4) {
     return { attributionMissing: "period", attributionProblem: "Only today's holdings are known, so gains by instrument need a period that ends now." };
   }
   const [dashboard2, orders, dividends] = await Promise.all([
     deps.trading.getDashboard(environment2, 15e3),
-    deps.history?.orders ?? deps.insights.collect(environment2, "orders", window, maxPages),
-    deps.history?.dividends ?? deps.insights.collect(environment2, "dividends", window, maxPages)
+    deps.history?.orders ?? deps.insights.collect(environment2, "orders", window2, maxPages),
+    deps.history?.dividends ?? deps.insights.collect(environment2, "dividends", window2, maxPages)
   ]);
   if (orders.truncated || dividends.truncated) {
     return {
@@ -48624,17 +49901,17 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     },
     async ({ environment: environment2, period, from, to, maxPages, benchmark: benchmark2, estimates }) => {
       try {
-        const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
+        const window2 = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
         let history;
         let valueEstimate;
         const summary = await insights.performance(
           environment2,
-          window,
+          window2,
           maxPages,
           async (account, summary2) => {
             const read = await valueEstimates.forWindow(
               environment2,
-              { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() },
+              { ...window2.from ? { from: window2.from.toISOString() } : {}, to: window2.to.toISOString() },
               { ...account === void 0 ? {} : { account }, summary: summary2, estimates }
             );
             valueEstimate = read.estimate;
@@ -48649,7 +49926,7 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
         const [compared, attributed] = await Promise.all([
           compareWithBenchmark({ config: config3, trading, watchlist: watchlist2, priceHistory }, environment2, summary, benchmark2),
           // Gains by instrument are optional: a read that fails leaves them out and says why.
-          readAttribution({ config: config3, trading, insights, priceHistory, ...history ? { history } : {} }, environment2, window, maxPages).catch((error62) => ({ attributionMissing: "data", attributionProblem: asStructuredError(error62).message }))
+          readAttribution({ config: config3, trading, insights, priceHistory, ...history ? { history } : {} }, environment2, window2, maxPages).catch((error62) => ({ attributionMissing: "data", attributionProblem: asStructuredError(error62).message }))
         ]);
         const goal = await goals.get(environment2);
         const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...summary, ...valueEstimate ? { valueEstimate } : {}, ...compared, ...attributed, ...goal ? { goal } : {} };
@@ -48845,13 +50122,13 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
       try {
         if (action === "request") {
           if (!canWrite) return toolError(new Error("Requesting a new export needs order tools enabled (trade:write). Listing and reading existing reports works without it."));
-          const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
-          const created = await insights.requestExport(environment2, window);
+          const window2 = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
+          const created = await insights.requestExport(environment2, window2);
           if (created.reused) {
             const status = created.reused.status ?? "queued";
             return result({ kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, requested: created }, `Report ${created.reportId} (${created.reused.timeFrom?.slice(0, 10)} to ${created.reused.timeTo?.slice(0, 10)}) holds this period and is already ${status.toLowerCase()}, so no second one was requested. Read it with action read and reportId ${created.reportId}${/finish/i.test(status) ? "" : " in a minute"}.`);
           }
-          const covered = window.from ? "" : " Without a start date the report covers the last 365 days.";
+          const covered = window2.from ? "" : " Without a start date the report covers the last 365 days.";
           return result({ kind: "history_export", environment: environment2, credentials: credentialStatus(config3), writeEnabled: canWrite, requested: created }, `Requested report ${created.reportId}.${covered} Read it with action read and reportId ${created.reportId} in a minute or so.`);
         }
         if (action === "read") {
@@ -49632,10 +50909,10 @@ function createMcpServer({ changes, trading, insights, automation: automation3, 
     },
     async ({ environment: environment2, period, from, to, maxPages, tag }) => {
       try {
-        const window = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
+        const window2 = parseWindow({ period, ...from ? { from } : {}, ...to ? { to } : {} });
         const filter = tag === void 0 ? void 0 : journalTagFilter(tag);
         if (tag !== void 0 && !filter) return toolError(new Error("tag needs a letter or digit"));
-        const review = await journalReview2({ journal, insights, trading }, environment2, window, { ...filter ? { tag: filter } : {}, maxPages });
+        const review = await journalReview2({ journal, insights, trading }, environment2, window2, { ...filter ? { tag: filter } : {}, maxPages });
         const data = { credentials: credentialStatus(config3), writeEnabled: canWrite, ...review };
         const { overall } = review;
         const edge = overall.averageEdge === void 0 ? "" : `; ${overall.inFavour} of ${overall.priced} went your way, average edge ${overall.averageEdge >= 0 ? "+" : ""}${num2(overall.averageEdge * 100, 1)}%`;
@@ -50634,20 +51911,20 @@ function dividendMark(dividends, now) {
   });
   return { at: now.toISOString(), seen: [...new Set(seen.map(dividendKey))] };
 }
-function digestDividends(dividends, positions, window, now, timeZone2 = "UTC") {
+function digestDividends(dividends, positions, window2, now, timeZone2 = "UTC") {
   const names = new Map(positions.map((position) => [position.instrument.ticker, position.instrument.shortName || symbolFromTicker(position.instrument.ticker)]));
-  const seen = new Set(window.seen ?? []);
+  const seen = new Set(window2.seen ?? []);
   const received = /* @__PURE__ */ new Map();
   for (const item of dividends) {
     const at = Date.parse(item.paidOn ?? "");
     const ticker2 = item.ticker ?? item.instrument?.ticker;
-    if (!ticker2 || !item.amount || !(at > window.since && at <= now.getTime()) || seen.has(dividendKey(item))) continue;
+    if (!ticker2 || !item.amount || !(at > window2.since && at <= now.getTime()) || seen.has(dividendKey(item))) continue;
     received.set(ticker2, (received.get(ticker2) ?? 0) + item.amount);
   }
   const today = startOfDay(localDay(now.getTime(), timeZone2));
   const day3 = isoDay(today);
   const weekAgo = isoDay(today - WEEK_MS2);
-  const upcoming = window.truncated ? [] : expectedDividends(dividends, positions, Math.min(monthStart(today), today - WEEK_MS2), today + WEEK_MS2, now);
+  const upcoming = window2.truncated ? [] : expectedDividends(dividends, positions, Math.min(monthStart(today), today - WEEK_MS2), today + WEEK_MS2, now);
   const expected = upcoming.filter((payment) => payment.on >= weekAgo).map((payment) => ({ name: names.get(payment.ticker) ?? payment.ticker, on: payment.on, amount: payment.amount, due: payment.on < day3 }));
   return {
     received: [...received].filter(([, amount2]) => amount2 > 0).sort((a, b) => b[1] - a[1]).map(([ticker2, amount2]) => ({ name: names.get(ticker2) ?? ticker2, amount: round21(amount2) })),
@@ -50928,10 +52205,10 @@ var PeriodicReports = class {
         if (claim2.count > 1) continue;
         let delivered = false;
         try {
-          const window = { from: new Date(midnight(period.first, digest2.timeZone)), to: new Date(midnight(addDays(period.last, 1), digest2.timeZone) - 1), endsNow: false };
-          const summary = await this.deps.performance(environment2, window);
+          const window2 = { from: new Date(midnight(period.first, digest2.timeZone)), to: new Date(midnight(addDays(period.last, 1), digest2.timeZone) - 1), endsNow: false };
+          const summary = await this.deps.performance(environment2, window2);
           const goal = await this.deps.goal?.(environment2).catch(() => void 0);
-          const goalValue = goal && !summary.valueHistory?.length ? await this.deps.lastValue?.(environment2, window).catch(() => void 0) : void 0;
+          const goalValue = goal && !summary.valueHistory?.length ? await this.deps.lastValue?.(environment2, window2).catch(() => void 0) : void 0;
           const text = reportText(kind, period, summary, this.deps.config.notifyLocale, goal, goalValue);
           const type = kind === "weekly" ? "weekly_report" : "monthly_report";
           const event = { id: crypto.randomUUID(), timestamp: now.toISOString(), environment: environment2, type, outcome: text };
@@ -51095,7 +52372,7 @@ var endOfDay = (date5) => startOfDay(date5) + DAY_MS - 1;
 var round23 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits || 0;
 var tickerOf3 = (item) => item.order?.ticker ?? item.order?.instrument?.ticker;
 var percent2 = (value) => `${round23(value * 100, 1)}%`;
-function major2(currency) {
+function major3(currency) {
   return { code: currencyOfAccount(currency), scale: unitsPerMajor(currency) };
 }
 function everyDay(first, last) {
@@ -51184,9 +52461,9 @@ function prepareMarket(input2) {
     const time4 = Date.parse(item.fill.filledAt ?? "");
     fills.push({ item, ticker: ticker2, time: time4, quantity: signedFillQuantity(item) * (Number.isFinite(time4) ? splitFactor(freeSplits.get(ticker2), time4) : 1) });
   }
-  const account = major2(input2.accountCurrency);
+  const account = major3(input2.accountCurrency);
   const rateOn = (currency, date5) => {
-    const instrument = major2(currency);
+    const instrument = major3(currency);
     if (instrument.code === account.code) return instrument.scale / account.scale;
     const series = input2.rates.get(currency.toUpperCase());
     return series ? onOrBefore(series, date5)?.close : void 0;
@@ -51457,9 +52734,9 @@ var ValueBackfill = class {
       if (currency) currencies.set(ticker2, currency.toUpperCase());
     }
     const todayRates = knownFxRates(positions, accountCurrency);
-    const accountMajor = major2(accountCurrency);
-    const foreign2 = [...new Set(currencies.values())].filter((currency) => major2(currency).code !== accountMajor.code);
-    const fxReads = new Map(foreign2.map((currency) => [currency, this.deps.quotes?.fxHistory ? this.deps.quotes.fxHistory(accountMajor.code, major2(currency).code, from).catch(() => null) : Promise.resolve(null)]));
+    const accountMajor = major3(accountCurrency);
+    const foreign2 = [...new Set(currencies.values())].filter((currency) => major3(currency).code !== accountMajor.code);
+    const fxReads = new Map(foreign2.map((currency) => [currency, this.deps.quotes?.fxHistory ? this.deps.quotes.fxHistory(accountMajor.code, major3(currency).code, from).catch(() => null) : Promise.resolve(null)]));
     const missing = /* @__PURE__ */ new Map();
     const closes2 = /* @__PURE__ */ new Map();
     const read = async (ticker2) => {
@@ -51489,7 +52766,7 @@ var ValueBackfill = class {
     });
     const rates = /* @__PURE__ */ new Map();
     for (const currency of foreign2) {
-      const instrument = major2(currency);
+      const instrument = major3(currency);
       const implied = todayRates[currency];
       const answer = await settleWithin(fxReads.get(currency), Math.max(500, deadline - Date.now()));
       if (answer === void 0) late.push(`The daily ${accountMajor.code}/${instrument.code} rates did not come in time.`);
@@ -51519,10 +52796,10 @@ var ValueBackfill = class {
     const cash = typeof account.investments?.currentValue === "number" ? account.totalValue - account.investments.currentValue : cashParts.reduce((sum, value) => sum + value, 0);
     const today = isoDay(now.getTime());
     const from = new Date(startOfDay(today) - ESTIMATE_DAYS * DAY_MS);
-    const window = { from, to: now };
-    const orders = await this.deps.insights.collect(environment2, "orders", window);
-    const dividends = await this.deps.insights.collect(environment2, "dividends", window);
-    const transactions = await this.deps.insights.collect(environment2, "transactions", window);
+    const window2 = { from, to: now };
+    const orders = await this.deps.insights.collect(environment2, "orders", window2);
+    const dividends = await this.deps.insights.collect(environment2, "dividends", window2);
+    const transactions = await this.deps.insights.collect(environment2, "transactions", window2);
     const oldest = (times) => {
       let low = Number.POSITIVE_INFINITY;
       for (const time4 of times) if (Number.isFinite(time4) && time4 < low) low = time4;
@@ -51664,18 +52941,18 @@ var ValueBackfill = class {
    * back to its start (or a year back for a longer one), the estimates, made now if they are due. With `estimates`
    * false, the recorded days alone, said to be so.
    */
-  async forWindow(environment2, window, options = {}) {
+  async forWindow(environment2, window2, options = {}) {
     const now = options.now ?? /* @__PURE__ */ new Date();
     const account = options.account;
-    const range = { ...window.from ? { from: window.from } : {}, to: window.to, withStart: true, ...account === void 0 ? {} : { account } };
+    const range = { ...window2.from ? { from: window2.from } : {}, to: window2.to, withStart: true, ...account === void 0 ? {} : { account } };
     const recorded = () => this.deps.values.points(environment2, range);
     const all = await this.deps.values.points(environment2, account === void 0 ? {} : { account });
     const reach = isoDay(startOfDay(isoDay(now.getTime())) - ESTIMATE_DAYS * DAY_MS);
-    const fromDay = window.from ? isoDay(Date.parse(window.from)) : reach;
+    const fromDay = window2.from ? isoDay(Date.parse(window2.from)) : reach;
     const start = fromDay > reach ? fromDay : reach;
     if (all[0] && all[0].date <= addDays(start, COVER_SLACK_DAYS)) return { points: await recorded() };
     if (options.estimates === false) return { points: await recorded(), estimate: { status: "off" } };
-    if (isoDay(Date.parse(window.to)) < reach) {
+    if (isoDay(Date.parse(window2.to)) < reach) {
       return { points: await recorded(), estimate: { status: "unavailable", missing: "range", problem: `Estimates reach back a year, to ${reach}; this period ends before that.` } };
     }
     let run = await this.lastRun(environment2);
@@ -51685,20 +52962,20 @@ var ValueBackfill = class {
     if (!run || account !== void 0 && run.account !== void 0 && run.account !== account) return { points: await recorded() };
     const points3 = await this.deps.values.points(environment2, { ...range, estimated: run.status === "used" });
     const estimated = points3.filter((point) => point.estimated);
-    const shared = {
+    const shared2 = {
       ...run.check ? { check: { ...run.check, limit: ESTIMATE_CHECK_LIMIT } } : {},
       estimatedAt: run.ranAt
     };
     if (run.status === "used" && estimated.length) {
       return {
         points: points3,
-        estimate: { status: "used", from: estimated[0].date, to: estimated[estimated.length - 1].date, days: estimated.length, ...shared, ...run.missing ? { missing: run.missing, problem: run.problem ?? "" } : {} }
+        estimate: { status: "used", from: estimated[0].date, to: estimated[estimated.length - 1].date, days: estimated.length, ...shared2, ...run.missing ? { missing: run.missing, problem: run.problem ?? "" } : {} }
       };
     }
     if (run.status === "used") {
-      return { points: points3, estimate: { status: "unavailable", missing: run.missing ?? "range", problem: run.problem ?? "No estimated day falls in this period.", ...shared } };
+      return { points: points3, estimate: { status: "unavailable", missing: run.missing ?? "range", problem: run.problem ?? "No estimated day falls in this period.", ...shared2 } };
     }
-    return { points: points3, estimate: { status: run.status, ...run.missing ? { missing: run.missing } : {}, ...run.problem ? { problem: run.problem } : {}, ...shared } };
+    return { points: points3, estimate: { status: run.status, ...run.missing ? { missing: run.missing } : {}, ...run.problem ? { problem: run.problem } : {}, ...shared2 } };
   }
 };
 
@@ -51797,16 +53074,16 @@ function createServices(input2) {
     config: deps.config,
     store: deps.store,
     trading,
-    performance: (environment2, window) => insights.performance(
+    performance: (environment2, window2) => insights.performance(
       environment2,
-      window,
+      window2,
       void 0,
-      (account) => values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } }),
+      (account) => values.points(environment2, { ...window2.from ? { from: window2.from.toISOString() } : {}, to: window2.to.toISOString(), withStart: true, ...account === void 0 ? {} : { account } }),
       void 0,
       (orders2, account, summary) => estimates.transferFlows(environment2, orders2, { ...account === void 0 ? {} : { account }, summary })
     ),
     goal: (environment2) => goals.get(environment2),
-    lastValue: async (environment2, window) => (await values.points(environment2, { ...window.from ? { from: window.from.toISOString() } : {}, to: window.to.toISOString() })).at(-1)?.totalValue,
+    lastValue: async (environment2, window2) => (await values.points(environment2, { ...window2.from ? { from: window2.from.toISOString() } : {}, to: window2.to.toISOString() })).at(-1)?.totalValue,
     ...notify ? { notify } : {}
   });
   const stage = async (name, run) => {
