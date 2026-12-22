@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -59,6 +60,53 @@ class CheckSourcesTestCase(unittest.TestCase):
 
     def test_bot_protection_status_is_not_reported(self) -> None:
         self.assertEqual([], online_findings(self.sources, lambda url: (429, {})))
+
+    def test_site_that_answers_404_to_every_script_is_not_reported(self) -> None:
+        asked: list[str] = []
+
+        def fetch(url: str) -> tuple[int, dict]:
+            asked.append(url)
+            return (404, {}) if url.startswith("https://example.org/") else (200, {})
+
+        guide = self.sources[-1]
+        self.assertEqual([], online_findings([*self.sources, guide], fetch))
+        self.assertEqual(1, asked.count("https://example.org/"), "the home page is asked once per site")
+        # A registered home page is still reported, and does not change the answer for the other pages.
+        home = replace(guide, url="https://example.org/")
+        self.assertEqual([home], [finding.source for finding in online_findings([home, guide], fetch)])
+
+    def test_missing_home_page_and_missing_repository_are_reported(self) -> None:
+        def fetch(url: str) -> tuple[int, dict]:
+            return (404, {}) if "docs.example.org" in url or "github.com" in url else (200, {})
+
+        self.assertEqual(
+            ["https://docs.example.org/", "https://github.com/example/repo"],
+            [finding.source.url for finding in online_findings(self.sources, fetch)],
+        )
+
+    def test_repository_registered_as_archived_is_not_reported_again(self) -> None:
+        path = self.root / "maintenance/development/foo/sources.md"
+        path.write_text(REGISTER.replace("| Repo |", "| Repo (archived) |"), encoding="utf-8")
+        sources = collect_sources(self.root)
+
+        def fetch(archived: bool, status: int = 200):
+            return lambda url: (status, {"archived": archived}) if "github.com" in url else (200, {})
+
+        self.assertEqual([], online_findings(sources, fetch(archived=True)))
+        self.assertEqual(1, len(online_findings(sources, fetch(archived=True, status=404))))
+        # Its review date still counts.
+        self.assertEqual(1, len(review_findings(sources, date(2026, 10, 4), 6)))
+
+    def test_one_dropped_connection_is_retried(self) -> None:
+        asked: set[str] = set()
+
+        def fetch(url: str) -> tuple[int, dict]:
+            if url not in asked:
+                asked.add(url)
+                raise TimeoutError("timed out")
+            return 200, {}
+
+        self.assertEqual([], online_findings(self.sources, fetch))
 
     def test_unreachable_source_is_a_finding_not_a_crash(self) -> None:
         def fetch(url: str) -> tuple[int, dict]:
