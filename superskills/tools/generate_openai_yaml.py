@@ -131,7 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     for path, content in sorted(generated.items()):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        path.write_text(content, encoding="utf-8", newline="\n")
     if args.skill is None:
         # Orphan cleanup only makes sense on a full run: a single-skill run
         # must never delete the other skills' files.

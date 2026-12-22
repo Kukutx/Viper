@@ -52,3 +52,5 @@ Decode the delivered file, not the working frames. Count the pixels that change 
 Look at the last quarter and the first frames side by side as a contact sheet.
 
 GIF stores delays in whole hundredths of a second, so rates such as 8, 12 or 30 fps get uneven delays: carry the rounding forward so that the total length stays right, or use 10, 20 or 25 fps.
+
+A GIF is small when each frame stores only the rectangle that changed, with unchanged pixels transparent: the same 32 frames of 360×280 took 620 KB stored whole and 51 KB this way. Pillow does it when all frames share one palette; many small encoders do not, so read the frame sizes in the file. Clearing every frame (disposal 2) undoes it, and a transparent background needs that wherever something moves away: keep the background opaque when size matters. So does motion over the whole picture, such as a shimmer or a drifting sky.

@@ -319,7 +319,7 @@ class AffectedSinceTestCase(LiveEvalFixture):
             affected_since(self.root, "no-such-branch")
         with self.assertRaisesRegex(GitError, "invalid git ref"):
             affected_since(self.root, "--output=x")
-        shutil.rmtree(self.repo / ".git")
+        (self.repo / ".git").rename(self.repo / "no-git")
         with self.assertRaisesRegex(GitError, "not inside a git checkout"):
             affected_since(self.root, "HEAD")
 

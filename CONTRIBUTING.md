@@ -70,7 +70,7 @@ Commit subjects name the kind of change and the project: `fix(tradepilot212): ..
 
 - DevMate tags the bare version, `X.Y.Z`: Obsidian finds community plugin releases by it.
 - Every other project tags `<folder>/v<version>` (its `tagPrefix` in `tools/projects.json` says otherwise only for DevMate) and marks its GitHub releases as not latest (`gh release create --latest=false`), so that GitHub's "Latest" stays DevMate's.
-- A ruleset protects both tag patterns from being moved or deleted.
+- A ruleset protects both tag patterns from being moved or deleted, and does not let a workflow create them: the owner pushes the tag, and the release workflow runs on it.
 
 ### Workflows
 

@@ -150,7 +150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"skill.yaml files are up to date ({len(generated)})")
         return 0
     for path, content in sorted(generated.items()):
-        path.write_text(content, encoding="utf-8")
+        path.write_text(content, encoding="utf-8", newline="\n")
     print(f"skill.yaml files written: {len(generated)}")
     return 0
 
