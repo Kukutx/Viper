@@ -21,6 +21,8 @@ addon/test-framework compatible versions
 
 优先使用项目已有 export preset，不在 CI 里再造一套平台配置。
 
+代码按路径读取的非资源文件（`.json`、`.csv`、`.txt` 等）要写进 preset 的非资源文件 include filter，否则编辑器里正常、导出包里没有。
+
 确认 preset name、target architecture、platform features 和 output path。Secrets/signing credentials 不进入 repo。
 
 ## Clean-checkout principle
@@ -90,6 +92,8 @@ Android/iOS/store signing：
 需要发布 Web 时额外检查 hosting requirements、compression/cache、base path、browser input/audio restrictions 和 actual hosted smoke test。
 
 不要假设本地 `file://` 等价生产 hosting。
+
+开启 Thread Support 或 GDExtension 支持的 Web 导出需要跨源隔离响应头（`Cross-Origin-Opener-Policy: same-origin`、`Cross-Origin-Embedder-Policy: require-corp`）。先确认托管方能发这两个头，再决定是否开启；发不了又要开启时，用导出项里的 PWA service worker 方案（仍需 secure context）。
 
 ## Release gates
 

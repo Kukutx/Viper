@@ -17,8 +17,8 @@ Maintenance-only. Do not load for normal 3D tasks.
 | Godot release announcements | https://godotengine.org/news/release | latest stable 4.8 (10 Dec 2026); still the 4.x line the description names, no Godot 5 | 2026-12 |
 | Godot demo projects | https://github.com/godotengine/godot-demo-projects | working native 3D patterns and reproducible examples | 2026-09 |
 | GD-Agentic-Skills | https://github.com/thedivergentai/GD-Agentic-Skills | 3D physics/camera coverage and 2D↔3D boundary comparisons | 2026-09 |
-| GodotPrompter | https://github.com/jame581/GodotPrompter | Godot subsystem decomposition and 3D routing comparisons | 2026-09 |
-| awesome-gamedev-agent-skills | https://github.com/gamedev-skills/awesome-gamedev-agent-skills | engine-neutral production and game-feel patterns where applicable | 2026-09 |
+| GodotPrompter | https://github.com/jame581/GodotPrompter | Godot subsystem decomposition and 3D routing comparisons | 2026-12 |
+| awesome-gamedev-agent-skills | https://github.com/gamedev-skills/awesome-gamedev-agent-skills | engine-neutral production and game-feel patterns where applicable | 2026-12 |
 
 ## Explicitly reject as permanent runtime truth
 

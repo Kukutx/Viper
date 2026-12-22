@@ -54,7 +54,8 @@ FIFOs, sockets, devices and oversized files are never promoted.
 
 `coverage.json`: one entry per ledger unit with `unit_id`, `surface`, `boundary`,
 `attack_class` and `status` (`covered`, `deferred` or `out_of_scope`, each with a
-one-line reason).
+one-line reason). Tracked content the checkout lacks is `deferred`, one unit per
+path.
 
 `findings.json`: run metadata (`profile`, `scope`, `source_ref`, `run_status`
 `complete` or `incomplete`, and `incomplete_reason` when incomplete) and a

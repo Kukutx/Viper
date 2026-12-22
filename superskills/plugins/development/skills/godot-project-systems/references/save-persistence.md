@@ -52,6 +52,11 @@ serialize
 
 Use platform/Godot capabilities appropriate to the target.
 
+## Format traps
+
+- JSON has no integer type here: numbers load back as `float`, so convert counts and IDs when validating.
+- Never decode a save the player can edit or share with object decoding (`get_var(true)`, `bytes_to_var_with_objects`): a crafted object can run code.
+
 ## Autosave policy
 
 Use meaningful triggers such as checkpoints, scene transitions, durable transactions, progression events, debounced intervals or lifecycle boundaries. Do not save every frame.

@@ -19,9 +19,9 @@ Maintenance-only. Do not load for normal game tasks.
 | Godot demo projects | https://github.com/godotengine/godot-demo-projects | working native patterns and reproducible examples | 2026-09 |
 | awesome-godot | https://github.com/godotengine/awesome-godot | ecosystem discovery only; not proof of suitability | 2026-09 |
 | GD-Agentic-Skills | https://github.com/thedivergentai/GD-Agentic-Skills | Godot domain decomposition and engineering failure cases | 2026-09 |
-| GodotPrompter | https://github.com/jame581/GodotPrompter | subsystem decomposition and routing comparisons | 2026-09 |
-| awesome-gamedev-agent-skills | https://github.com/gamedev-skills/awesome-gamedev-agent-skills | engine-neutral production and game-feel patterns | 2026-09 |
-| Agent Sprite Forge | https://github.com/0x0funky/agent-sprite-forge | sprite source-to-package handoff and asset workflow comparisons | 2026-09 |
+| GodotPrompter | https://github.com/jame581/GodotPrompter | subsystem decomposition and routing comparisons | 2026-12 |
+| awesome-gamedev-agent-skills | https://github.com/gamedev-skills/awesome-gamedev-agent-skills | engine-neutral production and game-feel patterns | 2026-12 |
+| Agent Sprite Forge | https://github.com/0x0funky/agent-sprite-forge | sprite source-to-package handoff and asset workflow comparisons | 2026-12 |
 
 Only sources with a confirmed canonical location remain in this register. A remembered project name without a resolvable source is not durable provenance.
 
@@ -52,3 +52,5 @@ Weak answers mean the candidate stays out of runtime guidance.
 ## Licensing
 
 Prefer independent synthesis and attribution. Do not copy substantial upstream prose or code. Check the upstream license before importing any code or scripts.
+
+Reviewed 2026-12, commit titles since 2026-09 plus the changes that bear on this pack. Taken: reducing generated pixel art to its real grid (Agent Sprite Forge 0.5 to 0.7, written in `sprite-animation-pipeline`). Not taken: provider routing, map and video tooling (harness code); engine version callouts and API fixes (version-specific facts come from the project's Godot docs); a server-owned multiplayer state rule (multiplayer is outside this pack); a hit-stop overlap fix (bounded and always recovering is already required).

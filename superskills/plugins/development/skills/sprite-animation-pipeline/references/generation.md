@@ -59,6 +59,8 @@ A production prompt should state the relevant invariants:
 
 If the model cannot reliably produce exact pixel geometry, separate creative generation from deterministic packaging.
 
+Generated "pixel art" is usually not on a real grid (uneven pixel sizes, soft edges). Recover the grid and reduce it to one color per cell before any scaling or slot normalization, then scale only by whole factors with nearest-neighbor.
+
 ## Whole-strip workflow
 
 ```text
