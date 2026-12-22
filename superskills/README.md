@@ -31,7 +31,7 @@
 | `support` | `superskills-support` | 3 | Customer support triage, replies and escalations, help-center articles, review replies and win-back. |
 | `writing` | `superskills-writing` | 10 | Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, and Chinese novel writing. |
 
-共 19 个插件、126 个 Skill，版本 1.2.0。
+共 19 个插件、126 个 Skill，版本 1.2.1。
 <!-- END GENERATED: plugin table -->
 
 ## 安装
