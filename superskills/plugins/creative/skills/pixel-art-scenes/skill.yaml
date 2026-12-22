@@ -1,0 +1,7 @@
+name: pixel-art-scenes
+title: Pixel Art Scenes
+description: Compose pixel-art scenes, stills and seamless loops with a plan, computed light, palette ramps and measured checks. Use to draw a whole pixel scene, not sprite sheets or game engine setup.
+category: creative
+include_in_prompt: false
+triggers:
+- pixel art scenes

@@ -77,6 +77,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | plan a promo, trailer or demo video | `creative/promo-video` |
 | narrated short video that explains one knowledge point, with sourced script, storyboard and publish pack | `creative/knowledge-video` |
 | animate art with code, in an art style, from a shot list | `creative/art-animation` |
+| compose a pixel-art scene, still, background or seamless loop | `creative/pixel-art-scenes` |
 | critique a UI screen for usability and accessibility | `design/design-review` |
 | plan, write and build a whole landing or marketing page, from structure to visual system | `design/landing-page-design` |
 | stock reorder quantities, dead stock and purchase orders | `ecommerce/inventory-reorder` |
@@ -211,6 +212,7 @@ Route by what changes implementation, not by the project's dimensional label alo
 
 ```text
 sprite frames/strip geometry/slicing/packing -> sprite-animation-pipeline
+a whole pixel-art scene, still or loop -> pixel-art-scenes
 Godot gameplay and runtime animation behavior -> matching Godot owner
 ```
 

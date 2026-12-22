@@ -17,6 +17,10 @@ A headline about what the user gains, the value shown, a plan comparison with th
 
 Not acceptable: a hidden close button, a confusing plan choice, wording that shames the user for declining, asking before any value was delivered, blocking a critical flow.
 
+## Learning from other apps' paywalls
+
+Choose models by revenue and by the share of their one- and two-star reviews that complain about the paywall, a forced trial or an unexpected charge. High revenue with a low share (a quarter or less) is a model; high revenue with a share near half is a list of what to avoid. State how many reviews were read: twenty show a theme, not a percentage. After a paywall change, watch the same share in the product's own reviews.
+
 ## Frequency and measurement
 
 A cap per session, and a cool-off after a dismissal; start with days rather than hours and treat the length as something to test. Watch for signs of annoyance alongside the conversion figures: how often it is shown, clicks to upgrade, completed purchases, revenue per user, and churn after upgrading.
