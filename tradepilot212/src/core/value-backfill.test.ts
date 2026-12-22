@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createServices } from "../app/services.js";
 import type { HistoryOrderItem, PerformanceSummary, ValuePoint } from "../shared/history.js";
 import type { PricePoint } from "../shared/prices.js";
@@ -392,6 +392,18 @@ describe("estimated days in the value history and the returns", () => {
     const recorded = timeWeightedReturn(points.filter((point) => !point.estimated), [], new Date("2026-06-10T12:00:00Z"))!;
     expect(recorded.estimated).toBeUndefined();
     expect(recorded.months?.some((month) => month.estimated)).toBe(false);
+  });
+
+  // The first of the 365 days is a Saturday, then a Sunday: its close is Friday's, from before the days.
+  it.each([["2026-12-20T12:00:00Z", "2025-12-20"], ["2026-12-21T23:59:00Z", "2025-12-21"]])("reach a whole year back when it starts on a weekend (%s)", async (now, first) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    try {
+      const { estimates, values } = sample();
+      expect(await estimates.run("demo", { budgetMs: 30_000 })).toMatchObject({ status: "used", from: first, days: 365 });
+      expect((await values.points("demo", { estimated: true }))[0]?.date).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("are made for the sample account from its simulated fills and closes, and drawn before its first recorded day", async () => {
