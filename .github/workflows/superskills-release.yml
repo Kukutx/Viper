@@ -1,108 +1,116 @@
 name: superskills release
 
+# Pushing the tag superskills/vX.Y.Z checks that it names the version of every plugin and a commit on main, verifies
+# that commit, and publishes exactly what was built from it: one claude.ai ZIP per Skill, with checksums. The tag comes
+# first because the ruleset on release tags lets no workflow create one.
+# A manual run on the tag does the same and completes a release that an earlier attempt left behind. A manual run on a
+# branch verifies and builds, keeps the result as a workflow artifact and publishes nothing.
 on:
+  push:
+    # Bare version tags belong to DevMate; other projects tag <folder>/v<version>.
+    tags: ['superskills/v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
-    inputs:
-      version:
-        description: Plugin version to release (X.Y.Z); the tag is superskills/vX.Y.Z
-        required: true
-        type: string
 
 permissions:
-  contents: write
-
-defaults:
-  run:
-    working-directory: superskills
+  contents: read
 
 concurrency:
-  group: superskills-release
+  group: superskills-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # Installs and runs third-party code, so it holds no permission to write to the repository.
+  candidate:
+    name: Verify and build
     if: github.repository == 'Kukutx/Viper'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ inputs.version }}
-      # Bare version tags belong to DevMate; other projects tag <folder>/v<version>.
-      TAG: superskills/v${{ inputs.version }}
-
+    defaults:
+      run:
+        working-directory: superskills
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.14"
 
-      - name: Install the Agent Skills reference validator (pinned by hash)
-        run: 'python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r tools/requirements-spec.txt'
-      - name: Verify repository
-        run: python3 tools/check.py --require-spec
-
-      - name: Require a bare X.Y.Z version
+      - name: The tag names the version of every plugin and lies on main
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z without a prefix, got '$VERSION'"; exit 1; }
-
-      - name: Require plugin versions to match the release tag
-        run: |
-          python3 - <<'PY'
-          import json, os, pathlib
-
-          expected = os.environ["VERSION"]
-          versions = {
-              json.loads(path.read_text(encoding="utf-8"))["version"]
-              for path in pathlib.Path("plugins").glob("*/plugin.json")
-          }
-          if versions != {expected}:
-              raise SystemExit(
-                  f"plugin versions {sorted(versions)} do not match {expected}; "
-                  f"run python3 tools/build_manifests.py --version {expected}"
-              )
-          PY
-
-      - name: Reject duplicate release tag
-        run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists. Use a new version."
+          set -euo pipefail
+          versions=$(jq -r .version plugins/*/plugin.json | sort -u)
+          if [ "$TAG" != "superskills/v$versions" ]; then
+            echo "Tag $TAG does not match the plugin versions: $versions"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "Tagged commit $GITHUB_SHA is not contained in main."
             exit 1
           fi
 
-      - name: Build release packages
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.14"
+      - name: Install the Agent Skills reference validator (pinned by hash)
+        run: 'python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r tools/requirements-spec.txt'
+      - name: Run every repository check
+        run: python3 tools/check.py --require-spec
+
+      - name: Build one ZIP per Skill and their checksums
         run: |
-          python3 tools/package_web_skills.py
-          (cd dist && sha256sum claude-web/*.zip > SHA256SUMS.txt)
+          set -euo pipefail
+          python3 tools/package_web_skills.py --output dist/release
+          (cd dist/release && sha256sum -- *.zip > SHA256SUMS.txt)
 
-      - name: Write release notes
+      - name: Write the release notes
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          cat > dist/release-notes.md <<EOF
-          # Superskills ${VERSION}
+          set -euo pipefail
+          previous=$(git tag --list 'superskills/v*' --merged HEAD --sort=-version:refname | grep -vxF -- "$TAG" | head -n 1 || true)
+          {
+            echo "One ZIP per Skill, for claude.ai (Customize > Skills), built from commit ${GITHUB_SHA}. SHA256SUMS.txt has their checksums."
+            echo "Claude Code and Codex install the Skills as plugins from this repository instead: see superskills/README.md."
+            if [ -n "$previous" ]; then
+              printf '\n## Changes since %s\n\n' "${previous#superskills/}"
+              git log --no-merges --format='- %s (%h)' "$previous..HEAD" -- .
+            fi
+          } > dist/release-notes.md
+          cat dist/release-notes.md
 
-          Stable Superskills release with:
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: superskills-release-${{ github.run_id }}
+          if-no-files-found: error
+          path: |
+            superskills/dist/release/*
+            superskills/dist/release-notes.md
 
-          - autonomy-first execution with escalation at true blockers and consequential boundaries;
-          - truthful ATS-safe resume/CV writing;
-          - one installable plugin per category for Claude Code and Codex (verified installs);
-          - the same per-category plugins for claude.ai (Customize > Plugins), or one uploadable ZIP per Skill (Customize > Skills) -- per-category install on claude.ai is UNVERIFIED, only the pre-split single-plugin layout was ever installed there;
-          - one-primary-Skill routing and progressive disclosure;
-          - calibrated verification with strict repository regression checks;
-          - machine-readable behavioral eval export;
-          - Python 3.14 tooling and CI;
-          - MIT licensing; Skills adapted from other projects carry the upstream notices in their LICENSE.txt.
-
-          Included assets, bound to commit ${GITHUB_SHA}: every Skill as a claude.ai upload ZIP.
-          EOF
-
-      - name: Create release
+  github-release:
+    name: Publish the GitHub release
+    needs: candidate
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: superskills-release-${{ github.run_id }}
+          path: candidate
+      # Running this job again after a failure completes the release instead of refusing it.
+      - name: Create the release, or complete one that an earlier attempt left behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" \
-            dist/claude-web/*.zip \
-            dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" \
-            --title "Superskills $VERSION" \
-            --latest=false \
-            --notes-file dist/release-notes.md \
-            --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" candidate/release/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" candidate/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+              --title "Superskills ${TAG#superskills/v}" --notes-file candidate/release-notes.md
+          fi

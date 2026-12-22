@@ -300,7 +300,7 @@ def set_version(root: Path, version: str) -> None:
         raise ManifestError(f"version must be MAJOR.MINOR.PATCH, got '{version}'")
     for category, manifest in read_plugins(root):
         manifest["version"] = version
-        (root / PLUGINS_DIR / category / PLUGIN_MANIFEST).write_text(render(manifest), encoding="utf-8")
+        (root / PLUGINS_DIR / category / PLUGIN_MANIFEST).write_text(render(manifest), encoding="utf-8", newline="\n")
 
 
 def write_manifests(root: Path) -> None:
@@ -308,9 +308,9 @@ def write_manifests(root: Path) -> None:
     for relative, content in expected_manifests(root).items():
         path = repo / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        path.write_text(content, encoding="utf-8", newline="\n")
     for relative, content in expected_documents(root).items():
-        (root / relative).write_text(content, encoding="utf-8")
+        (root / relative).write_text(content, encoding="utf-8", newline="\n")
 
 
 def build_parser() -> argparse.ArgumentParser:

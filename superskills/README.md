@@ -171,7 +171,14 @@ claude plugin eval dist/live-evals --judge-model sonnet --max-cost-usd 2 --no-pu
 python3 tools/build_manifests.py --version 1.3.0
 ```
 
-然后手动运行 Viper 根目录的 `.github/workflows/superskills-release.yml`，输入同一个版本号（`1.3.0`）。它发布标签 `superskills/v1.3.0`，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。工作流先运行 `tools/check.py --require-spec`，再构建 claude.ai 上传用的 Skill ZIP，连同 SHA-256 校验文件一起发布；已存在的版本不会被覆盖。原仓库的 `v1.0.0` 发布已随旧仓库删除。Viper 仓库设置了合并后自动删除分支。
+合并进 `main` 后，在那个提交上打标签并推送（标签规则不让工作流自己创建发布标签）：
+
+```bash
+git tag superskills/v1.3.0 <main 上的提交>
+git push origin superskills/v1.3.0
+```
+
+标签触发 Viper 根目录的 `.github/workflows/superskills-release.yml`：先核对标签与所有插件的版本一致、提交在 `main` 上，运行 `tools/check.py --require-spec`，再为每个 Skill 构建一个 claude.ai 上传用的 ZIP，连同 SHA-256 校验文件和自上一版以来的改动一起发布，并且不标为 Latest（Viper 的裸版本号标签和 Latest 属于 DevMate）。中途失败时重新运行即可，会补全已有的发布；在分支上手动运行只检查和构建，不发布。
 
 ## 新增 Skill 的门槛
 

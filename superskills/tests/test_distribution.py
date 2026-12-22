@@ -60,6 +60,12 @@ class DistributionTestCase(unittest.TestCase):
         )
         self.assertEqual([], stale_manifests(self.root))
 
+    def test_generated_files_have_lf_line_endings_on_every_platform(self) -> None:
+        set_version(self.root, "1.2.0")
+        write_manifests(self.root)
+        for relative in (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", "plugins/writing/plugin.json"):
+            self.assertNotIn(b"\r", (self.root / relative).read_bytes(), relative)
+
     def test_manifests_become_stale_when_a_plugin_changes(self) -> None:
         write_manifests(self.root)
         self.write_plugin("writing", "Changed.")
