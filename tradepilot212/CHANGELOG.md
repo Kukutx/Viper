@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Estimated account values reach the whole year back also when its first day is a weekend or a market holiday. Before, the first one to three days were left out, with a note that an instrument had no close.
-
 ## 2.104.0
 
 ### Reliability
