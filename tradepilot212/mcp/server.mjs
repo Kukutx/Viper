@@ -56275,7 +56275,8 @@ var ValueBackfill = class {
       return ticker2 ? [ticker2] : [];
     }))];
     const tickers = [.../* @__PURE__ */ new Set([...held.keys(), ...traded])];
-    const market = await this.readMarket(environment2, { tickers, positions, orders: orders.items, accountCurrency, from, today, deadline });
+    const closesFrom = new Date(from.getTime() - (STALE_DAYS + 1) * DAY_MS);
+    const market = await this.readMarket(environment2, { tickers, positions, orders: orders.items, accountCurrency, from: closesFrom, today, deadline });
     const { closes: closes2, missing, currencies, rates } = market;
     const lateWhy = [...market.late, ...cutShort ? ["The history read was cut short by Trading 212's rate limit."] : []];
     const recorded = (await this.deps.values.points(environment2, accountId === void 0 ? {} : { account: accountId })).filter((point) => !point.estimated);

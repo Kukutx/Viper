@@ -679,7 +679,9 @@ export class ValueBackfill {
     const held = new Map(positions.flatMap((position) => (position.instrument?.ticker && position.quantity > 0 ? [[position.instrument.ticker, position] as const] : [])));
     const traded = [...new Set(orders.items.flatMap((item) => { const ticker = item.fill ? tickerOf(item) : undefined; return ticker ? [ticker] : []; }))];
     const tickers = [...new Set([...held.keys(), ...traded])];
-    const market = await this.readMarket(environment, { tickers, positions, orders: orders.items, accountCurrency, from, today, deadline });
+    // Closes from a few days before the first day: one on a weekend or a holiday takes the close before it.
+    const closesFrom = new Date(from.getTime() - (STALE_DAYS + 1) * DAY_MS);
+    const market = await this.readMarket(environment, { tickers, positions, orders: orders.items, accountCurrency, from: closesFrom, today, deadline });
     const { closes, missing, currencies, rates } = market;
     const lateWhy = [...market.late, ...(cutShort ? ["The history read was cut short by Trading 212's rate limit."] : [])];
 
