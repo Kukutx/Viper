@@ -60,6 +60,16 @@ costs many agent calls.
   `needs_validation` with the exact missing fact and a safe owner-observed or local
   plan, never guessed.
 
+## What the checkout leaves out
+
+The files on disk can be less than the repository. Before reading code, in both
+modes, compare the two: `git ls-files -t` (`S` marks a file a sparse checkout
+omitted), `git submodule status`, `git rev-parse --is-shallow-repository`, and
+files that are only a Git LFS pointer. Whatever is tracked but absent (omitted
+files, unfetched submodules, LFS content, history a shallow clone cut off) is
+reported as not covered, each by path, never as passed or as not existing. A file
+read from the object database (`git show HEAD:<path>`) counts as examined.
+
 ## The evidence bar
 
 For every candidate, name the lower-trust principal, the accepted input or action,

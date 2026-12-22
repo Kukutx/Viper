@@ -1,7 +1,10 @@
 # Attack classes to cover
 
 Web and API: authentication and session handling, authorization and cross-tenant
-isolation, injection (SQL, command, template, expression), cross-site scripting
+isolation, access that outlives membership (a removed or demoted member whose
+session, token, invite, API key or shared link still works), third-party sign-in
+linked to an existing account by email address alone (an unverified provider
+email takes the account over), injection (SQL, command, template, expression), cross-site scripting
 (stored and reflected), CSRF and cross-origin trust, deserialization, path
 traversal and file handling, SSRF, open redirects, rate limiting and resource
 exhaustion. Data: encryption at rest and in transit, secret handling, PII and
