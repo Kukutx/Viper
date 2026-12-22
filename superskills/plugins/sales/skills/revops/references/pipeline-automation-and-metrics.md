@@ -62,6 +62,8 @@ Document every exception and count which ones are requested most: an exception e
 | Win rate | Closed-won ÷ closed opportunities, by source |
 | Speed to lead | Time from form fill to first rep contact |
 
+Leave internal and test accounts out of every metric, matched by an account flag or exact domains, not a substring such as "test". Measure a conversion rate on a cohort old enough to have converted (of the MQLs created in March, how many reached SQL within 60 days); this period's SQLs over this period's MQLs mixes two populations.
+
 Published benchmarks for these rates vary widely by motion and deal size and rarely state their source; compare the user's figures with their own earlier periods. CAC and LTV are computed in `finance/unit-economics`.
 
 Dashboards: a marketing view (lead volume, MQL rate, source, cost per MQL), a sales view (pipeline value, stage conversion, velocity, forecast accuracy), and an executive view (revenue against target, coverage, CAC and LTV from finance).

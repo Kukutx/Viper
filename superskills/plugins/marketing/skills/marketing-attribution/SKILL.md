@@ -38,6 +38,8 @@ No source is right when they disagree; each lies in a known direction:
 | CRM | Whatever the rep typed or the form captured | Human entry, lead-source overwrites, offline deals with no digital trail |
 | Self-reported survey | The memorable touch | Recall bias; under-counts boring-but-real touches like retargeting |
 
+Before reading a gap as lost tracking, align definitions: currency and gross or net, time zone and day boundary, the key that identifies one customer, and what each tool calls a conversion.
+
 Triangulate:
 
 1. Pick one source of truth for the conversion count, usually the CRM or backend, the system where money is real. Other sources explain where those conversions came from, never how many there were.
@@ -65,7 +67,7 @@ An attribution readout, not a data dump:
 
 1. **The question** — what decision this informs.
 2. **Source of truth** — which system defines the conversion count, and why.
-3. **What each source says** — platform-reported, analytics, CRM and self-reported side by side, de-duplicated against the source of truth.
+3. **What each source says** — platform-reported, analytics, CRM and self-reported side by side, de-duplicated against the source of truth, each figure with its source and date range.
 4. **Model comparison** for long cycles — first-touch and last-touch side by side, never one model alone; the gap is the insight.
 5. **Confidence and gaps** — the attribution gap, the blind spots, what cannot be seen.
 6. **Recommendation** — the allocation call with confidence levels, and the tiebreaker test worth running.

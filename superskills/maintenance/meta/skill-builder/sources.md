@@ -43,7 +43,7 @@ Maintenance-only. These sources back the repository's structure, `description` s
 | Azure Skills | https://github.com/microsoft/azure-skills | cloud operations and third-party review cases | 2026-10 |
 | Anthropic knowledge-work plugins | https://github.com/anthropics/knowledge-work-plugins | domain rules for the support, data, design, finance, legal, people, operations, marketing, product, sales and small-business Skills | 2026-10 |
 | Anthropic financial-services plugins | https://github.com/anthropics/financial-services | valuation, modelling, diligence, reconciliation and equity research rules | 2026-10 |
-| Marketing Skills | https://github.com/coreyhaines31/marketingskills | marketing, growth, pricing, retention and store optimisation rules | 2026-10 |
+| Marketing Skills | https://github.com/coreyhaines31/marketingskills | marketing, growth, pricing, retention and store optimisation rules. 2026-12 re-check covered the upstream changelog since 2026-10, not every file | 2026-12 |
 | SkillsMP | https://skillsmp.com/zh/skills | ecosystem discovery only; not a quality or safety review | 2026-10 |
 | Claude Marketplaces | https://claudemarketplaces.com/skills | adoption signals for candidate Skills; not a quality or safety review | 2026-10 |
 | tigerless-labs/autoharness skills/learn | https://github.com/tigerless-labs/autoharness | skill-distillation reference: class-level lessons, patch-don't-duplicate, repo-wide contradiction reconciliation, verbatim evidence per lesson | 2026-11 |

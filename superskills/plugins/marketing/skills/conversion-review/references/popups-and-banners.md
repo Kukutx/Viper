@@ -3,7 +3,7 @@
 | Decision | Working default |
 | --- | --- |
 | Trigger | never on page load; after 30–60 seconds, or a scroll depth of a quarter to a half (half to two thirds on a blog post, where a behavioural trigger beats a timer); exit intent on desktop; after a number of pages; on a behaviour such as leaving a cart. A click-triggered popup interrupts nobody |
-| Mobile | exit intent cannot be detected, so the back button or an upward scroll stands in for it; a bottom slide-in instead of a full-screen overlay; larger tap areas |
+| Mobile | exit intent cannot be detected, so an upward scroll or idle time stands in for it; never intercept the back button, which Google treats as back button hijacking under its spam policies; a bottom slide-in instead of a full-screen overlay; larger tap areas |
 | Frequency | once per session at most; remember a dismissal and wait 7–30 days; never to someone who already converted; never inside checkout |
 | Closing | a visible close button at the top right, a plain "No thanks", and closing on a click outside. The decline text is polite; "No, I don't want to save money" is not used |
 | Copy | a specific button in the first person ("Send me the guide"); an exit popup offers something different from the entry one |
