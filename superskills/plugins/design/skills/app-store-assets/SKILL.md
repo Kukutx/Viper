@@ -18,7 +18,7 @@ Store screenshots, feature graphics, preview-video plans and promo imagery. List
 4. Use real product UI/features, captured from the product at high resolution. Simplify presentation if needed, but do not fabricate functionality, and do not have an image model draw the interface: it invents UI that will not match the app.
 5. Keep headline copy short.
 6. Design a screenshot **sequence**, not isolated posters: value -> key use cases -> trust/proof/control as relevant.
-7. Export and review at actual store preview size.
+7. Export and review at actual store preview size: in iPhone search results the first three portrait screenshots stand side by side, each about 110 points wide. Captions and the key visual have to read there.
 
 ## Visual rules
 

@@ -5,19 +5,20 @@
 下方表格由 `tools/build_manifests.py` 从各分类的 `plugin.json` 和各 Skill 的 `SKILL.md` 生成，`python3 tools/sync_adapters.py` 写入，过期会被 `python3 tools/check.py` 拒绝；不要手改生成区，改 `SKILL.md` 或 `plugin.json` 后重新生成。它不是第二份手写目录：唯一手写、也是唯一用于路由的目录是 Router 的 `## Catalog`（[`plugins/meta/skills/skill-router/SKILL.md`](../plugins/meta/skills/skill-router/SKILL.md)）。
 
 <!-- BEGIN GENERATED: skill index (tools/build_manifests.py) -->
-共 19 个插件、125 个 Skill。标 † 的 23 个改编自其他项目，† 链接到随 Skill 分发的 `LICENSE.txt`（上游许可声明）。
+共 19 个插件、126 个 Skill。标 † 的 24 个改编自其他项目，† 链接到随 Skill 分发的 `LICENSE.txt`（上游许可声明）。
 
 [creative](#creative) · [data](#data) · [design](#design) · [development](#development) · [ecommerce](#ecommerce) · [finance](#finance) · [legal](#legal) · [marketing](#marketing) · [meta](#meta) · [operations](#operations) · [people](#people) · [personal](#personal) · [planning](#planning) · [product](#product) · [research](#research) · [sales](#sales) · [science](#science) · [support](#support) · [writing](#writing)
 
 ## creative
 
-`superskills-creative` · 5 个 Skill · Image-generation direction, art animated with code, promo video planning, narrated knowledge videos and xTool F1 engraving design.
+`superskills-creative` · 6 个 Skill · Image-generation direction, art animated with code, pixel-art scenes and loops, promo video planning, narrated knowledge videos and xTool F1 engraving design.
 
 | Skill | 标题 | 描述 |
 | --- | --- | --- |
 | [`art-animation`](../plugins/creative/skills/art-animation/) [†](../plugins/creative/skills/art-animation/LICENSE.txt) | Art Animation | Animate art with code for an explainer or art-history film, with one locked style, narration grammar, shot list and camera rules. Use when frames must move, not for a script-only package. |
 | [`image-prompt-director`](../plugins/creative/skills/image-prompt-director/) | Image Prompt Director | Image-generation prompts and art direction for illustrations, product visuals, characters and marketing imagery. Use to plan or prompt a new image, not to critique an existing one. |
 | [`knowledge-video`](../plugins/creative/skills/knowledge-video/) [†](../plugins/creative/skills/knowledge-video/LICENSE.txt) | Knowledge Video | Narrated, source-backed 知识短片 or 科普短视频 package for one knowledge point, with hook, script, fact list, storyboard and publish copy. Use for explainer shorts, not product promos. |
+| [`pixel-art-scenes`](../plugins/creative/skills/pixel-art-scenes/) [†](../plugins/creative/skills/pixel-art-scenes/LICENSE.txt) | Pixel Art Scenes | Compose pixel-art scenes, stills and seamless loops with a plan, computed light, palette ramps and measured checks. Use to draw a whole pixel scene, not sprite sheets or game engine setup. |
 | [`promo-video`](../plugins/creative/skills/promo-video/) | Promo Video | Plan a promo, trailer or demo video for an app, game or product with capture, footage or AI shots, script and shot list. Use for product video, not knowledge explainers or post copy. |
 | [`xtool-f1-engraving`](../plugins/creative/skills/xtool-f1-engraving/) | xTool F1 Engraving | xTool F1 laser engraving artwork with material-aware detail, laser choice, vector vs raster, layer plan and test grid. Use for engraving or cutting files, not general illustration prompts. |
 

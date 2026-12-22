@@ -13,7 +13,7 @@
     },
     {
       "name": "superskills-creative",
-      "description": "Image-generation direction, art animated with code, promo video planning, narrated knowledge videos and xTool F1 engraving design.",
+      "description": "Image-generation direction, art animated with code, pixel-art scenes and loops, promo video planning, narrated knowledge videos and xTool F1 engraving design.",
       "source": "./superskills/plugins/creative",
       "strict": false
     },

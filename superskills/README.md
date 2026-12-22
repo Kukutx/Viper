@@ -11,7 +11,7 @@
 <!-- BEGIN GENERATED: plugin table (tools/build_manifests.py) -->
 | 分类 | 插件 | Skill 数 | 内容 |
 | --- | --- | ---: | --- |
-| `creative` | `superskills-creative` | 5 | Image-generation direction, art animated with code, promo video planning, narrated knowledge videos and xTool F1 engraving design. |
+| `creative` | `superskills-creative` | 6 | Image-generation direction, art animated with code, pixel-art scenes and loops, promo video planning, narrated knowledge videos and xTool F1 engraving design. |
 | `data` | `superskills-data` | 4 | Data analysis and pre-share checks, metrics reviews, SQL query writing and chart design. |
 | `design` | `superskills-design` | 6 | App Store / Play Store visual assets, project media, landing page design, UI design review, review of existing images, and editorial diagram design. |
 | `development` | `superskills-development` | 16 | Bug diagnosis, code review, technical design, spec-driven development, implementation planning, technical debt triage, Drupal and WordPress sites, Godot 4.x (shared, 2D, 3D) and sprite animation pipelines, plus security audits, Expo apps, GSAP web animation and Three.js browser games. |
@@ -31,7 +31,7 @@
 | `support` | `superskills-support` | 3 | Customer support triage, replies and escalations, help-center articles, review replies and win-back. |
 | `writing` | `superskills-writing` | 10 | Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, and Chinese novel writing. |
 
-共 19 个插件、125 个 Skill，版本 1.2.0。
+共 19 个插件、126 个 Skill，版本 1.2.0。
 <!-- END GENERATED: plugin table -->
 
 ## 安装
