@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Callable, Sequence
+from urllib.parse import urljoin
 
 if __package__:
     from .layout import MAINTENANCE_DIR
@@ -40,6 +41,7 @@ class Source:
     file: str
     url: str
     reviewed: str | None
+    archived: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,7 +55,7 @@ def collect_sources(root: Path) -> list[Source]:
     for path in sorted((root / MAINTENANCE_DIR).glob("*/*/sources.md")):
         text = path.read_text(encoding="utf-8")
         relative = path.relative_to(root).as_posix()
-        reviewed_by_url: dict[str, str] = {}
+        rows_by_url: dict[str, tuple[str, bool]] = {}
         for table in parse_markdown_tables(text):
             if "canonical url" not in table.headers or "last reviewed" not in table.headers:
                 continue
@@ -62,9 +64,11 @@ def collect_sources(root: Path) -> list[Source]:
             for row in table.rows:
                 match = URL_RE.search(row[url_index])
                 if match:
-                    reviewed_by_url[match.group(0)] = row[reviewed_index].strip()
+                    # A row that says "(archived)" already states what the archive check would report.
+                    archived = any("(archived)" in cell.lower() for cell in row)
+                    rows_by_url[match.group(0)] = (row[reviewed_index].strip(), archived)
         for url in dict.fromkeys(URL_RE.findall(text)):
-            sources.append(Source(relative, url, reviewed_by_url.get(url)))
+            sources.append(Source(relative, url, *rows_by_url.get(url, (None, False))))
     return sources
 
 
@@ -102,19 +106,41 @@ def http_fetch(url: str) -> tuple[int, dict]:
         return error.code, {}
 
 
+def fetch_twice(fetch: Fetch, url: str) -> tuple[int, dict]:
+    """One timeout or dropped connection is not evidence that a source moved."""
+    try:
+        return fetch(url)
+    except OSError:  # URLError and TimeoutError included.
+        return fetch(url)
+
+
 def online_findings(sources: Sequence[Source], fetch: Fetch = http_fetch) -> list[Finding]:
     findings: list[Finding] = []
+    refusing: dict[str, bool] = {}
+
+    def refuses_scripts(url: str) -> bool:
+        """Some sites (ftc.gov) answer 404 to every scripted request, their home page included."""
+        home = urljoin(url, "/")
+        if url == home:  # A registered home page that is gone is worth a look.
+            return False
+        if home not in refusing:
+            try:
+                refusing[home] = fetch_twice(fetch, home)[0] in GONE_STATUSES
+            except OSError:
+                refusing[home] = False
+        return refusing[home]
+
     for source in sources:
         repo = GITHUB_REPO_RE.fullmatch(source.url)
         target = f"https://api.github.com/repos/{repo.group(1)}/{repo.group(2)}" if repo else source.url
         try:
-            status, payload = fetch(target)
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            status, payload = fetch_twice(fetch, target)
+        except OSError as error:
             findings.append(Finding(source, f"could not be reached ({error})"))
             continue
-        if status in GONE_STATUSES:
+        if status in GONE_STATUSES and (repo or not refuses_scripts(source.url)):
             findings.append(Finding(source, f"no longer exists (HTTP {status})"))
-        elif repo and payload.get("archived"):
+        elif repo and payload.get("archived") and not source.archived:
             findings.append(Finding(source, "repository is archived"))
     return findings
 
