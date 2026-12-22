@@ -84,6 +84,7 @@ jobs:
         with:
           name: superskills-release-${{ github.run_id }}
           if-no-files-found: error
+          overwrite: true # running every job again keeps the run id, and with it the name
           path: |
             superskills/dist/release/*
             superskills/dist/release-notes.md
@@ -102,6 +103,7 @@ jobs:
           name: superskills-release-${{ github.run_id }}
           path: candidate
       # Running this job again after a failure completes the release instead of refusing it.
+      # gh uploads to a draft and publishes it last, so a failed attempt can leave a draft behind.
       - name: Create the release, or complete one that an earlier attempt left behind
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,6 +112,7 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" candidate/release/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           else
             gh release create "$TAG" candidate/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
               --title "Superskills ${TAG#superskills/v}" --notes-file candidate/release-notes.md
