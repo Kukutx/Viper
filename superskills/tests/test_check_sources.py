@@ -23,6 +23,9 @@ REGISTER = (
 )
 
 
+REPO_API = "https://api.github.com/repos/example/repo"
+
+
 class CheckSourcesTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -49,7 +52,7 @@ class CheckSourcesTestCase(unittest.TestCase):
 
     def test_online_reports_missing_pages_and_archived_repositories(self) -> None:
         def fetch(url: str) -> tuple[int, dict]:
-            if url == "https://api.github.com/repos/example/repo":
+            if url == REPO_API:
                 return 200, {"archived": True}
             if url == "https://example.org/guide":
                 return 404, {}
@@ -77,7 +80,7 @@ class CheckSourcesTestCase(unittest.TestCase):
 
     def test_missing_home_page_and_missing_repository_are_reported(self) -> None:
         def fetch(url: str) -> tuple[int, dict]:
-            return (404, {}) if "docs.example.org" in url or "github.com" in url else (200, {})
+            return (404, {}) if url in ("https://docs.example.org/", REPO_API) else (200, {})
 
         self.assertEqual(
             ["https://docs.example.org/", "https://github.com/example/repo"],
@@ -90,7 +93,7 @@ class CheckSourcesTestCase(unittest.TestCase):
         sources = collect_sources(self.root)
 
         def fetch(archived: bool, status: int = 200):
-            return lambda url: (status, {"archived": archived}) if "github.com" in url else (200, {})
+            return lambda url: (status, {"archived": archived}) if url == REPO_API else (200, {})
 
         self.assertEqual([], online_findings(sources, fetch(archived=True)))
         self.assertEqual(1, len(online_findings(sources, fetch(archived=True, status=404))))
