@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report maintenance sources that are due for review or no longer resolve."""
+"""Report maintenance sources that are due for review or no longer resolve, and how much each repository changed."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Callable, Sequence
@@ -32,8 +32,10 @@ REVIEWED_RE = re.compile(r"^(\d{4})-(\d{2})$")
 GITHUB_REPO_RE = re.compile(r"^https://github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$")
 USER_AGENT = "superskills-source-check"
 TIMEOUT_SECONDS = 20
+# One page of commits answers "none, some or a lot"; a full page is reported as "100 or more".
+COMMITS_PER_PAGE = 100
 
-Fetch = Callable[[str], tuple[int, dict]]
+Fetch = Callable[[str], tuple[int, dict | list]]
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,7 @@ def review_findings(sources: Sequence[Source], today: date, max_age_months: int)
     return findings
 
 
-def http_fetch(url: str) -> tuple[int, dict]:
+def http_fetch(url: str) -> tuple[int, dict | list]:
     headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json, */*"}
     token = os.environ.get("GITHUB_TOKEN")
     if token and url.startswith("https://api.github.com/"):
@@ -145,11 +147,91 @@ def online_findings(sources: Sequence[Source], fetch: Fetch = http_fetch) -> lis
     return findings
 
 
-def render_report(findings: Sequence[Finding], checked: int, online: bool) -> str:
-    mode = "review age, missing pages and archived repositories" if online else "review age only"
+def countable(source: Source) -> re.Match[str] | None:
+    """The match of a GitHub repository whose commits since its last review can be counted."""
+    if source.reviewed is None or not REVIEWED_RE.fullmatch(source.reviewed):
+        return None
+    return GITHUB_REPO_RE.fullmatch(source.url)
+
+
+def upstream_changes(sources: Sequence[Source], fetch: Fetch = http_fetch) -> dict[Source, int]:
+    """Commits of each registered GitHub repository since the first day of its review month, COMMITS_PER_PAGE at most.
+
+    Counting from that first day can include commits the review already saw, but a zero is then a real zero. A source
+    without a valid review month, or whose commits could not be read, is left out: unknown is not "unchanged"
+    (unread_sources names the latter).
+    """
+    changes: dict[Source, int] = {}
+    answers: dict[str, int | None] = {}
+    for source in sources:
+        repo = countable(source)
+        if not repo:
+            continue
+        target = (
+            f"https://api.github.com/repos/{repo.group(1)}/{repo.group(2)}/commits"
+            f"?since={source.reviewed}-01T00:00:00Z&per_page={COMMITS_PER_PAGE}"
+        )
+        if target not in answers:
+            try:
+                status, payload = fetch_twice(fetch, target)
+            except OSError:
+                status, payload = 0, []
+            answers[target] = len(payload) if status == 200 and isinstance(payload, list) else None
+        commits = answers[target]
+        if commits is not None:
+            changes[source] = commits
+    return changes
+
+
+def unread_sources(sources: Sequence[Source], changes: dict[Source, int]) -> list[str]:
+    """Repositories whose commits should have been counted and could not be read, once each."""
+    return sorted({source.url for source in sources if countable(source) and source not in changes})
+
+
+def describe_commits(commits: int) -> str:
+    if commits >= COMMITS_PER_PAGE:
+        return f"{COMMITS_PER_PAGE} or more commits"
+    return {0: "no commits", 1: "1 commit"}.get(commits, f"{commits} commits")
+
+
+def with_changes(findings: Sequence[Finding], changes: dict[Source, int]) -> list[Finding]:
+    """The review-age findings, each saying how much there is to read again."""
+    told = []
+    for finding in findings:
+        if finding.source in changes:
+            commits = describe_commits(changes[finding.source])
+            finding = replace(finding, reason=f"{finding.reason}; {commits} upstream since that month")
+        told.append(finding)
+    return told
+
+
+def busy_sources(findings: Sequence[Finding], changes: dict[Source, int]) -> list[str]:
+    """Repositories that changed a lot although their review is not due yet, once each."""
+    due = {finding.source.url for finding in findings}
+    return sorted({source.url for source, commits in changes.items() if commits >= COMMITS_PER_PAGE} - due)
+
+
+def render_report(
+    findings: Sequence[Finding], checked: int, online: bool, busy: Sequence[str] = (), unread: Sequence[str] = ()
+) -> str:
+    mode = "review age, missing pages, archived repositories and upstream commits" if online else "review age only"
+    early = [
+        "",
+        "## Changed a lot, review not due yet",
+        "",
+        f"{COMMITS_PER_PAGE} or more commits since the month of the last review. These alone open no issue.",
+        "",
+        *(f"- {url}" for url in busy),
+    ] if busy else []
     lines = ["# Skill source freshness", "", f"Checked {checked} sources ({mode})."]
+    if unread:
+        lines += [
+            "",
+            f"Upstream commits could not be read for {len(unread)} of the repositories, so whether they changed is "
+            "unknown. Without `GITHUB_TOKEN` GitHub answers 60 requests an hour.",
+        ]
     if not findings:
-        return "\n".join([*lines, "", "All registered sources are current."]) + "\n"
+        return "\n".join([*lines, "", "All registered sources are current.", *early]) + "\n"
     lines += [
         "",
         "Re-read each source below, update the owning Skill only where a decision actually changes, "
@@ -161,7 +243,7 @@ def render_report(findings: Sequence[Finding], checked: int, online: bool) -> st
     for file, items in by_file.items():
         lines += ["", f"## `{file}`", ""]
         lines += [f"- {item.source.url} — {item.reason}" for item in items]
-    return "\n".join(lines) + "\n"
+    return "\n".join([*lines, *early]) + "\n"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -174,13 +256,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, fetch: Fetch = http_fetch) -> int:
     args = build_parser().parse_args(argv)
     sources = collect_sources(args.root.resolve())
     findings = review_findings(sources, date.today(), args.max_age_months)
+    busy: list[str] = []
+    unread: list[str] = []
     if args.online:
-        findings += online_findings(sources)
-    report = render_report(findings, len(sources), args.online)
+        # Missing and archived sources first: they matter more than the counts when the request limit runs out.
+        unavailable = online_findings(sources, fetch)
+        changes = upstream_changes(sources, fetch)
+        busy = busy_sources(findings, changes)
+        unread = unread_sources(sources, changes)
+        findings = with_changes(findings, changes) + unavailable
+    report = render_report(findings, len(sources), args.online, busy, unread)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(report, encoding="utf-8")
