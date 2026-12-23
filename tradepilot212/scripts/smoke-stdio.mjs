@@ -1,5 +1,6 @@
 // Start the bundled stdio server from an empty directory (no node_modules) and check the tool list.
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +9,15 @@ import process from "node:process";
 const bundle = path.resolve("plugin/server.mjs");
 const work = await fs.mkdtemp(path.join(os.tmpdir(), "tradepilot-stdio-"));
 const env = { PATH: process.env.PATH ?? "", TRADEPILOT_DATA_DIR: path.join(work, "data"), TRADEPILOT_ROOT: work };
+
+// A server killed while it writes leaves its lock, which the next one on the same data folder would wait ten seconds to
+// take over: longer than these checks wait for an answer.
+async function stop(child) {
+  const gone = once(child, "exit");
+  child.kill();
+  await gone;
+  for (const file of ["state.json", "ledger.json"]) await fs.rm(path.join(env.TRADEPILOT_DATA_DIR, `${file}.lock`), { force: true });
+}
 
 async function session(extraEnv, calls = [], { cwd = work } = {}) {
   const child = spawn(process.execPath, [bundle], { cwd, env: Object.fromEntries(Object.entries({ ...env, ...extraEnv }).filter(([, value]) => value !== undefined)), stdio: ["pipe", "pipe", "pipe"] });
@@ -39,7 +49,7 @@ async function session(extraEnv, calls = [], { cwd = work } = {}) {
     send({ jsonrpc: "2.0", id: 10 + index, method: "tools/call", params: { name, arguments: typeof args === "function" ? args(results) : args } });
     results.push((await wait(10 + index)).result);
   }
-  child.kill();
+  await stop(child);
   return { tools, results };
 }
 const listTools = async (extraEnv) => (await session(extraEnv)).tools;
