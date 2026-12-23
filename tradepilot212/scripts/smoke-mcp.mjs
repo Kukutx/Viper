@@ -2,6 +2,7 @@
 // HTTP, on the sample account, and check what it lists and refuses.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,15 @@ const bundle = path.resolve("mcp/server.mjs");
 const work = await fs.mkdtemp(path.join(os.tmpdir(), "tradepilot-mcp-"));
 const env = { PATH: process.env.PATH ?? "", TRADEPILOT_DATA_DIR: path.join(work, "data"), TRADEPILOT_ROOT: work, TRADEPILOT_SAMPLE_DATA: "true" };
 const fail = (message) => { throw new Error(message); };
+
+// A server killed while it writes leaves its lock, which the next one on the same data folder would wait ten seconds to
+// take over: longer than these checks wait for an answer.
+async function stop(child) {
+  const gone = once(child, "exit");
+  child.kill();
+  await gone;
+  for (const file of ["state.json", "ledger.json"]) await fs.rm(path.join(env.TRADEPILOT_DATA_DIR, `${file}.lock`), { force: true });
+}
 
 async function stdio(extraEnv, calls = [], { cwd = work } = {}) {
   const child = spawn(process.execPath, [bundle], { cwd, env: Object.fromEntries(Object.entries({ ...env, ...extraEnv }).filter(([, value]) => value !== undefined)), stdio: ["pipe", "pipe", "pipe"] });
@@ -41,7 +51,7 @@ async function stdio(extraEnv, calls = [], { cwd = work } = {}) {
     send({ jsonrpc: "2.0", id: 10 + index, method: "tools/call", params: { name, arguments: typeof args === "function" ? args(results) : args } });
     results.push((await wait(10 + index)).result);
   }
-  child.kill();
+  await stop(child);
   return { init, tools, results };
 }
 
