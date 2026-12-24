@@ -10,7 +10,7 @@ license: MIT
 
 Public marketing text, written or edited: home, landing, pricing, feature and about pages, ad headlines and descriptions, blog posts, newsletters, press releases and case studies; also copy that "reads like AI", is flabby, or needs a voice and risky-claim check before publishing.
 
-App Store and Google Play fields belong to `writing/app-store-copy`. An email to one person belongs to `writing/business-email`; an automated series to `marketing/email-sequences`. Social posts and threads belong to `writing/social-content`; text inside the product to `writing/ux-copy`. Designing and building a whole landing page, with its structure and visual system, belongs to `design/landing-page-design`; this Skill owns the words when they are the deliverable. If nobody can say who the page is for or why the product is different, that is `marketing/product-positioning`.
+App Store and Google Play fields belong to `writing/app-store-copy`. An email to one person belongs to `writing/business-email`; an automated series to `marketing/email-sequences`. Social posts and threads belong to `writing/social-content`; text inside the product to `writing/ux-copy`. Designing and building a whole landing page, with its structure and visual system, belongs to `design/landing-page-design`; this Skill owns the words when they are the deliverable. Chinese articles, technical blogs and notes that sell nothing belong to `writing/chinese-editing`. If nobody can say who the page is for or why the product is different, that is `marketing/product-positioning`.
 
 ## Domain inputs and blockers
 
@@ -47,7 +47,7 @@ On existing copy, and on a new draft before delivery:
 
 ## AI-sounding patterns
 
-Check every piece, and a batch of ads as a whole. The fix is to go back to the fact and rewrite; a synonym only produces the next tell, and so does an invented number. Two or more patterns in one paragraph mean the paragraph is rewritten, not patched. Handling, word lists and replacements for stock openings: [references/ai-tells.md](references/ai-tells.md).
+Check every piece, and a batch of ads as a whole. The fix is to go back to the fact and rewrite; a synonym only produces the next tell, and so does an invented number. Two or more patterns in one paragraph mean the paragraph is rewritten, not patched. Handling, word lists and replacements for stock openings: [references/ai-tells.md](references/ai-tells.md) (English; for Chinese copy the patterns are in `writing/chinese-editing`, when it is installed).
 
 - **Contrast reveal**: "It's not X. It's Y.", "Not just X, but Y", "You don't need X. You need Y."
 - **Stacked negatives**: "No X, no Y, no Z."

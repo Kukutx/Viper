@@ -5,7 +5,7 @@
 下方表格由 `tools/build_manifests.py` 从各分类的 `plugin.json` 和各 Skill 的 `SKILL.md` 生成，`python3 tools/sync_adapters.py` 写入，过期会被 `python3 tools/check.py` 拒绝；不要手改生成区，改 `SKILL.md` 或 `plugin.json` 后重新生成。它不是第二份手写目录：唯一手写、也是唯一用于路由的目录是 Router 的 `## Catalog`（[`plugins/meta/skills/skill-router/SKILL.md`](../plugins/meta/skills/skill-router/SKILL.md)）。
 
 <!-- BEGIN GENERATED: skill index (tools/build_manifests.py) -->
-共 19 个插件、126 个 Skill。标 † 的 24 个改编自其他项目，† 链接到随 Skill 分发的 `LICENSE.txt`（上游许可声明）。
+共 19 个插件、127 个 Skill。标 † 的 25 个改编自其他项目，† 链接到随 Skill 分发的 `LICENSE.txt`（上游许可声明）。
 
 [creative](#creative) · [data](#data) · [design](#design) · [development](#development) · [ecommerce](#ecommerce) · [finance](#finance) · [legal](#legal) · [marketing](#marketing) · [meta](#meta) · [operations](#operations) · [people](#people) · [personal](#personal) · [planning](#planning) · [product](#product) · [research](#research) · [sales](#sales) · [science](#science) · [support](#support) · [writing](#writing)
 
@@ -253,13 +253,14 @@
 
 ## writing
 
-`superskills-writing` · 10 个 Skill · Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, and Chinese novel writing.
+`superskills-writing` · 11 个 Skill · Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, natural Chinese editing, and Chinese novel writing.
 
 | Skill | 标题 | 描述 |
 | --- | --- | --- |
 | [`app-store-copy`](../plugins/writing/skills/app-store-copy/) | App Store Copy | App Store and Google Play listing copy (title, subtitle, descriptions, promotional text, captions, What's New, keywords) from real features. Use for store wording, not visuals or ASO audits. |
 | [`brand-voice-guide`](../plugins/writing/skills/brand-voice-guide/) | Brand Voice Guide | Build a brand voice guide from pasted documents, past posts, emails or call transcripts, and check copy against it. Use for brand voice and tone work, not writing copy or one person's voice. |
 | [`business-email`](../plugins/writing/skills/business-email/) | Business Email | Draft or edit a professional email that keeps the user's position and adds no unsupported facts or concessions. Use for work, job or dispute emails, not support tickets or sales prospecting. |
+| [`chinese-editing`](../plugins/writing/skills/chinese-editing/) [†](../plugins/writing/skills/chinese-editing/LICENSE.txt) | Chinese Editing | Read before editing or writing Chinese text to publish (润色, 改自然, 顺一下, 去 AI 味, 机翻, 按要点写文章或通知), because edits add facts the author never gave. Not for novels, ads or translation sync. |
 | [`chinese-novel-writing`](../plugins/writing/skills/chinese-novel-writing/) [†](../plugins/writing/skills/chinese-novel-writing/LICENSE.txt) | Chinese Novel Writing | Write a Chinese novel (长篇小说, 连载) of 10 to 50 chapters with outline, character and foreshadowing memory, hooks and checks. Use for a novel or its next chapters, not short stories or scripts. |
 | [`marketing-copy`](../plugins/writing/skills/marketing-copy/) | Marketing Copy | Write or edit landing page, ad, blog, newsletter or press release copy with proof for every claim and no AI-speak. Use for marketing text, not a page build, store listing or social post. |
 | [`multilingual-docs`](../plugins/writing/skills/multilingual-docs/) | Multilingual Docs | Keep docs, articles or site copy in several languages in step with one source language at native quality, with parity checks. Use for maintained translations, not one-off ones or UI strings. |

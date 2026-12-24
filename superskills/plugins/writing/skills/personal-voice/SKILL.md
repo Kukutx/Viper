@@ -23,6 +23,7 @@ A text in someone's name is read as their own testimony, so nothing in it may cl
 - A sentence about what they think or did that the writer is unsure of is marked for them to confirm, not smoothed over.
 - Fixed public wording from the guide is used exactly as written.
 - When the text is kept in several languages, follow the guide's languages section, and `writing/multilingual-docs` when it is installed.
+- A Chinese text is also checked for AI-speak and translationese, with `writing/chinese-editing` when it is installed; the guide wins where they differ.
 
 ## Done when
 
