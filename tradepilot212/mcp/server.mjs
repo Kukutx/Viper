@@ -38791,7 +38791,7 @@ var Hono3 = class extends Hono {
   }
 };
 
-// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.1.0_@modelcontextprotocol+client@2.5.0_@modelcontextpr_ddc51b6857df44dcef2a5d5cea94fe84/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.2.0_@modelcontextprotocol+client@2.5.0_@modelcontextpr_c52bc02db88ca4fc08281d46dee77c21/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
 var D = "ui/resourceUri";
 var L = "text/html;profile=mcp-app";
 function j(B, Q, F, V) {

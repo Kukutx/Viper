@@ -38,7 +38,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "@modelcontextprotocol/client": "2.5.0",
-    "@modelcontextprotocol/ext-apps": "^2.1.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@modelcontextprotocol/server": "2.5.0",
     "dotenv": "^18.0.10",
     "hono": "^5.0.3",
@@ -58,7 +58,7 @@
     "vite": "^8.4.4",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.175.0"
   },
   "engines": {
     "node": ">=22"
