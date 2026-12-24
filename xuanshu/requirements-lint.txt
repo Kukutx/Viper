@@ -3,4 +3,4 @@
 #   python -m pip install -r requirements.txt -r requirements-lint.txt
 #   ruff check . && mypy
 ruff==0.17.7
-mypy==2.4.1
+mypy==2.5.0
