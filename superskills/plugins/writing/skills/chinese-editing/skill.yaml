@@ -1,0 +1,7 @@
+name: chinese-editing
+title: Chinese Editing
+description: Read before editing or writing Chinese text to publish (润色, 改自然, 顺一下, 去 AI 味, 机翻, 按要点写文章或通知), because edits add facts the author never gave. Not for novels, ads or translation sync.
+category: writing
+include_in_prompt: false
+triggers:
+- chinese editing

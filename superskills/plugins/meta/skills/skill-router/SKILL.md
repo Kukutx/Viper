@@ -61,6 +61,7 @@ A Skill guides decisions; it does not create a new permission gate. There is no 
 | audience, value proposition and product messaging | `marketing/product-positioning` |
 | professional business email | `writing/business-email` |
 | write or edit text in one specific person's own voice | `writing/personal-voice` |
+| edit or write Chinese prose so it reads naturally, without AI-speak or translationese | `writing/chinese-editing` |
 | App Store or Play Store listing copy | `writing/app-store-copy` |
 | create, tailor, rewrite or audit a resume/CV | `writing/resume-writing` |
 | complete Chinese novel of 10 to 50 chapters, with outline, continuity memory and hooks | `writing/chinese-novel-writing` |
