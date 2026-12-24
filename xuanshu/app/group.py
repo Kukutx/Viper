@@ -251,7 +251,7 @@ def _timeline_row(m: GroupMember, member: dict, period_cases: list[list[dict]] |
 
 def _year_view(req: GroupRequest, members: list[dict], year: int) -> dict:
     pillar = SEXAGENARY[year_index(year)]
-    rows = []
+    rows: list[dict[str, Any]] = []
     timeline = []
     for m, member in zip(req.members, members, strict=True):
         luck_known = m.birth.gender != 'unspecified' and not {'year', 'month'} & set(member['uncertain_pillars'])
