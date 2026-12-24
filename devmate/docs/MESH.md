@@ -271,7 +271,7 @@ devmate mesh ack <seq>
 
 `devmate mesh status` 输出 JSON。和额度有关的两处：`targets[].usage` 是这个目标的执行器最近说的用量上限（`windows` 每个窗口一项：`window` 名字、`usedPercent` 或 `status`、`resetsAt`、`asOf`；`usedUpUntil` 有窗口用完时写到哪个时间；`goesOn` 是到了上限还能接着用时，执行器说的是什么（超额用量、credits、允许常规用量）；`text` 是同样内容的一行字，没听到过、或听到的都已过时是“Not known: …”）；`quota` 写着哪些目标的任务因为上限要等、等到什么时候（撞上过的上限和执行器说用完的上限都算；一个任务自己记下的等待不算在目标上，看那个任务的 `quotaResetsAt`）。
 
-吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`、`agy@pc`），之前发的任务不变。
+吊销连接器时，它发来的、还没结束的任务在同一个事务里结束（`connector_revoked`）：等领取、等批准的立即结束，在跑的照取消处理。`connector allow` 重新说它能派活的目标（`codex@pc`、`claude@pc`），之前发的任务不变。
 
 对应的操作是 `mesh.status`、`mesh.connector.add`、`mesh.connector.revoke`、`mesh.target.add`、`mesh.approve`、`mesh.reject`、`mesh.pause`、`mesh.resume`、`mesh.resolve`、`mesh.stopped`、`mesh.tasks`、`mesh.log`、`mesh.connector.allow`、`mesh.message.send`、`mesh.inbox`、`mesh.ack`、`mesh.policy.set`、`mesh.policy.show`、`mesh.phone.pair`、`mesh.phone.confirm`、`mesh.phone.list`、`mesh.phone.revoke`，都只在本机控制通道上（`localOnly`）。
 

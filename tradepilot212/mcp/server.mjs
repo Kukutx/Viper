@@ -245,15 +245,15 @@ var require_dist2 = __commonJS({
 import { timingSafeEqual } from "node:crypto";
 import process4 from "node:process";
 
-// node_modules/.pnpm/@hono+node-server@2.1.11_hono@5.0.0/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
+// node_modules/.pnpm/@hono+node-server@2.1.13_hono@5.0.3/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
 var X_ALREADY_SENT = "x-hono-already-sent";
 
-// node_modules/.pnpm/@hono+node-server@2.1.11_hono@5.0.0/node_modules/@hono/node-server/dist/index.mjs
+// node_modules/.pnpm/@hono+node-server@2.1.13_hono@5.0.3/node_modules/@hono/node-server/dist/index.mjs
 import { STATUS_CODES, ServerResponse, createServer } from "node:http";
 import { Http2ServerRequest, constants } from "node:http2";
 import { Readable } from "node:stream";
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/helper/websocket/index.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/helper/websocket/index.js
 var defineWebSocketHelper = (handler) => {
   return ((...args) => {
     if (typeof args[0] === "function") {
@@ -274,7 +274,7 @@ var defineWebSocketHelper = (handler) => {
   });
 };
 
-// node_modules/.pnpm/@hono+node-server@2.1.11_hono@5.0.0/node_modules/@hono/node-server/dist/index.mjs
+// node_modules/.pnpm/@hono+node-server@2.1.13_hono@5.0.3/node_modules/@hono/node-server/dist/index.mjs
 var RequestError = class extends Error {
   constructor(message, options) {
     super(message, options);
@@ -432,19 +432,20 @@ var newHeadersFromIncoming = (incoming) => globalThis.Headers === GlobalHeaders 
 var reValidRequestUrl = /^\/[!#$&-;=?-\[\]_a-z~]*$/;
 var reDotSegment = /\/\.\.?(?:[/?#]|$)/;
 var reValidHost = /^[a-z0-9._-]+(?::(?:[1-5]\d{3,4}|[6-9]\d{3}))?$/;
+var reEncodedDotSegment = /\/(?:%2e(?:\.|%2e)?|\.%2e)(?=[/?#]|$)/i;
 var validateRequestTarget = (target) => {
+  const query = target.indexOf("?");
   const backslash = target.indexOf("\\");
-  if (backslash !== -1) {
-    const query = target.indexOf("?");
-    if (query === -1 || backslash < query) throw new RequestError("Backslash in request path");
-  }
+  if (backslash !== -1 && (query === -1 || backslash < query)) throw new RequestError("Backslash in request path");
+  const path4 = query === -1 ? target : target.slice(0, query);
+  if (path4.includes("%") && reEncodedDotSegment.test(path4)) throw new RequestError("Encoded dot segment in request path");
 };
 var buildUrl = (scheme, host, incomingUrl) => {
   const url2 = `${scheme}://${host}${incomingUrl}`;
   if (!reValidHost.test(host)) {
     validateRequestTarget(incomingUrl);
     const urlObj = new URL(url2);
-    if (urlObj.hostname.length !== host.length && urlObj.hostname !== (host.includes(":") ? host.replace(/:\d+$/, "") : host).toLowerCase()) throw new RequestError("Invalid host header");
+    if (urlObj.hostname !== (host.includes(":") ? host.replace(/:\d+$/, "") : host).toLowerCase()) throw new RequestError("Invalid host header");
     return urlObj.href;
   } else if (incomingUrl.length === 0) return url2 + "/";
   else {
@@ -578,6 +579,7 @@ var urlKey = /* @__PURE__ */ Symbol("urlKey");
 var methodKey = /* @__PURE__ */ Symbol("methodKey");
 var headersKey = /* @__PURE__ */ Symbol("headersKey");
 var abortControllerKey = /* @__PURE__ */ Symbol("abortControllerKey");
+var signalControllerKey = /* @__PURE__ */ Symbol("signalControllerKey");
 var getAbortController = /* @__PURE__ */ Symbol("getAbortController");
 var abortRequest = /* @__PURE__ */ Symbol("abortRequest");
 var bodyBufferKey = /* @__PURE__ */ Symbol("bodyBuffer");
@@ -760,8 +762,10 @@ var requestPrototype = {
   },
   [abortRequest](reason) {
     if (this[abortReasonKey] === void 0) this[abortReasonKey] = reason;
-    const abortController = this[abortControllerKey];
-    if (abortController && !abortController.signal.aborted) abortController.abort(reason);
+    for (const key of [abortControllerKey, signalControllerKey]) {
+      const abortController = this[key];
+      if (abortController && !abortController.signal.aborted) abortController.abort(reason);
+    }
   },
   [getAbortController]() {
     this[abortControllerKey] ||= new AbortController();
@@ -806,7 +810,9 @@ var requestPrototype = {
   }
 };
 Object.defineProperty(requestPrototype, "signal", { get() {
-  return this[getAbortController]().signal;
+  const abortController = this[signalControllerKey] ||= new AbortController();
+  if (this[abortReasonKey] !== void 0 && !abortController.signal.aborted) abortController.abort(this[abortReasonKey]);
+  return abortController.signal;
 } });
 [
   "cache",
@@ -930,7 +936,7 @@ var Response$1 = class Response$12 {
       this.#init = #init in init ? init.#init : init;
       headers = new Headers(init.headers);
     } else this.#init = init;
-    if (body == null || typeof body === "string" || typeof body?.getReader !== "undefined" || body instanceof Blob || body instanceof Uint8Array) this[cacheKey] = [
+    if (body == null || typeof body === "string" || typeof body?.getReader !== "undefined" || body instanceof Blob && !body.type || body instanceof Uint8Array) this[cacheKey] = [
       init?.status || 200,
       body ?? null,
       headers || init?.headers
@@ -1161,8 +1167,8 @@ var handleResponseError = (e, outgoing) => {
     if (!outgoing.headersSent) {
       if (outgoing instanceof ServerResponse) outgoing._contentLength = null;
       outgoing.writeHead(500, { "Content-Type": "text/plain" });
+      outgoing.end("Internal Server Error");
     }
-    outgoing.end(`Error: ${err.message}`);
     outgoing.destroy(err);
   }
 };
@@ -1339,7 +1345,7 @@ var getRequestListener = (fetchCallback, options = {}) => {
         if (needsBodyCleanup && !incoming.readableEnded) outgoing.once("finish", () => {
           if (!incoming.readableEnded) drainIncoming(incoming);
         });
-        return responseViaCache(res, outgoing);
+        return await responseViaCache(res, outgoing);
       }
       ensureCloseHandler();
     } catch (e) {
@@ -1427,23 +1433,25 @@ var rejectUpgradeRequest = (socket, status, responseHeaders) => {
   socket.end(`HTTP/1.1 ${status.toString()} ${STATUS_CODES[status] ?? ""}\r
 ${responseLines.join("\r\n")}\r
 \r
-`);
+`, () => socket.destroy());
 };
-var createUpgradeRequest = (request) => {
+var createUpgradeRequest = (request, signal) => {
   const protocol = request.socket.encrypted ? "https" : "http";
   const incomingUrl = request.url ?? "/";
   let url2;
-  if (incomingUrl[0] !== "/" && (incomingUrl.startsWith("http://") || incomingUrl.startsWith("https://"))) {
-    validateRequestTarget(incomingUrl);
-    url2 = new URL(incomingUrl).href;
-  } else url2 = buildUrl(protocol, request.headers.host ?? "localhost", incomingUrl);
-  const headers = new Headers();
-  for (const key in request.headers) {
-    const value = request.headers[key];
-    if (!value) continue;
-    headers.append(key, Array.isArray(value) ? value[0] : value);
+  try {
+    if (incomingUrl[0] !== "/" && (incomingUrl.startsWith("http://") || incomingUrl.startsWith("https://"))) {
+      validateRequestTarget(incomingUrl);
+      url2 = new URL(incomingUrl).href;
+    } else url2 = buildUrl(protocol, request.headers.host ?? "localhost", incomingUrl);
+  } catch (e) {
+    throw e instanceof RequestError ? e : new RequestError("Invalid URL", { cause: e });
   }
-  return new Request(url2, { headers });
+  const headers = newHeadersFromIncoming(request);
+  return new Request(url2, {
+    headers,
+    signal
+  });
 };
 var setupWebSocket = (options) => {
   const { server, fetchCallback, wss } = options;
@@ -1479,7 +1487,12 @@ var setupWebSocket = (options) => {
       if (server.listenerCount("upgrade") === 1) rejectUpgradeRequest(socket, 400);
       return;
     }
-    const reclaimWaiterOnClose = () => rejectWaiter(request);
+    const abortController = new AbortController();
+    let handled = false;
+    const reclaimWaiterOnClose = () => {
+      rejectWaiter(request);
+      if (!handled) abortController.abort();
+    };
     socket.once("close", reclaimWaiterOnClose);
     const env2 = {
       incoming: request,
@@ -1490,14 +1503,18 @@ var setupWebSocket = (options) => {
     let status = 400;
     let responseHeaders;
     try {
-      const response = await fetchCallback(createUpgradeRequest(request), env2);
+      const response = await fetchCallback(createUpgradeRequest(request, abortController.signal), env2);
       if (response instanceof Response) {
         status = response.status;
         responseHeaders = response.headers;
+        response.body?.cancel().catch(() => {
+        });
       }
     } catch (error62) {
       if (server.listenerCount("upgrade") === 1) rejectUpgradeRequest(socket, error62 instanceof RequestError ? 400 : 500);
       return;
+    } finally {
+      handled = true;
     }
     if (socket.destroyed) {
       rejectWaiter(request);
@@ -37506,15 +37523,15 @@ var StdioServerTransport = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/request/constants.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/request/constants.js
 var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/utils/buffer.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/utils/buffer.js
 var bufferToFormData = (arrayBuffer, contentType2) => {
   return new Response(arrayBuffer, { headers: { "Content-Type": contentType2.replace(/^[^;]+/, (mediaType) => mediaType.toLowerCase()) } }).formData();
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/utils/body.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/utils/body.js
 var MAX_NESTED_OBJECTS = 1e4;
 var isRawRequest = (request) => "headers" in request;
 var parseBody = async (request, options = /* @__PURE__ */ Object.create(null)) => {
@@ -37578,7 +37595,7 @@ var throwNestingLimitExceeded = () => {
   throw new Error("Nesting limit exceeded");
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/utils/url.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/utils/url.js
 var splitPath = (path4) => {
   const paths = path4.split("/");
   if (paths[0] === "") paths.shift();
@@ -37618,7 +37635,11 @@ var getPattern = (label, next) => {
   if (match2) {
     const cacheKey2 = `${label}#${next}`;
     if (!patternCache[cacheKey2]) {
-      if (match2[2]) patternCache[cacheKey2] = next && next[0] !== ":" && next[0] !== "*" ? [
+      if (match2[2]) patternCache[cacheKey2] = next === "" ? [
+        cacheKey2,
+        match2[1],
+        new RegExp(`^(?:${match2[2]})(?=/$)`)
+      ] : next && next[0] !== ":" && next[0] !== "*" ? [
         cacheKey2,
         match2[1],
         new RegExp(`^(?:${match2[2]})(?=/${next})`)
@@ -37741,7 +37762,7 @@ var getQueryParams = (url2, key) => {
 };
 var decodeURIComponent_ = decodeURIComponent;
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/request.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/request.js
 var utf8TextRegex = /^(?:text\/|application\/(?:[\w.-]+\+)?json|application\/x-www-form-urlencoded)(?!.*charset=(?!utf-?8\b))/i;
 var HonoRequest = class {
   raw;
@@ -37837,7 +37858,7 @@ var HonoRequest = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/utils/html.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/utils/html.js
 var HtmlEscapedCallbackPhase = {
   Stringify: 1,
   BeforeStream: 2,
@@ -37867,7 +37888,7 @@ var resolveCallback = async (str, phase, preserveCallbacks, context2, buffer) =>
   else return resStr;
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/context.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/context.js
 var TEXT_PLAIN = "text/plain; charset=UTF-8";
 var setDefaultContentType = (contentType2, headers) => {
   return {
@@ -38049,7 +38070,7 @@ var Context = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/compose.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/compose.js
 var toError = (err) => err instanceof Error ? err : new Error(typeof err === "string" ? err : void 0, { cause: err });
 var compose = (middleware, onError, onNotFound) => {
   return (context2, next) => {
@@ -38085,7 +38106,7 @@ var compose = (middleware, onError, onNotFound) => {
   };
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router.js
 var METHODS = [
   "get",
   "post",
@@ -38099,11 +38120,11 @@ var MESSAGE_MATCHER_IS_ALREADY_BUILT = "Can not add a route since the matcher is
 var UnsupportedPathError = class extends Error {
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/utils/constants.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/utils/constants.js
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 var HANDLER_PARTS = /* @__PURE__ */ Symbol.for("hono.handlerParts");
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/hono-base.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/hono-base.js
 var notFoundHandler = (c) => {
   return c.text("404 Not Found", 404);
 };
@@ -38280,8 +38301,9 @@ var Hono = class Hono2 {
   };
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/utils.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/utils.js
 var createNullObject = () => /* @__PURE__ */ Object.create(null);
+var hasProtoParam = (path4) => /\/:__proto__(?!\w)/.test(path4);
 var checkOptionalParameter = (path4) => {
   if (path4.charCodeAt(path4.length - 1) !== 63 || !path4.includes(":")) return null;
   const segments = path4.split("/");
@@ -38303,7 +38325,7 @@ var checkOptionalParameter = (path4) => {
   return results.filter((v, i, a) => a.indexOf(v) === i);
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/reg-exp-router/matcher.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
 function match(method, path4) {
   const matchers = this.buildAllMatchers();
@@ -38320,7 +38342,7 @@ function match(method, path4) {
   return match2(method, path4);
 }
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/reg-exp-router/node.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/reg-exp-router/node.js
 var LABEL_REG_EXP_STR = "[^/]+";
 var ONLY_WILDCARD_REG_EXP_STR = "[^]*";
 var PREFIXED_WILDCARD_REG_EXP_STR = "[^/]*";
@@ -38366,8 +38388,9 @@ var Node = class Node2 {
         const name = pattern[1];
         let regexpStr = pattern[2] || "[^/]+";
         if (name && pattern[2]) {
+          if (regexpStr.startsWith("^")) throw PATH_ERROR;
           if (new RegExp(regexpStr).test("")) throw PATH_ERROR;
-          regexpStr = regexpStr.replace(/^\((?!\?:)(?=[^)]+\)$)/, "(?:");
+          regexpStr = regexpStr.replace(/^\((?!\?)(?=[^)]+\)$)/, "(?:");
           if (/\((?!\?:)/.test(regexpStr)) throw PATH_ERROR;
           if (regexpStr.length === 1 && regExpMetaChars.has(regexpStr)) throw PATH_ERROR;
         }
@@ -38409,7 +38432,7 @@ var Node = class Node2 {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/reg-exp-router/trie.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/reg-exp-router/trie.js
 var Trie = class {
   #context = { varIndex: 0 };
   #root = new Node();
@@ -38484,7 +38507,7 @@ var Trie = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/reg-exp-router/router.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/reg-exp-router/router.js
 function endsWithWildcard(keys) {
   const tail = keys[keys.length - 1];
   return tail === "[^]*" || tail === "(?:|/[^]*)";
@@ -38512,6 +38535,7 @@ var RegExpRouter = class {
   add(method, path4, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
+    if (hasProtoParam(path4)) throw new UnsupportedPathError(path4);
     const tries = this.#tries;
     if (!handlers[method]) {
       tries[method] = new Trie();
@@ -38566,7 +38590,7 @@ var RegExpRouter = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/smart-router/router.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/smart-router/router.js
 var SmartRouter = class {
   name = "SmartRouter";
   #routers = [];
@@ -38613,7 +38637,7 @@ var SmartRouter = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/trie-router/node.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/trie-router/node.js
 var emptyParams = createNullObject();
 var order = 0;
 var Node3 = class Node4 {
@@ -38746,11 +38770,12 @@ var Node3 = class Node4 {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/router/trie-router/router.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/router/trie-router/router.js
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
   add(method, path4, handler) {
+    if (hasProtoParam(path4)) throw new UnsupportedPathError(path4);
     for (const result2 of checkOptionalParameter(path4) || [path4]) this.#node.insert(method, result2, handler);
   }
   match(method, path4) {
@@ -38758,7 +38783,7 @@ var TrieRouter = class {
   }
 };
 
-// node_modules/.pnpm/hono@5.0.0/node_modules/hono/dist/hono.js
+// node_modules/.pnpm/hono@5.0.3/node_modules/hono/dist/hono.js
 var Hono3 = class extends Hono {
   constructor(options = {}) {
     super(options);
@@ -38766,7 +38791,7 @@ var Hono3 = class extends Hono {
   }
 };
 
-// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.5.0_@modelcontextpr_ebd10324665e02017f4662faef6fa37b/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.1.0_@modelcontextprotocol+client@2.5.0_@modelcontextpr_ddc51b6857df44dcef2a5d5cea94fe84/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
 var D = "ui/resourceUri";
 var L = "text/html;profile=mcp-app";
 function j(B, Q, F, V) {

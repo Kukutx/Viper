@@ -21,7 +21,7 @@ export function defineMeshOperations(service, add) {
   add('mesh.connector.revoke', { connectorId: id }, false, 'Revoke the credential of a Mesh connector, at once: its next request is refused, and every task it sent that has not ended ends with it (connector_revoked).',
     args => mesh().revokeConnector(args.connectorId), { ...local, destructive: true });
   add('mesh.connector.allow', { connectorId: id, targets: z.array(z.string().min(1).max(100)).min(1).max(8) }, false,
-    'Say anew which targets a Mesh connector may send tasks to (codex@pc, claude@pc, agy@pc). Tasks it sent before stay as they were.',
+    'Say anew which targets a Mesh connector may send tasks to (codex@pc, claude@pc). Tasks it sent before stay as they were.',
     args => mesh().allowConnector(args.connectorId, args.targets), local);
   // Messages (MESH_DESIGN.md 22.4): what this computer sends a connector leaves it, and is checked as every result is;
   // what connectors send this computer is the owner's to read, at its terminal, and starts nothing.

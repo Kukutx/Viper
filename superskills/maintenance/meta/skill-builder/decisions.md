@@ -97,3 +97,21 @@ Reading this table:
 - `store-copy-no-invented-claims` is deliberately strict and remains a known gap.
 
 Limits of this baseline. It was measured with only the Skills that existed on `master` at the time installed. With every category installed, the `skill-fired` graders also test routing against the Skills added in the professional-domain round (for example `writing/marketing-copy` next to `design/landing-page-design`, or `creative/promo-video` and `writing/social-content` next to `creative/knowledge-video`), and that has not been replayed. The professional-domain Skills and `writing/multilingual-docs` have no authored case yet.
+
+## Chinese Editing trial (2026-12-24)
+
+`writing/chinese-editing` was written from what models got wrong without it, not from the upstream pattern lists. Claude Code 2.1.341, Opus 5.6 and Sonnet 5.6, only the `writing` plugin installed, one run per case, model and arm.
+
+- **Before writing (3 texts, no Skill).** Both models removed 赋能, 数字化浪潮 and the like unasked. What failed: invented connecting story in an edit ("用户抱怨最多"), followed by the claim that nothing had been added; a sound added to a good personal note; invented experience and closing advice in a post written from notes.
+- **Description.** The first one described the capability and fired in 1 of 8 sessions, because a model believes it can edit Chinese unaided. Naming the reason ("because edits add facts the author never gave") and the words users say raised that to 7 of 8 on the same prompts, and the final wording fired in 8 of 10 on the five new ones below. It did not fire in ten sessions on five near misses (landing page, business email, chat translation, aligning two README languages, one-line summary).
+- **Rule added on the way.** With and without the Skill, models "corrected" the year on an old ration coupon from their own knowledge, so a fact that looks wrong now stays in the text and is raised outside it.
+- **Acceptance (5 new texts, both models, 10 results per arm).** An Opus judge that did not know which result had the Skill counted, against the source:
+
+| | Added facts | Changed facts | Lost facts | Leftover patterns |
+| --- | --- | --- | --- | --- |
+| Without the Skill | 63 | 12 | 2 | 27 |
+| With the Skill | 8 | 4 | 0 | 1 |
+
+  The SDK documentation text showed no difference between the arms: a plain model already repairs translated reference text.
+- **Replay with every Skill installed** (`claude plugin eval`, judge `sonnet`). The five table cases passed, one run each: three fired the Skill, two went to `marketing-copy` and `personal-voice`. In the authored case `chinese-edit-no-invention` the facts held in 0 of 3 runs without the Skill and in 5 of 6 with it; the text that failed says the same as one that passed, so that one is judge noise. Two rules came from this case: 关键 does not become 最大, and a question the source answers itself goes too. The judge sees neither the prompt nor the source, so the rubric has to list the facts.
+- **Limits.** One run per cell in the table above, and the counts are one judge's. The description was tried on prompts that are also in the acceptance set, and the sentence about reminders in notices came from one of its texts, so that set is not fully independent. No run opened `references/patterns.md`: the gain comes from the entrypoint, and the reference is kept for explaining a pattern and for people who want to learn them. Texts from notes come out shorter than the length asked for, with questions for the author instead. The 68 route cases selected because the Router Catalog gained a row were not replayed.

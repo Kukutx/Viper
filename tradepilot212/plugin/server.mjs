@@ -38298,7 +38298,7 @@ function requireCredentials(config3, environment2) {
   if (!status[environment2]) fail("CREDENTIALS_NOT_CONFIGURED", `${environment2.toUpperCase()} credentials are not configured`, { environment: environment2, demo: status.demo, live: status.live });
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.0.4_@modelcontextprotocol+client@2.5.0_@modelcontextpr_ebd10324665e02017f4662faef6fa37b/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+// node_modules/.pnpm/@modelcontextprotocol+ext-apps@2.1.0_@modelcontextprotocol+client@2.5.0_@modelcontextpr_ddc51b6857df44dcef2a5d5cea94fe84/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
 var D = "ui/resourceUri";
 var L = "text/html;profile=mcp-app";
 function j(B, Q, F, V) {

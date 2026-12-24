@@ -41,7 +41,8 @@ export const LIMITS = Object.freeze({
 export const MESSAGE_KINDS = Object.freeze(['note', 'task']);
 // Where a message from a connector goes, and what sends one to a connector: the owner's side of this computer.
 export const PC = 'pc';
-// The targets a connector may be allowed, by provider: what this computer can register (devmate mesh target add).
+// The target names a connector may be allowed. devmate mesh target add registers codex@pc and claude@pc; agy@pc is a
+// name held for the Antigravity target of MESH_DESIGN.md 22.3, which cannot be registered yet.
 export const TARGET_ID = /^(codex|claude|agy)@pc$/;
 export const DEFAULT_BUDGET = Object.freeze({ concurrency: 1, dailyStarts: 10, backlog: 5 });
 // What every tool says, in one sentence: nothing runs without the owner, at their computer.
@@ -754,7 +755,7 @@ export class MeshHub {
       if (!connector) throw fault('not_found', 'No connector has the id ' + id + '.');
       if (connector.revokedAt) throw fault('connector_revoked', 'This connector\'s credential was revoked: issue a new one (devmate mesh connector add).');
       const wrong = allowedTargets.find(target => !TARGET_ID.test(target));
-      if (wrong) throw fault('invalid_input', String(wrong).slice(0, 100) + ' is not a target this computer can register (codex@pc, claude@pc, agy@pc).');
+      if (wrong) throw fault('invalid_input', String(wrong).slice(0, 100) + ' is not a target this computer can register (codex@pc, claude@pc).');
       this.store.updateConnector(id, { allowedTargets: [...new Set(allowedTargets)] });
       const now = this.store.connector(id);
       return { id: now.id, name: now.name, allowedTargets: now.allowedTargets };
@@ -811,7 +812,7 @@ export class MeshHub {
   // what its gate found.
   setTarget({ provider = 'codex', projectId, model, description, gate }) {
     const id = targetOf(provider);
-    if (!TARGET_ID.test(id)) throw fault('invalid_input', 'A Mesh target runs codex, claude or agy.');
+    if (!TARGET_ID.test(id)) throw fault('invalid_input', 'A Mesh target runs codex or claude.');
     return this.change('owner', 'target_add', id, at => {
       const before = this.store.target(id);
       this.store.upsertTarget({ id, provider, model, projectId, isolation: 'worktree', description, enabled: gate.enabled === true, gate,

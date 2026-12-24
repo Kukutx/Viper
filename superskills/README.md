@@ -29,9 +29,9 @@
 | `sales` | `superskills-sales` | 7 | Sales call prep and recap, outreach, deal and pipeline reviews, RevOps, quotes and proposals, grant and RFP bids. |
 | `science` | `superskills-science` | 3 | Reviews of single-cell RNA-seq quality control, scvi-tools model choice and results, and nf-core pipeline runs, from pasted metrics, samplesheets and logs. |
 | `support` | `superskills-support` | 3 | Customer support triage, replies and escalations, help-center articles, review replies and win-back. |
-| `writing` | `superskills-writing` | 10 | Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, and Chinese novel writing. |
+| `writing` | `superskills-writing` | 11 | Business email, store listing copy, marketing copy, brand voice guides, personal voice, social content, interface microcopy, multilingual documents, truthful resumes, natural Chinese editing, and Chinese novel writing. |
 
-共 19 个插件、126 个 Skill，版本 1.2.1。
+共 19 个插件、127 个 Skill，版本 1.2.1。
 <!-- END GENERATED: plugin table -->
 
 ## 安装
@@ -161,7 +161,7 @@ claude plugin eval dist/live-evals --judge-model sonnet --max-cost-usd 2 --no-pu
 
 ## 来源复查
 
-`python3 tools/check_sources.py --online` 读取所有 `maintenance/**/sources.md`，报告超过复查期限、页面已不存在或仓库已归档的来源；对脚本一律返回 404 的站点（首页也是 404，例如 ftc.gov）不算页面已不存在，登记行写明 `(archived)` 的仓库不重复提醒。Viper 根目录的 `.github/workflows/superskills-freshness.yml` 每月 1 日运行一次（也可手动运行），有结果时创建或更新一条维护 issue，全部处理后自动关闭；它只提醒复查，不自动改写任何 Skill。宿主格式的退役跟踪见 [docs/deprecation-watch.md](docs/deprecation-watch.md)。
+`python3 tools/check_sources.py --online` 读取所有 `maintenance/**/sources.md`，报告超过复查期限、页面已不存在或仓库已归档的来源；对脚本一律返回 404 的站点（首页也是 404，例如 ftc.gov）不算页面已不存在，登记行写明 `(archived)` 的仓库不重复提醒；到期的 GitHub 来源同时写明从上次复查的月份起上游有多少次提交，没到期但改动很多（100 次以上）的单独列出。Viper 根目录的 `.github/workflows/superskills-freshness.yml` 每月 1 日运行一次（也可手动运行），有结果时创建或更新一条维护 issue，全部处理后自动关闭；它只提醒复查，不自动改写任何 Skill。宿主格式的退役跟踪见 [docs/deprecation-watch.md](docs/deprecation-watch.md)。
 
 ## 发布
 
