@@ -135,7 +135,10 @@ test('Git HTTP credential challenges fail instead of hanging an MCP tool call', 
   const started = Date.now();
   const result = await executeCommand('git', ['ls-remote', `http://127.0.0.1:${port}/repo.git`], {
     timeoutMs: 15000,
-    maxOutputChars: 4000
+    maxOutputChars: 4000,
+    // Git Credential Manager otherwise finds the provider itself and keeps it for this address in the global git config
+    // of whoever runs the test: one section for each run, as the port is new each time.
+    environment: { ...process.env, GCM_PROVIDER: 'generic' }
   });
   const elapsed = Date.now() - started;
 
