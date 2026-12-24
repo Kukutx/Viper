@@ -15,6 +15,11 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # @modelcontextprotocol/server moves together with @modelcontextprotocol/node, which names the server versions it
+    # accepts: node 2.1.2 only 2.4.0, node 2.1.3 only ^2.6.0. No release of node accepts server 2.5.0.
+    ignore:
+      - dependency-name: "@modelcontextprotocol/server"
+        versions: ["2.5.x"]
     groups:
       devmate-npm:
         patterns:
