@@ -146,7 +146,7 @@ you allow it at this computer
   devmate mesh connector add <name> issue a connector's credential (dmm_…), shown this once
   devmate mesh connector revoke <id> what it sent and has not ended ends with it
   devmate mesh connector allow <id> <target>…
-                                    the targets it may send tasks to (codex@pc, claude@pc, agy@pc)
+                                    the targets it may send tasks to (codex@pc, claude@pc)
   devmate mesh target add --project <id | directory | name> --model <model> [--description <text>]
                                     Codex in copies of a project set aside for it; checks Codex's subscription
                                     login and its sandbox (one model request: may it reach DevMate's port?)
@@ -1044,7 +1044,7 @@ export async function main(argv = process.argv.slice(2), {
       }
       if (area === 'connector' && action === 'revoke') { print(await call('mesh.connector.revoke', { connectorId: one('connector id') })); return 0; }
       if (area === 'connector' && action === 'allow') {
-        if (rest.length < 2) throw new Error('Use mesh connector allow <connector id> <target> [<target>…] (codex@pc, claude@pc, agy@pc)');
+        if (rest.length < 2) throw new Error('Use mesh connector allow <connector id> <target> [<target>…] (codex@pc, claude@pc)');
         print(await call('mesh.connector.allow', { connectorId: rest[0], targets: rest.slice(1) }));
         return 0;
       }
