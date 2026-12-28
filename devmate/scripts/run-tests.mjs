@@ -15,8 +15,10 @@ const batchSizeArg = process.argv.find(value => value.startsWith('--batch-size='
 const batchTimeoutArg = process.argv.find(value => value.startsWith('--batch-timeout-ms='));
 const diagnosticTimeoutArg = process.argv.find(value => value.startsWith('--diagnostic-timeout-ms='));
 const batchSize = Math.min(100, Math.max(1, Number(batchSizeArg?.split('=')[1]) || 24));
-const batchTimeoutMs = Math.min(10 * 60_000, Math.max(30_000, Number(batchTimeoutArg?.split('=')[1]) || 180_000));
-const diagnosticTimeoutMs = Math.min(5 * 60_000, Math.max(10_000, Number(diagnosticTimeoutArg?.split('=')[1]) || 45_000));
+// The two limits stop a run that hangs; they are no speed budget. A batch of Mesh tests takes up to
+// 170 s on a Windows runner, and one file alone can take two minutes there.
+const batchTimeoutMs = Math.min(10 * 60_000, Math.max(30_000, Number(batchTimeoutArg?.split('=')[1]) || 360_000));
+const diagnosticTimeoutMs = Math.min(5 * 60_000, Math.max(10_000, Number(diagnosticTimeoutArg?.split('=')[1]) || 180_000));
 // Test files that must not share a process batch with others.
 const SERIAL_TEST_FILES = new Set();
 
