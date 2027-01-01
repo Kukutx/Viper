@@ -101,7 +101,7 @@ export function defineProjectOperations(service, add) {
       await service.processes.closeProject(projectId);
       await service.capabilities.closeProject(projectId);
       await service.hosts.closeProject(projectId);
-      return change();
+      return await change();
     } finally { await service.reopenProject(projectId); }
   };
   add('project.update', { id, name: z.string().min(1).max(200).optional(), access: z.enum(['read', 'write']).optional(),
@@ -124,23 +124,27 @@ export function defineProjectOperations(service, add) {
     service.store.get('project', args.id);
     if (service.agents.connectedInProject(args.id)) throw new DomainError('project_busy', 'Stop connected agents first.');
     const { root } = service.store.get('project', args.id);
-    // The copy an agent worked in stands beside the instance directory, on a branch of the repository. The copy does
-    // not outlive the project here, and neither does the branch where the repository is there to be told. Where the
-    // folder was moved, the branch stays in it (the words that send an owner here say so).
-    // Nothing of this project is asked about any more: a task that waited for the owner's word goes with it, and with
-    // it its place among the tasks that may wait.
-    service.store.transaction(() => service.agents.abandonHeld(agent => agent.projectId === args.id, 'cancelled',
-      { code: 'project_removed', message: 'The project was taken out of sharing before the owner allowed this task.' }));
-    // A copy that could not be removed (a program still has its folder) is named with the answer, with what is left
-    // of it in the repository and how that goes: its record goes with the project, and nothing here would speak of
-    // it again. (A record that names a folder which is no copy of this runtime's is passed over, before Git or
-    // anything else is asked about it: that folder is not DevMate's to have removed.)
-    const left = [];
-    for (const agent of service.store.list('agent', { projectId: args.id, limit: 10000 })) {
-      if (agent.isolated && !agent.isolated.settled) await service.workspace.discardProposal(service.project(args.id), agent.isolated, { leaving: true })
-        .catch(error => { if (error?.code !== 'invalid_input') left.push({ root: agent.isolated.root, branch: agent.isolated.branch }); });
-    }
-    return closing(args.id, () => {
+    // Only after what runs in the project has stopped: where that cannot be confirmed, the project stays on the list,
+    // and so do the tasks that wait and the copies.
+    return closing(args.id, async () => {
+      // The copy an agent worked in stands beside the instance directory, on a branch of the repository. The copy does
+      // not outlive the project here, and neither does the branch where the repository is there to be told. Where the
+      // folder was moved, the branch stays in it (the words that send an owner here say so).
+      // Nothing of this project is asked about any more: a task that waited for the owner's word goes with it, and with
+      // it its place among the tasks that may wait.
+      service.store.transaction(() => service.agents.abandonHeld(agent => agent.projectId === args.id, 'cancelled',
+        { code: 'project_removed', message: 'The project was taken out of sharing before the owner allowed this task.' }));
+      // Their copies are being removed now, which needs the project still on the list; one that stays is retried below.
+      await service.agents.copiesRemoved(args.id);
+      // A copy that could not be removed (a program still has its folder) is named with the answer, with what is left
+      // of it in the repository and how that goes: its record goes with the project, and nothing here would speak of
+      // it again. (A record that names a folder which is no copy of this runtime's is passed over, before Git or
+      // anything else is asked about it: that folder is not DevMate's to have removed.)
+      const left = [];
+      for (const agent of service.store.list('agent', { projectId: args.id, limit: 10000 })) {
+        if (agent.isolated && !agent.isolated.settled) await service.workspace.discardProposal(service.project(args.id), agent.isolated, { leaving: true })
+          .catch(error => { if (error?.code !== 'invalid_input') left.push({ root: agent.isolated.root, branch: agent.isolated.branch }); });
+      }
       const removed = service.store.remove('project', args.id);
       service.windows.projectRemoved(args.id);
       // Taken out stays out: no editor default and no connected client brings the folder back.

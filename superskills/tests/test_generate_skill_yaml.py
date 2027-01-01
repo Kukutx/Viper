@@ -33,6 +33,12 @@ class GeneratorTestCase(unittest.TestCase):
         self.assertIn("category: development", text)
         self.assertIn("include_in_prompt: false", text)
 
+    def test_a_title_yaml_would_misread_is_quoted(self) -> None:
+        skill = self.root / "plugins/development/skills/foo/SKILL.md"
+        skill.write_text(skill.read_text(encoding="utf-8").replace("# Foo\n", "# Foo: the basics\n"), encoding="utf-8")
+        text = generate_skill_yaml(self.root)[skill.parent / "skill.yaml"]
+        self.assertIn('title: "Foo: the basics"\n', text)
+
     def test_triggers_come_from_use_when_clause(self) -> None:
         triggers = derive_triggers(
             "foo", "Fix a broken build. Use when the build fails, not for a passing build."

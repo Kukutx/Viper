@@ -107,7 +107,7 @@ superskills/
 
 ## 修改与检查
 
-写或改 Skill 之前读 [docs/authoring-guide.md](docs/authoring-guide.md)；新 Skill 从 [templates/skill-template.md](templates/skill-template.md) 开始。改完之后在 `superskills/` 目录运行：
+写或改 Skill 之前读 [docs/authoring-guide.md](docs/authoring-guide.md)；新 Skill 从 [templates/skill-template.md](templates/skill-template.md) 开始。改完之后在 `superskills/` 目录运行（Windows 上把 `python3` 换成 `python`）：
 
 ```bash
 python3 tools/sync_adapters.py     # 改了 SKILL.md 或 plugin.json 后：重新生成 skill.yaml、agents/openai.yaml、两份 marketplace、上面的插件表和 docs/skills.md

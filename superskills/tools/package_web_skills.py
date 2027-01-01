@@ -59,8 +59,8 @@ def package(root: Path | str = DEFAULT_ROOT, output: Path | str = DEFAULT_OUTPUT
         raise PackageError(f"unknown Skill routes: {unknown}")
     selected = sorted(routes) if routes else sorted(available)
     output_path.mkdir(parents=True, exist_ok=True)
-    # Replace only archives this tool produces; the directory may hold unrelated files.
-    for name in (path.name for path in available.values()):
+    # Replace only the archives built now; the directory may hold unrelated files and other Skills' archives.
+    for name in (available[route].name for route in selected):
         (output_path / f"{name}.zip").unlink(missing_ok=True)
     return [package_skill(skill_dir(root, route), output_path) for route in selected]
 

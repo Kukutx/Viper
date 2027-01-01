@@ -18,6 +18,7 @@ or drifted ``skill.yaml``.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -73,9 +74,14 @@ def derive_triggers(name: str, description: str) -> list[str]:
     return triggers
 
 
+# What YAML would not read back as the same text when written unquoted.
+_NEEDS_QUOTES = re.compile(r"^[\[\]{}>|*&!%@`'\"#,]|^[-?:](\s|$)|:(\s|$)|\s#")
+
+
 def _yaml_plain(value: str) -> str:
-    """A plain YAML scalar on one line; descriptions never contain ': '."""
-    return value.replace("\n", " ").strip()
+    """A YAML scalar on one line: plain where that reads back as written, else quoted."""
+    line = value.replace("\n", " ").strip()
+    return json.dumps(line, ensure_ascii=False) if _NEEDS_QUOTES.search(line) else line
 
 
 def render_skill_yaml(name: str, title: str, description: str, category: str) -> str:

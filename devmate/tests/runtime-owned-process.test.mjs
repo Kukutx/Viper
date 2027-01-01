@@ -116,3 +116,15 @@ test('a record whose process id now belongs to something else ends nothing', asy
   gone.kill('SIGKILL'); await exited;
   assert.equal(await ownedProcess(file).remember(gone.pid), false); assert.equal(fs.existsSync(file), false);
 });
+
+test('on Windows a program in a folder that is not written in ASCII is named as it is', { skip: process.platform !== 'win32' && 'PowerShell is what Windows asks' }, async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devmate-identity-'));
+  const folder = path.join(temp, 'Ünïcode-文件夹'); fs.mkdirSync(folder);
+  const program = path.join(folder, 'PING.EXE');
+  fs.copyFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'PING.EXE'), program);
+  const child = spawn(program, ['-n', '60', '127.0.0.1'], { stdio: 'ignore', windowsHide: true });
+  const ended = new Promise(resolve => child.once('exit', resolve));
+  t.after(async () => { child.kill(); await ended; fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  const identity = await processIdentity(child.pid);
+  assert.ok(identity.includes('Ünïcode-文件夹'), identity);
+});

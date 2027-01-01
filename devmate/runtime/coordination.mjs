@@ -63,8 +63,10 @@ export class AgentCoordinator {
   // folderGone(project): the folder of a project was looked for, for an agent, and is not there.
   // meshCommand(): where Codex is, as the configuration file names it, for an agent of a Mesh task (see meshProfile).
   constructor({ store, adapterFactory = createAgentAdapter, endpoint, providerSettings = {}, instanceRoot = path.dirname(store.filePath), cancelGraceMs = 15000,
-    grantsApprovals = () => false, delegation = () => 'ask', discardCopy = null, folderGone = null, meshCommand = () => undefined }) {
-    Object.assign(this, { store, adapterFactory, endpoint, providerSettings, cancelGraceMs, grantsApprovals, delegation, discardCopy, folderGone, meshCommand });
+    grantsApprovals = () => false, delegation = () => 'ask', discardCopy = null, projectClosing = () => false, folderGone = null, meshCommand = () => undefined }) {
+    Object.assign(this, { store, adapterFactory, endpoint, providerSettings, cancelGraceMs, grantsApprovals, delegation, discardCopy, projectClosing, folderGone, meshCommand });
+    // The removals of copies that are under way (neverRan), each with its project.
+    this.discards = new Map();
     this.sessions = new Map();
     this.decisions = new Map();
     this.tokens = new Map();
@@ -460,11 +462,20 @@ export class AgentCoordinator {
     // (Said as discarded from here on, so that nothing takes the copy up while it goes.) One that could not be
     // removed (a program still uses its folder, or the folder of the project is not there just now) is the agent's
     // again. Nothing tries a second time by itself: the agent says so where its state is read, with what removes it.
-    if (copy && this.discardCopy) Promise.resolve().then(() => this.discardCopy(agent)).catch(error => {
+    if (!copy || !this.discardCopy) return this.completeUnstarted(agent);
+    const going = Promise.resolve().then(() => this.discardCopy(agent)).catch(error => {
       this.store.recordNotificationFailure(error);
       if (this.find('agent', agentId)?.isolated?.settled === 'discarded') this.store.update('agent', agentId, { isolated: copy,
         error: { ...NEVER_RAN, message: NEVER_RAN.message + ' The copy of the project that was made for it could not be removed (' + String(error?.message || error).slice(0, 300) + '): agents.discard removes it, once that is out of the way.' } });
-    }).catch(error => this.store.recordNotificationFailure(error));
+    }).catch(error => this.store.recordNotificationFailure(error)).finally(() => this.discards.delete(going));
+    this.discards.set(going, agent.projectId);
+    this.completeUnstarted(agent);
+  }
+  /** Resolves once no copy of this project's agents is being removed any more. */
+  async copiesRemoved(projectId) {
+    await Promise.all([...this.discards].filter(([, id]) => id === projectId).map(([going]) => going));
+  }
+  completeUnstarted(agent) {
     // The workflow was made for what a client handed over: with every agent in it closed like this one, nothing of
     // it ran and nothing is left that would.
     const workflow = this.find('workflow', agent.workflowId);
@@ -1017,6 +1028,8 @@ export class AgentCoordinator {
       const current = this.stopping || this.find('delivery', deliveryId)?.status !== 'held' ? null : this.find('agent', agent.id);
       if (!current) return null;
       try {
+        // (Its project is being closed or removed: nothing of it begins meanwhile.)
+        if (this.projectClosing(current.projectId)) throw new DomainError('project_busy', 'Project execution resources are closing.');
         this.budget(this.scope(current.projectId, current.workflowId).workflow, 1);
         this.place(current);
         if (this.sessions.get(agent.id)?.stopped !== false) this.startable(current);

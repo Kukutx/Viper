@@ -30,6 +30,10 @@ class SpecCheckTestCase(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
+    def test_the_install_hint_names_the_interpreter_that_is_running(self) -> None:
+        # Windows has no python3 command.
+        self.assertTrue(check_spec.INSTALL_HINT.startswith(f'"{sys.executable}" -m pip install '), check_spec.INSTALL_HINT)
+
     def run_with(self, validator: object, *flags: str) -> int:
         modules = {"skills_ref": types.ModuleType("skills_ref"), "skills_ref.validator": validator}
         with mock.patch.dict(sys.modules, modules), quiet():

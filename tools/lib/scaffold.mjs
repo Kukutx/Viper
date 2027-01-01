@@ -140,6 +140,9 @@ export function scaffold(root, { id, template, name, description, marketplace = 
   for (const kind of ['bug', 'feature']) {
     writes.set(`.github/ISSUE_TEMPLATE/${id}-${kind}.yml`, fill(read(`${TEMPLATES}/issue-${kind}.yml`)));
   }
+  // The project is new, so these must be too: a file left there is somebody's.
+  const taken = [...writes.keys()].filter((file) => file.startsWith('.github/') && fs.existsSync(path.join(root, file)));
+  if (taken.length) throw new Error(`Already there, and not overwritten: ${taken.join(', ')}. Remove or rename before creating ${id}.`);
 
   // 3. The registry and the README table generated from it.
   registry.projects.push({

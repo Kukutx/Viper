@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from tools.build_manifests import (
+    marketplace_root,
     ManifestError,
     set_version,
     stale_documents,
@@ -194,6 +195,20 @@ class DistributionTestCase(unittest.TestCase):
         self.assertEqual(["foo.zip"], [path.name for path in (self.root / "dist/claude-web").glob("*.zip")])
         with self.assertRaises(PackageError):
             package(self.root, routes=["development/missing"])
+
+    def test_web_package_of_one_skill_keeps_the_other_archives(self) -> None:
+        package(self.root)
+        package(self.root, routes=["development/foo"])
+        names = sorted(path.name for path in (self.root / "dist/claude-web").glob("*.zip"))
+        self.assertEqual(["foo.zip", "resume-writing.zip"], names)
+
+    def test_a_source_archive_without_git_keeps_its_marketplaces_at_the_top(self) -> None:
+        repo = (self.root / "unpacked").resolve()
+        nested = repo / "superskills"
+        nested.mkdir(parents=True)
+        (repo / ".claude-plugin").mkdir()
+        (repo / ".claude-plugin/marketplace.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(repo, marketplace_root(nested))
 
     def test_web_package_leaves_unrelated_archives_in_the_output_directory(self) -> None:
         unrelated = self.root / "downloads" / "holiday-photos.zip"

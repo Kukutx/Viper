@@ -1041,3 +1041,12 @@ test('page.upload hands the browser files of the project of the call, read by th
   await assert.rejects(service.browser.call({ capability: 'chrome.page.upload', input: { ref: 7, files: ['a', 'b'] } }, { files: ['/x'] }), { code: 'invalid_input' });
   assert.equal(given.length, 1);
 });
+
+test('a call whose caller had already given it up is not handed to the browser', async () => {
+  const link = createBrowserLink({ idleMs: 5000, unheardMs: 5000, callTimeoutMs: 100 });
+  const { linkId } = link.attach({ browser: 'Google Chrome', extension: '4.0.5', methods: ['tabs.list'] });
+  await link.next({ linkId, waitMs: 10 });
+  await assert.rejects(link.call({ capability: 'chrome.tabs.list' }, { readOnly: true, signal: AbortSignal.abort() }), { code: 'cancelled', notStarted: true });
+  assert.deepEqual((await link.next({ linkId, waitMs: 10 })).calls, []);
+  link.close();
+});
