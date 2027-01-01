@@ -96,10 +96,14 @@ def render(payload: dict[str, object]) -> str:
 
 
 def marketplace_root(root: Path) -> Path:
-    """Repository root that hosts read marketplaces from: the nearest folder with .git, else root."""
-    for folder in (root, *root.parents):
-        if (folder / ".git").exists():
-            return folder
+    """Repository root that hosts read marketplaces from: the nearest folder with .git, else root.
+
+    A source archive has no .git: there it is the nearest folder that already holds a marketplace.
+    """
+    for marker in (Path(".git"), CLAUDE_MARKETPLACE):
+        for folder in (root, *root.parents):
+            if (folder / marker).exists():
+                return folder
     return root
 
 

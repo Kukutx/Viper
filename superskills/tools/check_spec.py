@@ -23,7 +23,8 @@ else:
     from layout import skill_dirs
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
-INSTALL_HINT = "python3 -m pip install --require-hashes -r tools/requirements-spec.txt"
+# The interpreter that is running: Windows has no python3 command.
+INSTALL_HINT = f'"{sys.executable}" -m pip install --require-hashes -r tools/requirements-spec.txt'
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -100,3 +100,16 @@ test('names that are taken or malformed are refused before anything is written',
     remove();
   }
 });
+
+test('a workflow or issue form left under the new name is not overwritten', () => {
+  const { root, remove } = copyRepository();
+  try {
+    const left = '.github/workflows/weather-mcp.yml';
+    fs.writeFileSync(path.join(root, left), 'mine\n');
+    assert.throws(() => scaffold(root, { id: 'weather-mcp', template: 'mcp-server' }), /not overwritten: \.github\/workflows\/weather-mcp\.yml/);
+    assert.equal(read(root, left), 'mine\n');
+    assert.ok(!fs.existsSync(path.join(root, 'weather-mcp')));
+  } finally {
+    remove();
+  }
+});
