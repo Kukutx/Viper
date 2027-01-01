@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import processTree from './process-tree.js';
+import { UTF8_OUTPUT } from './tools.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 
 // The system could not say who a process is (asking it took too long on a busy computer, or failed): that is not
@@ -29,7 +30,7 @@ export function processIdentity(pid) {
   }
   const [file, args] = process.platform === 'win32'
     ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '$p = Get-Process -Id ' + id + ' -ErrorAction SilentlyContinue; if ($p -and $p.Path) { $p.Path + "|" + $p.StartTime.ToFileTimeUtc() } elseif ($p) { "denied|" + $p.ProcessName }; exit 0']]
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', UTF8_OUTPUT + '$p = Get-Process -Id ' + id + ' -ErrorAction SilentlyContinue; if ($p -and $p.Path) { $p.Path + "|" + $p.StartTime.ToFileTimeUtc() } elseif ($p) { "denied|" + $p.ProcessName }; exit 0']]
     : ['/bin/ps', ['-p', String(id), '-o', 'lstart=', '-o', 'comm=']];
   // ps prints the start time in the language and time zone of whoever asks; an identity must not depend on that.
   const env = process.platform === 'win32' ? process.env : { ...process.env, LC_ALL: 'C', TZ: 'UTC' };

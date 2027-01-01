@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { UTF8_OUTPUT } from './tools.mjs';
 
 // The instance directory holds what makes a caller the owner of this DevMate: the owner key, the clients'
 // credentials, the keys of its public addresses, its database. Only its owner may read it.
@@ -177,7 +178,7 @@ function strayOwners(root, items, me) {
 /** The names of accounts and groups by their SIDs, for what is said to the owner (the SID itself where none is known). */
 export function accountNames(sids) {
   if (!WINDOWS || !sids.length) return sids;
-  const script = "foreach ($line in [Console]::In.ReadToEnd().Split([char]10)) { $s = $line.Trim(); if (-not $s) { continue }; " +
+  const script = UTF8_OUTPUT + "foreach ($line in [Console]::In.ReadToEnd().Split([char]10)) { $s = $line.Trim(); if (-not $s) { continue }; " +
     "try { [Console]::Out.WriteLine((New-Object Security.Principal.SecurityIdentifier $s).Translate([Security.Principal.NTAccount]).Value) } catch { [Console]::Out.WriteLine($s) } }";
   const lines = acl.run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], sids.join('\n') + '\n').said.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   return lines.length === sids.length ? lines : sids;

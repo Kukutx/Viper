@@ -418,3 +418,20 @@ test('on Windows a control of a program the owner named is acted on by its own m
     await assert.rejects(careful.call({ capability: 'desktop.act', input: { handle: window.handle, ref: save, action: 'invoke' } }), { code: 'forbidden', message: /^DevMate does not act in devmate-desktop-check, even where the owner names it/ });
   } finally { careful.close(); }
 });
+
+test('a call given up while the program that reads the windows starts is not handed to it, and a call that times out lets go of its signal', async () => {
+  const { spawnHost, made } = host({}, { ready: false });
+  const desktop = createDesktop({ platform: 'win32', spawnHost, stored: on, callMs: 30 });
+  const given = new AbortController();
+  const waits = desktop.call({ capability: 'desktop.windows' }, { signal: given.signal });
+  given.abort();
+  made[0].stdout.write('{"ready":true}\n');
+  await assert.rejects(waits, { code: 'cancelled', notStarted: true });
+  assert.deepEqual(made[0].asked, []);
+
+  let listening = 0;
+  const signal = { aborted: false, addEventListener() { listening++; }, removeEventListener() { listening--; } };
+  await assert.rejects(desktop.call({ capability: 'desktop.windows' }, { signal }), { code: 'desktop_timeout' });
+  assert.equal(listening, 0);
+  desktop.close();
+});

@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { copyToClipboard, installCommand, runSetup, scriptedPrompter, TOOLS } from '../runtime/setup.mjs';
+import { copyToClipboard, freshPath, installCommand, runSetup, scriptedPrompter, TOOLS } from '../runtime/setup.mjs';
 import { CONNECTION_CHOICES, connectionCommand, connectionQuestions, whereItGoes } from '../runtime/connection-choices.mjs';
 import { main } from '../runtime/cli.mjs';
+import { acl, accountNames } from '../runtime/platform/instance-acl.mjs';
+import { UTF8_OUTPUT } from '../runtime/platform/tools.mjs';
 
 const output = () => { let text = ''; return { write(value) { text += value; }, get text() { return text; } }; };
 function place(t) {
@@ -238,4 +240,13 @@ test('sign-in that is required now stays so unless setup is told otherwise, and 
   state.did.length = 0; offered.length = 0; state.connection = { kind: 'cloudflare', publicUrl: 'https://devmate.example.com/mcp', executable: '/usr/bin/cloudflared' };
   await runSetup({ options: { connection: 'https', url: 'https://proxy.example.com/mcp' }, ask, say: () => {}, deps, version: '9.9.9' });
   assert.deepEqual([did(), offered], [['connect https --url https://proxy.example.com/mcp --auth oauth'], [['Who may use this address? Sign-in is required now.', 'oauth']]]);
+});
+test('what PowerShell is asked for names and folders is written in UTF-8', async t => {
+  let asked;
+  await freshPath({ platform: 'win32', env: {}, execute: async (file, args) => { asked = args.at(-1); return { code: 0, stdout: 'C:\\Users\\Zoë\\bin' }; } });
+  assert.ok(asked.startsWith(UTF8_OUTPUT), asked);
+  if (process.platform !== 'win32') return;
+  const run = t.mock.method(acl, 'run', () => ({ ok: true, said: 'name\n' }));
+  accountNames(['S-1-1-0']);
+  assert.ok(run.mock.calls[0].arguments[1].at(-1).startsWith(UTF8_OUTPUT));
 });

@@ -6,7 +6,7 @@ import { execFile, spawn } from 'node:child_process';
 import { CONNECTION_CHOICES, connectionCommand, connectionQuestions, signInPossible, whereItGoes } from './connection-choices.mjs';
 import { keyless } from './public-address.mjs';
 import { newerVersion } from './version.mjs';
-import { findCloudflared, findOnPath, resolveTool, startable } from './platform/tools.mjs';
+import { findCloudflared, findOnPath, resolveTool, startable, UTF8_OUTPUT } from './platform/tools.mjs';
 import userPath from './platform/user-path.cjs';
 
 // devmate setup: the first use of DevMate, in one command. It checks what DevMate needs on this computer (and installs
@@ -57,7 +57,7 @@ export function installCommand(name, { platform = process.platform, find = findO
 export async function freshPath({ platform = process.platform, env = process.env, execute = run } = {}) {
   if (platform !== 'win32') { const completed = userPath.completePath(env, { platform }); env.PATH = completed.PATH; return env.PATH; }
   const powershell = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const read = await execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', '[Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")']);
+  const read = await execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', UTF8_OUTPUT + '[Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")']);
   if (read.code !== 0) return env.PATH;
   const seen = new Set(), merged = [];
   for (const part of [...read.stdout.trim().split(';'), ...String(env.PATH || env.Path || '').split(';')]) { const clean = part.trim(); if (clean && !seen.has(clean.toLowerCase())) { seen.add(clean.toLowerCase()); merged.push(clean); } }

@@ -385,6 +385,8 @@ export function createBrowserLink({ now = Date.now, idleMs = IDLE_MS, unheardMs 
       ? 'The browser DevMate uses now is not the connection that answered this caller before (the owner paused that one or chose another, a browser came or went, or the same browser connected anew, as after its extension was reloaded), and '
       : 'DevMate does not know which browser this caller\'s ids are from (no call of this caller\'s has succeeded since DevMate started, or DevMate let that go to keep its list short), and ') + capability +
       ' names something by an id (a tab, a window, a bookmark, an element) that belongs to one browser, where the same id is something else in another: it was not passed on. Ask the browser that is used now what it has (tabs.list, bookmarks.tree), then call again.');
+    // A signal that has already fired says so to no listener added afterwards.
+    if (signal?.aborted) throw refuse('cancelled', capability + ' was cancelled.');
     const id = 'call-' + randomUUID();
     const answer = await new Promise((resolve, reject) => {
       // Whoever asked may give the call up. That is listened for until the call is answered and no longer: a caller at

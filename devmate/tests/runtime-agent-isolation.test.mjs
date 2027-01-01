@@ -576,3 +576,34 @@ test('a copy needs a repository, belongs to a new agent, and is not taken away w
   await service.call('project.remove', { id: project.id }, owner);
   assert.deepEqual(fs.readdirSync(copies), []); assert.equal(git(root, 'branch', '--list', 'devmate/*').trim(), '');
 });
+
+test('a project whose running work cannot be confirmed stopped stays, with its waiting task and its copy; while it is being removed no new task begins', async t => {
+  const { service, project, factory } = await fixture(t);
+  await service.call('delegation.update', { mode: 'ask' }, owner);
+  const waiting = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Change b', isolate: true, waitMs: 0 }, connected);
+  const copy = service.store.get('agent', waiting.agentId).isolated;
+  const stop = service.jobs.closeProject;
+  service.jobs.closeProject = async () => { throw Object.assign(new Error('Some project executors did not confirm termination.'), { code: 'shutdown_unconfirmed' }); };
+  await assert.rejects(service.call('project.remove', { id: project.id }, owner), { code: 'shutdown_unconfirmed' });
+  assert.equal(fs.existsSync(copy.root), true, 'the copy is still there');
+  assert.equal(service.store.get('delivery', waiting.deliveryId).status, 'held');
+  assert.equal(service.store.get('agent', waiting.agentId).isolated.settled, undefined);
+  service.jobs.closeProject = stop;
+  await service.call('agents.cancel', { id: waiting.agentId }, owner);
+  // A second agent whose work is done: its copy is removed by project.remove itself, which waits for that.
+  await service.call('delegation.update', { mode: 'allow' }, owner);
+  factory.work = work;
+  const done = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Change b', isolate: true, waitMs: 20000 }, connected);
+  await service.call('agents.stop', { id: done.agentId }, owner);
+  const finished = service.store.get('agent', done.agentId).isolated;
+  const discard = service.workspace.discardProposal;
+  let refused;
+  service.workspace.discardProposal = async (...args) => {
+    if (args[1].root === finished.root) refused = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Change c', isolate: true, waitMs: 0 }, connected)
+      .then(() => 'begun', error => error.code);
+    return discard(...args);
+  };
+  assert.equal((await service.call('project.remove', { id: project.id }, owner)).removed, true);
+  assert.equal(refused, 'project_busy');
+  assert.equal(fs.existsSync(finished.root), false);
+});

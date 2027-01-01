@@ -516,9 +516,11 @@ export function createDesktop({ platform = process.platform, spawnHost = spawnPo
     await running.ready;
     const id = ++sequence;
     try {
+      // Given up while the program was starting: nothing is handed to it.
+      if (signal?.aborted) throw fault('cancelled', DESKTOP_ENGINE + '.' + method + ' was cancelled.', { notStarted: true });
       return await new Promise((resolve, reject) => {
         const unsure = method === 'act' ? ' It had been handed over: whether it was done is not known; desktop.snapshot shows the window as it is now.' : '';
-        const timer = setTimeout(() => { running.pending.delete(id); reject(fault('desktop_timeout', DESKTOP_ENGINE + '.' + method + ' was not answered within ' + Math.round(callMs / 1000) + ' seconds: a window that does not answer accessibility tools holds it up.' + unsure)); end(running, 'a call took too long'); }, callMs);
+        const timer = setTimeout(() => { running.pending.delete(id); signal?.removeEventListener('abort', cancelled); reject(fault('desktop_timeout', DESKTOP_ENGINE + '.' + method + ' was not answered within ' + Math.round(callMs / 1000) + ' seconds: a window that does not answer accessibility tools holds it up.' + unsure)); end(running, 'a call took too long'); }, callMs);
         const cancelled = () => { running.pending.delete(id); clearTimeout(timer); reject(fault('cancelled', DESKTOP_ENGINE + '.' + method + ' was cancelled.' + unsure)); };
         signal?.addEventListener('abort', cancelled, { once: true });
         running.pending.set(id, { method, resolve: value => { clearTimeout(timer); signal?.removeEventListener('abort', cancelled); resolve(value); }, reject: error => { clearTimeout(timer); signal?.removeEventListener('abort', cancelled); reject(error); } });

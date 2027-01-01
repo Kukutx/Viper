@@ -4,6 +4,10 @@ import { execFileSync } from 'node:child_process';
 
 const cache = new Map();
 
+// Windows PowerShell writes to a pipe in the system's code page; what is read from it here is read as UTF-8, and a
+// name or folder that is not written in ASCII arrives garbled without this in front of the script.
+export const UTF8_OUTPUT = '[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); ';
+
 // Windows searches the working directory of a new process before PATH. A
 // project can therefore ship a `git.exe` or `rg.exe` that would run instead of
 // the real tool. This switch turns that search off for everything this process
