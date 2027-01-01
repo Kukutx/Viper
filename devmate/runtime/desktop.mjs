@@ -518,6 +518,8 @@ export function createDesktop({ platform = process.platform, spawnHost = spawnPo
     try {
       // Given up while the program was starting: nothing is handed to it.
       if (signal?.aborted) throw fault('cancelled', DESKTOP_ENGINE + '.' + method + ' was cancelled.', { notStarted: true });
+      // (A call given up meanwhile may have set the wait for "not used" going.)
+      clearTimeout(running.idle);
       return await new Promise((resolve, reject) => {
         const unsure = method === 'act' ? ' It had been handed over: whether it was done is not known; desktop.snapshot shows the window as it is now.' : '';
         const timer = setTimeout(() => { running.pending.delete(id); signal?.removeEventListener('abort', cancelled); reject(fault('desktop_timeout', DESKTOP_ENGINE + '.' + method + ' was not answered within ' + Math.round(callMs / 1000) + ' seconds: a window that does not answer accessibility tools holds it up.' + unsure)); end(running, 'a call took too long'); }, callMs);
@@ -528,7 +530,7 @@ export function createDesktop({ platform = process.platform, spawnHost = spawnPo
         running.child.stdin.write(JSON.stringify({ id, method, params: typeof params === 'function' ? params() : params }) + '\n');
       });
     } finally {
-      if (host === running && !running.pending.size) { running.idle = setTimeout(() => end(running, 'it was not used for a while'), idleMs); running.idle.unref?.(); }
+      if (host === running && !running.pending.size) { clearTimeout(running.idle); running.idle = setTimeout(() => end(running, 'it was not used for a while'), idleMs); running.idle.unref?.(); }
     }
   }
 

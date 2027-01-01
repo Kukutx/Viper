@@ -435,3 +435,17 @@ test('a call given up while the program that reads the windows starts is not han
   assert.equal(listening, 0);
   desktop.close();
 });
+
+test('a call given up while the program starts does not leave a timer that ends it under the next call', async () => {
+  const { spawnHost, made } = host({}, { ready: false });
+  const desktop = createDesktop({ platform: 'win32', spawnHost, stored: on, idleMs: 20, callMs: 5000 });
+  const given = new AbortController();
+  const first = desktop.call({ capability: 'desktop.windows' }, { signal: given.signal }).catch(error => error.code);
+  const second = desktop.call({ capability: 'desktop.windows' }).then(() => 'answered', error => error.code);
+  given.abort();
+  made[0].stdout.write('{"ready":true}\n');
+  await new Promise(resolve => setTimeout(resolve, 80));
+  for (const id of [1, 2]) made[0].stdout.write(JSON.stringify({ id, ok: true, result: { items: [] } }) + '\n');
+  assert.deepEqual([await first, await second], ['cancelled', 'answered']);
+  desktop.close();
+});

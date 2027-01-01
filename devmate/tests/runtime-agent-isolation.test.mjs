@@ -607,3 +607,20 @@ test('a project whose running work cannot be confirmed stopped stays, with its w
   assert.equal(refused, 'project_busy');
   assert.equal(fs.existsSync(finished.root), false);
 });
+
+test('removing a project takes the copy of a task that still waited with it, and nothing of it is allowed to begin meanwhile', async t => {
+  const { service, project, instances } = await fixture(t);
+  await service.call('delegation.update', { mode: 'ask' }, owner);
+  const waiting = await service.call('agents.delegate', { projectId: project.id, provider: 'codex', prompt: 'Change b', isolate: true, waitMs: 0 }, connected);
+  const copy = service.store.get('agent', waiting.agentId).isolated;
+  const stop = service.jobs.closeProject;
+  service.jobs.closeProject = async projectId => {
+    await service.call('delegation.update', { mode: 'allow' }, owner);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return stop(projectId);
+  };
+  const removed = await service.call('project.remove', { id: project.id }, owner);
+  assert.equal(instances.length, 0, 'nothing was started');
+  assert.equal(removed.copiesLeft, undefined);
+  assert.equal(fs.existsSync(copy.root), false, 'the copy went with the project');
+});

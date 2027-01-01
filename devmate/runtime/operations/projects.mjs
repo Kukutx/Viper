@@ -134,6 +134,8 @@ export function defineProjectOperations(service, add) {
       // it its place among the tasks that may wait.
       service.store.transaction(() => service.agents.abandonHeld(agent => agent.projectId === args.id, 'cancelled',
         { code: 'project_removed', message: 'The project was taken out of sharing before the owner allowed this task.' }));
+      // Their copies are being removed now, which needs the project still on the list; one that stays is retried below.
+      await service.agents.copiesRemoved(args.id);
       // A copy that could not be removed (a program still has its folder) is named with the answer, with what is left
       // of it in the repository and how that goes: its record goes with the project, and nothing here would speak of
       // it again. (A record that names a folder which is no copy of this runtime's is passed over, before Git or

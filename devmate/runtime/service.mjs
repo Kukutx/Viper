@@ -142,6 +142,7 @@ export class DevMateService {
       grantsApprovals: () => this.fullAccess(), delegation: () => this.delegation,
       // The copy of the project that was made for a connected client's agent whose task the owner then did not allow.
       discardCopy: agent => this.workspace.discardProposal(this.project(agent.projectId), agent.isolated),
+      projectClosing: projectId => this.projectTransitions.has(projectId),
       // A task found the folder of its project gone: it is marked like after a call that met it gone, so that it is
       // looked for again and a task that waits for it goes on when it is back (folderReturned).
       folderGone: project => { this.folders.set(project.id, { root: project.root, at: Date.now(), missing: true }); },
